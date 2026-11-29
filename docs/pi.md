@@ -24,7 +24,7 @@
 
 | File | Effect |
 |---|---|
-| `extensions/pi-permission-system/config.json` | [pi-permission-system](https://www.npmjs.com/package/@gotgenes/pi-permission-system) asks before `git push`, `gh pr` and `gh issue` writes, `llm-prompts install/setup/update/uninstall/contribute`, and edits to rule, skill, workflow and agent files. Install removes `yoloMode`, which the extension no longer reads. |
+| `extensions/pi-permission-system/config.json` | [pi-permission-system](https://www.npmjs.com/package/@gotgenes/pi-permission-system) asks before `git push`, `gh pr` and `gh issue` writes, `llm-prompts install/setup/update/uninstall/contribute`, and edits to rule, skill, workflow and agent files. `git commit` never asks, so a commit message holding `push` or `-f` runs. Install adds that rule once to an existing config. Install removes `yoloMode`, which the extension no longer reads. |
 | `zentui.json` | [pi-zentui](https://www.npmjs.com/package/pi-zentui) statusline. Change it with `/zentui`. |
 | `compact-tools.json` | [pi-compact-tools](https://www.npmjs.com/package/pi-compact-tools) style. Change it with `/compact-tools`. |
 | `net-guard.json` | `mode` and `allow` list for `net-guard`. |
