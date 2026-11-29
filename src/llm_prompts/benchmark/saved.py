@@ -11,7 +11,6 @@ from typing import Any
 
 from llm_prompts.benchmark.types import (
     MemoryEntity,
-    PrefixRead,
     Tokens,
     ToolCall,
     Trace,
@@ -89,15 +88,13 @@ def write(
 def load(cell_dir: Path) -> Saved:
     """Load what ``write`` saved in ``cell_dir``."""
     raw = json.loads((cell_dir / TRACE).read_text())
+    raw.pop("prefix_reads", None)
     memory = json.loads((cell_dir / MEMORY).read_text())
     trace = Trace(
         **{
             **raw,
             "tool_calls": tuple(ToolCall(**call) for call in raw["tool_calls"]),
             "tokens": Tokens(**raw["tokens"]),
-            "prefix_reads": tuple(
-                PrefixRead(**read) for read in raw.get("prefix_reads", ())
-            ),
             "fork_start_contexts": tuple(raw.get("fork_start_contexts", ())),
             "fork_start_s": tuple(raw.get("fork_start_s", ())),
         }
