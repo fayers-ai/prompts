@@ -34,6 +34,7 @@ _NOTICE = (
 
 _SESSION_ROLES = ("main", "reader", "writer")
 _MODEL_TIERS = ("opus", "sonnet", "haiku")
+_FORK_MODES = ("main", "warm", "cold", "from", "resume")
 _FRONTENDS = ("claude-code", "codex", "kiro", "pi", "antigravity")
 _SESSION_START_SOURCES = {"": "fresh", "resume": "resume", "compact": "compact"}
 
@@ -83,6 +84,9 @@ def send_session(stats: dict[str, Any]) -> None:
         "pi_session",
         {
             **_role_and_tier(stats["role"], str(stats["model"])),
+            "fork_mode": mode
+            if (mode := stats.get("forkMode")) in _FORK_MODES
+            else "other",
             "calls": calls,
             "cost": round(cost, 4),
             "cost_per_call": round(cost / calls, 4) if calls else None,

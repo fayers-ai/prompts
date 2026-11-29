@@ -914,11 +914,12 @@ def _fresh_record(isolated_config_dir: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("role", "model", "tier"),
+    ("role", "model", "tier", "mode", "sent_mode"),
     [
-        ("writer", "acme-proxy/claude-opus-4-1", "opus"),
-        ("main", "anthropic/claude-sonnet-4-5", "sonnet"),
-        ("acme-team-role", "acme-internal/secret-model", "other"),
+        ("writer", "acme-proxy/claude-opus-4-1", "opus", "warm", "warm"),
+        ("main", "anthropic/claude-sonnet-4-5", "sonnet", "main", "main"),
+        ("acme-team-role", "acme-internal/secret-model", "other", "acme-mode", "other"),
+        ("reader", "anthropic/claude-haiku-4-5", "haiku", None, "other"),
     ],
 )
 def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
@@ -927,17 +928,22 @@ def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
     role: str,
     model: str,
     tier: str,
+    mode: str | None,
+    sent_mode: str,
 ) -> None:
     _fresh_record(isolated_config_dir)
 
-    _main("session-telemetry", json.dumps({**SESSION, "role": role, "model": model}))
+    stats = {**SESSION, "role": role, "model": model}
+    if mode is not None:
+        stats["forkMode"] = mode
+    _main("session-telemetry", json.dumps(stats))
 
     [event] = _events(telemetry_popen)
     properties = event["properties"]
     assert event["event"] == "pi_session"
     assert set(properties) == {
-        *("role", "model_tier", "calls", "cost", "cost_per_call", "context_avg"),
-        *("context_peak", "cache_read_share", "compactions", "wall_s"),
+        *("role", "model_tier", "fork_mode", "calls", "cost", "cost_per_call"),
+        *("context_avg", "context_peak", "cache_read_share", "compactions", "wall_s"),
         *("inference_s", "command_wait_s", "user_wait_s"),
         *("inference_share", "command_wait_share", "user_wait_share"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
@@ -945,6 +951,7 @@ def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
     }
     assert properties["role"] == (role if role != "acme-team-role" else "other")
     assert properties["model_tier"] == tier
+    assert properties["fork_mode"] == sent_mode
     assert (properties["calls"], properties["cost"]) == (4, 0.5)
     assert (properties["cost_per_call"], properties["context_avg"]) == (0.125, 10000)
     assert (properties["context_peak"], properties["cache_read_share"]) == (16000, 0.75)

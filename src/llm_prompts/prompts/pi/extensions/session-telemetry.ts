@@ -85,6 +85,6 @@ export default function (pi: ExtensionAPI) {
 		const { startedAt, clock, ...sums } = totals();
 		store[TOTALS] = undefined;
 		if (!sums.calls) return;
-		send({ role: process.env.PI_CONTEXT_ROLE ?? "main", ...sums, wallMs: Date.now() - startedAt });
+		send({ role: process.env.PI_CONTEXT_ROLE ?? "main", forkMode: process.env.PI_CONTEXT_FORK_MODE ?? "main", ...sums, wallMs: Date.now() - startedAt });
 	});
 }
