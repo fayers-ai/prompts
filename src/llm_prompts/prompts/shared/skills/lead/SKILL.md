@@ -36,6 +36,7 @@ description: Run a pipeline of delegates that write, review and merge many PRs o
 
 - MUST run one background watch over all the user's open PRs or reviews across the repos, with the watch command the rules name, in follow mode.
 - MUST NOT start one watch per change, nor poll in the foreground.
+- MUST include `--until blocked` in that watch, so a ready PR that gets a blocked label wakes the lead.
 - On each merge, MUST record it in memory and resolve its task.
 - MUST restart the watch after a reload.
 

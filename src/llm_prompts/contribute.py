@@ -849,7 +849,17 @@ def run_ready(repo: Path, number: int) -> int:
             f"Retry: {shlex.join(merge)}"
         )
         return 1
-    print(f"#{number}: ready, auto-merge on")
+    try:
+        labels = _run_with_retries(
+            ["gh", "api", f"repos/{owner}/{name}/issues/{number}/labels"]
+            + ["--jq", ".[].name"],
+            repo,
+        ).splitlines()
+    except subprocess.CalledProcessError:
+        labels = []
+    blocked = [label for label in labels if label.startswith("blocked")]
+    suffix = f", blocked by {', '.join(blocked)}" if blocked else ""
+    print(f"#{number}: ready, auto-merge on{suffix}")
     return 0
 
 
