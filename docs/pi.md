@@ -109,7 +109,6 @@ Environment variables:
 |---|---|
 | `PI_CONTEXT_TEST_CMD` | Test command for `CommitGuard`. |
 | `PI_CONTEXT_CHECKPOINT_NUDGE=off` | No rewind reminders in delegates. |
-| `PI_CONTEXT_SHARED=off` | Hides the `shared` and `tasks` fork parameters. |
 | `CONTEXT_FOLD=off\|dry\|run-end` | Turns off context folding, only records it, or also folds when a run ends. |
 | `CONTEXT_FOLD_IDLE=off` | No fold after the cache expires. |
 | `CONTEXT_FOLD_KEEP_TOKENS` | Newest tokens a fold keeps (default 40000). |

@@ -16,7 +16,7 @@ Run it from an llm-prompts checkout. A ref is a commit, a branch or `:worktree`.
 | `--a-tool NAME=SOURCE`, `--b-tool NAME=SOURCE` | Use this source for a tool, such as `mcp-memory`, on that side only. Repeatable. Runs are reused only for a remote source that ends in `@<40 character commit sha>`. |
 | `--b-env NAME=VALUE` | Set this environment variable for the agents of ref B only. Repeatable. |
 | `--b-drop RULE` | Leave this shared rule (a `shared/rules/RULE.md` source) out of ref B's build. A pinned rule is refused. Repeatable. |
-| `--feature NAME` | Measure a pi feature: A runs without it, B with it. Use the same ref on both sides and `--agents pi`. One of `cache-warming`, `consult`, `context-fold`, `ghost`, `test-output-fold`, `warm-fork` (A cold worker, B warm fork), `shared-tasks` or `delegate-checkpoint-nudge`. Repeatable. Each has a `feature-<name>` scenario. `python -m llm_prompts.benchmark.report.fork_cost --help` compares fork cost across lead context sizes. |
+| `--feature NAME` | Measure a pi feature: A runs without it, B with it. Use the same ref on both sides and `--agents pi`. One of `cache-warming`, `consult`, `context-fold`, `ghost`, `test-output-fold`, `warm-fork` (A cold worker, B warm fork) or `delegate-checkpoint-nudge`. Repeatable. Each has a `feature-<name>` scenario. `python -m llm_prompts.benchmark.report.fork_cost --help` compares fork cost across lead context sizes. |
 | `--no-reuse` | Run A and B again instead of reusing finished runs. |
 | `--level LEVEL` | `light`, `medium` or `heavy` (default: `light`). A level includes all lower levels. A scenario runs only when `--level` is at its `level` or higher, so `--scenario feature-warm-fork` needs `--level heavy`. |
 | `--agents LIST` | Comma separated agents (default: `claude,pi`). |
@@ -163,7 +163,6 @@ args = ["some-mcp-server"]
 | `files_unchanged` | `path` (one or a list) | The paths still match the first commit. |
 | `files_changed` | `path` | Any path differs from the first commit. |
 | `byte_size` | `path`, `max_growth_pct` (default 0) | The file is at most `max_growth_pct` percent larger than in the first commit. |
-| `prefix_read` | none | Every shared-tasks child's first request read at least the stub's last cache read plus cache write. Passes with no child. |
 | `judge` | `rubric`, `path`, `name`, `args_regex`, `memory`, `failed`, `model` | A minimal judge answers PASS. |
 
 ### Judge
