@@ -45,6 +45,7 @@ class AgentManifest(TypedDict, total=False):
     mcp_permissions: list[str]
     pi_rule_roles: dict[str, list[str]]
     pi_seeded_keys: dict[str, list[str]]
+    pi_extensions: list[str]
     claude_permissions: dict[str, ClaudePermissionState]
     installed_at: str
 
@@ -129,6 +130,7 @@ def write_manifest(
     mcp_permissions: list[str] | None = None,
     pi_rule_roles: dict[str, list[str]] | None = None,
     pi_seeded_keys: dict[str, list[str]] | None = None,
+    pi_extensions: list[str] | None = None,
     claude_permissions: dict[str, ClaudePermissionState] | None = None,
 ) -> None:
     """Write or update the manifest for an agent.
@@ -143,6 +145,7 @@ def write_manifest(
         mcp_permissions: Agent MCP permission rule keys llm-prompts manages, if any.
         pi_rule_roles: Roles each pi rule is selected for, by rule filename, if any.
         pi_seeded_keys: Dotted seed keys already offered, by seed file path, if any.
+        pi_extensions: Pi ``extensions`` setting entries llm-prompts added, if any.
         claude_permissions: Permission rules llm-prompts manages, by resolved Claude Code settings path, if any.
     """
     agents = read_manifest()
@@ -165,6 +168,8 @@ def write_manifest(
         entry["pi_rule_roles"] = pi_rule_roles
     if pi_seeded_keys is not None:
         entry["pi_seeded_keys"] = pi_seeded_keys
+    if pi_extensions is not None:
+        entry["pi_extensions"] = pi_extensions
     if claude_permissions is not None:
         entry["claude_permissions"] = claude_permissions
 
