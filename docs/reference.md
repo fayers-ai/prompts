@@ -29,7 +29,7 @@ llm-prompts contribute list|sync|update|ready  # keep worktree branches in sync 
 
 - `install` runs `setup` first. `--no-update` skips it.
 - `watch` exits 0 on a match, 124 on `--timeout` and 1 on an error. `--all` waits for every target. `--follow` keeps watching.
-- `watch gh-pr` also takes `--until label=GLOB`, `--until conflicts`, and `--author USER|@me --repo OWNER/REPO` to follow new PRs. A value the field never takes exits 1. Each source's `--help` lists its fields.
+- `watch gh-pr` also takes `--until label=GLOB`, `--until conflicts`, and `--author USER|@me --repo OWNER/REPO` to follow new PRs. `ci` stays `pending` while a commit status is pending, except contexts in `ignore_statuses` under `[watch]` in `config.toml` (default `["codeowner-review"]`). A value the field never takes exits 1. Each source's `--help` lists its fields.
 - `pr` reviews with pi, or claude when pi is not on PATH, for at most 5 fix rounds.
 - `update`, `install`, `setup`, `contribute sync --apply` and the automatic update share one lock. A second run refuses to start.
 - `update` stops before it installs when a pull or copy fails. A conflict in a copy leaves `main` as it is and prints the worktree to resolve it in.
