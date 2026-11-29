@@ -11,7 +11,7 @@ function spawn(command: string, args: string[], options: Record<string, unknown>
 }
 const load = () => loadExtension("session-telemetry", { mocks: { "node:child_process": { spawn } } });
 const ext = await load();
-useEnv({ PI_CONTEXT_ROLE: "writer" });
+useEnv({ PI_CONTEXT_ROLE: "writer", PI_CONTEXT_FORK_MODE: "cold" });
 
 const usage = (input: number, cacheRead: number, cacheWrite: number, cost: number) => ({ input, output: 50, cacheRead, cacheWrite, totalTokens: input + cacheRead + cacheWrite + 50, cost: { total: cost } });
 const reply = (u: ReturnType<typeof usage>) => ({ message: { role: "assistant", provider: "acme", model: "claude-opus-4-1", stopReason: "stop", usage: u } });
@@ -33,7 +33,7 @@ test("a session sends its totals once at its end, across a reload, and a session
 	const [{ command, args, options, unref }] = spawned;
 	assert.deepEqual([command, args[0], options.detached, options.stdio, unref], ["llm-prompts", "session-telemetry", true, "ignore", true]);
 	const { wallMs, inferenceMs, commandMs, userMs, ...stats } = JSON.parse(args[1]);
-	assert.deepEqual(stats, { role: "writer", model: "acme/claude-opus-4-1", calls: 2, cost: 0.5, context: 6000, peak: 4000, cacheRead: 4000, compactions: 1 });
+	assert.deepEqual(stats, { role: "writer", forkMode: "cold", model: "acme/claude-opus-4-1", calls: 2, cost: 0.5, context: 6000, peak: 4000, cacheRead: 4000, compactions: 1 });
 	assert.ok(wallMs >= inferenceMs + commandMs + userMs);
 });
 
