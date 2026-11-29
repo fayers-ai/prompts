@@ -8,12 +8,12 @@ targets: claude-code, pi
 - MUST delegate complex thought to {% if AGENT == "pi" %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
 - Main MUST run work (research, builds, pushes) in background agents, except a known-target read.{% if AGENT == "pi" %} After large inline work, SHOULD `checkpoint rewind` to its outcome.{% endif %}
 {% if AGENT == "pi" %}
-- SHOULD run mechanical or lookup work as a cold worker (`fork` + `model`), judgment work as a warm fork.
+- SHOULD run mechanical or lookup work as a cold worker (`fork` + `model`), judgment as a warm fork.
 {% else %}
 - SHOULD match {{TOOL_AGENT}}'s `model` to the work; name one only for expected follow-up, e.g. a foreseeable-blocker stop (size/lint gate, permission denial, build slot).
 {% endif %}
 {% if AGENT == "pi" %}
-  - By job, the cheapest installed model that meets it; escalate on evidence.
+  - By job, the cheapest installed model that fits; escalate on evidence.
   - Judgment (`opus`-class) - design, architecture, root causes, debugging, planning, synthesis.
   - Mechanical (`sonnet`-class) - decided parallel work: edit pattern, bounded search.
   - Lookup (`haiku`-class) - a lookup, exact change, known shell recipe; never real reasoning.
@@ -35,9 +35,9 @@ targets: claude-code, pi
 
 {% if AGENT == "pi" %}
 - Any delegate except a `team` MUST NOT fork.
-- A `team` forks its own readers and writers. Its writers' commits land in its worktree, and it reports once.
-- A `reader` (default) only reads. A `writer` works only in its own worktree and its commits land on the current branch - one writer per branch.
-- SHOULD size a writer's task to one context (one package or fixed-interface part), not relay it across context stops.
+- A `team` forks its own readers and writers and reports once. A writer's commits land in the team's worktree. A writer with its own `branch` pushes that branch instead.
+- A `reader` (default) only reads. A `writer` works only in its own worktree and its commits land on the current branch, one per branch.
+- SHOULD size a writer's task to one context (a package or fixed-interface part), not relay it across context stops.
 - A cold worker (`model` set) starts with an empty session: its `task` MUST carry every binding constraint.
 {% else %}
 - MUST use only named tiers, passing the installed `<tier>-<model>-<effort>` name, never the bare tier - `reasoner` (Opus, holds `{{TOOL_AGENT}}`), `worker` (mechanical),
@@ -54,7 +54,7 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} {% i
 
 - MUST NOT ask a read-only role to write files - artifacts go to a `{% if AGENT == "pi" %}writer{% else %}worker{% endif %}`. Scratch notes stay in the report unless asked for a file.
 - MUST state a code comment's policy/convention, not draft prose.
-- A design/planning prompt MUST route full output to implementers, plus a few lines to main: the change, its gain, the risk. MUST NOT make it main's deliverable.
+- A design/planning prompt MUST route full output to implementers, plus main a few lines: the change, gain, risk. MUST NOT make it main's deliverable.
 
 {% if AGENT == "pi" %}A warm fork inherits the session: its task SHOULD be one line, ideally in the user's words, and MUST add the list items its role changes, e.g. scope boundary, own paths.
 {% endif %}Every {% if AGENT == "pi" %}cold worker's {% endif %}spawn prompt MUST specify:
@@ -63,14 +63,14 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} {% i
 - the memory/MCP facts it needs;
 {% endif %}
 - source order - memory, local checkout, internal/official docs, public web last - report back if unanswered, never widen;
-- for a tracked task (memory `task/`, plan slice, ticket): its recorded decisions, and that new ones come back in the report, never to memory;
+- for a tracked task (memory `task/`, plan slice, ticket): its recorded decisions, and that new ones go in the report, never memory;
 - the scope boundary it MUST NOT cross - remote/live systems: read-only, naming disallowed mutations and PR push permission;
 - where the user or another session edits the same files: its own paths, and that it MUST NOT touch or repair others, even half-written;
 - lint/format/test conventions: package config outranks memory/global preferences - MUST match the file edited;
 - where the prompt pins a shape (signature, return type, format) and says match a sibling, MUST reconcile them;
 - for code/prose, the output-size limit - minimal diff, no unrequested comments/refactors/reformatting, terse report.
 - for a UI/visual change: coding.md's rendered check, reported as seen - MUST NOT accept "done" from a test pass or "folded into another slice".
-- for a shell-restricted delegate: name {% if AGENT == "pi" %}`read`/`grep`/`find`{% else %}Read/Grep/Glob{% endif %} for investigation, and exactly which command it MAY run -
+- for a shell-restricted delegate: name {% if AGENT == "pi" %}`read`/`grep`/`find`{% else %}Read/Grep/Glob{% endif %} to investigate, and exactly which command it MAY run -
   never implicit {% if AGENT == "pi" %}`bash`{% else %}Bash{% endif %}.
 - a delegate asked a question MUST report the answer, not raw output/file text (except failure, error or named value). A drafted edit returns new wording only.
 
@@ -82,10 +82,9 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} {% i
 {% if AGENT == "pi" %}
 ## Reuse a warm fork
 
-- SHOULD give a finished warm-cache, low-context fork its next task with `fork_resume`.
-  The `fork` result lists each fork's context and cache time left.
+- SHOULD give a finished warm-cache, low-context fork its next task with `fork_resume`. `fork` results show each fork's context and cache time left.
 - MUST start cold only when no warm fork holds the context, or its context costs more.
-- SHOULD use `from` and `shared` mainly for many forks on one base.
+- SHOULD use `from`/`shared` mainly for many forks on one base.
 
 {% endif %}
 ## Effort, not model tier
@@ -101,7 +100,7 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} {% i
 
 ## Escalation and waiting
 
-- A delegate stuck on ambiguity or needing a user preference SHOULD escalate.
+- A delegate stuck on ambiguity or a user preference SHOULD escalate.
 - MUST stop a review loop per `pr-review`'s `review-loop.md`.
 - A delegate whose work outgrows its estimate (steps/files/phases) MUST stop and escalate to its owner, noting more agents may help.
 - MUST NOT idle-wait on a background agent/command, `sleep` or placeholder - completion wakes you; work or end turn.{% if AGENT != "pi" %} Exception: while any delegate runs,
