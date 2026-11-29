@@ -15,7 +15,7 @@
 
 | Hook | Blocks |
 |---|---|
-| `CommitGuard` | A commit or push until the repo's test command passed on the current files. A push with uncommitted changes. The command is `PI_CONTEXT_TEST_CMD`, else the one `shared/test-gates.json` detects. A gate there gives a `command` or a `pattern` regex. |
+| `CommitGuard` | A commit or push until the repo's test command passed on the current files. A push with uncommitted changes. A push of HEAD during a rebase, merge, cherry-pick, revert or bisect. A push of a commit with nothing beyond the default branch to another remote branch that has commits beyond it. The command is `PI_CONTEXT_TEST_CMD`, else the one `shared/test-gates.json` detects. A gate there gives a `command` or a `pattern` regex. |
 | `PrimaryCheckoutGuard` | Commands that change a primary checkout (commit, reset, rebase, push, `gh pr create`). Running the same command again lets it through. |
 | `ShellRules` | `set -o errexit`, a bare `set -e`, killing by port, Docker volume removal, and inline Python or Node JSON parsing. It removes `-e` from other `set` calls and runs the command. |
 | `ReviewLimitGuard` | `gh pr create` at the review limit. See [Review limit](reference.md#review-limit). |
