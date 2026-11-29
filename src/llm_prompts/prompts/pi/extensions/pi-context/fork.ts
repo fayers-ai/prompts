@@ -423,10 +423,10 @@ function assertMayStart(role: Role) {
 /** The directory a fork of this session works in by default: a team's own worktree, which a warm team's process does not start in. */
 const homeOf = (ctx: Pick<ExtensionContext, "cwd">) => (isTeam() && process.env.PI_CONTEXT_WORKTREE) || ctx.cwd;
 
-/** Throws when a team's writer would work outside the team's worktree. */
+/** Throws when a team's writer without its own branch would work outside the team's worktree. */
 function assertInside(base: string, dir: string) {
 	const relative = path.relative(fs.realpathSync(base), fs.realpathSync(dir));
-	if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error(`a team's writer may work only inside the team's worktree ${base}, not in ${dir}`);
+	if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error(`a team's writer may work outside the team's worktree ${base} only with branch, which it pushes, not in ${dir}`);
 }
 
 /** Throws in a delegate that is not a team, so a team's members cannot fork. */
@@ -718,7 +718,6 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			recordMainTools(ctx, toolCallId);
 			assertMayFork();
 			if (!ctx.model) throw new Error("Cannot fork without a model.");
-			if (isTeam() && (params.branch !== undefined || params.base !== undefined)) throw new Error("branch and base are not allowed in a team: its writers land in the team's worktree.");
 			if (sharedTasks && (params.shared !== undefined || params.sharedFiles !== undefined || params.tasks !== undefined)) {
 				if (params.shared === undefined || !params.tasks?.length || params.model === undefined || params.task !== undefined || params.from !== undefined) throw new Error("shared needs tasks and model, without task or from");
 				const stub = params.name ?? `stub-${randomUUID().slice(0, 6)}`;
@@ -749,7 +748,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (!fs.existsSync(dir)) throw new Error(`target ${targetPath} does not exist`);
 			const checkout = await checkoutOf(dir);
 			const home = targetPath === undefined ? base : role.writes ? (checkout ?? dir) : dir;
-			if (isTeam() && role.writes) assertInside(base, home);
+			if (isTeam() && role.writes && params.branch === undefined) assertInside(base, home);
 			const target = sameDir(home, ctx.cwd) ? undefined : home;
 			const entries = seedEntries(ctx.sessionManager.getBranch(), toolCallId);
 			const tooLarge = !source && !params.model && (ctx.getContextUsage()?.tokens ?? 0) > WARM_FORK_MAX_TOKENS;

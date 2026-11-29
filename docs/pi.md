@@ -60,7 +60,7 @@ Each file in `src/llm_prompts/prompts/pi/extensions/` starts with a header that 
 | `pane-reaper` | In Herdr, kills processes left by closed panes and removes merged worktrees. It never uses `--force` or `-D`. `/pane-reaper on\|off`. |
 | `pending-asks` | `asks` tool: pins questions waiting for you above the editor. `/answer` or `ctrl+shift+a` answers one. |
 | `permission-box` | Shows the permission prompt as one centred box. |
-| `pi-context` | `fork` tools: run reader, writer or team delegates in the background. Also the `--orchestrate` flag, and `/ghost save <name>`, `/ghost list` and `ghost_run` to save and replay a run's tool calls. |
+| `pi-context` | `fork` tools: run reader, writer or team delegates in the background. A writer or team delegate may work in another checkout through `target`, and a writer given `branch` lands by pushing that branch. Also the `--orchestrate` flag, and `/ghost save <name>`, `/ghost list` and `ghost_run` to save and replay a run's tool calls. |
 | `popup-defer` | `/popup-defer on\|off\|<ms>` defers dialogs while you type. |
 | `prompt-cache-stabilizer` | Keeps the system prompt stable between turns. |
 | `result-cap` | Cuts long tool results and adds `result_fetch` and `result_query` to read them. |
