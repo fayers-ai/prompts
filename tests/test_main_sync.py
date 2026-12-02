@@ -121,6 +121,73 @@ class TestOperationInProgress:
         )
 
 
+def _route_edits(fake: FakeSubprocess, stash_tips: list[str]) -> None:
+    """Route an edited work tree whose stash tip reads as each of ``stash_tips`` in turn."""
+    fake.on("status", stdout=" M a.txt\n")
+    fake.on("rev-parse", "--verify", "--quiet", "refs/stash", stdout=stash_tips)
+    fake.on("diff", "--quiet", returncode=0)
+
+
+class TestEdits:
+    def test_edits_are_popped_by_the_entry_this_sync_made(
+        self, fake_subprocess: FakeSubprocess
+    ) -> None:
+        _route_edits(fake_subprocess, ["old\n", "new\n", "new\n"])
+
+        assert sync_diverged(REPO) == SyncResult("reset")
+
+        assert fake_subprocess.matching("stash", "pop")[0][-1] == "stash@{0}"
+
+    @pytest.mark.parametrize(
+        "stash_tips", [["old\n", "old\n"], ["old\n", "new\n", "newer\n"]]
+    )
+    def test_no_entry_is_popped_unless_this_sync_made_the_top_one(
+        self, fake_subprocess: FakeSubprocess, stash_tips: list[str]
+    ) -> None:
+        _route_edits(fake_subprocess, stash_tips)
+
+        sync_diverged(REPO)
+
+        assert fake_subprocess.matching("stash", "pop") == []
+
+    def test_edits_are_popped_after_a_failed_sync(
+        self, fake_subprocess: FakeSubprocess
+    ) -> None:
+        _route_edits(fake_subprocess, ["old\n", "new\n", "new\n"])
+        fake_subprocess.on("reset", "--soft", returncode=1, stderr="fatal: lock\n")
+
+        assert sync_diverged(REPO).mode == "failed"
+
+        assert fake_subprocess.verbs[-1].startswith("stash pop")
+
+    def test_edits_that_conflict_with_the_new_main_stay_in_the_stash(
+        self, fake_subprocess: FakeSubprocess
+    ) -> None:
+        _route_edits(fake_subprocess, ["old\n", "new\n", "new\n"])
+        fake_subprocess.on("merge-tree", returncode=1)
+
+        sync_diverged(REPO)
+
+        assert fake_subprocess.verbs[-1].startswith("merge-tree")
+        assert fake_subprocess.matching("stash", "pop") == []
+
+    def test_edits_wait_while_an_operation_is_in_progress(
+        self, tmp_path: Path, fake_subprocess: FakeSubprocess
+    ) -> None:
+        _route_edits(fake_subprocess, ["old\n", "new\n", "new\n"])
+        (tmp_path / ".git" / "rebase-merge").mkdir(parents=True)
+        fake_subprocess.on(
+            "rev-parse",
+            "--git-path",
+            stdout=["", "".join(f".git/{name}\n" for name in GIT_MARKERS)],
+        )
+
+        sync_diverged(tmp_path)
+
+        assert fake_subprocess.matching("stash", "pop") == []
+        assert fake_subprocess.matching("reset", "--hard") == []
+
+
 class TestRebase:
     def test_clean_rebase_onto_upstream(self, fake_subprocess: FakeSubprocess) -> None:
         fake_subprocess.on("diff", "--quiet", returncode=1)
