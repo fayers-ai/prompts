@@ -1,4 +1,5 @@
 // Removes finished worktrees and kills orphaned processes left by dead agent panes in Herdr, all within the current workspace. Never uses --force or -D.
+// Other extensions add worktree kinds with ((globalThis)[Symbol.for("pane-reaper.worktree-checkers")] ??= new Map()).set(name, argv). A checker run with argv in the session cwd prints {"candidates":[Entry],"kept":[Entry]}, Entry {path (absolute), branch, reason}, for this repo or workspace only. Run with argv --delete <path>, it re-checks the path and removes it without force, exiting nonzero with the reason on stderr when it does not.
 // Commands: /pane-reaper on|off
 // Config: pane-reaper.json keys enabled, intervalSeconds
 // Env: HERDR_ENV (1 when running inside Herdr)
@@ -22,6 +23,8 @@ const HERDR_TIMEOUT_MS = 5000;
 const DEFAULT_INTERVAL_SECONDS = 60;
 const MIN_INTERVAL_SECONDS = 10;
 const PS_TIMEOUT_MS = 5000;
+const CHECKER_TIMEOUT_MS = 30_000;
+const CHECKERS = Symbol.for("pane-reaper.worktree-checkers");
 const LSOF_CWD_ARGS = ["-a", "-d", "cwd", "-Fn"];
 const LSOF_NAME_PREFIX = "n";
 const PS_FIELDS = "pid=,uid=,ppid=,pgid=,stat=,%cpu=,time=,lstart=,command=";
@@ -35,7 +38,8 @@ type Pane = {
 	cwd?: string;
 	foreground_cwd?: string;
 };
-export type Worktree = { path: string; branch: string; head: string; reason: string };
+export type Worktree = { path: string; branch: string; head: string; reason: string; checker?: string };
+type CheckerEntry = { path: string; branch: string; reason: string };
 export type WorktreeResult = { candidates: Worktree[]; kept: Worktree[] };
 type MergedHead = { headRefName: string; headRefOid: string };
 type Checkout = { path: string; head: string; branch: string };
@@ -57,6 +61,10 @@ function describeWorktree(worktree: Worktree): string {
 }
 
 const firstLine = (error: unknown): string => String(error).split("\n")[0];
+const stderrLine = (error: unknown): string => {
+	const stderr = (error as { stderr?: unknown }).stderr;
+	return typeof stderr === "string" && stderr.trim() ? stderr.trim().split("\n")[0] : firstLine(error);
+};
 
 async function herdr(args: string[]): Promise<string> {
 	return (await execFileAsync("herdr", args, { timeout: HERDR_TIMEOUT_MS })).stdout;
@@ -98,8 +106,8 @@ function isInside(directory: string | undefined, root: string): boolean {
 	return !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
-async function workspaceFor(checkout: Checkout): Promise<Workspace | undefined> {
-	return (await listWorkspaces()).find((workspace) => workspace.worktree?.checkout_path === checkout.path);
+async function workspaceFor(directory: string): Promise<Workspace | undefined> {
+	return (await listWorkspaces()).find((workspace) => workspace.worktree?.checkout_path === directory);
 }
 
 async function isAncestor(main: Checkout, checkout: Checkout): Promise<boolean> {
@@ -167,45 +175,102 @@ async function gitKeepReason(main: Checkout, checkout: Checkout): Promise<string
 }
 
 // shortcut: sees only forks of this pi process, so another session's fork working from the primary checkout is missed. Upgrade if such a fork loses a worktree.
-function isUsedByLiveFork(checkout: Checkout): boolean {
-	return (forkRegistry()?.live() ?? []).some((run) => [run.tree?.path, run.worktree, run.target, run.cwd].some((directory) => isInside(directory, checkout.path)));
+function isUsedByLiveFork(root: string): boolean {
+	return (forkRegistry()?.live() ?? []).some((run) => [run.tree?.path, run.worktree, run.target, run.cwd].some((directory) => isInside(directory, root)));
 }
 
-async function isProcessInside(checkout: Checkout): Promise<boolean> {
+async function isProcessInside(root: string): Promise<boolean> {
 	const { stdout } = await execFileAsync("lsof", LSOF_CWD_ARGS, { timeout: PS_TIMEOUT_MS, maxBuffer: EXEC_MAX_BUFFER_BYTES });
-	return stdout.split("\n").some((line) => line.startsWith(LSOF_NAME_PREFIX) && isInside(line.slice(LSOF_NAME_PREFIX.length), checkout.path));
+	return stdout.split("\n").some((line) => line.startsWith(LSOF_NAME_PREFIX) && isInside(line.slice(LSOF_NAME_PREFIX.length), root));
 }
 
-async function keepReasonUnlessCandidate(main: Checkout, checkout: Checkout): Promise<string | undefined> {
-	const reason = await gitKeepReason(main, checkout);
-	if (reason) return reason;
+async function usageKeepReason(root: string): Promise<string | undefined> {
 	const panes = await listPanes();
-	const existing = await workspaceFor(checkout);
-	if (panes.some((pane) => isInside(pane.cwd, checkout.path) || isInside(pane.foreground_cwd, checkout.path))) return "a pane is still inside it";
+	const existing = await workspaceFor(root);
+	if (panes.some((pane) => isInside(pane.cwd, root) || isInside(pane.foreground_cwd, root))) return "a pane is still inside it";
 	if (existing && panes.some((pane) => pane.workspace_id === existing.workspace_id)) return "its Herdr workspace is still open";
-	if (isUsedByLiveFork(checkout)) return "a live fork uses it";
-	if (await isProcessInside(checkout)) return "a process is still inside it";
+	if (isUsedByLiveFork(root)) return "a live fork uses it";
+	if (await isProcessInside(root)) return "a process is still inside it";
 	return undefined;
+}
+
+const registeredCheckers = (): Map<string, string[]> => (globalThis as { [CHECKERS]?: Map<string, string[]> })[CHECKERS] ?? new Map();
+
+async function runChecker(argv: string[], args: string[] = []): Promise<string> {
+	return (await execFileAsync(argv[0], [...argv.slice(1), ...args], { cwd: process.cwd(), timeout: CHECKER_TIMEOUT_MS, maxBuffer: EXEC_MAX_BUFFER_BYTES })).stdout;
+}
+
+function canonicalPath(directory: string): string {
+	try {
+		return fs.realpathSync(directory);
+	} catch {
+		return path.resolve(directory);
+	}
+}
+
+function parseCheckerEntries(value: unknown): CheckerEntry[] {
+	const isEntry = (entry: CheckerEntry) => typeof entry?.path === "string" && path.isAbsolute(entry.path) && typeof entry.branch === "string" && typeof entry.reason === "string";
+	if (!Array.isArray(value) || !value.every(isEntry)) throw new Error("output is not {candidates, kept} lists of {path, branch, reason}");
+	return value.map((entry: CheckerEntry) => ({ path: canonicalPath(entry.path), branch: entry.branch, reason: entry.reason }));
+}
+
+async function sweepChecker(name: string, argv: string[], gitPaths: Set<string>, result: WorktreeResult): Promise<void> {
+	let listed: { candidates: CheckerEntry[]; kept: CheckerEntry[] };
+	try {
+		const output = JSON.parse(await runChecker(argv)) as Record<string, unknown>;
+		listed = { candidates: parseCheckerEntries(output?.candidates), kept: parseCheckerEntries(output?.kept) };
+	} catch (error) {
+		result.kept.push({ path: name, branch: "", head: "", reason: `check failed: ${stderrLine(error)}` });
+		return;
+	}
+	const fresh = (entry: CheckerEntry) => !gitPaths.has(entry.path);
+	for (const entry of listed.kept.filter(fresh)) result.kept.push({ ...entry, head: "", checker: name });
+	for (const entry of listed.candidates.filter(fresh)) {
+		const worktree = { ...entry, head: "", checker: name };
+		try {
+			const kept = await usageKeepReason(entry.path);
+			if (kept) result.kept.push({ ...worktree, reason: kept });
+			else result.candidates.push(worktree);
+		} catch (error) {
+			result.kept.push({ ...worktree, reason: `check failed: ${firstLine(error)}` });
+		}
+	}
 }
 
 export async function sweepWorktrees(): Promise<WorktreeResult> {
 	const result: WorktreeResult = { candidates: [], kept: [] };
 	mergedListing = undefined;
-	const [main, ...linked] = await git(".", ["worktree", "list", "--porcelain"]).then(parseCheckouts, () => []);
+	const checkouts = await git(".", ["worktree", "list", "--porcelain"]).then(parseCheckouts, () => []);
+	const [main, ...linked] = checkouts;
 	for (const checkout of linked) {
 		const entry = { path: checkout.path, branch: checkout.branch, head: checkout.head };
 		try {
-			const kept = await keepReasonUnlessCandidate(main, checkout);
+			const kept = (await gitKeepReason(main, checkout)) ?? (await usageKeepReason(checkout.path));
 			if (kept) result.kept.push({ ...entry, reason: kept });
 			else result.candidates.push({ ...entry, reason: CANDIDATE_REASON });
 		} catch (error) {
 			result.kept.push({ ...entry, reason: `check failed: ${firstLine(error)}` });
 		}
 	}
+	const gitPaths = new Set(checkouts.map((checkout) => checkout.path));
+	for (const [name, argv] of registeredCheckers()) await sweepChecker(name, argv, gitPaths, result);
 	return result;
 }
 
+async function removeCheckerWorktree(worktree: Worktree & { checker: string }): Promise<{ message: string; level: "info" | "warning" }> {
+	const argv = registeredCheckers().get(worktree.checker);
+	const failed = (reason: string) => ({ message: `pane-reaper could not remove worktree ${worktree.path} (${worktree.branch}): ${reason}`, level: "warning" as const });
+	if (!argv) return failed(`checker ${worktree.checker} is no longer registered`);
+	try {
+		const summary = (await runChecker(argv, ["--delete", worktree.path])).trim().split("\n")[0];
+		return { message: `pane-reaper removed worktree ${describeWorktree(worktree)}${summary ? `. ${summary}` : ""}`, level: "info" };
+	} catch (error) {
+		return failed(stderrLine(error));
+	}
+}
+
 async function removeWorktree(worktree: Worktree): Promise<{ message: string; level: "info" | "warning" }> {
+	if (worktree.checker) return removeCheckerWorktree({ ...worktree, checker: worktree.checker });
 	try {
 		// shortcut: without --force git still deletes ignored files such as overlay.json. Upgrade if one holds work worth keeping.
 		await git(".", ["worktree", "remove", worktree.path]);
@@ -378,6 +443,7 @@ function describeOrphan(orphan: Orphan): string {
 export default function (pi: ExtensionAPI) {
 	const configPath = path.join(getAgentDir(), CONFIG_FILE);
 	let timer: ReturnType<typeof setInterval> | undefined;
+	let running = false;
 	const told = new Set<string>();
 	let unreported: { message: string; level: "info" | "warning" }[] = [];
 
@@ -415,9 +481,19 @@ export default function (pi: ExtensionAPI) {
 		return orphans.killed.length + candidates.length + kept.length;
 	}
 
+	async function checkUnlessRunning(ui: ExtensionContext["ui"], listAll = false): Promise<number | undefined> {
+		if (running) return undefined;
+		running = true;
+		try {
+			return await check(ui, listAll);
+		} finally {
+			running = false;
+		}
+	}
+
 	async function tick(ui: ExtensionContext["ui"]): Promise<void> {
 		try {
-			await check(ui);
+			await checkUnlessRunning(ui);
 		} catch (error) {
 			tellOnce(ui, `error:${String(error)}`, `pane-reaper check failed: ${String(error)}`, "warning");
 		}
@@ -447,7 +523,9 @@ export default function (pi: ExtensionAPI) {
 			ctx.ui.notify(USAGE, "warning");
 		} else {
 			told.clear();
-			if ((await check(ctx.ui, true)) === 0) ctx.ui.notify("pane-reaper: nothing to report", "info");
+			const found = await checkUnlessRunning(ctx.ui, true);
+			if (found === undefined) ctx.ui.notify("pane-reaper: a check is already running", "info");
+			else if (found === 0) ctx.ui.notify("pane-reaper: nothing to report", "info");
 		}
 	}
 
@@ -457,7 +535,7 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("session_shutdown", () => stopTimer());
 	pi.registerCommand("pane-reaper", {
-		description: "Kill orphaned processes left behind by dead Herdr agent panes, and remove merged clean feature worktrees and their branches that nothing uses, with `git worktree remove` and `git branch -d`, deleting a branch proven merged into main only while it is at the merged head, and never `--force` or `-D`. `on|off` toggles the periodic check.",
+		description: "Kill orphaned processes left behind by dead Herdr agent panes, and remove finished worktrees that nothing uses: merged clean git worktrees and their branches with `git worktree remove` and `git branch -d`, deleting a branch proven merged into main only while it is at the merged head, and never `--force` or `-D`, plus the worktrees that registered checkers report finished, through each checker's `--delete`. `on|off` toggles the periodic check.",
 		handler: runCommand,
 	});
 }

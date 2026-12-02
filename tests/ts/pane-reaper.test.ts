@@ -15,10 +15,15 @@ const mergedFor = (...branches: string[]) => JSON.stringify(branches.map((headRe
 
 type Json = Record<string, any>;
 type Worktree = { path: string; branch: string; head: string; dirty: boolean; reflog: number; merged: boolean; tip: number };
-type World = { panes: Json[]; workspaces: Json[]; worktrees: Worktree[]; mainLine: string; remote?: string; gh?: string; ps?: string; herdr: string[]; ghCalls: string[]; gitCalls: string[]; cwds: string[]; refused?: string };
+type Checker = { output?: Json | string; stderr?: string; deleteStderr?: string; calls: { line: string; cwd?: string; timeout?: number }[] };
+type World = { panes: Json[]; workspaces: Json[]; worktrees: Worktree[]; mainLine: string; remote?: string; gh?: string; ps?: string; herdr: string[]; ghCalls: string[]; gitCalls: string[]; cwds: string[]; refused?: string; checker: Checker };
 
 const REGISTRY = Symbol.for("pi-context.registry");
+const CHECKERS = Symbol.for("pane-reaper.worktree-checkers");
 const liveForks = (...runs: Json[]) => ((globalThis as any)[REGISTRY] = { live: () => runs });
+const registerStub = () => ((globalThis as any)[CHECKERS] ??= new Map()).set("stub", ["stub-checker", "list"]);
+const entry = (name: string, reason: string) => ({ path: join(root, "other", name), branch: `feat/${name}`, reason });
+const failure = (stderr: string) => Object.assign(new Error("Command failed"), { stderr });
 
 let world: World;
 let statusLocks: (string | undefined)[] = [];
@@ -33,6 +38,15 @@ function run(command: string, args: string[], cwd?: string): string {
 		if (line === "pane current --current") return JSON.stringify({ result: { pane: { workspace_id: WORKSPACE } } });
 		if (line === "workspace list") return JSON.stringify({ result: { workspaces: world.workspaces } });
 		return "{}";
+	}
+	if (command === "stub-checker") {
+		if (args.includes("--delete")) {
+			if (world.checker.deleteStderr) throw failure(world.checker.deleteStderr);
+			return "deleted it\n";
+		}
+		if (world.checker.stderr) throw failure(world.checker.stderr);
+		const { output = { candidates: [], kept: [] } } = world.checker;
+		return typeof output === "string" ? output : JSON.stringify(output);
 	}
 	if (command === "ps") return world.ps ?? "";
 	if (command === "lsof") return world.cwds.map((cwd) => `p1\nn${cwd}`).join("\n");
@@ -67,8 +81,9 @@ function run(command: string, args: string[], cwd?: string): string {
 }
 
 const execFile = Object.assign(() => {}, {
-	[promisify.custom]: async (command: string, args: string[], options: { cwd?: string; maxBuffer?: number; env?: NodeJS.ProcessEnv }) => {
+	[promisify.custom]: async (command: string, args: string[], options: { cwd?: string; maxBuffer?: number; timeout?: number; env?: NodeJS.ProcessEnv }) => {
 		if (command === "git" && args[0] === "status") statusLocks.push(options.env?.GIT_OPTIONAL_LOCKS);
+		if (command === "stub-checker") world.checker.calls.push({ line: args.join(" "), cwd: options.cwd, timeout: options.timeout });
 		const stdout = run(command, args, options.cwd);
 		if (stdout.length > (options.maxBuffer ?? NODE_DEFAULT_MAX_BUFFER)) throw new RangeError("stdout maxBuffer length exceeded");
 		return { stdout, stderr: "" };
@@ -117,8 +132,9 @@ async function command(ext: Awaited<ReturnType<typeof load>>, ...args: string[])
 
 useEnv({ PI_SUBAGENT_CHILD: undefined, HERDR_ENV: undefined });
 beforeEach(() => {
-	world = { panes: [], workspaces: [], worktrees: [], mainLine: "branch refs/heads/main", herdr: [], ghCalls: [], gitCalls: [], cwds: [] };
+	world = { panes: [], workspaces: [], worktrees: [], mainLine: "branch refs/heads/main", herdr: [], ghCalls: [], gitCalls: [], cwds: [], checker: { calls: [] } };
 	delete (globalThis as any)[REGISTRY];
+	delete (globalThis as any)[CHECKERS];
 	statusLocks = [];
 });
 after(restoreMocks);
@@ -300,7 +316,49 @@ describe("sweepWorktrees confirms squash merges on GitHub only", () => {
 	}
 });
 
+describe("sweepWorktrees runs registered checkers", () => {
+	test("keeps a checker candidate that a pane is still inside", async () => {
+		registerStub();
+		const done = entry("done", "reviewed and merged");
+		world.checker.output = { candidates: [done], kept: [] };
+		world.panes = [pane("w1:p2", "w1:t2", { cwd: done.path })];
+		const result = await sweepWorktrees();
+		assert.deepEqual(result.candidates, []);
+		assert.deepEqual(result.kept.map((w: Json) => [w.path, w.reason]), [[done.path, "a pane is still inside it"]]);
+	});
+
+	test("a checker that exits nonzero adds one kept entry and no candidate", async () => {
+		registerStub();
+		world.checker.stderr = "boom\nmore";
+		const result = await sweepWorktrees();
+		assert.deepEqual(result.candidates, []);
+		assert.deepEqual(result.kept, [{ path: "stub", branch: "", head: "", reason: "check failed: boom" }]);
+	});
+
+	test("drops a checker entry for a path the git sweep lists", async () => {
+		registerStub();
+		const wip = addWorktree("wip", { merged: false });
+		world.checker.output = { candidates: [{ path: `${wip.path}/`, branch: "feat/wip", reason: "merged" }], kept: [] };
+		const result = await sweepWorktrees();
+		assert.deepEqual(result.candidates, []);
+		assert.deepEqual(result.kept.map((w: Json) => [w.path, w.reason, w.checker]), [[wip.path, "branch is not merged into main", undefined]]);
+	});
+});
+
 describe("session start", () => {
+	test("overlapping ticks and checks run the checkers once", async () => {
+		setEnv();
+		registerStub();
+		const ext = await load();
+		await ext.fire("session_start");
+		await ext.fire("session_start");
+		const checked = command(ext, "");
+		await settle();
+		await ext.fire("session_shutdown");
+		assert.deepEqual(await checked, [["pane-reaper: a check is already running", "info"]]);
+		assert.deepEqual(world.checker.calls.map(({ line }) => line), ["list"]);
+	});
+
 	for (const [label, env, config] of [
 		["in a subagent", { PI_SUBAGENT_CHILD: "1" }, undefined],
 		["outside Herdr", { HERDR_ENV: undefined }, undefined],
@@ -344,6 +402,28 @@ describe("/pane-reaper", () => {
 		assert.deepEqual(result.map(([, level]) => level), ["info", "info"]);
 		assert.equal(result[0][0], `pane-reaper removed worktree ${done.path} (feat/done): merged into main and clean`);
 		assert.match(result[1][0], new RegExp(`${wip.path}.*not merged`));
+	});
+
+	test("check now deletes a checker candidate through its checker and never through git", async () => {
+		registerStub();
+		const [done, wip] = [entry("done", "reviewed and merged"), entry("wip", "review open")];
+		world.checker.output = { candidates: [done], kept: [wip] };
+		const result = await command(await load(), "");
+		assert.deepEqual(world.checker.calls.map(({ line }) => line), ["list", `list --delete ${done.path}`]);
+		assert.deepEqual(world.gitCalls, []);
+		assert.deepEqual(result, [
+			[`pane-reaper removed worktree ${done.path} (feat/done): reviewed and merged. deleted it`, "info"],
+			[`pane-reaper kept worktrees: ${wip.path} (feat/wip): review open`, "info"],
+		]);
+	});
+
+	test("check now reports a checker that refuses to delete", async () => {
+		registerStub();
+		const done = entry("done", "reviewed and merged");
+		world.checker.output = { candidates: [done], kept: [] };
+		world.checker.deleteStderr = "still has a review open\nmore";
+		const result = await command(await load(), "");
+		assert.deepEqual(result, [[`pane-reaper could not remove worktree ${done.path} (feat/done): still has a review open`, "warning"]]);
 	});
 
 	test("check now reports a worktree git refuses to remove", async () => {
