@@ -43,6 +43,7 @@ test = "just test"  # optional, local checkouts: run after update rebases local 
 - `source` is a `git+` URL or a local path. A `git+` source installs its newest `vX.Y.Z` tag.
 - `setup` and `update` clone a `git+` source without a `ref` into `~/.llm-prompts/<name>` and point `source` at the clone.
 - A local path is installed as a copy. `update` keeps its local commits on top of the newest release.
+  When some conflict with it, `update` saves `main` on a `llm-prompts/conflict-<sha>` branch, keeps only the commits that apply cleanly on `main` and prints how to reapply the rest.
 - `setup` and `update` stop while an installed copy has edits a reinstall would lose.
 - `test` runs after `update` changes a local main. A failure or a timeout only prints a warning with how to undo it.
 - `llm-prompts settings --check` prints every key with its default and the telemetry install id.
