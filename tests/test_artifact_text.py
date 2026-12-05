@@ -26,8 +26,9 @@ def _guard(command: str, root: Path | str = "/work") -> HookResult | None:
     )
 
 
-def test_commit_message_with_a_banned_word_is_blocked() -> None:
-    result = _guard("git commit -m 'fix: add a seam'")
+@pytest.mark.parametrize("prefix", ["", "time ", "n=$((n+1)); "])
+def test_commit_message_with_a_banned_word_is_blocked(prefix: str) -> None:
+    result = _guard(f"{prefix}git commit -m 'fix: add a seam'")
     assert result is not None
     assert result.block
     assert "banned-word" in result.block

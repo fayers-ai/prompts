@@ -1,4 +1,4 @@
-"""Tests for the commit receipt guard's detection of test runs behind env prefixes and echoed exit codes, and its blocks of chained commands."""
+"""Tests for the commit receipt guard's detection of test runs and commits behind env prefixes, echoed exit codes and syntax bashlex cannot parse, and its blocks of chained commands."""
 
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ class TestPrefixedTestRuns:
             "CLINE_HOOKS_SERVER=0 just > j.log 2>&1; echo exit $?; tail j.log; rm j.log",
             "rm j.log && CLINE_HOOKS_SERVER=0 just > j.log 2>&1; echo exit $?",
             "just &> j.log; echo exit $?; rm j.log",
+            "time just",
+            "n=$((n+1)); just",
         ],
     )
     def test_a_run_counts_behind_an_env_prefix(
@@ -28,6 +30,20 @@ class TestPrefixedTestRuns:
     ) -> None:
         ran(hook, command, tool_result="exit 0\n")
         assert hook("PreShell", command="git commit -m x") is None
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "n=$((n+1)); git commit -m x",
+            "time git commit -m x",
+            "{ s=0; git commit -m x > b.log || s=$?; (exit $((s ? s : 0))); }",
+        ],
+    )
+    def test_a_commit_bashlex_cannot_parse_still_needs_a_test_run(
+        self, hook: RunHook, command: str
+    ) -> None:
+        blocked = hook("PreShell", command=command)
+        assert blocked is not None and "redirected to a file" in (blocked.block or "")
 
     @pytest.mark.parametrize("command", ["unset A && just", "unset A B; just"])
     def test_a_run_counts_after_unset(self, hook: RunHook, command: str) -> None:
