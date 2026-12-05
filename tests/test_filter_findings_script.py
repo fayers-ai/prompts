@@ -11,7 +11,9 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from conftest import FakeSubprocess
+from conftest import FakeSubprocess, run_capturing_exit
+
+from llm_prompts import cli
 
 _SCRIPT = (
     Path(__file__).parent.parent
@@ -193,3 +195,11 @@ def test_a_failed_receipt_write_keeps_the_output_and_notes_it(
     assert code == 0
     assert json.loads(captured.out) == []
     assert captured.err == "Could not store the clean review receipt.\n"
+
+
+def test_a_review_receipt_outside_a_repo_fails(
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    fake_subprocess.on("git", returncode=128)
+    with patch("sys.argv", ["llm-prompts", "review-receipt", "clean"]):
+        assert run_capturing_exit(cli.main) == 1

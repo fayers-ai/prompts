@@ -128,12 +128,13 @@ def add_review(
         ReceiptStore().update(review_store(toplevel), command, partial(_add_id, key))
 
 
-def record_review(directory: Path, command: str) -> None:
-    """Store the review key of the repo holding the directory under the command."""
+def record_review(directory: Path, command: str) -> bool:
+    """Store the review key of the repo holding the directory under the command, reporting whether a repo holds it."""
     toplevel = _git(directory, "rev-parse", "--show-toplevel")
     if toplevel:
         top = Path(toplevel.strip())
         add_review(top, review_key(top), [command])
+    return bool(toplevel)
 
 
 def reviewed(toplevel: Path, rev: str = "HEAD") -> bool:
@@ -153,7 +154,7 @@ def reviewed(toplevel: Path, rev: str = "HEAD") -> bool:
 
 def review_block(action: str) -> str:
     """Return the block for an action on a diff without a clean review."""
-    return f"MUST run the pr-review skill on the current diff before {action}. It needs both receipts: filter_findings.py --scope, then filter_findings.py printing []. A change to the diff voids them. Ask the user if the loop stopped without CLEAN."
+    return f"MUST run the pr-review skill on the current diff before {action}. It needs both receipts: filter_findings.py --scope, then filter_findings.py printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by that checkout's HEAD. A receipt from a call that runs alongside this one does not count yet: run {action} in a later call. Ask the user if the loop stopped without CLEAN."
 
 
 def _key(toplevel: Path, command: str) -> str:

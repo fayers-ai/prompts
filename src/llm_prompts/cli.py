@@ -1956,8 +1956,7 @@ def _run_command(
         return None
 
     if args.command == "review-receipt":
-        record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt])
-        return None
+        return None if record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt]) else 1
 
     if args.command:
         run.begin(
