@@ -298,7 +298,6 @@ def _get_installed_version(
     return installed[1], tag, vcs_info.get("requested_revision") == tag
 
 
-# Update prompts/shared/rules/hooks-llm-prompts.md if this message text changes.
 _GIT_SOURCE_NOTE = "its source is a git URL. The next update moves it to a clone."
 
 

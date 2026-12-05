@@ -62,7 +62,6 @@ _REFRESH = (
 )
 
 
-# Update prompts/shared/rules/hooks-llm-prompts.md if this note's behavior changes.
 def _size_warning(path: Path) -> str | None:
     """Return a warning when the gated prompt file at `path` is over a prompt-size threshold.
 
@@ -541,7 +540,6 @@ class AutoReinstallPlugin(HooksPlugin):
                     continue
         return any(resolved.is_relative_to(d) for d in self._get_source_dirs())
 
-    # Update prompts/shared/rules/hooks-llm-prompts.md if this note's behavior changes.
     def _on_task_start(
         self, source: str, agent_type: str, task_id: str = ""
     ) -> HookResult | None:
@@ -783,6 +781,9 @@ class AutoReinstallPlugin(HooksPlugin):
         return HookResult(
             block="Blocked: this edit would breach the prompt-size guard.\n"
             + format_report(worsened)
+            + "\nCompression MUST keep every directive and condition, checked one by one,"
+            " and MUST NOT drop a section or bullet. Edits are measured one by one,"
+            " so apply size-reducing edits first, and state that order in a delegate's contract."
         )
 
     def _edited_installed_file(self, kwargs: dict[str, object]) -> Path | None:
@@ -809,7 +810,6 @@ class AutoReinstallPlugin(HooksPlugin):
         logger.info("Installed prompt file edited: %s", resolved)
         return resolved
 
-    # Update prompts/shared/rules/hooks-llm-prompts.md if this note's behavior changes.
     def _run_update(self, paths: list[Path]) -> HookResult:
         """Reinstall the edited prompt files, reporting the outcome as a hook note."""
         from .telemetry import HOOK_TRIGGER, TRIGGER_ENV

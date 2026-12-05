@@ -24,6 +24,7 @@ from .config_file import config_path, load_config
 from .exit_reason import ExitReason, Reason
 from .network import run_with_retries
 from .python_argv import python_argv
+from .reapply import REAPPLY_INSTRUCTION
 from .squash_subject import squash_pr_number
 
 __all__ = ["config_path"]
@@ -92,10 +93,9 @@ def _extract_git_url(source: str) -> str | None:
     return None
 
 
-# Update prompts/shared/rules/hooks-llm-prompts.md if this message text changes.
 _UPDATE_INSTRUCTION = (
     "Summarize these changes for the user in plain language, and flag "
-    "anything that looks like a breaking change."
+    "anything that looks like a breaking change. " + REAPPLY_INSTRUCTION
 )
 
 _CHANGELOG_PREFIX = "Changelog: "
