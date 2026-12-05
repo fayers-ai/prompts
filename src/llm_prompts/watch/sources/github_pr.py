@@ -183,6 +183,7 @@ class GithubPrSource(CachedRest):
         "comments": ["changed:comments"],
         "conflicts": ["conflicts=true"],
         "blocked": ["blocked=true"],
+        "stalled": ["stalled=true"],
     }
     terminal: ClassVar[Sequence[str]] = ["merged=true", "state=CLOSED"]
     values: ClassVar[Mapping[str, Sequence[str]]] = {
@@ -195,6 +196,7 @@ class GithubPrSource(CachedRest):
         "auto_merge": BOOLEAN,
         "ready": BOOLEAN,
         "blocked": BOOLEAN,
+        "stalled": BOOLEAN,
     }
 
     def __init__(self, repo: str, number: int, head: str | None) -> None:
@@ -430,4 +432,9 @@ class GithubPrSource(CachedRest):
             "draft": str(bool(pull.get("draft"))).lower(),
             "auto_merge": str(pull.get("auto_merge") is not None).lower(),
             "ready": str(not pull.get("draft") and ci == "pass").lower(),
+            "stalled": str(
+                pull["state"] == "open"
+                and not pull.get("draft")
+                and pull.get("auto_merge") is None
+            ).lower(),
         }
