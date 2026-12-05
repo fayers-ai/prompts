@@ -15,7 +15,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Footer, Input, Static, Tree
+from textual.widgets import Input, Static, Tree
 from textual.widgets.tree import TreeNode
 from tomlkit import TOMLDocument
 from tomlkit.exceptions import TOMLKitError
@@ -340,7 +340,6 @@ class ReviewScreen(Screen[None]):
                 id="hint",
                 markup=False,
             )
-        yield Footer()
 
     @property
     def _blocked(self) -> bool:
@@ -423,7 +422,9 @@ class SettingsApp(App[bool]):
     """Edit the config file's settings, then review the change and save it."""
 
     TITLE = "llm-prompts settings"
+    KEYS_HELP = "Enter edits, a adds, d resets, ctrl+s reviews and saves, esc quits."
     CSS = """
+    Screen:inline { max-height: 20; }
     SettingsTree { height: 1fr; padding: 0 1; }
     #help { height: auto; padding: 0 1; color: $text-muted; }
     #help.-error { color: $error; }
@@ -519,9 +520,8 @@ class SettingsApp(App[bool]):
                         Item("info", tool_setting.key, help=help),
                     )
         yield tree
-        yield Static(id="help", markup=False)
+        yield Static(self.KEYS_HELP, id="help", markup=False)
         yield Input(id="editor", compact=True)
-        yield Footer()
 
     def on_mount(self) -> None:
         self.query_one("#editor").display = False
@@ -657,7 +657,7 @@ class SettingsApp(App[bool]):
 
     def _say(self, text: str, *, error: bool = False) -> None:
         help = self.query_one("#help", Static)
-        help.update(text)
+        help.update(text or self.KEYS_HELP)
         help.set_class(error, "-error")
 
     def on_tree_node_highlighted(self, event: Tree.NodeHighlighted[Item]) -> None:
@@ -777,7 +777,6 @@ class SettingsApp(App[bool]):
             self.exit(False)
             return
         self._close_editor()
-        self._say("")
 
     def _table_node(self, node: TreeNode[Item] | None) -> TreeNode[Item] | None:
         while node is not None and (node.data is None or node.data.kind != "table"):
