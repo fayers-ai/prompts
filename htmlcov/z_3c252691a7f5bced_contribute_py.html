@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">1680 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">1613<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">67<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">1615<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">65<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_3c252691a7f5bced_pr_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-05 23:06 +0000
+            created at 2026-12-05 23:11 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -390,8 +390,8 @@
     <p class="run"><span class="n"><a id="t308" href="#t308">308</a></span><span class="t">        <span class="nam">tracked</span> <span class="op">=</span> <span class="nam">_git</span><span class="op">(</span><span class="str">&quot;rev-parse&quot;</span><span class="op">,</span> <span class="str">&quot;--abbrev-ref&quot;</span><span class="op">,</span> <span class="str">&quot;@{u}&quot;</span><span class="op">,</span> <span class="nam">repo</span><span class="op">=</span><span class="nam">repo</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t309" href="#t309">309</a></span><span class="t">        <span class="key">if</span> <span class="nam">tracked</span> <span class="op">==</span> <span class="fst">f&quot;</span><span class="op">{</span><span class="nam">remote</span><span class="op">}</span><span class="fst">/</span><span class="op">{</span><span class="nam">_git</span><span class="op">(</span><span class="str">&#x27;branch&#x27;</span><span class="op">,</span> <span class="str">&#x27;--show-current&#x27;</span><span class="op">,</span> <span class="nam">repo</span><span class="op">=</span><span class="nam">repo</span><span class="op">)</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t310" href="#t310">310</a></span><span class="t">            <span class="key">return</span> <span class="nam">tracked</span><span class="op">.</span><span class="nam">removeprefix</span><span class="op">(</span><span class="fst">f&quot;</span><span class="op">{</span><span class="nam">remote</span><span class="op">}</span><span class="fst">/</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t311" href="#t311">311</a></span><span class="t">    <span class="key">except</span> <span class="nam">subprocess</span><span class="op">.</span><span class="nam">CalledProcessError</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t312" href="#t312">312</a></span><span class="t">        <span class="key">pass</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t311" href="#t311">311</a></span><span class="t">    <span class="key">except</span> <span class="nam">subprocess</span><span class="op">.</span><span class="nam">CalledProcessError</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t312" href="#t312">312</a></span><span class="t">        <span class="key">pass</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t313" href="#t313">313</a></span><span class="t">    <span class="key">return</span> <span class="str">&quot;main&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t314" href="#t314">314</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t315" href="#t315">315</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -1084,9 +1084,9 @@
     <p class="run"><span class="n"><a id="t1002" href="#t1002">1002</a></span><span class="t"><span class="nam">REVIEW_LABEL_PREFIX</span> <span class="op">=</span> <span class="str">&quot;review:&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1003" href="#t1003">1003</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1004" href="#t1004">1004</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1005" href="#t1005">1005</a></span><span class="t"><span class="key">def</span> <span class="nam">run_ready</span><span class="op">(</span><span class="nam">repo</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">number</span><span class="op">:</span> <span class="nam">int</span><span class="op">,</span> <span class="nam">tier</span><span class="op">:</span> <span class="nam">str</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">int</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1006" href="#t1006">1006</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Mark PR ``number`` of ``repo``&#x27;s base repository ready with squash auto-merge on, setting its ``review:&lt;tier&gt;`` label first, only if it has no ``blocked*`` label other than ``blocked:dependencies`` and its CI passes.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1007" href="#t1007">1007</a></span><span class="t">    <span class="nam">owner</span><span class="op">,</span> <span class="nam">name</span> <span class="op">=</span> <span class="nam">github_api</span><span class="op">.</span><span class="nam">base_repo</span><span class="op">(</span><span class="nam">repo</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1005" href="#t1005">1005</a></span><span class="t"><span class="key">def</span> <span class="nam">run_ready</span><span class="op">(</span><span class="nam">repo</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">number</span><span class="op">:</span> <span class="nam">int</span><span class="op">,</span> <span class="nam">tier</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">slug</span><span class="op">:</span> <span class="nam">str</span> <span class="op">|</span> <span class="key">None</span> <span class="op">=</span> <span class="key">None</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">int</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1006" href="#t1006">1006</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``&#x27;s base repository, ready with squash auto-merge on, setting its ``review:&lt;tier&gt;`` label first, only if it has no ``blocked*`` label other than ``blocked:dependencies`` and its CI passes.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1007" href="#t1007">1007</a></span><span class="t">    <span class="nam">owner</span><span class="op">,</span> <span class="nam">name</span> <span class="op">=</span> <span class="nam">slug</span><span class="op">.</span><span class="nam">split</span><span class="op">(</span><span class="str">&quot;/&quot;</span><span class="op">,</span> <span class="num">1</span><span class="op">)</span> <span class="key">if</span> <span class="nam">slug</span> <span class="key">else</span> <span class="nam">github_api</span><span class="op">.</span><span class="nam">base_repo</span><span class="op">(</span><span class="nam">repo</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1008" href="#t1008">1008</a></span><span class="t">    <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1009" href="#t1009">1009</a></span><span class="t">        <span class="nam">fields</span> <span class="op">=</span> <span class="nam">GithubPrSource</span><span class="op">(</span><span class="fst">f&quot;</span><span class="op">{</span><span class="nam">owner</span><span class="op">}</span><span class="fst">/</span><span class="op">{</span><span class="nam">name</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">,</span> <span class="nam">number</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span><span class="op">.</span><span class="nam">poll</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1010" href="#t1010">1010</a></span><span class="t">    <span class="key">except</span> <span class="nam">WatchError</span> <span class="key">as</span> <span class="nam">error</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -3492,7 +3492,7 @@
             <a class="nav" href="z_3c252691a7f5bced_pr_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-05 23:06 +0000
+            created at 2026-12-05 23:11 +0000
         </p>
     </div>
 </footer>
