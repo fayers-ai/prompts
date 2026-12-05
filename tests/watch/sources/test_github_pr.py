@@ -1011,32 +1011,41 @@ def test_ready_accepts_a_pr_blocked_only_by_dependencies_with_a_pending_unblocke
 
 
 @pytest.mark.parametrize(
-    ("draft", "ci", "ready"),
-    [(False, "pass", "true"), (True, "pass", "false"), (False, "fail", "false")],
+    ("draft", "ci", "auto", "ready", "stalled"),
+    [
+        (False, "pass", True, "true", "false"),
+        (True, "pass", True, "false", "false"),
+        (False, "fail", True, "false", "false"),
+        (False, "fail", False, "false", "true"),
+        (True, "pass", False, "false", "false"),
+    ],
 )
-def test_gh_pr_reports_branch_draft_auto_merge_and_ready(
+def test_gh_pr_reports_branch_draft_auto_merge_ready_and_stalled(
     github: FakeGithub,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     draft: bool,
     ci: str,
+    auto: bool,
     ready: str,
+    stalled: str,
 ) -> None:
     conclusion = "success" if ci == "pass" else "failure"
     github.pr([{"status": "completed", "conclusion": conclusion}])
     github.bodies["repos/o/r/pulls/7"].update(  # type: ignore[attr-defined]
-        {"draft": draft, "auto_merge": {"merge_method": "squash"}}
+        {"draft": draft, "auto_merge": {"merge_method": "squash"} if auto else None}
     )
 
-    argv = ("7", "--repo", "o/r", "--until", "ready", "--json", "--timeout", "0.05")
+    argv = ("7", "--repo", "o/r", "--until", "stalled", "--json", "--timeout", "0.05")
 
-    assert run_cli(monkeypatch, "gh-pr", *argv) == (0 if ready == "true" else 124)
+    assert run_cli(monkeypatch, "gh-pr", *argv) == (0 if stalled == "true" else 124)
     fields = json.loads(capsys.readouterr().out.splitlines()[-1])["fields"]
-    assert (fields["branch"], fields["draft"], fields["auto_merge"]) == (
+    assert [fields[k] for k in ("branch", "draft", "auto_merge", "ready")] == [
         "feature",
         str(draft).lower(),
-        "true",
-    )
+        str(auto).lower(),
+        ready,
+    ]
 
 
 def suite(
