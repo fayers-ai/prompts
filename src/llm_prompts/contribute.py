@@ -530,29 +530,27 @@ def open_prs(repo: Path) -> tuple[list[OpenPr], frozenset[int]]:
         "open",
         "number,state,url,headRefName,isDraft,reviewDecision,body,headRefOid,baseRefName,title,autoMergeRequest",
     )
-    prs: list[OpenPr] = []
-    skipped: set[int] = set()
+    gh_repo = _gh_repo_name(repo) if _gh_installed() else None
+    queued = github_api.queued_numbers(repo, gh_repo) if items else frozenset()
     with ThreadPoolExecutor() as pool:
         fetched = list(
             pool.map(lambda item: _pr_commits_or_none(repo, item["number"]), items)
         )
-    for item, commits in zip(items, fetched, strict=True):
-        if commits is None:
-            skipped.add(item["number"])
-            commits = ()
-        prs.append(
-            OpenPr(
-                pr=Pr(item["number"], item["state"], item["url"], item["isDraft"]),
-                branch=item["headRefName"],
-                review_decision=item["reviewDecision"] or "",
-                commits=commits,
-                body=item.get("body") or "",
-                head_sha=item.get("headRefOid") or "",
-                base_branch=item.get("baseRefName") or "",
-                title=item.get("title") or "",
-                auto_merge=bool(item.get("autoMergeRequest")),
-            )
+    prs = [
+        OpenPr(
+            pr=Pr(item["number"], item["state"], item["url"], item["isDraft"]),
+            branch=item["headRefName"],
+            review_decision=item["reviewDecision"] or "",
+            commits=commits or (),
+            body=item.get("body") or "",
+            head_sha=item.get("headRefOid") or "",
+            base_branch=item.get("baseRefName") or "",
+            title=item.get("title") or "",
+            auto_merge=bool(item.get("autoMergeRequest")) or item["number"] in queued,
         )
+        for item, commits in zip(items, fetched, strict=True)
+    ]
+    skipped = (p.pr.number for p, c in zip(prs, fetched, strict=True) if c is None)
     return prs, frozenset(skipped)
 
 

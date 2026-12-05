@@ -1,4 +1,4 @@
-"""Minimal GitHub API client, used by ``contribute`` when the gh CLI is not installed."""
+"""Minimal GitHub API client, used by ``contribute`` when the gh CLI is not installed or lacks a field."""
 
 from __future__ import annotations
 
@@ -6,14 +6,16 @@ import json
 import os
 import re
 import subprocess
+import sys
 from collections.abc import Sequence
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from .exit_reason import ExitReason
+from .network import run_with_retries, with_retries
 
 _CREDENTIAL_QUERY = "protocol=https\nhost=github.com\n\n"
 _REMOTE_REPO = re.compile(
@@ -150,6 +152,7 @@ def login() -> str:
 _FIELD_SELECTIONS = {
     "commits": _COMMITS_SELECTION,
     "autoMergeRequest": "autoMergeRequest { enabledAt }",
+    "mergeQueueEntry": "mergeQueueEntry { id }",
 }
 
 
@@ -177,6 +180,56 @@ def pr_list(repo: Path, qualifier: str, fields: Sequence[str]) -> list[dict[str,
             break
         variables["cursor"] = search["pageInfo"]["endCursor"]
     return prs
+
+
+_QUEUED_QUERY = (
+    "query($q: String!, $cursor: String) { search(query: $q, type: ISSUE, "
+    f"first: {_PAGE_SIZE}, after: $cursor) {{ pageInfo {{ hasNextPage endCursor }} "
+    "nodes { ... on PullRequest { number mergeQueueEntry { id } } } } }"
+)
+
+
+def _gh_queue_search(repo: Path, gh_repo: str) -> list[dict[str, Any]]:
+    nodes: list[dict[str, Any]] = []
+    cursor = ""
+    while len(nodes) < _MAX_LISTED_PRS:
+        argv = ["gh", "api", "graphql", "-f", f"query={_QUEUED_QUERY}"]
+        argv += ["-f", f"q=repo:{gh_repo} is:pr is:open author:@me"]
+        argv += ["-f", f"cursor={cursor}"] if cursor else []
+        ran = run_with_retries(
+            argv, cwd=repo, capture_output=True, text=True, check=True
+        )
+        search = json.loads(ran.stdout)["data"]["search"]
+        nodes.extend(search["nodes"])
+        if not search["pageInfo"]["hasNextPage"]:
+            break
+        cursor = search["pageInfo"]["endCursor"]
+    return nodes
+
+
+def queued_numbers(repo: Path, gh_repo: str | None) -> frozenset[int]:
+    """Return the user's open PRs in ``repo`` that are in the merge queue, where GitHub clears autoMergeRequest.
+
+    With ``gh_repo`` (``owner/name``) the search runs through gh, as gh pr list has no merge queue field.
+    A failed search warns and returns no PRs.
+    """
+    try:
+        if gh_repo is None:
+            fields = ["number", "mergeQueueEntry"]
+            nodes = with_retries(partial(pr_list, repo, "is:open", fields))
+        else:
+            nodes = _gh_queue_search(repo, gh_repo)
+        return frozenset(
+            node["number"] for node in nodes if node.get("mergeQueueEntry")
+        )
+    except (
+        subprocess.CalledProcessError,
+        json.JSONDecodeError,
+        KeyError,
+        TypeError,
+    ) as error:
+        print(f"warning: merge queue search failed: {error}", file=sys.stderr)
+        return frozenset()
 
 
 def pr_view(repo: Path, number: int, fields: Sequence[str]) -> dict[str, Any]:
