@@ -9,7 +9,7 @@ from typing import Any
 
 from conftest import ContributeRemote
 
-from llm_prompts import contribute
+from llm_prompts.github import contribute
 
 
 def _queue(*numbers: int) -> dict[str, Any]:
