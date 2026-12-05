@@ -25,6 +25,13 @@ from .common.console import log
 from .common.exit_reason import ExitReason, Reason
 from .git.network import run_with_retries, stderr_text
 from .github import api as github_api
+from .github.any_repo import (
+    add_open_parser,
+    checkout_of,
+    repo_parser,
+    require_target,
+    run_open,
+)
 from .guards.receipts import REVIEW_RECEIPTS, record_review
 from .home import set_root
 from .install import AGENT_CLASSES, REMOVED_AGENTS, prompts_dir, user_binary
@@ -1859,7 +1866,7 @@ def _run_command(
     update_parser = contribute_sub.add_parser(
         "update",
         help="Rebase your open PRs that are behind main onto it (dry run unless --apply).",
-        parents=[tool_parser],
+        parents=[tool_parser, repo_parser],
     )
     update_parser.add_argument(
         "--apply",
@@ -1883,7 +1890,7 @@ def _run_command(
     ready_parser = contribute_sub.add_parser(
         "ready",
         help="Mark a PR ready with its review:<tier> label and enable squash auto-merge, only if its CI passes and it has no blocked* label besides blocked:dependencies.",
-        parents=[tool_parser],
+        parents=[tool_parser, repo_parser],
     )
     ready_parser.add_argument("number", type=int, help="The PR number.")
     tier_help = f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs."
@@ -1892,6 +1899,7 @@ def _run_command(
         required=True,
         help=tier_help,
     )
+    add_open_parser(contribute_sub)
 
     pr_parser = subparsers.add_parser(
         "pr",
@@ -1912,20 +1920,7 @@ def _run_command(
 
     args = parser.parse_args()
 
-    if (
-        args.command == "contribute"
-        and args.contribute_command == "ready"
-        and args.tool is None
-    ):
-        ready_parser.error("ready requires --tool NAME.")
-
-    if (
-        args.command == "contribute"
-        and args.contribute_command == "update"
-        and args.numbers
-        and args.tool is None
-    ):
-        update_parser.error("--pr requires --tool NAME.")
+    require_target(args, {"ready": ready_parser, "update": update_parser})
 
     if (
         args.command == "contribute"
@@ -2304,12 +2299,25 @@ def _run_command(
         )
 
         run.subcommand = args.contribute_command
-        if args.contribute_command == "check-body":
-            return check_body(args.body_file, Path.cwd())
+        if args.contribute_command in ("check-body", "open"):
+            return (
+                run_open(args.repo, args.why, args.title)
+                if args.contribute_command == "open"
+                else check_body(args.body_file, Path.cwd())
+            )
         with run.exit_outcome("usage_error"):
             if args.tool is not None:
-                repo, prefix = _contribute_target(args.tool)
-                targets = [_ContributeTarget(args.tool, repo, prefix)]
+                targets = [_ContributeTarget(args.tool, *_contribute_target(args.tool))]
+            elif getattr(args, "repo", None):
+                targets = [
+                    _ContributeTarget(
+                        args.repo,
+                        Path.cwd()
+                        if args.contribute_command == "ready"
+                        else checkout_of(args.repo),
+                        "",
+                    )
+                ]
             else:
                 targets = _contribute_targets(
                     allow_empty=args.contribute_command == "list"
@@ -2320,7 +2328,7 @@ def _run_command(
                 return 0
             return list_targets(targets)
         if args.contribute_command == "ready":
-            return run_ready(targets[0].repo, args.number, args.tier)
+            return run_ready(targets[0].repo, args.number, args.tier, args.repo)
         if args.contribute_command == "update":
             return update_targets(
                 targets, args.apply, args.numbers or (), args.include_auto_merge

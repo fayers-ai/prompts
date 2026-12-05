@@ -1,0 +1,114 @@
+"""Tests for contribute commands on a repo outside the configured tools."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from llm_prompts import cli
+from llm_prompts.github import contribute
+
+TEMPLATE = "## What\n\n<!-- What changed. -->\n\n## Why\n\n<!-- Why it changed. -->\n"
+REPO_ROOT = Path(__file__).parents[2]
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
+@pytest.fixture
+def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return a checkout on branch ``fix`` one commit over ``origin/main``, which holds the PR template."""
+    remote, repo = tmp_path / "remote.git", tmp_path / "ci"
+    subprocess.run(["git", "init", "--bare", "-b", "main", str(remote)], check=True)
+    subprocess.run(["git", "clone", "-q", str(remote), str(repo)], check=True)
+    _git(repo, "config", "user.email", "a@b.c")
+    _git(repo, "config", "user.name", "a")
+    (repo / ".github/scripts").mkdir(parents=True)
+    (repo / ".github/PULL_REQUEST_TEMPLATE.md").write_text(TEMPLATE)
+    for path in (".github/pr-body.json", ".github/scripts/pr-body.js"):
+        (repo / path).write_text((REPO_ROOT / path).read_text())
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "init")
+    _git(repo, "push", "-q", "origin", "main")
+    _git(repo, "switch", "-qc", "fix")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "fix(ci): keep the label")
+    monkeypatch.chdir(repo)
+    return repo
+
+
+def _run(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int | None:
+    monkeypatch.setattr(sys, "argv", ["llm-prompts", "contribute", *argv])
+    return cli.main()
+
+
+def test_ready_rejects_a_repo_that_is_not_owner_slash_name(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        _run(monkeypatch, "ready", "3", "--repo", "ci", "--tier", "agent")
+    assert exit_info.value.code == 2
+    assert "'ci' is not OWNER/NAME" in capsys.readouterr().err
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize(
+    ("repo", "review_block", "pushed"),
+    [
+        ("o/ci", None, True),
+        ("o/ci", "no clean review", False),
+        ("o/other", None, False),
+    ],
+)
+def test_open_pushes_the_branch_and_opens_its_draft_only_past_the_gates(
+    checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    repo: str,
+    review_block: str | None,
+    pushed: bool,
+) -> None:
+    with (
+        patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
+        patch.object(contribute, "_review_block", return_value=review_block),
+        patch.object(contribute, "_review_limit_block", return_value=None),
+        patch.object(contribute, "_open_pr", return_value=(7, False)) as open_pr,
+    ):
+        status = cli_status(monkeypatch, "open", "--repo", repo, "--why", "Stalls.")
+    assert (status == 0) == pushed
+    assert bool(_git(checkout, "ls-remote", "origin", "fix")) == pushed
+    assert open_pr.called == pushed
+    if pushed:
+        base, branch, owner, title, commits = open_pr.call_args.args[1:6]
+        assert (base, branch, owner, title) == (
+            "origin/main",
+            "fix",
+            "",
+            "fix(ci): keep the label",
+        )
+        assert [commit.subject for commit in commits] == [title]
+        assert open_pr.call_args.kwargs == {"why": "Stalls."}
+
+
+def cli_status(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int | str | None:
+    try:
+        return _run(monkeypatch, *argv)
+    except SystemExit as exit_:
+        return exit_.code
+
+
+def test_update_with_repo_updates_the_checkout_here(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with (
+        patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
+        patch.object(contribute, "update_targets", return_value=0) as update,
+    ):
+        assert _run(monkeypatch, "update", "--repo", "o/ci", "--pr", "4") == 0
+    assert update.call_args.args[0] == [("o/ci", tmp_path, "")]

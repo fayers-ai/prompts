@@ -2963,7 +2963,9 @@ class TestContributeSubcommand:
         ):
             main()
         assert exc_info.value.code == 2
-        assert "--pr requires --tool NAME." in capsys.readouterr().err
+        assert (
+            "--pr requires --tool NAME or --repo OWNER/NAME." in capsys.readouterr().err
+        )
 
     def test_update_reaches_update_targets(self, tmp_path: Path) -> None:
         targets = [_ContributeTarget("tool-a", tmp_path / "a", "src/pkg/prompts/")]
@@ -3026,23 +3028,23 @@ class TestContributeSubcommand:
         ):
             main()
         assert exc_info.value.code == 2
-        assert "ready requires --tool NAME." in capsys.readouterr().err
+        assert "ready requires --tool NAME or --repo OWNER/NAME." in (
+            capsys.readouterr().err
+        )
 
-    def test_ready_reaches_run_ready(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        ("target", "slug"), [(["--tool", "tool-a"], None), (["--repo", "o/ci"], "o/ci")]
+    )
+    def test_ready_reaches_run_ready(
+        self, tmp_path: Path, target: list[str], slug: str | None
+    ) -> None:
         with (
             patch(
                 "sys.argv",
-                [
-                    "llm-prompts",
-                    "contribute",
-                    "ready",
-                    "3",
-                    "--tool",
-                    "tool-a",
-                    "--tier",
-                    "owner",
-                ],
+                ["llm-prompts", "contribute", "ready", "3", *target, "--tier", "owner"],
             ),
+            patch("llm_prompts.cli.Path.cwd", return_value=tmp_path),
+            patch("llm_prompts.cli._contribute_targets", return_value=[]),
             patch(
                 "llm_prompts.cli._contribute_target",
                 return_value=(tmp_path, "src/pkg/prompts/"),
@@ -3050,7 +3052,7 @@ class TestContributeSubcommand:
             patch("llm_prompts.github.contribute.run_ready", return_value=0) as mock,
         ):
             assert main() == 0
-        mock.assert_called_once_with(tmp_path, 3, "owner")
+        mock.assert_called_once_with(tmp_path, 3, "owner", slug)
 
 
 class TestGetGhLoginWithoutGh:
