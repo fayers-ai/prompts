@@ -23,6 +23,9 @@ echo "==a:[1:9]"
 echo "==b:[1:9]"
 echo "other.py:2: R0801 Similar lines in 2 files"
 echo "==other:[1:9]"
+echo "a.py:3: R0801 Similar lines in 2 files"
+echo "==other:[1:9]"
+echo "==more:[1:9]"
 """
 
 
@@ -66,7 +69,7 @@ def test_flags_long_files_test_heavy_changes_and_duplicates(
     assert any("a.py: file has 6 lines" in line for line in findings)
     assert any("10 test lines for 6 source lines" in line for line in findings)
     assert any(line.startswith("a.py:1: R0801") for line in findings)
-    assert not any("other.py" in line for line in findings)
+    assert not any("other.py" in line or "a.py:3" in line for line in findings)
 
 
 @pytest.mark.parametrize(("lines", "flagged"), [(7, False), (8, False), (9, True)])
