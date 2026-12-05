@@ -1274,8 +1274,13 @@ class TestPrimaryCheckoutGuard:
 
         return run
 
-    def test_blocks_changes_to_the_primary_checkout(self, primary: RunHook) -> None:
-        blocked = primary("git commit -m x")
+    @pytest.mark.parametrize(
+        "command", ["git commit -m x", "time git commit -m x", "n=$((n+1)); git push"]
+    )
+    def test_blocks_changes_to_the_primary_checkout(
+        self, primary: RunHook, command: str
+    ) -> None:
+        blocked = primary(command)
         assert blocked is not None and "worktree" in (blocked.block or "")
 
     def test_allows_reads_fast_forwards_and_worktree_commands(

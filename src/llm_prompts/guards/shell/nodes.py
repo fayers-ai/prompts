@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any, cast
 
+from cline_hooks.handlers.commands import parse_command
+
 HEREDOC_BODY = re.compile(
     r"(?P<op><<(?P<dash>-)?\s*(?P<escape>\\?)(?P<quote>['\"]?)(?P<word>\w+)(?P=quote))"
     r"(?P<rest>[^\n]*\n).*?^(?(dash)\t*)(?P=word)$",
@@ -13,7 +15,7 @@ HEREDOC_BODY = re.compile(
 
 
 def shell_nodes(line: str) -> list[Any] | None:
-    """Return the bashlex nodes of a shell line, or None where it does not parse.
+    """Return the bashlex nodes of a shell line, or None where it does not parse. A line using syntax bashlex does not support, such as `$((...))` or `time`, is split on its operators.
 
     Where the line does not parse as it is, the literal body of each heredoc whose delimiter is quoted is left out, and the result counts only where each such delimiter ends its word and starts a heredoc redirect, and the rest of its line holds no quote, backtick, `$(` or line continuation.
     """
@@ -23,6 +25,8 @@ def shell_nodes(line: str) -> list[Any] | None:
 
     try:
         return cast("list[Any]", bashlex.parse(line))
+    except NotImplementedError:
+        return parse_command(line)
     except (bashlex.errors.ParsingError, IndexError):
         pass
     text, rewritten, end = "", set(), 0
@@ -38,7 +42,7 @@ def shell_nodes(line: str) -> list[Any] | None:
             end = m.end()
     try:
         nodes = bashlex.parse(text + line[end:]) if rewritten else None
-    except (bashlex.errors.ParsingError, IndexError):
+    except (bashlex.errors.ParsingError, IndexError, NotImplementedError):
         return None
     redirects: set[int] = set()
 
