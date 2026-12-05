@@ -6,13 +6,13 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from cline_hooks.core.plugin import HookResult, HooksPlugin
+from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.search_scope import effective_cwd
 
 from ..size.prompt_lint import lint_text
 from .commit_guard import _parse
-from .gate import guards_active
+from .gate import GatePlugin, guards_active
 from .shell.nodes import HEREDOC_BODY
 
 if TYPE_CHECKING:
@@ -108,7 +108,7 @@ def failures(command: str, root: str) -> list[tuple[str, int, str]]:
     ]
 
 
-class ArtifactText(HooksPlugin):
+class ArtifactText(GatePlugin):
     """Blocks a commit, PR or issue whose text has a banned word, a non-ASCII character or a semicolon."""
 
     def on_hook(
