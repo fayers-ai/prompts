@@ -119,6 +119,37 @@ describe("work", () => {
 		assert.match(await work({ action: "start", key: "c" }, next), /started c/);
 	});
 
+	test("the first turn flags each doing ask with no live fork, and says nothing without one", async () => {
+		const { ext, work, ctx } = await load();
+		await ext.fire("session_start", { reason: "startup" }, ctx);
+		assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ctx), undefined);
+		await work({ action: "add", key: "a", text: "fix a" });
+		await ext.fire("session_start", { reason: "resume" }, ctx);
+		assert.match((await ext.fire("before_agent_start", { prompt: "hi" }, ctx))?.message.content, /Doing asks with no live fork: a\./);
+	});
+
+	test("the reply and the note flag a doing ask whose forks all finished and a waiting ask a fork finished for", async () => {
+		const { ext, work, ctx } = await load(3);
+		const registry = Symbol.for("pi-context.registry");
+		const fork = (name: string, state: string, endedAt?: number) => ({ name, state, task: "", endedAt });
+		let runs = [fork("a", "running")];
+		(globalThis as any)[registry] = { all: () => runs, live: () => runs.filter((run) => run.state === "running") };
+		try {
+			await work({ action: "add", key: "a", text: "fix a" });
+			await work({ action: "add", key: "b", text: "fix b" });
+			assert.doesNotMatch(await work({ action: "list" }), /Stale/);
+			await work({ action: "wait", key: "b" });
+			runs = [fork("a", "done", Date.now()), fork("b", "done", Date.now() + 1)];
+			const reply = await work({ action: "list" });
+			assert.match(reply, /Stale asks.*a \(its forks finished\), b \(a fork finished since it waited\)/);
+			assert.match(ext.module.workNote(ctx), /\| stale: a \(its forks finished\), b/);
+			await work({ action: "done", key: "a" });
+			assert.doesNotMatch(await work({ action: "list" }), /a \(its forks/);
+		} finally {
+			delete (globalThis as any)[registry];
+		}
+	});
+
 	test("done and drop end an ended session's asks", async () => {
 		const { ext, work, ctxFor } = await load();
 		await work({ action: "add", key: "a", text: "fix a" });

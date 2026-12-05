@@ -89,6 +89,13 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "maintenance",
+        "enabled",
+        False,
+        "Turn on maintenance mode in every session: handle every PR watch, run regular retrospectives and look for fai improvements.",
+        rendered=True,
+    ),
+    Setting(
         "pi",
         "claude_plugin_skills",
         True,
