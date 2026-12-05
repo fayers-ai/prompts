@@ -203,7 +203,7 @@ def _copies(lines: list[str], block: list[str]) -> int:
 
 
 def _duplicates(repo: Path, files: list[str], base: str) -> list[str]:
-    """Return the pylint duplicate-code messages that mention a changed file and show a block some file holds more often than at ``base``, or not in a row as shown, empty when pylint is missing.
+    """Return the pylint duplicate-code messages whose modules hold a changed file and show a block some file holds more often than at ``base``, or not in a row as shown, empty when pylint is missing.
 
     shortcut: Python only through pylint in the repo's .venv or on PATH, no jscpd, upgrade when its report format is verified.
     """
@@ -220,8 +220,7 @@ def _duplicates(repo: Path, files: list[str], base: str) -> list[str]:
     current = [
         message
         for message in _pylint_duplicates(pylint, repo, python)
-        if message[0].split(":")[0] in files
-        or {*_module_paths(message, python)} & {*files}
+        if {*_module_paths(message, python)} & {*files}
     ]
     if not current:
         return []
@@ -249,7 +248,7 @@ def _duplicates(repo: Path, files: list[str], base: str) -> list[str]:
     return [
         message[0]
         for message in current
-        if not (paths := _module_paths(message, python)) or gained(message, paths)
+        if gained(message, _module_paths(message, python))
     ]
 
 
