@@ -19,6 +19,7 @@ from typing import Any, Self, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from support.temp_root import isolate_temp_root
 from worker_share import (
     RUN_DIR,
     SharedScheduling,
@@ -34,6 +35,8 @@ from llm_prompts.github import api as github_api
 from llm_prompts.github.contribute import Pr
 from llm_prompts.size.guard import CheckResult
 from llm_prompts.tools import clones, setup
+
+isolate_temp_root()
 
 VERSION_KEYS = {"commit", "base", "local", "dirty", "ahead", "release", "label"}
 
@@ -57,9 +60,8 @@ def _verb_tokens(argv: list[str]) -> list[str]:
 def _matches_repo(argv: list[str], repo: str | Path | None, cwd: Any = None) -> bool:
     if repo is None:
         return True
-    repo_str = str(repo)
-    return (cwd is not None and str(cwd) == repo_str) or any(
-        tok == "-C" and argv[i + 1] == repo_str for i, tok in enumerate(argv[:-1])
+    return (cwd is not None and str(cwd) == str(repo)) or any(
+        tok == "-C" and argv[i + 1] == str(repo) for i, tok in enumerate(argv[:-1])
     )
 
 
