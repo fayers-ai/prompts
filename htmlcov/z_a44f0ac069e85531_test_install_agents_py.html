@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_install_antigravity_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-05 22:54 +0000
+            created at 2026-12-05 22:58 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -104,8 +104,8 @@
     <p class="run run2"><span class="n"><a id="t22" href="#t22">22</a></span><span class="t">    <span class="nam">get_managed_dirs</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t23" href="#t23">23</a></span><span class="t"><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t24" href="#t24">24</a></span><span class="t"><span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">install</span> <span class="key">import</span> <span class="nam">main</span> <span class="key">as</span> <span class="nam">install_main</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t"><span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">manifest</span> <span class="key">import</span> <span class="nam">AgentManifest</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t"><span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">render_template</span> <span class="key">import</span> <span class="nam">parse_frontmatter</span><span class="op">,</span> <span class="nam">split_frontmatter</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t"><span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">render</span><span class="op">.</span><span class="nam">manifest</span> <span class="key">import</span> <span class="nam">AgentManifest</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t"><span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">render</span><span class="op">.</span><span class="nam">template</span> <span class="key">import</span> <span class="nam">parse_frontmatter</span><span class="op">,</span> <span class="nam">split_frontmatter</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t27" href="#t27">27</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t28" href="#t28">28</a></span><span class="t"><span class="nam">pytestmark</span> <span class="op">=</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">mark</span><span class="op">.</span><span class="nam">usefixtures</span><span class="op">(</span><span class="str">&quot;bare_tree&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t29" href="#t29">29</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -1032,7 +1032,7 @@
     <p class="run run2"><span class="n"><a id="t950" href="#t950">950</a></span><span class="t">        <span class="nam">self</span><span class="op">,</span> <span class="nam">claude_home</span><span class="op">:</span> <span class="nam">Path</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t951" href="#t951">951</a></span><span class="t">    <span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t952" href="#t952">952</a></span><span class="t">        <span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">install</span> <span class="key">import</span> <span class="nam">uninstall</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t953" href="#t953">953</a></span><span class="t">        <span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">manifest</span> <span class="key">import</span> <span class="nam">read_manifest</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t953" href="#t953">953</a></span><span class="t">        <span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">render</span><span class="op">.</span><span class="nam">manifest</span> <span class="key">import</span> <span class="nam">read_manifest</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t954" href="#t954">954</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t955" href="#t955">955</a></span><span class="t">        <span class="nam">agents_dir</span> <span class="op">=</span> <span class="nam">claude_home</span> <span class="op">/</span> <span class="str">&quot;.claude&quot;</span> <span class="op">/</span> <span class="str">&quot;agents&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t956" href="#t956">956</a></span><span class="t">        <span class="nam">manifest_files</span> <span class="op">=</span> <span class="nam">set</span><span class="op">(</span><span class="nam">read_manifest</span><span class="op">(</span><span class="op">)</span><span class="op">[</span><span class="str">&quot;claude-code&quot;</span><span class="op">]</span><span class="op">[</span><span class="str">&quot;files&quot;</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -1332,7 +1332,7 @@
     <p class="run run2"><span class="n"><a id="t1250" href="#t1250">1250</a></span><span class="t">                <span class="str">&quot;llm_prompts.install._discover_overlay_paths&quot;</span><span class="op">,</span> <span class="nam">return_value</span><span class="op">=</span><span class="op">[</span><span class="nam">overlay</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1251" href="#t1251">1251</a></span><span class="t">            <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1252" href="#t1252">1252</a></span><span class="t">            <span class="nam">patch</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1253" href="#t1253">1253</a></span><span class="t">                <span class="str">&quot;llm_prompts.size_guard._discover_overlay_paths&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1253" href="#t1253">1253</a></span><span class="t">                <span class="str">&quot;llm_prompts.size.guard._discover_overlay_paths&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1254" href="#t1254">1254</a></span><span class="t">                <span class="nam">return_value</span><span class="op">=</span><span class="op">[</span><span class="nam">overlay</span><span class="op">]</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1255" href="#t1255">1255</a></span><span class="t">            <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1256" href="#t1256">1256</a></span><span class="t">        <span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -1361,7 +1361,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_install_antigravity_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-05 22:54 +0000
+            created at 2026-12-05 22:58 +0000
         </p>
     </div>
 </footer>
