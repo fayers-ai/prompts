@@ -286,7 +286,7 @@ def run(*, check: bool) -> None:
         from .settings_app import SettingsApp
 
         app = SettingsApp(load_doc(), tool_settings.load_tools())
-        if app.run(inline=True):
+        if app.run():
             _apply(app.changed_tables)
         return
     config = read_config()

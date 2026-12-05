@@ -263,7 +263,7 @@ def test_in_a_terminal_it_opens_the_editor(
 
     assert _run(monkeypatch) in (None, 0)
 
-    assert [inline for _, inline in opened] == [True]
+    assert [inline for _, inline in opened] == [False]
     assert capsys.readouterr().out == ""
 
 
