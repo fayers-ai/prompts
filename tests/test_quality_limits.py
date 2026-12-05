@@ -69,9 +69,17 @@ def test_flags_long_files_test_heavy_changes_and_duplicates(
     assert not any("other.py" in line for line in findings)
 
 
-@pytest.mark.parametrize(("lines", "flagged"), [(7, False), (8, False), (9, True)])
+@pytest.mark.parametrize(
+    ("line", "lines", "unit"),
+    [
+        ("x = 2", 7, None),
+        ("x = 2", 8, None),
+        ("x = 2", 9, "non-import statements"),
+        ("x = (", 9, "lines"),
+    ],
+)
 def test_flags_a_long_committed_file_only_when_the_change_grows_it(
-    isolated_config_dir: Path, tmp_path: Path, lines: int, flagged: bool
+    isolated_config_dir: Path, tmp_path: Path, line: str, lines: int, unit: str | None
 ) -> None:
     repo = _repo(tmp_path / "r")
     (repo / "a.py").write_text("x = 1\n" * 8, encoding="utf-8")
@@ -81,16 +89,17 @@ def test_flags_a_long_committed_file_only_when_the_change_grows_it(
         + ["commit", "-qm", "base"],
         check=True,
     )
-    (repo / "a.py").write_text("x = 2\n" * lines, encoding="utf-8")
+    (repo / "a.py").write_text(f"{line}\n" * lines, encoding="utf-8")
 
-    findings = limit_findings(repo)
+    findings = [f for f in limit_findings(repo) if "a.py: file has" in f]
 
-    assert any("a.py: file has" in line for line in findings) is flagged
-    if flagged:
-        assert (
-            "a.py: file has 9 lines, over the limit of 5,"
-            " and the change grew it from 8 to 9 non-import statements"
-        ) in findings
+    assert findings == (
+        [
+            f"a.py: file has 9 lines, over the limit of 5, and the change grew it from 8 to 9 {unit}"
+        ]
+        if unit
+        else []
+    )
 
 
 def test_skips_a_long_python_file_that_gains_only_imports_and_wrapped_lines(
