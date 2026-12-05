@@ -1,0 +1,7 @@
+// Hides the tools that wait on a user, AskUserQuestion and the asks tool, from a session that nothing draws, such as `claude -p`.
+const HEADLESS_HIDDEN = ['AskUserQuestion', 'asks']
+
+export function register(on) {
+  on('tool.offer', async ($, e, next) =>
+    HEADLESS_HIDDEN.includes(e.tool) && (await $.session.surface()) === null ? { isOffered: false } : next(e))
+}
