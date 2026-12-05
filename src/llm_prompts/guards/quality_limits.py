@@ -27,8 +27,8 @@ _PYLINT_MESSAGE = re.compile(r"^\S+:\d+: R0801 ")
 _PYLINT_START = re.compile(r"^\S+:\d+: ")
 
 
-def _size(path: str, source: str) -> int:
-    """Return the statements of Python ``source`` that are not imports, else its lines."""
+def _size(path: str, source: str) -> tuple[int, str]:
+    """Return the non-import statements of Python ``source``, else its lines, with the unit."""
     if path.endswith(".py"):
         try:
             tree = ast.parse(source)
@@ -39,14 +39,14 @@ def _size(path: str, source: str) -> int:
                 isinstance(node, ast.stmt)
                 and not isinstance(node, (ast.Import, ast.ImportFrom))
                 for node in ast.walk(tree)
-            )
-    return len(source.splitlines())
+            ), "non-import statements"
+    return len(source.splitlines()), "lines"
 
 
 def _base_size(repo: Path, path: str, base: str) -> int:
     """Return the size of ``path`` at ``base``, 0 when it is new."""
     shown = run_git(repo, "show", f"{base}:{path}")
-    return 0 if shown.returncode else _size(path, shown.stdout)
+    return 0 if shown.returncode else _size(path, shown.stdout)[0]
 
 
 def long_files(repo: Path, files: list[str], base: str) -> list[str]:
@@ -56,10 +56,10 @@ def long_files(repo: Path, files: list[str], base: str) -> list[str]:
     sources = {name: (repo / name).read_text(encoding="utf-8") for name in files}
     return [
         f"{name}: file has {length} lines, over the limit of {limit}, and the change grew it"
-        f" from {was} to {now} {'non-import statements' if name.endswith('.py') else 'lines'}"
+        f" from {was} to {now} {size[1]}"
         for name, source in sources.items()
         if (length := len(source.splitlines())) > limit
-        and (now := _size(name, source))
+        and (now := (size := _size(name, source))[0])
         > (was := _base_size(repo, old.get(name, name), base))
     ]
 
