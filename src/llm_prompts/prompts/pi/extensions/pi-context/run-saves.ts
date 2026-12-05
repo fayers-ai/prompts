@@ -1,33 +1,40 @@
 // Saves a run whole once and then only its changed fields, and merges those records back into the runs on restore.
 import { isOwnRun, type Run } from "./registry.ts";
 
+/** A saved record: a whole run, or with `delta` only the fields that changed since the record before it. */
+type Saved = Partial<Run> & { id: string; delta?: true };
+
+const fieldsOf = (run: Run): Record<string, string> => Object.fromEntries(Object.entries(run).map(([key, value]) => [key, JSON.stringify(value)]));
+
 export class RunSaves {
 	private saved = new Map<string, Record<string, string>>();
 
 	/** Appends the run whole the first time and only its changed fields after, a cleared field as null, and nothing where none changed. */
-	save(run: Run, append: (data: Partial<Run>) => void) {
-		const current = Object.fromEntries(Object.entries(run).map(([key, value]) => [key, JSON.stringify(value)]));
+	save(run: Run, append: (data: Saved) => void) {
+		const current = fieldsOf(run);
 		const previous = this.saved.get(run.id);
 		const changed = [...new Set([...Object.keys(current), ...Object.keys(previous ?? {})])].filter((key) => current[key] !== previous?.[key]);
 		if (previous && !changed.length) return;
-		append(previous ? { id: run.id, ...Object.fromEntries(changed.map((key) => [key, run[key as keyof Run] ?? null])) } : { ...run });
+		append(previous ? { id: run.id, delta: true, ...Object.fromEntries(changed.map((key) => [key, run[key as keyof Run] ?? null])) } : { ...run });
 		this.saved.set(run.id, current);
 	}
 
-	clear() {
-		this.saved.clear();
+	/** Forgets every saved run, then takes `runs` as saved, so their next saves hold only changed fields. */
+	reset(runs: Iterable<Run> = []) {
+		this.saved = new Map([...runs].map((run) => [run.id, fieldsOf(run)]));
 	}
 }
 
-/** The latest state of each own run, where a record holding only changed fields merges into the one before it. */
+/** The latest state of each own run. A whole record replaces the one before it. A delta record, or an unmarked record without a name, merges into it. */
 export function savedRuns(entries: { type: string; customType?: string; data?: unknown }[], type: string, saves: RunSaves): Map<string, Run> {
-	saves.clear();
 	const latest = new Map<string, Run>();
 	for (const entry of entries) {
 		if (entry.type !== "custom" || entry.customType !== type) continue;
-		const data = entry.data as Run;
-		const merged = { ...latest.get(data.id), ...Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value ?? undefined])) } as Run;
+		const { delta, ...data } = entry.data as Saved;
+		const base = delta || !("name" in data) ? latest.get(data.id) : undefined;
+		const merged = { ...base, ...Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value ?? undefined])) } as Run;
 		if (isOwnRun(merged)) latest.set(data.id, merged);
 	}
+	saves.reset(latest.values());
 	return latest;
 }
