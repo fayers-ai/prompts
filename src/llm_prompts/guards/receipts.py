@@ -20,6 +20,7 @@ REVIEWED = "\0reviewed"
 REVIEW_SCOPED = "\0review scoped"
 REVIEW_RECEIPTS = {"scope": REVIEW_SCOPED, "clean": REVIEWED}
 _REVIEWS_KEPT = 64
+RECEIPTS_KEPT = 1024
 
 
 def _git(toplevel: Path, *args: str) -> str | None:
@@ -185,15 +186,17 @@ class ReceiptStore:
     def update(
         self, toplevel: Path, command: str, change: Callable[[str | None], str]
     ) -> str | None:
-        """Replace the value stored for the repo, or for the command run in it, with ``change`` of it, holding a lock so parallel sessions keep each other's values, and return the old value."""
+        """Replace the value stored for the repo, or for the command run in it, with ``change`` of it, and return the old value.
+
+        It holds a lock so parallel sessions keep each other's values, and keeps only the latest-written receipts.
+        """
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._path.with_name(f"{self._path.name}.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             receipts = self._read()
-            old = receipts.get(_key(toplevel, command))
-            write_json_atomic(
-                self._path, {**receipts, _key(toplevel, command): change(old)}
-            )
+            old = receipts.pop(_key(toplevel, command), None)
+            receipts[_key(toplevel, command)] = change(old)
+            write_json_atomic(self._path, dict(list(receipts.items())[-RECEIPTS_KEPT:]))
             return old
 
     def stored(self, toplevel: Path, command: str = "") -> str | None:
