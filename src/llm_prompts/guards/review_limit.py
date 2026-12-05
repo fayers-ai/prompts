@@ -100,8 +100,39 @@ def open_pr_count(cwd: str, repo: str) -> int | None:
     return count - len(queued.split()) if queued is not None else count
 
 
+AFK_LIMIT_FACTOR = 2
+
+
+def afk_active() -> bool:
+    """Return whether a live pi session has an AFK state file."""
+    from ..install import _pi_agent_dir
+
+    try:
+        return any(
+            _pid_alive(int(file.read_text()))
+            for file in (_pi_agent_dir() / "pi-context" / "afk").glob("*.pid")
+        )
+    except (OSError, ValueError):
+        return False
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
 def review_limit(scope: str) -> int:
-    """Return the most reviews the user may have open in ``scope``."""
+    """Return the most reviews the user may have open in ``scope``, raised while a session is AFK."""
+    limit = _configured_review_limit(scope)
+    return limit * AFK_LIMIT_FACTOR if afk_active() else limit
+
+
+def _configured_review_limit(scope: str) -> int:
     try:
         reviews = read_config().get("reviews", {})
         repos = {key.lower(): value for key, value in reviews.get("repos", {}).items()}
