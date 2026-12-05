@@ -180,10 +180,12 @@
 | tests/benchmark/test\_bench\_user.py                                     |      265 |        2 |     99% |   158-159 |
 | tests/benchmark/test\_bench\_variant.py                                  |      301 |        1 |     99% |       541 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
-| tests/conftest.py                                                        |      522 |       26 |     95% |175, 317-318, 321, 324, 327, 338, 394, 477-488, 493-495, 513-514, 528, 605-609, 701, 921, 961, 971, 1156, 1164 |
+| tests/conftest.py                                                        |      523 |       26 |     95% |177, 319-320, 323, 326, 329, 340, 396, 479-490, 495-497, 515-516, 530, 607-611, 703, 923, 963, 973, 1158, 1166 |
 | tests/contribute/test\_any\_repo.py                                      |       61 |        0 |    100% |           |
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
+| tests/support/\_\_init\_\_.py                                            |        0 |        0 |    100% |           |
+| tests/support/temp\_root.py                                              |       19 |        3 |     84% |     20-22 |
 | tests/test\_afk.py                                                       |       17 |        0 |    100% |           |
 | tests/test\_agent\_levels.py                                             |       16 |        0 |    100% |           |
 | tests/test\_artifact\_text.py                                            |       39 |        0 |    100% |           |
@@ -200,7 +202,7 @@
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       41 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
-| tests/test\_conftest.py                                                  |       94 |        4 |     96% |194-196, 209 |
+| tests/test\_conftest.py                                                  |      112 |        4 |     96% |196-198, 211 |
 | tests/test\_contribute.py                                                |      510 |        0 |    100% |           |
 | tests/test\_contribute\_worktrees.py                                     |     2816 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
@@ -281,7 +283,7 @@
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47025** |  **849** | **98%** |           |
+| **TOTAL**                                                                | **47063** |  **852** | **98%** |           |
 
 
 ## Setup coverage badge
