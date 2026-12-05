@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -170,3 +171,16 @@ def test_import_skips_the_shell_parser() -> None:
         [sys.executable, "-c", check], capture_output=True, text=True, check=True
     )
     assert completed.stdout.strip() == "False"
+
+
+@pytest.mark.usefixtures("open_prs")
+def test_the_limit_doubles_while_a_session_is_afk(
+    isolated_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (isolated_config_dir / "config.toml").write_text("[reviews]\nmax_in_flight = 5\n")
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(tmp_path))
+    assert _guard("gh pr create --fill") is not None
+    afk = tmp_path / "pi-context" / "afk"
+    afk.mkdir(parents=True)
+    (afk / "session.pid").write_text(str(os.getpid()))
+    assert _guard("gh pr create --fill") is None
