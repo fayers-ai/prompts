@@ -7,6 +7,7 @@ Covers llm-prompts, cline-hooks and mcp-memory. Read the TARGET repo's AGENTS.md
 - MUST get different-model review and fix notes until re-review has none, then MUST run `contribute ready --tool NAME N --tier TIER`
   once CI passes, marking it ready with squash auto-merge and `review:<tier>`. It refuses `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
+- Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open`.
 - `watch gh-pr` MUST add `--until comments`, on ready PRs also `--until blocked`.
 
 ## Prompt sources (`**/prompts/**`)
@@ -14,7 +15,7 @@ Covers llm-prompts, cline-hooks and mcp-memory. Read the TARGET repo's AGENTS.md
 Prompts use `llm-prompts contribute`, never a manual branch. Each worktree branch is a PR:
 
 - MUST work in a `git worktree` on your own branch from `origin/main`, any number of commits ahead.
-  `list` shows each worktree's state offline, flagging a diff over `.github/pr-body.json`'s line guideline.
+  `list` shows each worktree's state offline, flagging a diff over the PR line guideline.
 - A change needing an unmerged same-repo change MUST go in that change's worktree and PR, never stacked.
   `sync` skips a branch holding another worktree's or other local `main` commits.
 - `sync --tool NAME --branch B` records the worktree, local only: `sync` squashes it into local `main`, pulls remote changes, never pushes or touches a PR.
@@ -33,11 +34,11 @@ Prompts use `llm-prompts contribute`, never a manual branch. Each worktree branc
 - `contribute` works without gh given GH_TOKEN/GITHUB_TOKEN.
 - MUST keep each primary checkout on `main`, work in a worktree, never a fresh clone.
 - Every PR SHOULD target `main`. Link cross-repo PRs only with `sync --depends-on` (`TOOL:BRANCH`/`owner/repo#N`).
-  Sync writes the `Depends on` lines. MUST NOT copy another PR's commits or add rebase notes.
+  MUST NOT copy another PR's commits or add rebase notes.
 - Shared CI logic MUST live in {{ ci_repo }}. Other repos MUST import, not copy it.
 - Check push access with `gh repo view --json viewerPermission`. Without `WRITE`/`MAINTAIN`/`ADMIN`, push to a fork from `gh repo fork --remote`, else `git push -u origin <branch>`.
   Then `gh pr create --draft --fill` (`--head <user>:<branch>` for a fork).
-- To change your own PR, MUST fold each change into its commit with `git commit --fixup=<sha>` and `git -c sequence.editor=: rebase -i --autosquash <base>`, push with `--force-with-lease`
+- To change your own PR, MUST fold each change into its commit with `git commit --fixup=<sha>` and an autosquash rebase, push with `--force-with-lease`
   and edit the PR in place. MUST close only a dropped PR.
 
 ## Before opening
@@ -51,9 +52,9 @@ Prompts use `llm-prompts contribute`, never a manual branch. Each worktree branc
 ## PR content
 
 - Follow the template (What/Why, optional Dependencies/Issues: `Refs #<n>`). MUST run `llm-prompts contribute check-body FILE` on a body before `gh pr create`/`edit`.
-- `sync` writes the recorded Why and no placeholder comments. A body edit MUST NOT contain `<!--`. Sync marks What bullets `[](#sync)`.
+- `sync` writes the recorded Why. A body edit MUST NOT contain `<!--`. Sync marks What bullets `[](#sync)`.
   At most 3 short bullets per section, not restating the title. Descriptions MUST be easy for reluctant reviewers to follow.
-- Title: first commit's subject plus `(+N more)`, the squash subject. A multi-commit PR MUST set one with `--title B "TEXT"`.
+- Title: first commit's subject plus `(+N more)`. A multi-commit PR MUST set one with `--title B "TEXT"`.
 - Description: full-sentence WHAT/WHY bullets, no HOW, diff restating or process notes.
 - MUST post an eagle-vision plan dir you used or the user names once as its own PR comment:
   `python3 "{{SKILL_DIR}}/../eagle-vision/focus.py" comment <dir> | gh pr comment <pr-url> --body-file -`. MUST NOT put it in the description.
