@@ -35,7 +35,7 @@ from urllib.request import url2pathname
 
 from jinja2 import TemplateError
 
-from . import console, telemetry_core
+from . import console, retired, telemetry_core
 from .claude_models import catalogue
 from .colors import paint
 from .console import LogLevel, log
@@ -1947,7 +1947,7 @@ def _install_skills(
             previous_manifest,
             layers,
         )
-    return managed
+    return retired.prune_skills(dest_root, managed)
 
 
 def _install_plugin_skills(
