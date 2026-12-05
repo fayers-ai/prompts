@@ -143,7 +143,7 @@
 | src/llm\_prompts/watch/sources/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/command.py                                |       36 |        1 |     97% |        55 |
 | src/llm\_prompts/watch/sources/github\_issue.py                          |       77 |        3 |     96% |34, 138, 140 |
-| src/llm\_prompts/watch/sources/github\_pr.py                             |      180 |        4 |     98% |85, 144, 233, 235 |
+| src/llm\_prompts/watch/sources/github\_pr.py                             |      180 |        4 |     98% |85, 144, 235, 237 |
 | src/llm\_prompts/watch/sources/github\_triage.py                         |      108 |        6 |     94% |137, 165, 242, 253-254, 256 |
 | src/llm\_prompts/watch/sources/rest.py                                   |       90 |        3 |     97% | 60-61, 83 |
 | tests/benchmark/\_\_init\_\_.py                                          |        0 |        0 |    100% |           |
