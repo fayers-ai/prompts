@@ -237,6 +237,21 @@ def test_an_update_whose_scripts_still_run_the_saved_copy_restores_the_env(
 
 
 @pytest.mark.real_io
+def test_the_recover_script_fails_when_a_script_path_is_a_directory(
+    tmp_path: Path,
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    shutil.copytree(env_dir, tmp_path / "copy", symlinks=True)
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+    entrypoint.unlink()
+    entrypoint.mkdir()
+
+    recover = _run(entrypoint.with_name("llm-prompts-recover"))
+
+    assert recover.returncode != 0
+
+
+@pytest.mark.real_io
 def test_a_restore_that_cannot_link_the_scripts_back_keeps_the_way_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

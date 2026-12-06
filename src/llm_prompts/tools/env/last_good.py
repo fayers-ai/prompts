@@ -98,8 +98,9 @@ def write_recover_script(env_dir: Path, snapshot: Path) -> None:
             lock_and_rerun=shlex.quote(_LOCK_AND_RERUN),
             lock=shlex.quote(str(auto_update.lock_path())),
             links="".join(
-                f"ln -sf {shlex.quote(str(env_dir / 'bin' / path.name))} "
-                f"{shlex.quote(str(path))} || unlinked=1\n"
+                f"ln -sfn {shlex.quote(str(env_dir / 'bin' / path.name))} "
+                f"{shlex.quote(str(path))} && [ -L {shlex.quote(str(path))} ] "
+                "|| unlinked=1\n"
                 for path in entrypoint_paths(env_dir)
             ),
             python=shlex.join(python_argv(env_dir / "bin" / "python")),
