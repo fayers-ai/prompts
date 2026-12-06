@@ -828,6 +828,7 @@ class AutoReinstallPlugin(HooksPlugin):
     def _run_update(self, paths: list[Path]) -> HookResult:
         """Reinstall the edited prompt files, reporting the outcome as a hook note."""
         from ..common.telemetry import HOOK_TRIGGER, TRIGGER_ENV
+        from ..tools.auto_update import LOCK_WAIT_ENV
 
         command = [
             "llm-prompts",
@@ -841,7 +842,7 @@ class AutoReinstallPlugin(HooksPlugin):
                 capture_output=True,
                 text=True,
                 timeout=30,
-                env={**os.environ, TRIGGER_ENV: HOOK_TRIGGER},
+                env={**os.environ, TRIGGER_ENV: HOOK_TRIGGER, LOCK_WAIT_ENV: "0"},
             )
         except (FileNotFoundError, subprocess.TimeoutExpired):
             logger.warning("Failed to run llm-prompts update")
