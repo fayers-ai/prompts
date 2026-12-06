@@ -27,12 +27,15 @@ from ..git.squash_subject import squash_pr_number
 from . import repos
 from .env.last_good import (
     STARTUP_CHECK,
+    clone_or_self,
     discard,
     in_use_path,
     entrypoint_paths,
+    link_copy,
     recover_script,
     relink_entrypoints,
     run_scripts_from,
+    saved_env_problem,
     scripts_left_to_force,
     trash_path,
     write_recover_script,
@@ -845,23 +848,9 @@ def _drop_snapshot(env_dir: Path, snapshot: Path) -> None:
     The copy stays until the next update replaces it, so a script that started from it can finish.
     """
     relink_entrypoints(env_dir)
-    in_use_path(snapshot).unlink(missing_ok=True)
-    _drop_recover_script(env_dir)
-
-
-def _link_or_copy(source: str, destination: str) -> None:
-    """Hard link a file, copying it where linking fails.
-
-    The uv receipt is always copied, because uv rewrites it in place.
-    """
-    if Path(source).name != "uv-receipt.toml":
-        try:
-            os.link(source, destination)
-        except OSError:
-            pass
-        else:
-            return
-    shutil.copy2(source, destination)
+    if saved_env_problem(env_dir) is None:
+        in_use_path(snapshot).unlink(missing_ok=True)
+        _drop_recover_script(env_dir)
 
 
 def _snapshot(env_dir: Path, snapshot: Path) -> bool:
@@ -870,8 +859,7 @@ def _snapshot(env_dir: Path, snapshot: Path) -> bool:
     try:
         snapshot.parent.mkdir(exist_ok=True)
         discard(snapshot)
-        shutil.rmtree(partial, ignore_errors=True)
-        shutil.copytree(env_dir, partial, symlinks=True, copy_function=_link_or_copy)
+        link_copy(env_dir, partial)
         partial.rename(snapshot)
         in_use_path(snapshot).touch()
     except OSError as error:
@@ -910,10 +898,11 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
     trash = trash_path(snapshot)
     shutil.rmtree(trash, ignore_errors=True)
     try:
+        source = clone_or_self(snapshot)
         if env_dir.exists():
             env_dir.rename(trash)
         try:
-            snapshot.rename(env_dir)
+            source.rename(env_dir)
         except OSError:
             if trash.exists():
                 trash.rename(env_dir)
@@ -932,7 +921,7 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
         return
     shutil.rmtree(trash, ignore_errors=True)
     _drop_snapshot(env_dir, snapshot)
-    if (problem := _env_problem(env, env_dir)) is None:
+    if (problem := _env_problem(env, env_dir) or saved_env_problem(env_dir)) is None:
         print(
             f"[{env.name}] Update failed, restored the previous env.", file=sys.stderr
         )
@@ -999,7 +988,9 @@ def _last_good(env: SharedEnv, *, dry_run: bool) -> Iterator[Callable[[], None]]
             _restore(env, env_dir, snapshot)
         raise
     relink_entrypoints(env_dir)
-    if not kept and (problem := _env_problem(env, env_dir)) is not None:
+    if not kept and (
+        problem := _env_problem(env, env_dir) or saved_env_problem(env_dir)
+    ):
         print(f"[{env.name}] The updated env is broken ({problem}).", file=sys.stderr)
         _restore(env, env_dir, snapshot)
         raise ExitReason("tool_install_failed")

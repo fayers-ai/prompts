@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 from pathlib import Path
 import re
 import shlex
@@ -97,8 +98,9 @@ def write_recover_script(env_dir: Path, snapshot: Path) -> None:
             lock_and_rerun=shlex.quote(_LOCK_AND_RERUN),
             lock=shlex.quote(str(auto_update.lock_path())),
             links="".join(
-                f"ln -sf {shlex.quote(str(env_dir / 'bin' / path.name))} "
-                f"{shlex.quote(str(path))} || unlinked=1\n"
+                f"ln -sfn {shlex.quote(str(env_dir / 'bin' / path.name))} "
+                f"{shlex.quote(str(path))} && [ -L {shlex.quote(str(path))} ] "
+                "|| unlinked=1\n"
                 for path in entrypoint_paths(env_dir)
             ),
             python=shlex.join(python_argv(env_dir / "bin" / "python")),
@@ -131,6 +133,38 @@ def discard(path: Path) -> None:
     shutil.rmtree(trash, ignore_errors=True)
 
 
+def _link_or_copy(source: str, destination: str) -> None:
+    """Hard link a file, copying it where linking fails.
+
+    The uv receipt is always copied, because uv rewrites it in place.
+    """
+    if Path(source).name != "uv-receipt.toml":
+        try:
+            os.link(source, destination)
+        except OSError:
+            pass
+        else:
+            return
+    shutil.copy2(source, destination)
+
+
+def link_copy(source: Path, destination: Path) -> None:
+    """Replace a directory with a copy of another, hard linking its files."""
+    shutil.rmtree(destination, ignore_errors=True)
+    shutil.copytree(source, destination, symlinks=True, copy_function=_link_or_copy)
+
+
+def clone_or_self(directory: Path) -> Path:
+    """Return a hard-linked clone of a directory, or itself where cloning fails."""
+    clone = directory.with_name(f"{directory.name}.partial")
+    try:
+        link_copy(directory, clone)
+    except OSError:
+        shutil.rmtree(clone, ignore_errors=True)
+        return directory
+    return clone
+
+
 _SAVED_ENV_MARKER = "# llm-prompts: runs the saved env while the env updates"
 
 _SAVED_ENV_SCRIPT = """#!/bin/sh
@@ -148,6 +182,18 @@ def _runs_saved_env(path: Path) -> bool:
             return _SAVED_ENV_MARKER.encode() in file.read(256)
     except OSError:
         return False
+
+
+def saved_env_problem(env_dir: Path) -> str | None:
+    """Return which receipt script still runs the saved env, or None if none does."""
+    return next(
+        (
+            f"{path} still runs the saved env"
+            for path in entrypoint_paths(env_dir)
+            if _runs_saved_env(path)
+        ),
+        None,
+    )
 
 
 def run_scripts_from(env_dir: Path, snapshot: Path) -> None:
