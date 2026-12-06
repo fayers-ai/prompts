@@ -4,6 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { PANEL_SET_EVENT } from "./panel.ts";
 import { cacheLeftMs, cacheText, FINISHED, isLive, kindOf, MEMBERS_FILE, registryOf, type Registry, type Run } from "./registry.ts";
 import { rewriteForWorktree } from "./roles.ts";
 
@@ -139,9 +140,13 @@ export class LiveView {
 	/** Whether main has received the run's unread result. */
 	private received: (run: Run) => boolean;
 
-	constructor(registry: Registry = registryOf(), received: (run: Run) => boolean = () => false) {
+	/** The pi event bus that hears each mount or unmount of the widget, so Pending asks can stay nearest the editor. */
+	private events: Pick<ExtensionAPI["events"], "emit"> | undefined;
+
+	constructor(registry: Registry = registryOf(), received: (run: Run) => boolean = () => false, events?: Pick<ExtensionAPI["events"], "emit">) {
 		this.registry = registry;
 		this.received = received;
+		this.events = events;
 	}
 
 	/** Follows a background fork's child events until the run ends. */
@@ -260,6 +265,7 @@ export class LiveView {
 							}
 						: undefined,
 				);
+				this.events?.emit(PANEL_SET_EVENT, undefined);
 			} else if (this.painted) {
 				const lines = this.lines(Date.now(), this.painted.theme) ?? [];
 				if (lines.join("\n") !== this.painted.lines.join("\n")) {
