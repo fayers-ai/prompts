@@ -42,7 +42,7 @@ describe("failure-watch", () => {
 	test("ignores a bash call whose only failure is a trailing grep or test finding nothing", async () => {
 		const { ext, note } = await load(true);
 		for (const command of ["echo 'a;b && c' 2>&1 | rg foo", "test -f a", "[ -d a ]"]) {
-			await ext.fire("tool_result", bash(command, "Command exited with code 1"));
+			await ext.fire("tool_result", bash(command, "(no output)\n\nCommand exited with code 1"));
 		}
 		await ext.fire("tool_result", bash("ls | grep -c x", "0\n\nCommand exited with code 1"));
 		assert.equal(await note(), undefined);
@@ -60,7 +60,7 @@ describe("failure-watch", () => {
 	test("counts exit 1 where an earlier command could have failed before the grep", async () => {
 		const { ext, note } = await load(true);
 		for (const command of ["false && grep x a", "set -o pipefail; false | grep x", "cd a || grep x b"]) {
-			await ext.fire("tool_result", bash(command, "Command exited with code 1"));
+			await ext.fire("tool_result", bash(command, "(no output)\n\nCommand exited with code 1"));
 		}
 		const text = await note();
 		assert.match(text!, /bash\[false\] exit 1 \(x1\)/);

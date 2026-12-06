@@ -24,12 +24,12 @@ const bashClass = (command: string, text: string) =>
 	`bash[${masked(command).replace(/^cd\s+\S+\s*&&\s*/, "").split(/\s/)[0]}] exit ${exitCode(text) ?? "?"}`;
 
 /**
- * A single pipeline whose last stage is grep, rg, test or `[`, that exits 1 and prints at most a count, found nothing, which is an answer, not a fault.
+ * A single pipeline whose last stage is grep, rg, test or `[`, that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
  * A command list, pipefail (in the command or the shell prefix) or other output could mean an earlier failure, so it still counts.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
  */
 const isNoMatch = (command: string, text: string, prefix: string) =>
-	/^\s*(?:\d+\s*)?Command exited with code 1\s*$/.test(text) &&
+	/^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(text) &&
 	!/\|\||[;&\n]|pipefail/.test(`${masked(command)} ${prefix}`) &&
 	NO_MATCH_LAST_STAGE.test(masked(command));
 
