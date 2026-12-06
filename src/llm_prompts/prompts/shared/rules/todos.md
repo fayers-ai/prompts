@@ -26,6 +26,7 @@ roles: lead
 - 2+ asks: MUST create one memory `task/` entity and `work add` one ask each before starting.
 - MUST track each user ask with the `work` tool. It keeps at most {{ setting("work.max_in_flight") }} doing in this session.
   A follow-up on a doing ask joins it.
+- MUST `work link` an ask to its issue, PR or ticket, where one exists and its fork's ref did not link it.
 - `work add` of any other new ask at the cap queues it: MUST reply with the line it returns, and MUST NOT start the ask.
 - On finishing an ask, MUST `work done` it in the same turn. Where an ask waits on the user, or its fork ended and its PR waits only on CI, review or merge, MUST `work wait` it.
 - MUST NOT leave an ask marked doing with no live fork or process on it. Staff it, or move it out of doing. MUST update an ask the work note flags as stale.
