@@ -9,4 +9,5 @@ roles: all
 - SHOULD put a memory write in the next codemode script you run.
 - MUST NOT declare a codemode script variable named `tools`.
 - Where the tool name is known, MUST NOT search for it. Before its first call, MUST read its arguments with `describeTool("mcp__<server>__<name>")` unless its schema is already in context.
+  Each call MUST pass every argument that schema marks required.
 - Where `llm-prompts watch` has no source, MAY poll with `await tools.sleep({ ms })`.
