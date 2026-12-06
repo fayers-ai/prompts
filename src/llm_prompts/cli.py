@@ -1895,7 +1895,9 @@ def _run_command(
         help="Mark a PR ready with its review:<tier> label and enable squash auto-merge, only if its CI passes and it has no blocked* label besides blocked:dependencies.",
         parents=[tool_parser, repo_parser],
     )
-    ready_parser.add_argument("number", type=int, help="The PR number.")
+    ready_parser.add_argument(
+        "numbers", type=int, nargs="+", metavar="number", help="The PR numbers."
+    )
     tier_help = f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs."
     ready_parser.add_argument(
         "--tier",
@@ -2333,10 +2335,11 @@ def _run_command(
                 return 0
             return list_targets(targets)
         if args.contribute_command in ("ready", "unready"):
-            return (
-                run_ready(targets[0].repo, args.number, args.tier, args.repo)
+            return max(
+                run_ready(targets[0].repo, number, args.tier, args.repo)
                 if args.contribute_command == "ready"
-                else run_unready(targets[0].repo, args.number, args.repo)
+                else run_unready(targets[0].repo, number, args.repo)
+                for number in args.numbers
             )
         if args.contribute_command == "update":
             return update_targets(

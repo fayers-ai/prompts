@@ -57,6 +57,27 @@ def test_ready_rejects_a_repo_that_is_not_owner_slash_name(
     assert "'ci' is not OWNER/NAME" in capsys.readouterr().err
 
 
+def test_ready_handles_each_number_and_fails_if_any_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with patch.object(contribute, "run_ready", side_effect=[1, 0]) as ready:
+        assert (
+            _run(monkeypatch, "ready", "1", "2", "--repo", "o/ci", "--tier", "agent")
+            == 1
+        )
+    assert [call.args[1] for call in ready.call_args_list] == [1, 2]
+
+
+def test_unready_handles_later_numbers_after_a_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with patch("llm_prompts.github.unready.run_unready", side_effect=[1, 0]) as unready:
+        assert _run(monkeypatch, "unready", "1", "2", "--repo", "o/ci") == 1
+    assert [call.args[1] for call in unready.call_args_list] == [1, 2]
+
+
 @pytest.mark.real_io
 @pytest.mark.parametrize(
     ("repo", "review_block", "pushed"),

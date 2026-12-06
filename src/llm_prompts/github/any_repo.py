@@ -45,7 +45,9 @@ def add_pr_parsers(subparsers: Any, parents: list[argparse.ArgumentParser]) -> N
         "unready",
         help="Take a PR out of the merge queue, turn its auto-merge off and make it a draft.",
         parents=parents,
-    ).add_argument("number", type=int, help="The PR number.")
+    ).add_argument(
+        "numbers", type=int, nargs="+", metavar="number", help="The PR numbers."
+    )
 
 
 def require_target(
