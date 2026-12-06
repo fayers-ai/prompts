@@ -164,6 +164,57 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/feature/own"));
 	});
 
+	test("a restored worktree continues from the branch pushed under another name", async () => {
+		const repo = originRepo("restore-renamed");
+		const tree = await own(repo, "own-restore-renamed");
+		commit(tree.path, "a.txt", "1", "pr work");
+		git(tree.path, "push", "-q", "-u", "origin", "HEAD:refs/heads/someone/feature-own");
+		assert.equal((await land({ tree, first: done })).state, "landed");
+		await restoreWorktree(tree);
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/someone/feature-own"));
+		assert.equal(git(tree.path, "rev-parse", "--abbrev-ref", "@{upstream}"), "origin/someone/feature-own");
+	});
+
+	test("a restored worktree with no upstream starts from the base", async () => {
+		const repo = originRepo("restore-ambiguous");
+		const tree = await own(repo, "own-restore-ambiguous");
+		commit(tree.path, "a.txt", "1", "pr work");
+		git(tree.path, "push", "-q", "origin", "HEAD:refs/heads/aaa/one", "HEAD:refs/heads/zzz/two");
+		assert.equal((await land({ tree, first: done })).state, "landed");
+		await restoreWorktree(tree);
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/main"));
+	});
+
+	test("a restored worktree whose upstream branch is gone starts from the branch of its own name", async () => {
+		const repo = originRepo("restore-upstream-gone");
+		const tree = await own(repo, "own-restore-upstream-gone");
+		commit(tree.path, "a.txt", "1", "pr work");
+		git(tree.path, "push", "-q", "-u", "origin", "HEAD:refs/heads/someone/feature-own");
+		assert.equal((await land({ tree, first: done })).state, "landed");
+		const other = path.join(scratch, "restore-upstream-gone-other");
+		git(scratch, "clone", "-q", git(repo, "remote", "get-url", "origin"), other);
+		git(other, "switch", "-q", "-c", "work", "origin/someone/feature-own");
+		commit(other, "b.txt", "1", "more work");
+		git(other, "push", "-q", "origin", "HEAD:refs/heads/feature/own");
+		git(other, "push", "-q", "origin", "--delete", "someone/feature-own");
+		await restoreWorktree(tree);
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/feature/own"));
+	});
+
+	test("a restored worktree follows the push destination, not another branch at the pushed commit", async () => {
+		const repo = originRepo("restore-destination");
+		const tree = await own(repo, "own-restore-destination");
+		commit(tree.path, "a.txt", "1", "pr work");
+		git(tree.path, "push", "-q", "origin", "HEAD:refs/heads/aaa/other");
+		git(tree.path, "push", "-q", "-u", "origin", "HEAD:refs/heads/zzz/dest");
+		commit(tree.path, "b.txt", "1", "later work");
+		git(tree.path, "push", "-q", "origin", "HEAD:refs/heads/zzz/dest");
+		git(tree.path, "reset", "-q", "--hard", "HEAD~1");
+		assert.equal((await land({ tree, first: done })).state, "landed");
+		await restoreWorktree(tree);
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/zzz/dest"));
+	});
+
 	test("a continued run resumes on the pushed branch and pushes again as a fast-forward", async () => {
 		const repo = originRepo("resume");
 		const root = path.join(scratch, "worktrees");
