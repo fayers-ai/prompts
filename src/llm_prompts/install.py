@@ -1201,9 +1201,9 @@ def _parse_roles(content: str, label: str) -> frozenset[str]:
         label: Rule name for error messages.
 
     Returns:
-        ``{"when:<condition>"}``, plus ``main`` when ``audience: main`` keeps the
-        rule out of delegates, when ``_split_conditions`` leaves a condition to
-        the session, else the declared roles, or ``{"core"}`` when it declares
+        ``{"when:<condition>"}``, with ``pi_load_when`` replacing ``load_when``,
+        plus ``main`` when ``audience: main`` keeps the rule out of delegates,
+        when ``_split_conditions`` leaves a condition to the session, else the declared roles, or ``{"core"}`` when it declares
         none or declares ``all``, plus the audience (``main`` or ``writer``),
         plus ``paths:<glob>`` for each ``paths`` glob.
 
@@ -1214,8 +1214,10 @@ def _parse_roles(content: str, label: str) -> frozenset[str]:
     """
     declared = _frontmatter_values(content)
     _declared_condition(declared, label)
-    audience = declared.get("audience", [])
-    extra = frozenset(audience[:1])
+    declared["load_when"] = declared.get(
+        _override_key("pi", "load_when"), declared.get("load_when", [])
+    )
+    extra = frozenset(declared.get("audience", [])[:1])
     _, condition = _split_conditions(declared, deferred=True)
     if condition:
         return frozenset({_LOAD_WHEN_PREFIX + condition}) | extra
@@ -1402,7 +1404,9 @@ def _collect_content_srcs(
     def add(src: Path, name: str, *, agent_specific: bool) -> None:
         if name in seen:
             return
-        if not _passes_gate(src, deferred=agent.name == "pi" and subdir == "rules"):
+        if not _passes_gate(
+            src, deferred=agent.name == "pi" and subdir == "rules", target=agent.name
+        ):
             log("debug", f"Skipping {name}: requires gate not satisfied.")
             return
         if not _targets_agent(src, agent.name):
