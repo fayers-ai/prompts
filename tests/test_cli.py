@@ -1901,7 +1901,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
         mocks["codex"].assert_called_once_with()
         mocks["pi_memory"].assert_called_once_with()
         mocks["opencode_memory"].assert_called_once_with()
-        mocks["migrate"].assert_called_once_with()
+        mocks["migrate"].assert_called_once_with([])
 
     def test_a_local_memory_checkout_change_reconfigures_memory_and_migrates_the_db(
         self,
@@ -1910,7 +1910,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
         mocks["memory"].assert_called_once_with()
         mocks["codex"].assert_called_once_with()
         mocks["pi_memory"].assert_called_once_with()
-        mocks["migrate"].assert_called_once_with()
+        mocks["migrate"].assert_called_once_with([])
 
     def test_setup_removing_the_hooks_env_reconfigures_hooks(self) -> None:
         mocks = self._run_update(set(), removed_envs={"cline-hooks"})
@@ -1920,7 +1920,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
     def test_setup_removing_the_memory_env_reconfigures_memory(self) -> None:
         mocks = self._run_update(set(), removed_envs={"mcp-memory"})
         mocks["memory"].assert_called_once_with()
-        mocks["migrate"].assert_called_once_with()
+        mocks["migrate"].assert_called_once_with([])
 
     def test_setup_command_reconfigures_agents_after_removing_a_tool_env(self) -> None:
         manifest: dict[str, object] = {"claude-code": {"files": []}}

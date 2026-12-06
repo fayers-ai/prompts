@@ -33,7 +33,7 @@ from .github.any_repo import (
     run_open,
 )
 from .guards.receipts import REVIEW_RECEIPTS, record_review
-from .home import set_root
+from .home import move_old_layout, old_memory_source, set_root
 from .install import AGENT_CLASSES, REMOVED_AGENTS, prompts_dir, user_binary
 from .tools import repos
 from .tools.setup import (
@@ -74,6 +74,8 @@ _HELD_CAUSES = {
     "source_release_failed": "could not move to the latest release",
     "source_cleanup_failed": "could not clean up the checkout",
     "copy_failed": "a worktree copy failed",
+    "memory_move_failed": "could not move the memory database out of the old shared root",
+    "old_layout_move_failed": "could not move its files out of the old shared root",
     "branch_gone": "a recorded branch is gone",
     "copy_blocked": "a worktree copy is blocked",
     "record_locked": "another contribute run holds the worktree record",
@@ -1208,26 +1210,34 @@ def _print_leftovers() -> None:
     print(leftovers_report())
 
 
-def _auto_migrate_memory_db() -> None:
-    """Consolidate a split mcp-memory database onto the default path.
+def _auto_migrate_memory_db(source: Sequence[str] = ()) -> dict[str, list[str]]:
+    """Consolidate a split mcp-memory database, or the one at ``--source``, onto the default path.
 
     TODO(remove later): transitional self-heal for machines whose service was set up with a
     custom --db-path, which the hook plugin does not inherit (it reads the default). Idempotent
     - a no-op once the DB is already at the default. Remove once all machines are migrated.
+
+    Returns:
+        The held entry of mcp-memory where moving the database at ``source`` failed, else none.
     """
-    binary = user_binary("mcp-memory")
-    if binary:
+    if binary := user_binary("mcp-memory"):
         result = subprocess.run(
-            [binary, "utils", "migrate-db"],
+            [binary, "utils", "migrate-db", *source],
             check=False,
             capture_output=True,
             text=True,
         )
-        if result.returncode == _ARGPARSE_USAGE_ERROR:
-            subprocess.run([binary, "migrate-db"], check=False)
+        if result.returncode == _ARGPARSE_USAGE_ERROR and not source:
+            result = subprocess.run([binary, "migrate-db"], check=False, text=True)
         else:
             print(result.stdout, end="")
             print(result.stderr, end="", file=sys.stderr)
+        return (
+            {_MEMORY_TOOL: ["memory_move_failed"] * 2}
+            if source and result.returncode
+            else {}
+        )
+    return {}
 
 
 def _reconfigure_agents(
@@ -1298,8 +1308,7 @@ def _standalone_tool_envs() -> set[str]:
 
 def _restart_memory_service() -> None:
     """Restart the mcp-memory background service if installed."""
-    binary = user_binary("mcp-memory")
-    if binary:
+    if binary := user_binary("mcp-memory"):
         try:
             result = subprocess.run(
                 [binary, "restart"],
@@ -1321,8 +1330,7 @@ def _restart_memory_service() -> None:
 
 def _flush_memory_telemetry() -> None:
     """Ask the running mcp-memory server to send its pending usage telemetry."""
-    binary = shutil.which("mcp-memory")
-    if binary:
+    if binary := shutil.which("mcp-memory"):
         try:
             result = subprocess.run(
                 [binary, "utils", "telemetry-flush"],
@@ -2114,6 +2122,7 @@ def _run_command(
             run_setup,
         )
 
+        move_failures = move_old_layout()
         manifest = read_manifest()
         for name in REMOVED_AGENTS:
             if manifest.pop(name, None) is not None:
@@ -2138,7 +2147,7 @@ def _run_command(
                 ):
                     run.fail_install(failure)
                     sys.exit(1)
-            sys.exit(0)
+            sys.exit(PARTIAL_UPDATE_EXIT if move_failures else 0)
 
         resumed = os.environ.pop(_UPDATE_RESUME_ENV, None)
         if resumed is None:
@@ -2215,9 +2224,9 @@ def _run_command(
                 from .install import try_enable_task_tools_claude_code
 
                 try_enable_task_tools_claude_code()
-            if memory_changed:
+            if (source := old_memory_source()) or memory_changed:
                 _flush_memory_telemetry()
-                _auto_migrate_memory_db()
+                held.update(_auto_migrate_memory_db(source))
                 _restart_memory_service()
 
         if install_failure in _PARTIAL_INSTALL_FAILURES:
@@ -2226,7 +2235,7 @@ def _run_command(
         elif install_failure:
             run.fail_install(install_failure)
             sys.exit(1)
-        if held:
+        if held := move_failures | held:
             run.outcome = "partial"
             run.error_kind = next(iter(held.values()))[1]
             _print_held(held)
