@@ -24,9 +24,10 @@ export function register(on) {
     timer?.cancel()
     return next(e)
   })
-  on('turn.complete', async ($, e, next) => {
-    running.delete(e.agentId)
-    if (!running.size) await arm($)
-    return next(e)
-  })
+}
+
+/** Arms the compaction timer once the last running loop completes its turn. */
+export async function completeTurn($, e) {
+  running.delete(e.agentId)
+  if (!running.size) await arm($)
 }

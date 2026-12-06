@@ -153,7 +153,7 @@ claude_plugin_skills = false
 
 ### Claude Code mods
 
-Installs the `fai` plugin into `~/.claude/skills/fai` as a Claude Code skills-directory plugin (default on). Its mod adds the context use, the prompt cache and the pending asks to the status line, and an `asks` tool to pin and resolve them. It compacts an idle session whose context is at least half full a minute before its prompt cache expires. A session that nothing draws, such as `claude -p`, is not offered `AskUserQuestion` or `asks`. It also adds two commands that answer without a model turn:
+Installs the `fai` plugin into `~/.claude/skills/fai` as a Claude Code skills-directory plugin (default on). Its mod adds the context use, the prompt cache, the tokens billed since Claude Code started (a resumed session starts again from zero) with their pace per minute, the session cost, and the pending asks to the status line, and an `asks` tool to pin and resolve them. It compacts an idle session whose context is at least half full a minute before its prompt cache expires. A session that nothing draws, such as `claude -p`, is not offered `AskUserQuestion` or `asks`. It also adds two commands that answer without a model turn:
 
 - `/asks` lists the pending asks.
 - `/state` shows the git branch, its tracking state, the dirty file count and the pending asks.

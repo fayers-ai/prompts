@@ -1,6 +1,32 @@
 // Shared by the pi extension and the Claude Code mod: the text of the context and prompt cache status row and of the status view. Keep it free of pi and Claude Code imports.
 
 const MS_PER_MINUTE = 60_000;
+const RATE_WINDOW_MINUTES = 5;
+const TOKENS_PER_K = 1000;
+const TOKENS_PER_M = 1_000_000;
+const WHOLE_DOLLARS_FROM = 100;
+
+/** @param {number} tokens */
+export function formatTokens(tokens) {
+	if (tokens < TOKENS_PER_K) return String(tokens);
+	return tokens < TOKENS_PER_M ? `${Math.round(tokens / TOKENS_PER_K)}k` : `${(tokens / TOKENS_PER_M).toFixed(1)}M`;
+}
+
+/** @param {number} cost */
+export const formatDollars = (cost) => `$${cost.toFixed(cost < WHOLE_DOLLARS_FROM ? 2 : 0)}`;
+
+/**
+ * Adds a sample of the token total to the history and returns the tokens per minute over the last few minutes.
+ * @param {{ at: number, tokens: number }[]} history
+ * @param {number} at
+ * @param {number} tokens
+ */
+export function trackRate(history, at, tokens) {
+	history.push({ at, tokens });
+	while (history[0].at < at - RATE_WINDOW_MINUTES * MS_PER_MINUTE) history.shift();
+	const minutes = (at - history[0].at) / MS_PER_MINUTE;
+	return minutes > 0 ? Math.max(0, Math.round((tokens - history[0].tokens) / minutes)) : 0;
+}
 
 /**
  * @param {{ isWarm: boolean, expiresAt?: number } | undefined} cache
@@ -44,3 +70,11 @@ export const askRows = (asks) => asks.map(({ id, text }) => `ask ${id}: ${text}`
  * @param {number} now
  */
 export const usageRow = (usage, now) => `ctx ${usage.context.percent === undefined ? "-" : `${usage.context.percent}%`} | ${cacheLabel(usage.promptCache, now)}`;
+
+/**
+ * The billed token total, its pace per minute and the cost, as the pi footer shows them.
+ * @param {number} tokens
+ * @param {number} rate
+ * @param {number | undefined} cost
+ */
+export const paceLabel = (tokens, rate, cost) => `\u03a3${formatTokens(tokens)} ${formatTokens(rate)}/min${cost === undefined ? "" : ` ${formatDollars(cost)}`}`;

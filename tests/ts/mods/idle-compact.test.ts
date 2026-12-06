@@ -46,7 +46,7 @@ for (const [name, percent, events, compactions] of [
 	["a subagent turn that completes during the main turn does not compact", 60, [["turn.start", main], ["turn.start", sub], ["turn.complete", sub]], 0],
 ] as const) {
 	test(name, async () => {
-		const mod = await loadMod("idle-compact.js");
+		const mod = await loadMod("index.js");
 		const { $, state, fireNext } = fakeSession(percent);
 		for (const [event, e] of events) await settle(mod.fire(event, $, e));
 		while (await fireNext());
