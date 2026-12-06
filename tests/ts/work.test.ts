@@ -138,7 +138,7 @@ describe("work", () => {
 		assert.match((await ext.fire("before_agent_start", { prompt: "two" }, ctx))?.message.content, /a \(no live fork or process on it\)/);
 	});
 
-	test("the reply and the note flag a doing ask whose forks all finished and a waiting ask a fork finished for", async () => {
+	test("the reply and the note flag a doing ask whose forks all finished, naming live forks with no work key, and a waiting ask a fork finished for", async () => {
 		const { ext, work, ctx } = await load(3);
 		const registry = Symbol.for("pi-context.registry");
 		const fork = (name: string, state: string, endedAt?: number) => ({ name, state, task: "", endedAt });
@@ -149,10 +149,10 @@ describe("work", () => {
 			await work({ action: "add", key: "b", text: "fix b" });
 			assert.doesNotMatch(await work({ action: "list" }), /Stale/);
 			await work({ action: "wait", key: "b" });
-			runs = [fork("a", "done", Date.now()), fork("b", "done", Date.now() + 1)];
+			runs = [fork("a", "done", Date.now()), fork("b", "done", Date.now() + 1), fork("helper", "running")];
 			const reply = await work({ action: "list" });
-			assert.match(reply, /Stale asks.*a \(its forks finished\), b \(a fork finished since it waited\)/);
-			assert.match(ext.module.workNote(ctx), /\| stale: a \(its forks finished\), b/);
+			assert.match(reply, /Stale asks.*a \(its forks finished, live forks with no work key: helper\), b \(a fork finished since it waited\)/);
+			assert.match(ext.module.workNote(ctx), /\| stale: a \(its forks finished, live forks with no work key: helper\), b/);
 			await work({ action: "done", key: "a" });
 			assert.doesNotMatch(await work({ action: "list" }), /a \(its forks/);
 		} finally {
@@ -211,14 +211,15 @@ describe("work", () => {
 		assert.equal(ext.module.workNote(ctx), "[work: 1/1 | queued: b | stale: a (no live fork or process on it)]");
 	});
 
-	test("a fork's work key staffs that ask alone, whatever its name and task say", async () => {
+	test("a fork's work key staffs that ask alone, whatever its name and task say, and a resumed fork staffs the one ask its new task names, else its earlier ask", async () => {
 		const { ext, work, ctx } = await load(3);
 		const registry = Symbol.for("pi-context.registry");
-		const runs = [{ name: "helper", state: "running", task: "check things", work: "a" }, { name: "b", state: "running", task: "fix c", work: "a" }];
+		const runs = [{ name: "helper", state: "running", task: "check things", work: "a" }, { name: "b", state: "running", task: "fix c", work: "a" }, { name: "idle", state: "running", task: "check things" }];
 		(globalThis as any)[registry] = { all: () => runs, live: () => runs };
 		try {
 			for (const key of ["a", "b", "c"]) await work({ action: "add", key, text: `fix ${key}` });
-			assert.equal(ext.module.workNote(ctx), "[work: 3/3 | stale: b (no live fork or process on it), c (no live fork or process on it)]");
+			assert.equal(ext.module.workNote(ctx), "[work: 3/3 | stale: b (no live fork or process on it, live forks with no work key: idle), c (no live fork or process on it, live forks with no work key: idle)]");
+			assert.deepEqual([ext.module.resumedAsk(ctx, { name: "x", task: "fix c" }, { name: "x", task: "", work: "a" }), ext.module.resumedAsk(ctx, { name: "x", task: "go" }, { name: "x", task: "fix b" }), ext.module.resumedAsk(ctx, { name: "x", task: "b and c" }, { name: "x", task: "", work: "a" })], ["c", "b", "a"]);
 		} finally {
 			delete (globalThis as any)[registry];
 		}
