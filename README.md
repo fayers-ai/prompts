@@ -46,7 +46,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      243 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |     1028 |       61 |     94% |138-139, 165-166, 173-186, 294-295, 319, 731, 734, 776, 801, 807, 846, 854, 893, 1050, 1240, 1277-1279, 1292-1295, 1381-1390, 2037-2039, 2042-2048, 2060-2062, 2073-2079, 2089, 2094, 2106, 2360-2361, 2366 |
+| src/llm\_prompts/cli.py                                                  |     1028 |       61 |     94% |138-139, 165-166, 173-186, 294-295, 319, 731, 734, 776, 801, 807, 846, 854, 893, 1050, 1240, 1277-1279, 1292-1295, 1381-1390, 2039-2041, 2044-2050, 2062-2064, 2075-2081, 2091, 2096, 2108, 2363-2364, 2369 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/colors.py                                        |        6 |        0 |    100% |           |
 | src/llm\_prompts/common/console.py                                       |       18 |        1 |     94% |        48 |
@@ -67,7 +67,7 @@
 | src/llm\_prompts/git/squash\_subject.py                                  |        6 |        0 |    100% |           |
 | src/llm\_prompts/git/worktrees.py                                        |       90 |        3 |     97% |121, 150-151 |
 | src/llm\_prompts/github/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
-| src/llm\_prompts/github/any\_repo.py                                     |       64 |        7 |     89% |88-89, 99-100, 107-109 |
+| src/llm\_prompts/github/any\_repo.py                                     |       64 |        7 |     89% |90-91, 101-102, 109-111 |
 | src/llm\_prompts/github/api.py                                           |      134 |        5 |     96% |87, 269-270, 277-281 |
 | src/llm\_prompts/github/contribute.py                                    |     1680 |       65 |     96% |139, 283-284, 512-513, 740, 906-908, 931, 1159, 1162, 1219, 1230, 1340-1341, 1397, 1501, 1547-1548, 1561, 1993, 2001, 2003, 2013-2014, 2056-2057, 2256-2257, 2278, 2294-2295, 2304-2305, 2324, 2335-2336, 2407, 2630-2635, 2639, 2677-2683, 2806, 2852-2853, 2887, 2930, 3012, 3071-3093, 3206, 3351 |
 | src/llm\_prompts/github/pr.py                                            |      151 |        9 |     94% |123-139, 166, 322-323 |
@@ -182,7 +182,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      301 |        1 |     99% |       541 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/conftest.py                                                        |      523 |       26 |     95% |177, 319-320, 323, 326, 329, 340, 396, 479-490, 495-497, 515-516, 530, 607-611, 703, 927, 967, 977, 1162, 1170 |
-| tests/contribute/test\_any\_repo.py                                      |       61 |        0 |    100% |           |
+| tests/contribute/test\_any\_repo.py                                      |       71 |        0 |    100% |           |
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       39 |        0 |    100% |           |
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
@@ -288,7 +288,7 @@
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47533** |  **859** | **98%** |           |
+| **TOTAL**                                                                | **47543** |  **859** | **98%** |           |
 
 
 ## Setup coverage badge
