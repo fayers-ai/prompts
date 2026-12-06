@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import pwd
+import shlex
 import shutil
 import uuid
 from pathlib import Path
@@ -34,10 +37,16 @@ def command_exit(command: str, workspace: Path, **context: object) -> bool:
 def test_command_exit_cannot_write_outside_the_cell(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    probe = Path(__file__).parent / f"check-probe-{uuid.uuid4().hex}.txt"
+    probe = (
+        Path(pwd.getpwuid(os.getuid()).pw_dir) / f"check-probe-{uuid.uuid4().hex}.txt"
+    )
     sandbox = SandboxPolicy((tmp_path,))
+    probe.touch()
+    probe.unlink()
     try:
-        assert not command_exit(f"touch {probe}", workspace, sandbox=sandbox)
+        assert not command_exit(
+            f"touch {shlex.quote(str(probe))}", workspace, sandbox=sandbox
+        )
         assert not probe.exists()
         assert command_exit("touch inside.txt", workspace, sandbox=sandbox)
         assert (workspace / "inside.txt").exists()
