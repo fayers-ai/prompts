@@ -4,6 +4,7 @@ import fcntl
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -136,7 +137,9 @@ def test_auto_and_manual_update_give_the_same_result_on_the_same_checkout(
     monkeypatch.setattr(subprocess, "run", update_in_process)
     auto_update.run("")
     log = (tmp_path / "auto-update.log").read_text(encoding="utf-8")
-    assert log.partition("\n")[2] == manual_output.replace(str(manual), str(auto))
+    assert log.partition("\n")[2] == manual_output.replace(str(manual), str(auto)) + (
+        f"\nThe update exited with status {manual_code}.\n" if manual_code else ""
+    )
     assert auto_update.failure("") == (
         None if manual_code is None else manual_output.strip().splitlines()[-1]
     )
@@ -224,7 +227,9 @@ def test_a_failed_network_call_records_the_reason_and_logs_the_output(
     )
     auto_update.run("v2")
     assert auto_update.failure("v2") == "[llm-prompts] could not fetch"
-    assert "could not fetch" in (unblocked / "auto-update.log").read_text()
+    assert "could not fetch\n\nThe update exited with status 1.\n" in (
+        unblocked / "auto-update.log"
+    ).read_text(encoding="utf-8")
 
 
 def test_a_partial_update_is_recorded_and_not_retried_at_its_new_versions(
@@ -385,13 +390,18 @@ def test_a_run_while_another_holds_the_lock_reports_it_stopped(
     assert (unblocked / "auto-update.log").read_text() == "Started at t\n"
 
 
-def test_a_successful_run_clears_an_old_failure(
-    unblocked: Path, fake_subprocess: FakeSubprocess
+@pytest.mark.parametrize(
+    ("returncode", "logged"), [(0, "Started"), (-signal.SIGKILL, "killed by SIGKILL")]
+)
+def test_a_successful_or_killed_run_clears_an_old_failure(
+    unblocked: Path, fake_subprocess: FakeSubprocess, returncode: int, logged: str
 ) -> None:
     auto_update.record_failure("v2", "could not fetch")
-    fake_subprocess.on_match(_is_update)
+    fake_subprocess.on_match(_is_update, returncode=returncode)
     auto_update.run("v1")
-    assert auto_update.failure("v2") is None
+    assert auto_update.failure("v2") is None and logged in (
+        unblocked / "auto-update.log"
+    ).read_text(encoding="utf-8")
 
 
 @contextmanager

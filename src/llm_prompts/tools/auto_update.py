@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -30,6 +31,7 @@ UPDATED_EXCEPT = "Updated except: "
 UPDATE_RUNNING = "Another llm-prompts update is running. Rerun once it finishes."
 UPDATE_CHECKING = "An llm-prompts update check is running. Rerun in a few seconds."
 _CHECK_MARKER = "check"
+_SUCCESS_REASON = "All tools installed successfully."
 
 
 def state_dir() -> Path:
@@ -50,10 +52,16 @@ def record_failure(fingerprint: str, reason: str) -> None:
 
 
 def failure(fingerprint: str) -> str | None:
-    """Return why the automatic update failed at these installed versions, or None."""
+    """Return why the automatic update failed at these installed versions, or None.
+
+    Removes a record whose reason is setup's success line, which a killed run recorded.
+    """
     try:
         record = json.loads(_failure_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return None
+    if record.get("reason") == _SUCCESS_REASON:
+        _failure_file().unlink(missing_ok=True)
         return None
     return record.get("reason") if record.get("fingerprint") == fingerprint else None
 
@@ -240,7 +248,8 @@ def _fingerprint() -> str:
 def run(fingerprint: str, hold: Sequence[str] = ()) -> None:
     """Run ``llm-prompts update --auto`` once, logging its output and recording a failure.
 
-    Reports what stopped it when it does not run.
+    Reports what stopped it when it does not run, and logs the exit status of a failed run.
+    A run killed by a signal clears the failure record, so the next session start retries it.
 
     Args:
         fingerprint: The installed versions the update was started at.
@@ -275,8 +284,18 @@ def run(fingerprint: str, hold: Sequence[str] = ()) -> None:
             check=False,
         )
         output = result.stdout + result.stderr
-        log.write_text(started + output, encoding="utf-8")
-        if result.returncode:
+        status = (
+            f"was killed by {signal.Signals(-result.returncode).name}"
+            if result.returncode < 0
+            else f"exited with status {result.returncode}"
+        )
+        log.write_text(
+            started
+            + output
+            + (f"\nThe update {status}.\n" if result.returncode else ""),
+            encoding="utf-8",
+        )
+        if result.returncode > 0:
             lines = output.strip().splitlines()
             if result.returncode == PARTIAL_UPDATE_EXIT:
                 lines = [x for x in lines if x.startswith(UPDATED_EXCEPT)] or lines

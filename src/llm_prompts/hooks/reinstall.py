@@ -271,10 +271,17 @@ class _ReinstallDebouncer:
             _fingerprint_versions(fingerprint).keys()
         )
 
-    def mark_run(self, failed: bool = False) -> None:
-        """Record that a run just happened, due again after ``_FAILED_CHECK_RETRY_SECONDS`` when it failed."""
+    def mark_run(self, failed: bool = False, due: bool = False) -> None:
+        """Record that a run just happened.
+
+        It is due again after ``_FAILED_CHECK_RETRY_SECONDS`` when it failed, and at once when ``due``.
+        """
         retry_offset = (
-            self._interval_seconds - _FAILED_CHECK_RETRY_SECONDS if failed else 0
+            self._interval_seconds
+            if due
+            else self._interval_seconds - _FAILED_CHECK_RETRY_SECONDS
+            if failed
+            else 0
         )
         self._stamp.parent.mkdir(parents=True, exist_ok=True)
         self._stamp.write_text(str(time.time() - retry_offset), encoding="utf-8")
@@ -413,8 +420,6 @@ def refresh_update_check(stamp: str) -> None:
                 run.auto_update = "lock-busy"
                 return
             failures = [m for m in messages if isinstance(m, UpdateCheckFailure)]
-            if fetch:
-                debouncer.mark_run(bool(failures))
             updates = [
                 m
                 for m in messages
@@ -444,6 +449,8 @@ def refresh_update_check(stamp: str) -> None:
                 )
                 messages = [*messages, note]
             run.auto_update_held = sorted({kind for kind, _ in holds}) or None
+            if (due := "session" in (run.auto_update_held or [])) or fetch:
+                debouncer.mark_run(bool(failures), due=due)
             messages += [
                 f"[{name.removeprefix('plugin:')}] held at its installed version: {_AUTO_UPDATE_HELD[kind]}"
                 for kind, name in holds

@@ -1583,7 +1583,9 @@ class TestUpdateCheckOnTaskStart:
         else:
             assert len(named) == 1 and named[0].startswith(note)
         properties = spooled_events(telemetry_popen)[-1]["properties"]
-        assert properties["auto_update_held"] == kinds
+        assert properties["auto_update_held"] == kinds and _ReinstallDebouncer(
+            stamp
+        ).should_run() == (kinds == ["session"])
 
     @pytest.mark.parametrize(
         ("sources", "note"),
