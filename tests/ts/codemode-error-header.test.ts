@@ -54,7 +54,7 @@ test("an MCP result with isError rejects with its text", async () => {
 });
 
 const UNDEFINED_READ = "TypeError: Cannot read properties of undefined (reading 'slice')";
-const READ_ACTIONS = { name: "mcp__docs__ReadActions", parameters: { properties: { action: {}, stage: {} }, required: ["action"] } };
+const READ_ACTIONS = { name: "mcp__docs__ReadActions", parameters: { properties: { action: { type: "string" }, stage: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] }, mode: {}, ids: { type: "array", items: { type: "string" } } }, required: ["action"] } };
 const VALIDATION = 'Error: Validation failed for tool "mcp__docs__ReadActions":\n  - stage: bad';
 
 for (const [label, output, code, hint, tools = []] of [
@@ -63,7 +63,7 @@ for (const [label, output, code, hint, tools = []] of [
 	["structured-content-read", `Script error:\n${UNDEFINED_READ}`, "return r.structuredContent.slice(0, 5)", "read r.content[0].text"],
 	["mcp-not-a-function", "Script error:\nTypeError: not a function", "return (await tools.mcp__srv__search({})).slice(0, 5)", "an MCP result is an object"],
 	["other-error", `Script error:\nError: boom`, "return r.structuredContent.id"],
-	["validation-known-tool", `Script error:\n${VALIDATION}`, "", "ReadActions args: action, stage (required: action)", [READ_ACTIONS]],
+	["validation-known-tool", `Script error:\n${VALIDATION}`, "", "ReadActions args: action: string, stage: string | string[], mode, ids: string[] (required: action)", [READ_ACTIONS]],
 	["object-printed", "a :: [object Object]", "", "a value printed as [object Object]"],
 ] as [string, string, string, string?, object[]?][]) {
 	test(`a codemode result gets the matching hint: ${label}`, async () => {
