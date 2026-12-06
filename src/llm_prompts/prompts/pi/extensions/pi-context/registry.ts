@@ -56,7 +56,7 @@ export type Run = {
 	/** The context size of the delegate's last request, in tokens. */
 	context?: number;
 	/** What a fork waiting for a free slot starts with, so `fork_resume` can start it after a reload. */
-	queued?: { message: string; resume: boolean; mode?: ForkMode };
+	queued?: { message: string; resume: boolean; mode?: ForkMode; model?: string };
 	/** When the fork last began waiting for a free slot, kept after it starts. */
 	queuedAt?: number;
 	/** The task `fork_resume` queued while the fork was running, which it starts after it replies. */
@@ -308,14 +308,17 @@ export type Claim = Start & {
 	warmCheaper: (tokens: number) => boolean;
 	/** The model a converted cold fork runs on, without which it stays warm. */
 	coldModel?: string;
+	/** A queued resume whose cache expired starts cold with a summary when it holds more tokens than this. */
+	idleResumeTokens?: number;
 	summarize: (entries: SessionEntry[]) => Promise<string>;
 	/** The cold fork's message, with the task's named refs rebuilt, given the summary of its seed. */
 	coldMessage: (summary: string) => string;
 	now?: number;
 };
 
-/** A warm fork whose seed's prompt cache expired while it waited for a slot starts on the lead's current branch up to its last tool call, whose cache is warm, when a warm copy costs no more than a cold summary, else cold on `coldModel` with a summary of its seed. Every other fork starts as it was queued: a from-fork or resume keeps its own session, which its task needs, and a cold fork, stub build or team starts from no cache. */
-export async function claimStart({ run, lead, warmCheaper, coldModel, summarize, coldMessage, now = Date.now(), ...start }: Claim): Promise<Start> {
+/** A warm fork whose seed's prompt cache expired while it waited for a slot starts on the lead's current branch up to its last tool call, whose cache is warm, when a warm copy costs no more than a cold summary, else cold on `coldModel` with a summary of its seed. A resume whose own cache expired while it waited starts cold on `coldModel`, or its own model, with a summary of its session when it holds more than `idleResumeTokens`. Every other fork starts as it was queued: a from-fork keeps its own session, which its task needs, and a cold fork, stub build or team starts from no cache. */
+export async function claimStart({ run, lead, warmCheaper, coldModel, summarize, coldMessage, idleResumeTokens, now = Date.now(), ...start }: Claim): Promise<Start> {
+	if (start.mode === "resume") return run && coldModel && idleResumeTokens !== undefined && (run.context ?? 0) > idleResumeTokens && cacheLeftMs(run, now) === 0 ? { mode: "cold", message: coldMessage(await summarize([])), model: run.model ?? coldModel, converted: "cold" } : start;
 	if (start.mode !== "warm" || !run || run.stub || run.role === "team" || run.queuedAt === undefined || run.queuedAt + cacheLifetimeMs() > now) return start;
 	const current = lead();
 	const fromEnd = [...current.entries].reverse().findIndex((entry) => entry.type === "message" && entry.message.role === "assistant" && entry.message.content.some((block) => block.type === "toolCall"));

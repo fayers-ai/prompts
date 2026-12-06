@@ -1388,9 +1388,9 @@ describe("fork tool", () => {
 			assert.equal(continued.content[0].text, "continued fork archived (background)");
 		});
 
-		const holding = (name: string, context: number) => {
+		const holding = (name: string, context: number, lastRequestAt?: number) => {
 			const run = registryOf().all().find((candidate) => candidate.name === name)!;
-			registryOf().update(run.id, { context });
+			registryOf().update(run.id, { context, ...(lastRequestAt && { lastRequestAt }) });
 			return run;
 		};
 
@@ -1404,9 +1404,9 @@ describe("fork tool", () => {
 			assert.equal(seen.prompt, "Your context is ~90K tokens. Before this task, checkpoint rewind the finished work of earlier tasks into a summary.\nTask: STUB_INSPECT");
 		});
 
-		for (const [name, model] of [["huge", "prov/cheap"], ["hugewarm", undefined]] as const) test(`fork_resume with a task resumes a ${model ? "cold" : "warm"} fork over 150K tokens cold on a summary of its own session`, async () => {
+		for (const [name, model, tokens, why] of [["huge", "prov/cheap", 160_000, "it holds ~160K tokens, over 150K"], ["hugewarm", undefined, 160_000, "it holds ~160K tokens, over 150K"], ["idle", undefined, 90_000, "its cache expired and it holds ~90K tokens, over 60K"]] as const) test(`fork_resume with a task resumes a ${model ? "cold" : "warm"} fork over ${why.split(" ").at(-1)} cold on a summary of its own session`, async () => {
 			const { tools, sent, appended, ctx } = await fork({ task: "STUB_REPORT", name, ...(model && { model }) });
-			assert.equal(holding(name, 160_000) && (sent.length = 0, await tools.fork_resume.execute("r", { name, task: "STUB_INSPECT" }, undefined, undefined, ctx)).content[0].text, `continued fork ${name} cold with a summary: it holds ~160K tokens, over 150K (background)`);
+			assert.equal(holding(name, tokens, name === "idle" ? Date.now() - 6 * 60_000 : undefined) && (sent.length = 0, await tools.fork_resume.execute("r", { name, task: "STUB_INSPECT" }, undefined, undefined, ctx)).content[0].text, `continued fork ${name} cold with a summary: ${why} (background)`);
 			await eventually(() => sent.length > 0);
 			const seen = JSON.parse((appended.at(-1)![1] as { text: string }).text.replace(/^echo: /, ""));
 			assert.deepEqual([seen.args.includes("--session"), seen.args[seen.args.indexOf("--model") + 1], seen.prompt], [false, model ?? `prov/${leadModel}:high`, "You are read-only. Investigate and report. Do not change files, git state or memory.\n\nSummary of your session so far:\nSUMMARY OF MAIN\n\nTask: STUB_INSPECT"]);

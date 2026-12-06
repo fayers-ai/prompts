@@ -17,21 +17,26 @@ afterEach(() => fs.rmSync(forksFile, { force: true }));
 const message = (id: string, role: string, content: unknown, timestamp?: string) => ({ type: "message", id, timestamp, message: { role, content } });
 const hour = 60 * 60_000;
 
-for (const [title, leadAge, mode, note, reload] of [["re-seeds from the lead", 0, "warm", "re-seeded from the lead", false], ["starts cold when the lead's cache expired too", 2 * hour, "cold", "started cold on a summary", false], ["after a reload, using its original queue time", 0, "warm", "re-seeded from the lead", true]] as const) {
+const harness = (leadAge: number) => {
+	const sent: any[][] = [];
+	const handlers: Record<string, (...args: any[]) => unknown> = {};
+	const tools: Record<string, any> = {};
+	const pi = { on: (event: string, handler: (...args: any[]) => unknown) => (handlers[event] = handler), registerTool: (tool: any) => (tools[tool.name] = tool), appendEntry: () => undefined, sendMessage: (...args: unknown[]) => sent.push(args), getThinkingLevel: () => "high", getSettings: () => ({}), getActiveTools: () => ["read"], getAllTools: () => [{ name: "read", description: "r", parameters: {}, exposure: "direct" }] } as any;
+	const background = new Background(pi);
+	registerFork(pi, [process.execPath, STUB], background, async () => "SUMMARY");
+	const branch = [message("u1", "user", "u1"), message("a1", "assistant", [{ type: "toolCall", id: "c1" }], new Date(Date.now() - leadAge).toISOString()), message("r1", "toolResult", "r1"), message("a2", "assistant", [{ type: "toolCall", id: "call-id" }], new Date(Date.now() - leadAge).toISOString())];
+	const ctx = { cwd: process.cwd(), isIdle: () => true, tools: [], getSystemPrompt: () => "", executeTool: async () => ({ result: { content: [], details: {} }, isError: false }), model: { provider: "prov", id: "mod", cost: { input: 3, cacheRead: 0.3, cacheWrite: 3.75 } }, modelRegistry: { find: () => ({ contextWindow: 200_000, cost: { input: 3, cacheRead: 0.3, cacheWrite: 3.75 } }) }, getContextUsage: () => ({ tokens: 1000, contextWindow: 200_000, percent: 0 }), sessionManager: { getBranch: () => branch, getHeader: () => ({ type: "session", version: 3, id: "main-id", timestamp: "t", cwd: process.cwd() }), getSessionId: () => "main-id" } };
+	return { sent, handlers, tools, pi, background, ctx };
+};
+
+for (const [title, leadAge, mode, note, reload] of [["re-seeds from the lead", 0, "warm", "re-seeded from the lead", false], ["starts cold when the lead's cache expired too", 2 * hour, "cold", "started cold on a summary", false], ["after a reload, using its original queue time", 0, "warm", "re-seeded from the lead", true], ["after a reload, with MCP access", 2 * hour, "cold", "started cold on a summary", true]] as const) {
 	test(`a queued warm fork whose cache expired ${title}, and says so in its result line`, async () => {
 		fs.mkdirSync(path.dirname(forksFile), { recursive: true });
 		fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1 }));
 		const modes = path.join(agentDir, `${mode}${reload}.log`);
 		const gate = path.join(agentDir, `gate-${mode}${reload}`);
 		process.env.STUB_MODES = modes;
-		const sent: any[][] = [];
-		const handlers: Record<string, (...args: any[]) => unknown> = {};
-		const tools: Record<string, any> = {};
-		const pi = { on: (event: string, handler: (...args: any[]) => unknown) => (handlers[event] = handler), registerTool: (tool: any) => (tools[tool.name] = tool), appendEntry: () => undefined, sendMessage: (...args: unknown[]) => sent.push(args), getThinkingLevel: () => "high", getSettings: () => ({}), getActiveTools: () => ["read"], getAllTools: () => [{ name: "read", description: "r", parameters: {}, exposure: "direct" }] } as any;
-		const background = new Background(pi);
-		registerFork(pi, [process.execPath, STUB], background, async () => "SUMMARY");
-		const branch = [message("u1", "user", "u1"), message("a1", "assistant", [{ type: "toolCall", id: "c1" }], new Date(Date.now() - leadAge).toISOString()), message("r1", "toolResult", "r1"), message("a2", "assistant", [{ type: "toolCall", id: "call-id" }], new Date(Date.now() - leadAge).toISOString())];
-		const ctx = { cwd: process.cwd(), isIdle: () => true, tools: [], getSystemPrompt: () => "", executeTool: async () => ({ result: { content: [], details: {} }, isError: false }), model: { provider: "prov", id: "mod", cost: { input: 3, cacheRead: 0.3, cacheWrite: 3.75 } }, modelRegistry: { find: () => ({ contextWindow: 200_000, cost: { input: 3, cacheRead: 0.3, cacheWrite: 3.75 } }) }, getContextUsage: () => ({ tokens: 1000, contextWindow: 200_000, percent: 0 }), sessionManager: { getBranch: () => branch, getHeader: () => ({ type: "session", version: 3, id: "main-id", timestamp: "t", cwd: process.cwd() }), getSessionId: () => "main-id" } };
+		const { sent, handlers, tools, pi, background, ctx } = harness(leadAge);
 		try {
 			registryOf().restore([]);
 			await tools.fork.execute("c1", { task: `STUB_GATE:${gate}`, name: "holder" }, undefined, undefined, ctx);
@@ -48,9 +53,55 @@ for (const [title, leadAge, mode, note, reload] of [["re-seeds from the lead", 0
 			}
 			for (let i = 0; registryOf().all().find((run) => run.name === "late")?.state !== "done" && i < 500; i++) await new Promise((resolve) => setTimeout(resolve, 10));
 			assert.ok(fs.readFileSync(modes, "utf8").split("\n").includes(`${late.id} ${mode}`));
+			if (mode === "cold") assert.ok(JSON.parse(fs.readFileSync(path.join(late.files!, "handshake.json"), "utf8")).bridge);
 			assert.match(sent.at(-1)![0].content, new RegExp(`\\[queued 120m: cache expired, ${note}\\]`));
 		} finally {
 			delete process.env.STUB_MODES;
 		}
 	});
 }
+
+const finishedFork = async (tools: Record<string, any>, ctx: any, context: number, lastRequestAt: number) => {
+	await tools.fork.execute("c0", { task: "STUB_REPORT", name: "old" }, undefined, undefined, ctx);
+	for (let i = 0; registryOf().all().find((run) => run.name === "old")?.state !== "done" && i < 500; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+	const old = registryOf().all().find((run) => run.name === "old")!;
+	registryOf().update(old.id, { context, lastRequestAt });
+	return old;
+};
+
+test("a queued resume whose cache expired while it waited starts cold on a summary", async () => {
+	fs.mkdirSync(path.dirname(forksFile), { recursive: true });
+	fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1 }));
+	const gate = path.join(agentDir, "gate-resume-cold");
+	const { sent, tools, ctx } = harness(0);
+	registryOf().restore([]);
+	const old = await finishedFork(tools, ctx, 90_000, Date.now());
+	await tools.fork.execute("c1", { task: `STUB_GATE:${gate}`, name: "holder" }, undefined, undefined, ctx);
+	await tools.fork_resume.execute("c2", { name: "old", task: "STUB_REPORT" }, undefined, undefined, ctx);
+	registryOf().update(old.id, { lastRequestAt: Date.now() - 2 * hour });
+	fs.writeFileSync(gate, "");
+	for (let i = 0; registryOf().get(old.id)?.state !== "done" && i < 500; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+	assert.match(sent.at(-1)![0].content, /\[queued \d+m: cache expired, started cold on a summary\]/);
+});
+
+test("a queued cold continuation keeps its model and summary across a reload", async () => {
+	fs.mkdirSync(path.dirname(forksFile), { recursive: true });
+	fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1 }));
+	const gate = path.join(agentDir, "gate-queued-model");
+	const { pi, tools, handlers, background, sent, ctx } = harness(0);
+	registryOf().restore([]);
+	const old = await finishedFork(tools, ctx, 160_000, Date.now());
+	await tools.fork.execute("c1", { task: `STUB_GATE:${gate}`, name: "holder" }, undefined, undefined, ctx);
+	await tools.fork_resume.execute("c2", { name: "old", task: "STUB_INSPECT" }, undefined, undefined, ctx);
+	assert.deepEqual(registryOf().get(old.id)?.queued, { message: registryOf().get(old.id)?.queued?.message, resume: false, mode: "cold", model: "prov/mod:high" });
+	await background.shutdown();
+	sent.length = 0;
+	registryOf().restore(registryOf().all().map((run) => (run.state === "lost" ? { ...run, state: "running" as const } : run)));
+	registerFork(pi, [process.execPath, STUB], new Background(pi), async () => "SUMMARY");
+	assert.ok(registryOf().get(old.id)?.queued?.message.includes("Summary of your session so far:\nSUMMARY"));
+	fs.writeFileSync(gate, "");
+	await handlers.session_start({ reason: "reload" }, ctx);
+	for (let i = 0; registryOf().get(old.id)?.state === "running" && i < 500; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+	const unread = registryOf().get(old.id)?.unread ?? "";
+	assert.ok(unread.includes('"--model","prov/mod:high"') && !unread.includes('"--session",'));
+});
