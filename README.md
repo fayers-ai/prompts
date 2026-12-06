@@ -91,7 +91,7 @@
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell\_rules.py                                  |      148 |        7 |     95% |133, 189, 199-200, 221-222, 266 |
-| src/llm\_prompts/home.py                                                 |      162 |       10 |     94% |50, 178, 196, 211, 217, 314-315, 327-328, 343 |
+| src/llm\_prompts/home.py                                                 |      164 |       10 |     94% |52, 184, 202, 217, 223, 320-321, 333-334, 349 |
 | src/llm\_prompts/hooks/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
 | src/llm\_prompts/hooks/reinstall.py                                      |      437 |       29 |     93% |80-81, 87-89, 138, 243, 256-257, 511, 514-515, 543-544, 570-572, 650, 689-690, 715, 723, 731-732, 807-808, 834-836 |
@@ -216,7 +216,7 @@
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
 | tests/test\_github\_api.py                                               |      166 |        0 |    100% |           |
 | tests/test\_handoff\_block.py                                            |       14 |        0 |    100% |           |
-| tests/test\_home.py                                                      |       95 |        0 |    100% |           |
+| tests/test\_home.py                                                      |      110 |        0 |    100% |           |
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
 | tests/test\_hooks.py                                                     |     1004 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       89 |        0 |    100% |           |
@@ -286,7 +286,7 @@
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47394** |  **857** | **98%** |           |
+| **TOTAL**                                                                | **47411** |  **857** | **98%** |           |
 
 
 ## Setup coverage badge
