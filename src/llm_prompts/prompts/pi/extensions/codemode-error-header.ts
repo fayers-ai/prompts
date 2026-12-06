@@ -1,4 +1,4 @@
-// Puts the first error line of a failed codemode script into the result header, makes reading a missing tool give undefined,
+// Puts the first error line of a failed codemode script into the result header,
 // and makes an MCP call whose result has isError reject with the result's text.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -8,7 +8,7 @@ const OBJECT_PRINTED = "[object Object]";
 const STRING_CALL = String.raw`\s*\.\s*(?:startsWith|endsWith|includes|match|test|toLowerCase)\b`;
 const ITEM_HINT = "Hint: ALL_TOOLS items are { name, description }: read $1.name";
 const HINTS = [
-	{ error: /invalid redefinition of parameter name/, hint: "Hint: `tools` is reserved in codemode scripts - do not declare a variable named `tools`." },
+	{ error: /invalid redefinition of/, code: /\b(?:const|let|var)\s+tools\b/, hint: "Hint: `tools` is reserved in codemode scripts - do not declare a variable named `tools`." },
 	{ error: /^TypeError: .*of undefined/, code: /\.structuredContent\b/, hint: "Hint: this result is text: read r.content[0].text" },
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bALL_TOOLS\s*\.\s*\w+\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*(?:\{[^}]*?)?\b\1` + STRING_CALL), hint: ITEM_HINT },
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bfor\s*\(\s*(?:const|let|var)\s+(\w+)\s+of\s+ALL_TOOLS\s*\)[^}]*?\b\1` + STRING_CALL), hint: ITEM_HINT },
@@ -19,7 +19,7 @@ const HINTS = [
 const OPTIONS_PREFIX = "// @options:";
 const DIRECTIVE_PROLOGUE = /^(?:\s*(?:\/\/[^\n]*\n\s*)*(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')[ \t]*;)*/;
 const MCP_REJECT = 'async(a)=>{const r=await f.call(t,a);if(r?.isError!==true)return r;throw new Error((r.content??[]).filter(c=>c.text).map(c=>c.text).join("\\n")||p+" failed")}';
-const SHADOW_TOOLS = `;tools=new Proxy(tools,{get:(t,p)=>{if(typeof p!=="string")return t[p];if(!(p in t))return void 0;const f=t[p];return p.startsWith("mcp__")&&typeof f==="function"?${MCP_REJECT}:f}});`;
+const SHADOW_TOOLS = `;const tools=new Proxy({},{has:(_,p)=>p in globalThis.tools,ownKeys:()=>Reflect.ownKeys(globalThis.tools),getOwnPropertyDescriptor:(_,p)=>{const d=Reflect.getOwnPropertyDescriptor(globalThis.tools,p);return d&&{...d,configurable:true}},get:(_,p)=>{const t=globalThis.tools,f=t[p];return typeof p==="string"&&p.startsWith("mcp__")&&typeof f==="function"?${MCP_REJECT}:f}});`;
 
 type Block = { type: string; text?: string };
 type Schema = { type?: string; items?: Schema; anyOf?: Schema[]; oneOf?: Schema[] };
