@@ -5,9 +5,17 @@
 
 ### Bug Fixes
 
-* **guards:** block commit and PR text files with a fixed name in /tmp ([#1557](https://github.com/fayers-ai/prompts/issues/1557)) ([4e3e659](https://github.com/fayers-ai/prompts/commit/4e3e65971f43a7afb3c5d25cbc2fbf35163f8e01))
-* **pending-asks:** stop adding an unsaved reminder to each model request ([#1614](https://github.com/fayers-ai/prompts/issues/1614)) ([4de468a](https://github.com/fayers-ai/prompts/commit/4de468a47ab8d7180d347d3d9441b2e7c33bb796))
-* **pi-context:** say how to run a queued or writer fork_resume task ([#1607](https://github.com/fayers-ai/prompts/issues/1607)) ([b5b124b](https://github.com/fayers-ai/prompts/commit/b5b124b33f7f28dc5f0c9d0a032939c56705dee9))
+#### guards
+
+* block commit and PR text files with a fixed name in /tmp ([#1557](https://github.com/fayers-ai/prompts/issues/1557)) ([4e3e659](https://github.com/fayers-ai/prompts/commit/4e3e65971f43a7afb3c5d25cbc2fbf35163f8e01))
+
+#### pending-asks
+
+* stop adding an unsaved reminder to each model request ([#1614](https://github.com/fayers-ai/prompts/issues/1614)) ([4de468a](https://github.com/fayers-ai/prompts/commit/4de468a47ab8d7180d347d3d9441b2e7c33bb796))
+
+#### pi-context
+
+* say how to run a queued or writer fork_resume task ([#1607](https://github.com/fayers-ai/prompts/issues/1607)) ([b5b124b](https://github.com/fayers-ai/prompts/commit/b5b124b33f7f28dc5f0c9d0a032939c56705dee9))
 
 ## [0.19.0](https://github.com/fayers-ai/prompts/compare/v0.18.0...v0.19.0) (2026-12-06)
 
