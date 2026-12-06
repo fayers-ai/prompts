@@ -1083,7 +1083,9 @@ def _update_sources() -> UpdateSources:
     if not config_path().exists():
         return [], []
     config = read_config()
-    return _load_config(config), _load_plugins(config)
+    return _load_config(config), [
+        p for p in _load_plugins(config) if "command" not in p
+    ]
 
 
 def _collect_update_messages(

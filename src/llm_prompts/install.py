@@ -5776,6 +5776,7 @@ def main(
         _isolated, active_targets=active_targets, failed_tools=failed_tools
     )
 
+    from .tools.skills.commands import detected_commands, ensure_generated
     from .tools.plugins import (
         _load_plugins,
         _stringify_override,
@@ -5794,13 +5795,13 @@ def main(
 
     plugin_skill_pairs: list[tuple[str, Path, dict[str, str]]] = []
     plugin_agent_files: list[Path] = []
-    for plugin in plugins:
-        checkout = ensure_cloned(plugin)
+    for plugin in [*plugins, *detected_commands(plugins)]:
+        checkout = (ensure_generated if "command" in plugin else ensure_cloned)(plugin)
         if checkout is None:
             continue
         plugin_agent_files.extend(discover_agents(checkout))
         overrides_by_skill: dict[str, dict[str, Any]] = (
-            plugin.get("frontmatter_overrides") or {}
+            {} if "command" in plugin else plugin.get("frontmatter_overrides") or {}
         )
         for name, src in discover_skills(checkout, plugin.get("skills")):
             overrides = {

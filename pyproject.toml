@@ -204,6 +204,7 @@ ignore = [
 "tests/benchmark/test_bench_user.py" = ["unsorted-imports", "too-many-arguments", "too-many-positional-arguments", "line-too-long", "unspecified-encoding", "pytest-composite-assertion"]
 "tests/benchmark/test_bench_variant.py" = ["unsorted-imports", "typing-only-standard-library-import", "typing-only-third-party-import", "any-type", "unspecified-encoding", "pytest-composite-assertion", "pytest-raises-ambiguous-pattern", "line-too-long"]
 "tests/conftest.py" = ["unsorted-imports", "any-type", "too-many-arguments", "too-many-positional-arguments", "property-docstring-starts-with-verb", "runtime-cast-value", "pytest-fixture-autouse", "line-too-long", "doc-line-too-long", "suspicious-url-open-usage"]
+"tests/support/skill_commands.py" = ["pytest-fixture-autouse"]
 "tests/fake_gh.py" = ["complex-structure", "too-many-branches", "undocumented-public-function", "builtin-open", "start-process-with-partial-path", "print", "literal-membership", "line-too-long"]
 "tests/test_artifact_text.py" = ["unsorted-imports", "typing-only-standard-library-import", "typing-only-third-party-import", "pytest-fixture-autouse"]
 "tests/test_auto_update.py" = ["unsorted-imports", "typing-only-standard-library-import", "start-process-with-partial-path", "pytest-composite-assertion", "context-manager-iterator", "line-too-long"]
