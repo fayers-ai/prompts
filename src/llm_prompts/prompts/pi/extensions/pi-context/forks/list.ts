@@ -1,0 +1,51 @@
+// Adds the fork_list tool, which lists the session's running, queued and finished forks, one line each.
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+import { assertMayFork } from "../fork.ts";
+import { elapsed, shortModel, tilde, tokens, type LiveView } from "../live-view.ts";
+import { cacheLeftMs, cacheText, isLive, registryOf, type Registry, type Run } from "../registry.ts";
+
+/** `prefix` and `value`, or "" without a value. */
+const labelled = (prefix: string, value: string | number | undefined): string => (value ? `${prefix}${value}` : "");
+
+/** The most finished forks the list shows, the latest first to end. */
+const FINISHED_SHOWN = 5;
+
+/** One line for `run`: name, role, agent type and model, status, turns, elapsed time, context size, cache time left, work ask, last tool call and worktree, each part only when known. */
+function forkLine(run: Run, view: LiveView, now: number): string {
+	const { turns, lastCall, context, lastRequestAt } = view.progress(run.id);
+	const used = run.turnsUsed ?? turns;
+	const left = cacheLeftMs({ ...run, lastRequestAt: lastRequestAt ?? run.lastRequestAt }, now);
+	const size = context ?? run.context;
+	const parts = [
+		`${run.name} [${run.role}${labelled(" \u00b7 ", run.agent)} \u00b7 ${run.model ? shortModel(run.model) : "warm"}] ${isLive(run) && run.queued ? "queued" : run.state}`,
+		labelled("", used && `${used} turn${used === 1 ? "" : "s"}`),
+		elapsed((run.endedAt ?? now) - run.startedAt),
+		labelled("ctx ", size && tokens(size)),
+		left === undefined ? "" : cacheText(left),
+		labelled("ask ", run.work?.replace(/\s+/g, " ")),
+		labelled("last ", lastCall),
+		labelled("", run.worktree && tilde(run.worktree) + labelled(" ", run.branch && `(${run.branch})`)),
+	];
+	return parts.filter(Boolean).join(" \u00b7 ");
+}
+
+export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Registry = registryOf()): void {
+	pi.registerTool({
+		name: "fork_list",
+		label: "Fork list",
+		description: "List the background forks of this session: running, queued and the latest finished, one line each with role, agent type, model, status, turns, elapsed time, context size, cache time left, work ask, last tool call and worktree.",
+		promptSnippet: "List the background forks and their state",
+		parameters: Type.Object({}),
+		async execute() {
+			assertMayFork();
+			const now = Date.now();
+			const runs = registry.all().filter((run) => !run.stub);
+			const finished = runs.filter((run) => !isLive(run)).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
+			const hidden = Math.max(0, finished.length - FINISHED_SHOWN);
+			const lines = [...runs.filter(isLive), ...finished.slice(hidden)].map((run) => forkLine(run, view, now));
+			if (hidden) lines.push(`... ${hidden} older finished fork${hidden === 1 ? "" : "s"}`);
+			return { content: [{ type: "text", text: lines.join("\n") || "no forks" }], details: {} };
+		},
+	});
+}

@@ -469,7 +469,7 @@ function assertInside(base: string, dir: string) {
 }
 
 /** Throws in a delegate that is not a team, so a team's members cannot fork. */
-function assertMayFork() {
+export function assertMayFork() {
 	if (process.env.PI_CONTEXT_CHILD && !isTeam()) throw new Error("Only the top-level session or a team can fork.");
 }
 

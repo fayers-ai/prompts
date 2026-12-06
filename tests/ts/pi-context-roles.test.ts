@@ -19,11 +19,11 @@ describe("decide", () => {
 	});
 
 	test("only a team may fork, and its fork tools are the only ones a role adds to a writer", () => {
-		for (const tool of ["fork", "fork_resume", "fork_cancel", "fork_steer"]) {
+		for (const tool of ["fork", "fork_resume", "fork_cancel", "fork_steer", "fork_list"]) {
 			assert.equal(decide(ROLES.team, tool, {}, "/wt", "/repo"), undefined);
 			assert.match(decide(ROLES.writer, tool, {})?.reason ?? "", /may not use fork/);
 		}
-		assert.deepEqual(ROLES.team.tools.filter((tool) => !ROLES.writer.tools.includes(tool)), ["fork", "fork_resume", "fork_cancel", "fork_steer"]);
+		assert.deepEqual(ROLES.team.tools.filter((tool) => !ROLES.writer.tools.includes(tool)), ["fork", "fork_resume", "fork_cancel", "fork_steer", "fork_list"]);
 		assert.equal(ROLES.team.writes, true);
 	});
 
