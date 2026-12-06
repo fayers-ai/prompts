@@ -49,9 +49,14 @@ const resolveAsk = (pi: Pick<ExtensionAPI, "appendEntry">, ctx: AskContext, id: 
 	refresh(ctx);
 };
 
-/** The reminder of the open asks, once this prompt is at least `REMIND_TURNS` user turns after the last reminder or the oldest open ask. */
+/** The reminder of the open asks: once after a compaction on a branch that has used asks, as its summary may name asks resolved since, else once this prompt is at least `REMIND_TURNS` user turns after the last reminder or the oldest open ask. */
 function reminder(entries: AskEntry[]): string | undefined {
 	const asks = openAsks(entries);
+	const reminded = entries.map((entry) => entry.customType === REMIND_TYPE).lastIndexOf(true);
+	if (askEvents(entries).length && entries.map((entry) => entry.type === "compaction").lastIndexOf(true) > reminded)
+		return asks.length
+			? `[asks] after compaction, the open asks are: ${asks.map((ask) => ask.id).join(", ")}. Any other ask the summary names is resolved.`
+			: "[asks] after compaction, no asks are open. Any ask the summary names is resolved.";
 	if (!asks.length) return undefined;
 	const since = entries
 		.map((entry) => entry.customType === REMIND_TYPE || (entry.customType === ENTRY_TYPE && entry.data?.action === "add" && entry.data.id === asks[0].id))
