@@ -51,6 +51,8 @@ export interface Worktree {
 	start?: string;
 	/** The remote branch the writer's work was pushed to, when its name differs from the local branch. */
 	pushedRef?: string;
+	/** The name the kept local branch was renamed to, because it held commits the start ref lacks. */
+	backup?: string;
 }
 
 /** The main checkout's branch and uncommitted changes. */
@@ -75,16 +77,27 @@ const PUSH_REMOTE = "origin";
 /** The git checkout the fork commits in. */
 const checkoutOf = (tree: Worktree) => tree.checkout ?? tree.path;
 
-/** Adds a worktree on the branch `branch` from `from`: a new branch, or a kept one that `from` contains, which moves to `from`. A failed add deletes the branch it made. An own branch gets the push remote branch of the same name as its upstream, so a plain `git push` works. */
-async function addBranchWorktree(repo: string, dir: string, branch: string, from: string, own: boolean): Promise<void> {
-	const kept = (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`)).code === 0;
-	if (kept && (await git(repo, "merge-base", "--is-ancestor", `refs/heads/${branch}`, from)).code) throw new Error(`the local branch ${branch} has commits that ${from} lacks: delete or rename it, or pass base: "${branch}" to continue it`);
-	const added = await git(repo, "worktree", "add", "--no-track", kept ? "-B" : "-b", branch, dir, from);
-	if (added.code && !kept) await git(repo, "branch", "-D", branch);
-	if (added.code) throw new Error(added.out.trim());
-	if (!own) return;
-	await gitOut(repo, "config", `branch.${branch}.remote`, PUSH_REMOTE);
-	await gitOut(repo, "config", `branch.${branch}.merge`, `refs/heads/${branch}`);
+const hasLocal = async (repo: string, branch: string) => (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`)).code === 0;
+/** Renames the local branch `branch` to a free `<branch>-backup` or `<branch>-backup-<n>`, which no branch has as its name or ref prefix, with no upstream, and returns the new name. Fails, naming the worktree, when a worktree has `branch` checked out. */
+async function backUp(repo: string, branch: string): Promise<string> {
+	const holder = (await gitOut(repo, "worktree", "list", "--porcelain")).split("\n\n").find((entry) => entry.split("\n").includes(`branch refs/heads/${branch}`));
+	if (holder) throw new Error(`the local branch ${branch} has commits its start ref lacks and is checked out in ${holder.split("\n")[0].slice("worktree ".length)}: switch that worktree off it`);
+	let backup = `${branch}-backup`;
+	for (let n = 2; await gitOut(repo, "for-each-ref", "--count=1", `refs/heads/${backup}`); n++) backup = `${branch}-backup-${n}`;
+	await gitOut(repo, "branch", "-m", branch, backup);
+	await git(repo, "branch", "--unset-upstream", backup);
+	return backup;
+}
+
+/** Adds a worktree on the branch `branch` from the commit `from`: a new branch, or a kept one that `from` contains, which moves to `from`. A kept branch with commits `from` lacks is renamed by `backUp` first, and its new name returned. A failed add deletes only the branch it made. An own branch gets the push remote branch of the same name as its upstream, so a plain `git push` works. */
+async function addBranchWorktree(repo: string, dir: string, branch: string, from: string, own: boolean): Promise<string | undefined> {
+	const backup = (await hasLocal(repo, branch)) && (await git(repo, "merge-base", "--is-ancestor", `refs/heads/${branch}`, from)).code ? await backUp(repo, branch) : undefined;
+	const made = !backup && (await hasLocal(repo, branch)) ? undefined : await git(repo, "branch", "--no-track", branch, from);
+	const added = made?.code ? made : await git(repo, "worktree", "add", ...(made ? [dir, branch] : ["-B", branch, dir, from]));
+	if (added.code && made?.code === 0) await git(repo, "update-ref", "-d", `refs/heads/${branch}`, `${from}^{commit}`);
+	if (added.code) throw new Error(`${added.out.trim()}${backup ? `; the local branch ${branch} is kept as ${backup}` : ""}`);
+	if (own) for (const [key, value] of [["remote", PUSH_REMOTE], ["merge", `refs/heads/${branch}`]]) await gitOut(repo, "config", `branch.${branch}.${key}`, value);
+	return backup;
 }
 
 /** `dirs/name`, or `dirs/<name>-<n>` when that directory exists. */
@@ -101,12 +114,11 @@ async function freeForkName(repo: string, dirs: string, name: string): Promise<s
 		const free = n === 1 ? name : `${name}-${n}`;
 		if (fs.existsSync(path.join(dirs, free))) continue;
 		const branch = `fork/${free}`;
-		if ((await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`)).code) return free;
-		if (!(await unmerged(repo, branch, "HEAD")) && (await git(repo, "branch", "-D", branch)).code === 0) return free;
+		if (!(await hasLocal(repo, branch)) || (!(await unmerged(repo, branch, "HEAD")) && (await git(repo, "branch", "-D", branch)).code === 0)) return free;
 	}
 }
 
-/** Makes a worktree on a free `fork/<name>` branch from the branch of the repository at `cwd`: the worktree provider's, or else a git worktree under `root`. With `own`, the worktree is on the branch `own.branch` from the ref `own.base`, or on a kept local branch that `own.base` contains, and lands only by a push of that branch. A taken directory gives `<name>-2`. An `own.base` equal to `own.branch` continues the kept local branch from its tip, and its commits land only once on the push remote, which a failed fetch leaves untrusted. Without `own.base`, a branch that exists on the push remote starts from its remote tip. */
+/** Makes a worktree on a free `fork/<name>` branch from the branch of the repository at `cwd`: the worktree provider's, or else a git worktree under `root`. With `own`, the worktree is on the branch `own.branch` from the ref `own.base`, or on a kept local branch that `own.base` contains, else after `backUp` renames the kept branch, and lands only by a push of that branch. A taken directory gives `<name>-2`. An `own.base` equal to `own.branch` continues the kept local branch from its tip, and its commits land only once on the push remote, which a failed fetch leaves untrusted. Without `own.base`, a branch that exists on the push remote starts from its remote tip. */
 export async function createWorktree(cwd: string, root: string, name: string, own?: { base?: string; branch?: string }): Promise<Worktree> {
 	if (own?.base && !own.branch) throw new Error("base needs a branch name for the new branch");
 	const repo = await gitOut(cwd, "rev-parse", "--show-toplevel");
@@ -131,8 +143,7 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 	const provided = await provider()?.create(repo, branch, local ?? base);
 	if (provided) return { repo, path: provided.path, checkout: await gitOut(provided.gitDir ?? provided.path, "rev-parse", "--show-toplevel"), provided: true, branch, base, snapshot, ...(own?.branch && { own: true }), start };
 	const dir = freeDir(dirs, free);
-	await addBranchWorktree(repo, dir, branch, local ?? base, Boolean(own?.branch));
-	return { repo, path: dir, branch, base, snapshot, ...(own?.branch && { own: true }), start };
+	return { repo, path: dir, branch, base, snapshot, ...(own?.branch && { own: true }), start, backup: await addBranchWorktree(repo, dir, branch, local ?? start ?? base, Boolean(own?.branch)) };
 }
 
 /** Reports the worktree's HEAD when it is not the fork's branch. */
@@ -191,8 +202,6 @@ export async function refusal(tree: Worktree, extraNames?: string): Promise<stri
 	return undefined;
 }
 
-const hasBranch = async (tree: Worktree) => (await git(tree.repo, "rev-parse", "--verify", "--quiet", `refs/heads/${tree.branch}`)).code === 0;
-
 /** Has the worktree provider remove a worktree it made. */
 async function removeProvided(dir: string): Promise<Ran> {
 	const remover = provider();
@@ -208,7 +217,7 @@ async function removeProvided(dir: string): Promise<Ran> {
 /** Removes the landed worktree and branch, and says what stayed. The branch is deleted without a merge check when `pushed`, or when the base or a remote branch holds all its commits. */
 async function cleanup(tree: Worktree, pushed = false): Promise<string | undefined> {
 	const removed = tree.provided ? await removeProvided(tree.path) : await git(tree.repo, "worktree", "remove", "--force", tree.path);
-	const deleted = (await hasBranch(tree)) ? await git(tree.repo, "branch", pushed || !(await unmerged(tree.repo, tree.branch, tree.base)) ? "-D" : "-d", tree.branch) : { code: 0, out: "" };
+	const deleted = (await hasLocal(tree.repo, tree.branch)) ? await git(tree.repo, "branch", pushed || !(await unmerged(tree.repo, tree.branch, tree.base)) ? "-D" : "-d", tree.branch) : { code: 0, out: "" };
 	const failed = [removed, deleted].filter(({ code }) => code).map(({ out }) => out.trim());
 	return failed.length ? `cleanup left files: ${failed.join("; ")}` : undefined;
 }
@@ -259,7 +268,7 @@ export async function restoreWorktree(tree: Worktree): Promise<void> {
 	const pushedRef = tree.pushedRef && (await resolves(tree.pushedRef)) ? tree.pushedRef : undefined;
 	const remote = `refs/remotes/${pushedRef ?? `${PUSH_REMOTE}/${tree.branch}`}`;
 	const fromRemote = tree.own && (pushedRef !== undefined || (await resolves(`${PUSH_REMOTE}/${tree.branch}`)));
-	if (await hasBranch(tree)) await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
+	if (await hasLocal(tree.repo, tree.branch)) await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
 	else await addBranchWorktree(tree.repo, tree.path, tree.branch, fromRemote ? remote : tree.base, Boolean(tree.own));
 	if (fromRemote && pushedRef) await gitOut(tree.repo, "config", `branch.${tree.branch}.merge`, `refs/heads/${pushedRef.slice(PUSH_REMOTE.length + 1)}`);
 }
@@ -271,7 +280,7 @@ export async function resumeWorktree(tree: Worktree, root: string, name: string)
 		return { ...tree, snapshot: await mainSnapshot(tree.repo) };
 	}
 	if (fs.existsSync(tree.path)) return { ...tree, snapshot: await mainSnapshot(tree.repo) };
-	if (await hasBranch(tree)) {
+	if (await hasLocal(tree.repo, tree.branch)) {
 		if (await unmerged(tree.repo, tree.branch, "HEAD")) {
 			await restoreWorktree(tree);
 			return { ...tree, snapshot: await mainSnapshot(tree.repo) };
@@ -361,7 +370,7 @@ async function landNow({ tree, first, privateNames: extraNames, signal, rebase }
 	if (first.type === "fork-blocked") return escalate(`fork is blocked: ${first.reason}`);
 	const pushed = (await pushedTo(tree)) ?? (await pushedToBase(tree));
 	if (signal?.aborted) return escalate(CANCELLED);
-	if (pushed && (await hasBranch(tree)) && (await unmerged(tree.repo, tree.branch, tree.base))) return escalate(`pushed ${pushed.remote} but kept ${tree.branch} with unpushed commits`);
+	if (pushed && (await hasLocal(tree.repo, tree.branch)) && (await unmerged(tree.repo, tree.branch, tree.base))) return escalate(`pushed ${pushed.remote} but kept ${tree.branch} with unpushed commits`);
 	if (pushed) tree.pushedRef = await pushedRefOf(tree, pushed.head);
 	if (pushed) return { state: "landed", sha: await gitOut(checkoutOf(tree), "rev-parse", pushed.head), note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
 	if (tree.own) return !(await ownRemoteGone(tree)) && (await gitOut(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)))) === "0" ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);

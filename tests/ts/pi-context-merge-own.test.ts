@@ -275,12 +275,48 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/main"));
 	});
 
-	test("names a kept local branch with commits the base lacks and leaves it alone", async () => {
-		const repo = originRepo("kept-ahead");
-		git(repo, "branch", "feature/own");
-		const tip = git(repo, "rev-parse", "feature/own");
-		await assert.rejects(own(repo, "own-kept-ahead"), /local branch feature\/own has commits/);
-		assert.equal(git(repo, "rev-parse", "feature/own"), tip);
+	test("keeps a stale local copy of a branch on origin under a backup name and starts from its origin tip", async () => {
+		const repo = originRepo("kept-backup");
+		git(repo, "push", "-q", "origin", "origin/main:refs/heads/feature/pr");
+		git(repo, "branch", "feature/pr");
+		git(repo, "branch", "feature/pr-backup");
+		git(repo, "branch", "feature/pr-backup-2/notes");
+		const tip = git(repo, "rev-parse", "feature/pr");
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-backup", { branch: "feature/pr" });
+		assert.equal(tree.backup, "feature/pr-backup-3");
+		assert.equal(git(repo, "rev-parse", "feature/pr-backup-3"), tip);
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/feature/pr"));
+		assert.equal(git(tree.path, "rev-parse", "--abbrev-ref", "@{upstream}"), "origin/feature/pr");
+	});
+
+	test("starts from a base that names the local branch it backs up", async () => {
+		const repo = originRepo("kept-backup-base");
+		git(repo, "branch", "feature/pr");
+		const start = git(repo, "rev-parse", "feature/pr~1");
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-backup-base", { base: "feature/pr~1", branch: "feature/pr" });
+		assert.equal(tree.backup, "feature/pr-backup");
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), start);
+	});
+
+	test("leaves a branch made by someone else after the backup rename", async () => {
+		const repo = originRepo("kept-backup-race");
+		git(repo, "push", "-q", "origin", "origin/main:refs/heads/feature/pr");
+		git(repo, "branch", "feature/pr");
+		const hook = path.join(repo, git(repo, "rev-parse", "--git-path", "hooks"), "reference-transaction");
+		fs.writeFileSync(hook, `#!/bin/sh\n[ "$1" = committed ] && grep -q '0\\{40\\} refs/heads/feature/pr$' && [ ! -e raced ] && touch raced && git branch feature/pr HEAD\nexit 0\n`, { mode: 0o755 });
+		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-backup-race", { branch: "feature/pr" }), /kept as feature\/pr-backup/);
+		assert.equal(git(repo, "rev-parse", "feature/pr"), git(repo, "rev-parse", "HEAD"));
+	});
+
+	test("names the worktree that has a diverged local branch checked out and leaves the branch alone", async () => {
+		const repo = originRepo("kept-checked-out");
+		git(repo, "push", "-q", "origin", "origin/main:refs/heads/feature/pr");
+		const other = path.join(scratch, "kept-checked-out-other");
+		git(repo, "worktree", "add", "-q", "-b", "feature/pr", other);
+		const tip = git(repo, "rev-parse", "feature/pr");
+		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-checked-out", { branch: "feature/pr" }), new RegExp(`checked out in ${other}`));
+		assert.equal(git(other, "symbolic-ref", "--short", "HEAD"), "feature/pr");
+		assert.equal(git(repo, "rev-parse", "feature/pr"), tip);
 	});
 
 	test("continues a kept local branch ahead of its origin branch when base names the branch", async () => {
@@ -291,7 +327,6 @@ describe("a writer that starts its own branch from a base ref", () => {
 		git(repo, "switch", "-q", "main");
 		const tip = git(repo, "rev-parse", "feature/pr");
 		const root = path.join(scratch, "worktrees");
-		await assert.rejects(createWorktree(repo, root, "own-kept-rebased", { branch: "feature/pr" }), /base: "feature\/pr"/);
 		const tree = await createWorktree(repo, root, "own-kept-rebased", { base: "feature/pr", branch: "feature/pr" });
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), tip);
 		assert.equal((await land({ tree, first: done })).state, "escalated");
