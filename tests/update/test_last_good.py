@@ -1,0 +1,184 @@
+"""Tests for the copy of a uv tool env saved before it updates."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from typing import TYPE_CHECKING
+
+import pytest
+
+from llm_prompts.common.exit_reason import ExitReason
+from llm_prompts.tools import auto_update, setup
+from llm_prompts.tools.env import last_good
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_ENV = setup.SharedEnv("core", [], [], [], [])
+
+
+def _write_env(env_dir: Path, version: str) -> None:
+    entrypoint = env_dir.parent.parent / "bin" / "core"
+    (env_dir / "bin").mkdir(parents=True)
+    (env_dir / "bin" / "python").write_text(
+        f'#!/bin/sh\n[ "$1" = -P ] && exec {sys.executable} "$@"\nexec /bin/sh "$@"\n'
+    )
+    (env_dir / "bin" / "python").chmod(0o755)
+    (env_dir / "bin" / "core").write_text(f"#!/bin/sh\necho {version}\n")
+    (env_dir / "bin" / "core").chmod(0o755)
+    entry = f'{{ name = "core", install-path = "{entrypoint}" }}'
+    (env_dir / "uv-receipt.toml").write_text(
+        f"[tool]\nentrypoints = [\n    {entry},\n]\n"
+    )
+
+
+def _install(tmp_path: Path) -> tuple[Path, Path]:
+    """Return a tool env and its public script, linked as uv links it."""
+    env_dir, entrypoint = tmp_path / "uv-tools" / "core", tmp_path / "bin" / "core"
+    _write_env(env_dir, "old")
+    entrypoint.parent.mkdir()
+    entrypoint.symlink_to(env_dir / "bin" / "core")
+    return env_dir, entrypoint
+
+
+def _run(script: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([script], capture_output=True, text=True, check=False)
+
+
+@pytest.mark.real_io
+def test_scripts_run_the_saved_copy_until_the_update_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    copy = tmp_path / ".uv-tools-last-good" / "core"
+    monkeypatch.setattr(setup, "_uv_tools_dir", lambda: env_dir.parent)
+    with setup._last_good(_ENV, dry_run=False) as keep:
+        keep()
+        shutil.rmtree(env_dir)
+        during = _run(entrypoint)
+        _write_env(env_dir, "new")
+
+    assert during.stdout == "old\n"
+    assert entrypoint.resolve() == (env_dir / "bin" / "core").resolve()
+    assert (copy / "bin" / "core").is_file()
+
+
+def test_an_env_that_lost_a_script_the_saved_copy_runs_is_broken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    shutil.copytree(env_dir, tmp_path / "copy", symlinks=True)
+    last_good.run_scripts_from(env_dir, tmp_path / "copy")
+    (env_dir / "bin" / "core").unlink()
+    monkeypatch.setattr(setup, "_startup_problem", lambda env: None)
+
+    assert setup._env_problem(_ENV, env_dir) == f"{entrypoint} is missing"
+
+
+@pytest.mark.real_io
+def test_the_recover_script_restores_the_env_and_its_links(tmp_path: Path) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    shutil.copytree(env_dir, tmp_path / "copy", symlinks=True)
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+    shutil.rmtree(env_dir)
+    entrypoint.unlink()
+
+    recover = _run(entrypoint.with_name("llm-prompts-recover"))
+
+    assert recover.returncode == 0, recover.stderr
+    assert _run(entrypoint).stdout == "old\n"
+
+
+@pytest.mark.real_io
+def test_the_recover_script_leaves_the_env_to_a_running_update(tmp_path: Path) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    shutil.copytree(env_dir, tmp_path / "copy", symlinks=True)
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+
+    with auto_update.lock():
+        recover = _run(entrypoint.with_name("llm-prompts-recover"))
+
+    assert recover.returncode != 0
+    assert (tmp_path / "copy").is_dir()
+
+
+@pytest.mark.real_io
+def test_scripts_run_the_saved_copy_while_a_full_install_rebuilds_the_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    receipt = env_dir / "uv-receipt.toml"
+    during = tmp_path / "during"
+    uv = (
+        "import pathlib, subprocess, tomllib\n"
+        f"receipt = pathlib.Path({str(receipt)!r})\n"
+        "for e in tomllib.loads(receipt.read_text())['tool'].get('entrypoints', []):\n"
+        "    pathlib.Path(e['install-path']).unlink()\n"
+        f"run = subprocess.run([{str(entrypoint)!r}], capture_output=True, text=True)\n"
+        f"pathlib.Path({str(during)!r}).write_text(run.stdout)\n"
+        f"receipt.write_text({receipt.read_text()!r})\n"
+    )
+    env = _ENV._replace(install_cmd=[sys.executable, "-c", uv])
+    monkeypatch.setattr(setup, "_uv_tools_dir", lambda: env_dir.parent)
+    with setup._last_good(env, dry_run=False):
+        setup._run_install(env)
+
+    assert during.read_text() == "old\n"
+    assert entrypoint.resolve() == (env_dir / "bin" / "core").resolve()
+
+
+@pytest.mark.real_io
+def test_a_failed_full_install_keeps_the_scripts_in_the_receipt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    env = _ENV._replace(install_cmd=["false"])
+    monkeypatch.setattr(setup, "_uv_tools_dir", lambda: env_dir.parent)
+    with setup._last_good(env, dry_run=False):
+        setup._run_install(env, {})
+
+    assert last_good.entrypoint_paths(env_dir) == [entrypoint]
+
+
+@pytest.mark.real_io
+def test_an_update_that_leaves_a_script_missing_restores_the_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    monkeypatch.setattr(setup, "_uv_tools_dir", lambda: env_dir.parent)
+    with pytest.raises(ExitReason), setup._last_good(_ENV, dry_run=False):
+        (env_dir / "bin" / "core").unlink()
+
+    assert _run(entrypoint).stdout == "old\n"
+
+
+@pytest.mark.real_io
+def test_the_recover_script_refuses_to_run_without_the_update_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    shutil.copytree(env_dir, tmp_path / "copy", symlinks=True)
+    (tmp_path / "file").touch()
+    monkeypatch.setattr(auto_update, "lock_path", lambda: tmp_path / "file" / "lock")
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+
+    recover = _run(entrypoint.with_name("llm-prompts-recover"))
+
+    assert recover.returncode != 0
+    assert (tmp_path / "copy").is_dir()
+
+
+@pytest.mark.real_io
+def test_the_recover_script_fails_when_it_cannot_link_a_script(tmp_path: Path) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    shutil.copytree(env_dir, tmp_path / "copy", symlinks=True)
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+    entrypoint.unlink()
+    entrypoint.mkdir()
+    (entrypoint / "core").mkdir()
+
+    recover = _run(entrypoint.with_name("llm-prompts-recover"))
+
+    assert recover.returncode != 0

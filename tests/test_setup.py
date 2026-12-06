@@ -630,7 +630,7 @@ class TestRunSetup:
         )
         fake_subprocess.on_match(
             lambda argv: argv[0] == str(tools_dir / "core" / "bin" / "python"),
-            returncode=[0, startup_code, startup_code, 0],
+            returncode=[startup_code, startup_code, 0],
         )
 
         with pytest.raises(SystemExit) as raised:
@@ -667,8 +667,8 @@ class TestRunSetup:
     ) -> None:
         marker = tools_dir / "core" / "version"
         marker.write_text("broken")
-        _last_good(tools_dir).mkdir(parents=True)
-        (_last_good(tools_dir) / "version").write_text("good")
+        setup._snapshot(tools_dir / "core", _last_good(tools_dir))
+        _replace(_last_good(tools_dir) / "version", "good")
         fake_subprocess.on("uv", "tool", "install", returncode=1)
         fake_subprocess.on_match(
             lambda argv: argv[0] == str(tools_dir / "core" / "bin" / "python"),
@@ -686,7 +686,7 @@ class TestRunSetup:
         [
             ("copy-gone", "Please reinstall it with: uv tool install"),
             ("entrypoint-gone", "Please reinstall it with: uv tool install"),
-            ("rename-fails", "Run `llm-prompts-recover`, or reinstall it with"),
+            ("rename-fails", "Run `{bin}/llm-prompts-recover`, or reinstall it with"),
         ],
     )
     def test_failed_restore_keeps_the_update_error_and_names_the_fix(
@@ -729,7 +729,7 @@ class TestRunSetup:
             setup.run_setup("cli")
 
         assert getattr(raised.value, "reason", None) == "tool_install_failed"
-        assert fix in capsys.readouterr().err
+        assert fix.format(bin=entrypoint.parent) in capsys.readouterr().err
         assert (tools_dir / "core" / "uv-receipt.toml").exists()
 
     @pytest.mark.usefixtures("own_package")
@@ -788,9 +788,9 @@ class TestRunSetup:
         self, tmp_path: Path, tools_dir: Path
     ) -> None:
         entrypoint = tmp_path / "bin" / "core"
-        entrypoint.parent.mkdir()
-        entrypoint.write_text("")
-        entrypoint.chmod(0o755)
+        (tools_dir / "core" / "bin").mkdir()
+        (tools_dir / "core" / "bin" / "core").symlink_to(sys.executable)
+        shutil.copytree(tools_dir / "core" / "bin", entrypoint.parent, symlinks=True)
         (tools_dir / "core" / "uv-receipt.toml").write_text(
             f'[tool]\nentrypoints = [{{ name = "core", install-path = "{entrypoint}" }}]\n'
         )
@@ -830,7 +830,9 @@ class TestRunSetup:
         )
         bin_dir.mkdir()
         (env_dir / "bin").mkdir()
-        (env_dir / "bin" / "python").write_text("#!/bin/sh\n")
+        (env_dir / "bin" / "python").write_text(
+            f'#!/bin/sh\n[ "$1" = -P ] && exec {sys.executable} "$@"\n'
+        )
         (env_dir / "bin" / "python").chmod(0o755)
         (env_dir / "version").write_text("old")
         setup._snapshot(env_dir, _last_good(tools_dir))
@@ -923,7 +925,7 @@ class TestRunSetup:
 
         assert getattr(raised.value, "reason", None) == "held_source_needs_install"
         assert not fake_subprocess.matching("uv", "tool", "install")
-        assert not _last_good(tools_dir).exists()
+        assert not _last_good(tools_dir).with_name("core.in-use").exists()
 
     @pytest.mark.parametrize("held", [None, {}], ids=["raise", "record"])
     def test_a_failed_upgrade_that_stops_on_a_held_source_restores_the_env_it_broke(
@@ -1100,7 +1102,7 @@ class TestRunSetup:
             setup.run_setup("core")
 
         assert marker.read_text() == "new"
-        assert not _last_good(tools_dir).exists()
+        assert not _last_good(tools_dir).with_name("core.in-use").exists()
 
     def test_upgrade_run_retries_removing_a_leftover_member_env(
         self, tools_dir: Path, fake_subprocess: FakeSubprocess

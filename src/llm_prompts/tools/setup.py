@@ -28,9 +28,12 @@ from . import repos
 from .env.last_good import (
     STARTUP_CHECK,
     discard,
+    in_use_path,
     entrypoint_paths,
     recover_script,
     relink_entrypoints,
+    run_scripts_from,
+    scripts_left_to_force,
     trash_path,
     write_recover_script,
 )
@@ -830,11 +833,20 @@ def _repair_unstartable(env: SharedEnv) -> bool:
     return True
 
 
-def _drop_snapshot(env_dir: Path, snapshot: Path) -> None:
-    """Delete the saved copy and the llm-prompts-recover script that restores it."""
-    discard(snapshot)
+def _drop_recover_script(env_dir: Path) -> None:
+    """Delete the llm-prompts-recover script that restores the saved copy."""
     if (script := recover_script(env_dir)) is not None:
         script.unlink(missing_ok=True)
+
+
+def _drop_snapshot(env_dir: Path, snapshot: Path) -> None:
+    """Link the scripts back to the env and stop treating the saved copy as the way back.
+
+    The copy stays until the next update replaces it, so a script that started from it can finish.
+    """
+    relink_entrypoints(env_dir)
+    in_use_path(snapshot).unlink(missing_ok=True)
+    _drop_recover_script(env_dir)
 
 
 def _link_or_copy(source: str, destination: str) -> None:
@@ -861,6 +873,7 @@ def _snapshot(env_dir: Path, snapshot: Path) -> bool:
         shutil.rmtree(partial, ignore_errors=True)
         shutil.copytree(env_dir, partial, symlinks=True, copy_function=_link_or_copy)
         partial.rename(snapshot)
+        in_use_path(snapshot).touch()
     except OSError as error:
         shutil.rmtree(partial, ignore_errors=True)
         print(
@@ -885,7 +898,7 @@ def _env_problem(env: SharedEnv, env_dir: Path) -> str | None:
         (
             f"{path} is missing"
             for path in entrypoint_paths(env_dir)
-            if not shutil.which(path)
+            if not shutil.which(path) or not (env_dir / "bin" / path.name).exists()
         ),
         None,
     )
@@ -908,7 +921,7 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
     except OSError as error:
         script = recover_script(snapshot)
         recover = (
-            "Run `llm-prompts-recover`, or "
+            f"Run `{script}`, or "
             if script and script.exists() and snapshot.is_dir()
             else "Please "
         )
@@ -919,7 +932,6 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
         return
     shutil.rmtree(trash, ignore_errors=True)
     _drop_snapshot(env_dir, snapshot)
-    relink_entrypoints(env_dir)
     if (problem := _env_problem(env, env_dir)) is None:
         print(
             f"[{env.name}] Update failed, restored the previous env.", file=sys.stderr
@@ -951,7 +963,11 @@ def _last_good(env: SharedEnv, *, dry_run: bool) -> Iterator[Callable[[], None]]
     if dry_run or not env_dir.is_dir():
         yield lambda: None
         return
-    if snapshot.is_dir() and (problem := _env_problem(env, env_dir)) is not None:
+    if (
+        in_use_path(snapshot).exists()
+        and snapshot.is_dir()
+        and (problem := _env_problem(env, env_dir)) is not None
+    ):
         print(
             f"[{env.name}] The env cannot start ({problem}), "
             "keeping the copy saved before the last update.",
@@ -960,17 +976,19 @@ def _last_good(env: SharedEnv, *, dry_run: bool) -> Iterator[Callable[[], None]]
     elif not _snapshot(env_dir, snapshot):
         yield lambda: None
         return
+    run_scripts_from(env_dir, snapshot)
     kept = False
 
     def keep() -> None:
         nonlocal kept
         kept = True
-        _drop_snapshot(env_dir, snapshot)
+        _drop_recover_script(env_dir)
 
     try:
         yield keep
     except BaseException as error:
         if kept:
+            _drop_snapshot(env_dir, snapshot)
             raise
         if (
             getattr(error, "reason", None) == "held_source_needs_install"
@@ -980,6 +998,11 @@ def _last_good(env: SharedEnv, *, dry_run: bool) -> Iterator[Callable[[], None]]
         else:
             _restore(env, env_dir, snapshot)
         raise
+    relink_entrypoints(env_dir)
+    if not kept and (problem := _env_problem(env, env_dir)) is not None:
+        print(f"[{env.name}] The updated env is broken ({problem}).", file=sys.stderr)
+        _restore(env, env_dir, snapshot)
+        raise ExitReason("tool_install_failed")
     _drop_snapshot(env_dir, snapshot)
 
 
@@ -1108,14 +1131,15 @@ def _run_install(env: SharedEnv, held: dict[str, Reason] | None = None) -> bool:
     Returns:
         True if the install ran, False if it failed and the old env was kept.
     """
-    result = subprocess.run(
-        env.install_cmd, check=False, capture_output=True, text=True
-    )
+    env_dir = _uv_tools_dir() / env.name
+    with scripts_left_to_force(env_dir):
+        result = subprocess.run(
+            env.install_cmd, check=False, capture_output=True, text=True
+        )
     if result.returncode == 0:
         return True
     print(result.stderr, end="")
     print(f"\nFailed: {env.name}", file=sys.stderr)
-    env_dir = _uv_tools_dir() / env.name
     if (
         held is None
         or not (env_dir / "bin" / "python").exists()
