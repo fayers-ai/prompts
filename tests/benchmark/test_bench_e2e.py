@@ -73,6 +73,7 @@ def test_real_benchmark_run_leaves_live_state_untouched() -> None:
     proc = subprocess.run(
         [
             "llm-prompts",
+            "dev",
             "benchmark",
             "--level",
             "light",

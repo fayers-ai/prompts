@@ -5764,7 +5764,7 @@ def main(
             log(
                 "warn",
                 "Installing anyway as these changed in this update; run "
-                "`llm-prompts check` once they pass.",
+                "`llm-prompts dev check` once they pass.",
             )
         for line in parked_state_lines(size_result.artifacts):
             log("debug", line)

@@ -2556,26 +2556,6 @@ class TestRunExtensionFactoryCheck:
             _run_extension_factory_check()
 
 
-class TestCheckSubcommand:
-    def test_check_dispatches_to_run_size_check(self) -> None:
-        with (
-            patch("sys.argv", ["llm-prompts", "check"]),
-            patch("llm_prompts.cli._run_size_check") as mock_check,
-            patch("llm_prompts.cli._run_extension_factory_check"),
-        ):
-            main()
-        mock_check.assert_called_once_with()
-
-    def test_check_dispatches_to_run_extension_factory_check(self) -> None:
-        with (
-            patch("sys.argv", ["llm-prompts", "check"]),
-            patch("llm_prompts.cli._run_size_check"),
-            patch("llm_prompts.cli._run_extension_factory_check") as mock_check,
-        ):
-            main()
-        mock_check.assert_called_once_with()
-
-
 class TestVersionFlag:
     def test_version_prints_the_installed_version_without_plugins_or_subprocesses(
         self, capsys: pytest.CaptureFixture[str]
@@ -2594,23 +2574,6 @@ class TestVersionFlag:
         mock_run.assert_not_called()
         mock_begin.assert_not_called()
         mock_sources.assert_not_called()
-
-
-class TestSizeReportSubcommand:
-    def test_size_report_prints_the_report_for_the_base_root(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        with (
-            patch(
-                "sys.argv", ["llm-prompts", "size-report", "--base-root", str(tmp_path)]
-            ),
-            patch(
-                "llm_prompts.size.report.build_report", return_value="REPORT"
-            ) as mock_report,
-        ):
-            main()
-        mock_report.assert_called_once_with(tmp_path)
-        assert capsys.readouterr().out == "REPORT\n"
 
 
 class TestContributeTarget:

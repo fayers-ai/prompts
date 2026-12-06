@@ -480,7 +480,7 @@ def cli(
     *argv: str, returns: int = 0, tag: str | None = None
 ) -> tuple[int | str | None, list[RunOptions]]:
     with (
-        patch("sys.argv", ["llm-prompts", "benchmark", *argv]),
+        patch("sys.argv", ["llm-prompts", "dev", "benchmark", *argv]),
         patch("llm_prompts.benchmark.command.latest_release_tag", return_value=tag),
         patch("llm_prompts.benchmark.command.run", return_value=returns) as mock,
     ):

@@ -543,7 +543,7 @@ def stubbed_cli(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         (["update", "--check"], False, "ok"),
         (["update", "--only", "/synthetic/rule.md"], False, "ok"),
         (["setup", "--dry-run"], False, "ok"),
-        (["check"], False, "ok"),
+        (["dev", "check"], False, "ok"),
         (
             ["update", "--only", "/synthetic/rule.md"],
             "size_guard_failed",
@@ -842,7 +842,7 @@ def test_an_installing_command_captures_from_before_it_runs(
 @pytest.mark.usefixtures("stubbed_cli")
 @pytest.mark.parametrize(
     ("argv", "outcome"),
-    [(["check"], "check_failed"), (["contribute", "sync"], "usage_error")],
+    [(["dev", "check"], "check_failed"), (["contribute", "sync"], "usage_error")],
 )
 def test_a_failed_gate_or_usage_error_is_not_reported_as_an_error(
     telemetry_popen: MagicMock,

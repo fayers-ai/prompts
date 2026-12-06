@@ -74,7 +74,7 @@ test-scripts:
     {{low}} node tests/ts/temp-root.mjs node --test .github/scripts/*.test.js
 
 check: _uv
-    {{low}} uv run llm-prompts check
+    {{low}} uv run llm-prompts dev check
 
 # Validate the Claude Code mod plugins with claude, each with the shared core copied in as the installer does. It skips where claude is not on PATH.
 validate-mods:

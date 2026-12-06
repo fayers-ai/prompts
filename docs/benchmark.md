@@ -1,10 +1,10 @@
 # Benchmark
 
-`llm-prompts benchmark` runs claude and pi agents through scenarios on two llm-prompts refs, and reports changes in task success, peak context and cost.
+`llm-prompts dev benchmark` runs claude and pi agents through scenarios on two llm-prompts refs, and reports changes in task success, peak context and cost.
 
 ```bash
-llm-prompts benchmark --level light
-llm-prompts benchmark --help   # every option and its default
+llm-prompts dev benchmark --level light
+llm-prompts dev benchmark --help   # every option and its default
 ```
 
 Run it from an llm-prompts checkout. A ref is a commit, a branch or `:worktree`. Side A defaults to the newest stable `vX.Y.Z` release tag, or `origin/main` without one or with `--feature` or `--b-drop`. Side B defaults to `HEAD`, the committed tree. Pass `--b :worktree` to run uncommitted and untracked files too. Each run has its own memory server and config, so yours are never touched. Runs need `sandbox-exec` (macOS) or `bwrap` (Linux), unless `--no-os-sandbox` is given.

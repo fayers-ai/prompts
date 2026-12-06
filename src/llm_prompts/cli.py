@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Self
 from urllib.parse import urlparse
 
 from . import telemetry_core
+from .benchmark.cli.arguments import add_arguments as add_benchmark_arguments
 from .common import telemetry
 from .common.console import log
 from .common.exit_reason import ExitReason, Reason
@@ -1498,6 +1499,27 @@ def _add_watch_parser(
         )
 
 
+def _add_alias(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+    name: str,
+    parents: list[argparse.ArgumentParser],
+    **defaults: Any,
+) -> None:
+    """Add ``name`` as a hidden old name that parses as the command ``defaults`` name."""
+    (alias := subparsers.add_parser(name, parents=parents)).set_defaults(
+        usage_parser=alias, **defaults
+    )
+
+
+def _list_public(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Show only the subcommands that have help text in usage and help."""
+    subparsers.metavar = (
+        "{" + ",".join(action.dest for action in subparsers._choices_actions) + "}"
+    )
+
+
 def _run_command(
     run: telemetry.Run, stack: contextlib.ExitStack[bool | None]
 ) -> int | None:
@@ -1616,164 +1638,55 @@ def _run_command(
         "doctor",
         help="List files the tools left at their old paths. It deletes none.",
     )
-    subparsers.add_parser(
-        "check",
-        help="Check prompt sizes against size/limits.py's thresholds and pi extensions for default factories and summary headers.",
-    )
-    session_telemetry_parser = subparsers.add_parser(
-        "session-telemetry",
-        help="Send one pi session's anonymous numbers, or post the spooled events. The session-telemetry pi extension runs it.",
-    )
+    session_telemetry_parser = subparsers.add_parser("session-telemetry")
     session_telemetry_parser.add_argument(
         "stats",
         nargs="?",
         type=json.loads,
         help="The session's totals as JSON. Without it, only the spooled events are posted.",
     )
-    review_receipt_parser = subparsers.add_parser(
-        "review-receipt",
-        help="Store a pr-review receipt for the current repo's diff against origin/HEAD. The pr-review skill's filter_findings.py runs it.",
-    )
+    review_receipt_parser = subparsers.add_parser("review-receipt")
     review_receipt_parser.add_argument(
         "receipt",
         choices=REVIEW_RECEIPTS,
         help="scope after --scope printed the diff, clean after the filter printed [].",
     )
-    size_report_parser = subparsers.add_parser(
-        "size-report",
-        help="Print a markdown report of prompt size changes against a base.",
+    _add_watch_parser(subparsers)
+
+    dev_parser = subparsers.add_parser(
+        "dev", help="Commands for developing llm-prompts itself."
     )
-    size_report_parser.add_argument(
+    dev_sub = dev_parser.add_subparsers(dest="dev_command", required=True)
+    size_report_args = argparse.ArgumentParser(add_help=False)
+    size_report_args.add_argument(
         "--base-root",
         type=Path,
         required=True,
         help="Base revision's prompts directory to compare against.",
     )
-    _add_watch_parser(subparsers)
-
-    benchmark_parser = subparsers.add_parser(
-        "benchmark",
-        help="Run agents through scenarios on two llm-prompts refs and compare the results.",
-    )
-    add = benchmark_parser.add_argument
-    add(
-        "--a",
-        metavar="REF",
-        help="First ref to run (default: the newest vX.Y.Z release tag, else origin/main. With --feature or --b-drop: origin/main).",
-    )
-    add(
-        "--b",
-        metavar="REF",
-        help="Second ref to run (default: HEAD, use :worktree for uncommitted changes).",
-    )
-    for label in ("a", "b"):
-        add(
-            f"--{label}-tool",
-            action="append",
-            metavar="NAME=SOURCE",
-            help=f"Use this source for a configured tool in ref {label.upper()}. Repeatable.",
-        )
-    add(
-        "--b-env",
-        action="append",
-        metavar="NAME=VALUE",
-        help="Set this environment variable for the agents of ref B only. Repeatable.",
-    )
-    add(
-        "--b-drop",
-        action="append",
-        metavar="RULE",
-        help="Leave this shared rule out of ref B's build. Repeatable.",
-    )
-    add(
-        "--feature",
-        action="append",
-        metavar="NAME",
-        help="Measure a pi feature (cache-warming, context-dedupe, context-fold, test-output-fold, warm-fork, warm-fork-summary or delegate-checkpoint-nudge): A runs without it and B with it. warm-fork-summary runs A cold with a summary of the session. Repeatable.",
-    )
-    add(
-        "--no-reuse",
-        dest="reuse",
-        action="store_false",
-        help="Run A and B again instead of reusing finished runs whose build, scenario and settings match.",
-    )
-    add("--level", metavar="LEVEL", help="light, medium or heavy (default: light).")
-    add("--agents", metavar="LIST", help="Comma separated agents (default: claude,pi).")
-    add(
-        "--model",
-        action="append",
-        metavar="AGENT=ID",
-        help="Model id for an agent. Repeatable.",
-    )
-    add(
-        "--repeats",
-        type=int,
-        metavar="N",
-        help="Run every scenario this many times per agent and ref (default: one, then more while A and B differ).",
-    )
-    add(
-        "--max-repeats",
-        type=int,
-        metavar="N",
-        help="Most runs per scenario, agent and ref when --repeats is not given (default: 3).",
-    )
-    add(
-        "--absolute",
-        action="store_true",
-        help="Run and gate only ref B, with no A side. The run fails when a scenario's pass rate is below --min-pass-rate.",
-    )
-    add(
-        "--min-pass-rate",
-        type=float,
-        metavar="RATE",
-        help="Lowest pass rate per scenario and agent that an --absolute run accepts, above 0 and at most 1 (default: 1). A run without --repeats runs each scenario once, so pass --repeats for a rate below 1 to differ from 1.",
-    )
-    add(
-        "--overlays",
-        action="store_true",
-        help="Install every configured overlay (default: only the core tools and the overlays that set up an agent's model provider).",
-    )
-    add(
-        "--overlay",
-        action="append",
-        metavar="NAME",
-        help="Install this configured overlay. Repeatable.",
-    )
-    add(
-        "-j",
-        "--jobs",
-        type=int,
-        metavar="N",
-        help="Parallel cells (default: [benchmark] jobs in config.toml, else 4).",
-    )
-    add(
-        "--scenario",
-        action="append",
-        metavar="ID",
-        help="Run only this scenario. Repeatable.",
-    )
-    add(
-        "--fail-fast",
-        action="store_true",
-        help="Stop the whole run at the first setup error (auth, disk full, agent crash, harness error). Skip the rest of a side's repeats of a scenario once its first N runs fail the same check.",
-    )
-    add(
-        "--fail-fast-after",
-        type=int,
-        metavar="N",
-        help="With --fail-fast, runs that must fail the same check before the rest are skipped (default: 3).",
-    )
-    add(
-        "--no-os-sandbox",
-        dest="os_sandbox",
-        action="store_false",
-        help="Run without the OS sandbox.",
-    )
-    add(
-        "--judge",
-        choices=("auto", "pi", "claude"),
-        help="Harness for judge checks (default: auto, pi if on PATH, else claude).",
-    )
+    benchmark_args = argparse.ArgumentParser(add_help=False)
+    add_benchmark_arguments(benchmark_args)
+    for name, dev_help, dev_args in (
+        (
+            "check",
+            "Check prompt sizes against size/limits.py's thresholds and pi extensions for default factories and summary headers.",
+            [],
+        ),
+        (
+            "size-report",
+            "Print a markdown report of prompt size changes against a base.",
+            [size_report_args],
+        ),
+        (
+            "benchmark",
+            "Run agents through scenarios on two llm-prompts refs and compare the results.",
+            [benchmark_args],
+        ),
+    ):
+        (
+            dev_command := dev_sub.add_parser(name, help=dev_help, parents=dev_args)
+        ).set_defaults(usage_parser=dev_command)
+        _add_alias(subparsers, name, dev_args, command="dev", dev_command=name)
     contribute_parser = subparsers.add_parser(
         "contribute", help="Manage derived PR branches for prompt-source commits."
     )
@@ -1921,6 +1834,7 @@ def _run_command(
             help=f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs.",
         )
 
+    _list_public(subparsers)
     args = parser.parse_args()
 
     require_target(args, contribute_sub.choices)
@@ -1966,7 +1880,7 @@ def _run_command(
 
     if args.command:
         run.begin(
-            args.command,
+            args.dev_command if args.command == "dev" else args.command,
             _flag_names(parser, sys.argv[1:]),
             installs=args.command in _INSTALLING_COMMANDS,
         )
@@ -2250,11 +2164,11 @@ def _run_command(
         uninstall(None if args.agent == "all" else [args.agent], verbose=args.verbose)
     elif args.command == "doctor":
         _print_leftovers()
-    elif args.command == "check":
+    elif args.command == "dev" and args.dev_command == "check":
         with run.exit_outcome("check_failed"):
             _run_size_check()
             _run_extension_factory_check()
-    elif args.command == "size-report":
+    elif args.command == "dev" and args.dev_command == "size-report":
         from .size.report import build_report
 
         print(build_report(args.base_root))
@@ -2284,14 +2198,14 @@ def _run_command(
             follow=args.follow,
             as_json=args.json,
         )
-    elif args.command == "benchmark":
+    elif args.command == "dev":
         from .benchmark.command import RunOptions
         from .benchmark.command import run as run_benchmark
 
         try:
             options = RunOptions.from_args(args)
         except ValueError as error:
-            benchmark_parser.error(str(error))
+            args.usage_parser.error(str(error))
         return run_benchmark(options)
     elif args.command == "contribute":
         from .github.contribute import (
