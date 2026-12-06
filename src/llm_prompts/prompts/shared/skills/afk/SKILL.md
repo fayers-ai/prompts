@@ -10,7 +10,7 @@ description: Run a long unattended session as lead while the user is away, deliv
 - By default, MUST park every choice, approval and preference per `## User input`.
 - MUST decide a reversible choice alone only where an opt-in allows it. The opt-in can come from any source in `000-rule-precedence.md`, in its order.
 - That rule's "in any doubt, MUST stop" line still holds. Where in doubt, MUST park the choice.
-- MUST report each choice decided alone per `## Notifying`.
+- MUST list each choice decided alone in the handover summary. MUST NOT notify for it.
 
 ## User input
 
@@ -36,14 +36,19 @@ description: Run a long unattended session as lead while the user is away, deliv
 
 ## Notifying
 
-- MUST send READY changes, choices decided alone, findings and blockers through a notification tool where one is available. MUST NOT notify for anything else.
-- Each message MUST list READY links in full.
+- MUST notify, through a notification tool where one is available, only for:
+  1. Something that cannot wait.
+  2. A block on the user, such as a parked ask.
+  3. A big milestone, such as all planned work done or a release.
+- Outside those three cases, MUST NOT notify. MUST batch READY changes, choices decided alone, findings and progress into the handover summary.
+- Each notification MUST list any READY links in full.
 - Where no notification tool is available, MUST put these in the final reply.
 
 ## Handover
 
 - MUST keep following this skill across later user messages
   until the user {% if AGENT == "pi" %}runs `/back` or presses ctrl+shift+y{% else %}says they are back{% endif %}. Answering a parked ask or sending a new request does not end it.
+- MUST put READY links, choices decided alone and findings in the handover summary, the final reply or a handover doc.
 - Before the user returns or the session ends, MUST record open follow-ups as tasks.
 
 ## Extensions
