@@ -18,7 +18,13 @@ const MCP_REJECT = 'async(a)=>{const r=await f.call(t,a);if(r?.isError!==true)re
 const SHADOW_TOOLS = `;tools=new Proxy(tools,{get:(t,p)=>{if(typeof p!=="string")return t[p];if(!(p in t))return void 0;const f=t[p];return p.startsWith("mcp__")&&typeof f==="function"?${MCP_REJECT}:f}});`;
 
 type Block = { type: string; text?: string };
-type ToolInfo = { name: string; parameters?: { properties?: Record<string, unknown>; required?: string[] } };
+type Schema = { type?: string; items?: Schema; anyOf?: Schema[]; oneOf?: Schema[] };
+type ToolInfo = { name: string; parameters?: { properties?: Record<string, Schema>; required?: string[] } };
+
+function typeName(schema: Schema | undefined): string | undefined {
+	const union = (schema?.anyOf ?? schema?.oneOf)?.map(typeName).filter(Boolean).join(" | ");
+	return union || (schema?.type === "array" ? `${typeName(schema.items) ?? "unknown"}[]` : schema?.type);
+}
 
 export function prependToScript(code: string, snippet: string): string {
 	const lines = code.split("\n");
@@ -38,7 +44,7 @@ function firstErrorLine(content: Block[]): string | undefined {
 function hintsFor(error: string, code: unknown, tools: ToolInfo[]): string[] {
 	const name = /Validation failed for tool "([^"]+)"/.exec(error)?.[1];
 	const { properties = {}, required = [] } = tools.find((tool) => tool.name === name)?.parameters ?? {};
-	const args = Object.keys(properties);
+	const args = Object.entries(properties).map(([arg, schema]) => [arg, typeName(schema)].filter(Boolean).join(": "));
 	const argsHint = args.length > 0 ? [`Hint: ${name!.replace(/^mcp__.+?__/, "")} args: ${args.join(", ")}${required.length > 0 ? ` (required: ${required.join(", ")})` : ""}`] : [];
 	const matching = HINTS.filter((row) => row.error.test(error) && (!row.code || (typeof code === "string" && row.code.test(code))));
 	return [...argsHint, ...matching.map((row) => row.hint)];
