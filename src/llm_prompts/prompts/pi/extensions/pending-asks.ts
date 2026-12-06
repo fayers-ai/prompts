@@ -112,10 +112,6 @@ export default function (pi: ExtensionAPI) {
 		const message = remindMessage(ctx);
 		if (message) return { message };
 	});
-	pi.on("context", (event, ctx) => {
-		const message = remindMessage(ctx);
-		if (message) return { messages: [...event.messages, { role: "custom" as const, ...message, timestamp: Date.now() }] };
-	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
 		if (ctx.hasUI || branchEntries(ctx).some((entry) => entry.customType === RULE_TYPE)) return undefined;
