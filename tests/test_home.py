@@ -64,7 +64,7 @@ def test_leftovers_lists_old_folders_and_pre_root_files(isolated_home: Path) -> 
     old_config = isolated_home / ".config" / "llm-prompts"
     _write(
         root / "cline-hooks" / "state" / "s.json",
-        root / "mcp-memory" / "data" / "memory.db.bak",
+        root / "mcp-memory" / "state" / "s.json",
         root / "llm-prompts" / "config" / "config.toml",
         root / "auto-update.lock",
         root / "receipts.json",
@@ -77,7 +77,7 @@ def test_leftovers_lists_old_folders_and_pre_root_files(isolated_home: Path) -> 
     assert home_module.leftovers() == [
         root / "cline-hooks" / "state",
         root / "llm-prompts" / "config",
-        root / "mcp-memory" / "data",
+        root / "mcp-memory" / "state",
         root / "auto-update.lock",
         old_config / "contribute-worktrees.json.bak-x",
         old_config / "telemetry.json",
@@ -124,7 +124,7 @@ def test_doctor_prints_leftovers_and_deletes_none(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    leftover = tool_paths.root() / "mcp-memory" / "data" / "memory.db.bak"
+    leftover = tool_paths.root() / "mcp-memory" / "state" / "s.json"
     _write(leftover)
 
     monkeypatch.setattr("sys.argv", ["llm-prompts", "doctor"])
@@ -133,6 +133,22 @@ def test_doctor_prints_leftovers_and_deletes_none(
     out = capsys.readouterr().out
     assert home_module.tilde(leftover.parent) in out
     assert leftover.exists()
+
+
+def test_doctor_names_an_old_memory_database_as_one_to_move(
+    isolated_home: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database = tool_paths.root() / "mcp-memory" / "data" / "memory.db"
+    _write(database)
+
+    monkeypatch.setattr("sys.argv", ["llm-prompts", "doctor"])
+    cli.main()
+
+    out = capsys.readouterr().out
+    assert "you can delete" not in out
+    assert f"migrate-db --source {home_module.tilde(database)}" in out
 
 
 def test_doctor_says_when_nothing_is_left(
