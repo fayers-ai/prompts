@@ -346,7 +346,7 @@ describe("check-in note", () => {
 		turn(23);
 		assert.equal(notes(), undefined);
 		turn();
-		assert.deepEqual(notes(), ["[fork a] past 25 turns after 2m, last call bash: git diff --stat. Steer it with a turn budget through fork_steer, or split the task."]);
+		assert.deepEqual(notes(), ["[fork a] past 25 turns after 2m, last call bash: git diff --stat. Give it a turn budget with fork_steer turns, or split the task."]);
 		turn(10);
 		assert.equal(notes(), undefined);
 		turn(15);

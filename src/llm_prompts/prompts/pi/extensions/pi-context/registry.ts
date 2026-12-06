@@ -63,6 +63,12 @@ export type Run = {
 	next?: string;
 	/** The work ask key of that queued task. */
 	nextWork?: string;
+	/** The turn budget of that queued task. */
+	nextTurns?: number;
+	/** The turn count of its current task at which the fork is told to stop and reply. */
+	turnLimit?: number;
+	/** The assistant turns its children took on the current task, kept across restarts. */
+	turnsUsed?: number;
 	/** The PR numbers a writer's replies named. */
 	prs?: string[];
 	/** The digest lines of its results that main has not read yet, one per line. */
