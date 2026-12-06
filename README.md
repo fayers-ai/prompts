@@ -82,7 +82,7 @@
 | src/llm\_prompts/guards/quality\_eslint.py                               |       24 |        2 |     92% |     38-39 |
 | src/llm\_prompts/guards/quality\_files.py                                |       51 |        0 |    100% |           |
 | src/llm\_prompts/guards/quality\_gate.py                                 |       21 |        1 |     95% |        40 |
-| src/llm\_prompts/guards/quality\_limits.py                               |      119 |        3 |     97% |175-176, 211 |
+| src/llm\_prompts/guards/quality\_limits.py                               |      136 |        4 |     97% |175-176, 213, 275 |
 | src/llm\_prompts/guards/quality\_notes.py                                |       21 |        2 |     90% |    24, 45 |
 | src/llm\_prompts/guards/quality\_ruff.py                                 |       60 |        3 |     95% | 46-47, 73 |
 | src/llm\_prompts/guards/quality\_scope.py                                |       36 |        2 |     94% |     24-25 |
@@ -286,7 +286,7 @@
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47446** |  **858** | **98%** |           |
+| **TOTAL**                                                                | **47463** |  **859** | **98%** |           |
 
 
 ## Setup coverage badge
