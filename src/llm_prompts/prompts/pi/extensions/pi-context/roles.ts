@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import { RUNNER } from "../test-output-fold.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -134,11 +135,7 @@ const startsProcess = (toolName: string, input: Record<string, unknown>) => tool
 
 const inside = (root: string, target: string) => target === root || target.startsWith(root + path.sep);
 const realOr = (target: string) => {
-	try {
-		return fs.realpathSync(target);
-	} catch {
-		return target;
-	}
+	try { return fs.realpathSync(target); } catch { return target; }
 };
 const escapeRegExp = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
 
@@ -226,6 +223,7 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	if (toolName.startsWith("mcp__") && !mayUseMcpByGlob(role, toolName) && !role.readMcp?.some((entry) => globRegExp(entry.tool).test(toolName) && argsMatch(entry, input))) {
 		return { block: true, reason: `role ${role.name} may call ${toolName} only with arguments the llmPrompts.forks.readMcp setting allows${hint}` };
 	}
+	if (startsProcess(toolName, input) && typeof input.command === "string" && RUNNER.test(input.command)) return { block: true, reason: `role ${role.name} may not start a test or build run with process start, because a fork ends when its turn ends. Run it in the foreground with bash and a timeout instead` };
 	if (!role.writes) return undefined;
 	if (worktree && repo && SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && namesMainCheckout(input.command, worktree, repo)) {
 		return { block: true, reason: `role ${role.name} may not name the main checkout ${repo} in a command, even to read it. Use your worktree ${worktree} instead` };

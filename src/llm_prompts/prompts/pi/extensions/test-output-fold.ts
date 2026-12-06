@@ -13,8 +13,9 @@ const MAX_FAILURES = 10;
 const MAX_ERROR_LINES = 8;
 const LINE_CHARS = 200;
 const COMMAND_CHARS = 80;
-const RUNNER =
-	/(?:^|[;&|(])\s*(?:\w+=\S*\s+)*(?:(?:uv\s+run|pnpm\s+exec|npx)\s+)?(?:just|make|tox|nox|pytest|python3?\s+-m\s+(?:pytest|unittest)|vitest|jest|tsc|mypy|ruff|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|build|lint|check|type-check)|cargo\s+(?:test|build|check|clippy)|go\s+(?:test|build|vet)|node\s+--test)(?=$|[\s;&|)])/;
+/** Matches a shell command that runs a test, lint or build tool. */
+export const RUNNER =
+	/(?:^|[;&|(])\s*(?:(?:\w+=\S*|env|nice|time|timeout\s+\S+)\s+)*(?:(?:uv\s+run|pnpm\s+exec|npx)\s+)?(?:(?:just|make)(?:\s+(?:test|check|lint|build))?(?=\s*(?:$|[;&|)<>]|\d>))|(?:\.\/)?(?:gradlew|gradle|mvnw?)(?:\s+-\S+)*\s+(?:clean\s+)?(?:test|check|build|verify)|tox|nox|pytest|python3?\s+-m\s+(?:pytest|unittest)|vitest|jest|tsc|mypy|ruff|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|build|lint|check|type-check)|cargo\s+(?:test|build|check|clippy)|go\s+(?:test|build|vet)|node\s+--test)(?=$|[\s;&|)])/;
 const FAILURE_LINE = /^(?:FAILED|ERROR|FAIL|not ok|--- FAIL)\b/;
 const ERROR_LINE = /^E\s|\berror\b|Error:|panicked/i;
 const TALLY_LINE = /\b\d+ (?:passed|failed|tests?)\b/i;
