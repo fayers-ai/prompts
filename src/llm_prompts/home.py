@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import pwd
 import shlex
 import sqlite3
 from contextlib import closing
+import shutil
+import tempfile
 from pathlib import Path
 
 from . import tool_paths
+from .common.console import log
 
 TOOL = "llm-prompts"
 TOOLS = ("cline-hooks", "llm-prompts", "mcp-memory")
@@ -147,6 +151,120 @@ def leftovers_report() -> str:
             *(f"  {tilde(path)}" for path in found),
         ]
     return "\n".join(lines) or "No leftover files at old paths."
+
+
+def old_memory_database() -> Path:
+    """Return where the memory database sat under the old shared root."""
+    return tool_paths.old_tool_dir("mcp-memory", "data") / "memory.db"
+
+
+def _has_old_layout() -> bool:
+    return not os.environ.get(tool_paths.ROOT_ENV) and not is_rooted()
+
+
+def old_memory_source() -> list[str]:
+    """Return the ``migrate-db`` arguments that move the old memory database, if the service reads it or the default one.
+
+    Where the default database already exists, it warns and returns no arguments.
+    """
+    from .benchmark.cell.audit import live_memory
+    from .tools.services import services
+
+    old = old_memory_database()
+    if not _has_old_layout() or not old.exists():
+        return []
+    current = services().memory_database
+    if live_memory()[0] not in {current, old}:
+        return []
+    if current.exists():
+        log(
+            "warn",
+            f"Left the old memory database at {tilde(old)}, because {tilde(current)} already exists.",
+        )
+        return []
+    return ["--source", str(old)]
+
+
+def _holds_database(entry: Path, databases: set[str]) -> bool:
+    if any(entry.name.startswith(name) for name in databases):
+        return True
+    return entry.is_dir() and not entry.is_symlink() and bool(_databases(entry))
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def _move(entry: Path, target: Path) -> None:
+    """Move ``entry`` to ``target``. A failed copy across filesystems leaves no ``target``.
+
+    Raises:
+        OSError: The move or copy failed.
+    """
+    try:
+        entry.rename(target)
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+    else:
+        return
+    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
+    try:
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.copytree(entry, staging / entry.name, symlinks=True)
+        else:
+            shutil.copy2(entry, staging, follow_symlinks=False)
+        (staging / entry.name).rename(target)
+    finally:
+        shutil.rmtree(staging)
+    _remove(entry)
+
+
+def move_old_layout() -> dict[str, list[str]]:
+    """Move each tool's files from its folders under the old shared root into its current folders.
+
+    A file already in the current folder stays, and so does the old one. SQLite databases, and
+    folders holding one, stay for ``mcp-memory utils migrate-db``, which stops the service before
+    it moves the database. Nothing moves under an install root or ``$LLM_PROMPTS_HOME``.
+
+    Returns:
+        The held entry of each tool whose files failed to move, else none.
+    """
+    failed: dict[str, list[str]] = {}
+    if not _has_old_layout():
+        return failed
+    for tool in TOOLS:
+        for kind in tool_paths.KINDS:
+            old, new = (
+                tool_paths.old_tool_dir(tool, kind),
+                tool_paths.tool_dir(tool, kind),
+            )
+            if old == new or not old.is_dir():
+                continue
+            entries = sorted(old.iterdir())
+            databases = {old_memory_database().name} | {
+                entry.name
+                for entry in entries
+                if entry.is_file() and not entry.is_symlink() and _is_database(entry)
+            }
+            for entry in entries:
+                target = new / entry.name
+                if (
+                    entry.name in TOOLS
+                    or _holds_database(entry, databases)
+                    or os.path.lexists(target)
+                ):
+                    continue
+                try:
+                    new.mkdir(parents=True, exist_ok=True)
+                    _move(entry, target)
+                except OSError as error:
+                    log("warn", f"Could not move {tilde(entry)}: {error}")
+                    failed[tool] = ["old_layout_move_failed"] * 2
+    return failed
 
 
 class Home:

@@ -39,6 +39,8 @@
 
 Files live in the `llm-prompts` folder of `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, `$XDG_STATE_HOME` and `$XDG_CACHE_HOME`, else of `~/.config`, `~/.local/share`, `~/.local/state` and `~/.cache`. `<config>` is the first of these. With `$LLM_PROMPTS_HOME` set, they live in `$LLM_PROMPTS_HOME/llm-prompts/{config,data,state,cache}`. With `--root DIR`, the default folders sit under `DIR`.
 
+`llm-prompts update` moves each tool's files from `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}` into its current folders. A file already in the current folder stays, and so does its old copy. SQLite databases, and folders holding one, stay. `mcp-memory utils migrate-db` moves the memory database from there, unless the current memory database already exists. A failed move makes the update exit non-zero. Nothing moves with `$LLM_PROMPTS_HOME` or `--root`.
+
 `llm-prompts doctor` lists files that llm-prompts, cline-hooks and mcp-memory left at their old paths, such as `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}`. Nothing reads them. It deletes none.
 
 `<config>/config.toml` lists the tools `setup` installs:
