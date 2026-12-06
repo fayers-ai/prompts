@@ -14,7 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
-from cline_hooks.core.plugin import HookResult, HooksPlugin
+from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool, PluginScope
 from cline_hooks.handlers.commands import (
     ParsedCommand,
@@ -25,7 +25,7 @@ from cline_hooks.handlers.commands import (
 from cline_hooks.handlers.search_scope import effective_cwd
 
 from .. import home
-from .gate import guards_active
+from .gate import GatePlugin, guards_active
 from .git_directory import IN_PROGRESS, git_directory, is_primary, subcommand_at
 from .options import COMMIT_OPTIONS, OptionSpec
 from .receipts import ReceiptStore, review_block, reviewed, tree_fingerprint
@@ -885,7 +885,7 @@ def _added_earlier(
     return added
 
 
-class CommitGuard(HooksPlugin):
+class CommitGuard(GatePlugin):
     """Records passing test runs and blocks a commit or push without one on the current files."""
 
     def on_hook(
@@ -1195,7 +1195,7 @@ def _reapply_commands(toplevel: Path) -> set[tuple[str, ...]]:
     return commands
 
 
-class PrimaryCheckoutGuard(HooksPlugin):
+class PrimaryCheckoutGuard(GatePlugin):
     """Blocks agent changes to a repo's primary checkout, so work happens in worktrees; the exact same command again proceeds."""
 
     def on_hook(
