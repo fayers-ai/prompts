@@ -16,6 +16,7 @@ def fork_limits_json() -> str:
     values = {
         "afkFactor": afk_factor(),
         "maxLive": limit,
+        "maxReaders": configured("forks.max_readers"),
         "maxWork": configured("work.max_in_flight"),
         "maintenance": configured("maintenance.enabled") or None,
     }
