@@ -81,7 +81,7 @@ codex exec -p {{CODEX_REVIEW_PROFILE}} -s read-only --skip-git-repo-check "Use y
 - Codex has its own auth/config under `~/.codex`. On an auth failure, MUST tell the user to run `codex login`. MUST NOT swallow the error.
 - MUST NOT use `--dangerously-bypass-approvals-and-sandbox`, `-s workspace-write`, or `-s danger-full-access`.
 {% endif %}
-- A review can take a while. MUST fire a notification when it finishes, per the notify rule.
+- A review can take a while. MUST fire a notification when it finishes, per the notify rule. While AFK, MUST notify only per the `afk` skill's Notifying section.
 
 ## Relationship to other skills
 
