@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import vm from "node:vm";
 import { loadExtension } from "./helpers.ts";
 
 const text = (value: string) => ({ type: "text", text: value });
@@ -29,28 +30,28 @@ test("everything else is left alone", async () => {
 	for (const event of events) assert.equal(await ext.fire("tool_result", event), undefined);
 });
 
-const tools = new Proxy({ real: async (x: number) => x }, { get: (t, p) => (p in t ? t[p as keyof typeof t] : assert.fail(String(p))) });
-const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (tools: unknown) => Promise<unknown>;
-const ret = "return [typeof tools.nope, await tools.real(1)]";
+const guard = (impl: Record<string, unknown>) => new Proxy(Object.freeze(impl), { get: (t, p) => (p in t ? t[p as string] : assert.fail(`tools.${String(p)} does not exist`)) });
+async function runScript(code: string, impl: Record<string, unknown>): Promise<unknown> {
+	const context = vm.createContext({});
+	Object.defineProperty(context, "tools", { value: guard(impl), enumerable: true });
+	const input = { code };
+	await ext.fire("tool_call", { toolName: "codemode", input });
+	return JSON.parse(JSON.stringify(await vm.runInContext(`(async function(){${input.code}\n})()`, context)));
+}
+const ret = "return ['real' in tools, Object.keys(tools), await tools.real(1), await (async () => tools.nope)().catch(e => e.message)]";
 for (const [label, code] of [
 	["after options and directive prologue", `// @options: {"timeout_ms": 1}\n// note\n"use strict";\nif (this) throw Error("sloppy")\n${ret}`],
 	["after a string statement continued onto the next line", `"ab"\n[0].toUpperCase()\n${ret}`],
 ]) {
-	test(`missing tool read gives undefined: ${label}`, async () => {
-		const input = { code };
-		await ext.fire("tool_call", { toolName: "codemode", input });
-		assert.deepEqual(await new AsyncFunction("tools", input.code)(tools), ["undefined", 1]);
-		assert.equal(input.code.startsWith("// @options"), code.includes("@options"));
+	test(`a script keeps the real tools: ${label}`, async () => {
+		assert.deepEqual(await runScript(code, { real: async (x: number) => x }), [true, ["real"], 1, "tools.nope does not exist"]);
 	});
 }
 
 test("an MCP result with isError rejects with its text", async () => {
 	const mcp = async (isError: boolean) => ({ isError, content: [text("Entity 'x' not found")] });
-	const input = { code: "return Promise.allSettled([tools.mcp__m__get(true), tools.mcp__m__get(false)])" };
-	await ext.fire("tool_call", { toolName: "codemode", input });
-	const [failed, ok] = (await new AsyncFunction("tools", input.code)({ mcp__m__get: mcp })) as PromiseSettledResult<unknown>[];
-	assert.equal(failed.status === "rejected" && failed.reason.message, "Entity 'x' not found");
-	assert.deepEqual(ok, { status: "fulfilled", value: await mcp(false) });
+	const code = "return (await Promise.allSettled([tools.mcp__m__get(true), tools.mcp__m__get(false)])).map(r => r.reason?.message ?? r.value)";
+	assert.deepEqual(await runScript(code, { mcp__m__get: mcp }), ["Entity 'x' not found", await mcp(false)]);
 });
 
 const UNDEFINED_READ = "TypeError: Cannot read properties of undefined (reading 'slice')";
@@ -58,10 +59,11 @@ const READ_ACTIONS = { name: "mcp__docs__ReadActions", parameters: { properties:
 const VALIDATION = 'Error: Validation failed for tool "mcp__docs__ReadActions":\n  - stage: bad';
 
 for (const [label, output, code, hint, tools = []] of [
-	["redefinition", "Script error:\nSyntaxError: invalid redefinition of parameter name", "", "`tools` is reserved"],
+	["redefinition", "Script error:\nSyntaxError: invalid redefinition of lexical identifier", "const tools = ALL_TOOLS", "`tools` is reserved"],
 	["mcp-timeout", "Script error:\nError: MCP request timed out", "", "MCP call timed out"],
 	["structured-content-read", `Script error:\n${UNDEFINED_READ}`, "return r.structuredContent.slice(0, 5)", "read r.content[0].text"],
 	["mcp-not-a-function", "Script error:\nTypeError: not a function", "return (await tools.mcp__srv__search({})).slice(0, 5)", "an MCP result is an object"],
+	["mcp-not-found", "Script error:\nError: Entity 'task/x' not found in project p", "await tools.mcp__memory__get_entity_with_relations({})", "a search or list result"],
 	["other-error", `Script error:\nError: boom`, "return r.structuredContent.id"],
 	["validation-known-tool", `Script error:\n${VALIDATION}`, "", "ReadActions args: action: string, stage: string | string[], mode, ids: string[] (required: action)", [READ_ACTIONS]],
 	["object-printed", "a :: [object Object]", "", "a value printed as [object Object]"],
