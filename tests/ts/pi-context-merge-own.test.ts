@@ -314,7 +314,7 @@ describe("a writer that starts its own branch from a base ref", () => {
 		const other = path.join(scratch, "kept-checked-out-other");
 		git(repo, "worktree", "add", "-q", "-b", "feature/pr", other);
 		const tip = git(repo, "rev-parse", "feature/pr");
-		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-checked-out", { branch: "feature/pr" }), new RegExp(`checked out in ${other}`));
+		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-checked-out", { branch: "feature/pr" }), new RegExp(`checked out in ${fs.realpathSync(other)}:`));
 		assert.equal(git(other, "symbolic-ref", "--short", "HEAD"), "feature/pr");
 		assert.equal(git(repo, "rev-parse", "feature/pr"), tip);
 	});
