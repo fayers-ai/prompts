@@ -19,6 +19,7 @@ from llm_prompts.watch.sources.rest import parse_target
 
 ISSUE = "repos/o/r/issues/5"
 COMMENTS = f"{ISSUE}/comments?per_page=100"
+TIMELINE = f"{ISSUE}/timeline?per_page=100"
 
 
 @pytest.fixture
@@ -36,6 +37,7 @@ def issue(github: FakeGithub, **fields: Any) -> dict[str, Any]:
         **fields,
     }
     github.bodies[ISSUE] = body
+    github.bodies.setdefault(TIMELINE, [])
     return body
 
 
@@ -51,7 +53,35 @@ def test_gh_issue_reports_state_labels_assignees_and_update_time(
         "assignees": "me",
         "comments": "",
         "updated": "2026-01-01T00:00:00Z",
+        "prs": "",
     }
+
+
+def test_gh_issue_lists_the_prs_whose_body_says_they_fix_it(
+    github: FakeGithub,
+) -> None:
+    def mention(repo: str, number: int, body: str, pull: bool = True) -> dict[str, Any]:
+        source = {
+            "number": number,
+            "body": body,
+            "repository_url": f"https://api.github.com/repos/{repo}",
+        }
+        return {
+            "event": "cross-referenced",
+            "source": {"issue": source | ({"pull_request": {}} if pull else {})},
+        }
+
+    github.bodies[TIMELINE] = [
+        mention("o/r", 7, "Fixes #5"),
+        mention("x/y", 8, "resolves https://github.com/o/r/issues/5"),
+        mention("x/y", 9, "Fixes #5"),
+        mention("o/r", 10, "See #5"),
+        mention("o/r", 11, "Closes #5", pull=False),
+        mention("o/r", 12, "Closes o/r#55"),
+    ]
+    issue(github)
+
+    assert GithubIssueSource("o/r", 5).poll()["prs"] == "o/r#7,x/y#8"
 
 
 def test_gh_issue_comments_change_only_on_a_comment_from_a_person(

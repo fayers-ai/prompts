@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping, Sequence
+import re
 from typing import Any, ClassVar, Self
 from urllib.parse import urlencode
 
@@ -13,6 +14,7 @@ from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare
 
 UNLISTED_LABELS = frozenset({"dependency-dashboard"})
 DASHBOARD = ("renovate[bot]", "Dependency Dashboard")
+CLOSING = r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+"
 
 
 class GithubIssueDiscovery(CachedRest):
@@ -186,4 +188,23 @@ class GithubIssueSource(CachedRest):
             "assignees": ",".join(sorted(user["login"] for user in issue["assignees"])),
             "comments": ",".join(sorted(comments)),
             "updated": issue["updated_at"],
+            "prs": ",".join(self._fixing_prs(path)),
         }
+
+    def _fixing_prs(self, path: str) -> list[str]:
+        """The PRs whose body says they close this issue, as owner/repo#N."""
+        own = rf"(?:{re.escape(self._repo)}#|https://github\.com/{re.escape(self._repo)}/issues/)"
+        found: set[str] = set()
+        for event in self._get_all(f"{path}/timeline{PAGE}"):
+            source = (event.get("source") or {}).get("issue") or {}
+            if event.get("event") != "cross-referenced" or "pull_request" not in source:
+                continue
+            repo = source["repository_url"].partition("/repos/")[2]
+            ref = f"(?:{own}|#)" if repo.lower() == self._repo.lower() else own
+            if re.search(
+                rf"{CLOSING}{ref}{self._number}\b",
+                source.get("body") or "",
+                re.IGNORECASE,
+            ):
+                found.add(f"{repo}#{source['number']}")
+        return sorted(found)
