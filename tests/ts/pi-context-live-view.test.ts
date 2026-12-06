@@ -353,6 +353,20 @@ describe("check-in note", () => {
 		assert.match(notes()?.[0], /past 50 turns/);
 	});
 
+	test("a writer's last call names a path in its worktree relative to that worktree", () => {
+		registry.update("a", { worktree: "/wt/a" });
+		emit({ type: "tool_execution_start", toolName: "edit", args: { path: "/wt/a/src/settings.py" } });
+		mock.timers.setTime(115 * MINUTE);
+		assert.match(notes()?.[0], /last call edit: src\/settings\.py\./);
+	});
+
+	test("a writer's last call names a lead-checkout path as the worktree path the guard points it at", () => {
+		registry.update("a", { worktree: "/wt/a", cwd: "/repo" });
+		emit({ type: "tool_execution_start", toolName: "edit", args: { path: "/repo/src/settings.py" } });
+		mock.timers.setTime(115 * MINUTE);
+		assert.match(notes()?.[0], /last call edit: src\/settings\.py\./);
+	});
+
 	test("a queued fork is not noted while it waits for a slot", () => {
 		registry.update("a", { queued: { message: "m", resume: false } });
 		mock.timers.setTime(120 * MINUTE);
