@@ -165,3 +165,18 @@ for (const [label, observations, shape] of [
 		assert.equal(note.split(SHAPE)[1] ?? null, shape);
 	});
 }
+
+const missing = (toolName: string, isError = true) => ({ message: { role: "toolResult", toolCallId: "t1", toolName, content: [text(`Tool ${toolName} not found`)], isError } });
+
+for (const [label, event, exposure, codemode] of [
+	["codemode-only", missing(NAME), "codemode", `Tool ${NAME} is callable only in codemode: call await tools.${NAME}(args) inside a codemode script.`],
+	["inactive-direct", missing(NAME), "direct", null],
+	["hidden", missing(NAME), "hidden", null],
+	["unknown-mcp", missing("mcp__docs__other"), "codemode", null],
+	["not-an-error", missing(NAME, false), "codemode", null],
+] as [string, Json, string, string | null][]) {
+	test(`a direct call to an MCP tool names its codemode form: ${label}`, async () => {
+		const [result] = await play([["message_end", event]], [{ ...SEARCH, exposure }]);
+		assert.deepEqual(result?.message.content ?? null, codemode && [text(codemode)]);
+	});
+}

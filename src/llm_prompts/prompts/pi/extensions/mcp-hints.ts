@@ -1,4 +1,4 @@
-// Helps codemode scripts call MCP tools: parses JSON results, lists tool names and schemas, and learns result shapes.
+// Helps codemode scripts call MCP tools: parses JSON results, lists tool names and schemas, learns result shapes, and points a direct call to a codemode-only tool at codemode.
 // Cache: mcp-hints-cache.json in the pi agent directory, holding the schemas and result shapes seen in earlier sessions
 import fs from "node:fs";
 import path from "node:path";
@@ -12,7 +12,7 @@ const CODE_FENCE = /```[\s\S]*?(```|$)/g;
 const LIMITS = { bareName: 8, notes: 3, noteChars: 8000, enumValues: 4, shapeKeys: 8, shapeDepth: 3, shapeChars: 300 };
 
 type Json = Record<string, unknown>;
-type Schema = { name: string; description: string; parameters?: unknown; resultShape?: string };
+type Schema = { name: string; description: string; parameters?: unknown; resultShape?: string; exposure?: string };
 type Cache = Record<string, Schema>;
 
 const isRecord = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -151,6 +151,11 @@ export default function (pi: ExtensionAPI) {
 		if (shape) learnShape(liveTools(), event.toolName, shape);
 		if (!next && !hints) return undefined;
 		return { ...(next && { structuredContent: next as typeof event.structuredContent }), ...(hints && { content: [...event.content, { type: "text" as const, text: hints.join("\n\n") }] }) };
+	});
+	pi.on("message_end", ({ message }) => {
+		const name = message.role === "toolResult" && message.isError ? message.toolName : "";
+		if (!liveTools().some((each) => each.name === name && each.exposure === "codemode")) return undefined;
+		return { message: { ...message, content: [{ type: "text" as const, text: `Tool ${name} is callable only in codemode: call await tools.${name}(args) inside a codemode script.` }] } };
 	});
 	pi.on("before_agent_start", (event) => {
 		if (!("prompt" in event)) return undefined;
