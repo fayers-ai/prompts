@@ -137,7 +137,7 @@ def leftovers() -> list[Path]:
 
 
 def leftovers_report() -> str:
-    """Return doctor's report of the memory databases to move and the files to delete."""
+    """Return the report of the memory databases to move and the files to delete."""
     databases, found = old_memory_databases(), leftovers()
     lines = []
     if databases:

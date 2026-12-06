@@ -1202,13 +1202,6 @@ def _print_update_status() -> None:
     print("\n".join(messages) if messages else "No updates found.", flush=True)
 
 
-def _print_leftovers() -> None:
-    """Print the memory databases and other files the tools left at their old paths."""
-    from .home import leftovers_report
-
-    print(leftovers_report())
-
-
 def _auto_migrate_memory_db(source: Sequence[str] = ()) -> dict[str, list[str]]:
     """Consolidate a split mcp-memory database, or the one at ``--source``, onto the default path.
 
@@ -1590,7 +1583,7 @@ def _run_command(
     )
     settings_parser = subparsers.add_parser(
         "settings",
-        help="Print the config file's tools, plugins and settings, and its errors.",
+        help="Print the config file's tools, plugins and settings, its errors and the files the tools left at their old paths.",
     )
     settings_parser.add_argument(
         "--check",
@@ -1634,10 +1627,7 @@ def _run_command(
     uninstall_parser.add_argument(
         "-v", "--verbose", action="store_true", help="Show debug output."
     )
-    subparsers.add_parser(
-        "doctor",
-        help="List files the tools left at their old paths. It deletes none.",
-    )
+    _add_alias(subparsers, "doctor", [], command="settings", check=True)
     session_telemetry_parser = subparsers.add_parser("session-telemetry")
     session_telemetry_parser.add_argument(
         "stats",
@@ -1812,27 +1802,26 @@ def _run_command(
     ready_parser.add_argument(
         "--wait",
         action="store_true",
-        help="Wait for pending CI to finish before checking it.",
+        help="First check the size of the PR's prompts, review and fix it, rebase it onto main and wait for its CI.",
     )
     add_pr_parsers(contribute_sub, [tool_parser, repo_parser])
-
-    pr_parser = subparsers.add_parser(
-        "pr",
-        help="Check the size of a PR's prompts, rebase it onto main, wait for its CI, mark it ready and set auto-merge.",
+    ready_parser.add_argument(
+        "--tier",
+        help=f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs.",
     )
-    pr_parser.add_argument("number", type=int, help="The PR number.")
-    pr_parser.add_argument(
-        "--tool",
-        metavar="NAME",
-        required=True,
-        help="The configured tool the PR is in.",
+    ready_parser.add_argument(
+        "--undo",
+        action="store_true",
+        help="Instead take the PR out of the merge queue, turn its auto-merge off and make it a draft.",
     )
-    for tier_parser in (ready_parser, pr_parser):
-        tier_parser.add_argument(
-            "--tier",
-            required=True,
-            help=f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs.",
-        )
+    pr_parser = subparsers.add_parser("pr", parents=[repo_parser])
+    pr_parser.add_argument("numbers", type=int, nargs=1)
+    pr_parser.add_argument("--tool", required=True)
+    pr_parser.add_argument("--tier", required=True)
+    pr_parser.set_defaults(
+        command="contribute", contribute_command="ready", wait=True, undo=False
+    )
+    _list_public(contribute_sub)
 
     _list_public(subparsers)
     args = parser.parse_args()
@@ -2162,8 +2151,6 @@ def _run_command(
         from .install import uninstall
 
         uninstall(None if args.agent == "all" else [args.agent], verbose=args.verbose)
-    elif args.command == "doctor":
-        _print_leftovers()
     elif args.command == "dev" and args.dev_command == "check":
         with run.exit_outcome("check_failed"):
             _run_size_check()
@@ -2232,7 +2219,8 @@ def _run_command(
                     _ContributeTarget(
                         args.repo,
                         Path.cwd()
-                        if args.contribute_command in ("ready", "unready")
+                        if args.contribute_command == "ready"
+                        and not getattr(args, "wait", False)
                         else checkout_of(args.repo),
                         "",
                     )
@@ -2246,11 +2234,15 @@ def _run_command(
                 print("No local tool checkouts, so nothing to contribute.")
                 return 0
             return list_targets(targets)
-        if args.contribute_command in ("ready", "unready"):
+        if args.contribute_command == "ready":
+            from .github.pr import run_pr
+
             return max(
-                run_ready(targets[0].repo, number, args.tier, args.repo, args.wait)
-                if args.contribute_command == "ready"
-                else run_unready(targets[0].repo, number, args.repo)
+                run_unready(targets[0].repo, number, args.repo)
+                if args.undo
+                else run_pr(*targets[0][1:], number, args.tier)
+                if args.wait
+                else run_ready(targets[0].repo, number, args.tier, args.repo)
                 for number in args.numbers
             )
         if args.contribute_command == "update":
@@ -2265,12 +2257,6 @@ def _run_command(
             sync_options,
             _contribute_targets() if linking else targets,
         )
-    elif args.command == "pr":
-        from .github.pr import run_pr
-
-        with run.exit_outcome("usage_error"):
-            repo, prefix = _contribute_target(args.tool)
-        return run_pr(repo, prefix, args.number, args.tier)
     else:
         parser.print_help()
         sys.exit(1)

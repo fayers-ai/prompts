@@ -18,8 +18,8 @@
 - `contribute sync --apply` opens each new PR as a draft, or ready for review once `--reviewed BRANCH` recorded its branch. It force-pushes a rewritten branch to its open PR, draft or not, while the remote branch is unchanged since the last sync.
 - `contribute ready N [N...]` readies each PR in turn and exits nonzero if any fails.
 - `contribute ready --repo OWNER/NAME` readies a PR in a repo that is not a configured tool, such as the CI repo. `contribute update --repo OWNER/NAME` rebases that repo's PRs from a checkout of it.
-- `contribute ready N --wait` first waits for pending CI to finish, with the same watch as `contribute pr`, then readies the PR. Without it, a pending CI refuses and the message names the `llm-prompts watch gh-pr --repo OWNER/NAME N --until ci` command.
-- `contribute unready N [N...]` takes each PR out of the merge queue, turns its auto-merge off and makes it a draft. It takes `--tool` or `--repo` as `contribute ready` does.
+- `contribute ready N --wait` first checks the size of the PR's prompts, reviews and fixes it, rebases it onto main and waits for its CI, then readies the PR. It stops at the first failing step. Without it, a pending CI refuses and the message names the `llm-prompts watch gh-pr --repo OWNER/NAME N --until ci` command.
+- `contribute ready N [N...] --undo` takes each PR out of the merge queue, turns its auto-merge off and makes it a draft. It needs no `--tier`.
 - `contribute open --repo OWNER/NAME --why TEXT` pushes the current branch of a checkout of that repo and opens its draft PR from the repo's PR template. It needs a clean pr-review of the branch and a body that passes the template check.
 - `contribute sync --apply` deletes unrecorded `<login>/` branches that no worktree has checked out, rebases or bisects and whose own commits are on `origin/main`, `backup/` branches on `origin/main` that have not moved for 7 days, and the `refs/remotes/pr/` refs that no remote fetches. Without `--apply` it counts them and names the first few. A `--branch` run skips this.
 - `update` stops before it installs when a pull or copy fails. A conflict in a copy leaves `main` as it is and prints the worktree to resolve it in.
@@ -45,7 +45,7 @@ Files live in the `llm-prompts` folder of `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, 
 
 `llm-prompts update` moves each tool's files from `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}` into its current folders. A file already in the current folder stays, and so does its old copy. SQLite databases, and folders holding one, stay. `mcp-memory utils migrate-db` moves the memory database from there, unless the current memory database already exists. A failed move makes the update exit non-zero. Nothing moves with `$LLM_PROMPTS_HOME` or `--root`.
 
-`llm-prompts doctor` lists files that llm-prompts, cline-hooks and mcp-memory left at their old paths, such as `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}`. Nothing reads them. It deletes none.
+`llm-prompts settings --check` also lists files that llm-prompts, cline-hooks and mcp-memory left at their old paths, such as `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}`. Nothing reads them. The command deletes none of them.
 
 `<config>/config.toml` lists the tools `setup` installs:
 

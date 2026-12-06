@@ -17,7 +17,7 @@ Run it again to repair an install that cannot start. It puts back the copy saved
 llm-prompts install <agent>    # set up a new agent (`llm-prompts install --help` lists them)
 llm-prompts update             # pull new versions and apply changes
 llm-prompts uninstall <agent>  # remove installed files
-llm-prompts doctor             # list files left at old paths
+llm-prompts settings --check   # print the config and list files left at old paths
 llm-prompts --help             # all commands and flags
 ```
 

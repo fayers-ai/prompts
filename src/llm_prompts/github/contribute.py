@@ -48,7 +48,7 @@ from ..watch.core.source import WatchError
 from ..watch.sources.pr.blockers import merge_blockers
 from ..watch.sources.github_pr import GithubPrSource
 from . import api as github_api
-from .ready_wait import note_pending, poll_ready
+from .ready_wait import note_pending
 
 _DEPENDS_PREFIX = "Depends on "
 WHAT_MARK = " [](#sync)"
@@ -1004,13 +1004,11 @@ def run_update(
 REVIEW_LABEL_PREFIX = "review:"
 
 
-def run_ready(
-    repo: Path, number: int, tier: str, slug: str | None = None, wait: bool = False
-) -> int:
-    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge on, setting its ``review:<tier>`` label first, only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, and its CI passes. With ``wait``, it first waits for pending CI."""
+def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
+    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge on, setting its ``review:<tier>`` label first, only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, and its CI passes."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
     try:
-        fields = poll_ready(GithubPrSource(f"{owner}/{name}", number, None), wait)
+        fields = GithubPrSource(f"{owner}/{name}", number, None).poll()
     except WatchError as error:
         print(f"#{number}: not marked ready ({error})")
         return 1
@@ -1145,8 +1143,8 @@ def _repo_key(repo: Path) -> str:
     return str(repo.expanduser().resolve())
 
 
-def checkouts(repo: Path) -> list[Checkout]:
-    """List the branches checked out in ``repo``'s linked worktrees."""
+def checkouts(repo: Path, *, include_self: bool = False) -> list[Checkout]:
+    """List the branches checked out in ``repo``'s linked worktrees, and in ``repo`` itself with ``include_self``."""
     found: list[Checkout] = []
     path: Path | None = None
     for line in _git_cached(repo, "worktree", "list", "--porcelain").splitlines():
@@ -1154,7 +1152,11 @@ def checkouts(repo: Path) -> list[Checkout]:
             path = Path(line.removeprefix("worktree ")).resolve()
         elif line.startswith("branch refs/heads/") and path is not None:
             found.append(Checkout(path, line.removeprefix("branch refs/heads/")))
-    return [c for c in found if c.path != repo.resolve() and c.path.exists()]
+    return [
+        c
+        for c in found
+        if (include_self or c.path != repo.resolve()) and c.path.exists()
+    ]
 
 
 def _record_branch(

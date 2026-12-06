@@ -1,4 +1,4 @@
-"""`llm-prompts pr`: take a pull request through size, main sync and ready."""
+"""`llm-prompts contribute ready --wait`: take a pull request through size, review, main sync and ready."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from ..size import guard as size_guard
 from ..watch.core.runner import EXIT_TIMEOUT, watch
 from ..watch.sources.github_pr import GithubPrSource
 from . import api as github_api
-from .ready_wait import CI_TIMEOUT_S
+from .ready_wait import CI_TIMEOUT_S, READY_UNTILS
 from .contribute import (
     checkouts,
     first_stderr_line,
@@ -45,7 +45,6 @@ def _gh(repo: Path, *args: str) -> str:
 
 MAX_FIX_ROUNDS = 5
 AGENT_TIMEOUT_S = 1800
-CI_UNTILS = ["ci", "blocked"]
 CLEAN_VERDICT = re.compile(
     r"\A\s*OUTCOME[^\n]*\nCLEAN[ \t\r]*(?:\n[ \t]*DEFERRED:[^\n]*)*\s*\Z"
 )
@@ -253,15 +252,17 @@ def review_and_fix(
     return clean
 
 
-def _size_passes(prompts: Path) -> bool:
-    """Print the size report for ``prompts`` and return whether it passed."""
-    result = size_guard.check([prompts])
+def _size_passes(checkout: Path, prefix: str) -> bool:
+    """Print the size report for the prompts under ``prefix`` of ``checkout`` and return whether it passed, or pass when ``prefix`` is empty."""
+    if not prefix:
+        return True
+    result = size_guard.check([checkout / prefix])
     print(result.report)
     return result.passed
 
 
 def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
-    """Check the size of PR ``number``'s prompts, review and fix it, rebase it onto main, wait for its CI and mark it ready with its review tier, stopping at the first failing step."""
+    """Check the size of PR ``number``'s prompts under ``prefix``, unless it is empty, review and fix it, rebase it onto main, wait for its CI and mark it ready with its review tier, stopping at the first failing step."""
     try:
         view = json.loads(
             _gh(
@@ -277,23 +278,27 @@ def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
             print(f"#{number} is {view['state'].lower()}")
             return 1
         checkout = next(
-            (c for c in checkouts(repo) if c.branch == view["headRefName"]), None
+            (
+                c
+                for c in checkouts(repo, include_self=not prefix)
+                if c.branch == view["headRefName"]
+            ),
+            None,
         )
         if checkout is None:
             print(
                 f"#{number}: {view['headRefName']} is not checked out in a worktree of {repo}"
             )
             return 1
-        prompts = checkout.path / prefix
         require_judge("auto")
-        if not _size_passes(prompts):
+        if not _size_passes(checkout.path, prefix):
             return 1
         if not review_and_fix(
             checkout.path,
             number,
             view["headRefName"],
             f"origin/{view['baseRefName']}",
-            lambda: _size_passes(prompts),
+            lambda: _size_passes(checkout.path, prefix),
         ):
             print(f"#{number}: the review is not CLEAN")
             return 1
@@ -308,7 +313,7 @@ def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
         owner, name = github_api.base_repo(repo)
         if status := watch(
             [GithubPrSource(f"{owner}/{name}", number, reviewed)],
-            CI_UNTILS,
+            READY_UNTILS,
             interval=None,
             timeout=CI_TIMEOUT_S,
         ):
