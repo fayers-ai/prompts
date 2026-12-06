@@ -19,13 +19,20 @@ const OWNING_WORK_ACTIONS = new Set(["add", "link", "start"]);
 type Block = { type: string; text?: string };
 
 const textOf = (content: Block[]) => content.flatMap((block) => (block.type === "text" && block.text ? [block.text] : [])).join("\n");
-const exitCode = (text: string) => /Command exited with code (\d+)\s*$/.exec(text)?.[1];
+const EXIT_LINE = /^Command exited with code (\d+)[ \t]*$/gm;
+const lastExit = (text: string) => [...text.matchAll(EXIT_LINE)].at(-1);
+const exitCode = (text: string) => lastExit(text)?.[1];
+/** The output up to its last exit line, so a note appended after it is ignored. */
+const untilExit = (text: string) => {
+	const exit = lastExit(text);
+	return exit ? text.slice(0, exit.index + exit[0].length) : text;
+};
 
 /** The command with quoted text and fd redirections masked, so their `;`, `&` or `|` do not split it. */
 const masked = (command: string) => command.trim().replace(QUOTED_OR_REDIRECT, "_");
 
 /** The command's first word after any leading `cd <dir> &&`, and its exit code. */
-const bashTool = (command: string) => `bash[${masked(command).replace(/^cd\s+\S+\s*&&\s*/, "").split(/\s/)[0]}]`;
+const bashTool = (command: string) => `bash[${masked(command).replace(/^cd\s+\S+\s*&&\s*/, "").split(/[\s;&|]/)[0]}]`;
 const bashClass = (command: string, text: string) => `${bashTool(command)} exit ${exitCode(text) ?? "?"}`;
 
 const FIRST_STAGE = /\s*(?:\||&&|;).*$/s;
@@ -46,7 +53,7 @@ const owns = (toolName: string, input: Record<string, unknown> | undefined) =>
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
  */
 const isNoMatch = (command: string, text: string, prefix: string) =>
-	/^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(text) &&
+	/^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text)) &&
 	!/\|\||[;&\n]|pipefail/.test(`${masked(command)} ${prefix}`) &&
 	NO_MATCH_LAST_STAGE.test(masked(command));
 

@@ -82,6 +82,19 @@ describe("failure-watch", () => {
 		assert.match((await note())!, /NEW bash\[just\] exit 3 \(x1\)/);
 	});
 
+	test("labels a command list by its first command and reads the exit code before a trailing note", async () => {
+		const { ext, note } = await load(true);
+		const trailing = "\n\nCommand exited with code 1\nFailed tool call `execute_command`: a. If your own mistake caused it, fix it.";
+		await ext.fire("tool_result", bash("cd dir && ls; rg x extensions", `a\nb${trailing}`));
+		assert.match((await note())!, /NEW bash\[ls\] exit 1 \(x1\)/);
+	});
+
+	test("ignores a no-match exit 1 followed by a trailing note", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", bash("rg x dir", "(no output)\n\nCommand exited with code 1\nFailed tool call `execute_command`: (no output)."));
+		assert.equal(await note(), undefined);
+	});
+
 	test("labels a failed codemode script by its error line", async () => {
 		const { ext, note } = await load(true);
 		await ext.fire("tool_result", failed("codemode", "Script failed\nWall time 0.3 seconds\n\nScript error: TypeError: cannot read property 'x' of undefined"));
