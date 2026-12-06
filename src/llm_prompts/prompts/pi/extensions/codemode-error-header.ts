@@ -5,9 +5,13 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 const FAILED_HEADER = "Script failed";
 const ERROR_MARKER = "Script error:";
 const OBJECT_PRINTED = "[object Object]";
+const STRING_CALL = String.raw`\s*\.\s*(?:startsWith|endsWith|includes|match|test|toLowerCase)\b`;
+const ITEM_HINT = "Hint: ALL_TOOLS items are { name, description }: read $1.name";
 const HINTS = [
 	{ error: /invalid redefinition of parameter name/, hint: "Hint: `tools` is reserved in codemode scripts - do not declare a variable named `tools`." },
 	{ error: /^TypeError: .*of undefined/, code: /\.structuredContent\b/, hint: "Hint: this result is text: read r.content[0].text" },
+	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bALL_TOOLS\s*\.\s*\w+\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*(?:\{[^}]*?)?\b\1` + STRING_CALL), hint: ITEM_HINT },
+	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bfor\s*\(\s*(?:const|let|var)\s+(\w+)\s+of\s+ALL_TOOLS\s*\)[^}]*?\b\1` + STRING_CALL), hint: ITEM_HINT },
 	{ error: /^TypeError: .*not a function/, code: /\btools\.mcp__/, hint: "Hint: an MCP result is an object, not a string: read its fields, or JSON.stringify it first" },
 	{ error: /MCP request timed out/, hint: "Hint: MCP call timed out: retry it inside this script (loop with a short backoff), not in a new turn" },
 ];
@@ -46,8 +50,11 @@ function hintsFor(error: string, code: unknown, tools: ToolInfo[]): string[] {
 	const { properties = {}, required = [] } = tools.find((tool) => tool.name === name)?.parameters ?? {};
 	const args = Object.entries(properties).map(([arg, schema]) => [arg, typeName(schema)].filter(Boolean).join(": "));
 	const argsHint = args.length > 0 ? [`Hint: ${name!.replace(/^mcp__.+?__/, "")} args: ${args.join(", ")}${required.length > 0 ? ` (required: ${required.join(", ")})` : ""}`] : [];
-	const matching = HINTS.filter((row) => row.error.test(error) && (!row.code || (typeof code === "string" && row.code.test(code))));
-	return [...argsHint, ...matching.map((row) => row.hint)];
+	const hints = HINTS.flatMap(({ error: pattern, code: codePattern, hint }) => {
+		const found = typeof code === "string" ? codePattern?.exec(code) : undefined;
+		return pattern.test(error) && (!codePattern || found) ? [hint.replace("$1", found?.[1] ?? "")] : [];
+	});
+	return [...argsHint, ...new Set(hints)];
 }
 
 export default function (pi: ExtensionAPI) {
