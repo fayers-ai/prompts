@@ -124,7 +124,7 @@ export default function (pi: ExtensionAPI) {
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const { event, confirmation } = askEvent(askEvents(branchEntries(ctx)), params);
-			pi.appendEntry(ENTRY_TYPE, event);
+			if (event) pi.appendEntry(ENTRY_TYPE, event);
 			refresh(ctx);
 			return { content: [{ type: "text" as const, text: confirmation }], details: {} };
 		},
