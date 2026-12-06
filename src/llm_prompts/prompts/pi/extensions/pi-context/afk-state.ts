@@ -1,9 +1,12 @@
-// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one.
+// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one, and hides ask_user from a session while it is AFK.
 import fs from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { branchOf } from "./branch.ts";
 
 const afkDir = (agentDir: string) => path.join(agentDir, "pi-context", "afk");
+const AFK_HIDDEN = ["ask_user"];
+const HIDDEN_ENTRY = "afk-hidden";
 
 /** The start time of process `pid` in clock ticks, or undefined where /proc has none. */
 const processStart = (pid: number): number | undefined => {
@@ -66,15 +69,40 @@ export function afkScaled(base: number, factor: unknown, agentDir: string): numb
 	return typeof factor === "number" && factor > 0 && afkActive(agentDir) ? Math.max(1, Math.floor(base * factor)) : base;
 }
 
-/** Keeps the state file of the session in step with `isAfk` at each turn end and session start, removes it at shutdown, and returns whether the session was AFK at the last of those. */
-export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx: ExtensionContext) => boolean): () => boolean {
+/** Keeps the state file of the session in step with `isAfk` before each run, given the run's prompt, when a message is queued during a run, given the queued messages, and at each turn end and session start, removes it at shutdown, hides ask_user while the session is AFK, and returns whether the session was AFK at the last of those. */
+export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx: ExtensionContext, prompts: string[]) => boolean): () => boolean {
 	let afk = false;
-	const sync = (ctx: ExtensionContext) => {
-		const now = isAfk(ctx);
+	let hidden: string[] = [];
+	let queued: string[] = [];
+	const hide = (tools: string[]) => {
+		if (tools.join() !== hidden.join()) pi.appendEntry(HIDDEN_ENTRY, { hidden: tools });
+		hidden = tools;
+	};
+	const switchTools = (now: boolean) => {
+		const active = pi.getActiveTools();
+		if (now) hide([...new Set([...hidden, ...AFK_HIDDEN.filter((name) => active.includes(name))])]);
+		pi.setActiveTools(now ? active.filter((name) => !hidden.includes(name)) : [...new Set([...active, ...hidden])]);
+		if (!now) hide([]);
+	};
+	const sync = (ctx: ExtensionContext, prompts: string[] = [], incoming: string[] = []) => {
+		if (!ctx.hasPendingMessages()) queued = [];
+		queued = [...queued, ...incoming];
+		const now = isAfk(ctx, [...queued, ...prompts]);
 		if (now !== afk || now) writeAfkState(agentDir, ctx.sessionManager.getSessionId(), now);
+		if (now !== afk) switchTools(now);
 		afk = now;
 	};
-	pi.on("session_start", (_event, ctx) => sync(ctx));
+	pi.on("session_start", (_event, ctx) => {
+		hidden = branchOf(ctx.sessionManager).flatMap((entry) => (entry.type === "custom" && entry.customType === HIDDEN_ENTRY ? [(entry.data as { hidden: string[] }).hidden] : [])).pop() ?? [];
+		sync(ctx);
+	});
+	pi.on("before_agent_start", (event, ctx) => sync(ctx, event.messageType === "user" ? [event.prompt] : []));
+	pi.on("input", (event, ctx) => {
+		if (event.streamingBehavior) sync(ctx, [], [event.text]);
+	});
+	pi.on("message_end", (event) => {
+		if (event.message.role === "user") queued = queued.slice(1);
+	});
 	pi.on("turn_end", (_event, ctx) => sync(ctx));
 	pi.on("session_shutdown", (_event, ctx) => {
 		afk = false;
