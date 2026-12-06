@@ -1202,13 +1202,6 @@ def _print_update_status() -> None:
     print("\n".join(messages) if messages else "No updates found.", flush=True)
 
 
-def _print_leftovers() -> None:
-    """Print the memory databases and other files the tools left at their old paths."""
-    from .home import leftovers_report
-
-    print(leftovers_report())
-
-
 def _auto_migrate_memory_db(source: Sequence[str] = ()) -> dict[str, list[str]]:
     """Consolidate a split mcp-memory database, or the one at ``--source``, onto the default path.
 
@@ -1590,7 +1583,7 @@ def _run_command(
     )
     settings_parser = subparsers.add_parser(
         "settings",
-        help="Print the config file's tools, plugins and settings, and its errors.",
+        help="Print the config file's tools, plugins and settings, its errors and the files the tools left at their old paths.",
     )
     settings_parser.add_argument(
         "--check",
@@ -1634,10 +1627,7 @@ def _run_command(
     uninstall_parser.add_argument(
         "-v", "--verbose", action="store_true", help="Show debug output."
     )
-    subparsers.add_parser(
-        "doctor",
-        help="List files the tools left at their old paths. It deletes none.",
-    )
+    _add_alias(subparsers, "doctor", [], command="settings", check=True)
     session_telemetry_parser = subparsers.add_parser("session-telemetry")
     session_telemetry_parser.add_argument(
         "stats",
@@ -2161,8 +2151,6 @@ def _run_command(
         from .install import uninstall
 
         uninstall(None if args.agent == "all" else [args.agent], verbose=args.verbose)
-    elif args.command == "doctor":
-        _print_leftovers()
     elif args.command == "dev" and args.dev_command == "check":
         with run.exit_outcome("check_failed"):
             _run_size_check()

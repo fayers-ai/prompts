@@ -70,6 +70,7 @@ def test_check_prints_values_with_defaults(
         "claude.mods = true (default)\n"
         "\n"
         "Telemetry install id: none\n"
+        "\nNo leftover files at old paths.\n"
     )
 
 
@@ -100,6 +101,7 @@ def test_check_prints_each_tools_settings_after_its_own(
         "\nTelemetry install id: none\n"
         f"\nmcp-memory: {tool_file}\n  port = 9000\n"
         "\ncline-hooks: update it to show its settings\n"
+        "\nNo leftover files at old paths.\n"
     )
 
 
@@ -115,6 +117,7 @@ def test_check_prints_the_telemetry_install_id(
 
     assert capsys.readouterr().out.endswith(
         "\nTelemetry install id: example-install-id\n"
+        "\nNo leftover files at old paths.\n"
     )
 
 
@@ -155,6 +158,7 @@ def test_check_reports_invalid_toml(
 
     assert isinstance(result, str)
     assert "is not valid TOML" in result
+    assert "No leftover files at old paths." in capsys.readouterr().out
 
 
 def test_without_a_terminal_it_prints_the_report(

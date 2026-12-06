@@ -285,7 +285,10 @@ def _apply(changed_tables: set[str]) -> None:
 
 
 def run(*, check: bool) -> None:
-    """Open the settings editor in a terminal, or print the config, each tool's settings and the config's errors.
+    """Open the settings editor in a terminal, or print the config and what it governs.
+
+    The print shows each tool's settings, the files the tools left at their old paths
+    and the config's errors.
 
     Args:
         check: Print the config even in a terminal.
@@ -294,6 +297,7 @@ def run(*, check: bool) -> None:
         ExitReason: ``config_invalid`` when the config has errors or is not
             valid TOML.
     """
+    from ..home import leftovers_report
     from . import tool_settings
 
     if not check and _has_terminal():
@@ -304,8 +308,13 @@ def run(*, check: bool) -> None:
         if app.run():
             _apply(app.changed_tables)
         return
-    config = read_config()
+    try:
+        config = read_config()
+    except ExitReason:
+        print(leftovers_report())
+        raise
     print("\n".join(report(config) + tool_settings.report(tool_settings.load_tools())))
+    print(f"\n{leftovers_report()}")
     errors = config_problems(config)
     if errors:
         print("\n".join(errors), file=sys.stderr)

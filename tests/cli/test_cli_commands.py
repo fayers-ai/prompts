@@ -48,6 +48,7 @@ class TestHelp:
             ([], "update", "session-telemetry"),
             ([], "update", "review-receipt"),
             ([], "contribute", "pr"),
+            ([], "settings", "doctor"),
             (["contribute"], "ready", "unready"),
         ],
     )

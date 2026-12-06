@@ -8,6 +8,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from conftest import run_capturing_exit
 
 from llm_prompts import cli, tool_paths
 from llm_prompts import home as home_module
@@ -132,16 +133,18 @@ def test_leftovers_skips_a_folder_with_a_file_it_cannot_read(
     assert home_module.leftovers() == []
 
 
-def test_doctor_prints_leftovers_and_deletes_none(
+@pytest.mark.parametrize("command", [["settings", "--check"], ["doctor"]])
+def test_settings_check_prints_leftovers_and_deletes_none(
     isolated_home: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
+    command: list[str],
 ) -> None:
     leftover = tool_paths.root() / "mcp-memory" / "state" / "s.json"
     _write(leftover)
 
-    monkeypatch.setattr("sys.argv", ["llm-prompts", "doctor"])
-    cli.main()
+    monkeypatch.setattr("sys.argv", ["llm-prompts", *command])
+    run_capturing_exit(cli.main)
 
     out = capsys.readouterr().out
     assert home_module.tilde(leftover.parent) in out
@@ -151,7 +154,7 @@ def test_doctor_prints_leftovers_and_deletes_none(
 @pytest.mark.parametrize(
     "names", [["memory.db"], ["my work.sqlite3"], ["data/memory.db", "state/old"]]
 )
-def test_doctor_names_each_old_memory_database_as_one_to_move(
+def test_settings_check_names_each_old_memory_database_as_one_to_move(
     isolated_home: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
@@ -167,8 +170,8 @@ def test_doctor_names_each_old_memory_database_as_one_to_move(
     _write(unreadable)
     unreadable.chmod(0)
 
-    monkeypatch.setattr("sys.argv", ["llm-prompts", "doctor"])
-    cli.main()
+    monkeypatch.setattr("sys.argv", ["llm-prompts", "settings", "--check"])
+    run_capturing_exit(cli.main)
 
     out = capsys.readouterr().out
     assert "you can delete" not in out
@@ -178,7 +181,7 @@ def test_doctor_names_each_old_memory_database_as_one_to_move(
     assert ("keep the others" in out) == (len(databases) > 1)
 
 
-def test_doctor_does_not_name_an_old_backup_as_a_database_to_move(
+def test_settings_check_does_not_name_an_old_backup_as_a_database_to_move(
     isolated_home: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
@@ -196,8 +199,8 @@ def test_doctor_does_not_name_an_old_backup_as_a_database_to_move(
         with closing(sqlite3.connect(database)) as db:
             db.execute("create table entities (n)")
 
-    monkeypatch.setattr("sys.argv", ["llm-prompts", "doctor"])
-    cli.main()
+    monkeypatch.setattr("sys.argv", ["llm-prompts", "settings", "--check"])
+    run_capturing_exit(cli.main)
 
     out = capsys.readouterr().out
     assert f"--source {shlex.quote(home_module.tilde(legacy))}" in out
@@ -205,12 +208,12 @@ def test_doctor_does_not_name_an_old_backup_as_a_database_to_move(
     assert "you can delete" not in out
 
 
-def test_doctor_says_when_nothing_is_left(
+def test_settings_check_says_when_nothing_is_left(
     isolated_home: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("sys.argv", ["llm-prompts", "doctor"])
-    cli.main()
+    monkeypatch.setattr("sys.argv", ["llm-prompts", "settings", "--check"])
+    run_capturing_exit(cli.main)
 
     assert "No leftover" in capsys.readouterr().out
