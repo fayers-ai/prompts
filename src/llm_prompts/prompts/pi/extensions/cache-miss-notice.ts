@@ -23,6 +23,17 @@ type Entry = {
 
 const PREFIX_NAMES: Record<string, string> = { system: "system prompt", tools: "tool list" };
 
+/** A request message as JSON, without the cache markers that move to the newest message on each request. */
+const stableJson = (message: unknown) =>
+	JSON.stringify(message, (key, value) => (key === "cache_control" ? undefined : Array.isArray(value) ? value.filter((block) => !(block && typeof block === "object" && "cachePoint" in block)) : value));
+
+/** The first message of the previous request that the current request changed or dropped, as a cause. */
+function changedMessage(previous: string[], current: string[], roles: string[]): string | undefined {
+	const index = previous.findIndex((message, i) => message !== current[i]);
+	if (index < 0) return;
+	return index < current.length ? `a change to request message ${index + 1} (${roles[index]})` : `request message ${index + 1} being dropped`;
+}
+
 const cacheTtlMs = () => (process.env.PI_CACHE_RETENTION === "long" ? 60 : 5) * 60_000;
 
 const asRequest = (entry: Entry): Request | undefined => {
@@ -40,7 +51,7 @@ const entryCause = (entry: Entry): string | undefined => {
 	if (entry.type === "message" && entry.message?.role === "system") return "a system prompt change";
 };
 
-function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = []): string | undefined {
+function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = [], messageChange?: string): string | undefined {
 	const start = entries.map((entry) => Boolean(asRequest(entry))).lastIndexOf(true);
 	if (start < 0) return;
 	const prev = asRequest(entries[start])!;
@@ -51,6 +62,7 @@ function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = 
 	const cause =
 		entries.slice(start + 1).map(entryCause).filter(Boolean).at(-1) ??
 		(prefixChanges.length > 0 ? `a ${prefixChanges.map((part) => PREFIX_NAMES[part] ?? part).join(" and ")} change` : undefined) ??
+		messageChange ??
 		(gap > cacheTtlMs() ? `a ${Math.round(gap / 60_000)} min idle gap` : "cause unknown");
 	const paid = usage.input + usage.cacheWrite;
 	const cost = usage.cost && paid > 0 && usage.cacheRead > 0 ? missed * Math.max(0, (usage.cost.input + usage.cost.cacheWrite) / paid - usage.cost.cacheRead / usage.cacheRead) : undefined;
@@ -61,6 +73,8 @@ function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = 
 export default function (pi: ExtensionAPI) {
 	let previousPrefix: Record<string, string> = {};
 	let prefixChanges: string[] = [];
+	let previousMessages: string[] = [];
+	let messageChange: string | undefined;
 	let skipNext = Boolean(process.env.PI_CONTEXT_CHILD);
 	let pending: string | undefined;
 	pi.on("before_provider_request", (event) => {
@@ -68,12 +82,16 @@ export default function (pi: ExtensionAPI) {
 		if (Object.keys(current).length === 0) return;
 		previousPrefix = current;
 		prefixChanges = changed;
+		const messages = ((event.payload as { messages?: { role?: string }[] }).messages ?? []) as { role?: string }[];
+		const json = messages.map(stableJson);
+		messageChange = changedMessage(previousMessages, json, messages.map((message) => message.role ?? "unknown"));
+		previousMessages = json;
 	});
 	pi.on("message_end", (event, ctx) => {
 		const message = event.message as { role: string; usage?: Usage; timestamp?: number };
 		if (message.role !== "assistant" || !message.usage) return;
 		if (skipNext) return void (skipNext = false);
-		pending = findMiss(branchOf(ctx.sessionManager) as Entry[], { usage: message.usage, timestamp: message.timestamp ?? Date.now() }, prefixChanges) ?? pending;
+		pending = findMiss(branchOf(ctx.sessionManager) as Entry[], { usage: message.usage, timestamp: message.timestamp ?? Date.now() }, prefixChanges, messageChange) ?? pending;
 	});
 	pi.on("before_agent_start", () => {
 		if (!pending) return;

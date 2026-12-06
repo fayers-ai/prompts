@@ -44,4 +44,18 @@ describe("cache miss notice", () => {
 		assert.match(out.message.content, /^\[cache\] miss: 139k re-written .* after a thinking level change to high\. /);
 		assert.equal(await ext.fire("tool_result", result), undefined);
 	});
+	const text = (value: string, marked = false) => [{ type: "text", text: value, ...(marked ? { cache_control: { type: "ephemeral" } } : {}) }];
+	for (const [name, second, cause] of [
+		["names an earlier request message that changed", [{ role: "user", content: text("a") }, { role: "user", content: text("b") }, { role: "assistant", content: text("c", true) }], "a change to request message 2 (user)"],
+		["ignores a cache marker that moved to the newest message", [{ role: "user", content: text("a") }, { role: "user", content: text("r") }, { role: "assistant", content: text("c", true) }], "cause unknown"],
+	] as const) {
+		test(`${name} as the cause of a miss`, async () => {
+			const ext = await loadExtension("cache-miss-notice");
+			ext.ctx.sessionManager.getBranch = () => [{ type: "message", message: assistant(100_000, 40_000, 0) }] as never;
+			await ext.fire("before_provider_request", { payload: { system: "s", messages: [{ role: "user", content: text("a") }, { role: "user", content: text("r", true) }] } });
+			await ext.fire("before_provider_request", { payload: { system: "s", messages: second } });
+			await ext.fire("message_end", { message: assistant(1_000, 140_000, 60_000) });
+			assert.match((await ext.fire("tool_result", result)).content[1].text, new RegExp(` after ${cause.replace(/[()]/g, "\\$&")}\\. `));
+		});
+	}
 });
