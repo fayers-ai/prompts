@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { tempDir } from "./helpers.ts";
 import { afkActive, registerAfkState, writeAfkState } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/afk-state.ts";
+import { registerAutoApprove } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/permission/auto-approve.ts";
 import { afkOn } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { maxLive, maxWork } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 
@@ -151,4 +152,29 @@ test("resuming a session saved with an afk-hidden marker restores ask_user once"
 	registerAfkState(again.pi as any, dir, () => false);
 	again.fire("session_start");
 	assert.equal(again.state.setTools, 0);
+});
+test("auto-approve turns on at /afk and the AFK key, off at /back even with an afk skill prompt queued, and on again at a start or tree move only on an AFK branch", () => {
+	const { dir } = setup();
+	const start = (branch: unknown[]) => {
+		const host = { ...fakePi([], branch), sent: [] as string[] };
+		Object.assign(host.pi, { getCommands: () => [{ name: "permission-system:auto-approve" }], sendUserMessage: (text: string) => host.sent.push(text.split(" ")[1]) });
+		registerAfkState(host.pi as any, dir, (ctx: any, prompts) => prompts.includes("/skill:afk") || afkOn(ctx.sessionManager.getBranch()), registerAutoApprove(host.pi as any));
+		host.fire("session_start");
+		return host;
+	};
+	const { state, run, fire, queue, sent } = start([]);
+	run("afk");
+	const earlier = [...state.branch];
+	fire("input", { text: "/skill:afk", streamingBehavior: "followUp" });
+	queue(true);
+	run("back");
+	run("ctrl+shift+y");
+	assert.deepEqual(sent, ["on", "off", "on"]);
+	assert.deepEqual(start([...state.branch]).sent, ["on"]);
+	assert.deepEqual(start(state.branch.filter((entry: any) => entry.customType !== "afk-mode")).sent, []);
+	state.branch = state.branch.filter((entry: any) => entry.customType !== "afk-mode");
+	fire("session_tree");
+	state.branch = earlier;
+	fire("session_tree");
+	assert.deepEqual(sent.slice(3), ["off", "on"]);
 });
