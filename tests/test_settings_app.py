@@ -102,7 +102,7 @@ def test_switching_a_setting_and_saving_keeps_the_rest_of_the_file(
         f'# my tools\n{_TOOL}\n[update]\nauto = true  # keep me\n\n[pi]\nruntime = "node"\n',
     )
 
-    _, app = _run(("llm-prompts", "update.auto", "enter"))
+    _, app = _run(("llm-prompts", "General", "update.auto", "enter"))
 
     assert app.return_value is True
     assert path.read_text(encoding="utf-8") == (
@@ -117,7 +117,7 @@ def test_switching_a_setting_and_saving_keeps_the_rest_of_the_file(
 def test_saving_a_setting_the_prompts_read_marks_it_for_a_reinstall(
     isolated_config_dir: Path, key: str, changed: set[str]
 ) -> None:
-    _, app = _run(("llm-prompts", key, "enter"))
+    _, app = _run(("llm-prompts", "General", key, "enter"))
 
     assert app.changed_tables == changed
 
@@ -125,7 +125,7 @@ def test_saving_a_setting_the_prompts_read_marks_it_for_a_reinstall(
 def test_an_invalid_value_blocks_the_save(isolated_config_dir: Path) -> None:
     path = _write_config(isolated_config_dir, _TOOL)
 
-    screen, _ = _run(("llm-prompts", "benchmark.jobs", "=0"))
+    screen, _ = _run(("llm-prompts", "Reviews and work", "benchmark.jobs", "=0"))
 
     assert "benchmark.jobs must be at least 1\n" in screen
     assert "got 0" not in screen
@@ -143,8 +143,8 @@ def test_the_review_shows_only_the_edited_settings(
     )
 
     screen, _ = _run(
-        ("llm-prompts", "reviews.max_in_flight", "="),
-        ("llm-prompts", "benchmark.jobs", "=2"),
+        ("llm-prompts", "Reviews and work", "reviews.max_in_flight", "="),
+        ("llm-prompts", "Reviews and work", "benchmark.jobs", "=2"),
         save=False,
     )
 
@@ -171,7 +171,9 @@ def test_other_config_errors_block_the_save_without_their_values(
         '[reviews]\nmax_in_flight = 3\n[benchmark]\njobs = "hunter2"\n',
     )
 
-    screen, _ = _run(("llm-prompts", "reviews.max_in_flight", "=4"), save=False)
+    screen, _ = _run(
+        ("llm-prompts", "Reviews and work", "reviews.max_in_flight", "=4"), save=False
+    )
 
     assert screen == (
         "reviews.max_in_flight = 4\n"
@@ -192,7 +194,9 @@ def test_a_number_field_that_is_not_a_number_stays_on_the_editor(
 ) -> None:
     _write_config(isolated_config_dir, f"{_TOOL}[benchmark]\njobs = 3\n")
 
-    screen, _ = _run(("llm-prompts", "benchmark.jobs", f"={text}"), save=False)
+    screen, _ = _run(
+        ("llm-prompts", "Reviews and work", "benchmark.jobs", f"={text}"), save=False
+    )
 
     assert screen == "benchmark.jobs must be a whole number"
 
@@ -210,7 +214,7 @@ def test_a_failed_write_keeps_the_editor_open(
     async def edit() -> None:
         app = SettingsApp(load_doc())
         async with app.run_test() as pilot:
-            await _at(pilot, "llm-prompts", "telemetry.enabled")
+            await _at(pilot, "llm-prompts", "General", "telemetry.enabled")
             await pilot.press("enter", "ctrl+s", "ctrl+s")
             await pilot.pause()
             assert app.is_running
@@ -232,7 +236,7 @@ def test_a_save_after_the_file_changed_keeps_the_newer_file(
     async def edit() -> None:
         app = SettingsApp(load_doc())
         async with app.run_test() as pilot:
-            await _at(pilot, "llm-prompts", "telemetry.enabled")
+            await _at(pilot, "llm-prompts", "General", "telemetry.enabled")
             await pilot.press("enter", "ctrl+s")
             path.write_text(newer, encoding="utf-8")
             await pilot.press("ctrl+s")
@@ -249,7 +253,7 @@ def test_a_save_after_the_file_changed_keeps_the_newer_file(
 def test_keys_open_the_review_and_save(isolated_config_dir: Path) -> None:
     path = _write_config(isolated_config_dir, _TOOL)
 
-    _, app = _run(("llm-prompts", "telemetry.enabled", "enter"))
+    _, app = _run(("llm-prompts", "General", "telemetry.enabled", "enter"))
 
     assert app.return_value is True
     assert (
@@ -266,12 +270,12 @@ def test_an_edit_is_marked_and_counted_in_its_group(
         app = SettingsApp(load_doc(), [_tool(tmp_path / "config.toml")])
         seen = []
         async with app.run_test() as pilot:
-            await _at(pilot, "llm-prompts", "benchmark.jobs")
+            await _at(pilot, "llm-prompts", "Reviews and work", "benchmark.jobs")
             node = app.query_one(Tree).cursor_node
-            assert node is not None and node.parent is not None
+            assert node is not None and node.parent and node.parent.parent
             for value in ("8", ""):
                 await _type(pilot, value)
-                seen.append((str(node.label)[0], str(node.parent.label)))
+                seen.append((str(node.label)[0], str(node.parent.parent.label)))
         return seen
 
     assert asyncio.run(marks()) == [
@@ -591,7 +595,7 @@ def test_a_failed_tool_save_leaves_the_own_config_unsaved(
     monkeypatch.setattr(config_edit, "write_text_atomic", fail)
 
     review, _ = _run(
-        ("llm-prompts", "update.auto", "enter"),
+        ("llm-prompts", "General", "update.auto", "enter"),
         ("cline-hooks", "max_memory_mb", "=7"),
         ("ctrl+s",),
         tools=[_tool(tmp_path / "config.toml")],
@@ -619,7 +623,7 @@ def test_a_saved_tool_file_saves_again_after_back(
     monkeypatch.setattr(config_edit, "write_text_atomic", fail_once)
 
     _, app = _run(
-        ("llm-prompts", "update.auto", "enter"),
+        ("llm-prompts", "General", "update.auto", "enter"),
         ("cline-hooks", "max_memory_mb", "=7"),
         ("ctrl+s ctrl+s escape",),
         tools=[_tool(tool_file)],

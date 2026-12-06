@@ -136,6 +136,14 @@ SETTINGS = (
     ),
 )
 
+SECTIONS = {
+    "General": ("update", "telemetry", "output", "maintenance"),
+    "Reviews and work": ("reviews", "work", "afk", "benchmark"),
+    "Code quality": ("quality",),
+    "Agents": ("pi", "claude"),
+}
+"""The settings editor's sections, each with the config tables whose settings it shows."""
+
 
 def configured(name: str) -> bool | int | float:
     """Return a setting's value from the config file, or its default when the file leaves it out.
