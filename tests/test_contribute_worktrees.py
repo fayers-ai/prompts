@@ -232,7 +232,12 @@ def base(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture
-def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: Path) -> Project:
+def project(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    base: Path,
+    just_on_path: None,
+) -> Project:
     return Project(tmp_path, monkeypatch, base)
 
 

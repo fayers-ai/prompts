@@ -36,7 +36,7 @@ def guards_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, just_on_path: None) -> Path:
     """Return a git repo whose test command is `just`."""
     path = tmp_path / "repo"
     path.mkdir()
