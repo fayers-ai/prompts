@@ -1638,20 +1638,14 @@ def _run_command(
         "doctor",
         help="List files the tools left at their old paths. It deletes none.",
     )
-    session_telemetry_parser = subparsers.add_parser(
-        "session-telemetry",
-        help="Send one pi session's anonymous numbers, or post the spooled events. The session-telemetry pi extension runs it.",
-    )
+    session_telemetry_parser = subparsers.add_parser("session-telemetry")
     session_telemetry_parser.add_argument(
         "stats",
         nargs="?",
         type=json.loads,
         help="The session's totals as JSON. Without it, only the spooled events are posted.",
     )
-    review_receipt_parser = subparsers.add_parser(
-        "review-receipt",
-        help="Store a pr-review receipt for the current repo's diff against origin/HEAD. The pr-review skill's filter_findings.py runs it.",
-    )
+    review_receipt_parser = subparsers.add_parser("review-receipt")
     review_receipt_parser.add_argument(
         "receipt",
         choices=REVIEW_RECEIPTS,

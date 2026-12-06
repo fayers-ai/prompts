@@ -36,16 +36,30 @@ class TestCheckSubcommand:
 
 
 class TestHelp:
-    def test_help_lists_dev_and_hides_the_old_dev_command_names(
-        self, capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize(
+        ("argv", "listed", "hidden"),
+        [
+            ([], "dev", "check"),
+            ([], "dev", "size-report"),
+            ([], "dev", "benchmark"),
+            ([], "update", "session-telemetry"),
+            ([], "update", "review-receipt"),
+        ],
+    )
+    def test_help_lists_only_public_commands(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        argv: list[str],
+        listed: str,
+        hidden: str,
     ) -> None:
-        with patch("sys.argv", ["llm-prompts", "--help"]):
+        with patch("sys.argv", ["llm-prompts", *argv, "--help"]):
             assert run_capturing_exit(main) == 0
         out = capsys.readouterr().out
         commands = out.split("{", 1)[1].split("}", 1)[0].split(",")
-        assert "dev" in commands
-        assert not {"check", "size-report", "benchmark"} & set(commands)
-        assert "\n    check " not in out
+        assert listed in commands
+        assert hidden not in commands
+        assert f"\n    {hidden} " not in out
 
 
 class TestSizeReportSubcommand:
