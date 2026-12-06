@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { LiveView } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/live-view.ts";
 import { Registry } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { DIGEST_ENTRIES_SHOWN } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/wake.ts";
 
 delete process.env.PI_CONTEXT_CHILD;
 
@@ -44,7 +45,7 @@ test("the results digest never scans the session across many digests", () => {
 	const background = new Background({ sendMessage: () => undefined } as any, registry);
 	background.view = view;
 	const digested = background.digestMessage()?.content;
-	assert.equal(digested?.split("\n").length, FINISHED_RUNS + 1);
+	assert.equal(digested?.split("\n").length, DIGEST_ENTRIES_SHOWN + 2);
 	for (let digest = 0; digest < FRAMES; digest++) {
 		registry.update(`r${digest}`, { unread: `[fork run${digest}] again` });
 		background.digestMessage()?.content;
