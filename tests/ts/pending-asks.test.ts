@@ -101,6 +101,29 @@ describe("pending asks", () => {
 		assert.equal(await turn(), undefined);
 	});
 
+	test("after a compaction on a branch that used asks, the next prompt names the live open asks once, or none", async () => {
+		const { ext, ctx } = await load();
+		const branch: any[] = [];
+		const compacted = ext.makeCtx({ ui: ctx.ui, sessionManager: { getBranch: () => branch } as any });
+		const turn = async () => {
+			const result = await ext.fire("before_agent_start", { prompt: "hi" }, compacted);
+			branch.push({ type: "message", message: { role: "user" } });
+			if (result) branch.push({ type: "custom_message", customType: result.message.customType });
+			return result?.message.content;
+		};
+		const compact = () => branch.push(...ext.pi.appended.splice(0).map(([customType, data]) => ({ type: "custom", customType, data })), { type: "compaction" });
+		compact();
+		assert.equal(await turn(), undefined);
+		for (const text of ["old", "live"]) await ext.callTool("asks", { action: "add", text }, ctx);
+		await ext.callTool("asks", { action: "resolve", id: "a1" }, ctx);
+		compact();
+		assert.equal(await turn(), "[asks] after compaction, the open asks are: a2. Any other ask the summary names is resolved.");
+		assert.equal(await turn(), undefined);
+		await ext.callTool("asks", { action: "resolve", id: "a2" }, compacted);
+		compact();
+		assert.equal(await turn(), "[asks] after compaction, no asks are open. Any ask the summary names is resolved.");
+	});
+
 	test("/answer <id> <text> sends the answer and resolves the ask", async () => {
 		const { ext, ctx, lastWidget } = await load();
 		await ext.callTool("asks", { action: "add", text: "pick a name" }, ctx);
