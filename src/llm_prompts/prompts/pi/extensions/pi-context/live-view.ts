@@ -32,8 +32,8 @@ const short = (text: string, max = SNIPPET): string => {
 	const flat = text.replace(/\s+/g, " ").trim();
 	return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat;
 };
-const homePath = (file: string): string => {
-	const relative = path.relative(process.cwd(), file);
+const homePath = (file: string, base = process.cwd()): string => {
+	const relative = path.relative(base, file);
 	if (!relative.startsWith("..") && !path.isAbsolute(relative)) return relative || ".";
 	return tilde(file);
 };
@@ -42,15 +42,16 @@ const tilde = (file: string): string => {
 	return file === home || file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
 };
 const targetText = (run: Run): string => (run.target ? ` \u00b7 ${path.basename(run.target)}` : "");
-const argOf = (args: Event): string | undefined => {
+const argOf = (args: Event, base?: string): string | undefined => {
 	if (typeof args.command === "string") return args.command;
-	if (typeof args.path === "string") return homePath(args.path);
+	if (typeof args.path === "string") return homePath(args.path, base);
 	const first = Object.values(args).find((value) => typeof value === "string");
 	return typeof first === "string" ? first : undefined;
 };
 const stripCd = (command: string): string => command.replace(/^cd\s+\S+\s*(?:&&|;)\s*/, "");
-const call = (name: string, args: unknown): string => {
-	const arg = args && typeof args === "object" ? argOf(args as Event) : undefined;
+/** A tool call as `name: arg`, with a path shown relative to `base`, the fork's worktree or checkout. */
+const call = (name: string, args: unknown, base?: string): string => {
+	const arg = args && typeof args === "object" ? argOf(args as Event, base) : undefined;
 	const text = arg && name === "bash" ? stripCd(arg) : arg;
 	return text ? `${name}: ${short(text, CALL_CHARS)}` : name;
 };
@@ -319,7 +320,8 @@ export class LiveView {
 		if (record.message?.role === "assistant" && ["message_update", "message_end"].includes(record.type)) activity.streaming = record.message;
 		if (record.type === "message_update") return void this.activity.set(runId, activity);
 		if (record.type === "tool_execution_start") {
-			activity.last = activity.lastCall = call(record.toolName, record.args);
+			const run = this.registry.get(runId);
+			activity.last = activity.lastCall = call(record.toolName, record.args, run?.worktree ?? run?.target);
 			if (WATCH_COMMAND.test(record.args?.command ?? "")) (activity.watches ??= new Set()).add(record.toolCallId);
 		} else if (record.type === "tool_execution_end") activity.watches?.delete(record.toolCallId);
 		else if (record.type === "message_end" && record.message?.role === "assistant") {
