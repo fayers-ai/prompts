@@ -107,16 +107,9 @@
     },
     {
       "includes": [
-        "src/llm_prompts/prompts/pi/extensions/pi-context/background.ts",
         "src/llm_prompts/prompts/pi/extensions/work.ts"
       ],
       "linter": { "rules": { "correctness": { "noVoidTypeReturn": "off" } } }
-    },
-    {
-      "includes": [
-        "src/llm_prompts/prompts/pi/extensions/pi-context/background.ts"
-      ],
-      "linter": { "rules": { "correctness": { "useParseIntRadix": "off" } } }
     },
     {
       "includes": [

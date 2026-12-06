@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { tempDir, useEnv } from "./helpers.ts";
 import { openAsks } from "../../src/llm_prompts/prompts/pi/extensions/pending-asks.ts";
-import { afkOn, Background, RECENT_RUNS_KEPT, registerBackgroundHooks, renderResults, Slots, TEAM_LIMIT_ERROR } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
+import { afkOn, Background, RECENT_RUNS_KEPT, registerBackgroundHooks, renderResults } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts"; import { Slots, TEAM_LIMIT_ERROR } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 import { AUTO_RESUME_LIMIT, canResume, Registry, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 const run = (id: string, patch: Partial<Run> = {}): Run => ({ id, name: id, role: "reader", state: "running", task: "t", startedAt: 1, ...patch });

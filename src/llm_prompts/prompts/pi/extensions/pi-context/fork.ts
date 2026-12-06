@@ -11,7 +11,7 @@ import { buildSessionContext, defineTool, formatSkillsForPrompt, generateSummary
 import { Type, type Static } from "typebox";
 import { parseOutcome, projectResult } from "./outcome.ts";
 import { replyText } from "./reply.ts";
-import { Background, RESULTS_TYPE, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR } from "./background.ts";
+import { Background, RESULTS_TYPE } from "./background.ts"; import { sharedSlotsDir, Slots, TEAM_LIMIT_ERROR } from "./forks/slots.ts";
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
 import { createWorktree, dropIfClean, gitOut, land, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
 import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { tempDir, useEnv } from "./helpers.ts";
-import { Slots } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
+import { Slots } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 
 describe("Slots cache deadlines", () => {
 	let dir: string;
