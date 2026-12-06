@@ -558,13 +558,13 @@ class AutoReinstallPlugin(HooksPlugin):
                 for subagents regardless of source.
             task_id: The session id that keys which notice it was shown.
         """
-        if agent_type or _is_headless():
-            return None
-
         from ..cli import _get_installed_version, _installed_fingerprint
         from ..common import telemetry
         from ..tools import auto_update
+        from ..tools.skills.commands import refresh_command_skills
 
+        if agent_type or (refresh_command_skills(), _is_headless())[1]:
+            return None
         try:
             fingerprint = _installed_fingerprint()
         except (Exception, SystemExit):
@@ -609,14 +609,19 @@ class AutoReinstallPlugin(HooksPlugin):
             ]
         if not messages:
             return None
-        stripped = "\n\n".join(
-            _shorten_for_user(message)
-            for message in messages
-            if message not in (_UPDATE_INSTRUCTION, REAPPLY_INSTRUCTION)
-        )
         return HookResult(
             notes=[message for message in messages],
-            user_notes=[UserFacingNote(user_text=_format_user_text(stripped))],
+            user_notes=[
+                UserFacingNote(
+                    user_text=_format_user_text(
+                        "\n\n".join(
+                            _shorten_for_user(message)
+                            for message in messages
+                            if message not in (_UPDATE_INSTRUCTION, REAPPLY_INSTRUCTION)
+                        )
+                    )
+                )
+            ],
         )
 
     def on_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
