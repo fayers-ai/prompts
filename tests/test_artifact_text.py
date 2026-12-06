@@ -84,6 +84,40 @@ def test_file_forms_are_blocked(command: str, flag: str, tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize(
+    ("command", "blocked"),
+    [
+        ("gh pr create --body-file /tmp/body.md", True),
+        ("cd /tmp && gh pr edit 5 --body-file=body.md", True),
+        ("git commit -F /tmp/msg.txt", True),
+        ("git commit -F /tmp/COMMIT_MESSAGE", True),
+        ("gh pr create --body-file /tmp/pr-body.md", True),
+        ("gh pr create --body-file /tmp/pr_body.md", True),
+        ("gh pr create --body-file /tmp/PR-Description.md", True),
+        ("gh pr create --body-file /tmp/release_notes.markdown", True),
+        ("gh issue create --body-file /tmp/issue-body", True),
+        ("gh pr create --body-file /tmp/tmp.Ab3dE6gH9k", False),
+        ("gh pr create --body-file /tmp/tmp.Ab3dE6gH9k.md", False),
+        ("gh pr create --body-file /tmp/tmpx7_k2pq9", False),
+        ("gh pr create --body-file /tmp/tmpabc_defg", False),
+        ("gh pr create --body-file /tmp/tmp.Ab3dE6gH9k/body.md", False),
+        ("gh pr create --body-file -", False),
+        ('cd /tmp && f=$(mktemp) && gh pr create --body-file "$f"', False),
+        ("gh pr create --body-file /tmp/body.gFCqhO", False),
+        ("gh pr create --body-file /tmp/body.abcdef", False),
+        ("gh pr create --body-file /tmp/pr-body-Ab3xYz", False),
+        ("gh pr create --body-file /tmp/pr-body-k3jx9ab1.md", False),
+        ("gh pr create --body-file /tmp/bodyk3jx9ab1.md", False),
+        ("gh pr create --body-file /tmp/body_abcdefgh", False),
+    ],
+)
+def test_a_fixed_name_in_the_shared_temp_dir_is_blocked(
+    command: str, blocked: bool
+) -> None:
+    result = _guard(command)
+    assert (result is not None and "mktemp" in (result.block or "")) is blocked
+
+
+@pytest.mark.parametrize(
     "command",
     [
         "git commit -m 'let us probably actually go'",
