@@ -4,11 +4,14 @@
 // Config: settings.json llmPrompts.checkpoint.shape (set to "result" to carry the fold in the rewind tool result instead of a separate message)
 // Config: settings.json llmPrompts.checkpoint.nudgeTokens (tool-result tokens per nudge, default 10000)
 // Config: settings.json llmPrompts.checkpoint.ceilingTokens (context tokens at which a main session is told once to rewind, then compact, default 120000)
+// Config: settings.json llmPrompts.checkpoint.paceMinutes (minutes left before the context limit at which a main session gets a pace note, default [15, 5]. The limit is the lower of ceilingTokens and the window minus compaction.reserveTokens)
+// A pace note also reports a 50% or larger change of the session tree's token rate, at most once per 10 minutes. Its numbers come from context-total's "llm-prompts:pace" event, and the ceiling reminder replaces it in the same result.
 // Env: PI_CONTEXT_CHECKPOINT_NUDGE (off stops the reminders in delegates, which PI_CONTEXT_CHILD marks), PI_CACHE_RETENTION (long prices cache writes at the one hour rate), AWS_BEDROCK_FORCE_CACHE (1 gives Bedrock models with no Claude name cache points)
 import { calculateCost, type Api, type Model, type Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
+import { newPaceState, PACE_EVENT, paceNote, DEFAULT_PACE_MINUTES, type PaceSample } from "./pi-context/pace/note.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
 import { clickToOpen, forgetClick } from "./pi-context/click-open.ts";
@@ -138,6 +141,7 @@ function rawResults(messages: Message[]): string {
 }
 
 export const DEFAULT_NUDGE_TOKENS = 10_000;
+const DEFAULT_RESERVE_TOKENS = 16384;
 export const DEFAULT_CEILING_TOKENS = 120_000;
 
 const contentChars = (content: Message["content"]): number =>
@@ -153,7 +157,7 @@ const foldRegion = (entries: Projected[], kept: number) =>
 		.filter((entry) => entry.messages.length > 0 && (entry.sourceEntry.type === "message" || entry.sourceEntry.type === "custom_message"))
 		.filter((entry) => entry.sourceEntry.type === "custom_message" || entry.sourceEntry.message?.role === "assistant" || entry.sourceEntry.message?.role === "toolResult");
 
-type Settings = { shape?: string; nudgeTokens?: number; ceilingTokens?: number };
+type Settings = { shape?: string; nudgeTokens?: number; ceilingTokens?: number; paceMinutes?: number[] };
 const readSettings = (pi: ExtensionAPI): Settings | undefined => (pi.getSettings() as { llmPrompts?: { checkpoint?: Settings } }).llmPrompts?.checkpoint;
 
 /**
@@ -218,11 +222,14 @@ function nudge(pi: ExtensionAPI) {
 	let tokens = 0;
 	let nudgedAt = 0;
 	let ceilingNudged = false;
+	let pace: PaceSample | undefined;
+	const paceState = newPaceState();
+	pi.events.on(PACE_EVENT, (sample) => void (pace = sample as PaceSample));
 	let markName: string | undefined;
 	let suggested = false;
 	let results = new Map<string, number>();
 	const resetRun = () => void ((markName = undefined), (suggested = false), (results = new Map()));
-	const resetCounts = () => void ((calls = tokens = nudgedAt = 0), resetRun());
+	const resetCounts = () => void ((calls = tokens = nudgedAt = 0), (pace = undefined), resetRun());
 	pi.on("session_compact", resetCounts);
 	pi.on("session_tree", resetCounts);
 	pi.on("agent_start", resetRun);
@@ -253,10 +260,18 @@ function nudge(pi: ExtensionAPI) {
 			suggested = true;
 			lines.push(`[checkpoint] rewind to ${JSON.stringify(plan.target)}: ${plan.calls} calls, ~${Math.round(plan.tokens / 1000)}K tokens that every later request would carry. checkpoint rewind with a summary costs less.`);
 		}
-		if (contextTokens < (readSettings(pi)?.ceilingTokens || DEFAULT_CEILING_TOKENS)) ceilingNudged = false;
+		const ceiling = readSettings(pi)?.ceilingTokens || DEFAULT_CEILING_TOKENS;
+		let ceilingLine = false;
+		if (contextTokens < ceiling) ceilingNudged = false;
 		else if (!ceilingNudged && !rewindNudge && !process.env.PI_CONTEXT_CHILD) {
-			ceilingNudged = true;
+			ceilingNudged = ceilingLine = true;
 			lines.push("[checkpoint] The context is past its ceiling. checkpoint rewind finished detours, then compact_now at the next task boundary.");
+		}
+		if (pace && !ceilingLine && !process.env.PI_CONTEXT_CHILD) {
+			const reserve = (pi.getSettings() as { compaction?: { reserveTokens?: number } }).compaction?.reserveTokens ?? DEFAULT_RESERVE_TOKENS;
+			const limit = Math.min(ceiling, pace.contextWindow ? pace.contextWindow - reserve : ceiling);
+			const note = paceNote(paceState, pace, limit, pace.at, readSettings(pi)?.paceMinutes ?? DEFAULT_PACE_MINUTES);
+			if (note) lines.push(note);
 		}
 		if (lines.length) return { content: [...event.content, ...lines.map((text) => ({ type: "text" as const, text }))], structuredContent: event.structuredContent };
 	});

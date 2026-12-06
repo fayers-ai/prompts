@@ -265,14 +265,6 @@ describe("publishing the footer", () => {
 	});
 });
 
-test("the rate is tokens per minute between the oldest and newest sample in the recent window", () => {
-	const history: unknown[] = [];
-	const MINUTE = 60_000;
-	assert.equal(ext.module.trackRate(history, 0, 1000), 0);
-	assert.equal(ext.module.trackRate(history, MINUTE, 3000), 2000);
-	assert.equal(ext.module.trackRate(history, 6 * MINUTE, 8000), 1000);
-});
-
 test("the lead tracker reads only new entries and restarts on a new session or a shorter list", () => {
 	const tracker = ext.module.createLeadTracker();
 	const entry = (cost: number) => JSON.parse(costed(cost));
@@ -291,6 +283,65 @@ test("config clamps the interval and rewrites the footer keeping other keys", ()
 	ext.module.writeFooterSetting(file, true);
 	assert.deepEqual(ext.module.readConfig(file), { footer: true, intervalSeconds: 2 });
 	assert.deepEqual(JSON.parse(memory.read(file)), { footer: true, intervalSeconds: 1, x: 1 });
+});
+
+describe("pace event", () => {
+	test("is emitted in the terminal UI with the footer off", async () => {
+		memory.write(join(dir, "agent/context-total.json"), '{"footer":false}');
+		const ctx = ext.makeCtx({
+			mode: "tui",
+			sessionManager: { getSessionId: () => "lead", getEntries: () => [] } as any,
+			modelRegistry: { find: () => undefined } as any,
+			getContextUsage: () => ({ tokens: 5000, contextWindow: 200_000, percent: 2.5 }),
+		});
+		await ext.fire("session_start", {}, ctx);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await ext.fire("session_shutdown", {}, ctx);
+		const paces = ext.pi.emitted.filter(([event]) => event === "llm-prompts:pace");
+		assert.equal(paces.length, 1);
+		assert.deepEqual({ ...(paces[0][1] as object), at: 0 }, { at: 0, sigmaPerMin: 0, contextTokens: 5000, contextPerMin: 0, contextWindow: 200_000 });
+		assert.deepEqual(ctx.statuses.filter(([, text]: any) => text), []);
+	});
+});
+
+describe("pace event after a context drop", () => {
+	test("regrowth after a compaction is measured from the new level", async () => {
+		memory.write(join(dir, "agent/context-total.json"), '{"footer":false,"intervalSeconds":2}');
+		let tokens = 100_000;
+		const ctx = ext.makeCtx({
+			mode: "tui",
+			sessionManager: { getSessionId: () => "lead", getEntries: () => [] } as any,
+			modelRegistry: { find: () => undefined } as any,
+			getContextUsage: () => ({ tokens, contextWindow: 200_000, percent: 0 }),
+		});
+		await ext.fire("session_start", {}, ctx);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		tokens = 10_000;
+		await ext.fire("session_compact", {}, ctx);
+		await new Promise((resolve) => setTimeout(resolve, 2300));
+		tokens = 20_000;
+		await new Promise((resolve) => setTimeout(resolve, 2000));
+		await ext.fire("session_shutdown", {}, ctx);
+		const last = ext.pi.emitted.filter(([event]) => event === "llm-prompts:pace").at(-1)?.[1] as { contextTokens: number; contextPerMin: number };
+		assert.equal(last.contextTokens, 20_000);
+		assert.ok(last.contextPerMin > 0);
+	});
+
+	test("the command samples only after the timer's sample finished", async () => {
+		const pacesAtStart: number[] = [];
+		const ctx = ext.makeCtx({
+			mode: "tui",
+			sessionManager: {
+				getSessionId: () => (pacesAtStart.push(ext.pi.emitted.filter(([event]) => event === "llm-prompts:pace").length), "lead"),
+				getEntries: () => [],
+			} as any,
+			modelRegistry: { find: () => undefined } as any,
+			getContextUsage: () => undefined,
+		});
+		await Promise.all([ext.fire("session_start", {}, ctx), ext.runCommand("context-total", "", ctx)]);
+		await ext.fire("session_shutdown", {}, ctx);
+		assert.deepEqual(pacesAtStart, [0, 1]);
+	});
 });
 
 describe("headless modes", () => {

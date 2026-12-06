@@ -22,6 +22,8 @@ The seeded `pi-permission-system` config asks before `git push`, `gh pr` and `gh
 
 Each extension file starts with a header that says what it does and lists its commands, its `llmPrompts` keys in pi's `settings.json`, and its env vars with their defaults.
 
+`context-total` samples token rates every few seconds in the terminal UI, with the footer on or off. `checkpoint` uses them to add a `[pace]` note to a tool result in the main session. The note appears when the context nears its limit, which is the lower of `llmPrompts.checkpoint.ceilingTokens` and the window minus pi's compaction reserve, at the minutes in `llmPrompts.checkpoint.paceMinutes` (default `[15, 5]`). It also appears when the session's token rate changes by 50% or more, at most once per 10 minutes.
+
 ## Forks
 
 - A reader can only read. A writer works in its own git worktree under `pi-context/worktrees`, and its commits land on the current branch. A taken worktree directory gives `<name>-2`. A team coordinates readers and writers, and can own one change from the request to a merged PR.

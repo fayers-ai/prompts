@@ -1,4 +1,5 @@
 // Shows billed tokens, their rate per minute and cost for the session and its forks, and live context size in /context-total.
+// Samples the rates every interval in the terminal UI, footer on or off, and emits the "llm-prompts:pace" event with them for checkpoint's pace note. The footer flag gates only the status line.
 // Commands: /context-total [footer on|off]
 // Config: context-total.json keys footer, intervalSeconds
 import fs from "node:fs";
@@ -8,6 +9,7 @@ import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@e
 import { coldSessionFilesOf, forkRegistry, isLive, type Run } from "./pi-context/registry.ts";
 import { entriesOf } from "./pi-context/branch.ts";
 import { membersOf } from "./pi-context/live-view.ts";
+import { PACE_EVENT, trackGrowth, trackRate, type PaceSample } from "./pi-context/pace/note.ts";
 import { RUN_TYPE, RunSaves, savedRuns } from "./pi-context/run-saves.ts";
 
 const BYTES_PER_TOKEN = 4;
@@ -21,8 +23,6 @@ const COST_VARIABLE = "llm-prompts/context-total:cost";
 const DEFAULT_INTERVAL_SECONDS = 5;
 const MIN_INTERVAL_SECONDS = 2;
 const MS_PER_SECOND = 1000;
-const MS_PER_MINUTE = 60_000;
-const RATE_WINDOW_MINUTES = 5;
 const INTERESTING_LINE = /"usage":|"role":"assistant"|"type":"compaction"|"type":"model_change"/;
 
 type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number; totalTokens?: number; cost?: { total?: number } };
@@ -295,13 +295,6 @@ function liveTotal(lead: LeadUsage, sample: Sample): { tokens: number; sessions:
 	return { tokens: values.reduce<number>((sum, tokens) => sum + (tokens ?? 0), 0), sessions: values.length, unknown: values.includes(null) };
 }
 
-export function trackRate(history: { at: number; tokens: number }[], at: number, tokens: number): number {
-	history.push({ at, tokens });
-	while (history[0].at < at - RATE_WINDOW_MINUTES * MS_PER_MINUTE) history.shift();
-	const minutes = (at - history[0].at) / MS_PER_MINUTE;
-	return minutes > 0 ? Math.max(0, Math.round((tokens - history[0].tokens) / minutes)) : 0;
-}
-
 export function formatContext(sample: Sample, rate: number): string {
 	return `\u03a3${formatTokens(sample.tree.tokens)} ${formatTokens(rate)}/min${sample.partial ? " partial" : ""}`;
 }
@@ -374,19 +367,23 @@ export function writeFooterSetting(file: string, footer: boolean): void {
 	fs.writeFileSync(file, `${JSON.stringify({ ...readJson(file), footer }, null, 2)}\n`);
 }
 
-export default function (pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI, { now = Date.now }: { now?: () => number } = {}) {
 	const configPath = path.join(getAgentDir(), CONFIG_FILE);
 	const tracker = createLeadTracker();
 	const scans = new Map<string, Scan>();
-	const rates: { at: number; tokens: number }[] = [];
+	const [rates, contextRates]: { at: number; tokens: number }[][] = [[], []];
+	let [footerOn, sampling, queue]: [boolean, boolean, Promise<unknown>] = [false, false, Promise.resolve()];
 	let timer: ReturnType<typeof setInterval> | undefined;
-	let sampling = false;
 
-	async function sample(ctx: ExtensionContext): Promise<{ lead: LeadUsage; sampled: Sample }> {
-		const root = syncLead(tracker, ctx.sessionManager.getSessionId(), entriesOf(ctx.sessionManager) as Entry[]);
-		addForkChildren(root, scans, forkRegistry()?.withArchived() ?? []);
-		const windowOf = (provider: string, modelId: string) => ctx.modelRegistry.find(provider, modelId)?.contextWindow;
-		return { lead: ctx.getContextUsage(), sampled: await sampleChildren(root, scans, { windowOf }) };
+	function sample(ctx: ExtensionContext): Promise<{ lead: LeadUsage; sampled: Sample }> {
+		const run = queue.then(async () => {
+			const root = syncLead(tracker, ctx.sessionManager.getSessionId(), entriesOf(ctx.sessionManager) as Entry[]);
+			addForkChildren(root, scans, forkRegistry()?.withArchived() ?? []);
+			const windowOf = (provider: string, modelId: string) => ctx.modelRegistry.find(provider, modelId)?.contextWindow;
+			return { lead: ctx.getContextUsage(), sampled: await sampleChildren(root, scans, { windowOf }) };
+		});
+		queue = run.catch(() => undefined);
+		return run;
 	}
 
 	function stopSampler(): void {
@@ -400,8 +397,12 @@ export default function (pi: ExtensionAPI) {
 			if (sampling) return;
 			sampling = true;
 			try {
-				const { sampled } = await sample(ctx);
-				publishFooter(pi, ctx.ui, sampled, trackRate(rates, Date.now(), sampled.tree.tokens));
+				const { lead, sampled } = await sample(ctx);
+				const at = now();
+				const sigmaPerMin = trackRate(rates, at, sampled.tree.tokens);
+				const contextTokens = lead?.tokens ?? 0;
+				pi.events.emit(PACE_EVENT, { at, sigmaPerMin, contextTokens, contextPerMin: trackGrowth(contextRates, at, contextTokens), contextWindow: lead?.contextWindow ?? 0 } satisfies PaceSample);
+				if (footerOn) publishFooter(pi, ctx.ui, sampled, sigmaPerMin);
 			} catch {
 				stopSampler();
 			} finally {
@@ -419,20 +420,18 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		writeFooterSetting(configPath, value === "on");
-		if (value === "on") {
-			startSampler(ctx);
-		} else {
-			stopSampler();
-			clearFooter(pi, ctx.ui);
-		}
+		footerOn = value === "on";
+		if (footerOn) startSampler(ctx);
+		else clearFooter(pi, ctx.ui);
 		ctx.ui.notify(`context-total footer ${value}`, "info");
 	}
 
 	pi.on("session_start", (_event, ctx) => {
 		if (ctx.mode !== "tui") return;
 		scans.clear();
-		rates.length = 0;
-		if (readConfig(configPath).footer) startSampler(ctx);
+		rates.length = contextRates.length = 0;
+		footerOn = readConfig(configPath).footer;
+		startSampler(ctx);
 	});
 	pi.on("session_shutdown", (_event, ctx) => {
 		if (ctx.mode !== "tui") return;
