@@ -283,6 +283,46 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(repo, "rev-parse", "feature/own"), tip);
 	});
 
+	test("continues a kept local branch ahead of its origin branch when base names the branch", async () => {
+		const repo = originRepo("kept-rebased");
+		git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature/pr");
+		git(repo, "switch", "-q", "-c", "feature/pr");
+		commit(repo, "kept.txt", "1", "kept only");
+		git(repo, "switch", "-q", "main");
+		const tip = git(repo, "rev-parse", "feature/pr");
+		const root = path.join(scratch, "worktrees");
+		await assert.rejects(createWorktree(repo, root, "own-kept-rebased", { branch: "feature/pr" }), /base: "feature\/pr"/);
+		const tree = await createWorktree(repo, root, "own-kept-rebased", { base: "feature/pr", branch: "feature/pr" });
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), tip);
+		assert.equal((await land({ tree, first: done })).state, "escalated");
+		assert.equal(git(repo, "rev-parse", "feature/pr"), tip);
+		git(tree.path, "push", "-q", "--force-with-lease");
+		assert.equal((await land({ tree, first: done })).state, "landed");
+	});
+
+	test("keeps a continued local branch with no origin branch", async () => {
+		const stale = originRepo("kept-stale");
+		git(stale, "push", "-q", "origin", "HEAD:refs/heads/feature/pr");
+		git(stale, "fetch", "-q", "origin");
+		git(path.join(scratch, "kept-stale.git"), "branch", "-D", "feature/pr");
+		for (const repo of [newRepo(), stale]) {
+			git(repo, "branch", "feature/pr");
+			const tip = git(repo, "rev-parse", "feature/pr");
+			const tree = await createWorktree(repo, path.join(scratch, "worktrees"), `own-kept-${path.basename(repo)}`, { base: "feature/pr", branch: "feature/pr" });
+			assert.equal((await land({ tree, first: { type: "fork-failed", reason: "stopped" } })).state, "escalated");
+			assert.equal(git(repo, "rev-parse", "feature/pr"), tip);
+		}
+	});
+
+	test("names a missing local branch when base names the branch", async () => {
+		const repo = originRepo("kept-missing");
+		git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature/pr");
+		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-missing", { base: "feature/pr", branch: "feature/pr" }), /no local branch feature\/pr: leave out base to continue origin\/feature\/pr$/);
+		assert.equal(git(repo, "branch", "--list", "feature/pr"), "");
+		const bare = originRepo("kept-missing-bare");
+		await assert.rejects(createWorktree(bare, path.join(scratch, "worktrees"), "own-kept-missing-bare", { base: "feature/pr", branch: "feature/pr" }), /no local branch feature\/pr$/);
+	});
+
 	test("rejects a base without a branch", async () => {
 		await assert.rejects(createWorktree(originRepo("nobranch"), path.join(scratch, "worktrees"), "own-nobranch", { base: "origin/main" }), /branch/);
 	});
