@@ -75,3 +75,18 @@ for (const [label, output, code, hint, tools = []] of [
 		assert.ok(lines?.[1].startsWith("Hint:") ? lines[1].includes(hint ?? "\0") : hint === undefined);
 	});
 }
+
+const MCP_HINT = "Hint: an MCP result is an object, not a string: read its fields, or JSON.stringify it first";
+for (const [label, code, item] of [
+	["arrow callback", "const n = ALL_TOOLS.filter(n => n.startsWith('mcp__memory__'));", "n"],
+	["block callback", "ALL_TOOLS.filter((t) => { const p = 'mcp__'; return t.startsWith(p); });", "t"],
+	["for-of loop", "for (const tool of ALL_TOOLS) { if (tool.includes('memory')) out.push(tool); }", "tool"],
+]) {
+	test(`a string method on an ALL_TOOLS item gets the ALL_TOOLS hint first: ${label}`, async () => {
+		ext.pi.allTools = [];
+		const input = { code: `${code}\nawait tools.mcp__memory__search_nodes({})` };
+		const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
+		const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
+		assert.deepEqual(hints, [`Hint: ALL_TOOLS items are { name, description }: read ${item}.name`, MCP_HINT]);
+	});
+}
