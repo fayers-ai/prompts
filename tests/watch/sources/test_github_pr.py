@@ -139,14 +139,19 @@ def test_gh_pr_ci_fails_over_pending_until_the_head_matches(
     assert GithubPrSource("o/r", 7, head).poll()["ci"] == ci
 
 
-def advisory_pr(github: FakeGithub, workflow_path: str) -> None:
+def advisory_pr(
+    github: FakeGithub,
+    workflow_path: str,
+    name: str = "automate / rebase-queue",
+    status: str = "completed",
+) -> None:
     github.pr(
         [
             {
-                "name": "automate / rebase-queue",
+                "name": name,
                 "details_url": "https://github.com/o/r/actions/runs/5/job/6",
-                "status": "completed",
-                "conclusion": "cancelled",
+                "status": status,
+                "conclusion": "cancelled" if status == "completed" else None,
             },
             {"name": "test", "status": "completed", "conclusion": "success"},
         ]
@@ -154,8 +159,17 @@ def advisory_pr(github: FakeGithub, workflow_path: str) -> None:
     github.bodies["repos/o/r/actions/runs/5"] = {"path": workflow_path}
 
 
-def test_gh_pr_ci_ignores_the_cancelled_rebase_queue_job(github: FakeGithub) -> None:
-    advisory_pr(github, ".github/workflows/project-automation.yml")
+@pytest.mark.parametrize(
+    "job",
+    [
+        (".github/workflows/project-automation.yml",),
+        (".github/workflows/pr-event.yml", "record", "in_progress"),
+    ],
+)
+def test_gh_pr_ci_ignores_the_rebase_queue_and_pr_event_record_jobs(
+    github: FakeGithub, job: tuple[str, ...]
+) -> None:
+    advisory_pr(github, *job)
 
     assert GithubPrSource("o/r", 7, None).poll()["ci"] == "pass"
 

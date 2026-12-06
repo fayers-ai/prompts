@@ -18,8 +18,10 @@ from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare
 FAILED_CONCLUSIONS = frozenset(
     {"failure", "timed_out", "action_required", "startup_failure"}
 )
-ADVISORY_CHECK = "automate / rebase-queue"
-ADVISORY_WORKFLOW = ".github/workflows/project-automation.yml"
+ADVISORY_JOBS = {
+    ".github/workflows/project-automation.yml": "automate / rebase-queue",
+    ".github/workflows/pr-event.yml": "record",
+}
 DEFAULT_IGNORED_STATUSES = ("codeowner-review",)
 DEPENDENCY_LABEL = "blocked:dependencies"
 UNBLOCKED_STATUS = "unblocked"
@@ -37,8 +39,9 @@ def _job(run: dict[str, Any]) -> tuple[object, ...] | None:
     return (run["name"], suite, external_id) if suite and external_id else None
 
 
-def _is_advisory_workflow(workflow_run: dict[str, Any]) -> bool:
-    return str(workflow_run.get("path", "")).split("@")[0] == ADVISORY_WORKFLOW
+def _advisory_job(workflow_run: dict[str, Any]) -> str | None:
+    """The name of the job that runs outside CI in workflow_run's workflow, if any."""
+    return ADVISORY_JOBS.get(str(workflow_run.get("path", "")).split("@")[0])
 
 
 def _order(run: dict[str, Any]) -> tuple[int, int]:
@@ -286,9 +289,10 @@ class GithubPrSource(CachedRest):
         )
 
     def _is_advisory(self, run: dict[str, Any]) -> bool:
-        """Whether run is the rebase-queue job of the project automation workflow."""
-        return run["name"] == ADVISORY_CHECK and _is_advisory_workflow(
-            self._workflow_run(run) or {}
+        """Whether run is the rebase-queue job of the project automation workflow or the PR event record job."""
+        return (
+            run["name"] in ADVISORY_JOBS.values()
+            and _advisory_job(self._workflow_run(run) or {}) == run["name"]
         )
 
     def _workflow_run(self, run: dict[str, Any]) -> dict[str, Any] | None:
@@ -303,7 +307,7 @@ class GithubPrSource(CachedRest):
         return data if isinstance(data, dict) else None
 
     def _awaits_approval(self, suite: dict[str, Any]) -> bool:
-        """Whether suite waits for a maintainer, outside the project automation workflow."""
+        """Whether suite waits for a maintainer, outside the project automation and PR event workflows."""
         if suite.get("conclusion") != "action_required":
             return False
         try:
@@ -312,7 +316,7 @@ class GithubPrSource(CachedRest):
             )
         except WatchError:
             return True
-        return not any(map(_is_advisory_workflow, data.get("workflow_runs", [])))
+        return not any(map(_advisory_job, data.get("workflow_runs", [])))
 
     def _with_attempt(self, run: dict[str, Any]) -> dict[str, Any]:
         """Tag run with its workflow run and attempt when each attempt has one job of its name."""
@@ -363,7 +367,7 @@ class GithubPrSource(CachedRest):
             optional=True,
         )
         return any(run.get("workflow_unknown") for run in runs) or any(
-            run.get("status") != "completed" and not _is_advisory_workflow(run)
+            run.get("status") != "completed" and not _advisory_job(run)
             for run in (workflow_runs or {}).get("workflow_runs", [])
         )
 
