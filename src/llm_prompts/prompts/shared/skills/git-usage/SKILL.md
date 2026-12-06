@@ -53,7 +53,7 @@ The co-located `check_repos.py` sweeps every named workspace root for uncommitte
 MAY use it to check outstanding changes or confirm a repo is clean before ending a session:
 
 ```bash
-python3 "{{SKILL_DIR}}/check_repos.py" [--workspace <path>]
+uv run --script "{{SKILL_DIR}}/check_repos.py" [--workspace <path>]
 ```
 
 MUST pass `--workspace` once per extra touched repo root (default: cwd). It auto-adds prompt/skill source repos (via `llm-prompts source <agent>`).

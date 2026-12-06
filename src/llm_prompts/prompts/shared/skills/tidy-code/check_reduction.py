@@ -1,3 +1,6 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Gate a tidy-code diff on net line reduction. Fails when net additions exceed the neutral band."""
 
 import argparse

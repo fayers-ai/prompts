@@ -18,10 +18,10 @@ Analyse recent Claude Code and pi sessions to surface patterns, corrections, pai
 ## 2. Extract signals
 
 ```bash
-python3 "{{SKILL_DIR}}/extract_signals.py" --sessions <count>
+uv run --script "{{SKILL_DIR}}/extract_signals.py" --sessions <count>
 ```
 
-Window mode: `python3 "{{SKILL_DIR}}/extract_signals.py" --since <date> [--until <date>]`.
+Window mode: `uv run --script "{{SKILL_DIR}}/extract_signals.py" --since <date> [--until <date>]`.
 
 The script reads only Claude Code and pi transcripts. Save the JSON output for the next steps. The script counts each transcript entry once, so fork transcripts do not repeat their parent's entries.
 `cost` is `null` where the transcript records none (Claude Code).

@@ -1,3 +1,6 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Report a commit range's safety for rewriting via interactive rebase."""
 
 import argparse
