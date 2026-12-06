@@ -116,7 +116,7 @@
 | src/llm\_prompts/render/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/render/agent\_levels.py                                 |        6 |        0 |    100% |           |
 | src/llm\_prompts/render/manifest.py                                      |      117 |        1 |     99% |        85 |
-| src/llm\_prompts/render/mcp.py                                           |       85 |        1 |     99% |        91 |
+| src/llm\_prompts/render/mcp.py                                           |       94 |        2 |     98% |   92, 165 |
 | src/llm\_prompts/render/overlay.py                                       |       52 |        2 |     96% |   71, 109 |
 | src/llm\_prompts/render/skill\_owner.py                                  |       24 |        0 |    100% |           |
 | src/llm\_prompts/render/template.py                                      |      207 |       14 |     93% |153, 515-516, 525-542, 554-558, 562 |
@@ -233,7 +233,7 @@
 | tests/test\_justfile\_recipes.py                                         |       40 |        2 |     95% |    26, 57 |
 | tests/test\_main\_sync.py                                                |      367 |        0 |    100% |           |
 | tests/test\_manifest.py                                                  |       92 |        0 |    100% |           |
-| tests/test\_mcp.py                                                       |       27 |        2 |     93% |     43-44 |
+| tests/test\_mcp.py                                                       |       53 |        2 |     96% |     71-72 |
 | tests/test\_network.py                                                   |       36 |        0 |    100% |           |
 | tests/test\_overlay\_merge.py                                            |       19 |        0 |    100% |           |
 | tests/test\_packaging.py                                                 |       16 |        0 |    100% |           |
@@ -286,7 +286,7 @@
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47411** |  **857** | **98%** |           |
+| **TOTAL**                                                                | **47446** |  **858** | **98%** |           |
 
 
 ## Setup coverage badge
