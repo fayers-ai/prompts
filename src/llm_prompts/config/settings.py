@@ -101,6 +101,13 @@ SETTINGS = (
         "Fewest source lines a change must add before the code-quality checks apply max_test_ratio.",
     ),
     Setting(
+        "forks",
+        "max_readers",
+        10,
+        "Forks of a role that does not write, such as a reader, that a pi session runs at once. It queues the rest. max_live caps writers and teams.",
+        rendered=True,
+    ),
+    Setting(
         "work",
         "max_in_flight",
         3,
@@ -138,7 +145,7 @@ SETTINGS = (
 
 SECTIONS = {
     "General": ("update", "telemetry", "output", "maintenance"),
-    "Reviews and work": ("reviews", "work", "afk", "benchmark"),
+    "Reviews and work": ("reviews", "forks", "work", "afk", "benchmark"),
     "Code quality": ("quality",),
     "Agents": ("pi", "claude"),
 }
@@ -223,7 +230,7 @@ def report(config: dict[str, Any]) -> list[str]:
     ]
 
 
-COUNTS = ("benchmark.jobs", "work.max_in_flight")
+COUNTS = ("benchmark.jobs", "forks.max_readers", "work.max_in_flight")
 
 
 def _count_errors(config: dict[str, Any]) -> list[str]:

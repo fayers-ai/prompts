@@ -165,7 +165,7 @@ afterEach(() => {
 	leadModel = "mod";
 });
 const FORKS_FILE = path.join(agentDir, "pi-context", "forks.json");
-const limit = (maxLive: unknown) => (fs.mkdirSync(path.dirname(FORKS_FILE), { recursive: true }), fs.writeFileSync(FORKS_FILE, JSON.stringify({ maxLive })));
+const limit = (maxLive: unknown, maxReaders = maxLive) => (fs.mkdirSync(path.dirname(FORKS_FILE), { recursive: true }), fs.writeFileSync(FORKS_FILE, JSON.stringify({ maxLive, maxReaders })));
 afterEach(() => fs.rmSync(FORKS_FILE, { force: true }));
 
 const branch = [user("u1"), assistantCalling("a1", "c1"), result("r1", "c1"), assistantCalling("a2", "call-id")];
@@ -962,32 +962,32 @@ describe("fork tool", () => {
 			assert.match(lines[2], new RegExp(`^(${ids.lead}|${ids.follow}) prompt$`));
 		});
 
-		test("a fork over the installed maxLive returns a queued receipt and starts when a running one finishes, and an urgent one starts at once", async () => {
+		test("a fork over the installed limit of its pool returns a queued receipt and starts when a running one finishes, an urgent one starts at once, and a writer starts while readers fill theirs", async () => {
 			limit(1);
 			const gate = path.join(agentDir, "gate-queue");
 			const { sent, launch } = await start({ task: `STUB_GATE:${gate}`, name: "first" });
 			const queued = await launch({ task: "STUB_REPORT", name: "second" });
 			assert.equal(queued.content[0].text, "queued fork second (background): starts when a running fork finishes, at normal priority");
 			assert.equal((await launch({ task: "STUB_REPORT", name: "urgent", priority: "urgent" })).content[0].text, "started fork urgent (background)");
-			await eventually(() => sent.length === 1);
-			const opened = Date.now();
-			fs.writeFileSync(gate, "");
-			await eventually(() => sent.length === 3);
-			assert.deepEqual(sent.map(([message]) => message.content.split("]")[0]), ["[fork urgent done", "[fork first done", "[fork second done"]);
+			assert.equal((await launch({ task: "STUB_REPORT", name: "writer", role: "writer", target: fs.realpathSync(tempDir("pi-context-pools")) })).content[0].text, "started fork writer (background)");
+			await eventually(() => sent.length === 2);
+			const opened = Date.now(); fs.writeFileSync(gate, "");
+			await eventually(() => sent.length === 4);
+			assert.deepEqual(sent.map(([message]) => message.content.split("]")[0]).slice(2), ["[fork first done", "[fork second done"]);
 			assert.ok(registryOf().all().find((run) => run.name === "second")!.startedAt >= opened, "a queued fork's time starts when it gets a slot");
 		});
 
-		test("a cold worker's receipt says waiting while its stub builds, and queued with the queued suffix when no slot is free", async () => {
+		test("a cold worker's receipt says waiting while its stub builds, queued with the queued suffix when no slot is free, and a cold writer takes no reader slot for its stub or a reader's queued shared stub", async () => {
 			const { tool, launch } = await start({ task: "STUB_REPORT", name: "builder", model: "prov/cheap" });
 			assert.match(tool.content[0].text, /^waiting cold worker builder on prov\/cheap \(no shared context\) \(background\)\nbuilder starts when stub-\w+ finishes$/);
 			await eventually(() => registryOf().all().find((run) => run.name === "builder")?.state === "done");
-			limit(1);
-			const gate = path.join(agentDir, "gate-cold-queue");
+			limit(1); const gate = path.join(agentDir, "gate-cold-queue");
 			await launch({ task: `STUB_GATE:${gate}`, name: "holder" });
 			assert.match((await launch({ task: "STUB_REPORT", name: "later", model: "prov/cheap" })).content[0].text, /^queued cold worker later on prov\/cheap \(no shared context\) \(background\): starts when a running fork finishes/);
 			assert.match((await launch({ task: "STUB_REPORT", name: "blocked", model: "prov/other" })).content[0].text, /^waiting cold worker blocked on prov\/other \(no shared context\) \(background\)\nblocked starts when stub-\w+ finishes, and the stub waits for a free slot$/);
-			fs.writeFileSync(gate, "");
-			await eventually(() => ["later", "blocked"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"));
+			assert.match((await launch({ task: "STUB_REPORT", name: "coldwriter", role: "writer", model: "prov/other", target: fs.realpathSync(tempDir("pi-context-cold-writer")) })).content[0].text, /\ncoldwriter starts when stub-\w+ finishes$/); await eventually(() => registryOf().all().find((run) => run.name === "coldwriter")?.state === "done");
+			const shared = fs.realpathSync(tempDir("pi-context-shared-stub")); await launch({ task: "STUB_REPORT", name: "sharedreader", model: "prov/cheap", target: shared }); assert.match((await launch({ task: "STUB_REPORT", name: "sharedwriter", role: "writer", model: "prov/cheap", target: shared })).content[0].text, /^started /); await eventually(() => registryOf().all().find((run) => run.name === "sharedwriter")?.state === "done");
+			fs.writeFileSync(gate, ""); await eventually(() => ["later", "blocked", "sharedreader"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"));
 		});
 
 		test("a queued team that fails when maxLive drops below 2 is not kept as queued", async () => {
@@ -1008,7 +1008,7 @@ describe("fork tool", () => {
 
 		test("a team fork under a maxLive of 1 is refused at once", async () => {
 			limit(1);
-			assert.equal((await start({ task: "x", role: "team" })).tool.message, "A team needs [forks] max_live of 2 or more in config.toml.");
+			assert.equal((await start({ task: "x", role: "team" })).tool.message, "A team needs a writer pool of 2 or more: set [forks] max_live in config.toml.");
 		});
 
 		test("a missing or invalid forks.json leaves the limit at 10", async () => {

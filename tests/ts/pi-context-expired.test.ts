@@ -32,7 +32,7 @@ const harness = (leadAge: number) => {
 for (const [title, leadAge, mode, note, reload] of [["re-seeds from the lead", 0, "warm", "re-seeded from the lead", false], ["starts cold when the lead's cache expired too", 2 * hour, "cold", "started cold on a summary", false], ["after a reload, using its original queue time", 0, "warm", "re-seeded from the lead", true], ["after a reload, with MCP access", 2 * hour, "cold", "started cold on a summary", true]] as const) {
 	test(`a queued warm fork whose cache expired ${title}, and says so in its result line`, async () => {
 		fs.mkdirSync(path.dirname(forksFile), { recursive: true });
-		fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1 }));
+		fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1, maxReaders: 1 }));
 		const modes = path.join(agentDir, `${mode}${reload}.log`);
 		const gate = path.join(agentDir, `gate-${mode}${reload}`);
 		process.env.STUB_MODES = modes;
@@ -71,7 +71,7 @@ const finishedFork = async (tools: Record<string, any>, ctx: any, context: numbe
 
 test("a queued resume whose cache expired while it waited starts cold on a summary", async () => {
 	fs.mkdirSync(path.dirname(forksFile), { recursive: true });
-	fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1 }));
+	fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1, maxReaders: 1 }));
 	const gate = path.join(agentDir, "gate-resume-cold");
 	const { sent, tools, ctx } = harness(0);
 	registryOf().restore([]);
@@ -86,7 +86,7 @@ test("a queued resume whose cache expired while it waited starts cold on a summa
 
 test("a queued cold continuation keeps its model and summary across a reload", async () => {
 	fs.mkdirSync(path.dirname(forksFile), { recursive: true });
-	fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1 }));
+	fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1, maxReaders: 1 }));
 	const gate = path.join(agentDir, "gate-queued-model");
 	const { pi, tools, handlers, background, sent, ctx } = harness(0);
 	registryOf().restore([]);

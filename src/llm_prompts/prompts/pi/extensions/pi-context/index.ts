@@ -7,7 +7,7 @@ import { getAgentDir, type ExtensionAPI, type ExtensionContext, type SessionEntr
 import { registerAfkState } from "./afk-state.ts";
 import { afkOn, Background, registerBackgroundHooks, renderResults, RESULTS_TYPE } from "./background.ts";
 import { readBridgeConfig, registerChildBridge, trackPrefix, useCacheKey, useLeadPrefix, useServersSection, useStubPrefix } from "./bridge.ts";
-import { maxLive, registerFork, sweepFinished } from "./fork.ts";
+import { maxLive, maxReaders, registerFork, sweepFinished } from "./fork.ts";
 import { registerForkList } from "./forks/list.ts";
 import { registerGhostCommand } from "./ghost/command.ts";
 import { Recorder, registerRecorder } from "./ghost/recorder.ts";
@@ -48,7 +48,7 @@ export default function (pi: ExtensionAPI) {
 		registerBackgroundHooks(pi, background);
 		let session: ExtensionContext | undefined;
 		const afk = registerAfkState(pi, getAgentDir(), (ctx, prompts) => afkOn([...branchOf(ctx.sessionManager), ...prompts.map((content) => ({ type: "message", message: { role: "user", content } }) as SessionEntry)]));
-		background.capacity = { limit: () => maxLive(), workNote: () => (session ? workNote(session) : ""), afk: () => afk(), workFull: () => (session ? workFull(session) : false), resumedAsk: (next, run) => session && resumedAsk(session, next, run) };
+		background.capacity = { limit: (pool) => (pool === "reader" ? maxReaders() : maxLive()), workNote: () => (session ? workNote(session) : ""), afk: () => afk(), workFull: () => (session ? workFull(session) : false), resumedAsk: (next, run) => session && resumedAsk(session, next, run) };
 		registerOrchestrator(pi);
 		registerInlineGuard(pi);
 		pi.on("session_start", (_event, ctx) => {

@@ -1837,7 +1837,11 @@ class TestPiAgents:
         limits_path = home / ".pi/agent/pi-context/forks.json"
 
         _install(home, tmp_path / "installed.json")
-        assert json.loads(limits_path.read_text()) == {"afkFactor": 1.0, "maxWork": 3}
+        assert json.loads(limits_path.read_text()) == {
+            "afkFactor": 1.0,
+            "maxReaders": 10,
+            "maxWork": 3,
+        }
 
         (isolated_config_dir / "config.toml").write_text(
             "[forks]\nmax_live = 3\n[work]\nmax_in_flight = 5\n"
@@ -1846,6 +1850,7 @@ class TestPiAgents:
         assert json.loads(limits_path.read_text()) == {
             "afkFactor": 1.0,
             "maxLive": 3,
+            "maxReaders": 10,
             "maxWork": 5,
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())

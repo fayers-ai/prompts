@@ -36,8 +36,12 @@ const MINUTE_MS = 60_000;
 const CHECK_IN_DEFAULTS = { checkInMinutes: 15, checkInTurns: 25 };
 const checkInLine = (name: string, minutes: number, turns: number, passed: number | false, lastCall?: string) => `[fork ${name}] ${passed ? `past ${passed} turns after ${minutes}m` : `still running after ${minutes}m, ${turns} turn${turns === 1 ? "" : "s"}`}${lastCall ? `, last call ${lastCall}` : ""}. ${passed ? "Give it a turn budget with fork_steer turns, or split the task." : "Check on it with fork_steer, or stop it with fork_cancel."}`;
 
-/** The fork limit, the forks running in the whole delegate tree when known, the work note, and whether AFK is on, for the digest's slots note, and the work ask a resumed fork staffs. */
-export type Capacity = { limit: () => number; live?: () => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
+/** The fork pool of writers and teams, or of roles that do not write. */
+export type Pool = "writer" | "reader";
+const POOLS: Pool[] = ["writer", "reader"];
+
+/** Each pool's fork limit, the forks running in it in the whole delegate tree when known, the work note, whether AFK is on, for the digest's slots note, and the work ask a resumed fork staffs. */
+export type Capacity = { limit: (pool: Pool) => number; live?: (pool: Pool) => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
 
 const AFK_SKILL_READ = /(^|\/)afk\/SKILL\.md$/;
 const AFK_SKILL_COMMAND = /^(<skill name="afk"|\/skill:afk(\s|$))/;
@@ -185,7 +189,7 @@ export class Background {
 		const live = this.registry.live();
 		const queued = live.filter((run) => run.queued).length;
 		const running = live.length - queued;
-		const footer = `${running} fork${running === 1 ? "" : "s"} still running${queued ? `, ${queued} queued` : ""}.${this.slotsNote(running)}${this.workNote()}`;
+		const footer = `${running} fork${running === 1 ? "" : "s"} still running${queued ? `, ${queued} queued` : ""}.${this.slotsNote(live.filter((run) => !run.queued))}${this.workNote()}`;
 		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: true, details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
 	}
 
@@ -195,11 +199,12 @@ export class Background {
 		return note ? ` ${note}` : "";
 	}
 
-	/** ` [slots: N free]`, with a nudge while AFK is on and a slot is free: to staff open work, or at the work cap to `work wait` asks that only wait on CI, review or merge. "" with no capacity. */
-	private slotsNote(live: number): string {
-		if (!this.capacity) return "";
-		const free = Math.max(0, this.capacity.limit() - (this.capacity.live?.() ?? live));
-		return ` [slots: ${free} free${free && this.capacity.afk?.() ? (this.capacity.workFull?.() ? ", work full: `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ": staff open work per the afk skill") : ""}]`;
+	/** ` [slots: W writer, R reader free]`, with a nudge while AFK is on and a writer slot is free: to staff open work, or at the work cap to `work wait` asks that only wait on CI, review or merge. Without a live count, a pool counts the `running` forks of its roles. "" with no capacity. */
+	private slotsNote(running: { role: string }[]): string {
+		const capacity = this.capacity;
+		if (!capacity) return "";
+		const [writer, reader] = POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (run.role === "reader") === (pool === "reader")).length)));
+		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ": with a writer slot free, staff open work per the afk skill") : ""}]`;
 	}
 
 	/** One line per live fork whose turns passed a further multiple of `turnLimit` (0 for none), or that ran `intervalMs` (0 for none) since it started or was last noted, with its turns and last tool call. A queued fork, or one with an `llm-prompts watch` call still running, is skipped. Undefined when none. */
