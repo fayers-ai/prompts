@@ -1342,7 +1342,7 @@ def _write_codex_review_profile(
                 setting = f"enabled_tools = {json.dumps(tools)}"
             else:
                 setting = "enabled = false"
-                if name in read_only_servers:
+                if name in read_only_servers and tools is not None:
                     log(
                         "warn",
                         f"Could not read MCP server {name}'s tool annotations; the review profile disables it.",

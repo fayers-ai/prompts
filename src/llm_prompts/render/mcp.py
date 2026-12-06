@@ -9,6 +9,7 @@ from collections.abc import Callable, Sequence
 from functools import cache
 from http.client import HTTPException
 from typing import Any, NamedTuple
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from .template import frontmatter_list
@@ -148,26 +149,42 @@ def _namespaces(server: str, sources: McpSources) -> dict[str, Any]:
     } or {server: {}}
 
 
-def _listed_tools(entry: dict[str, Any]) -> list[dict[str, Any]]:
-    """List the tools of an MCP HTTP server entry, or none where they cannot be read."""
-    if entry.get("url") and not entry.keys() & _AUTH_KEYS:
-        for _ in range(2):
-            try:
-                tools = _tools(entry["url"])
-                if all("name" in tool for tool in tools):
-                    return tools
-            except (HTTPException, OSError, ValueError, KeyError, TypeError):
-                pass
-    return []
+def _listed_tools(entry: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """List the tools of an MCP HTTP server entry, or none where they cannot be read.
+
+    Returns ``None`` where every attempt is refused, as for a stopped server.
+    """
+    if not entry.get("url") or entry.keys() & _AUTH_KEYS:
+        return []
+    refused = True
+    for _ in range(2):
+        try:
+            tools = _tools(entry["url"])
+            if all("name" in tool for tool in tools):
+                return tools
+            refused = False
+        except URLError as error:
+            refused &= isinstance(error.reason, ConnectionRefusedError)
+        except (HTTPException, OSError, ValueError, KeyError, TypeError):
+            refused = False
+    return None if refused else []
 
 
-def read_only_tools(entry: dict[str, Any]) -> list[str]:
-    """Return the names of an MCP server's tools with ``readOnlyHint`` set."""
-    return [
-        tool["name"]
-        for tool in _listed_tools(entry)
-        if tool.get("annotations", {}).get("readOnlyHint") is True
-    ]
+def read_only_tools(entry: dict[str, Any]) -> list[str] | None:
+    """Return the names of an MCP server's tools with ``readOnlyHint`` set.
+
+    Returns ``None`` where the server is not running.
+    """
+    tools = _listed_tools(entry)
+    return (
+        None
+        if tools is None
+        else [
+            tool["name"]
+            for tool in tools
+            if tool.get("annotations", {}).get("readOnlyHint") is True
+        ]
+    )
 
 
 def _excluded_tools(
@@ -178,9 +195,12 @@ def _excluded_tools(
 ) -> tuple[str, ...]:
     """Return a frontend's names for an MCP server's tools lacking ``readOnlyHint``.
 
-    Returns every tool of the server, after ``warn``, where its tools cannot be listed.
+    Returns every tool of the server where its tools cannot be listed, after
+    ``warn`` unless the server is not running.
     """
     tools = _listed_tools(entry)
+    if tools is None:
+        return (_server_pattern(namespace, naming),)
     names = [_tool_name(namespace, tool["name"], naming) for tool in tools]
     if not tools or any(len(name) > naming.limit for name in names):
         warn(
