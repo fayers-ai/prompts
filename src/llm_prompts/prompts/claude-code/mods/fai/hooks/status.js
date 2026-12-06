@@ -48,7 +48,7 @@ export function register(on) {
   on('tool.call', { tool: 'mcp__fai__asks' }, async ($, e) => {
     try {
       const { event, confirmation } = askEvent(events, e)
-      events.push(event)
+      if (event) events.push(event)
       $.ui.invalidate('ui.render')
       return { result: confirmation }
     } catch (error) {

@@ -34,10 +34,10 @@ export const askLines = (asks) => asks.map((ask) => `${ask.id}: ${ask.text}`);
 export const listAsks = (events) => askLines(openAsks(events)).join("\n") || "no pending asks";
 
 /**
- * Check an asks tool call against the log and build the event it appends.
+ * Check an asks tool call against the log and build the event it appends. Resolving an ask already resolved appends no event.
  * @param {AskEvent[]} events
  * @param {AskEvent} call
- * @returns {{ event: AskEvent & { id: string }, confirmation: string }}
+ * @returns {{ event?: AskEvent & { id: string }, confirmation: string }}
  * @throws {Error} where the call is invalid
  */
 export function askEvent(events, { action, id = "", text, options }) {
@@ -48,6 +48,10 @@ export function askEvent(events, { action, id = "", text, options }) {
 		return { event: { action, id: newId, text, ...(options?.length && { options }) }, confirmation: `ask ${newId} pinned` };
 	}
 	if (options) throw new Error("options are only for add");
-	if (!openAsks(events).some((ask) => ask.id === id)) throw new Error(`unknown ask "${id}"`);
+	const open = openAsks(events).map((ask) => ask.id);
+	if (!open.includes(id)) {
+		if (events.some((event) => event.action === "add" && event.id === id)) return { confirmation: `ask ${id} already resolved` };
+		throw new Error(`unknown ask "${id}". Open asks: ${open.join(", ") || "none"}`);
+	}
 	return { event: { action, id }, confirmation: `ask ${id} resolved` };
 }
