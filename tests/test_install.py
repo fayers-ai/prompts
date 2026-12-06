@@ -525,7 +525,7 @@ class TestLiveHandoffInstall:
     ) -> None:
         text = (self._install(tmp_path, "pi") / "SKILL.md").read_text(encoding="utf-8")
 
-        assert "Only for a disk handoff or outside Herdr, write" in text
+        assert "Only for a disk handoff or outside Herdr and herdr-core, write" in text
 
     @pytest.mark.parametrize(
         ("agent", "uses_send_message"), [("claude-code", True), ("pi", False)]

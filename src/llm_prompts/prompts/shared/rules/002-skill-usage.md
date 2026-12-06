@@ -43,8 +43,8 @@ Before each push, PR creation or PR update, you MUST use the `pr-review` skill o
 
 ## Handoff
 
-{% if has_command("herdr") %}
-- Before a live Herdr handoff, MUST use the `handoff` skill and read its `live.md` part.
+{% if has_command("herdr") or has_command("hc") %}
+- Before a live Herdr or herdr-core handoff, MUST use the `handoff` skill and read its `live.md` part.
 {% endif %}
 
 Where a `HANDOFF.md` is present in the workspace at session start, or the user points you at a handoff doc (their own or another agent's),

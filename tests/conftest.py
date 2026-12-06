@@ -827,12 +827,14 @@ def real_clone_migration(
 
 @pytest.fixture(autouse=True)
 def herdr_off_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Hide the real `herdr` and `pi` commands so installs do not depend on the host PATH."""
+    """Hide the real `herdr`, `hc` and `pi` commands so installs do not depend on the host PATH."""
     real_which = shutil.which
 
     def which(command: str, *args: Any, **kwargs: Any) -> str | None:
         return (
-            None if command in ("herdr", "pi") else real_which(command, *args, **kwargs)
+            None
+            if command in ("herdr", "hc", "pi")
+            else real_which(command, *args, **kwargs)
         )
 
     monkeypatch.setattr(shutil, "which", which)
@@ -852,7 +854,9 @@ def herdr_stub(
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
 
     def which(command: str, *args: Any, **kwargs: Any) -> str | None:
-        return None if command == "pi" else _REAL_WHICH(command, *args, **kwargs)
+        return (
+            None if command in ("hc", "pi") else _REAL_WHICH(command, *args, **kwargs)
+        )
 
     monkeypatch.setattr(shutil, "which", which)
     return calls

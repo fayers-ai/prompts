@@ -1,13 +1,17 @@
 ---
 audience: main
 targets: claude-code, pi
-pi_load_when: tool:herdr
 ---
 
 # Cross-session messaging
 
 {% if AGENT == "pi" %}
+{% if has_command("herdr") %}
 - `herdr agent prompt` reaches peer sessions in other Herdr panes. This file governs when to use it.
+{% endif %}
+{% if has_command("hc") %}
+- `hc send` reaches peer sessions in other herdr-core terminals. This file governs when to use it.
+{% endif %}
 {% else %}
 - `ListAgents` reaches beyond your own delegates to sessions you do not control - other local sessions, your cloud sessions, your sessions on other machines.
   `SendMessage` carries the mechanics. This file governs when to use them.
