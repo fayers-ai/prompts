@@ -1,4 +1,6 @@
 // In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep or test that found nothing) and tells it to start an investigation fork for each new class of failure and track it to a fix.
+// A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
+// An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Config: maintenance in pi-context/forks.json (see pi-context/installed.ts)
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched)
@@ -10,6 +12,9 @@ const VARIABLE_PART = /"[^"]*"|'[^']*'|`[^`]*`|\b(?:tier|tool|name) [^\s:]+|\d+/
 
 const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:grep|rg|test|\[)\s[^|]*$/;
 const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g;
+const FORK_TOOLS = new Set(["fork", "fork_resume", "fork_steer"]);
+const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation)/;
+const OWNING_WORK_ACTIONS = new Set(["add", "link", "start"]);
 
 type Block = { type: string; text?: string };
 
@@ -20,8 +25,20 @@ const exitCode = (text: string) => /Command exited with code (\d+)\s*$/.exec(tex
 const masked = (command: string) => command.trim().replace(QUOTED_OR_REDIRECT, "_");
 
 /** The command's first word after any leading `cd <dir> &&`, and its exit code. */
-const bashClass = (command: string, text: string) =>
-	`bash[${masked(command).replace(/^cd\s+\S+\s*&&\s*/, "").split(/\s/)[0]}] exit ${exitCode(text) ?? "?"}`;
+const bashTool = (command: string) => `bash[${masked(command).replace(/^cd\s+\S+\s*&&\s*/, "").split(/\s/)[0]}]`;
+const bashClass = (command: string, text: string) => `${bashTool(command)} exit ${exitCode(text) ?? "?"}`;
+
+const FIRST_STAGE = /\s*(?:\||&&|;).*$/s;
+
+/** The call a successful retry must repeat: a bash call's first stage after any `cd <dir> &&`, else the tool and its target path. */
+const callOf = (toolName: string, input: Record<string, unknown> | undefined) =>
+	toolName === "bash"
+		? masked(String(input?.command ?? "")).replace(/^cd\s+\S+\s*&&\s*/, "").replace(FIRST_STAGE, "")
+		: `${toolName} ${input?.path ?? input?.file_path ?? ""}`;
+
+/** Whether a successful call is a fork or a work add, link or start. */
+const owns = (toolName: string, input: Record<string, unknown> | undefined) =>
+	FORK_TOOLS.has(toolName) || (toolName === "work" && OWNING_WORK_ACTIONS.has(String(input?.action)));
 
 /**
  * A single pipeline whose last stage is grep, rg, test or `[`, that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
@@ -45,32 +62,60 @@ export function failureClass(toolName: string, content: Block[]): string {
 	return `${toolName}: ${line.trim().replace(VARIABLE_PART, (part) => (/^[a-z]+ /.test(part) ? `${part.split(" ")[0]} _` : "_")).slice(0, CLASS_CHARS)}`;
 }
 
+type Entry = { failure: string; count: number; isNew: boolean; open: boolean; covered: boolean };
+
+const noteText = (entries: Entry[]) =>
+	[
+		"Maintenance mode: failed tool calls since the last turn:",
+		...entries.map(({ failure, count, isNew, open, covered }) => `- ${isNew ? "NEW " : ""}${failure} (x${count})${open ? ", not acted on" : covered ? ", covered" : ""}`),
+		...(entries.some(({ isNew }) => isNew)
+			? [
+					"MUST start an investigation fork for each NEW class, `work add` it, and track it to a fix. Do not only record it. Where a fork or ask already owns the class, `fork_steer` that fork or `work link` that ask instead, which marks the class covered.",
+				]
+			: []),
+		...(entries.some(({ open }) => open)
+			? ["MUST act on each failure marked not acted on in your next call: fix its cause and record the mistake and fix in memory, or hand it to a fork or work ask."]
+			: []),
+	].join("\n");
+
 export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	const known = new Set<string>();
-	let pending = new Map<string, { count: number; isNew: boolean }>();
+	const covered = new Set<string>();
+	let pending = new Map<string, { count: number; isNew: boolean; call: string; open: boolean; noted: boolean }>();
+
+	const actOn = (toolName: string, input: Record<string, unknown> | undefined) => {
+		const owned = owns(toolName, input) ? JSON.stringify(input) : "";
+		const wrote = MEMORY_WRITE.test(toolName);
+		const call = callOf(toolName, input);
+		for (const [failure, each] of pending) {
+			const covers = owned.includes(failure);
+			if (covers) covered.add(failure);
+			if (!(covers || wrote || each.call === call)) continue;
+			each.open = false;
+			if (each.noted && !covers) pending.delete(failure);
+		}
+	};
 
 	pi.on("tool_result", (event) => {
-		if (!event.isError || !maintenanceOn()) return;
-		const command = event.toolName === "bash" ? String(event.input?.command ?? "") : "";
+		if (!maintenanceOn()) return;
+		const input = event.input as Record<string, unknown> | undefined;
+		if (!event.isError) return actOn(event.toolName, input);
+		const call = callOf(event.toolName, input);
+		const command = event.toolName === "bash" ? String(input?.command ?? "") : "";
 		const text = textOf(event.content as Block[]);
 		if (isNoMatch(command, text, pi.getSettings().shellCommandPrefix ?? "")) return;
 		const failure = command ? bashClass(command, text) : failureClass(event.toolName, event.content as Block[]);
 		const seen = pending.get(failure);
-		pending.set(failure, { count: (seen?.count ?? 0) + 1, isNew: seen?.isNew ?? !known.has(failure) });
+		pending.set(failure, { count: (seen?.count ?? 0) + 1, isNew: seen?.isNew ?? !known.has(failure), call, open: !covered.has(failure), noted: false });
 		known.add(failure);
 	});
 
 	pi.on("before_agent_start", () => {
 		if (!pending.size) return undefined;
-		const lines = [...pending].map(([failure, { count, isNew }]) => `- ${isNew ? "NEW " : ""}${failure} (x${count})`);
-		const hasNew = [...pending.values()].some(({ isNew }) => isNew);
-		pending = new Map();
-		const content = [
-			"Maintenance mode: failed tool calls since the last turn:",
-			...lines,
-			...(hasNew ? ["MUST start an investigation fork for each NEW class, `work add` it, and track it to a fix. Do not only record it."] : []),
-		].join("\n");
+		const entries = [...pending].map(([failure, each]) => ({ failure, ...each, isNew: each.isNew && !covered.has(failure) }));
+		pending = new Map(entries.filter(({ open }) => open).map(({ failure, ...each }) => [failure, { ...each, isNew: false, noted: true }]));
+		const content = noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) })));
 		return { message: { customType: "failure-watch", content, display: false } };
 	});
 }

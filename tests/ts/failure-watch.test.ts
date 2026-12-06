@@ -8,6 +8,8 @@ const failed = (toolName: string, text: string) => ({ toolName, isError: true, c
 
 const bash = (command: string, text: string) => ({ ...failed("bash", text), input: { command } });
 
+const ok = (toolName: string, input: object) => ({ toolName, isError: false, input, content: [] });
+
 async function load(maintenance: boolean, settings = {}) {
 	const agentDir = tempDir("failure-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
@@ -32,6 +34,7 @@ describe("failure-watch", () => {
 		const first = await note();
 		assert.match(first!, /NEW fork: unknown model tier _: use provider\/id or one of \(x2\)/);
 		assert.match(first!, /MUST start an investigation fork/);
+		await ext.fire("tool_result", ok("fork", { task: "t" }));
 		assert.equal(await note(), undefined);
 		await ext.fire("tool_result", failed("fork", "unknown model tier sonnet: use provider/id or one of "));
 		const again = await note();
@@ -93,6 +96,91 @@ describe("failure-watch", () => {
 			await ext.fire("tool_result", { toolName: "codemode", isError: true, content });
 		}
 		assert.match((await note())!, /NEW codemode: RangeError: too deep \(x2\)/);
+	});
+
+	test("marks a failure no later call of its turn acted on, and tells the lead to act on it", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", bash("gh api graphql -f query=x", "bad field\n\nCommand exited with code 1"));
+		await ext.fire("tool_result", { toolName: "read", isError: false, input: { path: "a" }, content: [] });
+		const text = await note();
+		assert.match(text!, /bash\[gh\] exit 1 \(x1\), not acted on/);
+		assert.match(text!, /MUST act on each failure marked not acted on/);
+	});
+
+	test("a fork that owns a failure covers its class, so a later failure of it needs no action", async () => {
+		const { ext, note } = await load(true);
+		const ready = (state: string) => bash("llm-prompts contribute ready --tier agent 1599", `#1599: not marked ready (CI is ${state})\n\nCommand exited with code 1`);
+		await ext.fire("tool_result", ready("pending"));
+		await ext.fire("tool_result", ok("fork_steer", { name: "ready-wait", message: "also handle bash[llm-prompts] exit 1" }));
+		const first = await note();
+		assert.match(first!, /bash\[llm-prompts\] exit 1 \(x1\), covered/);
+		assert.doesNotMatch(first!, /NEW|MUST/);
+		await ext.fire("tool_result", ready("fail"));
+		const later = await note();
+		assert.match(later!, /bash\[llm-prompts\] exit 1 \(x1\), covered/);
+		assert.doesNotMatch(later!, /MUST/);
+	});
+
+	test("a memory write acts on a lead's own mistake but leaves its class uncovered", async () => {
+		const { ext, note } = await load(true);
+		const graphql = bash("gh api graphql -f query=x", "Field 'commit' doesn't exist on type 'PullRequestCommitConnection'\n\nCommand exited with code 1");
+		await ext.fire("tool_result", graphql);
+		await ext.fire("tool_result", ok("mcp__memory__add_observations", {}));
+		assert.doesNotMatch((await note())!, /, not acted on|, covered|MUST act/);
+		await ext.fire("tool_result", graphql);
+		assert.match((await note())!, /bash\[gh\] exit 1 \(x1\), not acted on/);
+	});
+
+	test("counts a failure as acted on after a retry of the same call, a memory write, or an owning work add, link or start or fork that names its class", async () => {
+		const klass = "bash[gh] exit 1";
+		const actions = [
+			ok("bash", { command: "cd repo && gh api graphql -f query=x | jq ." }),
+			ok("mcp__memory__add_observations", {}),
+			ok("work", { action: "add", key: "k", title: klass }),
+			ok("work", { action: "link", key: "k", ref: klass }),
+			ok("work", { action: "start", key: "k", note: klass }),
+			ok("fork", { task: `investigate ${klass}` }),
+		];
+		for (const action of actions) {
+			const { ext, note } = await load(true);
+			await ext.fire("tool_result", bash("gh api graphql -f query=x", "bad field\n\nCommand exited with code 1"));
+			await ext.fire("tool_result", action);
+			assert.doesNotMatch((await note())!, /not acted on/, action.toolName);
+		}
+	});
+
+	test("an owning call covers only the class it names, and a codemode script's source is not a call", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", bash("gh api x", "bad\n\nCommand exited with code 1"));
+		await ext.fire("tool_result", bash("just", "bad\n\nCommand exited with code 2"));
+		await ext.fire("tool_result", ok("fork", { task: "investigate bash[just] exit 2" }));
+		await ext.fire("tool_result", ok("codemode", { code: 'await tools.fork({task: "bash[gh] exit 1"})' }));
+		const text = await note();
+		assert.match(text!, /bash\[gh\] exit 1 \(x1\), not acted on/);
+		assert.match(text!, /bash\[just\] exit 2 \(x1\), covered/);
+	});
+
+	test("a retry must repeat the same command or target path", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", bash("gh api graphql -f query=x", "bad\n\nCommand exited with code 1"));
+		await ext.fire("tool_result", { ...failed("read", "ENOENT"), input: { path: "a" } });
+		await ext.fire("tool_result", ok("bash", { command: "gh api repos/x" }));
+		await ext.fire("tool_result", ok("read", { path: "b" }));
+		const text = await note();
+		assert.match(text!, /bash\[gh\] exit 1 \(x1\), not acted on/);
+		assert.match(text!, /read: ENOENT \(x1\), not acted on/);
+	});
+
+	test("keeps a failure the lead has not acted on for the next note, where an owner can cover it", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", bash("gh api x", "bad\n\nCommand exited with code 1"));
+		assert.match((await note())!, /NEW bash\[gh\] exit 1 \(x1\), not acted on/);
+		const kept = await note();
+		assert.match(kept!, /bash\[gh\] exit 1 \(x1\), not acted on/);
+		assert.doesNotMatch(kept!, /NEW/);
+		await ext.fire("tool_result", ok("fork", { task: "bash[gh] exit 1" }));
+		assert.match((await note())!, /bash\[gh\] exit 1 \(x1\), covered/);
+		assert.equal(await note(), undefined);
 	});
 
 	test("ignores a successful result and a delegate", async () => {
