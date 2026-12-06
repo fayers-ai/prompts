@@ -16,27 +16,15 @@ from unittest.mock import MagicMock, patch
 import pytest
 from conftest import FakeSubprocess, run_capturing_exit, spooled_events
 
+from support.git_repo import git, tagged_remote
 from llm_prompts import cli
 from llm_prompts.git.main_sync import point_upstream
 from llm_prompts.tools import auto_update, plugins
 
 
-def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-
-
 def _checkout(tmp_path: Path) -> Path:
     """Return a clone of a remote whose release tag the clone's main sits on."""
-    remote = tmp_path / "remote"
-    remote.mkdir()
-    _git(remote, "init", "-q", "-b", "main")
-    _git(remote, "commit", "-q", "--allow-empty", "-m", "base")
-    _git(remote, "tag", "v0.1.0")
+    remote = tagged_remote(tmp_path)
     clone = tmp_path / "clone"
     subprocess.run(
         ["git", "clone", "-q", str(remote), str(clone)], check=True, capture_output=True
@@ -75,11 +63,11 @@ def _diverged(tmp_path: Path, edit: str) -> list[Path]:
     """Return two clones holding the same local commit and uncommitted edit of ``edit``, behind a new release."""
     remote = tmp_path / "remote"
     remote.mkdir()
-    _git(remote, "init", "-q", "-b", "main")
+    git(remote, "init", "-q", "-b", "main")
     (remote / "shared.txt").write_text("base\n")
-    _git(remote, "add", "shared.txt")
-    _git(remote, "commit", "-q", "-m", "base")
-    _git(remote, "tag", "v0.1.0")
+    git(remote, "add", "shared.txt")
+    git(remote, "commit", "-q", "-m", "base")
+    git(remote, "tag", "v0.1.0")
     clones = []
     for name in ("manual", "auto"):
         clone = tmp_path / name
@@ -89,21 +77,21 @@ def _diverged(tmp_path: Path, edit: str) -> list[Path]:
             capture_output=True,
         )
         (clone / "local.txt").write_text("local\n")
-        _git(clone, "add", "local.txt")
-        _git(clone, "commit", "-q", "-m", "local change")
+        git(clone, "add", "local.txt")
+        git(clone, "commit", "-q", "-m", "local change")
         (clone / edit).write_text("edited\n")
         clones.append(clone)
     (remote / "shared.txt").write_text("up\n")
-    _git(remote, "commit", "-q", "-am", "upstream change")
-    _git(remote, "tag", "v0.2.0")
+    git(remote, "commit", "-q", "-am", "upstream change")
+    git(remote, "tag", "v0.2.0")
     return clones
 
 
 def _state(repo: Path) -> tuple[str, ...]:
     return (
-        _git(repo, "log", "--format=%s"),
-        _git(repo, "status", "--porcelain"),
-        _git(repo, "stash", "list"),
+        git(repo, "log", "--format=%s"),
+        git(repo, "status", "--porcelain"),
+        git(repo, "stash", "list"),
         *(p.read_text() for p in sorted(repo.glob("*.txt"))),
     )
 
@@ -518,8 +506,8 @@ def _plugin_checkout(tmp_path: Path, isolated_config_dir: Path) -> Path:
     """Clone a remote into the plugin-sources dir and list it as a plugin."""
     remote = tmp_path / "plugin-remote"
     remote.mkdir()
-    _git(remote, "init", "-q", "-b", "main")
-    _git(remote, "commit", "-q", "--allow-empty", "-m", "base")
+    git(remote, "init", "-q", "-b", "main")
+    git(remote, "commit", "-q", "--allow-empty", "-m", "base")
     checkout = plugins._checkout_dir("p")
     checkout.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
@@ -540,9 +528,9 @@ def test_a_plugin_checkout_with_edits_or_unpushed_commits_is_held(
 ) -> None:
     checkout = _plugin_checkout(tmp_path, isolated_config_dir)
     assert auto_update.held_checkouts() == []
-    _git(checkout, "commit", "-q", "--allow-empty", "-m", "mine")
+    git(checkout, "commit", "-q", "--allow-empty", "-m", "mine")
     assert auto_update.held_checkouts() == [("local-changes", "plugin:p")]
-    _git(checkout, "reset", "-q", "--hard", "HEAD~1")
+    git(checkout, "reset", "-q", "--hard", "HEAD~1")
     (checkout / "edit.txt").write_text("x")
     assert auto_update.held_checkouts() == [("local-changes", "plugin:p")]
 
