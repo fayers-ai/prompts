@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -26,6 +25,15 @@ from ..config.file import config_path, load_config
 from ..git.network import run_with_retries
 from ..git.squash_subject import squash_pr_number
 from . import repos
+from .env.last_good import (
+    STARTUP_CHECK,
+    discard,
+    entrypoint_paths,
+    recover_script,
+    relink_entrypoints,
+    trash_path,
+    write_recover_script,
+)
 
 __all__ = ["config_path"]
 
@@ -33,7 +41,6 @@ GIT_TIMEOUT = 30
 CHECK_TIMEOUT = 10
 CHECK_ATTEMPTS = 2
 _OWN_PACKAGE = telemetry_core.OWN
-_STARTUP_CHECK = "import llm_prompts.cli, cline_hooks.core.user_install"
 TEST_TIMEOUT = 600
 
 _DEFAULT_CONFIG = """\
@@ -780,7 +787,7 @@ def _startup_problem(env: SharedEnv) -> str | None:
     python = _uv_tools_dir() / env.name / "bin" / "python"
     try:
         result = subprocess.run(
-            [*python_argv(python), "-c", _STARTUP_CHECK],
+            [*python_argv(python), "-c", STARTUP_CHECK],
             check=False,
             capture_output=True,
             text=True,
@@ -823,88 +830,10 @@ def _repair_unstartable(env: SharedEnv) -> bool:
     return True
 
 
-_RECOVER_SCRIPT = """#!/bin/sh
-env={env}
-copy={copy}
-if [ ! -d "$copy" ]; then
-    echo "No saved env at $copy" >&2
-    exit 1
-fi
-if [ -e "$env" ]; then
-    rm -r "$env" </dev/null || exit 1
-fi
-mv "$copy" "$env" || exit 1
-{python} -c {check} || {{
-    echo "Restored $env, but it cannot start" >&2
-    exit 1
-}}
-echo "Restored $env"
-"""
-
-
-def _entrypoint_paths(env_dir: Path) -> list[Path]:
-    """Return where the env's receipt says its scripts are installed."""
-    try:
-        entrypoints = (
-            tomllib.loads((env_dir / "uv-receipt.toml").read_text(encoding="utf-8"))
-            .get("tool", {})
-            .get("entrypoints", [])
-        )
-        return [Path(e["install-path"]) for e in entrypoints if "install-path" in e]
-    except (OSError, ValueError, KeyError):
-        return []
-
-
-def _recover_script(env_dir: Path) -> Path | None:
-    """Return where llm-prompts-recover goes, next to the env's scripts."""
-    paths = _entrypoint_paths(env_dir)
-    return paths[0].with_name("llm-prompts-recover") if paths else None
-
-
-def _write_recover_script(env_dir: Path, snapshot: Path) -> None:
-    """Write llm-prompts-recover next to the env's scripts, to restore its last-good copy."""
-    if (script := _recover_script(env_dir)) is None:
-        return
-    script.write_text(
-        _RECOVER_SCRIPT.format(
-            env=shlex.quote(str(env_dir)),
-            copy=shlex.quote(str(snapshot)),
-            python=shlex.join(python_argv(env_dir / "bin" / "python")),
-            check=shlex.quote(_STARTUP_CHECK),
-        ),
-        encoding="utf-8",
-    )
-    script.chmod(0o755)
-
-
-def _trash(path: Path) -> Path:
-    """Return where a directory moves before it is deleted."""
-    return path.with_name(f"{path.name}.trash")
-
-
-def _discard(path: Path) -> None:
-    """Delete a directory, first renaming it to its trash path so a cut-short delete leaves no copy under its name."""
-    trash = _trash(path)
-    shutil.rmtree(trash, ignore_errors=True)
-    with contextlib.suppress(OSError):
-        path.rename(trash)
-    shutil.rmtree(trash, ignore_errors=True)
-
-
-def _relink_entrypoints(env_dir: Path) -> None:
-    """Link each receipt script that is missing back to the env's own copy of it."""
-    for path in _entrypoint_paths(env_dir):
-        script = env_dir / "bin" / path.name
-        if script.exists() and not path.exists():
-            with contextlib.suppress(OSError):
-                path.unlink(missing_ok=True)
-                path.symlink_to(script)
-
-
 def _drop_snapshot(env_dir: Path, snapshot: Path) -> None:
     """Delete the saved copy and the llm-prompts-recover script that restores it."""
-    _discard(snapshot)
-    if (script := _recover_script(env_dir)) is not None:
+    discard(snapshot)
+    if (script := recover_script(env_dir)) is not None:
         script.unlink(missing_ok=True)
 
 
@@ -928,7 +857,7 @@ def _snapshot(env_dir: Path, snapshot: Path) -> bool:
     partial = snapshot.with_name(f"{snapshot.name}.partial")
     try:
         snapshot.parent.mkdir(exist_ok=True)
-        _discard(snapshot)
+        discard(snapshot)
         shutil.rmtree(partial, ignore_errors=True)
         shutil.copytree(env_dir, partial, symlinks=True, copy_function=_link_or_copy)
         partial.rename(snapshot)
@@ -941,7 +870,7 @@ def _snapshot(env_dir: Path, snapshot: Path) -> bool:
         )
         return False
     try:
-        _write_recover_script(env_dir, snapshot)
+        write_recover_script(env_dir, snapshot)
     except OSError as error:
         print(
             f"[{env_dir.name}] Could not write llm-prompts-recover: {error}",
@@ -955,7 +884,7 @@ def _env_problem(env: SharedEnv, env_dir: Path) -> str | None:
     return _startup_problem(env) or next(
         (
             f"{path} is missing"
-            for path in _entrypoint_paths(env_dir)
+            for path in entrypoint_paths(env_dir)
             if not shutil.which(path)
         ),
         None,
@@ -965,7 +894,7 @@ def _env_problem(env: SharedEnv, env_dir: Path) -> str | None:
 def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
     """Swap the saved copy back in, printing how to recover by hand if that fails."""
     reinstall = f"reinstall it with: {' '.join(env.install_cmd)}"
-    trash = _trash(snapshot)
+    trash = trash_path(snapshot)
     shutil.rmtree(trash, ignore_errors=True)
     try:
         if env_dir.exists():
@@ -977,7 +906,7 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
                 trash.rename(env_dir)
             raise
     except OSError as error:
-        script = _recover_script(snapshot)
+        script = recover_script(snapshot)
         recover = (
             "Run `llm-prompts-recover`, or "
             if script and script.exists() and snapshot.is_dir()
@@ -990,7 +919,7 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
         return
     shutil.rmtree(trash, ignore_errors=True)
     _drop_snapshot(env_dir, snapshot)
-    _relink_entrypoints(env_dir)
+    relink_entrypoints(env_dir)
     if (problem := _env_problem(env, env_dir)) is None:
         print(
             f"[{env.name}] Update failed, restored the previous env.", file=sys.stderr
