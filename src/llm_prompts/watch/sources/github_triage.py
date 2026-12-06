@@ -1,9 +1,10 @@
-"""Watch a GitHub repository's ready pull requests that have no unresolved review threads."""
+"""Watch a GitHub repository's ready pull requests that have no unresolved review threads, and its open issues."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, ClassVar, Self
@@ -37,6 +38,8 @@ ADDRESSED = "\u2705 addressed:"
 TO_REVIEW = "\U0001f440 to review:"
 DECISIVE_STATES = {"APPROVED", "CHANGES_REQUESTED"}
 COPILOT_LOGIN = "Copilot"
+NO_ISSUES = "none"
+ISSUES_PATH = "repos/{repo}/issues?state=open&per_page=100"
 
 
 def is_llm(item: dict[str, Any]) -> bool:
@@ -109,11 +112,14 @@ def triage(
 
 
 class GithubTriageSource:
-    """Reports a repository's ready pull requests that have no unresolved review threads."""
+    """Reports a repository's ready pull requests that have no unresolved review threads, and its open issue numbers."""
 
     name: ClassVar[str] = "gh-triage"
     default_interval: ClassVar[float] = 300.0
-    aliases: ClassVar[Mapping[str, Sequence[str]]] = {"update": ["changed:list"]}
+    aliases: ClassVar[Mapping[str, Sequence[str]]] = {
+        "update": ["changed:list"],
+        "issue": ["changed:issue_changes"],
+    }
 
     def __init__(self, repo: str) -> None:
         """Watch the pull requests of repo, given as ``owner/name``, or of the current repository if empty."""
@@ -121,6 +127,10 @@ class GithubTriageSource:
         self._etag: str | None = None
         self._checked = 0.0
         self._fields: Fields | None = None
+        self._issue_pages: dict[str, tuple[str, list[int], str | None]] = {}
+        self._used_pages: set[str] = set()
+        self._open: set[int] | None = None
+        self._changes: Fields = _issue_changes(set(), set())
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
@@ -152,6 +162,12 @@ class GithubTriageSource:
             state.get("checked"),
             state.get("fields"),
         )
+        pages = state.get("issue_pages")
+        if isinstance(pages, dict):
+            self._issue_pages = {
+                path: (etag, numbers, following)
+                for path, (etag, numbers, following) in pages.items()
+            }
         if (
             isinstance(etag, str)
             and isinstance(checked, int | float)
@@ -163,7 +179,16 @@ class GithubTriageSource:
         """Return the open-PR list's ETag and the result computed under it."""
         if self._etag is None or self._fields is None:
             return {}
-        return {"etag": self._etag, "checked": self._checked, "fields": self._fields}
+        return {
+            "etag": self._etag,
+            "checked": self._checked,
+            "fields": self._fields,
+            "issue_pages": {
+                path: self._issue_pages[path]
+                for path in self._used_pages
+                if path in self._issue_pages
+            },
+        }
 
     def _resolve_repo(self) -> str:
         self._repo = self._repo or _gh(
@@ -172,10 +197,50 @@ class GithubTriageSource:
         return self._repo
 
     def poll(self) -> Fields:
-        """Return the triaged list, markdown, and its length.
+        """Return the triaged list, markdown, its length, and the open issue numbers.
 
         The query runs only when the open-PR list changed or the last result is older than MAX_AGE.
         """
+        return {**self._triage(), **self._issue_fields()}
+
+    def _issue_fields(self) -> Fields:
+        """Return the open issue numbers and the opened and closed ones since the last poll that changed them."""
+        current = self._open_issues()
+        if self._open is not None and current != self._open:
+            self._changes = _issue_changes(current - self._open, self._open - current)
+        self._open = current
+        return {"issues": _join(current), **self._changes}
+
+    def _open_issues(self) -> set[int]:
+        """Read every page of the open issue list, each with its own ETag, and return the issue numbers."""
+        self._used_pages = set()
+        numbers: set[int] = set()
+        path: str | None = ISSUES_PATH.format(repo=self._resolve_repo())
+        while path:
+            self._used_pages.add(path)
+            cached = self._issue_pages.get(path)
+            etag = cached[0] if cached and cached[2] else None
+            response = conditional_get(path, etag)
+            if response.code == 200:
+                link = re.search(
+                    r'<([^>]+)>;\s*rel="next"', response.headers.get("link", "")
+                )
+                cached = self._issue_pages[path] = (
+                    response.headers["etag"],
+                    [
+                        item["number"]
+                        for item in json.loads(response.body)
+                        if "pull_request" not in item
+                    ],
+                    link[1] if link else None,
+                )
+            elif response.code != 304 or cached is None:
+                raise WatchError(f"{self._repo}: GitHub request failed.")
+            numbers.update(cached[1])
+            path = cached[2]
+        return numbers
+
+    def _triage(self) -> Fields:
         response = conditional_get(
             f"repos/{self._resolve_repo()}/pulls?state=open&per_page=100", self._etag
         )
@@ -245,6 +310,23 @@ class GithubTriageSource:
             "count": str(len(lines)),
             "list": "\n".join([f"**{self._repo}**", *(lines or ["none"])]),
         }
+
+
+def _join(numbers: set[int]) -> str:
+    return ",".join(map(str, sorted(numbers))) or NO_ISSUES
+
+
+def _issue_changes(opened: set[int], closed: set[int]) -> Fields:
+    return {
+        "issue_changes": " ".join(
+            f"{name}={_join(numbers)}"
+            for name, numbers in (("opened", opened), ("closed", closed))
+            if numbers
+        )
+        or NO_ISSUES,
+        "opened": _join(opened),
+        "closed": _join(closed),
+    }
 
 
 def _gh(*args: str) -> str:
