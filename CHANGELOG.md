@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.19.0](https://github.com/fayers-ai/prompts/compare/v0.18.0...v0.19.0) (2026-12-06)
+
+
+### Features
+
+#### contribute
+
+* let ready and unready take several PR numbers ([#1605](https://github.com/fayers-ai/prompts/issues/1605)) ([810d66d](https://github.com/fayers-ai/prompts/commit/810d66da466b643ce4a50b620502f6ace866c654))
+
+#### handoff
+
+* send live handoffs inside herdr-core as a split of the current tab ([#1603](https://github.com/fayers-ai/prompts/issues/1603)) ([e85dedd](https://github.com/fayers-ai/prompts/commit/e85dedd564a34f4d3ea0ebb1f23fde5bcb714e15))
+
+#### pi-context
+
+* switch AFK with /afk, /back and a key ([#1600](https://github.com/fayers-ai/prompts/issues/1600)) ([85f85d9](https://github.com/fayers-ai/prompts/commit/85f85d9f12b1eb7dedacb40cfa2b834c8ca069af))
+
+#### settings
+
+* group the settings editor into sections ([#1601](https://github.com/fayers-ai/prompts/issues/1601)) ([4072445](https://github.com/fayers-ai/prompts/commit/4072445ac108ff677308d517f142f0efe1fe76b2))
+
+
+### Bug Fixes
+
+#### doctor
+
+* stop naming memory backups as old databases to move ([#1592](https://github.com/fayers-ai/prompts/issues/1592)) ([a4394c2](https://github.com/fayers-ai/prompts/commit/a4394c27ba7ab4481eff7228f489f75bf57494ec))
+
+#### guards
+
+* skip imports when matching a duplicate block against the base ([#1597](https://github.com/fayers-ai/prompts/issues/1597)) ([bf235df](https://github.com/fayers-ai/prompts/commit/bf235df30e2c28d105f93068ab07edb95f3b4987))
+
+#### install
+
+* apply a target's load_when override to rules ([#1611](https://github.com/fayers-ai/prompts/issues/1611)) ([5919e0e](https://github.com/fayers-ai/prompts/commit/5919e0ee8cae8f726b092994beb60f642193acdc))
+* skip the tool annotations warning for a stopped MCP server ([#1593](https://github.com/fayers-ai/prompts/issues/1593)) ([828a126](https://github.com/fayers-ai/prompts/commit/828a126a8c98594d76530f437cffa2427fb62705))
+
+#### pi-context
+
+* keep a run's later session under its own accounting name ([#1598](https://github.com/fayers-ai/prompts/issues/1598)) ([90679a1](https://github.com/fayers-ai/prompts/commit/90679a148c2ebd5989ef1c4e1f28ef03fa113d63))
+
+#### pi
+
+* hint ALL_TOOLS item shape instead of MCP result on a codemode TypeError ([#1595](https://github.com/fayers-ai/prompts/issues/1595)) ([46b6b03](https://github.com/fayers-ai/prompts/commit/46b6b03e22f9d079cb88e1cc9d55257ad6dd0bee))
+* ignore a no-match grep that prints (no output) ([#1608](https://github.com/fayers-ai/prompts/issues/1608)) ([2601fdc](https://github.com/fayers-ai/prompts/commit/2601fdcdc253e0c159f0ef8bb2ceff3f26228ae0))
+* stop the footer token total going down ([#1599](https://github.com/fayers-ai/prompts/issues/1599)) ([388479c](https://github.com/fayers-ai/prompts/commit/388479c1cf9e5e7a6a6790a7982c5b1914e94dd6))
+
+#### watch
+
+* ignore the PR event record job when reading CI ([#1609](https://github.com/fayers-ai/prompts/issues/1609)) ([78b914c](https://github.com/fayers-ai/prompts/commit/78b914c7c8d1a1e75b89daf728ddf7e157afde08))
+
 ## [0.18.0](https://github.com/fayers-ai/prompts/compare/v0.17.0...v0.18.0) (2026-12-06)
 
 
