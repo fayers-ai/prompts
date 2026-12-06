@@ -9,9 +9,12 @@ from conftest import run_capturing_exit
 import pytest
 
 from llm_prompts.cli import main
+from llm_prompts.github import pr
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from conftest import FakeSubprocess
 
 
 class TestCheckSubcommand:
@@ -44,6 +47,7 @@ class TestHelp:
             ([], "dev", "benchmark"),
             ([], "update", "session-telemetry"),
             ([], "update", "review-receipt"),
+            ([], "contribute", "pr"),
         ],
     )
     def test_help_lists_only_public_commands(
@@ -80,6 +84,42 @@ class TestSizeReportSubcommand:
         assert capsys.readouterr().out == "REPORT\n"
 
 
+class TestReadyWait:
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["contribute", "ready", "7", "--tool", "a", "--tier", "agent", "--wait"],
+            ["pr", "7", "--tool", "a", "--tier", "agent"],
+        ],
+    )
+    def test_ready_wait_and_the_old_pr_name_reach_run_pr(
+        self, tmp_path: Path, argv: list[str]
+    ) -> None:
+        with (
+            patch("sys.argv", ["llm-prompts", *argv]),
+            patch(
+                "llm_prompts.cli._contribute_target",
+                return_value=(tmp_path, "src/pkg/prompts/"),
+            ),
+            patch("llm_prompts.github.pr.run_pr", return_value=0) as mock_pr,
+        ):
+            assert main() == 0
+        mock_pr.assert_called_once_with(tmp_path, "src/pkg/prompts/", 7, "agent")
+
+    def test_ready_wait_in_another_repo_runs_from_its_checkout(
+        self, tmp_path: Path
+    ) -> None:
+        argv = ["contribute", "ready", "7", "--repo", "o/ci", "--tier", "agent"]
+        with (
+            patch("sys.argv", ["llm-prompts", *argv, "--wait"]),
+            patch("llm_prompts.cli.checkout_of", return_value=tmp_path) as checkout,
+            patch("llm_prompts.github.pr.run_pr", return_value=0) as mock_pr,
+        ):
+            assert main() == 0
+        checkout.assert_called_once_with("o/ci")
+        mock_pr.assert_called_once_with(tmp_path, "", 7, "agent")
+
+
 @pytest.mark.parametrize("argv", [["dev", "benchmark"], ["benchmark"]])
 def test_a_benchmark_option_error_shows_the_invoked_usage(
     capsys: pytest.CaptureFixture[str], argv: list[str]
@@ -95,3 +135,26 @@ def test_a_benchmark_option_error_shows_the_invoked_usage(
     err = capsys.readouterr().err
     assert err.startswith(f"usage: llm-prompts {' '.join(argv)} ")
     assert "bad level" in err
+
+
+def test_ready_wait_in_another_repo_reviews_the_pr_checked_out_there(
+    tmp_path: Path, fake_subprocess: FakeSubprocess
+) -> None:
+    fake_subprocess.on(
+        "gh",
+        "pr",
+        "view",
+        stdout='{"state": "OPEN", "headRefName": "feat/x", "baseRefName": "main"}',
+    )
+    fake_subprocess.on(
+        "worktree",
+        "list",
+        "--porcelain",
+        stdout=f"worktree {tmp_path}\nbranch refs/heads/feat/x\n",
+    )
+    with (
+        patch("llm_prompts.github.pr.require_judge"),
+        patch("llm_prompts.github.pr.review_and_fix", return_value=False) as review,
+    ):
+        assert pr.run_pr(tmp_path, "", 7, "agent") == 1
+    assert review.call_args.args[0] == tmp_path.resolve()

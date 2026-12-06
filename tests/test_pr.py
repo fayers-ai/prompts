@@ -1,4 +1,4 @@
-"""Tests for the pr module (`llm-prompts pr`)."""
+"""Tests for the pr module (`llm-prompts contribute ready --wait`)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import re
 import time
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 from conftest import FakeSubprocess, spooled_events
@@ -41,6 +41,7 @@ def _run(
     stale: bool = False,
     rebased: bool = False,
     ci_status: int | None = 0,
+    prefix: str = PREFIX,
 ) -> tuple[int, MagicMock, MagicMock]:
     with (
         patch(
@@ -71,21 +72,24 @@ def _run(
         else patch("llm_prompts.github.pr.watch", return_value=ci_status) as ci_watch,
         patch("llm_prompts.github.pr.run_ready", return_value=0) as ready,
     ):
-        status = pr.run_pr(REPO, PREFIX, 7, "agent")
-    size.assert_called_once_with([Path("/wt") / PREFIX])
+        status = pr.run_pr(REPO, prefix, 7, "agent")
+    assert size.call_args_list == ([call([Path("/wt") / prefix])] if prefix else [])
     if ci_watch.called:
         (source,), untils = ci_watch.call_args.args
         assert (source.describe(), untils) == (
             "gh-pr octo/widgets#7",
-            ["ci", "blocked"],
+            ["ci", "ci=none", "merge_blocked"],
         )
     return status, update, ready
 
 
-def test_a_pr_is_synced_then_marked_ready(fake_subprocess: FakeSubprocess) -> None:
+@pytest.mark.parametrize("prefix", [PREFIX, ""])
+def test_a_pr_is_synced_then_marked_ready(
+    fake_subprocess: FakeSubprocess, prefix: str
+) -> None:
     _view(fake_subprocess)
 
-    status, update, ready = _run()
+    status, update, ready = _run(prefix=prefix)
 
     assert status == 0
     update.assert_called_once_with(REPO, True, (7,))
@@ -165,14 +169,17 @@ def test_a_failed_ci_watch_stops_before_ready(
     assert "#7: the CI watch failed" in capsys.readouterr().out
 
 
-def test_a_blocked_label_ends_the_ci_wait_and_leaves_ready_to_refuse(
-    fake_subprocess: FakeSubprocess,
+@pytest.mark.parametrize(
+    ("ci", "blocked"), [("pending", "true"), ("none", "false")], ids=["label", "none"]
+)
+def test_a_blocked_label_or_no_checks_ends_the_ci_wait_and_leaves_ready_to_refuse(
+    fake_subprocess: FakeSubprocess, ci: str, blocked: str
 ) -> None:
     _view(fake_subprocess)
     fields = {
-        "ci": "pending",
+        "ci": ci,
         "labels": "blocked:checks",
-        "blocked": "true",
+        "merge_blocked": blocked,
         "head": "aaa",
     }
 

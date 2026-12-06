@@ -1812,27 +1812,19 @@ def _run_command(
     ready_parser.add_argument(
         "--wait",
         action="store_true",
-        help="Wait for pending CI to finish before checking it.",
+        help="First check the size of the PR's prompts, review and fix it, rebase it onto main and wait for its CI.",
     )
     add_pr_parsers(contribute_sub, [tool_parser, repo_parser])
-
-    pr_parser = subparsers.add_parser(
-        "pr",
-        help="Check the size of a PR's prompts, rebase it onto main, wait for its CI, mark it ready and set auto-merge.",
-    )
-    pr_parser.add_argument("number", type=int, help="The PR number.")
-    pr_parser.add_argument(
-        "--tool",
-        metavar="NAME",
+    ready_parser.add_argument(
+        "--tier",
         required=True,
-        help="The configured tool the PR is in.",
+        help=f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs.",
     )
-    for tier_parser in (ready_parser, pr_parser):
-        tier_parser.add_argument(
-            "--tier",
-            required=True,
-            help=f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs.",
-        )
+    pr_parser = subparsers.add_parser("pr", parents=[repo_parser])
+    pr_parser.add_argument("numbers", type=int, nargs=1)
+    pr_parser.add_argument("--tool", required=True)
+    pr_parser.add_argument("--tier", required=True)
+    pr_parser.set_defaults(command="contribute", contribute_command="ready", wait=True)
 
     _list_public(subparsers)
     args = parser.parse_args()
@@ -2233,6 +2225,7 @@ def _run_command(
                         args.repo,
                         Path.cwd()
                         if args.contribute_command in ("ready", "unready")
+                        and not getattr(args, "wait", False)
                         else checkout_of(args.repo),
                         "",
                     )
@@ -2247,10 +2240,14 @@ def _run_command(
                 return 0
             return list_targets(targets)
         if args.contribute_command in ("ready", "unready"):
+            from .github.pr import run_pr
+
             return max(
-                run_ready(targets[0].repo, number, args.tier, args.repo, args.wait)
-                if args.contribute_command == "ready"
-                else run_unready(targets[0].repo, number, args.repo)
+                run_unready(targets[0].repo, number, args.repo)
+                if args.contribute_command == "unready"
+                else run_pr(*targets[0][1:], number, args.tier)
+                if args.wait
+                else run_ready(targets[0].repo, number, args.tier, args.repo)
                 for number in args.numbers
             )
         if args.contribute_command == "update":
@@ -2265,12 +2262,6 @@ def _run_command(
             sync_options,
             _contribute_targets() if linking else targets,
         )
-    elif args.command == "pr":
-        from .github.pr import run_pr
-
-        with run.exit_outcome("usage_error"):
-            repo, prefix = _contribute_target(args.tool)
-        return run_pr(repo, prefix, args.number, args.tier)
     else:
         parser.print_help()
         sys.exit(1)
