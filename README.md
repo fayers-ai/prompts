@@ -73,7 +73,7 @@
 | src/llm\_prompts/github/any\_repo.py                                     |       70 |        7 |     90% |97-98, 108-109, 116-118 |
 | src/llm\_prompts/github/api.py                                           |      134 |        5 |     96% |87, 269-270, 277-281 |
 | src/llm\_prompts/github/contribute.py                                    |     1682 |       65 |     96% |141, 285-286, 514-515, 742, 908-910, 933, 1167, 1170, 1227, 1238, 1348-1349, 1405, 1509, 1555-1556, 1569, 2001, 2009, 2011, 2021-2022, 2064-2065, 2264-2265, 2286, 2302-2303, 2312-2313, 2332, 2343-2344, 2415, 2638-2643, 2647, 2685-2691, 2814, 2860-2861, 2895, 2939, 3021, 3080-3102, 3215, 3360 |
-| src/llm\_prompts/github/pr.py                                            |      151 |        9 |     94% |122-138, 165, 327-328 |
+| src/llm\_prompts/github/pr.py                                            |      153 |        9 |     94% |122-138, 165, 335-336 |
 | src/llm\_prompts/github/ready\_wait.py                                   |        7 |        0 |    100% |           |
 | src/llm\_prompts/github/unready.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/guards/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
@@ -316,7 +316,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **48385** |  **868** | **98%** |           |
+| **TOTAL**                                                                | **48387** |  **868** | **98%** |           |
 
 
 ## Setup coverage badge
