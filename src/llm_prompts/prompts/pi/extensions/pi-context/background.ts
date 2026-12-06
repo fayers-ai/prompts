@@ -73,6 +73,8 @@ export class Background {
 	private runFailed = false;
 	/** The unread line of each run in a digest main has received but not yet settled on. */
 	private delivered = new Map<string, string>();
+	/** Whether main got the idle nudge since a fork last started or the user last wrote. */
+	private nudged = false;
 	/** When each live fork was last noted as running long. */
 	private checkedIn = new Map<string, { at: number; turns: number }>();
 	private pi: Pick<ExtensionAPI, "sendMessage" | "appendEntry">;
@@ -91,6 +93,7 @@ export class Background {
 	track(runId: string): AbortSignal {
 		const controller = new AbortController();
 		this.controllers.set(runId, controller);
+		this.nudged = false;
 		return controller.signal;
 	}
 
@@ -191,6 +194,19 @@ export class Background {
 		const running = live.length - queued;
 		const footer = `${running} fork${running === 1 ? "" : "s"} still running${queued ? `, ${queued} queued` : ""}.${this.slotsNote(live.filter((run) => !run.queued))}${this.workNote()}`;
 		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: true, details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
+	}
+
+	/** While AFK is on with no fork live and a writer slot free, a results message telling main to staff open work, once until a fork starts or `userWrote` is called. */
+	idleNudge(): { customType: string; content: string; display: true } | undefined {
+		if (this.registry.live().length) return void (this.nudged = false);
+		if (this.nudged || !this.capacity?.afk?.() || !this.capacity.limit("writer")) return undefined;
+		this.nudged = true;
+		return { customType: RESULTS_TYPE, content: `0 forks running while AFK.${this.slotsNote([])}${this.workNote()}`, display: true };
+	}
+
+	/** Lets the idle nudge fire again after a user message. */
+	userWrote() {
+		this.nudged = false;
 	}
 
 	/** A space and the capacity's work note, or "" with none. */
@@ -330,7 +346,8 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 		if (isTeam()) await stopped;
 	});
 
-	pi.on("before_agent_start", () => {
+	pi.on("before_agent_start", (event) => {
+		if (event?.messageType === "user") background.userWrote();
 		const message = background.digestMessage();
 		return message ? { message } : undefined;
 	});
@@ -353,7 +370,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 
 	pi.on("agent_before_settle", async (event, ctx) => {
 		if (!ctx.hasUI || isTeam()) await background.hold();
-		const message = background.digestMessage();
+		const message = background.digestMessage() ?? background.idleNudge();
 		if (!message) return undefined;
 		return { entries: [...event.entries, { type: "custom_message" as const, ...message }], continue: true };
 	});
