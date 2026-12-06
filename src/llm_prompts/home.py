@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import os
 import pwd
+import re
 import shlex
 import sqlite3
 from contextlib import closing
@@ -171,10 +172,14 @@ def old_memory_source() -> list[str]:
     from .tools.services import services
 
     old = old_memory_database()
-    if not _has_old_layout() or not old.exists():
+    if (
+        not _has_old_layout()
+        or not old.exists()
+        or not old.resolve().is_relative_to(Path.home().resolve())
+    ):
         return []
     current = services().memory_database
-    if live_memory()[0] not in {current, old}:
+    if live_memory()[0].resolve() not in {current.resolve(), old.resolve()}:
         return []
     if current.exists():
         log(
@@ -183,6 +188,35 @@ def old_memory_source() -> list[str]:
         )
         return []
     return ["--source", str(old)]
+
+
+def serves_another_home() -> bool:
+    """Return whether the installed mcp-memory service may read a database outside this HOME, warning that update leaves it.
+
+    A systemd drop-in or EnvironmentFile can set the database path where update does not read it, so either counts.
+    """
+    from .benchmark.cell.audit import live_memory
+    from .tools.services import services
+
+    unit = services().memory_unit
+    if not unit.exists():
+        return False
+    live = live_memory()[0].resolve()
+    if Path(f"{unit}.d").exists() or re.search(
+        r"^\s*EnvironmentFile\s*=",
+        unit.read_text(encoding="utf-8", errors="replace"),
+        re.MULTILINE,
+    ):
+        reason = f"{tilde(unit)} sets its environment in another file"
+    elif not live.is_relative_to(Path.home().resolve()):
+        reason = f"the mcp-memory service reads {tilde(live)}, outside this HOME"
+    else:
+        return False
+    log(
+        "warn",
+        f"Skipped the memory database move and service restart, because {reason}.",
+    )
+    return True
 
 
 def _holds_database(entry: Path, databases: set[str]) -> bool:
