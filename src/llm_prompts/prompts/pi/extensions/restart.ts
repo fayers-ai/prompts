@@ -1,6 +1,6 @@
 // Adds /restart and the restart tool, which quit pi and start it again on the same session in the same Herdr pane. Without Herdr, it prints the `pi` command that resumes the session.
 // Commands: /restart
-// Env: HERDR_ENV, HERDR_PANE_ID, HERDR_BIN_PATH (set by Herdr), PI_CONTEXT_CHILD (set in a delegate, which cannot restart)
+// Env: HERDR_ENV, HERDR_PANE_ID, HERDR_BIN_PATH (set by Herdr), HC_TERMINAL_ID (set by herdr-core), PI_CONTEXT_CHILD (set in a delegate, which cannot restart)
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -153,7 +153,8 @@ export default function (pi: ExtensionAPI) {
 			const pane = process.env.HERDR_PANE_ID;
 			const manual = `Quit pi, then run: pi ${args.map(quote).join(" ")}`;
 			if (process.env.HERDR_ENV !== "1" || !herdr || !pane) {
-				ctx.ui.notify(`Not in a Herdr pane, so pi cannot restart itself. ${manual}`, "info");
+				const where = process.env.HC_TERMINAL_ID ? "In a herdr-core terminal," : "Not in a Herdr pane, so";
+				ctx.ui.notify(`${where} pi cannot restart itself. ${manual}`, "info");
 				return;
 			}
 			const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pi-restart-")), "restart.log");

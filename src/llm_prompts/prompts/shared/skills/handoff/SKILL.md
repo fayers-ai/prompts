@@ -20,15 +20,17 @@ A live handoff continues the work in a fresh session.
 Unless starting a new session, MUST pass the doc as the `compact_now` `instructions` and omit Step 0.
 MUST use `change_dir` for a cwd or worktree change only when the tool is available and permits the move.
 MUST NOT write `HANDOFF.md` or start a new session unless the user asks for one.
-When starting a new session, {% if has_command("herdr") %}MUST follow the next paragraph.{% else %}write `HANDOFF.md`.{% endif %}
+When starting a new session, {% if has_command("herdr") or has_command("hc") %}MUST follow the next paragraph.{% else %}write `HANDOFF.md`.{% endif %}
 
 {% endif %}
-{% if has_command("herdr") %}
-Inside Herdr (`test "${HERDR_ENV:-}" = 1`),{% if AGENT == "pi" %} when starting a new session,{% endif %} MUST send the doc live per `{{SKILL_DIR}}/live.md` and omit Step 0,
+{% if has_command("herdr") or has_command("hc") %}
+Inside Herdr (`test "${HERDR_ENV:-}" = 1`) or herdr-core (`test -n "${HC_TERMINAL_ID:-}"`),
+{% if AGENT == "pi" %}when starting a new session, {% endif %}MUST send the doc live per `{{SKILL_DIR}}/live.md` and omit Step 0,
 unless the user asks for a disk handoff or has opted out.{% if AGENT != "pi" %} Otherwise:{% endif %}
 
 {% endif %}
-{% if AGENT == "pi" %}Only for a disk handoff{% if has_command("herdr") %} or outside Herdr{% endif %}, write{% else %}Write{% endif %} to `HANDOFF.md` in the workspace root
+{% if AGENT == "pi" %}Only for a disk handoff{% if has_command("herdr") or has_command("hc") %} or outside Herdr and herdr-core{% endif %}, write{% else %}Write{% endif %} to
+`HANDOFF.md` in the workspace root
 (or the directory the work lives in),
 unless the user names another location. One handoff doc at a time - overwrite a
 stale `HANDOFF.md`.

@@ -12,7 +12,7 @@ for (const name of ["herdr", "systemd-run"]) {
 	chmodSync(join(bin, name), 0o755);
 }
 
-useEnv({ TMPDIR: tempDir("restart-tmpdir"), PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR, PI_CONTEXT_CHILD: "", HERDR_ENV: "", HERDR_PANE_ID: "", HERDR_BIN_PATH: "", PATH: process.env.PATH });
+useEnv({ TMPDIR: tempDir("restart-tmpdir"), PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR, PI_CONTEXT_CHILD: "", HERDR_ENV: "", HERDR_PANE_ID: "", HERDR_BIN_PATH: "", HC_TERMINAL_ID: "", PATH: process.env.PATH });
 
 const PLAN = { pid: 42, log: "/t/r.log", pane: "w1:p2", name: "lead", args: ["--session", "/s/it's.jsonl"], herdr: "/bin/herdr" };
 const idle = { isIdle: () => true };
@@ -103,6 +103,13 @@ describe("/restart", () => {
 		const { ctx, quit } = await run({});
 		assert.equal(quit, 0);
 		assert.match(ctx.notices[0][0], /pi '--session' '\/s\.jsonl'/);
+	});
+
+	test("in a herdr-core terminal it tells the user how to resume by hand and does not quit", async () => {
+		process.env.HC_TERMINAL_ID = "t3";
+		const { ctx, quit } = await run({});
+		assert.equal(quit, 0);
+		assert.match(ctx.notices[0][0], /^In a herdr-core terminal, pi cannot restart itself\. Quit pi, then run: pi /);
 	});
 
 	test("the resume command keeps the agent dir, session dir and restriction flags pi started with", async () => {
