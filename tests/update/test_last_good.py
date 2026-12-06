@@ -269,3 +269,49 @@ def test_a_restore_that_cannot_link_the_scripts_back_keeps_the_way_back(
 
     assert last_good.in_use_path(copy).exists()
     assert "restored the previous env" not in capsys.readouterr().err
+
+
+@pytest.mark.real_io
+def test_a_restore_that_leaves_a_script_missing_keeps_the_recover_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    monkeypatch.setattr(setup, "_uv_tools_dir", lambda: env_dir.parent)
+    monkeypatch.setattr(setup, "_startup_problem", lambda env: None)
+
+    def drop_the_script_and_block_the_relink() -> None:
+        (entrypoint.with_name(".core.partial") / "core").mkdir(parents=True)
+        entrypoint.unlink()
+        (env_dir / "bin" / "core").unlink()
+
+    with pytest.raises(ExitReason), setup._last_good(_ENV, dry_run=False):
+        drop_the_script_and_block_the_relink()
+
+    assert entrypoint.with_name("llm-prompts-recover").exists()
+
+
+@pytest.mark.real_io
+def test_the_recover_script_relinks_an_env_it_already_restored(tmp_path: Path) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    shutil.copytree(env_dir, tmp_path / "copy", symlinks=True)
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+    shutil.rmtree(env_dir)
+    (tmp_path / "copy").rename(env_dir)
+    entrypoint.unlink()
+
+    recover = _run(entrypoint.with_name("llm-prompts-recover"))
+
+    assert recover.returncode == 0, recover.stderr
+    assert _run(entrypoint).stdout == "old\n"
+
+
+@pytest.mark.real_io
+def test_the_recover_script_fails_when_the_env_lacks_a_script(tmp_path: Path) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    (env_dir / "bin" / "core").unlink()
+    shutil.copytree(env_dir, tmp_path / "copy", symlinks=True)
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+
+    recover = _run(entrypoint.with_name("llm-prompts-recover"))
+
+    assert recover.returncode != 0

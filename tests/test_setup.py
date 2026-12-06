@@ -685,7 +685,10 @@ class TestRunSetup:
         ("break_restore", "fix"),
         [
             ("copy-gone", "Please reinstall it with: uv tool install"),
-            ("entrypoint-gone", "Please reinstall it with: uv tool install"),
+            (
+                "entrypoint-gone",
+                "Run `{bin}/llm-prompts-recover`, or reinstall it with",
+            ),
             ("rename-fails", "Run `{bin}/llm-prompts-recover`, or reinstall it with"),
         ],
     )
@@ -834,6 +837,7 @@ class TestRunSetup:
             f'#!/bin/sh\n[ "$1" = -P ] && exec {sys.executable} "$@"\n'
         )
         (env_dir / "bin" / "python").chmod(0o755)
+        (env_dir / "bin" / "core").write_text("")
         (env_dir / "version").write_text("old")
         setup._snapshot(env_dir, _last_good(tools_dir))
         _replace(env_dir / "version", "new")
@@ -938,14 +942,14 @@ class TestRunSetup:
         monkeypatch.setattr(setup, "_git_dependencies", lambda tools: ["dep"])
         marker = tools_dir / "core" / "version"
         marker.write_text("old")
-        problem: list[str] = []
         monkeypatch.setattr(
-            setup, "_startup_problem", lambda env: problem[0] if problem else None
+            setup,
+            "_startup_problem",
+            lambda env: "broken" if marker.read_text() == "new" else None,
         )
 
         def break_env(argv: list[str], kwargs: Any) -> subprocess.CompletedProcess[str]:
             _replace(marker, "new")
-            problem.append("broken")
             return subprocess.CompletedProcess(argv, 1, "", "")
 
         fake_subprocess.on("uv", "tool", "upgrade", side_effect=break_env)
