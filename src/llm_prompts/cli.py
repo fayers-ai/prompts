@@ -1202,15 +1202,10 @@ def _print_update_status() -> None:
 
 
 def _print_leftovers() -> None:
-    """Print the files the tools left at their old paths, which nothing reads any more."""
-    from .home import leftovers, tilde
+    """Print the memory databases and other files the tools left at their old paths."""
+    from .home import leftovers_report
 
-    found = leftovers()
-    if not found:
-        print("No leftover files at old paths.")
-        return
-    print("Files left at old paths. Nothing reads them, so you can delete them:")
-    print("\n".join(f"  {tilde(path)}" for path in found))
+    print(leftovers_report())
 
 
 def _auto_migrate_memory_db() -> None:

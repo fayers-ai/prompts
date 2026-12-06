@@ -37,10 +37,31 @@ def _kind_in_old_config(name: str) -> str:
     )
 
 
+def _old_dirs(tools: tuple[str, ...] = TOOLS) -> list[Path]:
+    if os.environ.get(tool_paths.ROOT_ENV):
+        return []
+    return [
+        old
+        for tool in tools
+        for kind in tool_paths.KINDS
+        if (old := tool_paths.old_tool_dir(tool, kind))
+        != tool_paths.tool_dir(tool, kind)
+        and old.is_dir()
+        and any(old.iterdir())
+    ]
+
+
+def old_memory_databases() -> list[Path]:
+    """Return the memory databases left in a folder mcp-memory used before its current folders."""
+    return sorted(
+        path for old in _old_dirs(("mcp-memory",)) for path in old.rglob("memory.db")
+    )
+
+
 def leftovers() -> list[Path]:
     """Return the user's files and folders left at a place a tool used before its current folders.
 
-    Nothing reads or removes them. A folder holding the memory service's database is never listed.
+    Nothing reads or removes them. A folder holding a memory database file is never listed.
     """
     from .benchmark.cell.audit import live_memory
 
@@ -49,13 +70,8 @@ def leftovers() -> list[Path]:
     database = live_memory()[0]
     found = [
         old
-        for tool in TOOLS
-        for kind in tool_paths.KINDS
-        if (old := tool_paths.old_tool_dir(tool, kind))
-        != tool_paths.tool_dir(tool, kind)
-        and old.is_dir()
-        and any(old.iterdir())
-        and not database.is_relative_to(old)
+        for old in _old_dirs()
+        if not database.is_relative_to(old) and not any(old.rglob("memory.db*"))
     ]
     folders = {kind: tool_paths.tool_dir(TOOL, kind) for kind in tool_paths.KINDS}
     if folders["data"] != folders["state"]:
@@ -71,6 +87,27 @@ def leftovers() -> list[Path]:
             if folders[_kind_in_old_config(path.name)] != folders["config"]
         )
     return found
+
+
+def leftovers_report() -> str:
+    """Return doctor's report of the memory databases to move and the files to delete."""
+    databases, found = old_memory_databases(), leftovers()
+    lines = []
+    if databases:
+        lines += [
+            "Memory databases at an old path. Do not delete them. Stop mcp-memory's server,",
+            "then move each one to mcp-memory's current path:",
+            *(
+                f"  mcp-memory utils migrate-db --source {tilde(db)}"
+                for db in databases
+            ),
+        ]
+    if found:
+        lines += [
+            "Files left at old paths. Nothing reads them, so you can delete them:",
+            *(f"  {tilde(path)}" for path in found),
+        ]
+    return "\n".join(lines) or "No leftover files at old paths."
 
 
 class Home:
