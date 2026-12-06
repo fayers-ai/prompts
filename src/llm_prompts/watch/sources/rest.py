@@ -17,9 +17,9 @@ GH_DEFAULT_REPO = "{owner}/{repo}"
 BOOLEAN = ["true", "false"]
 
 
-def now() -> str:
-    """Return the current UTC time in GitHub's timestamp format."""
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+def now(ago: float = 0) -> str:
+    """Return the UTC time `ago` seconds back in GitHub's timestamp format."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - ago))
 
 
 def parse_target(text: str, kind: str = "PR", path: str = "pull") -> tuple[str, int]:

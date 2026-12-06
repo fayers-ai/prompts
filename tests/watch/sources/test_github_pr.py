@@ -16,6 +16,7 @@ from llm_prompts.home import live_dir
 from llm_prompts.watch.core.runner import watch
 from llm_prompts.watch.core.store import Persisted
 from llm_prompts.watch.sources.github_pr import GithubPrDiscovery, GithubPrSource
+from llm_prompts.watch.sources.rest import now
 
 
 class FakeGithub:
@@ -57,9 +58,11 @@ class FakeGithub:
         runs: list[dict[str, Any]] | None = None,
         labels: tuple[str, ...] = (),
         queue: tuple[str, ...] = (),
+        updated_at: str | None = None,
     ) -> None:
         self.bodies["repos/o/r/pulls/7"] = {
             "state": "open",
+            "updated_at": updated_at,
             "merged": False,
             "draft": False,
             "auto_merge": None,
@@ -96,7 +99,9 @@ class FakeGithub:
             "statuses": [],
         }
 
-    def status(self, *statuses: tuple[str, str]) -> None:
+    def status(
+        self, *statuses: tuple[str, str], updated_at: str = "2026-01-01T00:00:05Z"
+    ) -> None:
         """Serve a combined status built from (context, state) pairs."""
         states = {state for _, state in statuses}
         self.bodies["repos/o/r/commits/abc123/status?per_page=100"] = {
@@ -105,7 +110,12 @@ class FakeGithub:
             ),
             "total_count": len(statuses),
             "statuses": [
-                {"context": context, "state": state} for context, state in statuses
+                {
+                    "context": context,
+                    "state": state,
+                    "updated_at": updated_at,
+                }
+                for context, state in statuses
             ],
         }
 
@@ -445,11 +455,59 @@ def test_gh_pr_ci_drops_a_cancelled_run_a_newer_run_of_its_workflow_replaced(
     assert GithubPrSource("o/r", 7, None).poll()["ci"] == ci
 
 
-def test_gh_pr_ci_fails_when_a_commit_status_fails(github: FakeGithub) -> None:
-    github.pr([{"status": "completed", "conclusion": "success"}])
-    github.status(("dependencies", "failure"))
+@pytest.mark.parametrize(
+    ("run", "ci", "edited"),
+    [
+        ({"status": "completed", "conclusion": "success"}, "fail", ""),
+        (
+            {"status": "completed", "conclusion": "success"},
+            "fail",
+            "2026-01-01T00:00:09Z",
+        ),
+        ({"status": "completed", "conclusion": "success"}, "pending", "now"),
+        ({"status": "completed", "conclusion": "success"}, "pending", "same"),
+        ({"status": "queued", "conclusion": None, "started_at": None}, "pending", ""),
+        (
+            {
+                "status": "in_progress",
+                "conclusion": None,
+                "started_at": "2026-01-01T00:00:05Z",
+            },
+            "pending",
+            "",
+        ),
+        (
+            {
+                "status": "in_progress",
+                "conclusion": None,
+                "started_at": "2026-01-01T00:00:00Z",
+            },
+            "fail",
+            "",
+        ),
+        (
+            {
+                "status": "queued",
+                "conclusion": None,
+                "started_at": "2026-01-01T00:00:09Z",
+            },
+            "pending",
+            "",
+        ),
+    ],
+)
+def test_gh_pr_ci_fails_when_a_commit_status_fails_unless_a_later_run_may_redo_it(
+    github: FakeGithub, run: dict[str, Any], ci: str, edited: str
+) -> None:
+    github.pr(
+        [run], updated_at={"now": (stamp := now()), "same": stamp}.get(edited, edited)
+    )
+    github.status(
+        ("dependencies", "failure"),
+        updated_at=stamp if edited == "same" else "2026-01-01T00:00:05Z",
+    )
 
-    assert GithubPrSource("o/r", 7, None).poll()["ci"] == "fail"
+    assert GithubPrSource("o/r", 7, None).poll()["ci"] == ci
 
 
 def test_gh_pr_ci_ignores_a_pending_owner_review_status_when_runs_passed(
