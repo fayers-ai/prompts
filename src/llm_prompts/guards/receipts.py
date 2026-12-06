@@ -155,7 +155,7 @@ def reviewed(toplevel: Path, rev: str = "HEAD") -> bool:
 
 def review_block(action: str) -> str:
     """Return the block for an action on a diff without a clean review."""
-    return f"MUST run the pr-review skill on the current diff before {action}. It needs both receipts: filter_findings.py --scope, then filter_findings.py printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by that checkout's HEAD. A receipt from a call that runs alongside this one does not count yet: run {action} in a later call. Ask the user if the loop stopped without CLEAN."
+    return f"MUST run the pr-review skill on the current diff before {action}. It needs both receipts: filter_findings.py --scope, then filter_findings.py printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by the patch ID of that checkout's diff. A receipt from a call that runs alongside this one does not count yet: run {action} in a later call. Ask the user if the loop stopped without CLEAN. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again."
 
 
 def _key(toplevel: Path, command: str) -> str:
