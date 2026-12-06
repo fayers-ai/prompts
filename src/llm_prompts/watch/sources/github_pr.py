@@ -436,5 +436,13 @@ class GithubPrSource(CachedRest):
                 pull["state"] == "open"
                 and not pull.get("draft")
                 and pull.get("auto_merge") is None
+                and [  # GitHub clears auto_merge while the PR is in the merge queue.
+                    event["event"]
+                    for event in self._get_all(
+                        f"repos/{self._repo}/issues/{self._number}/events{PAGE}"
+                    )
+                    if event["event"].endswith("_merge_queue")
+                ][-1:]
+                != ["added_to_merge_queue"]
             ).lower(),
         }
