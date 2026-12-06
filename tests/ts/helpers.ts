@@ -47,6 +47,7 @@ export interface FakePi {
 	tools: Record<string, Tool>;
 	/** [content, options] pairs passed to sendUserMessage */
 	sent: unknown[][];
+	sentMessages: unknown[][];
 	/** [customType, data] pairs passed to appendEntry */
 	appended: [string, unknown][];
 	/** [event, payload] pairs put on the event bus */
@@ -127,6 +128,7 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 		commands: {},
 		tools: {},
 		sent: [],
+		sentMessages: [],
 		appended: [],
 		emitted: [],
 		activeTools: [],
@@ -136,6 +138,7 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 			emit: (event: string, payload: unknown) => pi.emitted.push([event, structuredClone(payload)]),
 			on: () => () => {},
 		},
+		sendMessage: (...args: unknown[]) => void pi.sentMessages.push(args),
 		...state,
 		on: (event: string, handler: Handler) => void (pi.handlers[event] ??= []).push(handler),
 		registerTool: (tool: Tool) => void (pi.tools[tool.name] = tool),

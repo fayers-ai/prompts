@@ -90,6 +90,11 @@ function remindMessage(ctx: ExtensionContext) {
 	return content ? { customType: REMIND_TYPE, content, display: false } : undefined;
 }
 
+function sendReminder(pi: Pick<ExtensionAPI, "sendMessage">, ctx: ExtensionContext) {
+	const message = remindMessage(ctx);
+	if (message) pi.sendMessage(message, { deliverAs: "steer" });
+}
+
 export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => refresh(ctx));
 	pi.on("session_tree", (_event, ctx) => refresh(ctx));
@@ -108,13 +113,11 @@ export default function (pi: ExtensionAPI) {
 		}
 	});
 
+	pi.on("session_compact", (_event, ctx) => sendReminder(pi, ctx));
+
 	pi.on("before_agent_start", (_event, ctx) => {
 		const message = remindMessage(ctx);
 		if (message) return { message };
-	});
-	pi.on("context", (event, ctx) => {
-		const message = remindMessage(ctx);
-		if (message) return { messages: [...event.messages, { role: "custom" as const, ...message, timestamp: Date.now() }] };
 	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
