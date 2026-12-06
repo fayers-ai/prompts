@@ -261,6 +261,7 @@ class TestRunReady:
         ci: str | WatchError = "pass",
         pr_labels: str = "docs",
         slug: str | None = None,
+        conflicts: str = "false",
     ) -> int:
         fake_subprocess.on("remote", "get-url", "upstream", returncode=2)
         fake_subprocess.on(
@@ -278,31 +279,34 @@ class TestRunReady:
             source.return_value.poll.side_effect = (
                 ci
                 if isinstance(ci, WatchError)
-                else lambda: {"ci": ci, "labels": pr_labels}
+                else lambda: {"ci": ci, "labels": pr_labels, "conflicts": conflicts}
             )
             return contribute.run_ready(tmp_path, 7, tier, slug)
 
     @pytest.mark.parametrize(
-        ("ci", "pr_labels", "reason"),
+        ("ci", "pr_labels", "conflicts", "reason"),
         [
             *(
-                (ci, "docs", f"CI is {ci})")
+                (ci, "docs", "false", f"CI is {ci})")
                 for ci in ("pending", "fail", "none", "approval")
             ),
             (
                 "pass",
                 "blocked:checks,blocked:dependencies,blocked",
+                "false",
                 "blocked by blocked:checks, blocked)",
             ),
-            ("pass", "blocked:checks", "blocked by blocked:checks)"),
+            ("pass", "blocked:checks", "false", "blocked by blocked:checks)"),
             (
                 "pass",
-                "blocked:conflicts",
-                "blocked by blocked:conflicts)\nGitHub runs no CI or PR events (body edits, reruns) while the PR conflicts. Rebase it on main first.",
+                "docs",
+                "true",
+                "blocked by a merge conflict)\nGitHub runs no CI or PR events (body edits, reruns) while the PR conflicts. Rebase it on main first.",
             ),
             (
                 WatchError("GitHub request failed for octo/widgets#7."),
                 "docs",
+                "false",
                 "GitHub request failed for octo/widgets#7.)",
             ),
         ],
@@ -314,9 +318,19 @@ class TestRunReady:
         capsys: pytest.CaptureFixture[str],
         ci: str | WatchError,
         pr_labels: str,
+        conflicts: str,
         reason: str,
     ) -> None:
-        assert self._run(fake_subprocess, tmp_path, ci=ci, pr_labels=pr_labels) == 1
+        assert (
+            self._run(
+                fake_subprocess,
+                tmp_path,
+                ci=ci,
+                pr_labels=pr_labels,
+                conflicts=conflicts,
+            )
+            == 1
+        )
 
         assert capsys.readouterr().out == f"#7: not marked ready ({reason}\n"
         assert not any(verb.startswith("gh pr") for verb in fake_subprocess.verbs)
@@ -332,7 +346,10 @@ class TestRunReady:
     def test_tier_labels_before_ready_then_enables_auto_merge(
         self, fake_subprocess: FakeSubprocess, tmp_path: Path, tier: str, removed: str
     ) -> None:
-        assert self._run(fake_subprocess, tmp_path, tier) == 0
+        assert (
+            self._run(fake_subprocess, tmp_path, tier, pr_labels="blocked:conflicts")
+            == 0
+        )
 
         assert fake_subprocess.verbs[-3:] == [
             f"gh pr edit 7 --repo octo/widgets --add-label review:{tier} --remove-label {removed}",
