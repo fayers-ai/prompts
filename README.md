@@ -46,7 +46,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      243 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |     1032 |       60 |     94% |136-137, 163-164, 171-184, 292-293, 317, 729, 732, 774, 799, 805, 844, 852, 891, 1048, 1272-1274, 1287-1290, 1378-1387, 2034-2036, 2039-2045, 2057-2059, 2070-2076, 2086, 2091, 2103, 2351-2352, 2357 |
+| src/llm\_prompts/cli.py                                                  |     1027 |       60 |     94% |136-137, 163-164, 171-184, 292-293, 317, 729, 732, 774, 799, 805, 844, 852, 891, 1048, 1267-1269, 1282-1285, 1373-1382, 2029-2031, 2034-2040, 2052-2054, 2065-2071, 2081, 2086, 2098, 2346-2347, 2352 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/colors.py                                        |        6 |        0 |    100% |           |
 | src/llm\_prompts/common/console.py                                       |       18 |        1 |     94% |        48 |
@@ -90,7 +90,7 @@
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell\_rules.py                                  |      148 |        7 |     95% |133, 189, 199-200, 221-222, 266 |
-| src/llm\_prompts/home.py                                                 |       64 |        5 |     92% |120-121, 133-134, 149 |
+| src/llm\_prompts/home.py                                                 |       78 |        6 |     92% |42, 157-158, 170-171, 186 |
 | src/llm\_prompts/hooks/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
 | src/llm\_prompts/hooks/reinstall.py                                      |      437 |       29 |     93% |80-81, 87-89, 138, 243, 256-257, 511, 514-515, 543-544, 570-572, 650, 689-690, 715, 723, 731-732, 807-808, 834-836 |
@@ -214,7 +214,7 @@
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
 | tests/test\_github\_api.py                                               |      166 |        0 |    100% |           |
 | tests/test\_handoff\_block.py                                            |       14 |        0 |    100% |           |
-| tests/test\_home.py                                                      |       68 |        0 |    100% |           |
+| tests/test\_home.py                                                      |       76 |        0 |    100% |           |
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
 | tests/test\_hooks.py                                                     |     1004 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       89 |        0 |    100% |           |
@@ -283,7 +283,7 @@
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47069** |  **849** | **98%** |           |
+| **TOTAL**                                                                | **47086** |  **850** | **98%** |           |
 
 
 ## Setup coverage badge
