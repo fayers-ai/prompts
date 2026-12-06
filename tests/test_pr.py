@@ -42,6 +42,7 @@ def _run(
     rebased: bool = False,
     ci_status: int | None = 0,
     prefix: str = PREFIX,
+    upstream: bool = False,
 ) -> tuple[int, MagicMock, MagicMock]:
     with (
         patch(
@@ -53,7 +54,13 @@ def _run(
             return_value=CheckResult(size_passed, [], [], "size report"),
         ) as size,
         patch("llm_prompts.github.pr.require_judge"),
-        patch("llm_prompts.github.pr.review_and_fix", return_value=clean),
+        patch(
+            "llm_prompts.github.pr.review_and_fix",
+            side_effect=lambda _path, _number, _branch, base, _after: (
+                clean and base == ("upstream/main" if upstream else "origin/main")
+            ),
+        ),
+        patch("llm_prompts.github.pr.github_api.has_upstream", return_value=upstream),
         patch(
             "llm_prompts.github.pr._require_pr_head",
             return_value="aaa",
@@ -83,15 +90,18 @@ def _run(
     return status, update, ready
 
 
-@pytest.mark.parametrize("prefix", [PREFIX, ""])
+@pytest.mark.parametrize(("prefix", "upstream"), [(PREFIX, False), ("", True)])
 def test_a_pr_is_synced_then_marked_ready(
-    fake_subprocess: FakeSubprocess, prefix: str
+    fake_subprocess: FakeSubprocess, prefix: str, upstream: bool
 ) -> None:
     _view(fake_subprocess)
 
-    status, update, ready = _run(prefix=prefix)
+    status, update, ready = _run(prefix=prefix, upstream=upstream)
 
-    assert status == 0
+    assert (status, fake_subprocess.verbs[-1]) == (
+        0,
+        f"fetch --quiet {'upstream' if upstream else 'origin'} main",
+    )
     update.assert_called_once_with(REPO, True, (7,))
     ready.assert_called_once_with(REPO, 7, "agent")
 
