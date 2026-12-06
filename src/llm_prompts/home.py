@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import os
 import pwd
+import re
 import shlex
 import sqlite3
 from contextlib import closing
@@ -24,6 +25,7 @@ _KIND_OF_FILE_IN_OLD_CONFIG = {
     "telemetry.json": "state",
 }
 _SQLITE_HEADER = b"SQLite format 3\x00"
+_BACKUP_NAME = re.compile(r"-\d{8}T\d{12}Z(\.[^.]+)?(\.partial)?$")
 _STATE_FILES_IN_OLD_DATA = (
     "auto-update.lock",
     "auto-update-failed.json",
@@ -88,12 +90,16 @@ def _databases(folder: Path) -> list[Path]:
 
 
 def old_memory_databases() -> list[Path]:
-    """Return the memory databases left in a folder mcp-memory used before its current folders."""
+    """Return the memory databases left in a folder mcp-memory used before its current folders.
+
+    A file named like an mcp-memory backup, ``<stem>-<UTC stamp><suffix>`` with an optional ``.partial``
+    while it is written, is skipped wherever it sits.
+    """
     return [
         path
         for old in _old_dirs(("mcp-memory",))
         for path in _databases(old)
-        if _is_memory_database(path)
+        if not _BACKUP_NAME.search(path.name) and _is_memory_database(path)
     ]
 
 
