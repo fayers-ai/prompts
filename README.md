@@ -133,12 +133,14 @@
 | src/llm\_prompts/telemetry\_core.py                                      |      337 |       13 |     96% |80-81, 89-90, 229, 310-311, 508-509, 547-549, 631 |
 | src/llm\_prompts/tool\_paths.py                                          |       26 |        0 |    100% |           |
 | src/llm\_prompts/tools/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
-| src/llm\_prompts/tools/auto\_update.py                                   |      180 |        7 |     96% |39, 170-173, 243-245 |
+| src/llm\_prompts/tools/auto\_update.py                                   |      181 |        7 |     96% |39, 170-173, 245-247 |
 | src/llm\_prompts/tools/clones.py                                         |      248 |       11 |     96% |75, 93-94, 167, 169, 200-201, 211, 316-318 |
+| src/llm\_prompts/tools/env/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
+| src/llm\_prompts/tools/env/last\_good.py                                 |       83 |        4 |     95% |149-150, 212-215 |
 | src/llm\_prompts/tools/plugins.py                                        |      198 |       14 |     93% |48, 135-136, 140-141, 165-169, 185, 215, 244, 304, 314, 422, 478 |
 | src/llm\_prompts/tools/repos.py                                          |       17 |        0 |    100% |           |
 | src/llm\_prompts/tools/services.py                                       |       13 |        0 |    100% |           |
-| src/llm\_prompts/tools/setup.py                                          |      581 |       22 |     96% |202, 327, 330, 351-352, 398-399, 643-644, 788-789, 919-920, 945-946, 1165-1168, 1219-1220, 1224 |
+| src/llm\_prompts/tools/setup.py                                          |      561 |       22 |     96% |212, 337, 340, 361-362, 408-409, 653-654, 798-799, 860-861, 887-888, 1117-1120, 1172-1173, 1177 |
 | src/llm\_prompts/tools/skills/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/commands.py                                |       61 |        2 |     97% |     75-76 |
 | src/llm\_prompts/watch/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
@@ -304,6 +306,7 @@
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/update/test\_auto\_update\_record.py                               |        5 |        0 |    100% |           |
 | tests/update/test\_fetch\_auth.py                                        |       40 |        0 |    100% |           |
+| tests/update/test\_last\_good.py                                         |      113 |        0 |    100% |           |
 | tests/update/test\_old\_layout.py                                        |      131 |        2 |     98% |  153, 157 |
 | tests/watch/sources/test\_github\_issue.py                               |       84 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr.py                                  |      422 |        0 |    100% |           |
@@ -313,7 +316,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **48197** |  **864** | **98%** |           |
+| **TOTAL**                                                                | **48374** |  **868** | **98%** |           |
 
 
 ## Setup coverage badge
