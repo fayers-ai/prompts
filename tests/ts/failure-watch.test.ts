@@ -100,4 +100,27 @@ describe("failure-watch", () => {
 		await ext.fire("tool_result", { toolName: "codemode", isError: false, content: [{ type: "text", text: "ok" }] });
 		assert.equal(await note(), undefined);
 	});
+
+	describe("retrospective due", () => {
+		const done = { toolName: "work", isError: false, input: { action: "done" }, content: [] };
+		const readSkill = { toolName: "read", isError: false, input: { path: "/x/skills/retrospective/SKILL.md" }, content: [] };
+
+		test("is due after a compaction or work done until the skill is read", async () => {
+			for (const event of ["session_compact", "work"]) {
+				const { ext, note } = await load(true);
+				await (event === "work" ? ext.fire("tool_result", done) : ext.fire("session_compact", {}, ext.ctx));
+				assert.match((await note())!, /retrospective due: run the retrospective skill/);
+				assert.match((await note())!, /retrospective due/);
+				await ext.fire("tool_result", readSkill);
+				assert.equal(await note(), undefined);
+			}
+		});
+
+		test("is silent when maintenance is off", async () => {
+			const { ext, note } = await load(false);
+			await ext.fire("session_compact", {}, ext.ctx);
+			await ext.fire("tool_result", done);
+			assert.equal(await note(), undefined);
+		});
+	});
 });
