@@ -5,7 +5,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { getCurrentTools } from "@earendil-works/pi-ai";
-import { loadExtension, tempDir, useEnv } from "./helpers.ts";
+import { loadExtension, tempDir, useEnv } from "./helpers.ts"; import { addAsks } from "./work/asks.ts";
 import { childGuard, COLD_CARD, ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { trackPrefix } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 import { AUTO_RESUME_LIMIT, isLive, MAIN_TOOLS_WAIT, MEMBERS_FILE, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
@@ -1413,8 +1413,8 @@ describe("fork tool", () => {
 		});
 
 		test("fork_resume with a task on a running fork queues it, lists it, and starts it after the fork replies, on its work ask", async () => {
-			const gate = path.join(agentDir, `gate-queue-${randomUUID()}`);
-			const { tools, appended, ctx } = await start({ task: `STUB_GATE:${gate}`, name: "busy", model: "prov/cheap", work: "first-ask" });
+			const gate = path.join(agentDir, `gate-queue-${randomUUID()}`); const workCwd = addAsks(agentDir, tempDir("work-asks"), ["first-ask", "next-ask"]);
+			const { tools, appended, ctx } = await start({ task: `STUB_GATE:${gate}`, name: "busy", model: "prov/cheap", work: "first-ask" }, workCwd);
 			await eventually(() => registryOf().all().some((run) => run.name === "busy" && isLive(run) && run.work === "first-ask"));
 			const queued = await tools.fork_resume.execute("r", { name: "busy", task: "STUB_INSPECT", work: "next-ask" }, undefined, undefined, ctx);
 			assert.equal(queued.content[0].text, "queued for fork busy (background): STUB_INSPECT starts after it replies");
