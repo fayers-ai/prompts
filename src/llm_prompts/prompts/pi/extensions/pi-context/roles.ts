@@ -228,6 +228,7 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	if (worktree && repo && SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && namesMainCheckout(input.command, worktree, repo)) {
 		return { block: true, reason: `role ${role.name} may not name the main checkout ${repo} in a command, even to read it. Use your worktree ${worktree} instead` };
 	}
+	if (SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && GIT_STASH.test(input.command.replace(QUOTED, "''"))) return { block: true, reason: `role ${role.name} may not run git stash, because every worktree of the repo shares one stash list. Make a WIP commit or use git diff > file instead` };
 	if (!(WRITE_TOOLS.includes(toolName) || startsProcess(toolName, input))) return undefined;
 	if (!worktree) return { block: true, reason: `role ${role.name} has no worktree to write in` };
 	const target = PATH_ARGS.map((key) => input[key]).find((value) => typeof value === "string");
@@ -238,8 +239,9 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	return { block: true, reason: `role ${role.name} may write only inside ${worktree}` };
 }
 
+const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
+const GIT_STASH = /(?:^|[;&|\n(]\s*)(?:\w+=\S*\s+|env\s+(?:-\S+\s+)*)*git(?:\s+(?:-[cC]\s+\S+|-\S+))*\s+stash\b(?!\s+(?:list|show)\b)/;
 const shellQuote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
-
 const SEPARATOR = /[;&|\n]/;
 
 /** Whether the text at `offset` is an operand of an `ln` command other than its last, which names what the link points at, not a path it writes. */
@@ -320,7 +322,7 @@ const stringsOr = (value: unknown, fallback: string[]) => (Array.isArray(value) 
 const onlyRuns = (command: string, prefixes: string[]) =>
 	command
 		.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[^]*?\n\s*\2(?=[\s)]|$)/g, "<<$2")
-		.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''")
+		.replace(QUOTED, "''")
 		.split(/&&|\|\||[;|\n]/).map((part) => part.trim()).filter((part) => part && !/^cd(\s|$)/.test(part)).every((part) => prefixes.some((prefix) => part === prefix || part.startsWith(`${prefix} `))) && /\S/.test(command);
 
 /**
