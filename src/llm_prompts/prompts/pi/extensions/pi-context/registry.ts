@@ -48,6 +48,8 @@ export type Run = {
 	/** The model of a cold worker. */
 	model?: string;
 	startedAt: number;
+	/** When the run first started, kept across `fork_resume`: the start of the usage billed to it. */
+	firstStartedAt?: number;
 	endedAt?: number;
 	/** When the delegate's last model request ended, which starts its prompt cache's lifetime. */
 	lastRequestAt?: number;
@@ -109,10 +111,15 @@ export const cacheText = (left: number): string => (left > 0 ? `cache ${Math.cei
 /** The session file a run's delegate wrote: the seed of a warm fork, or the newest session of a cold worker. */
 export function sessionFileOf(files: string, cold: boolean): string | undefined {
 	if (!cold) return fs.existsSync(path.join(files, "seed.jsonl")) ? path.join(files, "seed.jsonl") : undefined;
+	return coldSessionFilesOf(files).at(-1);
+}
+
+/** Every session a cold worker's run wrote, oldest first: one per cold start or cold resume. */
+export function coldSessionFilesOf(files: string): string[] {
 	const sessions = path.join(files, "session");
-	if (!fs.existsSync(sessions)) return undefined;
+	if (!fs.existsSync(sessions)) return [];
 	const found = fs.readdirSync(sessions, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".jsonl")).map((file) => path.join(sessions, file));
-	return found.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs).at(-1);
+	return found.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
 }
 
 /** How many times in a row a new session resumes a lost run by itself before it reports the run lost instead. */

@@ -56,10 +56,10 @@ test("context estimate is the last usage plus trailing bytes, ignoring failed re
 	assert.equal(ext.module.scanTokens(scan), 500);
 });
 
-test("usage totals sum every usage-bearing entry, including failed replies and tools", async () => {
+test("billed totals sum the tokens and cost of every usage-bearing entry, including failed replies and tools", async () => {
 	writeFileSync(session(), costed(1.5) + costed(0.25, "assistant", "aborted") + costed(0.125, "toolResult") + costed(0.0625, "usage") + toolResult("no usage here"));
 	await read();
-	assert.deepEqual(ext.module.scanUsage(scan), { tokens: 20, cost: 1.9375 });
+	assert.deepEqual(ext.module.scanUsage(scan), { tokens: 4 * 20, cost: 1.9375 });
 });
 
 test("a half-written line waits and a shrunken file restarts", async () => {
@@ -74,7 +74,7 @@ test("a half-written line waits and a shrunken file restarts", async () => {
 	assert.equal(await tokens(), 200);
 });
 
-test("sampling reads live children and counts every child's usage in the tree", async () => {
+test("sampling reads live children and counts every child's billed usage in the tree", async () => {
 	writeFileSync(join(dir, "c1.jsonl"), costed(2.0) + assistant(2000));
 	writeFileSync(join(dir, "f1.jsonl"), costed(0.5));
 	writeFileSync(session(), costed(1.0));
@@ -85,7 +85,7 @@ test("sampling reads live children and counts every child's usage in the tree", 
 	const { tree, session: lead, nodes } = await ext.module.sampleChildren(scan, new Map(), { windowOf: () => 10000 });
 	assert.deepEqual(nodes.map((n: any) => [n.sessionId, n.state, n.tokens, n.contextWindow]), [["c1", "live", 2000, 10000], ["f1", "finished", 400, 1000]]);
 	assert.deepEqual(lead, { tokens: 20, cost: 1.0 });
-	assert.deepEqual(tree, { tokens: 20 + 2000 + 20, cost: 3.5 });
+	assert.deepEqual(tree, { tokens: 20 + 20 + 2000 + 20, cost: 3.5 });
 });
 
 test("a finished child is read once, then never again", async () => {
@@ -118,7 +118,15 @@ test("fork runs become children whose seed cost before the fork started is not c
 	]);
 	const { tree, nodes } = await ext.module.sampleChildren(scan, new Map());
 	assert.deepEqual(nodes.map((n: any) => [n.label, n.definition, n.state, n.tokens]), [["warm", "reader", "live", 3000], ["gone", "writer", "finished", null]]);
-	assert.equal(tree.cost, 0.5);
+	assert.deepEqual(tree, { tokens: 20 + 3000, cost: 0.5 });
+});
+
+test("a resumed fork keeps billing from its first start", async () => {
+	const stamped = (cost: number, timestamp: string) => line({ ...JSON.parse(costed(cost)), timestamp });
+	writeFileSync(join(dir, "f", "seed.jsonl"), stamped(5, "2026-01-01T00:00:00Z") + stamped(0.5, "2026-01-03T00:00:00Z") + stamped(0.25, "2026-01-05T00:00:00Z"));
+	const [firstStartedAt, startedAt] = ["2026-01-02T00:00:00Z", "2026-01-04T00:00:00Z"].map(Date.parse);
+	ext.module.addForkChildren(scan, new Map(), [{ id: "r1", name: "warm", role: "reader", state: "running", files: join(dir, "f"), startedAt, firstStartedAt }]);
+	assert.equal((await ext.module.sampleChildren(scan, new Map())).tree.cost, 0.75);
 });
 
 test("fork children skip queued runs and add a live team's members, as the fork widget counts them", async () => {
@@ -155,7 +163,20 @@ test("a live cold worker's tokens come from its session directory", async () => 
 	assert.equal(await tokens(), 9000);
 });
 
-test("the total counts only live sessions and marks unknown and partial", () => {
+test("a resumed cold worker bills every session file it has had, live and after a reload", async () => {
+	const [sessions, seed] = [join(dir, "c", "session"), join(dir, "c", "seed.jsonl")];
+	writeFileSync(seed, costed(0.125));
+	writeFileSync(join(sessions, "a.jsonl"), costed(0.5) + costed(0.25));
+	const run = { id: "r1", name: "cold", role: "reader", state: "running", model: "prov/mod", files: join(dir, "c"), startedAt: 0 };
+	const cost = async (scans: Map<string, unknown>) => (ext.module.addForkChildren(scan, scans, [run]), (await ext.module.sampleChildren(scan, scans)).tree.cost);
+	const scans = new Map();
+	assert.equal(await cost(scans), 0.875);
+	writeFileSync(join(sessions, "b.jsonl"), costed(2));
+	[[join(sessions, "a.jsonl"), 1], [join(sessions, "b.jsonl"), 2], [sessions, 2]].forEach(([file, at]) => memory.touch(file as string, at as number));
+	assert.deepEqual([await cost(scans), await cost(new Map())], [2.875, 2.875]);
+});
+
+test("the report counts only live sessions and the footer shows the billed tree total and its rate", () => {
 	const sample = {
 		nodes: [node("a", "live", 2000, 10000, 20), node("b", "live", null, null, null), node("c", "finished", 400, 1000, 40)],
 		partial: false,
@@ -176,9 +197,8 @@ test("the total counts only live sessions and marks unknown and partial", () => 
 			"Tree cumulative: 9.0M tokens, $8.40",
 		].join("\n"),
 	);
-	assert.equal(ext.module.formatFooter({ tokens: 1000, contextWindow: 10000, percent: 10 }, sample), "\u03a33k+ (2 agents 2k+) tree 9.0M $1.20/$8.40");
-	assert.equal(ext.module.formatContext(undefined, { ...bare, nodes: [node("a", "live", 5000, 10000, 50)] }), "\u03a35k+ (1 agent 5k) tree 0");
-	assert.equal(ext.module.formatFooter(undefined, bare), "\u03a30+ tree 0 $0.00/$0.00 partial");
+	assert.equal(ext.module.formatContext(sample, 45_000), "\u03a39.0M 45k/min");
+	assert.equal(ext.module.formatContext(bare, 0), "\u03a30 0/min partial");
 	assert.equal(ext.module.formatCost({ ...bare, session: { tokens: 0, cost: 585.57 }, tree: { tokens: 0, cost: 765.04 } }), "$586/$765");
 });
 
@@ -191,20 +211,28 @@ describe("publishing the footer", () => {
 		events.on("zentui:variable-capability", (payload) => {
 			if (active.includes(payload.key)) payload.active = true;
 		});
-		ext.module.publishFooter({ events }, { setStatus: (...args: unknown[]) => statuses.push(args) }, { tokens: 79_000, contextWindow: 1_000_000, percent: 7.9 }, sample);
+		ext.module.publishFooter({ events }, { setStatus: (...args: unknown[]) => statuses.push(args) }, sample, 12_000);
 		return { published: events.emitted.filter(([event]) => event === "zentui:variable").map(([, { key, text }]: any) => [key, text]), statuses };
 	};
 
 	test("active variables are published and the status line cleared", () => {
 		assert.deepEqual(publish(keys), {
-			published: [[keys[0], "\u03a379k tree 109.6M"], [keys[1], "$1.20/$8.40"]],
+			published: [[keys[0], "\u03a3109.6M 12k/min"], [keys[1], "$1.20/$8.40"]],
 			statuses: [["context-total", undefined]],
 		});
 	});
 
 	test("inactive variables fall back to one status line", () => {
-		assert.deepEqual(publish([]), { published: [], statuses: [["context-total", "\u03a379k tree 109.6M $1.20/$8.40"]] });
+		assert.deepEqual(publish([]), { published: [], statuses: [["context-total", "\u03a3109.6M 12k/min $1.20/$8.40"]] });
 	});
+});
+
+test("the rate is tokens per minute between the oldest and newest sample in the recent window", () => {
+	const history: unknown[] = [];
+	const MINUTE = 60_000;
+	assert.equal(ext.module.trackRate(history, 0, 1000), 0);
+	assert.equal(ext.module.trackRate(history, MINUTE, 3000), 2000);
+	assert.equal(ext.module.trackRate(history, 6 * MINUTE, 8000), 1000);
 });
 
 test("the lead tracker reads only new entries and restarts on a new session or a shorter list", () => {
