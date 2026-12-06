@@ -94,14 +94,14 @@ describe("Background", () => {
 		assert.equal(note("c", { limit: () => 4, afk: () => true, workFull: () => true }), `[fork c done] ref rc\n0 forks still running. ${full}`);
 	});
 
-	test("AFK is on from a read of the afk skill until the user says they are back", () => {
+	test("AFK is on from a read of the afk skill until an afk-mode entry turns it off, and a read before the next user message does not turn it back on", () => {
 		const read = (p: string) => ({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: p, name: "read", arguments: { path: p } }] } });
 		const user = (text: string) => ({ type: "message", message: { role: "user", content: [{ type: "text", text }] } });
 		assert.equal(afkOn([read("/a/skills/lead/SKILL.md")] as any), false);
 		assert.equal(afkOn([user("going afk"), read("/a/skills/afk/SKILL.md")] as any), true);
-		assert.equal(afkOn([read("/a/skills/afk/SKILL.md"), user("I'm back")] as any), false);
-		assert.equal(afkOn([read("/a/skills/afk/SKILL.md"), user("back"), read("/a/skills/afk/SKILL.md")] as any), true);
-		assert.equal(afkOn([read("/a/skills/afk/SKILL.md"), user("back in 5, keep going")] as any), true);
+		const mode = (on: boolean) => ({ type: "custom", customType: "afk-mode", data: { on } });
+		assert.equal(afkOn([read("/a/skills/afk/SKILL.md"), mode(false)] as any), false);
+		assert.deepEqual([afkOn([mode(true), mode(false), read("/a/skills/afk/SKILL.md")] as any), afkOn([mode(false), read("/a/skills/afk/SKILL.md"), user("going out"), read("/a/skills/afk/SKILL.md")] as any), afkOn([mode(false), user("/skill:afk")] as any)], [false, true, true]);
 		for (const text of ['<skill name="afk" location="/a/skills/afk/SKILL.md">\nx\n</skill>', "/skill:afk"]) assert.equal(afkOn([user(text)] as any), true);
 	});
 

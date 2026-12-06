@@ -11,6 +11,7 @@ import type { LiveView, Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
 import { isTeam } from "./roles.ts";
 import { afterSent, capDigest, collapseDigest, digestLine, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
+import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
 import { RUN_TYPE, RunSaves, savedRuns } from "./run-saves.ts";
 
@@ -43,19 +44,18 @@ export type Capacity = { limit: () => number; live?: () => number; workNote?: ()
 
 const AFK_SKILL_READ = /(^|\/)afk\/SKILL\.md$/;
 const AFK_SKILL_COMMAND = /^(<skill name="afk"|\/skill:afk(\s|$))/;
-const USER_BACK = /^\s*(i'?m |i am )?back\b(?!\s+in\b)/i;
 
-/** Whether the afk skill was read or run as `/skill:afk` in `entries` after the user last said they are back. */
+/** Whether an `afk-mode` entry or `/skill:afk` turned AFK on in `entries` after the last `afk-mode` entry that turned it off, or the afk skill was read with no such entry since the last user message. */
 export function afkOn(entries: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>): boolean {
-	let on = false;
+	let [on, ended] = [false, false];
 	for (const entry of entries) {
+		if (entry.type === "custom" && entry.customType === AFK_MODE_ENTRY) ended = !(on = (entry.data as { on: boolean }).on);
 		if (entry.type !== "message") continue;
 		const { role, content } = entry.message as { role: string; content: unknown };
 		const blocks = Array.isArray(content) ? content : [{ type: "text", text: content }];
-		if (role === "assistant" && blocks.some((block) => block.type === "toolCall" && block.name === "read" && AFK_SKILL_READ.test(String(block.arguments?.path ?? "")))) on = true;
+		if (role === "assistant" && blocks.some((block) => block.type === "toolCall" && block.name === "read" && AFK_SKILL_READ.test(String(block.arguments?.path ?? "")))) on ||= !ended;
 		else if (role !== "user") continue;
-		else if (blocks.some((block) => block.type === "text" && AFK_SKILL_COMMAND.test(String(block.text)))) on = true;
-		else if (blocks.some((block) => block.type === "text" && USER_BACK.test(String(block.text)))) on = false;
+		else if (((ended = false), blocks.some((block) => block.type === "text" && AFK_SKILL_COMMAND.test(String(block.text))))) on = true;
 	}
 	return on;
 }
