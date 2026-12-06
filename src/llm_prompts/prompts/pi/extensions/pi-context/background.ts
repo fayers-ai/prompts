@@ -36,7 +36,7 @@ const DROPPED_PREVIEW_CHARS = 80;
 const MAX_HOLD_MS = 2 * 60 * 60 * 1000;
 const MINUTE_MS = 60_000;
 const CHECK_IN_DEFAULTS = { checkInMinutes: 15, checkInTurns: 25 };
-const checkInLine = (name: string, minutes: number, turns: number, passed: number | false, lastCall?: string) => `[fork ${name}] ${passed ? `past ${passed} turns after ${minutes}m` : `still running after ${minutes}m, ${turns} turn${turns === 1 ? "" : "s"}`}${lastCall ? `, last call ${lastCall}` : ""}. ${passed ? "Steer it with a turn budget through fork_steer, or split the task." : "Check on it with fork_steer, or stop it with fork_cancel."}`;
+const checkInLine = (name: string, minutes: number, turns: number, passed: number | false, lastCall?: string) => `[fork ${name}] ${passed ? `past ${passed} turns after ${minutes}m` : `still running after ${minutes}m, ${turns} turn${turns === 1 ? "" : "s"}`}${lastCall ? `, last call ${lastCall}` : ""}. ${passed ? "Give it a turn budget with fork_steer turns, or split the task." : "Check on it with fork_steer, or stop it with fork_cancel."}`;
 
 /** The fork limit, the forks running in the whole delegate tree when known, the work note, and whether AFK is on, for the digest's slots note. */
 export type Capacity = { limit: () => number; live?: () => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean };
