@@ -178,6 +178,33 @@ def test_doctor_names_each_old_memory_database_as_one_to_move(
     assert ("keep the others" in out) == (len(databases) > 1)
 
 
+def test_doctor_does_not_name_an_old_backup_as_a_database_to_move(
+    isolated_home: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    old = tool_paths.root() / "mcp-memory"
+    stamp = "20261206T010203000000Z"
+    backups = [
+        old / f"data/backups/memory-{stamp}.db",
+        old / f"data/backups/memory-{stamp}.db.partial",
+        old / f"mine/memory-{stamp}.db",
+    ]
+    legacy = old / "data" / "backups" / "memory.db"
+    for database in [*backups, legacy]:
+        database.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("create table entities (n)")
+
+    monkeypatch.setattr("sys.argv", ["llm-prompts", "doctor"])
+    cli.main()
+
+    out = capsys.readouterr().out
+    assert f"--source {shlex.quote(home_module.tilde(legacy))}" in out
+    assert stamp not in out
+    assert "you can delete" not in out
+
+
 def test_doctor_says_when_nothing_is_left(
     isolated_home: Path,
     capsys: pytest.CaptureFixture[str],
