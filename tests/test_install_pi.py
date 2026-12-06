@@ -2576,6 +2576,8 @@ class TestRoles:
             ("roles: all\n", {"core"}),
             ("roles: lead, worker\n", {"lead", "worker"}),
             ("roles: 'reasoner,reviewer'\n", {"reasoner", "reviewer"}),
+            ("load_when: tool:sometool\npi_load_when: []\n", {"core"}),
+            ("load_when: tool:sometool\npi_load_when: custom\n", {"when:custom"}),
         ],
     )
     def test_roles_parse_with_core_default(
