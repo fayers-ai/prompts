@@ -46,7 +46,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      243 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |     1027 |       60 |     94% |136-137, 163-164, 171-184, 292-293, 317, 729, 732, 774, 799, 805, 844, 852, 891, 1048, 1267-1269, 1282-1285, 1373-1382, 2029-2031, 2034-2040, 2052-2054, 2065-2071, 2081, 2086, 2098, 2346-2347, 2352 |
+| src/llm\_prompts/cli.py                                                  |     1027 |       61 |     94% |138-139, 165-166, 173-186, 294-295, 319, 731, 734, 776, 801, 807, 846, 854, 893, 1050, 1240, 1277-1279, 1292-1295, 1381-1390, 2037-2039, 2042-2048, 2060-2062, 2073-2079, 2089, 2094, 2106, 2355-2356, 2361 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/colors.py                                        |        6 |        0 |    100% |           |
 | src/llm\_prompts/common/console.py                                       |       18 |        1 |     94% |        48 |
@@ -90,7 +90,7 @@
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell\_rules.py                                  |      148 |        7 |     95% |133, 189, 199-200, 221-222, 266 |
-| src/llm\_prompts/home.py                                                 |       96 |        6 |     94% |46, 196-197, 209-210, 225 |
+| src/llm\_prompts/home.py                                                 |      162 |       10 |     94% |50, 178, 196, 211, 217, 314-315, 327-328, 343 |
 | src/llm\_prompts/hooks/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
 | src/llm\_prompts/hooks/reinstall.py                                      |      437 |       29 |     93% |80-81, 87-89, 138, 243, 256-257, 511, 514-515, 543-544, 570-572, 650, 689-690, 715, 723, 731-732, 807-808, 834-836 |
@@ -277,13 +277,14 @@
 | tests/test\_uninstall.py                                                 |      186 |        0 |    100% |           |
 | tests/test\_worker\_share.py                                             |       84 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
+| tests/update/test\_old\_layout.py                                        |      131 |        2 |     98% |  153, 157 |
 | tests/watch/sources/test\_github\_issue.py                               |       75 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr.py                                  |      421 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_triage.py                              |       92 |        0 |    100% |           |
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47123** |  **850** | **98%** |           |
+| **TOTAL**                                                                | **47320** |  **857** | **98%** |           |
 
 
 ## Setup coverage badge
