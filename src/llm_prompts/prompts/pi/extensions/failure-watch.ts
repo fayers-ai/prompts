@@ -1,4 +1,5 @@
 // In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep or test that found nothing) and tells it to start an investigation fork for each new class of failure and track it to a fix.
+// Also reminds the lead to run the retrospective skill after a compaction or `work done`, until it reads that skill.
 // Config: maintenance in pi-context/forks.json (see pi-context/installed.ts)
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched)
@@ -49,6 +50,16 @@ export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	const known = new Set<string>();
 	let pending = new Map<string, { count: number; isNew: boolean }>();
+	let retrospectiveDue = false;
+
+	pi.on("session_compact", () => {
+		retrospectiveDue = true;
+	});
+
+	pi.on("tool_result", (event) => {
+		if (event.toolName === "work" && event.input?.action === "done" && !event.isError) retrospectiveDue = true;
+		if (event.toolName === "read" && /retrospective\/SKILL\.md$/.test(String(event.input?.path ?? ""))) retrospectiveDue = false;
+	});
 
 	pi.on("tool_result", (event) => {
 		if (!event.isError || !maintenanceOn()) return;
@@ -62,7 +73,8 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", () => {
-		if (!pending.size) return undefined;
+		const due = retrospectiveDue && maintenanceOn() ? ["Maintenance mode: retrospective due: run the retrospective skill."] : [];
+		if (!pending.size) return due.length ? { message: { customType: "failure-watch", content: due.join("\n"), display: false } } : undefined;
 		const lines = [...pending].map(([failure, { count, isNew }]) => `- ${isNew ? "NEW " : ""}${failure} (x${count})`);
 		const hasNew = [...pending.values()].some(({ isNew }) => isNew);
 		pending = new Map();
@@ -70,6 +82,7 @@ export default function (pi: ExtensionAPI) {
 			"Maintenance mode: failed tool calls since the last turn:",
 			...lines,
 			...(hasNew ? ["MUST start an investigation fork for each NEW class, `work add` it, and track it to a fix. Do not only record it."] : []),
+			...due,
 		].join("\n");
 		return { message: { customType: "failure-watch", content, display: false } };
 	});
