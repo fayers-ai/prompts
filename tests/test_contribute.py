@@ -294,9 +294,9 @@ class TestRunReady:
                 "pass",
                 "blocked:checks,blocked:dependencies,blocked",
                 "false",
-                "blocked by blocked:checks, blocked)",
+                "blocked by blocked)",
             ),
-            ("pass", "blocked:checks", "false", "blocked by blocked:checks)"),
+            ("fail", "blocked:checks", "false", "blocked by blocked:checks)"),
             (
                 "pass",
                 "docs",

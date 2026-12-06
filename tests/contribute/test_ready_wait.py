@@ -52,6 +52,11 @@ def test_wait_does_not_stop_on_a_stale_conflicts_label() -> None:
     assert merge_blockers(["blocked:checks"], False) == ["blocked:checks"]
 
 
+def test_a_checks_label_is_stale_once_ci_passes() -> None:
+    assert merge_blockers(["blocked:checks"], False, True) == []
+    assert merge_blockers(["blocked:checks", "blocked:x"], False, True) == ["blocked:x"]
+
+
 def test_ready_wait_with_a_stale_conflicts_label_marks_the_pr_ready(
     tmp_path: Path,
 ) -> None:

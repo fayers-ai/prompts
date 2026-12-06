@@ -4,6 +4,7 @@ from __future__ import annotations
 
 DEPENDENCY_LABEL = "blocked:dependencies"
 CONFLICTS_LABEL = "blocked:conflicts"
+CHECKS_LABEL = "blocked:checks"
 
 
 def blocking_labels(labels: list[str]) -> list[str]:
@@ -19,12 +20,15 @@ def blocking_labels(labels: list[str]) -> list[str]:
     ]
 
 
-def merge_blockers(labels: list[str], conflicts: bool) -> list[str]:
-    """List the blockers of a ready PR, ignoring a possibly stale conflicts label.
+def merge_blockers(
+    labels: list[str], conflicts: bool, checks_passed: bool = False
+) -> list[str]:
+    """List the blockers of a ready PR, ignoring stale conflicts and checks labels.
 
     Returns:
         The blocking labels, and "a merge conflict" when `conflicts`.
     """
-    return [label for label in blocking_labels(labels) if label != CONFLICTS_LABEL] + [
+    stale = {CONFLICTS_LABEL, CHECKS_LABEL} if checks_passed else {CONFLICTS_LABEL}
+    return [label for label in blocking_labels(labels) if label not in stale] + [
         "a merge conflict"
     ] * conflicts
