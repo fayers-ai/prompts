@@ -293,11 +293,19 @@ def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
         require_judge("auto")
         if not _size_passes(checkout.path, prefix):
             return 1
+        remote = "upstream" if github_api.has_upstream(checkout.path) else "origin"
+        run_with_retries(
+            ["git", "fetch", "--quiet", remote, view["baseRefName"]],
+            cwd=checkout.path,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         if not review_and_fix(
             checkout.path,
             number,
             view["headRefName"],
-            f"origin/{view['baseRefName']}",
+            f"{remote}/{view['baseRefName']}",
             lambda: _size_passes(checkout.path, prefix),
         ):
             print(f"#{number}: the review is not CLEAN")
