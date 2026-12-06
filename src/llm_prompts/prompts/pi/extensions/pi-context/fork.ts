@@ -899,7 +899,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		assertMayStart(ROLES[run.role as keyof typeof ROLES]);
 		if (run.tree) await restoreWorktree(run.tree);
 		const { queued } = run;
-		registry.update(run.id, { state: "running", startedAt: Date.now(), endedAt: undefined, endedBy: undefined, queued: undefined, ...(!queued && { queuedAt: undefined }) });
+		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, startedAt: Date.now(), endedAt: undefined, endedBy: undefined, queued: undefined, ...(!queued && { queuedAt: undefined }) });
 		const message = queued?.message ?? `${worktreeLine(run.tree)}Your session stopped before you finished. Continue the task from where you left off, and end by calling reply.`;
 		const delegate = queued ? { entries: JSON.parse(readText(path.join(run.files, QUEUED_ENTRIES)) ?? "[]") as SessionEntry[], message, resume: queued.resume } : { message, resume: true };
 		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${callId}`, role: ROLES[run.role as keyof typeof ROLES], tree: run.tree, target: run.target, model: run.model, files: run.files, reloaded, mode: queued?.mode ?? "resume" }, delegate);
@@ -931,7 +931,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			registry.update(run.id, { state: run.state });
 			throw error;
 		});
-		registry.update(run.id, { state: "running", role: role.name, ...(upgrade && { agent: undefined }), task, work, tree, worktree: tree?.path, branch: tree?.branch, ...(home && { target: sameDir(home, ctx.cwd) ? undefined : home }), startedAt: Date.now(), endedAt: undefined, endedBy: undefined, outcome: undefined, notify: undefined, next: undefined, nextWork: undefined });
+		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, role: role.name, ...(upgrade && { agent: undefined }), task, work, tree, worktree: tree?.path, branch: tree?.branch, ...(home && { target: sameDir(home, ctx.cwd) ? undefined : home }), startedAt: Date.now(), endedAt: undefined, endedBy: undefined, outcome: undefined, notify: undefined, next: undefined, nextWork: undefined });
 		const rewind = context > RESUME_REWIND_TOKENS ? `Your context is ~${thousands(context)} tokens. Before this task, checkpoint rewind the finished work of earlier tasks into a summary.\n` : "";
 		const message = `${upgrade ? "You are now a writer, so you may edit, commit and make the writes your task needs.\n" : ""}${worktreeLine(tree, home)}${summary === false ? rewind : `Summary of your session so far:\n${summary}\n\n`}Task: ${withNamedRefs(branchOf(ctx.sessionManager), task)}`;
 		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${toolCallId}`, role, tree, target: run.target ?? run.cwd, model: cold ? (run.model ?? (ctx.model && `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}`)) : run.model, files: run.files, mode: cold ? "cold" : "resume" }, { message, resume: !cold });

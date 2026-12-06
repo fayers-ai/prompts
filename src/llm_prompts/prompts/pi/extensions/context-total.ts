@@ -1,11 +1,11 @@
-// Shows live context size and cost for the session and its forks.
+// Shows billed tokens, their rate per minute and cost for the session and its forks, and live context size in /context-total.
 // Commands: /context-total [footer on|off]
 // Config: context-total.json keys footer, intervalSeconds
 import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { forkRegistry, isLive, sessionFileOf, type Run } from "./pi-context/registry.ts";
+import { coldSessionFilesOf, forkRegistry, isLive, type Run } from "./pi-context/registry.ts";
 import { entriesOf } from "./pi-context/branch.ts";
 import { membersOf } from "./pi-context/live-view.ts";
 
@@ -20,6 +20,8 @@ const COST_VARIABLE = "llm-prompts/context-total:cost";
 const DEFAULT_INTERVAL_SECONDS = 5;
 const MIN_INTERVAL_SECONDS = 2;
 const MS_PER_SECOND = 1000;
+const MS_PER_MINUTE = 60_000;
+const RATE_WINDOW_MINUTES = 5;
 const INTERESTING_LINE = /"usage":|"role":"assistant"|"type":"compaction"|"type":"model_change"/;
 
 type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number; totalTokens?: number; cost?: { total?: number } };
@@ -37,6 +39,7 @@ type Entry = {
 export type Child = {
 	sessionId: string;
 	sessionPath: string;
+	earlierPaths?: string[];
 	label: string;
 	definition: string;
 	done: boolean;
@@ -54,6 +57,7 @@ export type Scan = {
 	usage: UsageTotals;
 	compacted: boolean;
 	partial: boolean;
+	file?: string;
 	/** Read after its run finished, so its file no longer changes. */
 	final?: boolean;
 	children: Map<string, Child>;
@@ -86,17 +90,21 @@ export function createScan(ownerId: string, since?: number): Scan {
 }
 
 function resetScan(scan: Scan): void {
-	Object.assign(scan, createScan(scan.ownerId, scan.since), { usage: { tokens: scan.usage.tokens, cost: 0 } });
+	Object.assign(scan, createScan(scan.ownerId, scan.since));
+}
+
+function tokensOf(usage: Usage): number {
+	return usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
 }
 
 function validUsage(message: NonNullable<Entry["message"]>): number {
 	if (message.role !== "assistant" || message.stopReason === "aborted" || message.stopReason === "error" || !message.usage) return 0;
-	const { usage } = message;
-	return usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
+	return tokensOf(message.usage);
 }
 
 function addUsage(scan: Scan, usage: Usage | undefined): void {
 	if (!usage) return;
+	scan.usage.tokens += tokensOf(usage);
 	scan.usage.cost += usage.cost?.total ?? 0;
 }
 
@@ -118,7 +126,6 @@ export function feedEntry(scan: Scan, entry: Entry, size: number): void {
 		const tokens = validUsage(entry.message);
 		if (tokens > 0) {
 			scan.usageTokens = tokens;
-			scan.usage.tokens = Math.max(scan.usage.tokens, tokens);
 			scan.trailingBytes = 0;
 			scan.compacted = false;
 			scan.provider = entry.message.provider ?? scan.provider;
@@ -192,6 +199,13 @@ async function readIfPresent(scan: Scan, file: string): Promise<void> {
 	}
 }
 
+async function earlierScan(scans: Map<string, Scan>, { sessionId, since }: Child, file: string): Promise<Scan> {
+	const scan = scans.get(file) ?? createScan(sessionId, since);
+	scans.set(file, scan);
+	await readIfPresent(scan, file);
+	return scan;
+}
+
 function finishedNode(child: Child): Node {
 	const { usage } = child;
 	return {
@@ -209,8 +223,9 @@ export async function sampleChildren(root: Scan, scans: Map<string, Scan>, optio
 	const nodes: Node[] = [];
 	const touched: Scan[] = [root];
 	for (const child of listChildren(root)) {
+		for (const file of child.earlierPaths ?? []) touched.push(await earlierScan(scans, child, file));
 		let childScan = scans.get(child.sessionId);
-		if (!childScan) scans.set(child.sessionId, (childScan = createScan(child.sessionId, child.since)));
+		if (childScan?.file !== child.sessionPath) scans.set(child.sessionId, (childScan = { ...createScan(child.sessionId, child.since), file: child.sessionPath }));
 		touched.push(childScan);
 		if (!(child.done && childScan.final)) await readIfPresent(childScan, child.sessionPath);
 		childScan.final = child.done;
@@ -229,25 +244,13 @@ export async function sampleChildren(root: Scan, scans: Map<string, Scan>, optio
 	return { nodes, partial: touched.some((scan) => scan.partial), session: scanUsage(root), tree };
 }
 
-const coldSessions = new Map<string, { mtimeMs: number; file: string }>();
+const coldSessions = new Map<string, { mtimeMs: number; found: string[] }>();
 
-/** The newest session of a cold worker, looked up again only when its session directory changed. */
-function coldSessionFile(files: string): string | undefined {
-	let mtimeMs: number;
-	try {
-		mtimeMs = fs.statSync(path.join(files, "session")).mtimeMs;
-	} catch {
-		return undefined;
-	}
-	const cached = coldSessions.get(files);
-	if (cached?.mtimeMs === mtimeMs) return cached.file;
-	const file = sessionFileOf(files, true);
-	if (file) coldSessions.set(files, { mtimeMs, file });
-	return file;
-}
-
-function forkSessionFile({ files = "", model }: Run): string {
-	return (model && coldSessionFile(files)) || path.join(files, "seed.jsonl");
+/** A run's session files, oldest first: its seed, then a cold worker's sessions, listed again only when its session directory changed. */
+function forkSessionFiles({ files = "", model }: Run): string[] {
+	const mtimeMs = model ? fs.statSync(path.join(files, "session"), { throwIfNoEntry: false })?.mtimeMs : undefined;
+	if (mtimeMs !== undefined && coldSessions.get(files)?.mtimeMs !== mtimeMs) coldSessions.set(files, { mtimeMs, found: coldSessionFilesOf(files) });
+	return [path.join(files, "seed.jsonl"), ...((mtimeMs !== undefined && coldSessions.get(files)?.found) || [])];
 }
 
 /** Records each fork run and team member that is not queued as a child of the root, a finished one with its last sampled context. A member of a team that is no longer live counts as finished, and an ended team's members are read only on the first sample that finds it ended. */
@@ -256,14 +259,16 @@ export function addForkChildren(root: Scan, scans: Map<string, Scan>, runs: Run[
 	for (const run of [...runs, ...members].filter((candidate) => !candidate.queued)) {
 		const done = !isLive(run);
 		const scan = scans.get(run.id);
+		const [sessionPath, ...earlierPaths] = forkSessionFiles(run).reverse();
 		root.children.set(run.id, {
 			sessionId: run.id,
-			sessionPath: forkSessionFile(run),
+			sessionPath,
+			earlierPaths,
 			label: run.name,
 			definition: run.role,
 			done,
 			usage: done ? { tokens: scan ? scanTokens(scan) : null, contextWindow: 0, percent: null } : undefined,
-			since: run.startedAt,
+			since: run.firstStartedAt ?? run.startedAt,
 		});
 	}
 }
@@ -289,27 +294,24 @@ function formatUsage(tokens: number | null, contextWindow: number | undefined, p
 	return `${formatTokens(tokens)} / ${formatTokens(contextWindow)} (${Math.round(percent)}%)`;
 }
 
-function sumTokens(values: (number | null)[]): { tokens: number; unknown: boolean } {
-	return { tokens: values.reduce<number>((sum, tokens) => sum + (tokens ?? 0), 0), unknown: values.includes(null) };
+function liveTotal(lead: LeadUsage, sample: Sample): { tokens: number; sessions: number; unknown: boolean } {
+	const values = [lead?.tokens ?? null, ...sample.nodes.filter((node) => node.state === "live").map((node) => node.tokens)];
+	return { tokens: values.reduce<number>((sum, tokens) => sum + (tokens ?? 0), 0), sessions: values.length, unknown: values.includes(null) };
 }
 
-function liveTotal(lead: LeadUsage, sample: Sample): { tokens: number; sessions: number; unknown: boolean; agentTokens: { tokens: number; unknown: boolean } } {
-	const agents = sample.nodes.filter((node) => node.state === "live").map((node) => node.tokens);
-	return { ...sumTokens([lead?.tokens ?? null, ...agents]), sessions: agents.length + 1, agentTokens: sumTokens(agents) };
+export function trackRate(history: { at: number; tokens: number }[], at: number, tokens: number): number {
+	history.push({ at, tokens });
+	while (history[0].at < at - RATE_WINDOW_MINUTES * MS_PER_MINUTE) history.shift();
+	const minutes = (at - history[0].at) / MS_PER_MINUTE;
+	return minutes > 0 ? Math.max(0, Math.round((tokens - history[0].tokens) / minutes)) : 0;
 }
 
-export function formatContext(lead: LeadUsage, sample: Sample): string {
-	const { tokens, sessions, unknown, agentTokens } = liveTotal(lead, sample);
-	const detail = sessions > 1 ? ` (${sessions - 1} agent${sessions === 2 ? "" : "s"} ${formatTokens(agentTokens.tokens)}${agentTokens.unknown ? "+" : ""})` : "";
-	return `\u03a3${formatTokens(tokens)}${unknown ? "+" : ""}${detail} tree ${formatTokens(sample.tree.tokens)}`;
+export function formatContext(sample: Sample, rate: number): string {
+	return `\u03a3${formatTokens(sample.tree.tokens)} ${formatTokens(rate)}/min${sample.partial ? " partial" : ""}`;
 }
 
 export function formatCost(sample: Sample): string {
 	return `${formatDollars(sample.session.cost)}/${formatDollars(sample.tree.cost)}`;
-}
-
-export function formatFooter(lead: LeadUsage, sample: Sample): string {
-	return `${formatContext(lead, sample)} ${formatCost(sample)}${sample.partial ? " partial" : ""}`;
 }
 
 type EventSource = Pick<ExtensionAPI, "events">;
@@ -321,15 +323,15 @@ function variableActive({ events }: EventSource, key: string): boolean {
 	return probe.active;
 }
 
-export function publishFooter(pi: EventSource, ui: StatusUi, lead: LeadUsage, sample: Sample): void {
-	const context = `${formatContext(lead, sample)}${sample.partial ? " partial" : ""}`;
+export function publishFooter(pi: EventSource, ui: StatusUi, sample: Sample, rate: number): void {
+	const context = formatContext(sample, rate);
 	const cost = formatCost(sample);
 	if (variableActive(pi, CONTEXT_VARIABLE) && variableActive(pi, COST_VARIABLE)) {
 		pi.events.emit(VARIABLE_EVENT, { key: CONTEXT_VARIABLE, text: context });
 		pi.events.emit(VARIABLE_EVENT, { key: COST_VARIABLE, text: cost });
 		ui.setStatus(STATUS_KEY, undefined);
 	} else {
-		ui.setStatus(STATUS_KEY, formatFooter(lead, sample));
+		ui.setStatus(STATUS_KEY, `${context} ${cost}`);
 	}
 }
 
@@ -339,8 +341,7 @@ export function clearFooter(pi: EventSource, ui: StatusUi): void {
 }
 
 function nodeLine(node: Node, indent: string): string {
-	const usage = formatUsage(node.tokens, node.contextWindow, node.percent);
-	return `${indent}${node.label} (${node.definition})  ${usage}`;
+	return `${indent}${node.label} (${node.definition})  ${formatUsage(node.tokens, node.contextWindow, node.percent)}`;
 }
 
 export function formatReport(lead: LeadUsage, sample: Sample): string {
@@ -375,20 +376,18 @@ export function writeFooterSetting(file: string, footer: boolean): void {
 }
 
 export default function (pi: ExtensionAPI) {
-	const agentDir = getAgentDir();
-	const configPath = path.join(agentDir, CONFIG_FILE);
+	const configPath = path.join(getAgentDir(), CONFIG_FILE);
 	const tracker = createLeadTracker();
 	const scans = new Map<string, Scan>();
+	const rates: { at: number; tokens: number }[] = [];
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let sampling = false;
 
 	async function sample(ctx: ExtensionContext): Promise<{ lead: LeadUsage; sampled: Sample }> {
 		const root = syncLead(tracker, ctx.sessionManager.getSessionId(), entriesOf(ctx.sessionManager) as Entry[]);
 		addForkChildren(root, scans, forkRegistry()?.all() ?? []);
-		const sampled = await sampleChildren(root, scans, {
-			windowOf: (provider, modelId) => ctx.modelRegistry.find(provider, modelId)?.contextWindow,
-		});
-		return { lead: ctx.getContextUsage(), sampled };
+		const windowOf = (provider: string, modelId: string) => ctx.modelRegistry.find(provider, modelId)?.contextWindow;
+		return { lead: ctx.getContextUsage(), sampled: await sampleChildren(root, scans, { windowOf }) };
 	}
 
 	function stopSampler(): void {
@@ -402,8 +401,8 @@ export default function (pi: ExtensionAPI) {
 			if (sampling) return;
 			sampling = true;
 			try {
-				const { lead, sampled } = await sample(ctx);
-				publishFooter(pi, ctx.ui, lead, sampled);
+				const { sampled } = await sample(ctx);
+				publishFooter(pi, ctx.ui, sampled, trackRate(rates, Date.now(), sampled.tree.tokens));
 			} catch {
 				stopSampler();
 			} finally {
@@ -433,6 +432,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		if (ctx.mode !== "tui") return;
 		scans.clear();
+		rates.length = 0;
 		if (readConfig(configPath).footer) startSampler(ctx);
 	});
 	pi.on("session_shutdown", (_event, ctx) => {

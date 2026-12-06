@@ -1107,9 +1107,9 @@ describe("fork tool", () => {
 				assert.equal(run()?.state, "lost");
 				assert.equal(fs.existsSync(path.join(run()!.files!, "seed.jsonl")), true);
 				await assert.rejects(tools.fork_resume.execute("r", { name: "nope" }, undefined, undefined, ctx), /no lost fork nope to resume\. Resumable: .*cut/);
-				const resumedAt = Date.now();
+				const [resumedAt, firstStartedAt] = [Date.now(), run()!.startedAt];
 				assert.equal((await tools.fork_resume.execute("r", { name: "cut" }, undefined, undefined, ctx)).content[0].text, "resumed fork cut (background)");
-				assert.ok(run()!.startedAt >= resumedAt, "a resumed fork's time starts again");
+				assert.deepEqual([run()!.startedAt >= resumedAt, run()!.firstStartedAt], [true, firstStartedAt], "a resumed fork's time starts again, and its billing at its first start");
 				await eventually(() => sent.length > 0);
 				assert.equal(run()?.id, registryOf().all().filter((candidate) => candidate.name === "cut").at(-1)?.id);
 				assert.match(JSON.stringify(appended), /echo: Your session stopped before you finished/);
