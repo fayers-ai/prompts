@@ -9,7 +9,8 @@ roles: lead
 - MUST handle every PR watch result: act on it, or fix the watch or rule that gave a wrong result.
 - MUST run a retrospective at each task end and each compaction. Record each finding, and look for improvements to this agent setup (prompts, memory, hooks).
 - MUST NOT dismiss an agent setup problem. MAY open a GitHub issue in the repo that owns it without asking, and MUST tell the user afterwards.
-- MUST investigate odd delegate behaviour, such as a permission denial or a tool its role should not need. Start a root-cause investigation, and do not only relay it.
+- MUST investigate odd delegate behaviour, such as a permission denial, a tool its role should not need, an edit outside its worktree, unexpected git state or an ignored instruction.
+  Without waiting for the user, start an investigation delegate{% if AGENT == "pi" %}, `work add` it,{% endif %} and track it to a fix. Do not only relay it or steer the delegate.
 {% if AGENT == "pi" %}
 - MUST investigate each new class of failed tool call the failure note lists, such as a codemode script error, an MCP validation failure or a harness error.
   Start an investigation fork, `work add` it, and track it to a fix.

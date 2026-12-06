@@ -5,6 +5,7 @@ import os from "node:os";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { cacheLeftMs, cacheText, FINISHED, isLive, kindOf, MEMBERS_FILE, registryOf, type Registry, type Run } from "./registry.ts";
+import { rewriteForWorktree } from "./roles.ts";
 
 type Event = { [key: string]: any };
 export type Watchable = { watch(listener: (record: Event) => void): () => void };
@@ -32,8 +33,8 @@ const short = (text: string, max = SNIPPET): string => {
 	const flat = text.replace(/\s+/g, " ").trim();
 	return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat;
 };
-const homePath = (file: string): string => {
-	const relative = path.relative(process.cwd(), file);
+const homePath = (file: string, base = process.cwd()): string => {
+	const relative = path.relative(base, file);
 	if (!relative.startsWith("..") && !path.isAbsolute(relative)) return relative || ".";
 	return tilde(file);
 };
@@ -42,15 +43,16 @@ const tilde = (file: string): string => {
 	return file === home || file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
 };
 const targetText = (run: Run): string => (run.target ? ` \u00b7 ${path.basename(run.target)}` : "");
-const argOf = (args: Event): string | undefined => {
+const argOf = (args: Event, base?: string): string | undefined => {
 	if (typeof args.command === "string") return args.command;
-	if (typeof args.path === "string") return homePath(args.path);
+	if (typeof args.path === "string") return homePath(args.path, base);
 	const first = Object.values(args).find((value) => typeof value === "string");
 	return typeof first === "string" ? first : undefined;
 };
 const stripCd = (command: string): string => command.replace(/^cd\s+\S+\s*(?:&&|;)\s*/, "");
-const call = (name: string, args: unknown): string => {
-	const arg = args && typeof args === "object" ? argOf(args as Event) : undefined;
+/** A tool call as `name: arg`, with a path shown relative to `base`, the fork's worktree or checkout. */
+const call = (name: string, args: unknown, base?: string): string => {
+	const arg = args && typeof args === "object" ? argOf(args as Event, base) : undefined;
 	const text = arg && name === "bash" ? stripCd(arg) : arg;
 	return text ? `${name}: ${short(text, CALL_CHARS)}` : name;
 };
@@ -319,7 +321,10 @@ export class LiveView {
 		if (record.message?.role === "assistant" && ["message_update", "message_end"].includes(record.type)) activity.streaming = record.message;
 		if (record.type === "message_update") return void this.activity.set(runId, activity);
 		if (record.type === "tool_execution_start") {
-			activity.last = activity.lastCall = call(record.toolName, record.args);
+			const run = this.registry.get(runId);
+			const args = record.args && typeof record.args === "object" ? { ...record.args } : record.args;
+			if (args && run?.worktree && run.cwd) rewriteForWorktree(record.toolName, args, run.worktree, run.cwd);
+			activity.last = activity.lastCall = call(record.toolName, args, run?.worktree ?? run?.target);
 			if (WATCH_COMMAND.test(record.args?.command ?? "")) (activity.watches ??= new Set()).add(record.toolCallId);
 		} else if (record.type === "tool_execution_end") activity.watches?.delete(record.toolCallId);
 		else if (record.type === "message_end" && record.message?.role === "assistant") {
