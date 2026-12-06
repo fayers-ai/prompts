@@ -77,7 +77,7 @@ validate-mods:
     scratch="$(mktemp -d)"
     trap 'rm -r "$scratch"' EXIT
     for plugin in src/llm_prompts/prompts/claude-code/mods/*/; do
-        cp -r "$plugin" "$scratch/"
+        cp -r "${plugin%/}" "$scratch/"
         cp -r src/llm_prompts/prompts/pi/extensions/core "$scratch/$(basename "$plugin")/core"
         claude plugin validate --strict "$scratch/$(basename "$plugin")" || exit 1
     done
