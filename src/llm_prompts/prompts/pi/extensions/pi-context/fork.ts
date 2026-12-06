@@ -910,7 +910,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		sweepFinished();
 		registry.unarchive(name);
 		const run = finishedRun(registry.all(), name);
-		if (upgrade && run.role !== "reader") throw new Error(`only a reader can become a writer: fork ${run.name} is a ${run.role}`);
+		if (upgrade && run.role !== "reader") throw new Error(`only a reader can become a writer: fork ${run.name} is a ${run.role}. A writer resumes with task and no role. Work in another checkout needs a new fork with target`);
 		const context = run.context ?? 0;
 		const cold = context > WARM_FORK_MAX_TOKENS;
 		const role = upgrade ? ROLES.writer : ROLES[run.role as keyof typeof ROLES];
@@ -980,7 +980,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const running = params.task !== undefined && registry.live().find((live) => !live.stub && live.name === params.name);
 			if (running && params.role !== undefined) throw new Error(`only a reader that has finished can become a writer: fork ${running.name} is running`);
 			if (running && params.task !== undefined) {
-				if (running.next !== undefined) throw new Error(`a task is already queued for fork ${running.name}: ${running.next}. Drop it with fork_cancel first`);
+				if (running.next !== undefined) throw new Error(`a task is already queued for fork ${running.name}: ${running.next}. Run fork_cancel on the queued task first, or start a cold reviewer for a different task with fork and agent or model`);
 				registry.update(running.id, { next: params.task, nextWork: params.work, nextTurns: params.turns });
 				return { content: [{ type: "text", text: `queued for fork ${running.name} (background): ${params.task} starts after it replies` }], details: { name: running.name, runId: running.id, queued: true } };
 			}
