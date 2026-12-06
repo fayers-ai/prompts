@@ -3,6 +3,7 @@ import fs from "node:fs";
 import type { ExtensionToolContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import path from "node:path";
 import { cacheLifetimeMs } from "../context-fold.ts";
+import type { Priority } from "./forks/slots.ts";
 
 /** How a delegate starts: on a copy of main's session, as a cold worker, on a copy of a finished fork's session, or on its own session again. */
 export type ForkMode = "warm" | "cold" | "from" | "resume";
@@ -65,6 +66,10 @@ export type Run = {
 	nextWork?: string;
 	/** The turn budget of that queued task. */
 	nextTurns?: number;
+	/** The priority of that queued task. */
+	nextPriority?: Priority;
+	/** How soon the fork gets a slot, normal when unset. */
+	priority?: Priority;
 	/** The turn count of its current task at which the fork is told to stop and reply. */
 	turnLimit?: number;
 	/** The assistant turns its children took on the current task, kept across restarts. */
