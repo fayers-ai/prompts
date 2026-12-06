@@ -11,6 +11,7 @@ from typing import Any, ClassVar, Self
 
 from ...telemetry_core import read_config
 from ..core.source import Fields, WatchError
+from . import rest
 from .github_triage import is_expected
 from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare
 
@@ -22,6 +23,7 @@ ADVISORY_WORKFLOW = ".github/workflows/project-automation.yml"
 DEFAULT_IGNORED_STATUSES = ("codeowner-review",)
 DEPENDENCY_LABEL = "blocked:dependencies"
 UNBLOCKED_STATUS = "unblocked"
+STATUS_REPOST_SECONDS = 300
 REVIEW_CONFIG = ".github/review.json"
 
 
@@ -95,19 +97,33 @@ def blocking_labels(labels: list[str]) -> list[str]:
 
 
 def _ci(
-    runs: list[dict[str, Any]], statuses: list[dict[str, Any]], labels: list[str]
+    runs: list[dict[str, Any]],
+    statuses: list[dict[str, Any]],
+    labels: list[str],
+    edited: str,
 ) -> str:
     current = _current(runs)
-    if any(item["state"] in {"failure", "error"} for item in statuses) or any(
-        run["conclusion"] in FAILED_CONCLUSIONS for run in current
-    ):
+    failed = [item for item in statuses if item["state"] in {"failure", "error"}]
+    if any(
+        not (edited >= item["updated_at"] and edited >= rest.now(STATUS_REPOST_SECONDS))
+        and not any(
+            run["status"] != "completed"
+            and (run.get("started_at") or item["updated_at"]) >= item["updated_at"]
+            for run in current
+        )
+        for item in failed
+    ) or any(run["conclusion"] in FAILED_CONCLUSIONS for run in current):
         return "fail"
-    ignored = _ignored_statuses()
-    if DEPENDENCY_LABEL in labels and not blocking_labels(labels):
-        ignored.add(UNBLOCKED_STATUS)
+    ignored = _ignored_statuses() | (
+        {UNBLOCKED_STATUS}
+        if DEPENDENCY_LABEL in labels and not blocking_labels(labels)
+        else set()
+    )
     machine = [item for item in statuses if item["context"] not in ignored]
-    if any(run["status"] != "completed" for run in current) or any(
-        item["state"] == "pending" for item in machine
+    if (
+        failed
+        or any(run["status"] != "completed" for run in current)
+        or any(item["state"] == "pending" for item in machine)
     ):
         return "pending"
     return (
@@ -402,7 +418,12 @@ class GithubPrSource(CachedRest):
                     if not self._is_advisory(run)
                 ]
             )
-            ci = _ci(runs, self._get_all(f"{commit}/status{PAGE}", "statuses"), labels)
+            ci = _ci(
+                runs,
+                self._get_all(f"{commit}/status{PAGE}", "statuses"),
+                labels,
+                pull.get("updated_at") or "",
+            )
             if ci == "cancelled" and self._rerun_may_follow(sha, runs):
                 ci = "pending"
             if ci != "fail" and any(
