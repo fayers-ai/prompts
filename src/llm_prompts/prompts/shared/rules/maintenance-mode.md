@@ -14,5 +14,6 @@ roles: lead
 {% if AGENT == "pi" %}
 - MUST investigate each new class of failed tool call the failure note lists, such as a codemode script error, an MCP validation failure or a harness error.
   Start an investigation fork, `work add` it, and track it to a fix.
+- MUST act on each failure the note marks not acted on, in your next call. `fork_steer` an owning fork or `work link` an owning ask to cover a class.
 {% endif %}
 {% endif %}
