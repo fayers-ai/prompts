@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_302734ffdf6fd7d0_test_merge_queue_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-06 22:19 +0000
+            created at 2026-12-06 22:37 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -156,7 +156,7 @@
     <p class="run run2"><span class="n"><a id="t74" href="#t74">74</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t75" href="#t75">75</a></span><span class="t">    <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">chdir</span><span class="op">(</span><span class="nam">tmp_path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t76" href="#t76">76</a></span><span class="t">    <span class="key">with</span> <span class="nam">patch</span><span class="op">(</span><span class="str">&quot;llm_prompts.github.unready.run_unready&quot;</span><span class="op">,</span> <span class="nam">side_effect</span><span class="op">=</span><span class="op">[</span><span class="num">1</span><span class="op">,</span> <span class="num">0</span><span class="op">]</span><span class="op">)</span> <span class="key">as</span> <span class="nam">unready</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t77" href="#t77">77</a></span><span class="t">        <span class="key">assert</span> <span class="nam">_run</span><span class="op">(</span><span class="nam">monkeypatch</span><span class="op">,</span> <span class="str">&quot;unready&quot;</span><span class="op">,</span> <span class="str">&quot;1&quot;</span><span class="op">,</span> <span class="str">&quot;2&quot;</span><span class="op">,</span> <span class="str">&quot;--repo&quot;</span><span class="op">,</span> <span class="str">&quot;o/ci&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="num">1</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t77" href="#t77">77</a></span><span class="t">        <span class="key">assert</span> <span class="nam">_run</span><span class="op">(</span><span class="nam">monkeypatch</span><span class="op">,</span> <span class="str">&quot;ready&quot;</span><span class="op">,</span> <span class="str">&quot;1&quot;</span><span class="op">,</span> <span class="str">&quot;2&quot;</span><span class="op">,</span> <span class="str">&quot;--repo&quot;</span><span class="op">,</span> <span class="str">&quot;o/ci&quot;</span><span class="op">,</span> <span class="str">&quot;--undo&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="num">1</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t78" href="#t78">78</a></span><span class="t">    <span class="key">assert</span> <span class="op">[</span><span class="nam">call</span><span class="op">.</span><span class="nam">args</span><span class="op">[</span><span class="num">1</span><span class="op">]</span> <span class="key">for</span> <span class="nam">call</span> <span class="key">in</span> <span class="nam">unready</span><span class="op">.</span><span class="nam">call_args_list</span><span class="op">]</span> <span class="op">==</span> <span class="op">[</span><span class="num">1</span><span class="op">,</span> <span class="num">2</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t79" href="#t79">79</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t80" href="#t80">80</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -224,7 +224,7 @@
             <a class="nav" href="z_302734ffdf6fd7d0_test_merge_queue_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-06 22:19 +0000
+            created at 2026-12-06 22:37 +0000
         </p>
     </div>
 </footer>
