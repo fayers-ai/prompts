@@ -1,4 +1,4 @@
-// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one, and hides ask_user from a session and shows AFK in its footer while it is AFK.
+// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one, and blocks ask_user calls in a session and shows AFK in its footer while it is AFK.
 // Commands: /afk [note] (turn AFK on), /back (turn AFK off), ctrl+shift+y (toggle AFK)
 import fs from "node:fs";
 import path from "node:path";
@@ -6,8 +6,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { branchOf } from "./branch.ts";
 
 const afkDir = (agentDir: string) => path.join(agentDir, "pi-context", "afk");
-const AFK_HIDDEN = ["ask_user"];
 const HIDDEN_ENTRY = "afk-hidden";
+const AFK_BLOCKED = ["ask_user"];
 export const AFK_MODE_ENTRY = "afk-mode";
 const AFK_SHORTCUT = "ctrl+shift+y";
 
@@ -72,27 +72,15 @@ export function afkScaled(base: number, factor: unknown, agentDir: string): numb
 	return typeof factor === "number" && factor > 0 && afkActive(agentDir) ? Math.max(1, Math.floor(base * factor)) : base;
 }
 
-/** Keeps the state file of the session in step with `isAfk` before each run, given the run's prompt, when a message is queued during a run, given the queued messages, and at each turn end and session start, removes it at shutdown, hides ask_user and shows AFK in the footer while the session is AFK, switches AFK with /afk, /back and the AFK key, and returns whether the session was AFK at the last of those. */
+/** Keeps the state file of the session in step with `isAfk` before each run, given the run's prompt, when a message is queued during a run, given the queued messages, and at each turn end and session start, removes it at shutdown, blocks ask_user calls and shows AFK in the footer while the session is AFK, switches AFK with /afk, /back and the AFK key, and returns whether the session was AFK at the last of those. */
 export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx: ExtensionContext, prompts: string[]) => boolean): () => boolean {
 	let afk = false;
-	let hidden: string[] = [];
 	let queued: string[] = [];
-	const hide = (tools: string[]) => {
-		if (tools.join() !== hidden.join()) pi.appendEntry(HIDDEN_ENTRY, { hidden: tools });
-		hidden = tools;
-	};
-	const switchTools = (now: boolean) => {
-		const active = pi.getActiveTools();
-		if (now) hide([...new Set([...hidden, ...AFK_HIDDEN.filter((name) => active.includes(name))])]);
-		pi.setActiveTools(now ? active.filter((name) => !hidden.includes(name)) : [...new Set([...active, ...hidden])]);
-		if (!now) hide([]);
-	};
 	const sync = (ctx: ExtensionContext, prompts: string[] = [], incoming: string[] = []) => {
 		if (!ctx.hasPendingMessages()) queued = [];
 		queued = [...queued, ...incoming];
 		const now = isAfk(ctx, [...queued, ...prompts]);
 		if (now !== afk || now) writeAfkState(agentDir, ctx.sessionManager.getSessionId(), now);
-		if (now !== afk) switchTools(now);
 		ctx.ui.setStatus("afk", now ? "AFK" : undefined);
 		afk = now;
 	};
@@ -106,9 +94,14 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 	pi.registerCommand("back", { description: "Turn AFK off", handler: async (_args, ctx) => setAfk(ctx, false) });
 	pi.registerShortcut(AFK_SHORTCUT, { description: "Toggle AFK", handler: async (ctx) => setAfk(ctx, !afk) });
 	pi.on("session_start", (_event, ctx) => {
-		hidden = branchOf(ctx.sessionManager).flatMap((entry) => (entry.type === "custom" && entry.customType === HIDDEN_ENTRY ? [(entry.data as { hidden: string[] }).hidden] : [])).pop() ?? [];
+		const hidden = branchOf(ctx.sessionManager).flatMap((entry) => (entry.type === "custom" && entry.customType === HIDDEN_ENTRY ? [(entry.data as { hidden: string[] }).hidden] : [])).pop() ?? [];
+		if (hidden.length) {
+			pi.setActiveTools([...new Set([...pi.getActiveTools(), ...hidden])]);
+			pi.appendEntry(HIDDEN_ENTRY, { hidden: [] });
+		}
 		sync(ctx);
 	});
+	pi.on("tool_call", (event) => (afk && AFK_BLOCKED.includes(event.toolName) ? { block: true, reason: "The user is AFK. Do not ask them. Decide yourself and follow the afk skill." } : undefined));
 	pi.on("before_agent_start", (event, ctx) => sync(ctx, event.messageType === "user" ? [event.prompt] : []));
 	pi.on("input", (event, ctx) => {
 		if (event.streamingBehavior) sync(ctx, [], [event.text]);
