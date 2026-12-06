@@ -124,24 +124,15 @@ describe("pending asks", () => {
 		assert.equal(await turn(), "[asks] after compaction, no asks are open. Any ask the summary names is resolved.");
 	});
 
-	test("after a compaction during a run, each model request of that run names the asks open at that request, until the next prompt records the reminder", async () => {
+	test("after a compaction during a run, the reminder is saved once as a message, and model requests get no unsaved reminder", async () => {
 		const { ext, ctx } = await load();
 		const branch: any[] = [];
 		const running = ext.makeCtx({ ui: ctx.ui, sessionManager: { getBranch: () => branch } as any });
-		const request = async () => ((await ext.fire("context", { messages: [] }, running)) as any)?.messages.at(-1)?.content;
-		for (const text of ["old", "live", "later"]) await ext.callTool("asks", { action: "add", text }, ctx);
-		await ext.callTool("asks", { action: "resolve", id: "a1" }, ctx);
-		const sync = () => branch.push(...ext.pi.appended.splice(0).map(([customType, data]) => ({ type: "custom", customType, data })));
-		sync();
-		assert.equal(await request(), undefined);
-		branch.push({ type: "compaction" });
-		assert.equal(await request(), "[asks] after compaction, the open asks are: a2, a3. Any other ask the summary names is resolved.");
-		await ext.callTool("asks", { action: "resolve", id: "a3" }, running);
-		sync();
-		assert.equal(await request(), "[asks] after compaction, the open asks are: a2. Any other ask the summary names is resolved.");
-		const result: any = await ext.fire("before_agent_start", { prompt: "hi" }, running);
-		branch.push({ type: "custom_message", customType: result.message.customType });
-		assert.equal(await request(), undefined);
+		await ext.callTool("asks", { action: "add", text: "live" }, ctx);
+		branch.push(...ext.pi.appended.splice(0).map(([customType, data]) => ({ type: "custom", customType, data })), { type: "compaction" });
+		assert.equal(((await ext.fire("context", { messages: [] }, running)) as any)?.messages, undefined);
+		await ext.fire("session_compact", {}, running);
+		assert.deepEqual(ext.pi.sentMessages, [[{ customType: "pending-asks-remind", content: "[asks] after compaction, the open asks are: a1. Any other ask the summary names is resolved.", display: false }, { deliverAs: "steer" }]]);
 	});
 
 	test("/answer <id> <text> sends the answer and resolves the ask", async () => {
