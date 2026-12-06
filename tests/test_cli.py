@@ -3052,7 +3052,7 @@ class TestContributeSubcommand:
             patch("llm_prompts.github.contribute.run_ready", return_value=0) as mock,
         ):
             assert main() == 0
-        mock.assert_called_once_with(tmp_path, 3, "owner", slug)
+        mock.assert_called_once_with(tmp_path, 3, "owner", slug, False)
 
 
 class TestGetGhLoginWithoutGh:

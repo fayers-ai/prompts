@@ -711,6 +711,8 @@ def test_gh_pr_follow_exits_on_a_merged_or_closed_pr(
         ("blocked", "blocked:conflicts", 0),
         ("blocked", "blocked:dependencies", 124),
         ("blocked", "blocked:draft", 0),
+        ("merge_blocked", "blocked:conflicts", 124),
+        ("merge_blocked", "blocked:checks", 0),
     ],
 )
 def test_gh_pr_stops_while_the_pr_has_a_matching_label(

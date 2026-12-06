@@ -27,6 +27,7 @@ from ..size import guard as size_guard
 from ..watch.core.runner import EXIT_TIMEOUT, watch
 from ..watch.sources.github_pr import GithubPrSource
 from . import api as github_api
+from .ready_wait import CI_TIMEOUT_S
 from .contribute import (
     checkouts,
     first_stderr_line,
@@ -44,7 +45,6 @@ def _gh(repo: Path, *args: str) -> str:
 
 MAX_FIX_ROUNDS = 5
 AGENT_TIMEOUT_S = 1800
-CI_TIMEOUT_S = 1800
 CI_UNTILS = ["ci", "blocked"]
 CLEAN_VERDICT = re.compile(
     r"\A\s*OUTCOME[^\n]*\nCLEAN[ \t\r]*(?:\n[ \t]*DEFERRED:[^\n]*)*\s*\Z"
