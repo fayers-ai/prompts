@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { tempDir, useEnv } from "./helpers.ts";
-import { Slots } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
+import { MAX_LOAD_PER_CORE, Slots } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 
 describe("Slots cache deadlines", () => {
 	let dir: string;
@@ -19,7 +19,7 @@ describe("Slots cache deadlines", () => {
 		const job = (name: string) => async () => void started.push(name);
 		const runs = [root.run(job("expired"), undefined, false, 1), root.run(job("cold")), root.run(job("late"), undefined, false, late), root.run(job("soon"), undefined, false, soon)];
 		const waitFile = fs.readdirSync(dir).find((name) => name.startsWith("wait-")) ?? "";
-		assert.equal(fs.readFileSync(path.join(dir, waitFile), "utf8"), `${process.pid} ${soon}`);
+		assert.equal(fs.readFileSync(path.join(dir, waitFile), "utf8"), `${process.pid} ${soon} normal`);
 		end();
 		await Promise.all([first, ...runs]);
 		assert.deepEqual(started, ["soon", "late", "expired", "cold"]);
@@ -27,12 +27,86 @@ describe("Slots cache deadlines", () => {
 
 	test("a freed slot goes to this process's waiter at once when another process's waiter has a later deadline", async () => {
 		const root = new Slots(() => 1);
-		fs.writeFileSync(path.join(dir, "wait-other"), `${process.pid} ${Date.now() + 120_000}`);
 		let end!: () => void;
 		const first = root.run(() => new Promise<void>((resolve) => (end = resolve)));
+		fs.writeFileSync(path.join(dir, "wait-other"), `${process.pid} ${Date.now() + 120_000}`);
 		const soon = root.run(async () => Date.now(), undefined, false, Date.now() + 60_000);
 		const freed = (end(), Date.now());
 		await first;
 		assert.ok((await soon) - freed < 500);
+	});
+});
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+describe("Slots priority and load", () => {
+	let dir: string;
+	useEnv(() => ({ PI_CONTEXT_SLOTS_DIR: (dir = tempDir("slots")) }));
+	afterEach(() => fs.rmSync(dir, { recursive: true }));
+
+	test("an urgent fork starts before queued normal and low forks, and takes one slot over the cap at most", async () => {
+		const root = new Slots(() => 1, dir, () => 0);
+		const started: string[] = [];
+		const ends = new Map<string, () => void>();
+		const job = (name: string) => () => new Promise<void>((resolve) => (started.push(name), ends.set(name, resolve)));
+		const runs = [root.run(job("first")), root.run(job("low"), undefined, false, undefined, "low"), root.run(job("normal")), root.run(job("urgent"), undefined, false, undefined, "urgent")];
+		assert.deepEqual(started, ["first", "urgent"]);
+		assert.equal(root.full(false, "urgent"), true);
+		for (const name of ["first", "urgent", "normal", "low"]) (ends.get(name)!(), await tick());
+		await Promise.all(runs);
+		assert.deepEqual(started, ["first", "urgent", "normal", "low"]);
+	});
+
+	test("normal forks wait while the load per core is over the limit and start once it drops, while urgent forks start at once", async () => {
+		let load = MAX_LOAD_PER_CORE + 1;
+		const root = new Slots(() => 2, dir, () => load);
+		assert.equal(root.full(), true);
+		const urgent = await root.run(async () => "urgent", undefined, false, undefined, "urgent");
+		let started = false;
+		const normal = root.run(async () => (started = true));
+		await tick();
+		assert.equal(started, false);
+		load = 0;
+		await normal;
+		assert.equal(urgent, "urgent");
+	});
+
+	test("a freed slot is left for another process's urgent waiter even when this process's waiter has an earlier deadline", async () => {
+		const root = new Slots(() => 1, dir, () => 0);
+		let end!: () => void;
+		const first = root.run(() => new Promise<void>((resolve) => (end = resolve)));
+		fs.writeFileSync(path.join(dir, "wait-other"), `${process.pid} ${Date.now() + 120_000} urgent`);
+		let started = false;
+		const soon = root.run(async () => (started = true), undefined, false, Date.now() + 60_000);
+		end();
+		await first;
+		await tick();
+		assert.equal(started, false);
+		fs.rmSync(path.join(dir, "wait-other"));
+		await soon;
+	});
+
+	test("a fork waits while another process has a waiter queued ahead of it, and starts once that waiter leaves", async () => {
+		const root = new Slots(() => 1, dir, () => 0);
+		fs.writeFileSync(path.join(dir, "wait-other"), `${process.pid} Infinity urgent`);
+		assert.equal(root.full(), true);
+		let started = false;
+		const normal = root.run(async () => (started = true), undefined, false, Date.now() + 60_000);
+		await tick();
+		assert.equal(started, false);
+		fs.rmSync(path.join(dir, "wait-other"));
+		await normal;
+	});
+
+	test("a normal fork that finds every regular slot taken after its check does not take the urgent slot over the cap", async () => {
+		const limits = [2];
+		const root = new Slots(() => limits.shift() ?? 1, dir, () => 0);
+		fs.writeFileSync(path.join(dir, "0"), String(process.pid));
+		let started = false;
+		const normal = root.run(async () => (started = true));
+		await tick();
+		assert.equal(started, false);
+		fs.rmSync(path.join(dir, "0"));
+		await normal;
 	});
 });

@@ -635,18 +635,21 @@ describe("fork tool", () => {
 			assert.equal(sessions.length, 2);
 		});
 
-		test("a stale lock of a dead build is replaced, and a live one makes the fork wait for the stub", async () => {
+		test("a stale lock of a dead build is replaced, and an urgent fork starts without the stub while a live build holds the lock", async () => {
 			const stubs = path.join(agentDir, "pi-context", "stubs");
 			await fork({ task: "STUB_REPORT", name: "l1", model: "prov/cheap" });
 			const [published] = fs.readdirSync(stubs);
 			fs.rmSync(path.join(stubs, published), { recursive: true });
 			const lock = path.join(stubs, `${published}.lock`);
 			fs.writeFileSync(lock, "");
-			const old = new Date(Date.now() - 10 * 60_000);
-			fs.utimesSync(lock, old, old);
+			fs.utimesSync(lock, new Date(0), new Date(0));
 			await fork({ task: "STUB_REPORT", name: "l2", model: "prov/cheap" });
 			assert.deepEqual(fs.readdirSync(stubs), [published]);
 			assert.equal(registryOf().all().filter((run) => run.name.startsWith("stub-")).length, 2);
+			fs.rmSync(path.join(stubs, published), { recursive: true });
+			fs.writeFileSync(lock, "other");
+			await fork({ task: "STUB_REPORT", name: "l3", model: "prov/cheap", priority: "urgent" }).finally(() => fs.rmSync(lock));
+			assert.equal(registryOf().all().find((run) => run.name === "l3")?.state, "done");
 		});
 
 		test("a cold worker whose stub build waits for a slot past the lock's stale time starts once a slot frees", async () => {
@@ -710,11 +713,7 @@ describe("fork tool", () => {
 				fs.rmSync(lock);
 				return undefined;
 			}) as typeof fs.statSync;
-			try {
-				await fork({ task: "STUB_REPORT", name: "r2", model: "prov/cheap" });
-			} finally {
-				fs.statSync = stat;
-			}
+			await fork({ task: "STUB_REPORT", name: "r2", model: "prov/cheap" }).finally(() => (fs.statSync = stat));
 			assert.equal(registryOf().all().find((run) => run.name === "r2")?.state, "done");
 		});
 
@@ -963,18 +962,18 @@ describe("fork tool", () => {
 			assert.match(lines[2], new RegExp(`^(${ids.lead}|${ids.follow}) prompt$`));
 		});
 
-		test("a fork over the installed maxLive returns a queued receipt and starts when a running one finishes", async () => {
+		test("a fork over the installed maxLive returns a queued receipt and starts when a running one finishes, and an urgent one starts at once", async () => {
 			limit(1);
 			const gate = path.join(agentDir, "gate-queue");
 			const { sent, launch } = await start({ task: `STUB_GATE:${gate}`, name: "first" });
 			const queued = await launch({ task: "STUB_REPORT", name: "second" });
-			assert.equal(queued.content[0].text, "queued fork second (background): starts when a running fork finishes");
-			await new Promise((resolve) => setTimeout(resolve, 150));
-			assert.equal(sent.length, 0);
+			assert.equal(queued.content[0].text, "queued fork second (background): starts when a running fork finishes, at normal priority");
+			assert.equal((await launch({ task: "STUB_REPORT", name: "urgent", priority: "urgent" })).content[0].text, "started fork urgent (background)");
+			await eventually(() => sent.length === 1);
 			const opened = Date.now();
 			fs.writeFileSync(gate, "");
-			await eventually(() => sent.length === 2);
-			assert.deepEqual(sent.map(([message]) => message.content.split("]")[0]), ["[fork first done", "[fork second done"]);
+			await eventually(() => sent.length === 3);
+			assert.deepEqual(sent.map(([message]) => message.content.split("]")[0]), ["[fork urgent done", "[fork first done", "[fork second done"]);
 			assert.ok(registryOf().all().find((run) => run.name === "second")!.startedAt >= opened, "a queued fork's time starts when it gets a slot");
 		});
 
@@ -1417,7 +1416,7 @@ describe("fork tool", () => {
 			const { tools, appended, ctx } = await start({ task: `STUB_GATE:${gate}`, name: "busy", model: "prov/cheap", work: "first-ask" }, workCwd);
 			await eventually(() => registryOf().all().some((run) => run.name === "busy" && isLive(run) && run.work === "first-ask"));
 			const queued = await tools.fork_resume.execute("r", { name: "busy", task: "STUB_INSPECT", work: "next-ask" }, undefined, undefined, ctx);
-			assert.equal(queued.content[0].text, "queued for fork busy (background): STUB_INSPECT starts after it replies");
+			assert.equal(queued.content[0].text, "queued for fork busy (background): STUB_INSPECT starts after it replies, at normal priority");
 			assert.equal(registryOf().all().find((run) => run.name === "busy")?.next, "STUB_INSPECT");
 			fs.writeFileSync(gate, "");
 			await eventually(() => registryOf().all().some((run) => run.name === "busy" && run.task === "STUB_INSPECT" && run.work === "next-ask"));
@@ -1879,7 +1878,7 @@ describe("fork tool", () => {
 			const resumes = await Promise.allSettled(["r1", "r2"].map((id) => tools.fork_resume.execute(id, { name: "twice", task: `STUB_LIFE:${life}` }, undefined, undefined, ctx)));
 			assert.deepEqual(
 				resumes.map((resume) => resume.status === "fulfilled" && resume.value.content[0].text),
-				["continued fork twice (background)", `queued for fork twice (background): STUB_LIFE:${life} starts after it replies`],
+				["continued fork twice (background)", `queued for fork twice (background): STUB_LIFE:${life} starts after it replies, at normal priority`],
 			);
 			await eventually(() => !isLive(registryOf().all().find((candidate) => candidate.name === "twice")!));
 			assert.equal(fs.readFileSync(life, "utf8"), "prompt\nexit\nprompt\nexit\n");

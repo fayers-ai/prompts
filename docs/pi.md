@@ -39,6 +39,8 @@ Each extension file starts with a header that says what it does and lists its co
 - `fork_list` lists the session's running and queued forks and its 5 latest finished ones, one line each: name, role, agent type, model, status, turns, elapsed time, context size, cache time left, work ask, last tool call and worktree with its branch.
 - After a reload, a restart (such as `pi --session <file>`) or a crash of the same session, main and each team resume their lost forks by themselves, unless another pi process still runs them. A fork that 3 resumes in a row leave without a reply is reported lost instead. A message `fork_steer` sends before a fork starts waits in the session, so it reaches the fork after a reload.
 - `max_live` under `[forks]` in `config.toml` caps how many forks run at once in a session, counting the forks of its teams. The rest queue. A queued fork whose prompt cache expires soonest starts first, and cold forks start last.
+  `priority` on `fork`, `fork_resume` and `fork_steer` is `urgent`, `normal` (the default) or `low`. A queued urgent fork starts before every normal or low one, and low forks start last. An urgent fork that finds no free slot takes one slot over `max_live`, at most one in all.
+  While the 1-minute load average per CPU core is over 1.5, normal and low forks stay queued. Urgent forks ignore the load.
   A queued warm fork whose copy of the lead's cache expired starts on the lead's current context, or cold on a summary when that costs less. Its result line says how long it waited.
 - A team needs a `max_live` of 2 or more. Teams hold at most `max_live` - 1 slots, and each team member counts toward `max_live`.
 - `--orchestrate` lets the main session only plan and delegate.
