@@ -183,6 +183,18 @@ def _runs_saved_env(path: Path) -> bool:
         return False
 
 
+def saved_env_problem(env_dir: Path) -> str | None:
+    """Return which receipt script still runs the saved env, or None if none does."""
+    return next(
+        (
+            f"{path} still runs the saved env"
+            for path in entrypoint_paths(env_dir)
+            if _runs_saved_env(path)
+        ),
+        None,
+    )
+
+
 def run_scripts_from(env_dir: Path, snapshot: Path) -> None:
     """Point each receipt script at the saved copy while uv rebuilds the env."""
     for path in entrypoint_paths(env_dir):

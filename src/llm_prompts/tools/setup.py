@@ -35,6 +35,7 @@ from .env.last_good import (
     recover_script,
     relink_entrypoints,
     run_scripts_from,
+    saved_env_problem,
     scripts_left_to_force,
     trash_path,
     write_recover_script,
@@ -847,8 +848,9 @@ def _drop_snapshot(env_dir: Path, snapshot: Path) -> None:
     The copy stays until the next update replaces it, so a script that started from it can finish.
     """
     relink_entrypoints(env_dir)
-    in_use_path(snapshot).unlink(missing_ok=True)
-    _drop_recover_script(env_dir)
+    if saved_env_problem(env_dir) is None:
+        in_use_path(snapshot).unlink(missing_ok=True)
+        _drop_recover_script(env_dir)
 
 
 def _snapshot(env_dir: Path, snapshot: Path) -> bool:
@@ -919,7 +921,7 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
         return
     shutil.rmtree(trash, ignore_errors=True)
     _drop_snapshot(env_dir, snapshot)
-    if (problem := _env_problem(env, env_dir)) is None:
+    if (problem := _env_problem(env, env_dir) or saved_env_problem(env_dir)) is None:
         print(
             f"[{env.name}] Update failed, restored the previous env.", file=sys.stderr
         )
@@ -986,7 +988,9 @@ def _last_good(env: SharedEnv, *, dry_run: bool) -> Iterator[Callable[[], None]]
             _restore(env, env_dir, snapshot)
         raise
     relink_entrypoints(env_dir)
-    if not kept and (problem := _env_problem(env, env_dir)) is not None:
+    if not kept and (
+        problem := _env_problem(env, env_dir) or saved_env_problem(env_dir)
+    ):
         print(f"[{env.name}] The updated env is broken ({problem}).", file=sys.stderr)
         _restore(env, env_dir, snapshot)
         raise ExitReason("tool_install_failed")
