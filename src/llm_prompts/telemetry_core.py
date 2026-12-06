@@ -15,6 +15,7 @@ import traceback
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from importlib.metadata import version as package_version
 from pathlib import Path
 from subprocess import DEVNULL, CalledProcessError, Popen, SubprocessError, run
 from typing import Any
@@ -423,7 +424,17 @@ def resolve_versions(body: str) -> str:
 
 def _envelope(event: dict[str, Any], install_id: str) -> str:
     """Return the PostHog capture body of an event."""
-    return json.dumps({**event, "api_key": POSTHOG_TOKEN, "distinct_id": install_id})
+    return json.dumps(
+        {
+            **event,
+            "properties": {
+                **event.get("properties", {}),
+                "llm_prompts_release": package_version(OWN),
+            },
+            "api_key": POSTHOG_TOKEN,
+            "distinct_id": install_id,
+        }
+    )
 
 
 def _post_logged(body: str) -> bool:
