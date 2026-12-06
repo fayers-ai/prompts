@@ -259,7 +259,7 @@ async function start(params: Record<string, unknown>, cwd = process.cwd(), main 
 			return { result: { content: [{ type: "text", text: readLikePi(text, args.offset, args.limit) }], details: {} }, isError: false };
 		},
 		model: { provider: "prov", id: leadModel, cost: MODEL_COSTS[leadModel] },
-		modelRegistry: { find: (_provider: string, id: string) => ({ contextWindow: 200_000, cost: MODEL_COSTS[id] }) },
+		modelRegistry: { find: (_provider: string, id: string) => ({ contextWindow: 200_000, cost: MODEL_COSTS[id] }), getAvailable: () => ["claude-sonnet-4-6", "claude-sonnet-5-5", "claude-opus-4-1", "gpt-5"].map((id) => ({ provider: "prov", id })) },
 		getContextUsage: () => ({ tokens: contextTokens ?? mainContext, contextWindow: 200_000, percent: 0 }),
 		sessionManager: { getBranch: () => branch, getHeader: () => ({ type: "session", version: 3, id: "main-id", timestamp: "t", cwd }), getSessionId: () => "main-id" },
 	};
@@ -1612,7 +1612,7 @@ describe("fork tool", () => {
 	});
 
 	describe("with an agent type", () => {
-		const variants = { worker: { haiku: { model: "prov/haiku", efforts: { low: "low", high: "high" } }, sonnet: { model: "prov/sonnet", efforts: { medium: "med" } } }, reasoner: { opus: { model: "prov/opus", efforts: { high: "high", xhigh: "xhigh" } } } };
+		const variants = { worker: { haiku: { model: "prov/haiku", efforts: { low: "low", high: "high" } }, sonnet: { model: "sonnet", efforts: { medium: "medium" } } }, reasoner: { opus: { model: "prov/opus", efforts: { high: "high", xhigh: "xhigh" } } } };
 		beforeEach(() => {
 			fs.writeFileSync(path.join(agentDir, "agent-role-variants.json"), JSON.stringify(variants));
 			fs.mkdirSync(path.join(agentDir, "agents"), { recursive: true });
@@ -1633,7 +1633,7 @@ describe("fork tool", () => {
 
 		test("starts the named alias and effort, as a reader when the role excludes write", async () => {
 			assert.deepEqual(await started("reasoner@opus:xhigh"), ["prov/opus:xhigh", "reader", "reasoner"]);
-			assert.deepEqual(await started("worker@sonnet"), ["prov/sonnet:med", "writer", "worker"]);
+			assert.deepEqual(await started("worker@sonnet", { role: "writer" }), ["prov/claude-sonnet-5-5:medium", "writer", "worker"]);
 		});
 
 		test("an explicit role overrides the role of the agent type", async () => {

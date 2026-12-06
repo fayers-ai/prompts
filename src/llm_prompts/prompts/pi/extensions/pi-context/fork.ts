@@ -20,7 +20,7 @@ import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, claim
 import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts";
-import { branchOf } from "./branch.ts"; import { budgetTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts";
+import { branchOf } from "./branch.ts"; import { budgetTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts";
 import { afkScaled } from "./afk-state.ts";
 import { installedValue } from "./installed.ts";
 
@@ -62,15 +62,15 @@ export function withNamedRefs(branch: SessionEntry[], text: string, seen: Sessio
 	return [text, ...appended].join("\n\n");
 }
 
-/** The model a fork's `model` names: a provider/id as given, or a tier alias from the installed `pi-context/models.json`. */
-export function resolveModel(model: string, agentDir = getAgentDir()): string {
+/** The model a fork's `model` names: a provider/id as given, or a tier alias from the installed `pi-context/models.json`. A default tier the install maps nothing for resolves to the newest `available` model of its family, else stays as named. */
+export function resolveModel(model: string, agentDir = getAgentDir(), available: Parameters<typeof newestOfTier>[1] = []): string {
 	if (model.includes("/")) return model;
 	let tiers: Record<string, string> = {};
 	try {
 		tiers = JSON.parse(fs.readFileSync(path.join(agentDir, "pi-context", "models.json"), "utf8"));
 	} catch {}
 	const [tier, effort] = model.split(":", 2);
-	const resolved = tiers[tier];
+	const resolved = tiers[tier] ?? (DEFAULT_TIERS.includes(tier) ? (newestOfTier(tier, available) ?? tier) : undefined);
 	if (!resolved) throw new Error(`unknown model tier ${tier}: use provider/id or one of ${Object.keys(tiers).sort().join(", ")}`);
 	return effort ? `${resolved}:${effort}` : resolved;
 }
@@ -774,7 +774,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const mainTokens = ctx.getContextUsage()?.tokens ?? 0;
 			const costs = !source && !params.model && params.mode === undefined ? startCosts(priceOf(ctx), mainTokens, role.writes) : undefined;
 			const tooLarge = !source && !params.model && (params.mode === "cold" || mainTokens > WARM_FORK_MAX_TOKENS || (costs !== undefined && costs.cold < costs.warm));
-			const model = source ? source.model : tooLarge ? `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}` : params.model && resolveModel(params.model);
+			const model = source ? source.model : tooLarge ? `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}` : params.model && resolveModel(params.model, undefined, ctx.modelRegistry.getAvailable());
 			const runId = newRunId();
 			const ref = `rc-fork-${name}-${toolCallId}`;
 			const cold = tooLarge ? `fork ${name} cold on ${model} with a summary${params.mode === "cold" ? "" : mainTokens > WARM_FORK_MAX_TOKENS ? `: context over ${WARM_FORK_MAX_TOKENS} tokens` : ": cheaper than a copy"}` : params.model && model ? coldLabel(name, params.model, model) : undefined;
@@ -831,7 +831,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				return coldTool.execute(toolCallId, { ...rest, model: picked.model, role: params.role ?? picked.role, [AGENT_TYPE]: picked.name } as Static<typeof forkParams>, signal, onUpdate, ctx);
 			}
 			if (process.env.PI_CONTEXT_CHILD || params.model === undefined || params.from !== undefined || params.mode !== undefined || params.branch !== undefined || params.base !== undefined) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
-			const model = resolveModel(params.model);
+			const model = resolveModel(params.model, undefined, ctx.modelRegistry.getAvailable());
 			const role = ROLES[params.role ?? "reader"];
 			const hash = coldStubHash(stubRole(role), model, path.resolve(ctx.cwd, expandHome(params.target ?? ".")), describeMain(pi, ctx, declaredRole(role)));
 			const stub = `stub-${hash}`;
