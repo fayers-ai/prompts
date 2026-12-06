@@ -20,7 +20,7 @@ import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, claim
 import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts";
-import { branchOf } from "./branch.ts"; import { budgetTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts";
+import { branchOf } from "./branch.ts"; import { budgetTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts";
 import { afkScaled } from "./afk-state.ts";
 import { installedValue } from "./installed.ts";
 
@@ -469,8 +469,8 @@ function assertInside(base: string, dir: string) {
 }
 
 /** Throws in a delegate that is not a team, so a team's members cannot fork. */
-export function assertMayFork() {
-	if (process.env.PI_CONTEXT_CHILD && !isTeam()) throw new Error("Only the top-level session or a team can fork.");
+export function assertMayFork(ctx?: ExtensionToolContext, work?: string) {
+	if (process.env.PI_CONTEXT_CHILD && !isTeam()) throw new Error("Only the top-level session or a team can fork."); else if (ctx) assertWorkAsk(ctx, work);
 }
 
 /** The toplevel of the git checkout at `dir`, or undefined when it is not one. */
@@ -752,7 +752,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		parameters: forkParams,
 		async execute(toolCallId, params, signal, _onUpdate, ctx): Promise<AgentToolResult<unknown>> {
 			recordMainTools(ctx, toolCallId);
-			assertMayFork();
+			assertMayFork(ctx, params.work);
 			if (!ctx.model) throw new Error("Cannot fork without a model.");
 			sweepFinished();
 			if (params.mode !== undefined && (params.model !== undefined || params.from !== undefined)) throw new Error(`mode cold starts on your model: drop ${params.model !== undefined ? "model" : "from"}`);
@@ -975,7 +975,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
-			assertMayFork();
+			assertMayFork(ctx, params.work);
 			if (params.role !== undefined && params.task === undefined) throw new Error("role writer needs a task");
 			const running = params.task !== undefined && registry.live().find((live) => !live.stub && live.name === params.name);
 			if (running && params.role !== undefined) throw new Error(`only a reader that has finished can become a writer: fork ${running.name} is running`);
