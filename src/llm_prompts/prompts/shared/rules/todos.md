@@ -16,6 +16,8 @@ roles: lead
 - A gap found in delivered work - an unverified check, a known caveat, a bug outside scope - is not an idea.
   MUST track it in the same turn, per the `side-requests.md` part's "Gaps in delivered work".
 - When working through a list in an existing file (a `TODO.md`, a plan checklist, a persisted task list), MUST mark each entry done as soon as you finish it, per the `side-requests.md` part.
+- On starting work on a GitHub issue, MUST set its status to `In progress` per the `llm-prompts` skill's `issue-rules.md` part, unless it already is.
+  Read it with `gh api repos/<owner>/<repo>/issues/<n> --jq .status.name`.
 
 {% if AGENT in ("pi", "claude-code") %}
 ## Work cap
