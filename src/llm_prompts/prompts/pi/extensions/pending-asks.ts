@@ -85,6 +85,11 @@ async function answer(pi: ExtensionAPI, ctx: AskContext, args: string): Promise<
 	pi.sendUserMessage(`Answer to ${ask.id}: ${reply}`, { deliverAs: "steer" });
 }
 
+function remindMessage(ctx: ExtensionContext) {
+	const content = reminder(branchEntries(ctx));
+	return content ? { customType: REMIND_TYPE, content, display: false } : undefined;
+}
+
 export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => refresh(ctx));
 	pi.on("session_tree", (_event, ctx) => refresh(ctx));
@@ -104,8 +109,12 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
-		const remind = reminder(branchEntries(ctx));
-		if (remind) return { message: { customType: REMIND_TYPE, content: remind, display: false } };
+		const message = remindMessage(ctx);
+		if (message) return { message };
+	});
+	pi.on("context", (event, ctx) => {
+		const message = remindMessage(ctx);
+		if (message) return { messages: [...event.messages, { role: "custom" as const, ...message, timestamp: Date.now() }] };
 	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
