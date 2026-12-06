@@ -278,15 +278,16 @@ BLOCK = "x = 1\ny = 1\n"
 
 
 @pytest.mark.parametrize(
-    ("c_at_base", "c_now", "a_changed", "flagged"),
+    ("c_at_base", "c_now", "a_changed", "named"),
     [
-        (BLOCK, BLOCK, True, False),
-        ("", BLOCK, True, True),
-        ("", BLOCK, False, True),
-        ("x = 1\nq = 0\ny = 1\n", f"x = 1\nq = 0\ny = 1\n{BLOCK}", True, True),
-        (BLOCK, BLOCK * 2, True, True),
-        (BLOCK, "x = 1\n# note\n\ny = 1\n", True, False),
-        ("", 'x = 1\n"""note"""\ny = 1\n', True, True),
+        (BLOCK, BLOCK, True, ""),
+        ("", BLOCK, True, "a.py:1"),
+        ("", BLOCK, False, "c.py:2"),
+        ("", f"w = 0\n{BLOCK}", True, "c.py:2"),
+        ("x = 1\nq = 0\ny = 1\n", f"x = 1\nq = 0\ny = 1\n{BLOCK}", True, "a.py:1"),
+        (BLOCK, BLOCK * 2, True, "a.py:1"),
+        (BLOCK, "x = 1\n# note\n\ny = 1\n", True, ""),
+        ("", 'x = 1\n"""note"""\ny = 1\n', True, "a.py:1"),
     ],
 )
 def test_flags_a_duplicate_block_only_where_a_file_gains_it(
@@ -296,7 +297,7 @@ def test_flags_a_duplicate_block_only_where_a_file_gains_it(
     c_at_base: str,
     c_now: str,
     a_changed: bool,
-    flagged: bool,
+    named: str,
 ) -> None:
     repo = _repo(tmp_path / "r")
     for name, text in (("a", BLOCK), ("b", BLOCK), ("c", c_at_base)):
@@ -308,14 +309,16 @@ def test_flags_a_duplicate_block_only_where_a_file_gains_it(
     _stub_pylint(
         tmp_path,
         monkeypatch,
-        "#!/bin/sh\nm=b; grep -q z a.py && m=a\n"
+        "#!/bin/sh\nm=b; grep -q z a.py && m=a; grep -q w c.py && m=b\n"
         "printf 'a.py:1: R0801 Similar lines in 2 files\\n==%s:[1:2]\\n==c:[1:2]\\n"
         "    x = 1\\n    y = 1\\n\\n' $m\n",
     )
 
-    findings = limit_findings(repo)
+    found = [
+        line.split(": R0801")[0] for line in limit_findings(repo) if "R0801" in line
+    ]
 
-    assert any(line.startswith("a.py:1: R0801") for line in findings) is flagged
+    assert found == ([named] if named else [])
 
 
 @pytest.mark.parametrize(
@@ -326,15 +329,35 @@ def test_flags_a_duplicate_block_only_where_a_file_gains_it(
             "def f():\n    x = 1\n    y = 1\n",
             "def f():\n    x = 1\n    y = 1\n",
             (
-                'def f():\n    """Doc."""\n    x = 1\n    y = 1\n\n'
+                '==a:[0:4]\n==c:[0:3]\ndef f():\n    """Doc."""\n    x = 1\n    y = 1\n\n'
                 "------\nYour code has been rated at 9.17/10\n\n************* Module c\n"
             ),
             False,
         ),
-        (BLOCK, "x = 1\n", "x = 1\n\ny = 1\n", "x = 1\n\ny = 1\n", True),
+        (
+            BLOCK,
+            "x = 1\n",
+            "x = 1\n\ny = 1\n",
+            "==a:[0:4]\n==c:[0:3]\nx = 1\n\ny = 1\n",
+            True,
+        ),
+        (
+            f"from os import (\n    sep,\n)\n{BLOCK}",
+            f"import sys\n{BLOCK}",
+            f"import sys\n{BLOCK}",
+            f"==a:[0:5]\n==c:[1:3]\nfrom os import (\n    sep,\n)\n{BLOCK}",
+            False,
+        ),
+        (
+            "from os import (\n    sep,\n)\nt = (\n    sep,\n    1,\n)\n",
+            "t = (\n    sep,\n    1,\n)\n",
+            "t = (\n    sep,\n    1,\n)\n",
+            "==a:[3:7]\n==c:[0:4]\nt = (\n    sep,\n    1,\n)\n",
+            False,
+        ),
     ],
 )
-def test_matches_the_shown_block_without_docstrings_and_blank_lines(
+def test_matches_the_shown_block_without_docstrings_imports_and_blank_lines(
     isolated_config_dir: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -352,7 +375,7 @@ def test_matches_the_shown_block_without_docstrings_and_blank_lines(
     (repo / "c.py").write_text(c_now, encoding="utf-8")
     report = tmp_path / "report"
     report.write_text(
-        f"a.py:1: R0801 Similar lines in 2 files\n==a:[0:4]\n==c:[0:3]\n{shown}",
+        f"a.py:1: R0801 Similar lines in 2 files\n{shown}",
         encoding="utf-8",
     )
     _stub_pylint(tmp_path, monkeypatch, f"#!/bin/sh\ncat {report}\n")
