@@ -32,6 +32,13 @@ test("retained warm sessions archive every snapshot and account only for child e
 		await assert.rejects(() => retainSession(source, "reader-run.jsonl", "missing", dir), /inherited/);
 		assert.equal(fs.readFileSync(later.usage, "utf8").trim().split("\n").length, 3);
 		fs.writeFileSync(source, jsonl([header("different"), own]));
+		const restarted = await retainSession(source, "reader-run.jsonl", undefined, dir);
+		assert.equal(path.basename(restarted.usage), "reader-run-differen.jsonl");
+		assert.equal(fs.readFileSync(later.usage, "utf8").trim().split("\n").length, 3);
+		fs.writeFileSync(source, jsonl([header("different"), own, message("again", "child")]));
+		assert.equal((await retainSession(source, "reader-run.jsonl", undefined, dir)).usage, restarted.usage);
+		assert.equal(fs.readFileSync(restarted.usage, "utf8").trim().split("\n").length, 3);
+		fs.writeFileSync(source, jsonl([header("differentB"), own]));
 		await assert.rejects(() => retainSession(source, "reader-run.jsonl", undefined, dir), /collision/);
 		const cold = await retainSession(source, "cold-run.jsonl", undefined, dir);
 		assert.equal(fs.readFileSync(cold.usage, "utf8").trim().split("\n").length, 2);

@@ -118,7 +118,7 @@ async function readStable(file: string): Promise<{ data: Buffer; entries: Entry[
 	throw new ChangedError(`Session changed while reading: ${file}`);
 }
 
-/** Archives a full snapshot before replacing the run's accounting session; resumed snapshots remain immutable. */
+/** Archives a full snapshot before replacing the run's accounting session; resumed snapshots remain immutable. A run's later session with another id is kept under `name` suffixed with that id's first 8 characters. */
 export async function retainSession(source: string, name: string, inherited: string | undefined, agentDir: string): Promise<{ archive: string; usage: string }> {
 	if (path.basename(name) !== name || !name.endsWith(".jsonl")) throw new Error("Invalid accounting filename");
 	regular(source);
@@ -126,10 +126,15 @@ export async function retainSession(source: string, name: string, inherited: str
 	const entries = parse(data);
 	const projected = projection(entries, hash(data), inherited);
 	const archive = archiveSession(data, agentDir);
-	const usage = path.join(agentDir, "sessions", "pi-context", name);
+	const sessions = path.join(agentDir, "sessions", "pi-context");
 	for (let attempt = 1; ; attempt++) {
+		let usage = path.join(sessions, name);
 		try {
-			const previous = await readStable(usage);
+			let previous = await readStable(usage);
+			if (previous && previous.entries[0].id !== entries[0].id) {
+				usage = path.join(sessions, `${name.slice(0, -".jsonl".length)}-${entries[0].id.slice(0, 8)}.jsonl`);
+				previous = await readStable(usage);
+			}
 			if (previous) {
 				const header = previous.entries[0];
 				if (header.id !== entries[0].id) throw new Error(`Accounting filename collision: ${usage}`);
