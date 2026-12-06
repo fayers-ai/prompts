@@ -28,6 +28,12 @@ describe("Registry", () => {
 		assert.deepEqual(registry.all().map((r) => r.id), ["new"]);
 	});
 
+	test("withArchived lists the runs restore archived, so their billed usage still counts", () => {
+		const registry = new Registry();
+		registry.restore([run("old", { state: "done" }), run("new", { state: "done" })], (r) => r.id === "new");
+		assert.deepEqual(registry.withArchived().map((r) => r.id), ["new", "old"]);
+	});
+
 	test("restores saved records: the last record per run wins and a run that was running or landing is lost", () => {
 		const restored = new Registry();
 		const lost = restored.restore([run("a"), run("b"), run("a", { state: "done" }), run("c", { state: "landing" }), run("d", { state: "blocked" })]);
