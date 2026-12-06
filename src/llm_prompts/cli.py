@@ -1896,11 +1896,10 @@ def _run_command(
     ready_parser.add_argument(
         "numbers", type=int, nargs="+", metavar="number", help="The PR numbers."
     )
-    tier_help = f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs."
     ready_parser.add_argument(
-        "--tier",
-        required=True,
-        help=tier_help,
+        "--wait",
+        action="store_true",
+        help="Wait for pending CI to finish before checking it.",
     )
     add_pr_parsers(contribute_sub, [tool_parser, repo_parser])
 
@@ -1915,11 +1914,12 @@ def _run_command(
         required=True,
         help="The configured tool the PR is in.",
     )
-    pr_parser.add_argument(
-        "--tier",
-        required=True,
-        help=tier_help,
-    )
+    for tier_parser in (ready_parser, pr_parser):
+        tier_parser.add_argument(
+            "--tier",
+            required=True,
+            help=f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs.",
+        )
 
     args = parser.parse_args()
 
@@ -2334,7 +2334,7 @@ def _run_command(
             return list_targets(targets)
         if args.contribute_command in ("ready", "unready"):
             return max(
-                run_ready(targets[0].repo, number, args.tier, args.repo)
+                run_ready(targets[0].repo, number, args.tier, args.repo, args.wait)
                 if args.contribute_command == "ready"
                 else run_unready(targets[0].repo, number, args.repo)
                 for number in args.numbers

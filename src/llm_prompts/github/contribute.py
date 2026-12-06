@@ -45,8 +45,10 @@ from ..git.squash_subject import SQUASH_SUFFIX, squash_pr_number
 from ..git.worktrees import Link, WorktreeEntry
 from ..tools import repos
 from ..watch.core.source import WatchError
-from ..watch.sources.github_pr import GithubPrSource, blocking_labels
+from ..watch.sources.pr.blockers import merge_blockers
+from ..watch.sources.github_pr import GithubPrSource
 from . import api as github_api
+from .ready_wait import note_pending, poll_ready
 
 _DEPENDS_PREFIX = "Depends on "
 WHAT_MARK = " [](#sync)"
@@ -1002,27 +1004,27 @@ def run_update(
 REVIEW_LABEL_PREFIX = "review:"
 
 
-def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
-    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge on, setting its ``review:<tier>`` label first, only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, and its CI passes."""
+def run_ready(
+    repo: Path, number: int, tier: str, slug: str | None = None, wait: bool = False
+) -> int:
+    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge on, setting its ``review:<tier>`` label first, only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, and its CI passes. With ``wait``, it first waits for pending CI."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
     try:
-        fields = GithubPrSource(f"{owner}/{name}", number, None).poll()
+        fields = poll_ready(GithubPrSource(f"{owner}/{name}", number, None), wait)
     except WatchError as error:
         print(f"#{number}: not marked ready ({error})")
         return 1
-    blocked = [
-        label
-        for label in blocking_labels(fields["labels"].split(","))
-        if label != "blocked:conflicts"
-    ] + ["a merge conflict"] * (fields["conflicts"] == "true")
+    blocked = merge_blockers(fields["labels"].split(","), fields["conflicts"] == "true")
     if blocked or fields["ci"] != "pass":
-        why = f"blocked by {', '.join(blocked)}" if blocked else f"CI is {fields['ci']}"
         hint = (
             "\nGitHub runs no CI or PR events (body edits, reruns) while the PR conflicts. Rebase it on main first."
             if "a merge conflict" in blocked
             else ""
         )
-        print(f"#{number}: not marked ready ({why}){hint}")
+        print(
+            f"#{number}: not marked ready ({f'blocked by {", ".join(blocked)}' if blocked else f'CI is {fields["ci"]}'}){hint}"
+        )
+        note_pending(fields["ci"], f"{owner}/{name}", number)
         return 1
 
     def pr_command(verb: str, *flags: str) -> list[str]:

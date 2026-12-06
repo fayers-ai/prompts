@@ -125,16 +125,31 @@ def github(fake_subprocess: FakeSubprocess) -> FakeGithub:
     return FakeGithub(fake_subprocess)
 
 
-@pytest.mark.parametrize(("head", "ci"), [(None, "fail"), ("def456", "pending")])
+@pytest.mark.parametrize(
+    ("head", "runs", "ci"),
+    [
+        *(
+            (
+                head,
+                [
+                    {"status": "completed", "conclusion": "failure"},
+                    {"status": "in_progress", "conclusion": None},
+                ],
+                ci,
+            )
+            for head, ci in ((None, "fail"), ("def456", "pending"))
+        ),
+        (
+            None,
+            [{"status": "completed", "conclusion": "success", "head_sha": "old"}],
+            "pending",
+        ),
+    ],
+)
 def test_gh_pr_ci_fails_over_pending_until_the_head_matches(
-    github: FakeGithub, head: str | None, ci: str
+    github: FakeGithub, head: str | None, runs: list[dict[str, Any]], ci: str
 ) -> None:
-    github.pr(
-        [
-            {"status": "completed", "conclusion": "failure"},
-            {"status": "in_progress", "conclusion": None},
-        ]
-    )
+    github.pr(runs)
 
     assert GithubPrSource("o/r", 7, head).poll()["ci"] == ci
 
@@ -711,6 +726,8 @@ def test_gh_pr_follow_exits_on_a_merged_or_closed_pr(
         ("blocked", "blocked:conflicts", 0),
         ("blocked", "blocked:dependencies", 124),
         ("blocked", "blocked:draft", 0),
+        ("merge_blocked", "blocked:conflicts", 124),
+        ("merge_blocked", "blocked:checks", 0),
     ],
 )
 def test_gh_pr_stops_while_the_pr_has_a_matching_label(

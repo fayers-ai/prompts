@@ -13,6 +13,7 @@ from ...telemetry_core import read_config
 from ..core.source import Fields, WatchError
 from . import rest
 from .dequeues import Dequeues
+from .pr.blockers import DEPENDENCY_LABEL, blocking_labels, merge_blockers
 from .github_triage import is_expected
 from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare
 
@@ -24,7 +25,6 @@ ADVISORY_JOBS = {
     ".github/workflows/pr-event.yml": "record",
 }
 DEFAULT_IGNORED_STATUSES = ("codeowner-review",)
-DEPENDENCY_LABEL = "blocked:dependencies"
 UNBLOCKED_STATUS = "unblocked"
 STATUS_REPOST_SECONDS = 300
 REVIEW_CONFIG = ".github/review.json"
@@ -90,14 +90,6 @@ def _ignored_statuses() -> set[str]:
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
         raise WatchError("`ignore_statuses` under `[watch]` must be a list of strings.")
     return set(names)
-
-
-def blocking_labels(labels: list[str]) -> list[str]:
-    return [
-        label
-        for label in labels
-        if label.startswith("blocked") and label != DEPENDENCY_LABEL
-    ]
 
 
 def _ci(
@@ -203,6 +195,7 @@ class GithubPrSource(CachedRest):
         "comments": ["changed:comments"],
         "conflicts": ["conflicts=true"],
         "blocked": ["blocked=true"],
+        "merge_blocked": ["merge_blocked=true"],
         "stalled": ["stalled=true"],
         "dequeued": ["dequeued=true"],
     }
@@ -217,6 +210,7 @@ class GithubPrSource(CachedRest):
         "auto_merge": BOOLEAN,
         "ready": BOOLEAN,
         "blocked": BOOLEAN,
+        "merge_blocked": BOOLEAN,
         "stalled": BOOLEAN,
         "dequeued": BOOLEAN,
     }
@@ -436,7 +430,9 @@ class GithubPrSource(CachedRest):
                 labels,
                 pull.get("updated_at") or "",
             )
-            if ci == "cancelled" and self._rerun_may_follow(sha, runs):
+            if (ci == "cancelled" and self._rerun_may_follow(sha, runs)) or (
+                ci == "pass" and any(run.get("head_sha", sha) != sha for run in runs)
+            ):
                 ci = "pending"
             if ci != "fail" and any(
                 self._awaits_approval(suite)
@@ -461,6 +457,9 @@ class GithubPrSource(CachedRest):
             "labels": ",".join(labels),
             "blocked": str(bool(blocking_labels(labels))).lower(),
             "conflicts": str(pull.get("mergeable") is False).lower(),
+            "merge_blocked": str(
+                bool(merge_blockers(labels, pull.get("mergeable") is False))
+            ).lower(),
             "branch": pull["head"]["ref"],
             "draft": str(bool(pull.get("draft"))).lower(),
             "auto_merge": str(pull.get("auto_merge") is not None).lower(),
