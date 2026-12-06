@@ -177,10 +177,14 @@ def old_memory_source() -> list[str]:
     from .tools.services import services
 
     old = old_memory_database()
-    if not _has_old_layout() or not old.exists():
+    if (
+        not _has_old_layout()
+        or not old.exists()
+        or not old.resolve().is_relative_to(Path.home().resolve())
+    ):
         return []
     current = services().memory_database
-    if live_memory()[0] not in {current, old}:
+    if live_memory()[0].resolve() not in {current.resolve(), old.resolve()}:
         return []
     if current.exists():
         log(

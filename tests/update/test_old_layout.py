@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
+from conftest import run_capturing_exit
 import pytest
 import test_cli
 from test_home import _write, _xdg
@@ -17,6 +18,7 @@ from llm_prompts import (
     home as home_module,
     tool_paths,
 )
+from llm_prompts.tools.services import services
 
 if TYPE_CHECKING:
     from conftest import FakeSubprocess
@@ -232,6 +234,80 @@ def test_the_old_memory_database_the_service_reads_is_moved(
     )
 
     assert home_module.old_memory_source() == ["--source", str(old)]
+
+
+def _update_memory(monkeypatch: pytest.MonkeyPatch) -> int | str | None:
+    """Run update with mcp-memory changed, stubbing all but its DB move and restart."""
+    for target, value in {
+        "sys.argv": ["llm-prompts", "update"],
+        "llm_prompts.render.manifest.read_manifest": lambda: {"kiro": {"files": []}},
+        "llm_prompts.cli._pull_local_sources": lambda *_: {"mcp-memory"},
+        "llm_prompts.tools.setup.detect_stale_local_tools": set,
+        "llm_prompts.tools.setup.run_setup": lambda **_: False,
+        "llm_prompts.install.main": lambda *_, **__: False,
+        "llm_prompts.cli._get_installed_dist": lambda _: None,
+        "llm_prompts.tools.plugins.pull_plugin_sources": lambda _: {},
+        "llm_prompts.cli._reconfigure_agents": lambda *_, **__: None,
+        "llm_prompts.cli._flush_memory_telemetry": lambda: None,
+        "shutil.which": lambda name, **_: f"/bin/{name}",
+    }.items():
+        monkeypatch.setattr(target, value)
+    return run_capturing_exit(cli.main)
+
+
+def test_update_leaves_a_service_that_reads_another_homes_database(
+    isolated_home: Path,
+    fake_subprocess: FakeSubprocess,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    foreign = tmp_path / "other-home" / "memory.db"
+    _write(foreign, services().memory_unit)
+    home_module.old_memory_database().parent.mkdir(parents=True)
+    home_module.old_memory_database().symlink_to(foreign)
+    monkeypatch.setattr(
+        "llm_prompts.benchmark.cell.audit.live_memory", lambda: (foreign, 1)
+    )
+
+    assert _update_memory(monkeypatch) is None
+
+    assert not [c for c in fake_subprocess.commands if c[0] == "/bin/mcp-memory"]
+    assert str(foreign) in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("override", "setting"),
+    [
+        ("", "EnvironmentFile=/etc/mcp-memory.env"),
+        ("", "  EnvironmentFile = /etc/mcp-memory.env"),
+        (".d/override.conf", "EnvironmentFile=/etc/mcp-memory.env"),
+    ],
+)
+def test_update_leaves_a_service_that_sets_its_environment_elsewhere(
+    isolated_home: Path,
+    fake_subprocess: FakeSubprocess,
+    monkeypatch: pytest.MonkeyPatch,
+    override: str,
+    setting: str,
+) -> None:
+    unit = services().memory_unit
+    _write(unit, Path(f"{unit}{override}"))
+    Path(f"{unit}{override}").write_text(f"[Service]\n{setting}\n", encoding="utf-8")
+
+    assert _update_memory(monkeypatch) is None
+
+    assert not [c for c in fake_subprocess.commands if c[0] == "/bin/mcp-memory"]
+
+
+def test_update_exits_partial_when_the_memory_database_move_fails(
+    isolated_home: Path,
+    fake_subprocess: FakeSubprocess,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_subprocess.on("/bin/mcp-memory", "utils", "migrate-db", returncode=1)
+
+    assert _update_memory(monkeypatch) == cli.PARTIAL_UPDATE_EXIT
 
 
 @pytest.mark.parametrize("returncode", [1, cli._ARGPARSE_USAGE_ERROR])
