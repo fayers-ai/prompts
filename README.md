@@ -181,11 +181,12 @@
 | tests/benchmark/test\_bench\_user.py                                     |      265 |        2 |     99% |   158-159 |
 | tests/benchmark/test\_bench\_variant.py                                  |      301 |        1 |     99% |       541 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
-| tests/conftest.py                                                        |      523 |       26 |     95% |177, 319-320, 323, 326, 329, 340, 396, 479-490, 495-497, 515-516, 530, 607-611, 703, 923, 963, 973, 1158, 1166 |
+| tests/conftest.py                                                        |      523 |       26 |     95% |177, 319-320, 323, 326, 329, 340, 396, 479-490, 495-497, 515-516, 530, 607-611, 703, 927, 967, 977, 1162, 1170 |
 | tests/contribute/test\_any\_repo.py                                      |       61 |        0 |    100% |           |
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       39 |        0 |    100% |           |
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
+| tests/handoff/test\_install\_hc.py                                       |       46 |        0 |    100% |           |
 | tests/settings/test\_sections.py                                         |       17 |        0 |    100% |           |
 | tests/support/\_\_init\_\_.py                                            |        0 |        0 |    100% |           |
 | tests/support/temp\_root.py                                              |       19 |        3 |     84% |     20-22 |
@@ -287,7 +288,7 @@
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47487** |  **859** | **98%** |           |
+| **TOTAL**                                                                | **47533** |  **859** | **98%** |           |
 
 
 ## Setup coverage badge
