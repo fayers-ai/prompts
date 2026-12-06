@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 from pathlib import Path
 import re
 import shlex
@@ -129,6 +130,38 @@ def discard(path: Path) -> None:
     with contextlib.suppress(OSError):
         path.rename(trash)
     shutil.rmtree(trash, ignore_errors=True)
+
+
+def _link_or_copy(source: str, destination: str) -> None:
+    """Hard link a file, copying it where linking fails.
+
+    The uv receipt is always copied, because uv rewrites it in place.
+    """
+    if Path(source).name != "uv-receipt.toml":
+        try:
+            os.link(source, destination)
+        except OSError:
+            pass
+        else:
+            return
+    shutil.copy2(source, destination)
+
+
+def link_copy(source: Path, destination: Path) -> None:
+    """Replace a directory with a copy of another, hard linking its files."""
+    shutil.rmtree(destination, ignore_errors=True)
+    shutil.copytree(source, destination, symlinks=True, copy_function=_link_or_copy)
+
+
+def clone_or_self(directory: Path) -> Path:
+    """Return a hard-linked clone of a directory, or itself where cloning fails."""
+    clone = directory.with_name(f"{directory.name}.partial")
+    try:
+        link_copy(directory, clone)
+    except OSError:
+        shutil.rmtree(clone, ignore_errors=True)
+        return directory
+    return clone
 
 
 _SAVED_ENV_MARKER = "# llm-prompts: runs the saved env while the env updates"

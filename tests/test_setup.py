@@ -638,7 +638,7 @@ class TestRunSetup:
 
         assert getattr(raised.value, "reason", None) == reason
         assert marker.read_text() == "old"
-        assert not _last_good(tools_dir).exists()
+        assert not _last_good(tools_dir).with_name("core.in-use").exists()
 
     @pytest.mark.usefixtures("own_package")
     def test_failed_update_restores_the_receipt_uv_rewrote_in_place(
@@ -717,7 +717,7 @@ class TestRunSetup:
         rename = Path.rename
 
         def cross_device(self: Path, target: Path) -> Path:
-            if self == _last_good(tools_dir):
+            if target == tools_dir / "core" and self.name == "core.partial":
                 raise OSError(18, "Invalid cross-device link")
             return rename(self, target)
 
@@ -955,7 +955,7 @@ class TestRunSetup:
 
         assert getattr(raised.value, "reason", None) == "held_source_needs_install"
         assert marker.read_text() == "old"
-        assert not _last_good(tools_dir).exists()
+        assert not _last_good(tools_dir).with_name("core.in-use").exists()
 
     def test_an_update_keeps_the_env_when_a_full_install_would_fetch_a_held_source(
         self,

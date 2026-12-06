@@ -182,3 +182,38 @@ def test_the_recover_script_fails_when_it_cannot_link_a_script(tmp_path: Path) -
     recover = _run(entrypoint.with_name("llm-prompts-recover"))
 
     assert recover.returncode != 0
+
+
+@pytest.mark.real_io
+def test_a_restore_keeps_the_saved_copy_for_scripts_still_running_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, _ = _install(tmp_path)
+    copy = tmp_path / ".uv-tools-last-good" / "core"
+    monkeypatch.setattr(setup, "_uv_tools_dir", lambda: env_dir.parent)
+    with pytest.raises(ExitReason), setup._last_good(_ENV, dry_run=False):
+        (env_dir / "bin" / "core").unlink()
+
+    assert (copy / "bin" / "core").is_file()
+
+
+@pytest.mark.real_io
+def test_a_restore_that_cannot_copy_the_saved_env_moves_it_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    monkeypatch.setattr(setup, "_uv_tools_dir", lambda: env_dir.parent)
+
+    def break_env_and_copies() -> None:
+        (env_dir / "bin" / "core").unlink()
+        monkeypatch.setattr(shutil, "copytree", lambda *args, **kwargs: _no_inodes())
+
+    with pytest.raises(ExitReason), setup._last_good(_ENV, dry_run=False):
+        break_env_and_copies()
+
+    assert entrypoint.resolve() == (env_dir / "bin" / "core").resolve()
+    assert _run(entrypoint).stdout == "old\n"
+
+
+def _no_inodes() -> None:
+    raise OSError(28, "No space left on device")

@@ -27,9 +27,11 @@ from ..git.squash_subject import squash_pr_number
 from . import repos
 from .env.last_good import (
     STARTUP_CHECK,
+    clone_or_self,
     discard,
     in_use_path,
     entrypoint_paths,
+    link_copy,
     recover_script,
     relink_entrypoints,
     run_scripts_from,
@@ -849,29 +851,13 @@ def _drop_snapshot(env_dir: Path, snapshot: Path) -> None:
     _drop_recover_script(env_dir)
 
 
-def _link_or_copy(source: str, destination: str) -> None:
-    """Hard link a file, copying it where linking fails.
-
-    The uv receipt is always copied, because uv rewrites it in place.
-    """
-    if Path(source).name != "uv-receipt.toml":
-        try:
-            os.link(source, destination)
-        except OSError:
-            pass
-        else:
-            return
-    shutil.copy2(source, destination)
-
-
 def _snapshot(env_dir: Path, snapshot: Path) -> bool:
     """Replace any old copy of the env with a fresh one, returning whether it was taken."""
     partial = snapshot.with_name(f"{snapshot.name}.partial")
     try:
         snapshot.parent.mkdir(exist_ok=True)
         discard(snapshot)
-        shutil.rmtree(partial, ignore_errors=True)
-        shutil.copytree(env_dir, partial, symlinks=True, copy_function=_link_or_copy)
+        link_copy(env_dir, partial)
         partial.rename(snapshot)
         in_use_path(snapshot).touch()
     except OSError as error:
@@ -910,10 +896,11 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
     trash = trash_path(snapshot)
     shutil.rmtree(trash, ignore_errors=True)
     try:
+        source = clone_or_self(snapshot)
         if env_dir.exists():
             env_dir.rename(trash)
         try:
-            snapshot.rename(env_dir)
+            source.rename(env_dir)
         except OSError:
             if trash.exists():
                 trash.rename(env_dir)
