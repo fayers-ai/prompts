@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shlex
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -119,6 +122,16 @@ def test_leftovers_skips_the_folder_of_the_service_database(
     assert home_module.leftovers() == []
 
 
+def test_leftovers_skips_a_folder_with_a_file_it_cannot_read(
+    isolated_home: Path,
+) -> None:
+    unreadable = tool_paths.root() / "mcp-memory" / "data" / "work.sqlite3"
+    _write(unreadable)
+    unreadable.chmod(0)
+
+    assert home_module.leftovers() == []
+
+
 def test_doctor_prints_leftovers_and_deletes_none(
     isolated_home: Path,
     capsys: pytest.CaptureFixture[str],
@@ -135,20 +148,34 @@ def test_doctor_prints_leftovers_and_deletes_none(
     assert leftover.exists()
 
 
-def test_doctor_names_an_old_memory_database_as_one_to_move(
+@pytest.mark.parametrize(
+    "names", [["memory.db"], ["my work.sqlite3"], ["data/memory.db", "state/old"]]
+)
+def test_doctor_names_each_old_memory_database_as_one_to_move(
     isolated_home: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
+    names: list[str],
 ) -> None:
-    database = tool_paths.root() / "mcp-memory" / "data" / "memory.db"
-    _write(database)
+    old = tool_paths.root() / "mcp-memory"
+    databases = [old / ("" if "/" in name else "data/") / name for name in names]
+    other, unreadable = old / "data" / "cache.sqlite", old / "data" / "locked"
+    for database in [*databases, other]:
+        database.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(database)) as db:
+            db.execute(f"create table {'x' if database == other else 'entities'} (n)")
+    _write(unreadable)
+    unreadable.chmod(0)
 
     monkeypatch.setattr("sys.argv", ["llm-prompts", "doctor"])
     cli.main()
 
     out = capsys.readouterr().out
     assert "you can delete" not in out
-    assert f"migrate-db --source {home_module.tilde(database)}" in out
+    assert other.name not in out
+    for database in databases:
+        assert f"--source {shlex.quote(home_module.tilde(database))}" in out
+    assert ("keep the others" in out) == (len(databases) > 1)
 
 
 def test_doctor_says_when_nothing_is_left(

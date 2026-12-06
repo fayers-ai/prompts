@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import os
 import pwd
+import shlex
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from . import tool_paths
@@ -16,6 +19,7 @@ _KIND_OF_FILE_IN_OLD_CONFIG = {
     "primary-blocks.json": "state",
     "telemetry.json": "state",
 }
+_SQLITE_HEADER = b"SQLite format 3\x00"
 _STATE_FILES_IN_OLD_DATA = (
     "auto-update.lock",
     "auto-update-failed.json",
@@ -51,11 +55,42 @@ def _old_dirs(tools: tuple[str, ...] = TOOLS) -> list[Path]:
     ]
 
 
+def _is_database(path: Path) -> bool:
+    """Return whether a file is a SQLite database, or cannot be read to tell."""
+    try:
+        with path.open("rb") as file:
+            return file.read(len(_SQLITE_HEADER)) == _SQLITE_HEADER
+    except OSError:
+        return True
+
+
+def _is_memory_database(path: Path) -> bool:
+    try:
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+            return bool(
+                db.execute(
+                    "select 1 from sqlite_master where type = 'table' and name = 'entities'"
+                ).fetchone()
+            )
+    except sqlite3.Error:
+        return False
+
+
+def _databases(folder: Path) -> list[Path]:
+    """Return the SQLite databases under a folder, found by their file header."""
+    return sorted(
+        path for path in folder.rglob("*") if path.is_file() and _is_database(path)
+    )
+
+
 def old_memory_databases() -> list[Path]:
     """Return the memory databases left in a folder mcp-memory used before its current folders."""
-    return sorted(
-        path for old in _old_dirs(("mcp-memory",)) for path in old.rglob("memory.db")
-    )
+    return [
+        path
+        for old in _old_dirs(("mcp-memory",))
+        for path in _databases(old)
+        if _is_memory_database(path)
+    ]
 
 
 def leftovers() -> list[Path]:
@@ -71,7 +106,9 @@ def leftovers() -> list[Path]:
     found = [
         old
         for old in _old_dirs()
-        if not database.is_relative_to(old) and not any(old.rglob("memory.db*"))
+        if not database.is_relative_to(old)
+        and not any(old.rglob("memory.db*"))
+        and not _databases(old)
     ]
     folders = {kind: tool_paths.tool_dir(TOOL, kind) for kind in tool_paths.KINDS}
     if folders["data"] != folders["state"]:
@@ -96,9 +133,11 @@ def leftovers_report() -> str:
     if databases:
         lines += [
             "Memory databases at an old path. Do not delete them. Stop mcp-memory's server,",
-            "then move each one to mcp-memory's current path:",
+            "then move it to mcp-memory's current path:"
+            if len(databases) == 1
+            else "then move the one to keep to mcp-memory's current path and keep the others:",
             *(
-                f"  mcp-memory utils migrate-db --source {tilde(db)}"
+                f"  mcp-memory utils migrate-db --source {shlex.quote(tilde(db))}"
                 for db in databases
             ),
         ]
