@@ -53,7 +53,7 @@ BUILTIN_TOOLS = {
 }
 FAILED_STOP_REASONS = {"error", "aborted"}
 HOOK_MESSAGE_TYPE = "cline-hooks"
-DELEGATION_TOOLS = ("fork", "fork_resume", "fork_steer", "fork_cancel")
+DELEGATION_TOOLS = ("fork", "fork_resume", "fork_steer", "fork_cancel", "fork_list")
 FEATURE_EXTENSIONS = ("test-output-fold",)
 FORK_MODE = "warm-fork"
 FORK_SUMMARY_MODE = "warm-fork-summary"

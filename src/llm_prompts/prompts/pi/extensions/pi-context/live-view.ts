@@ -9,7 +9,7 @@ import { rewriteForWorktree } from "./roles.ts";
 
 type Event = { [key: string]: any };
 export type Watchable = { watch(listener: (record: Event) => void): () => void };
-type Activity = { turns: number; last?: string; lastCall?: string; watches?: Set<string>; usage?: Usage; streaming?: Event };
+type Activity = { turns: number; last?: string; lastCall?: string; watches?: Set<string>; usage?: Usage; lastRequestAt?: number; streaming?: Event };
 type Usage = { context: number; cache: number };
 type Paint = { fg(color: string, text: string): string; bold(text: string): string };
 
@@ -38,7 +38,7 @@ const homePath = (file: string, base = process.cwd()): string => {
 	if (!relative.startsWith("..") && !path.isAbsolute(relative)) return relative || ".";
 	return tilde(file);
 };
-const tilde = (file: string): string => {
+export const tilde = (file: string): string => {
 	const home = os.homedir();
 	return file === home || file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
 };
@@ -81,7 +81,7 @@ export const findModel = (model: string, registry: ExtensionContext["modelRegist
 const modelWindow = (model: string, registry: ExtensionContext["modelRegistry"] | undefined): number | undefined => findModel(model, registry)?.contextWindow;
 const windowFor = (run: Run, registry: ExtensionContext["modelRegistry"] | undefined, mainWindow: number | undefined): number | undefined => (run.model ? modelWindow(run.model, registry) : mainWindow);
 /** A cold worker's model as its tier (`sonnet`, `opus`, `haiku`), or its id without the provider and a Bedrock-style `anthropic.` prefix. */
-const shortModel = (model: string): string => {
+export const shortModel = (model: string): string => {
 	const id = model.slice(model.indexOf("/") + 1);
 	return id.match(/opus|sonnet|haiku/)?.[0] ?? (id.startsWith("anthropic.") ? id.slice("anthropic.".length) : id);
 };
@@ -112,7 +112,7 @@ export const membersOf = (files: string): Run[] => {
 		return [];
 	}
 };
-const elapsed = (ms: number): string => {
+export const elapsed = (ms: number): string => {
 	const seconds = Math.max(0, Math.round(ms / 1000));
 	const pad = (count: number) => String(count).padStart(2, "0");
 	if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h${pad(Math.floor(seconds / 60) % 60)}m`;
@@ -161,10 +161,10 @@ export class LiveView {
 		return streaming ? [streaming] : [];
 	}
 
-	/** The turns a live fork's child took, its last tool call, and whether an `llm-prompts watch` call is still running. */
-	progress(runId: string): { turns: number; lastCall?: string; watching: boolean } {
-		const { turns, lastCall, watches } = this.activity.get(runId) ?? { turns: 0 };
-		return { turns, lastCall, watching: Boolean(watches?.size) };
+	/** The turns a live fork's child took, its last tool call, whether an `llm-prompts watch` call is still running, and the context size and end time of its last request. */
+	progress(runId: string): { turns: number; lastCall?: string; watching: boolean; context?: number; lastRequestAt?: number } {
+		const { turns, lastCall, watches, usage, lastRequestAt } = this.activity.get(runId) ?? { turns: 0 };
+		return { turns, lastCall, watching: Boolean(watches?.size), context: usage?.context, lastRequestAt };
 	}
 
 	/** The live runs and the finished ones main has not received, or undefined when there are none. */
@@ -330,6 +330,7 @@ export class LiveView {
 		else if (record.type === "message_end" && record.message?.role === "assistant") {
 			activity.turns++;
 			activity.usage = usageOf(record.message.usage) ?? activity.usage;
+			activity.lastRequestAt = Date.now();
 			const text = textOf(record.message);
 			if (text.trim()) activity.last = short(text);
 		} else return;

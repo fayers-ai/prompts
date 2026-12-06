@@ -93,7 +93,7 @@ def cell(tmp_path: Path) -> tuple[PreparedCell, Scenario]:
     ("runner", "denied"),
     [
         (ClaudeAdapter(), "Agent,Task"),
-        (PiAdapter(), "fork,fork_resume,fork_steer,fork_cancel"),
+        (PiAdapter(), "fork,fork_resume,fork_steer,fork_cancel,fork_list"),
     ],
 )
 def test_subagent_tools_are_denied(
