@@ -26,7 +26,7 @@ from .common.exit_reason import ExitReason, Reason
 from .git.network import run_with_retries, stderr_text
 from .github import api as github_api
 from .github.any_repo import (
-    add_open_parser,
+    add_pr_parsers,
     checkout_of,
     repo_parser,
     require_target,
@@ -1902,7 +1902,7 @@ def _run_command(
         required=True,
         help=tier_help,
     )
-    add_open_parser(contribute_sub)
+    add_pr_parsers(contribute_sub, [tool_parser, repo_parser])
 
     pr_parser = subparsers.add_parser(
         "pr",
@@ -1923,7 +1923,7 @@ def _run_command(
 
     args = parser.parse_args()
 
-    require_target(args, {"ready": ready_parser, "update": update_parser})
+    require_target(args, contribute_sub.choices)
 
     if (
         args.command == "contribute"
@@ -2301,6 +2301,7 @@ def _run_command(
             sync_targets,
             update_targets,
         )
+        from .github.unready import run_unready
 
         run.subcommand = args.contribute_command
         if args.contribute_command in ("check-body", "open"):
@@ -2317,7 +2318,7 @@ def _run_command(
                     _ContributeTarget(
                         args.repo,
                         Path.cwd()
-                        if args.contribute_command == "ready"
+                        if args.contribute_command in ("ready", "unready")
                         else checkout_of(args.repo),
                         "",
                     )
@@ -2331,8 +2332,12 @@ def _run_command(
                 print("No local tool checkouts, so nothing to contribute.")
                 return 0
             return list_targets(targets)
-        if args.contribute_command == "ready":
-            return run_ready(targets[0].repo, args.number, args.tier, args.repo)
+        if args.contribute_command in ("ready", "unready"):
+            return (
+                run_ready(targets[0].repo, args.number, args.tier, args.repo)
+                if args.contribute_command == "ready"
+                else run_unready(targets[0].repo, args.number, args.repo)
+            )
         if args.contribute_command == "update":
             return update_targets(
                 targets, args.apply, args.numbers or (), args.include_auto_merge
