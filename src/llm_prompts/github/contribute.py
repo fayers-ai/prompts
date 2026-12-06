@@ -866,15 +866,33 @@ def _git_contains(repo: Path, ancestor: str, sha: str) -> bool:
 def behind_prs(
     repo: Path, base: str, remote: str, prs: Sequence[OpenPr]
 ) -> list[OpenPr]:
-    """Return the PRs targeting the branch ``base`` names whose head lacks it, oldest number first."""
-    target = base.split("/", 1)[1]
-    candidates = [pr for pr in prs if pr.head_sha and pr.base_branch == target]
+    """Return the PRs targeting the branch ``base`` names, or another of ``prs``, whose head lacks that base, oldest number first."""
+    heads = {pr.branch: pr.head_sha for pr in prs if pr.head_sha}
+    candidates = [
+        pr
+        for pr in prs
+        if pr.head_sha
+        and (pr.base_branch == base.split("/", 1)[1] or pr.base_branch in heads)
+    ]
     if candidates:
         _git_network(
-            "fetch", "--quiet", remote, *(pr.head_sha for pr in candidates), repo=repo
+            "fetch",
+            "--quiet",
+            remote,
+            *dict.fromkeys(
+                sha
+                for pr in candidates
+                for sha in (pr.head_sha, heads.get(pr.base_branch))
+                if sha
+            ),
+            repo=repo,
         )
     return sorted(
-        (pr for pr in candidates if not _contains(repo, base, pr.head_sha)),
+        (
+            pr
+            for pr in candidates
+            if not _contains(repo, heads.get(pr.base_branch, base), pr.head_sha)
+        ),
         key=lambda pr: pr.pr.number,
     )
 
@@ -949,7 +967,7 @@ def run_update(
     numbers: Collection[int] = (),
     include_auto_merge: bool = False,
 ) -> int:
-    """Rebase the open PRs that are behind main onto it, or print the commands when not applying.
+    """Rebase the open PRs that are behind main, or behind the PR they build on, onto it, or print the commands when not applying.
 
     PRs with auto-merge on are left to the rebase queue unless named in ``numbers`` or ``include_auto_merge`` is set.
     """
@@ -958,34 +976,43 @@ def run_update(
     fetch_base(repo, remote)
     prs, _ = open_prs(repo)
     behind = behind_prs(repo, base, remote, prs)
+    wanted = {
+        open_pr.pr.number
+        for open_pr in prs
+        if (
+            open_pr.pr.number in numbers
+            if numbers
+            else include_auto_merge or not open_pr.auto_merge
+        )
+    }
     if numbers:
-        open_numbers = {open_pr.pr.number for open_pr in prs}
+        open_by_number = {open_pr.pr.number: open_pr for open_pr in prs}
         behind_numbers = {open_pr.pr.number for open_pr in behind}
-        for number in sorted(set(numbers) - open_numbers):
+        for number in sorted(set(numbers) - open_by_number.keys()):
             print(f"#{number}: not one of your open PRs")
-        for number in sorted(set(numbers) & open_numbers - behind_numbers):
-            print(f"#{number}: already up to date with main")
-        if set(numbers) - open_numbers:
+        for number in sorted(set(numbers) & open_by_number.keys() - behind_numbers):
+            print(
+                f"#{number}: already up to date with {open_by_number[number].base_branch}"
+            )
+        if set(numbers) - open_by_number.keys():
             return 1
-        behind = [open_pr for open_pr in behind if open_pr.pr.number in numbers]
     elif not include_auto_merge:
-        for open_pr in behind:
-            if open_pr.auto_merge:
-                print(
-                    f"#{open_pr.pr.number}: skipped, auto-merge is on so the rebase queue "
-                    "updates it (pass --include-auto-merge to update it)"
-                )
-        skipped = any(open_pr.auto_merge for open_pr in behind)
-        behind = [open_pr for open_pr in behind if not open_pr.auto_merge]
-        if skipped and not behind:
+        for open_pr in [open_pr for open_pr in behind if open_pr.auto_merge]:
+            print(
+                f"#{open_pr.pr.number}: skipped, auto-merge is on so the rebase queue "
+                "updates it (pass --include-auto-merge to update it)"
+            )
+        if behind and not wanted & {open_pr.pr.number for open_pr in behind}:
             print("nothing to update")
             return 0
+    behind = [open_pr for open_pr in behind if open_pr.pr.number in wanted]
     if not behind:
         print("nothing behind main")
         return 0
     if not apply:
-        for open_pr in behind:
-            print(f"gh pr update-branch {open_pr.pr.number} --rebase")
+        print(
+            "\n".join(f"gh pr update-branch {pr.pr.number} --rebase" for pr in behind)
+        )
         return 0
 
     def update_one(open_pr: OpenPr) -> str:
@@ -993,12 +1020,25 @@ def run_update(
             update_pr_branch(repo, open_pr.pr.number)
         except subprocess.CalledProcessError as error:
             return f"{open_pr.branch}: not updated ({first_stderr_line(error)})"
-        return f"{open_pr.branch}: rebased onto main {open_pr.pr.url}"
+        return f"{open_pr.branch}: rebased onto {open_pr.base_branch} {open_pr.pr.url}"
 
+    results: dict[int, str] = {}
     with ThreadPoolExecutor() as pool:
-        lines = list(pool.map(update_one, behind))
-    print("\n".join(lines))
-    return int(any("not updated" in line for line in lines))
+        while wave := [
+            pr
+            for pr in behind
+            if pr.base_branch not in {other.branch for other in behind}
+        ]:
+            results.update(
+                zip((pr.pr.number for pr in wave), pool.map(update_one, wave))
+            )
+            behind = [
+                open_pr
+                for open_pr in behind_prs(repo, base, remote, open_prs(repo)[0])
+                if open_pr.pr.number in wanted - results.keys()
+            ]
+    print("\n".join(results.values()))
+    return int(any("not updated" in line for line in results.values()))
 
 
 REVIEW_LABEL_PREFIX = "review:"
