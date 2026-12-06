@@ -43,6 +43,36 @@ def _report(
     print(text, flush=True)
 
 
+def _poll(source: Source, failures: list[Exception]) -> Fields | None:
+    """Return the source's fields, or None after adding its error to failures."""
+    try:
+        return source.poll()
+    except Exception as error:
+        failures.append(error)
+        return None
+
+
+def _fresh(
+    conditions: list[Condition],
+    terminals: list[Condition],
+    fields: tuple[Fields, Fields],
+    follow: bool,
+    reported: set[Condition],
+) -> tuple[list[Condition], list[Condition], set[Condition]]:
+    """Return the matches to report, the terminal states hit and the level matches reported.
+
+    With follow, every match not reported before, else only the first match.
+    """
+    baseline, current = fields
+    matches = (c for c in conditions if c.matched(baseline, current))
+    ended = [t for t in terminals if t.matched(current, current)]
+    if not follow:
+        return list(itertools.islice(matches, 1)), ended, reported
+    matched = list(matches)
+    fresh = [c for c in matched if c not in reported]
+    return fresh, ended, {c for c in matched if c.level}
+
+
 Discover = Callable[[], Sequence[Source]]
 
 
@@ -85,14 +115,18 @@ def _poll_until_done(
     start = time.time()
     stop = None if timeout is None else start + timeout
     baselines: dict[int, Fields] = {}
-    currents: dict[int, Fields] = {}
     reported: dict[int, set[Condition]] = {}
     while True:
+        currents: dict[int, Fields] = {}
+        failures: list[Exception] = []
         if discover:
             watched = {sources[index].describe() for index in waiting}
             waiting += add([s for s in discover() if s.describe() not in watched])
         for index in waiting[:]:
-            current = currents[index] = sources[index].poll()
+            current = _poll(sources[index], failures)
+            if current is None:
+                continue
+            currents[index] = current
             if index not in baselines:
                 baselines[index] = current
                 for condition in conditions[index] + terminals[index]:
@@ -100,18 +134,13 @@ def _poll_until_done(
                         raise WatchError(
                             f"Unknown field '{condition.field}'. Fields: {', '.join(current)}."
                         )
-            matches = (
-                condition
-                for condition in conditions[index]
-                if condition.matched(baselines[index], current)
+            fresh, ended, reported[index] = _fresh(
+                conditions[index],
+                terminals[index],
+                (baselines[index], current),
+                follow,
+                reported.get(index, set()),
             )
-            ended = [t for t in terminals[index] if t.matched(current, current)]
-            if follow:
-                matched = list(matches)
-                fresh = [c for c in matched if c not in reported.get(index, set())]
-                reported[index] = {c for c in matched if c.level}
-            else:
-                fresh = list(itertools.islice(matches, 1))
             shown = {c.field for c in fresh}
             for condition in fresh + [t for t in ended[:1] if t.field not in shown]:
                 _report(
@@ -127,11 +156,10 @@ def _poll_until_done(
                 baselines[index] = current
             if not require_all and not follow and index not in waiting:
                 return 0
-        if not waiting and not discover:
-            return 0
         now = time.time()
-        if stop is not None and now >= stop:
-            for index in waiting:
+        expired = stop is not None and now >= stop
+        if expired:
+            for index in [index for index in waiting if index in currents]:
                 _report(
                     sources[index],
                     "timeout",
@@ -139,6 +167,11 @@ def _poll_until_done(
                     currents[index],
                     as_json,
                 )
+        if failures:
+            raise failures[0]
+        if not waiting and not discover:
+            return 0
+        if expired:
             return EXIT_TIMEOUT
         pause = sources[0].default_interval if interval is None else interval
         time.sleep(pause if stop is None else min(pause, stop - now))

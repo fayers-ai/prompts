@@ -282,3 +282,20 @@ def test_watch_follow_skips_a_terminal_line_that_a_changed_match_already_shows(
 
     assert watch([source], ["changed:state"], interval=0, timeout=5, follow=True) == 0
     assert capsys.readouterr().out.splitlines() == ["pr: changed:state (state=closed)"]
+
+
+class FailingSource(StubSource):
+    def poll(self) -> Fields:
+        raise RuntimeError("gone")
+
+
+def test_watch_prints_the_polled_sources_at_a_passed_timeout_before_failing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sources = [StubSource("a", "x"), FailingSource("b"), StubSource("c", "y")]
+
+    assert watch(sources, ["state=done"], interval=0, timeout=0, follow=True) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "a: timeout (state=x)",
+        "c: timeout (state=y)",
+    ]

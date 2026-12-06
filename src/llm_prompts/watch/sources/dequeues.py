@@ -11,10 +11,11 @@ if TYPE_CHECKING:
 
 
 class Dequeues:
-    """Reports each merge queue removal newer than the watch start or last one seen."""
+    """Reports each merge queue removal newer than since or the last one seen."""
 
-    def __init__(self) -> None:
-        self._seen = now()
+    def __init__(self, since: str | None = None) -> None:
+        """Count removals after since, by default the watch start."""
+        self._seen = since or now()
 
     def __call__(
         self, events: list[dict[str, Any]], merged: Callable[[], bool]

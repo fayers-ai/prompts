@@ -20,7 +20,7 @@ from .pr.blockers import (
     merge_blockers,
 )
 from .github_triage import is_expected
-from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare
+from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare, utc_time
 
 FAILED_CONCLUSIONS = frozenset(
     {"failure", "timed_out", "action_required", "startup_failure"}
@@ -152,10 +152,7 @@ class GithubPrDiscovery(CachedRest):
     def __init__(self, author: str, repos: Sequence[str], head: str | None) -> None:
         """List pull requests by author (``@me`` is the signed-in user) in repos."""
         super().__init__()
-        self._author = author
-        self._repos = repos
-        self._head = head
-        self._since = now()
+        self._author, self._repos, self._head, self._since = author, repos, head, now()
 
     def describe(self) -> str:
         """Return the label named when a listing fails."""
@@ -221,14 +218,16 @@ class GithubPrSource(CachedRest):
         "dequeued": BOOLEAN,
     }
 
-    def __init__(self, repo: str, number: int, head: str | None) -> None:
-        """Watch pull request number in repo, reporting ``ci=pending`` until head is the PR's head."""
+    def __init__(
+        self, repo: str, number: int, head: str | None, since: str | None = None
+    ) -> None:
+        """Watch pull request number in repo, reporting ``ci=pending`` until head is the PR's head, and dequeues after since."""
         super().__init__()
         self._repo, self._number, self._head, self._dequeues = (
             repo,
             number,
             head,
-            Dequeues(),
+            Dequeues(since),
         )
 
     @classmethod
@@ -254,6 +253,11 @@ class GithubPrSource(CachedRest):
             "--head",
             help="Report ci=pending until the PR's head commit starts with this.",
         )
+        parser.add_argument(
+            "--since",
+            type=utc_time,
+            help="Report dequeued for merge queue removals after this UTC time (YYYY-MM-DDTHH:MM:SSZ), not only after the watch start.",
+        )
 
     @classmethod
     def from_args(cls, args: argparse.Namespace) -> list[Self]:
@@ -263,7 +267,7 @@ class GithubPrSource(CachedRest):
         if not args.target and not args.author:
             raise SystemExit("watch: give a PR target or --author.")
         return [
-            cls(repo, number, args.head)
+            cls(repo, number, args.head, args.since)
             for repo, number in resolve_bare(args.target, args.repo)
         ]
 

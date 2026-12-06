@@ -12,23 +12,44 @@ const GITHUB_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(
 const SHORT_REF = /^([\w.-]+\/[\w.-]+)#(\d+)$/;
 const GITHUB_URLS = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+/g;
 
-/** A link of an ask: a GitHub PR or issue as `owner/repo#N`, or any other text (a ticket, CR or URL), which is shown but never read. */
-export type Link = { ref: string; kind: "pr" | "issue" | "link"; state?: string; comments?: string; seen?: string };
+/** A link of an ask: a ref a link source matched, such as a GitHub PR or issue as `owner/repo#N`, or any other text (kind `link`), which is shown but never read. `events` holds what the last read showed, and `readAt` the UTC time it started. */
+export type Link = { ref: string; kind: string; state?: string; events?: string[]; comments?: string; seen?: string; readAt?: string };
 type Fields = Record<string, string>;
-const WATCHED = { pr: { source: "gh-pr", until: "merged" }, issue: { source: "gh-issue", until: "closed" } } as const;
 
-export function parseLink(ref: string, kind?: "pr" | "issue"): Link {
-	const url = GITHUB_URL.exec(ref);
-	if (url) return { ref: `${url[1]}#${url[3]}`, kind: url[2] === "pull" ? "pr" : "issue" };
-	if (SHORT_REF.test(ref)) {
-		if (!kind) throw new Error(`say kind pr or issue for ${ref}`);
-		return { ref, kind };
-	}
-	return { ref, kind: "link" };
-}
+/**
+ * A kind of link whose state the work extension reads. GitHub PRs and issues are built in.
+ * Another extension adds one by answering `LINK_SOURCES_CHANNEL` on the pi event bus with `{ reply(source) }`.
+ */
+export type LinkSource = {
+	/** The `kind` of its links. */
+	kind: string;
+	/** Whether its links merge, as a PR does: an ask waiting on them ends once all merged. */
+	change?: boolean;
+	/** The canonical ref, or undefined where the ref is not this source's. `kind` is the kind the caller named. */
+	match(ref: string, kind?: string): string | undefined;
+	/** The fields of each ref it read, keyed by ref. A `comments` field flags new comments when it changes. `since` is the UTC time the earliest previous read of these refs started, if any: events since then count. */
+	read(refs: string[], signal?: AbortSignal, since?: string): Promise<Map<string, Fields>>;
+	/** The short state shown next to the ask. */
+	state(fields: Fields): string;
+	/** The events the fields show, each `<name>` or `<name> <detail>`. The names are `merged`, `closed` (unmerged), `open` and those in `WAKE_TEXT`. */
+	events(fields: Fields): string[];
+};
 
-/** The GitHub PR and issue URLs in a fork's ref. */
-export const refLinks = (ref = ""): Link[] => [...new Set(ref.match(GITHUB_URLS) ?? [])].map((url) => parseLink(url));
+/** The pi event bus channel another extension answers with its link sources. */
+export const LINK_SOURCES_CHANNEL = "work:link-sources";
+
+/** The text of each event that wakes the lead when a link newly shows it. */
+const WAKE_TEXT: Record<string, (detail: string) => string> = {
+	"ci-failed": () => "failed CI",
+	"ci-cancelled": () => "had CI cancelled",
+	approval: () => "waits on CI approval",
+	blocked: () => "is blocked",
+	closed: () => "closed",
+	open: () => "reopened",
+	comment: () => "has new comments",
+	pr: (detail) => `has fixing PR ${detail}`,
+	merged: () => "merged",
+};
 
 const PR_STATES: [string, (fields: Fields) => boolean][] = [
 	["merged", (f) => f.merged === "true"],
@@ -40,16 +61,24 @@ const PR_STATES: [string, (fields: Fields) => boolean][] = [
 	["ci-pass", (f) => f.ci === "pass"],
 ];
 
-const stateOf = (kind: Link["kind"], fields: Fields) =>
-	kind === "issue" ? (fields.closed === "true" ? "closed" : "open") : (PR_STATES.find(([, test]) => test(fields))?.[0] ?? "open");
+const PR_EVENTS: [string, (fields: Fields) => boolean][] = [
+	["merged", (f) => f.merged === "true"],
+	["closed", (f) => f.state === "CLOSED" && f.merged !== "true"],
+	["open", (f) => f.state === "OPEN"],
+	["ci-failed", (f) => f.ci === "fail"],
+	["ci-cancelled", (f) => f.ci === "cancelled"],
+	["approval", (f) => f.ci === "approval"],
+	["blocked", (f) => [f.conflicts, f.blocked, f.dequeued].includes("true")],
+];
+
+const listed = (name: string, value = "") => value.split(",").filter(Boolean).map((item) => `${name} ${item}`);
 
 /** Runs one `llm-prompts watch --timeout 0` call and adds each line it printed to `states`. Returns whether it ended in error, other than its timeout. */
-async function watchRefs(kind: "pr" | "issue", refs: string[], states: Map<string, Fields>, signal?: AbortSignal): Promise<boolean> {
-	const { source, until } = WATCHED[kind];
+async function watchRefs(source: string, args: string[], refs: string[], states: Map<string, Fields>, signal?: AbortSignal): Promise<boolean> {
 	let stdout = "";
 	let failed = false;
 	try {
-		({ stdout } = await execFileAsync("llm-prompts", ["watch", source, ...refs, "--follow", "--until", until, "--timeout", "0", "--json"], { timeout: WATCH_TIMEOUT_MS, maxBuffer: WATCH_MAX_BUFFER_BYTES, signal }));
+		({ stdout } = await execFileAsync("llm-prompts", ["watch", source, ...refs, "--follow", ...args, "--timeout", "0", "--json"], { timeout: WATCH_TIMEOUT_MS, maxBuffer: WATCH_MAX_BUFFER_BYTES, signal }));
 	} catch (error) {
 		const { stdout: printed, code } = error as { stdout?: string; code?: unknown };
 		stdout = printed ?? "";
@@ -58,70 +87,142 @@ async function watchRefs(kind: "pr" | "issue", refs: string[], states: Map<strin
 	for (const line of stdout.split("\n")) {
 		try {
 			const { source: label, fields } = JSON.parse(line) as { source: string; fields: Fields };
-			states.set(`${kind} ${label.slice(source.length + 1)}`, fields);
+			if (label.startsWith(`${source} `)) states.set(label.slice(source.length + 1), fields);
 		} catch {}
 	}
 	return failed;
 }
 
-/** The fields of each tracked link, read with one watch call per source. After a failed call, each ref it printed no line for is read in its own call, so one bad ref cannot hide the rest. A ref still unread is left out. */
-export async function readStates(links: Link[], signal?: AbortSignal): Promise<Map<string, Fields>> {
+/** The fields of each ref, read with one watch call. After a failed call, each ref it printed no line for is read in its own call, so one bad ref cannot hide the rest. A ref still unread is left out. */
+async function watchAll(source: string, args: string[], refs: string[], signal?: AbortSignal): Promise<Map<string, Fields>> {
 	const states = new Map<string, Fields>();
+	if (!(await watchRefs(source, args, refs, states, signal)) || refs.length === 1 || signal?.aborted) return states;
+	await Promise.all(refs.filter((ref) => !states.has(ref)).map((ref) => watchRefs(source, args, [ref], states, signal)));
+	return states;
+}
+
+/** A GitHub link source for any repo, reading through `llm-prompts watch <source>` with the args `since` gives. */
+const github = (kind: string, path: string, source: string, args: (since?: string) => string[]): Pick<LinkSource, "kind" | "match" | "read"> => ({
+	kind,
+	match(ref, named) {
+		const url = GITHUB_URL.exec(ref);
+		if (url) return url[2] === path ? `${url[1]}#${url[3]}` : undefined;
+		return named === kind && SHORT_REF.test(ref) ? ref : undefined;
+	},
+	read: (refs, signal, since) => watchAll(source, args(since), refs, signal),
+});
+
+const GITHUB: LinkSource[] = [
+	{ ...github("pr", "pull", "gh-pr", (since) => ["--until", "merged", ...(since ? ["--since", since] : [])]), change: true, state: (f) => PR_STATES.find(([, test]) => test(f))?.[0] ?? "open", events: (f) => [...PR_EVENTS.filter(([, test]) => test(f)).map(([name]) => name), ...listed("comment", f.comments)] },
+	{ ...github("issue", "issues", "gh-issue", () => ["--until", "closed"]), state: (f) => (f.closed === "true" ? "closed" : "open"), events: (f) => [f.closed === "true" ? "closed" : "open", ...listed("comment", f.comments), ...listed("pr", f.prs)] },
+];
+
+let bus: { emit(channel: string, data: unknown): void } | undefined;
+
+/** Sets the pi event bus that other extensions answer `LINK_SOURCES_CHANNEL` on. */
+export function useLinkSources(events: typeof bus): void {
+	bus = events;
+}
+
+/** The link sources other extensions give, then the GitHub ones, so another source can claim a ref first. */
+function sources(): LinkSource[] {
+	const added: LinkSource[] = [];
+	try {
+		bus?.emit(LINK_SOURCES_CHANNEL, { reply: (source: LinkSource) => added.push(source) });
+	} catch {}
+	return [...added, ...GITHUB];
+}
+
+export function parseLink(ref: string, kind?: string): Link {
+	for (const source of sources()) {
+		const matched = source.match(ref, kind);
+		if (matched) return { ref: matched, kind: source.kind };
+	}
+	if (SHORT_REF.test(ref) && !kind) throw new Error(`say kind pr or issue for ${ref}`);
+	return { ref, kind: "link" };
+}
+
+/** The GitHub PR and issue URLs in a fork's ref. */
+export const refLinks = (ref = ""): Link[] => [...new Set(ref.match(GITHUB_URLS) ?? [])].map((url) => parseLink(url));
+
+type Read = { state: string; events: string[]; comments?: string; readAt: string };
+
+/** What each source read of the tracked links, keyed by `<kind> <ref>`. A source whose read fails leaves its links out. */
+export async function readStates(links: Link[], signal?: AbortSignal): Promise<Map<string, Read>> {
+	const states = new Map<string, Read>();
+	const readAt = new Date().toISOString().replace(/\.\d+Z$/, "Z");
 	await Promise.all(
-		(["pr", "issue"] as const).map(async (kind) => {
-			const refs = [...new Set(links.filter((link) => link.kind === kind).map((link) => link.ref))];
-			if (!refs.length || !(await watchRefs(kind, refs, states, signal)) || refs.length === 1 || signal?.aborted) return;
-			const unread = refs.filter((ref) => !states.has(`${kind} ${ref}`));
-			await Promise.all(unread.map((ref) => watchRefs(kind, [ref], states, signal)));
+		sources().map(async (source) => {
+			const own = links.filter((link) => link.kind === source.kind);
+			const refs = [...new Set(own.map((link) => link.ref))];
+			if (!refs.length) return;
+			const since = own.flatMap((link) => link.readAt ?? []).sort()[0];
+			try {
+				for (const [ref, fields] of await source.read(refs, signal, since)) states.set(`${source.kind} ${ref}`, { state: source.state(fields), events: source.events(fields), comments: fields.comments, readAt });
+			} catch {}
 		}),
 	);
 	return states;
 }
 
-/** Sets each link's state and comments from what `readStates` read. Returns whether any changed. */
-export function applyStates(links: Link[], states: Map<string, Fields>): boolean {
+const wakeText = (event: string) => {
+	const [name, ...detail] = event.split(" ");
+	return WAKE_TEXT[name]?.(detail.join(" "));
+};
+
+/** Sets each link's state, events and comments from what `readStates` read. Returns whether any changed, and a `<ref> <text>` line for each wake event a link newly shows since its last read. */
+export function applyStates(links: Link[], states: Map<string, Read>): { changed: boolean; woke: string[] } {
 	let changed = false;
+	const woke: string[] = [];
 	for (const link of links) {
-		const fields = link.kind === "link" ? undefined : states.get(`${link.kind} ${link.ref}`);
-		if (!fields) continue;
-		const state = stateOf(link.kind, fields);
-		changed ||= state !== link.state || fields.comments !== link.comments;
-		Object.assign(link, { state, comments: fields.comments });
+		const read = link.kind === "link" ? undefined : states.get(`${link.kind} ${link.ref}`);
+		if (!read) continue;
+		const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];
+		woke.push(...new Set(fresh.flatMap((event) => wakeText(event) ?? []).map((text) => `${link.ref} ${text}`)));
+		changed ||= read.state !== link.state || read.comments !== link.comments || read.events.join() !== link.events?.join() || read.readAt !== link.readAt;
+		Object.assign(link, read);
 	}
-	return changed;
+	return { changed, woke };
 }
 
-const prs = (links: Link[]) => links.filter((link) => link.kind === "pr");
+const shows = (link: Link, event: string) => link.events?.includes(event) ?? false;
+
+/** The links that merge, as PRs do. */
+const changes = (links: Link[]) => {
+	const kinds = new Set(sources().filter((source) => source.change).map((source) => source.kind));
+	return links.filter((link) => kinds.has(link.kind));
+};
 
 /** Whether an ask waiting on its PRs can end: it has a PR and each PR merged. */
-export const prsLanded = (links: Link[] = []) => prs(links).length > 0 && prs(links).every((link) => link.state === "merged");
-
-const BLOCKED_STATES = ["conflicts", "ci-fail", "ci-cancelled"];
+export const prsLanded = (links: Link[] = []) => changes(links).length > 0 && changes(links).every((link) => shows(link, "merged"));
 
 /** Why an ask waiting on its PRs needs action, or undefined. */
 function waitingReason(links: Link[]): string | undefined {
-	const blocked = prs(links).find((link) => BLOCKED_STATES.includes(link.state ?? ""));
-	if (blocked) return `its PR has ${blocked.state}`;
-	if (prs(links).some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
+	const blocked = changes(links)
+		.flatMap((link) => link.events ?? [])
+		.find((event) => ["ci-failed", "ci-cancelled", "blocked"].includes(event));
+	if (blocked) return `its PR ${wakeText(blocked)}`;
+	if (changes(links).some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
 	return undefined;
 }
 
 /** Why an ask's links say its status no longer fits, or undefined. A doing ask with a live fork has none, because the fork owns its PR. */
 export function linkReason({ status, on, links = [] }: { status: string; on?: "pr"; links?: Link[] }, staffed: boolean): string | undefined {
 	if (status === "done" || (status === "doing" && staffed)) return undefined;
-	const states = prs(links).map((link) => link.state);
+	const own = changes(links);
 	const waiting = status === "waiting" && on === "pr";
 	if (waiting) {
 		const reason = waitingReason(links);
 		if (reason) return reason;
-	} else if (states.includes("merged")) return "its PR merged";
-	if (states.includes("closed")) return "a PR closed unmerged";
-	if (links.some((link) => link.kind === "issue" && link.state === "closed") && !states.some((state) => state && state !== "merged" && state !== "closed")) return "its issue closed";
+	} else if (own.some((link) => shows(link, "merged"))) return "its PR merged";
+	if (own.some((link) => shows(link, "closed"))) return "a PR closed unmerged";
+	if (links.some((link) => !own.includes(link) && shows(link, "closed")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"))) return "its issue closed";
 	return undefined;
 }
 
-/** `#N state` of an ask's newest PR, else of its newest issue, or "". */
+/** `#N state` (or `<ref> state` for a ref with no number) of an ask's newest PR, else of its newest other read link, or "". */
 export function linkBadge(links: Link[] = []): string {
-	const link = prs(links).at(-1) ?? links.filter((candidate) => candidate.kind === "issue").at(-1);
-	return link ? ` #${link.ref.split("#")[1]}${link.state ? ` ${link.state}` : ""}` : "";
+	const link = changes(links).at(-1) ?? links.filter((candidate) => candidate.kind !== "link").at(-1);
+	const number = link?.ref.match(/#(\d+)$/)?.[1];
+	return link ? ` ${number ? `#${number}` : link.ref}${link.state ? ` ${link.state}` : ""}` : "";
 }

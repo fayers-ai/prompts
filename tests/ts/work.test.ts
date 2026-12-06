@@ -2,22 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { loadExtension, renderWidget, tempDir, useEnv, waitForEntry } from "./helpers.ts";
-
-const storedFile = (agentDir: string, sessionId: string) =>
-	path.join(agentDir, "work", fs.readdirSync(path.join(agentDir, "work"), { recursive: true }).map(String).find((name) => name.endsWith(`${sessionId}.json`))!);
-
-async function load(maxWork = 2, agentDir = tempDir("work-agent"), pi?: object) {
-	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
-	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork }));
-	const ext = await loadExtension("work", { agentDir, pi });
-	const widgets: unknown[] = [];
-	const cwd = tempDir("work-repo");
-	const ctxFor = (sessionId: string) => ext.makeCtx({ cwd, ui: { notify: () => {}, setWidget: (_key: string, content?: unknown) => widgets.push(content) }, sessionManager: { getSessionId: () => sessionId, getBranch: () => [] } as any });
-	const ctx = ctxFor("s1");
-	const work = async (params: object, at = ctx) => (await ext.callTool("work", params, at)).content[0].text as string;
-	return { ext, ctx, ctxFor, work, widgets, lastWidget: (width?: number) => renderWidget(widgets.at(-1), width), agentDir, cwd };
-}
+import { tempDir, useEnv, waitForEntry } from "./helpers.ts";
+import { load, storedFile } from "./work/helpers.ts";
 
 describe("work", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });

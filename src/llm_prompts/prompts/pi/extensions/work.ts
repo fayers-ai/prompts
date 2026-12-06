@@ -1,4 +1,4 @@
-// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`.
+// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, and of links other extensions read through the `work:link-sources` event channel, and wakes the lead when a linked PR fails CI, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens.
 // Config: maxWork in pi-context/forks.json (see pi-context/fork.ts). Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
 import { execFileSync } from "node:child_process";
@@ -11,7 +11,7 @@ import { Type } from "typebox";
 import { maxWork } from "./pi-context/fork.ts";
 import { panel } from "./pi-context/panel.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
-import { applyStates, linkBadge, linkReason, LINK_REFRESH_MS, parseLink, prsLanded, readStates, refLinks, type Link } from "./pi-context/work/links.ts";
+import { applyStates, linkBadge, linkReason, LINK_REFRESH_MS, parseLink, prsLanded, readStates, refLinks, useLinkSources, type Link } from "./pi-context/work/links.ts";
 
 const WIDGET_KEY = "work";
 const PICKUP_TYPE = "work-pickup";
@@ -192,7 +192,7 @@ const nextLine = (rows: WorkRow[]) => {
 	const next = active(rows) < maxWork() ? keysOf(rows, "queued")[0] : undefined;
 	return next ? ` Next queued: ${next}. Start it now.` : "";
 };
-const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "done").flatMap((row) => row.links ?? []).filter((link) => link.kind !== "link" && link.state !== "merged");
+const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "done").flatMap((row) => row.links ?? []).filter((link) => link.kind !== "link" && !link.events?.includes("merged"));
 
 /** Ends each ask waiting on PRs that all merged, and returns the line that says so, or "". */
 function landAsks(rows: WorkRow[]): string {
@@ -207,6 +207,7 @@ function landAsks(rows: WorkRow[]): string {
 export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	events = pi.events;
+	useLinkSources(pi.events);
 	let offered = false;
 	let lastRead = 0;
 	let reading: Promise<void> | undefined;
@@ -216,7 +217,7 @@ export default function (pi: ExtensionAPI) {
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let unsubscribe: (() => void) | undefined;
 
-	/** Reads the state of this session's tracked links at most every LINK_REFRESH_MS, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged and tells the lead, and with wake also tells it of new stale asks. */
+	/** Reads the state of this session's tracked links at most every LINK_REFRESH_MS, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged, wakes the lead once per wake event a link newly shows, and with wake also tells it of new stale asks. */
 	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true } = {}): Promise<void> {
 		const started = generation;
 		if (reading) {
@@ -228,7 +229,7 @@ export default function (pi: ExtensionAPI) {
 			return followUp ?? reading;
 		}
 		if (!force && Date.now() - lastRead < LINK_REFRESH_MS) return Promise.resolve();
-		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => !force || !link.state);
+		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => !force || !link.events);
 		if (!tracked.length) return Promise.resolve();
 		if (!force) lastRead = Date.now();
 		reading = (async () => {
@@ -237,13 +238,15 @@ export default function (pi: ExtensionAPI) {
 			const before = new Set(staleAsks(ctx, true).map(({ key, reason }) => `${key} ${reason}`));
 			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 			const rows = readFile(file).rows;
-			const changed = rows.map((row) => applyStates(row.links ?? [], states)).includes(true);
+			const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states) }));
+			const changed = applied.some((row) => row.changed);
+			const woke = applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)).join(", ");
 			const landed = landAsks(rows);
 			if (!changed && !landed) return;
 			writeFile(file, rows);
 			refresh(ctx);
 			const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
-			const content = [landed, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
+			const content = [woke && `work: ${woke}.`, landed, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
 			if (content) pi.sendMessage({ customType: LINKS_TYPE, content, display: false }, { deliverAs: "steer", triggerTurn: true });
 		})().finally(() => (reading = undefined));
 		return reading;
@@ -343,7 +346,7 @@ export default function (pi: ExtensionAPI) {
 			if (!row) throw new Error(`unknown ask "${key}"`);
 			if (params.action === "link" || params.action === "unlink") {
 				if (!params.ref) throw new Error(`${params.action} needs ref`);
-				const link = parseLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind as "pr" | "issue" | undefined);
+				const link = parseLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind);
 				const others = (row.links ?? []).filter((own) => own.ref !== link.ref || own.kind !== link.kind);
 				row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;
 				if (!row.links.length) delete row.links;
