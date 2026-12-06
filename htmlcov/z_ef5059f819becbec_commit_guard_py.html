@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_ef5059f819becbec_full_read_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-06 15:25 +0000
+            created at 2026-12-06 21:30 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -96,7 +96,7 @@
     <p class="run"><span class="n"><a id="t14" href="#t14">14</a></span><span class="t"><span class="key">from</span> <span class="nam">pathlib</span> <span class="key">import</span> <span class="nam">Path</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t15" href="#t15">15</a></span><span class="t"><span class="key">from</span> <span class="nam">typing</span> <span class="key">import</span> <span class="nam">TYPE_CHECKING</span><span class="op">,</span> <span class="nam">Any</span><span class="op">,</span> <span class="nam">NotRequired</span><span class="op">,</span> <span class="nam">TypedDict</span><span class="op">,</span> <span class="nam">cast</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t16" href="#t16">16</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t17" href="#t17">17</a></span><span class="t"><span class="key">from</span> <span class="nam">cline_hooks</span><span class="op">.</span><span class="nam">core</span><span class="op">.</span><span class="nam">plugin</span> <span class="key">import</span> <span class="nam">HookResult</span><span class="op">,</span> <span class="nam">HooksPlugin</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t17" href="#t17">17</a></span><span class="t"><span class="key">from</span> <span class="nam">cline_hooks</span><span class="op">.</span><span class="nam">core</span><span class="op">.</span><span class="nam">plugin</span> <span class="key">import</span> <span class="nam">HookResult</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t18" href="#t18">18</a></span><span class="t"><span class="key">from</span> <span class="nam">cline_hooks</span><span class="op">.</span><span class="nam">core</span><span class="op">.</span><span class="nam">vocabulary</span> <span class="key">import</span> <span class="nam">CanonicalHook</span><span class="op">,</span> <span class="nam">CanonicalTool</span><span class="op">,</span> <span class="nam">PluginScope</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t19" href="#t19">19</a></span><span class="t"><span class="key">from</span> <span class="nam">cline_hooks</span><span class="op">.</span><span class="nam">handlers</span><span class="op">.</span><span class="nam">commands</span> <span class="key">import</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t20" href="#t20">20</a></span><span class="t">    <span class="nam">ParsedCommand</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -107,7 +107,7 @@
     <p class="run"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t"><span class="key">from</span> <span class="nam">cline_hooks</span><span class="op">.</span><span class="nam">handlers</span><span class="op">.</span><span class="nam">search_scope</span> <span class="key">import</span> <span class="nam">effective_cwd</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t27" href="#t27">27</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="op">.</span> <span class="key">import</span> <span class="nam">home</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t28" href="#t28">28</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">gate</span> <span class="key">import</span> <span class="nam">guards_active</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t28" href="#t28">28</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">gate</span> <span class="key">import</span> <span class="nam">GatePlugin</span><span class="op">,</span> <span class="nam">guards_active</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t29" href="#t29">29</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">git_directory</span> <span class="key">import</span> <span class="nam">IN_PROGRESS</span><span class="op">,</span> <span class="nam">git_directory</span><span class="op">,</span> <span class="nam">is_primary</span><span class="op">,</span> <span class="nam">subcommand_at</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t30" href="#t30">30</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">options</span> <span class="key">import</span> <span class="nam">COMMIT_OPTIONS</span><span class="op">,</span> <span class="nam">OptionSpec</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t31" href="#t31">31</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">receipts</span> <span class="key">import</span> <span class="nam">ReceiptStore</span><span class="op">,</span> <span class="nam">review_block</span><span class="op">,</span> <span class="nam">reviewed</span><span class="op">,</span> <span class="nam">tree_fingerprint</span>&nbsp;</span><span class="r"></span></p>
@@ -967,7 +967,7 @@
     <p class="run"><span class="n"><a id="t885" href="#t885">885</a></span><span class="t">    <span class="key">return</span> <span class="nam">added</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t886" href="#t886">886</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t887" href="#t887">887</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t888" href="#t888">888</a></span><span class="t"><span class="key">class</span> <span class="nam">CommitGuard</span><span class="op">(</span><span class="nam">HooksPlugin</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t888" href="#t888">888</a></span><span class="t"><span class="key">class</span> <span class="nam">CommitGuard</span><span class="op">(</span><span class="nam">GatePlugin</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t889" href="#t889">889</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Records passing test runs and blocks a commit or push without one on the current files.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t890" href="#t890">890</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t891" href="#t891">891</a></span><span class="t">    <span class="key">def</span> <span class="nam">on_hook</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -1277,7 +1277,7 @@
     <p class="run"><span class="n"><a id="t1195" href="#t1195">1195</a></span><span class="t">    <span class="key">return</span> <span class="nam">commands</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1196" href="#t1196">1196</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1197" href="#t1197">1197</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1198" href="#t1198">1198</a></span><span class="t"><span class="key">class</span> <span class="nam">PrimaryCheckoutGuard</span><span class="op">(</span><span class="nam">HooksPlugin</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1198" href="#t1198">1198</a></span><span class="t"><span class="key">class</span> <span class="nam">PrimaryCheckoutGuard</span><span class="op">(</span><span class="nam">GatePlugin</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1199" href="#t1199">1199</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Blocks agent changes to a repo&#x27;s primary checkout, so work happens in worktrees; the exact same command again proceeds.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1200" href="#t1200">1200</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1201" href="#t1201">1201</a></span><span class="t">    <span class="key">def</span> <span class="nam">on_hook</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -1310,7 +1310,7 @@
             <a class="nav" href="z_ef5059f819becbec_full_read_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-06 15:25 +0000
+            created at 2026-12-06 21:30 +0000
         </p>
     </div>
 </footer>
