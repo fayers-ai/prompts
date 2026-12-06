@@ -1453,7 +1453,7 @@ describe("fork tool", () => {
 			const { tools, ctx } = await start({ task: "STUB_HANG", name: "twice", model: "prov/cheap" });
 			await eventually(() => registryOf().all().some((run) => run.name === "twice" && isLive(run)));
 			await tools.fork_resume.execute("r", { name: "twice", task: "STUB_INSPECT" }, undefined, undefined, ctx);
-			await assert.rejects(tools.fork_resume.execute("r", { name: "twice", task: "other" }, undefined, undefined, ctx), /already queued for fork twice: STUB_INSPECT/);
+			await assert.rejects(tools.fork_resume.execute("r", { name: "twice", task: "other" }, undefined, undefined, ctx), /already queued for fork twice: STUB_INSPECT.*fork_cancel on the queued task first.*cold reviewer for a different task with fork and agent or model/);
 			assert.equal(registryOf().all().find((run) => run.name === "twice")?.next, "STUB_INSPECT");
 			await tools.fork_cancel.execute("c", { name: "twice" }, undefined, undefined, ctx);
 			await tools.fork_cancel.execute("c", { name: "twice" }, undefined, undefined, ctx);
@@ -1868,7 +1868,7 @@ describe("fork tool", () => {
 		test("fork_resume with role writer rejects a fork that is not a reader", async () => {
 			const { tools, ctx } = await start({ task: "STUB_REPORT", role: "writer", name: "nonreader" }, repo);
 			await eventually(() => !isLive(registryOf().all().find((candidate) => candidate.name === "nonreader")!));
-			await assert.rejects(tools.fork_resume.execute("r", { name: "nonreader", task: "x", role: "writer" }, undefined, undefined, ctx), /only a reader can become a writer: fork nonreader is a writer/);
+			await assert.rejects(tools.fork_resume.execute("r", { name: "nonreader", task: "x", role: "writer" }, undefined, undefined, ctx), /only a reader can become a writer: fork nonreader is a writer.*resumes with task and no role.*new fork with target/);
 		});
 
 		test("a second fork_resume on a cancelled fork while it stops queues its task instead of starting the fork again", async () => {
