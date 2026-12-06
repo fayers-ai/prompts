@@ -19,6 +19,7 @@ from typing import Any, Self, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from support.skill_commands import no_detected_skill_commands  # ruff: ignore[unused-import]
 from support.temp_root import isolate_temp_root
 from worker_share import (
     RUN_DIR,

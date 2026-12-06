@@ -178,6 +178,8 @@ skills = ["tdd", "code-review"]   # optional, default all
 
 `update` resets each plugin in `<config>/plugin-sources/<name>` to its upstream tip. A plugin's `agents/` install for Claude Code and pi. Its `commands/`, `hooks/` and MCP or LSP servers are ignored. A built-in or overlay skill or agent wins over a plugin one with the same name.
 
+A plugin with `command` instead of `source` installs the skill that `<command> --skill` prints, with `description` as its frontmatter when the output has none. `herdr`, `hc` and `herdr-app` are added this way when they are on PATH. Each session start reruns `--skill` for a binary that changed since, and installs a skill for a newly found one.
+
 ## Overlays
 
 An overlay is a package that adds rules, skills and agents on top of the core set. [mcp-memory](https://github.com/fayers-ai/memory) is one. Register it under the `llm_prompts` entry point group:
