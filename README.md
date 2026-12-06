@@ -98,7 +98,7 @@
 | src/llm\_prompts/hooks/remedies.py                                       |        8 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       14 |        0 |    100% |           |
 | src/llm\_prompts/hooks/skill\_injection.py                               |       37 |        2 |     95% |    32, 37 |
-| src/llm\_prompts/install.py                                              |     2567 |      128 |     95% |216, 593, 702, 712, 716-717, 1109, 1272-1274, 1326, 1329-1331, 1346, 1372, 1374, 1430-1431, 1607, 1616-1618, 1692, 1704, 1716, 1881-1883, 1994, 2009-2010, 2138, 2381-2382, 2450-2452, 2494, 2581-2583, 2885, 3022, 3081, 3437-3439, 3523, 3526, 3676-3691, 3701-3705, 3724-3731, 3784, 3881, 3893-3900, 3905, 3915, 3967-3971, 4046-4047, 4049-4050, 4102, 4106, 4243, 4486, 4525-4526, 4731, 4781, 4935-4948, 4961-4963, 5167, 5172, 5317-5319, 5351, 5502, 5564, 5573, 5593-5594, 5796, 5867, 5869, 6307, 6311, 6327 |
+| src/llm\_prompts/install.py                                              |     2567 |      128 |     95% |216, 593, 702, 712, 716-717, 1109, 1274-1276, 1328, 1331-1333, 1348, 1374, 1376, 1434-1435, 1611, 1620-1622, 1696, 1708, 1720, 1885-1887, 1998, 2013-2014, 2142, 2385-2386, 2454-2456, 2498, 2585-2587, 2889, 3026, 3085, 3441-3443, 3527, 3530, 3680-3695, 3705-3709, 3728-3735, 3788, 3885, 3897-3904, 3909, 3919, 3971-3975, 4050-4051, 4053-4054, 4106, 4110, 4247, 4490, 4529-4530, 4735, 4785, 4939-4952, 4965-4967, 5171, 5176, 5321-5323, 5355, 5506, 5568, 5577, 5597-5598, 5800, 5871, 5873, 6311, 6315, 6331 |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       34 |        6 |     82% |28-29, 40-41, 43-44 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
@@ -187,6 +187,7 @@
 | tests/contribute/test\_unready.py                                        |       39 |        0 |    100% |           |
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
 | tests/handoff/test\_install\_hc.py                                       |       46 |        0 |    100% |           |
+| tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
 | tests/settings/test\_sections.py                                         |       17 |        0 |    100% |           |
 | tests/support/\_\_init\_\_.py                                            |        0 |        0 |    100% |           |
 | tests/support/temp\_root.py                                              |       19 |        3 |     84% |     20-22 |
@@ -229,7 +230,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
 | tests/test\_install\_codex.py                                            |      273 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     2014 |        1 |     99% |      2874 |
+| tests/test\_install\_pi.py                                               |     2014 |        1 |     99% |      2876 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       40 |        2 |     95% |    26, 57 |
@@ -288,7 +289,7 @@
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47543** |  **859** | **98%** |           |
+| **TOTAL**                                                                | **47552** |  **859** | **98%** |           |
 
 
 ## Setup coverage badge
