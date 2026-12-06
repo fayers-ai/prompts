@@ -144,7 +144,7 @@
 | src/llm\_prompts/watch/sources/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/command.py                                |       36 |        1 |     97% |        55 |
 | src/llm\_prompts/watch/sources/github\_issue.py                          |       77 |        3 |     96% |34, 138, 140 |
-| src/llm\_prompts/watch/sources/github\_pr.py                             |      180 |        4 |     98% |85, 144, 235, 237 |
+| src/llm\_prompts/watch/sources/github\_pr.py                             |      181 |        4 |     98% |87, 160, 251, 253 |
 | src/llm\_prompts/watch/sources/github\_triage.py                         |      108 |        6 |     94% |137, 165, 242, 253-254, 256 |
 | src/llm\_prompts/watch/sources/rest.py                                   |       90 |        3 |     97% | 60-61, 83 |
 | tests/benchmark/\_\_init\_\_.py                                          |        0 |        0 |    100% |           |
@@ -278,12 +278,12 @@
 | tests/test\_worker\_share.py                                             |       84 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_issue.py                               |       75 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_pr.py                                  |      419 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_pr.py                                  |      421 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_triage.py                              |       92 |        0 |    100% |           |
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47066** |  **849** | **98%** |           |
+| **TOTAL**                                                                | **47069** |  **849** | **98%** |           |
 
 
 ## Setup coverage badge
