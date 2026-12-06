@@ -297,7 +297,7 @@ def _list_text(setting: ToolSetting, items: list[Any]) -> str:
         item if isinstance(item, str) else toml_text(item) for item in items
     )
     try:
-        return text if setting.parse(text) == items else toml_text(items)
+        return text if text and setting.parse(text) == items else toml_text(items)
     except ValueError:
         return toml_text(items)
 
