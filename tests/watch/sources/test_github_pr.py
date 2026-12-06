@@ -565,7 +565,7 @@ def test_gh_pr_ci_waits_on_the_unblocked_status_beside_another_blocked_label(
 ) -> None:
     github.pr(
         [{"status": "completed", "conclusion": "success"}],
-        labels=("blocked:dependencies", "blocked:checks"),
+        labels=("blocked:dependencies", "blocked:draft"),
     )
     github.status(("unblocked", "pending"))
 

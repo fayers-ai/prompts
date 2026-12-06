@@ -13,7 +13,12 @@ from ...telemetry_core import read_config
 from ..core.source import Fields, WatchError
 from . import rest
 from .dequeues import Dequeues
-from .pr.blockers import DEPENDENCY_LABEL, blocking_labels, merge_blockers
+from .pr.blockers import (
+    CHECKS_LABEL,
+    DEPENDENCY_LABEL,
+    blocking_labels,
+    merge_blockers,
+)
 from .github_triage import is_expected
 from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare
 
@@ -112,7 +117,8 @@ def _ci(
         return "fail"
     ignored = _ignored_statuses() | (
         {UNBLOCKED_STATUS}
-        if DEPENDENCY_LABEL in labels and not blocking_labels(labels)
+        if DEPENDENCY_LABEL in labels
+        and not set(blocking_labels(labels)) - {CHECKS_LABEL}
         else set()
     )
     machine = [item for item in statuses if item["context"] not in ignored]
@@ -458,7 +464,9 @@ class GithubPrSource(CachedRest):
             "blocked": str(bool(blocking_labels(labels))).lower(),
             "conflicts": str(pull.get("mergeable") is False).lower(),
             "merge_blocked": str(
-                bool(merge_blockers(labels, pull.get("mergeable") is False))
+                bool(
+                    merge_blockers(labels, pull.get("mergeable") is False, ci == "pass")
+                )
             ).lower(),
             "branch": pull["head"]["ref"],
             "draft": str(bool(pull.get("draft"))).lower(),

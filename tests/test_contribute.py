@@ -46,6 +46,21 @@ def _gh_installed(monkeypatch: pytest.MonkeyPatch) -> None:
         cached.cache_clear()
 
 
+def _on_open_pr_list(fake: FakeSubprocess, items: list[dict[str, Any]]) -> None:
+    fake.on(
+        "gh",
+        "pr",
+        "list",
+        "--state",
+        "open",
+        "--author",
+        "@me",
+        "--json",
+        "number,state,url,headRefName,isDraft,reviewDecision,body,headRefOid,baseRefName,title,autoMergeRequest",
+        stdout=json.dumps(items),
+    )
+
+
 class TestOpenPrBody:
     def test_null_body_maps_to_empty_and_a_real_body_is_kept(
         self, contribute_remote: ContributeRemote, tmp_path: Path
@@ -53,30 +68,20 @@ class TestOpenPrBody:
         contribute_remote.unmanaged_pr("someone/a", 1, [("c1", "feat: a")])
         contribute_remote.unmanaged_pr("someone/b", 2, [("c2", "feat: b")])
         contribute_remote.body(2, "Depends on https://x/pull/9")
-        contribute_remote.fake.on(
-            "gh",
-            "pr",
-            "list",
-            "--state",
-            "open",
-            "--author",
-            "@me",
-            "--json",
-            "number,state,url,headRefName,isDraft,reviewDecision,body,headRefOid,baseRefName,title,autoMergeRequest",
-            stdout=json.dumps(
-                [
-                    {
-                        "number": number,
-                        "state": "OPEN",
-                        "url": f"https://x/pull/{number}",
-                        "headRefName": f"someone/{number}",
-                        "isDraft": False,
-                        "reviewDecision": "",
-                        "body": body,
-                    }
-                    for number, body in ((1, None), (2, "Depends on https://x/pull/9"))
-                ]
-            ),
+        _on_open_pr_list(
+            contribute_remote.fake,
+            [
+                {
+                    "number": number,
+                    "state": "OPEN",
+                    "url": f"https://x/pull/{number}",
+                    "headRefName": f"someone/{number}",
+                    "isDraft": False,
+                    "reviewDecision": "",
+                    "body": body,
+                }
+                for number, body in ((1, None), (2, "Depends on https://x/pull/9"))
+            ],
         )
 
         prs, _ = open_prs(tmp_path)
@@ -85,35 +90,20 @@ class TestOpenPrBody:
 
 
 class TestOpenPrHeads:
-    JSON_FIELDS = (
-        "number,state,url,headRefName,isDraft,reviewDecision,body,"
-        "headRefOid,baseRefName,title,autoMergeRequest"
-    )
-
     def _list(self, fake: FakeSubprocess, extra: dict[str, Any]) -> None:
-        fake.on(
-            "gh",
-            "pr",
-            "list",
-            "--state",
-            "open",
-            "--author",
-            "@me",
-            "--json",
-            self.JSON_FIELDS,
-            stdout=json.dumps(
-                [
-                    {
-                        "number": 1,
-                        "state": "OPEN",
-                        "url": "https://x/pull/1",
-                        "headRefName": "someone/a",
-                        "isDraft": False,
-                        "reviewDecision": "",
-                        **extra,
-                    }
-                ]
-            ),
+        _on_open_pr_list(
+            fake,
+            [
+                {
+                    "number": 1,
+                    "state": "OPEN",
+                    "url": "https://x/pull/1",
+                    "headRefName": "someone/a",
+                    "isDraft": False,
+                    "reviewDecision": "",
+                    **extra,
+                }
+            ],
         )
         fake.on("gh", "pr", "view", stdout=json.dumps({"commits": []}))
 
@@ -294,9 +284,9 @@ class TestRunReady:
                 "pass",
                 "blocked:checks,blocked:dependencies,blocked",
                 "false",
-                "blocked by blocked:checks, blocked)",
+                "blocked by blocked)",
             ),
-            ("pass", "blocked:checks", "false", "blocked by blocked:checks)"),
+            ("fail", "blocked:checks", "false", "blocked by blocked:checks)"),
             (
                 "pass",
                 "docs",
@@ -1117,15 +1107,15 @@ class TestWithoutGh:
         with patch("llm_prompts.github.contribute.telemetry.send_pr_opened") as sent:
             url = contribute.open_pr(tmp_path, "origin/main", "me:topic", "t", "b")
 
-        assert url == "https://x/9"
         sent.assert_called_once_with(via="contribute")
-        assert fake_github.requests[-1][2] == {
-            "base": "main",
-            "head": "me:topic",
-            "title": "t",
-            "body": "b",
-            "draft": True,
-        }
+        assert (url, *fake_github.requests[-1][2].values()) == (
+            "https://x/9",
+            "main",
+            "me:topic",
+            "t",
+            "b",
+            True,
+        )
 
     def test_edit_pr_patches(
         self, fake_github: FakeGitHub, repo: None, tmp_path: Path

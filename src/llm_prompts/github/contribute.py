@@ -1014,7 +1014,11 @@ def run_ready(
     except WatchError as error:
         print(f"#{number}: not marked ready ({error})")
         return 1
-    blocked = merge_blockers(fields["labels"].split(","), fields["conflicts"] == "true")
+    blocked = merge_blockers(
+        fields["labels"].split(","),
+        fields["conflicts"] == "true",
+        fields["ci"] == "pass",
+    )
     if blocked or fields["ci"] != "pass":
         hint = (
             "\nGitHub runs no CI or PR events (body edits, reruns) while the PR conflicts. Rebase it on main first."
