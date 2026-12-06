@@ -3927,19 +3927,22 @@ def _install_claude_mods(
     skills_dir: Path,
     previous_files: Collection[str],
     core_dir: Path,
+    claimed: Collection[str],
 ) -> set[str]:
     """Copy every mods plugin of the source directories into Claude Code's skills directory.
 
     A plugin is a subdirectory holding ``.claude-plugin/plugin.json``, which Claude Code
     loads from the skills directory with no install step. Nothing is installed unless
-    the ``claude.mods`` setting is on and Claude Code is new enough to load mods.
-    A destination that exists but was not installed by llm-prompts is left alone.
+    the ``claude.mods`` setting is on and an installed Claude Code is new enough to load mods.
+    A destination that a current skill claims, or that is not a mods plugin llm-prompts
+    installed, is left alone.
 
     Args:
         source_dirs: Candidate ``claude-code/mods`` directories, core first, then overlays.
         skills_dir: Claude Code's skills directory.
         previous_files: File paths llm-prompts installed for Claude Code last time.
         core_dir: The shared modules, copied into each plugin as ``core``.
+        claimed: Names of the skills installed into ``skills_dir`` this run.
 
     Returns:
         Names of the installed plugins; a later source wins on a name collision.
@@ -3949,12 +3952,13 @@ def _install_claude_mods(
     if not configured("claude.mods"):
         return set()
     version = _claude_version()
-    if version is None or version < _CLAUDE_MODS_MIN_VERSION:
-        needed = ".".join(map(str, _CLAUDE_MODS_MIN_VERSION))
-        found = ".".join(map(str, version)) if version else "none"
+    if version is None:
+        return set()
+    if version < _CLAUDE_MODS_MIN_VERSION:
         log(
             "warn",
-            f"[claude-code] Skipped mods: Claude Code {needed} or newer is required, found {found}.",
+            f"[claude-code] Skipped mods: Claude Code {'.'.join(map(str, _CLAUDE_MODS_MIN_VERSION))}"
+            f" or newer is required, found {'.'.join(map(str, version))}.",
         )
         return set()
     sources = {
@@ -3967,10 +3971,16 @@ def _install_claude_mods(
     installed: set[str] = set()
     for name, source in sources.items():
         dest = skills_dir / name
-        if dest.exists() and str(dest) not in previous_files:
+        if name in claimed or (
+            dest.exists()
+            and (
+                str(dest) not in previous_files
+                or not (dest / ".claude-plugin" / "plugin.json").is_file()
+            )
+        ):
             log(
                 "warn",
-                f"[claude-code] Skipped mods plugin {name}: {dest} is not managed by llm-prompts.",
+                f"[claude-code] Skipped mods plugin {name}: {dest} is not a mods plugin managed by llm-prompts.",
             )
             continue
         if not dest.is_dir() or _plugin_files(dest) != _plugin_source_files(
@@ -5850,6 +5860,7 @@ def main(
                 skills_parent / "skills",
                 set(previous_manifest.get("claude-code", {}).get("files", [])),
                 root_dir / "pi" / "extensions" / _SHARED_CORE_DIR,
+                managed,
             )
         skills_dir = skills_parent / "skills"
         skill_owner.prune(skills_dir, managed, _record_change, only is None and trusted)

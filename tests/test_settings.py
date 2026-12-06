@@ -66,7 +66,7 @@ def test_check_prints_values_with_defaults(
         "afk.limit_factor = 1.0 (default)\n"
         "maintenance.enabled = false (default)\n"
         "pi.claude_plugin_skills = true (default)\n"
-        "claude.mods = false (default)\n"
+        "claude.mods = true (default)\n"
         "\n"
         "Telemetry install id: none\n"
     )
