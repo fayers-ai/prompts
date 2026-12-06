@@ -48,21 +48,21 @@ test("a pid whose start time differs is not AFK", { skip: !fs.existsSync("/proc/
 });
 
 const fakePi = (active: string[], branch: unknown[] = []) => {
-	const handlers = new Map<string, (event: unknown, ctx: unknown) => void>();
+	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 	const commands = new Map<string, (args: string, ctx: unknown) => void>();
-	const state = { active, branch, status: undefined as string | undefined, sent: [] as unknown[] };
+	const state = { active, branch, status: undefined as string | undefined, sent: [] as unknown[], setTools: 0 };
 	const pi = {
 		on: (name: string, handler: any) => handlers.set(name, handler),
 		registerCommand: (name: string, options: any) => commands.set(name, options.handler),
 		registerShortcut: (key: string, options: any) => commands.set(key, (_args, ctx) => options.handler(ctx)),
 		sendMessage: (message: unknown) => state.sent.push(message),
 		getActiveTools: () => state.active,
-		setActiveTools: (tools: string[]) => (state.active = tools),
+		setActiveTools: (tools: string[]) => ((state.setTools += 1), (state.active = tools)),
 		appendEntry: (customType: string, data: unknown) => state.branch.push({ type: "custom", customType, data }),
 	};
 	const ctx = { sessionManager: { getSessionId: () => "s1", getBranch: () => state.branch }, hasPendingMessages: () => queued, ui: { setStatus: (_key: string, text?: string) => (state.status = text) } };
 	let queued = false;
-	return { pi, state, fire: (name: string, event = {}) => handlers.get(name)!(event, ctx), run: (name: string, args = "") => commands.get(name)!(args, ctx), queue: (on: boolean) => (queued = on) };
+	return { pi, state, fire: (name: string, event = {}): unknown => handlers.get(name)!(event, ctx), run: (name: string, args = "") => commands.get(name)!(args, ctx), queue: (on: boolean) => (queued = on) };
 };
 
 test("registerAfkState writes the file at turn end, keeps the answer, and removes the file at shutdown", () => {
@@ -87,72 +87,55 @@ test("registerAfkState writes the file at turn end, keeps the answer, and remove
 	assert.equal(fs.existsSync(file("s1.pid")), false);
 });
 
-test("an AFK session is not offered ask_user, and gets it back when the user is back", () => {
+const askUser = { toolName: "ask_user" };
+
+test("going AFK and coming back leave the tool list unchanged, and ask_user calls are blocked only while AFK", () => {
 	const { dir } = setup();
 	const { pi, state, fire } = fakePi(["read", "ask_user", "asks"]);
 	let on = true;
 	registerAfkState(pi as any, dir, () => on);
 	fire("session_start");
-	assert.deepEqual(state.active, ["read", "asks"]);
+	assert.deepEqual(state.active, ["read", "ask_user", "asks"]);
+	assert.equal((fire("tool_call", askUser) as any)?.block, true);
+	assert.equal(fire("tool_call", { toolName: "read" }), undefined);
 	on = false;
 	fire("turn_end");
-	assert.deepEqual(state.active, ["read", "asks", "ask_user"]);
+	assert.deepEqual(state.active, ["read", "ask_user", "asks"]);
+	assert.equal(fire("tool_call", askUser), undefined);
 });
 
-test("a resumed AFK session gets ask_user back when the user is back", () => {
-	const { dir } = setup();
-	const first = fakePi(["read", "ask_user"]);
-	let on = true;
-	registerAfkState(first.pi as any, dir, () => on);
-	first.fire("session_start");
-	const resumed = fakePi(first.state.active, first.state.branch);
-	registerAfkState(resumed.pi as any, dir, () => on);
-	resumed.fire("session_start");
-	on = false;
-	resumed.fire("turn_end");
-	assert.deepEqual(resumed.state.active, ["read", "ask_user"]);
-});
-
-test("the first request after the user goes AFK or comes back has the matching tools", () => {
-	const { dir } = setup();
-	const { pi, state, fire } = fakePi(["read", "ask_user"]);
-	registerAfkState(pi as any, dir, (_ctx, prompts) => prompts.includes("afk"));
-	fire("session_start");
-	fire("before_agent_start", { messageType: "user", prompt: "afk" });
-	assert.deepEqual(state.active, ["read"]);
-	fire("before_agent_start", { messageType: "user", prompt: "back" });
-	assert.deepEqual(state.active, ["read", "ask_user"]);
-});
-
-test("a message queued during a run sets the tools of the turn that delivers it", () => {
+test("a message queued during a run switches AFK when the turn that delivers it starts", () => {
 	const { dir } = setup();
 	const { pi, state, fire, queue } = fakePi(["read", "ask_user"]);
 	registerAfkState(pi as any, dir, (_ctx, prompts) => prompts.includes("afk"));
 	fire("session_start");
 	fire("input", { text: "afk", streamingBehavior: "steer" });
-	assert.deepEqual(state.active, ["read"]);
 	queue(true);
 	fire("turn_end");
-	assert.deepEqual(state.active, ["read"]);
+	assert.equal((fire("tool_call", askUser) as any)?.block, true);
 	queue(false);
 	fire("turn_end");
+	assert.equal(fire("tool_call", askUser), undefined);
 	assert.deepEqual(state.active, ["read", "ask_user"]);
 });
 
-test("/afk and the AFK key switch AFK on with the footer showing it and ask_user hidden, a reply keeps it on, and /back ends it", () => {
+test("/afk and the AFK key switch AFK on with the footer showing it, a reply keeps it on, /back ends it, and the system prompt and tools never change", () => {
 	const { dir } = setup();
 	const { pi, state, fire, run } = fakePi(["read", "ask_user"]);
 	const prompt = (text: string) => state.branch.push({ type: "message", message: { role: "user", content: text } });
 	registerAfkState(pi as any, dir, (ctx: any) => afkOn(ctx.sessionManager.getBranch()));
 	fire("session_start");
 	run("afk", "back at 6");
-	assert.deepEqual([state.active, state.status], [["read"], "AFK"]);
+	assert.deepEqual([state.active, state.status], [["read", "ask_user"], "AFK"]);
 	prompt("I'm back for a sec, keep going");
 	fire("turn_end");
-	assert.deepEqual(state.active, ["read"]);
+	assert.equal((fire("tool_call", askUser) as any)?.block, true);
 	run("back");
 	assert.deepEqual([state.active, state.status], [["read", "ask_user"], undefined]);
+	assert.equal(fire("tool_call", askUser), undefined);
+	assert.equal(fire("before_agent_start", { messageType: "custom", systemPrompt: "SP" }), undefined);
 	run("ctrl+shift+y");
 	assert.equal(state.status, "AFK");
 	assert.equal(state.sent.length, 3);
+	assert.equal(state.setTools, 0);
 });
