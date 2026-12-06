@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
       - if: github.event_name == 'pull_request'
         run: |
-          uv run llm-prompts size-report --base-root .size-base/src/llm_prompts/prompts > size-report.md
+          uv run llm-prompts dev size-report --base-root .size-base/src/llm_prompts/prompts > size-report.md
           cat size-report.md >> "$GITHUB_STEP_SUMMARY"
           echo "${{ github.event.pull_request.number }}" > pr-number
       - if: github.event_name == 'pull_request'

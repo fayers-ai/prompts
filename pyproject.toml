@@ -66,6 +66,7 @@ ignore = [
 "src/llm_prompts/benchmark/cell/prepare.py" = ["unsorted-imports", "typing-only-standard-library-import", "docstring-missing-returns", "error-suffix-on-exception-name", "context-manager-iterator", "docstring-missing-exception", "docstring-missing-yields", "line-too-long"]
 "src/llm_prompts/benchmark/cell/shared.py" = ["unsorted-imports", "typing-only-standard-library-import", "typing-only-first-party-import", "undocumented-public-function", "line-too-long"]
 "src/llm_prompts/benchmark/cell/variants.py" = ["complex-structure", "unsorted-imports", "typing-only-standard-library-import", "docstring-missing-exception", "redefined-loop-name", "os-readlink", "literal-membership", "docstring-missing-returns", "context-manager-iterator", "line-too-long", "doc-line-too-long", "too-many-arguments", "too-many-positional-arguments", "print"]
+"src/llm_prompts/benchmark/cli/arguments.py" = ["line-too-long"]
 "src/llm_prompts/benchmark/command.py" = ["complex-structure", "unsorted-imports", "typing-only-standard-library-import", "runtime-cast-value", "docstring-missing-exception", "docstring-missing-returns", "print", "line-too-long", "doc-line-too-long", "too-many-statements-in-try-clause"]
 "src/llm_prompts/benchmark/fail_fast.py" = ["typing-only-first-party-import", "property-docstring-starts-with-verb", "docstring-missing-returns", "line-too-long"]
 "src/llm_prompts/benchmark/guard/claude.py" = ["docstring-missing-returns", "print", "line-too-long"]

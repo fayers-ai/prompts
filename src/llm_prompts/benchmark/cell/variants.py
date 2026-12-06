@@ -49,7 +49,7 @@ TEMPLATE_UNUSED_DIRS = frozenset({"__pycache__", ".npm"})
 UNUSED_FILES = frozenset({"installed.json"})
 
 
-NOT_IN_CHECKOUT = "Run llm-prompts benchmark from inside an llm-prompts checkout."
+NOT_IN_CHECKOUT = "Run llm-prompts dev benchmark from inside an llm-prompts checkout."
 
 
 def _canonical(name: str) -> str:
