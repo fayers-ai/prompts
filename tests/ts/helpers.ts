@@ -95,6 +95,7 @@ export function makeCtx(overrides: Partial<FakeCtx> = {}): FakeCtx & ExtensionCo
 		cwd: "/",
 		hasUI: true,
 		mode: "tui",
+		hasPendingMessages: () => false,
 		notices: [],
 		statuses: [],
 		switched: [],

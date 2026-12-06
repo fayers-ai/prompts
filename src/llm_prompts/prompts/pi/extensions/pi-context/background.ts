@@ -42,7 +42,7 @@ const checkInLine = (name: string, minutes: number, turns: number, passed: numbe
 export type Capacity = { limit: () => number; live?: () => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean };
 
 const AFK_SKILL_READ = /(^|\/)afk\/SKILL\.md$/;
-const AFK_SKILL_COMMAND = /^<skill name="afk"/;
+const AFK_SKILL_COMMAND = /^(<skill name="afk"|\/skill:afk(\s|$))/;
 const USER_BACK = /^\s*(i'?m |i am )?back\b(?!\s+in\b)/i;
 
 /** Whether the afk skill was read or run as `/skill:afk` in `entries` after the user last said they are back. */

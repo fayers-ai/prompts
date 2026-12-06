@@ -102,7 +102,7 @@ describe("Background", () => {
 		assert.equal(afkOn([read("/a/skills/afk/SKILL.md"), user("I'm back")] as any), false);
 		assert.equal(afkOn([read("/a/skills/afk/SKILL.md"), user("back"), read("/a/skills/afk/SKILL.md")] as any), true);
 		assert.equal(afkOn([read("/a/skills/afk/SKILL.md"), user("back in 5, keep going")] as any), true);
-		assert.equal(afkOn([user('<skill name="afk" location="/a/skills/afk/SKILL.md">\nx\n</skill>')] as any), true);
+		for (const text of ['<skill name="afk" location="/a/skills/afk/SKILL.md">\nx\n</skill>', "/skill:afk"]) assert.equal(afkOn([user(text)] as any), true);
 	});
 
 	test("with a work note, the digest footer ends with it", () => {

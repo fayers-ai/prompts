@@ -46,25 +46,90 @@ test("a pid whose start time differs is not AFK", { skip: !fs.existsSync("/proc/
 	assert.equal(afkActive(dir), false);
 });
 
+const fakePi = (active: string[], branch: unknown[] = []) => {
+	const handlers = new Map<string, (event: unknown, ctx: unknown) => void>();
+	const state = { active, branch };
+	const pi = {
+		on: (name: string, handler: any) => handlers.set(name, handler),
+		getActiveTools: () => state.active,
+		setActiveTools: (tools: string[]) => (state.active = tools),
+		appendEntry: (customType: string, data: unknown) => state.branch.push({ type: "custom", customType, data }),
+	};
+	const ctx = { sessionManager: { getSessionId: () => "s1", getBranch: () => state.branch }, hasPendingMessages: () => queued };
+	let queued = false;
+	return { pi, state, fire: (name: string, event = {}) => handlers.get(name)!(event, ctx), queue: (on: boolean) => (queued = on) };
+};
+
 test("registerAfkState writes the file at turn end, keeps the answer, and removes the file at shutdown", () => {
 	const { dir, file } = setup();
-	const handlers = new Map<string, (event: unknown, ctx: unknown) => void>();
-	const ctx = { sessionManager: { getSessionId: () => "s1" } };
+	const { pi, fire } = fakePi([]);
 	let on = false;
-	const afk = registerAfkState({ on: (name: string, handler: any) => handlers.set(name, handler) } as any, dir, () => on);
-	handlers.get("session_start")!({}, ctx);
+	const afk = registerAfkState(pi as any, dir, () => on);
+	fire("session_start");
 	assert.equal(afk(), false);
 	assert.equal(fs.existsSync(file("s1.pid")), false);
 	on = true;
-	handlers.get("turn_end")!({}, ctx);
+	fire("turn_end");
 	assert.equal(afk(), true);
 	assert.equal(fs.existsSync(file("s1.pid")), true);
 	on = false;
-	handlers.get("turn_end")!({}, ctx);
+	fire("turn_end");
 	assert.equal(fs.existsSync(file("s1.pid")), false);
 	on = true;
-	handlers.get("turn_end")!({}, ctx);
-	handlers.get("session_shutdown")!({}, ctx);
+	fire("turn_end");
+	fire("session_shutdown");
 	assert.equal(afk(), false);
 	assert.equal(fs.existsSync(file("s1.pid")), false);
+});
+
+test("an AFK session is not offered ask_user, and gets it back when the user is back", () => {
+	const { dir } = setup();
+	const { pi, state, fire } = fakePi(["read", "ask_user", "asks"]);
+	let on = true;
+	registerAfkState(pi as any, dir, () => on);
+	fire("session_start");
+	assert.deepEqual(state.active, ["read", "asks"]);
+	on = false;
+	fire("turn_end");
+	assert.deepEqual(state.active, ["read", "asks", "ask_user"]);
+});
+
+test("a resumed AFK session gets ask_user back when the user is back", () => {
+	const { dir } = setup();
+	const first = fakePi(["read", "ask_user"]);
+	let on = true;
+	registerAfkState(first.pi as any, dir, () => on);
+	first.fire("session_start");
+	const resumed = fakePi(first.state.active, first.state.branch);
+	registerAfkState(resumed.pi as any, dir, () => on);
+	resumed.fire("session_start");
+	on = false;
+	resumed.fire("turn_end");
+	assert.deepEqual(resumed.state.active, ["read", "ask_user"]);
+});
+
+test("the first request after the user goes AFK or comes back has the matching tools", () => {
+	const { dir } = setup();
+	const { pi, state, fire } = fakePi(["read", "ask_user"]);
+	registerAfkState(pi as any, dir, (_ctx, prompts) => prompts.includes("afk"));
+	fire("session_start");
+	fire("before_agent_start", { messageType: "user", prompt: "afk" });
+	assert.deepEqual(state.active, ["read"]);
+	fire("before_agent_start", { messageType: "user", prompt: "back" });
+	assert.deepEqual(state.active, ["read", "ask_user"]);
+});
+
+test("a message queued during a run sets the tools of the turn that delivers it", () => {
+	const { dir } = setup();
+	const { pi, state, fire, queue } = fakePi(["read", "ask_user"]);
+	registerAfkState(pi as any, dir, (_ctx, prompts) => prompts.includes("afk"));
+	fire("session_start");
+	fire("input", { text: "afk", streamingBehavior: "steer" });
+	assert.deepEqual(state.active, ["read"]);
+	queue(true);
+	fire("turn_end");
+	assert.deepEqual(state.active, ["read"]);
+	queue(false);
+	fire("turn_end");
+	assert.deepEqual(state.active, ["read", "ask_user"]);
 });
