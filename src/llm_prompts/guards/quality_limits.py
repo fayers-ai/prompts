@@ -168,32 +168,34 @@ def _code_lines(text: str, skip: Container[int] = ()) -> list[str]:
     ]
 
 
-def _docstring_lines(text: str) -> set[int]:
-    """Return the line numbers of the module, class and function docstrings in Python ``text``."""
+def _ignored_lines(text: str) -> set[int]:
+    """Return the line numbers of the docstrings and imports in Python ``text``, which pylint's duplicate check skips."""
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return set()
-    return {
-        number
-        for node in ast.walk(tree)
+    walked = list(ast.walk(tree))
+    docstrings = [
+        node.body[0]
+        for node in walked
         if isinstance(
             node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
         )
         and ast.get_docstring(node, clean=False) is not None
-        for number in range(
-            node.body[0].lineno, (node.body[0].end_lineno or node.body[0].lineno) + 1
-        )
+    ]
+    imports = [
+        node for node in walked if isinstance(node, (ast.Import, ast.ImportFrom))
+    ]
+    return {
+        number
+        for node in (*docstrings, *imports)
+        for number in range(node.lineno, (node.end_lineno or node.lineno) + 1)
     }
 
 
-def _python_lines(text: str) -> tuple[list[str], set[str]]:
-    """Return the code lines of Python ``text`` without docstrings, and the stripped docstring lines."""
-    docstrings = _docstring_lines(text)
-    lines = text.splitlines()
-    return _code_lines(text, docstrings), {
-        lines[number - 1].strip() for number in docstrings
-    }
+def _python_lines(text: str) -> list[str]:
+    """Return the code lines of Python ``text`` without docstrings and imports."""
+    return _code_lines(text, _ignored_lines(text))
 
 
 def _copies(lines: list[str], block: list[str]) -> int:
@@ -225,19 +227,18 @@ def _duplicates(repo: Path, files: list[str], base: str) -> list[str]:
     if not current:
         return []
     old = renamed_from(repo, base)
-    texts: dict[str, tuple[list[str], list[str], set[str]]] = {}
+    texts: dict[str, tuple[list[str], list[str], str]] = {}
 
-    def lines(path: str) -> tuple[list[str], list[str], set[str]]:
+    def lines(path: str) -> tuple[list[str], list[str], str]:
         if path not in texts:
             shown = run_git(repo, "show", f"{base}:{old.get(path, path)}")
-            now, docstrings = _python_lines((repo / path).read_text(encoding="utf-8"))
-            then = _python_lines("" if shown.returncode else shown.stdout)[0]
-            texts[path] = (then, now, docstrings)
+            text = (repo / path).read_text(encoding="utf-8")
+            then = _python_lines("" if shown.returncode else shown.stdout)
+            texts[path] = (then, _python_lines(text), text)
         return texts[path]
 
     def gained(message: list[str], paths: list[str]) -> bool:
-        docstrings = {text for path in paths for text in lines(path)[2]}
-        block = [line for line in _block(message) if line not in docstrings]
+        block = _block(message, {path: lines(path)[2] for path in paths}, python)
         for path in paths:
             then, now, _ = lines(path)
             copies = _copies(now, block)
@@ -246,17 +247,45 @@ def _duplicates(repo: Path, files: list[str], base: str) -> list[str]:
         return False
 
     return [
-        message[0]
+        _named(message, files, python)
         for message in current
         if gained(message, _module_paths(message, python))
     ]
 
 
-def _block(message: list[str]) -> list[str]:
-    """Return the code lines that a duplicate-code message shows, without blank and comment lines."""
-    return _code_lines(
+def _ranges(message: list[str], python: list[str]) -> list[tuple[str, int, int]]:
+    """Return the file, 0-based start and end line of each module block a duplicate-code message names."""
+    return [
+        (found[0], int(start), int(end))
+        for line in message
+        if line.startswith("==") and (found := _module_paths([line], python))
+        for start, end in [line.split(":[")[1].rstrip("]").split(":")]
+    ]
+
+
+def _named(message: list[str], files: list[str], python: list[str]) -> str:
+    """Return a duplicate-code message's first line, naming its first changed module and that block's first line."""
+    ranges = _ranges(message, python)
+    header = message[0].split(":")[0]
+    if header in files and any(path == header for path, _, _ in ranges):
+        return message[0]
+    for path, start, _ in ranges:
+        if path in files:
+            return f"{path}:{start + 1}:{message[0].split(':', 2)[2]}"
+    return message[0]
+
+
+def _block(message: list[str], texts: dict[str, str], python: list[str]) -> list[str]:
+    """Return the code lines of the block a duplicate-code message shows, read from the module in ``texts`` whose named lines it shows, without blank, comment, docstring and import lines."""
+    shown = _code_lines(
         "\n".join(line for line in message[1:] if not line.startswith("=="))
     )
+    for path, start, end in _ranges(message, python):
+        source = texts.get(path, "").splitlines()
+        if source and _code_lines("\n".join(source[start:end])) == shown:
+            outside = {*range(1, start + 1), *range(end + 1, len(source) + 1)}
+            return _code_lines(texts[path], _ignored_lines(texts[path]) | outside)
+    return shown
 
 
 def limit_findings(
