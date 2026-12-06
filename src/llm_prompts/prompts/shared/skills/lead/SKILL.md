@@ -50,23 +50,25 @@ description: Run a pipeline of delegates that each own one change from request t
 
 ## Watching
 
+{% if AGENT == "pi" %}
+- MUST link each owner's PR to its work ask: start the owner with `work`, so the PR URL in its reply `ref` links it, else run `work link`.
+  The `work` tool wakes the lead on each event below. MUST NOT start a `watch gh-pr` for linked PRs.
+{% else %}
 - MUST run one background watch over all the user's open PRs or reviews across the repos, with the watch command the rules name, in follow mode.
   For GitHub: `llm-prompts watch gh-pr --author @me --repo <each> --follow --json --interval 300 --until merged --until ci=fail --until ci=cancelled
   --until conflicts --until comments --until approval`.
-{% if AGENT == "pi" %}
-  Log matches MUST match `"condition": "<alias>"` or a quoted value, never a bare word: every line holds every field name.
+- MUST restart the watch after a reload.
 {% endif %}
 - The lead MUST NOT start one watch per change, nor poll in the foreground.
 - Per event, the lead MUST:
 {% if AGENT == "pi" %}
-  - `ci=fail`, `comments` or `conflicts` -> resume the owner that replied for the event's `branch` (`fork_resume` with a task).
+  - `failed CI`, `has new comments` or `is blocked` -> resume the owner that replied for the PR's branch (`fork_resume` with a task).
     MUST NOT act where that owner still runs. With none, start a new owner that checks out the pushed branch itself.
 {% endif %}
-  - `ci=cancelled` -> `gh run rerun <id>` for each run from `gh run list --commit <head> --status cancelled`.
+  - {% if AGENT == "pi" %}`had CI cancelled`{% else %}`ci=cancelled`{% endif %} -> `gh run rerun <id>` for each run from `gh run list --commit <head> --status cancelled`.
   - `merged` -> delete the branch.
-  - `state=CLOSED` or `ci=approval` -> ask the user.
+  - {% if AGENT == "pi" %}`closed` or `waits on CI approval`{% else %}`state=CLOSED` or `ci=approval`{% endif %} -> ask the user.
 - On each merge, MUST record it in memory and resolve its task.
-- MUST restart the watch after a reload.
 
 ## Staffing
 

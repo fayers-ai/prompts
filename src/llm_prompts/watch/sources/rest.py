@@ -15,11 +15,21 @@ from ..core.source import WatchError
 PAGE = "?per_page=100"
 GH_DEFAULT_REPO = "{owner}/{repo}"
 BOOLEAN = ["true", "false"]
+UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def now(ago: float = 0) -> str:
     """Return the UTC time `ago` seconds back in GitHub's timestamp format."""
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - ago))
+    return time.strftime(UTC_FORMAT, time.gmtime(time.time() - ago))
+
+
+def utc_time(text: str) -> str:
+    """Return text if it is a UTC time in GitHub's timestamp format."""
+    try:
+        time.strptime(text, UTC_FORMAT)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a UTC time: {text}") from None
+    return text
 
 
 def parse_target(text: str, kind: str = "PR", path: str = "pull") -> tuple[str, int]:

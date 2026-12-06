@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, test } from "node:test";
+import { LINK_SOURCES_CHANNEL } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
+import { tempDir, useEnv, waitForEntry } from "../helpers.ts";
+import { load } from "./helpers.ts";
+
+describe("work link wakes", () => {
+	const bin = tempDir("work-links-bin");
+	const lines = path.join(bin, "lines.jsonl");
+	const args = path.join(bin, "args.log");
+	fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\necho "$@" >> ${args}\ncat ${lines}\nexit 124\n`, { mode: 0o755 });
+	useEnv(() => ({ PI_CONTEXT_CHILD: undefined, PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
+	const report = (source: string, fields: object) => fs.writeFileSync(lines, `${JSON.stringify({ source, condition: "timeout", fields })}\n`);
+	const prFields = (fields: object) => ({ state: "OPEN", merged: "false", conflicts: "false", ci: "pending", comments: "", ...fields });
+	const pr = (fields: object) => report("gh-pr acme/widgets#5", prFields(fields));
+	const issue = (fields: object) => report("gh-issue acme/widgets#3", { state: "OPEN", closed: "false", comments: "", prs: "", ...fields });
+
+	async function lead(pi: object = {}) {
+		const sent: any[] = [];
+		const loaded = await load(2, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args), ...pi });
+		const { ext, ctx } = loaded;
+		const wakes = async (count: number) => {
+			await ext.fire("session_start", { reason: "reload" }, ctx);
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			await waitForEntry(() => [sent.length], (length) => length === count, 5000);
+			return sent.at(-1);
+		};
+		return { ...loaded, sent, wakes };
+	}
+
+	test("a PR in any repo wakes the lead once when its CI fails, and again once it is blocked", async () => {
+		const { work, wakes } = await lead();
+		pr({});
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		pr({ ci: "fail" });
+		const [message, options] = await wakes(1);
+		assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
+		assert.match(message.content, /a: acme\/widgets#5 failed CI/);
+		pr({ ci: "fail", dequeued: "true" });
+		const [blocked] = await wakes(2);
+		assert.match(blocked.content, /a: acme\/widgets#5 is blocked/);
+		assert.doesNotMatch(blocked.content, /failed CI/);
+	});
+
+	test("an issue wakes the lead on a new comment, a PR that fixes it, its close and its reopen", async () => {
+		const { work, wakes } = await lead();
+		issue({});
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/issues/3" });
+		issue({ comments: "11" });
+		assert.match((await wakes(1))[0].content, /a: acme\/widgets#3 has new comments/);
+		issue({ comments: "11", prs: "acme/widgets#9" });
+		assert.match((await wakes(2))[0].content, /a: acme\/widgets#3 has fixing PR acme\/widgets#9/);
+		issue({ comments: "11", prs: "acme/widgets#9", state: "CLOSED", closed: "true" });
+		assert.match((await wakes(3))[0].content, /a: acme\/widgets#3 closed/);
+		issue({ comments: "11", prs: "acme/widgets#9" });
+		assert.match((await wakes(4))[0].content, /a: acme\/widgets#3 reopened/);
+	});
+
+	test("a link source another extension gives tracks its refs and ends an ask waiting on them", async () => {
+		let status = "open";
+		const review = { kind: "review", change: true, match: (ref: string) => (/^REVIEW-\d+$/.test(ref) ? ref : undefined), read: async (refs: string[]) => new Map(refs.map((ref) => [ref, { status }])), state: (fields: { status: string }) => fields.status, events: (fields: { status: string }) => (fields.status === "merged" ? ["merged"] : []) };
+		const events = { on: () => () => {}, emit: (channel: string, data: { reply: (source: object) => void }) => channel === LINK_SOURCES_CHANNEL && data.reply(review) };
+		const { work, wakes } = await lead({ events });
+		await work({ action: "add", key: "a", text: "fix a", ref: "REVIEW-42" });
+		assert.match(await work({ action: "list" }), /REVIEW-42 open/);
+		await work({ action: "wait", key: "a", on: "pr" });
+		status = "merged";
+		assert.match((await wakes(1))[0].content, /work: done a, its PRs merged/);
+	});
+
+	test("a PR read again counts merge queue removals since the last read", async () => {
+		const { work, wakes } = await lead();
+		pr({});
+		fs.writeFileSync(args, "");
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		pr({ dequeued: "true" });
+		await wakes(1);
+		const [first, second] = fs.readFileSync(args, "utf8").trim().split("\n");
+		assert.doesNotMatch(first, /--since/);
+		assert.match(second, /--since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ /);
+	});
+
+	test("each PR merge of an ask wakes the lead, and the ask ends once its last PR merges", async () => {
+		const { work, wakes } = await lead();
+		const prs = (five: object, six: object) => fs.writeFileSync(lines, [["5", five], ["6", six]].map(([number, fields]) => `${JSON.stringify({ source: `gh-pr acme/widgets#${number}`, condition: "timeout", fields: prFields(fields as object) })}\n`).join(""));
+		prs({}, {});
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		await work({ action: "link", key: "a", ref: "https://github.com/acme/widgets/pull/6" });
+		await work({ action: "wait", key: "a", on: "pr" });
+		prs({ merged: "true", state: "CLOSED" }, {});
+		assert.match((await wakes(1))[0].content, /a: acme\/widgets#5 merged/);
+		prs({ merged: "true", state: "CLOSED" }, { merged: "true", state: "CLOSED" });
+		const [last] = await wakes(2);
+		assert.match(last.content, /a: acme\/widgets#6 merged/);
+		assert.match(last.content, /work: done a, its PRs merged/);
+	});
+});

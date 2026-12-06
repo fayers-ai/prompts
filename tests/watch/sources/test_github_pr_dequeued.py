@@ -66,3 +66,17 @@ def test_gh_pr_reports_dequeued_for_a_removal_after_the_watch_started(
     argv = ("7", "--repo", "o/r", "--until", "dequeued", "--json", "--timeout", "0.05")
 
     assert run_cli(monkeypatch, "gh-pr", *argv) == (0 if dequeued else 124)
+
+
+def test_gh_pr_since_reports_a_removal_after_that_time(
+    github: FakeGithub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    github.pr([{"status": "completed", "conclusion": "success"}])
+    github.bodies["repos/o/r/issues/7/events?per_page=100"] = [
+        ADDED,
+        {**REMOVED, "created_at": "2000-06-01T00:00:00Z"},
+    ]
+
+    argv = ("7", "--repo", "o/r", "--until", "dequeued", "--timeout", "0.05")
+
+    assert run_cli(monkeypatch, "gh-pr", *argv, "--since", "2000-02-01T00:00:00Z") == 0
