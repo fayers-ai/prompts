@@ -63,6 +63,8 @@ ENTRY_FIELDS = {
     "plugins": (
         Field("name", "name"),
         Field("source", "git URL"),
+        Field("command", "or a command that prints a skill with --skill"),
+        Field("description", "skill description when the command gives none"),
         Field("ref", "default branch (default)"),
         Field("skills", "all skills (default)", is_list=True),
         Field(

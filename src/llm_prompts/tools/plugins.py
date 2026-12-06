@@ -78,7 +78,7 @@ def _validate_plugins(plugins: list[dict[str, Any]]) -> list[str]:
         if not name:
             errors.append(f"Plugin entry missing a name: {plugin}")
         source = str(plugin.get("source", ""))
-        if not source or _extract_git_url(source) is None:
+        if "command" not in plugin and _extract_git_url(source) is None:
             errors.append(f"[{name}] plugin source must be a git URL: {source}")
 
         if "frontmatter_overrides" not in plugin:
@@ -267,7 +267,9 @@ def pull_plugin_sources(hold: Collection[str] = ()) -> dict[str, Reason]:
     """
     from functools import partial
 
-    plugins = [p for p in _load_plugins() if p.get("name") not in hold]
+    plugins = [
+        p for p in _load_plugins() if p.get("name") not in hold and "command" not in p
+    ]
     pulls: list[Callable[[], tuple[list[str], Reason | None]]] = [
         partial(_pull_one_plugin_source, plugin) for plugin in plugins
     ]

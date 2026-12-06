@@ -564,8 +564,10 @@ class AutoReinstallPlugin(HooksPlugin):
         from ..cli import _get_installed_version, _installed_fingerprint
         from ..common import telemetry
         from ..tools import auto_update
+        from ..tools.skills.commands import refresh_command_skills
 
         try:
+            refresh_command_skills()
             fingerprint = _installed_fingerprint()
         except (Exception, SystemExit):
             logger.warning("Failed to read installed llm-prompts versions")
@@ -609,14 +611,19 @@ class AutoReinstallPlugin(HooksPlugin):
             ]
         if not messages:
             return None
-        stripped = "\n\n".join(
-            _shorten_for_user(message)
-            for message in messages
-            if message not in (_UPDATE_INSTRUCTION, REAPPLY_INSTRUCTION)
-        )
         return HookResult(
             notes=[message for message in messages],
-            user_notes=[UserFacingNote(user_text=_format_user_text(stripped))],
+            user_notes=[
+                UserFacingNote(
+                    user_text=_format_user_text(
+                        "\n\n".join(
+                            _shorten_for_user(message)
+                            for message in messages
+                            if message not in (_UPDATE_INSTRUCTION, REAPPLY_INSTRUCTION)
+                        )
+                    )
+                )
+            ],
         )
 
     def on_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
