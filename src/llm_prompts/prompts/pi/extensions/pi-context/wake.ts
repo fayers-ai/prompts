@@ -1,4 +1,5 @@
 // Decides which fork runs wake the main session, and builds their digest lines.
+import { randomUUID } from "node:crypto";
 import type { ThemeColor } from "@earendil-works/pi-coding-agent";
 import { MAX_BODY_CHARS, OUTCOME_CODES, projectReply } from "./outcome.ts";
 import type { Run } from "./registry.ts";
@@ -90,6 +91,52 @@ export function digestLine(run: Run, reply: string | Reply, note?: string): stri
 	}
 	if (cut) kept.push(`\u2026 (cut${run.ref ? `, result_fetch ${run.ref}` : ""})`);
 	return [entryHeader(run), kept.join("\n"), note, run.ref && `ref ${run.ref}`].filter(Boolean).join(" ");
+}
+
+/** How many of a digest's newest entries it shows, and the most characters they take. */
+export const DIGEST_ENTRIES_SHOWN = 20;
+export const DIGEST_CHARS_SHOWN = 20_000;
+
+/** The most characters a blocked fork's first, ASK and DENIED lines take when its entry is not shown. */
+export const ASKS_CHARS_SHOWN = DIGEST_CHARS_SHOWN / DIGEST_ENTRIES_SHOWN;
+
+/** The first, ASK and DENIED lines of each blocked run among the `hidden` entries while they fit DIGEST_CHARS_SHOWN, each over ASKS_CHARS_SHOWN clipped and ended with `clipped`, and the names of the blocked runs clipped or not fitting. */
+function blockedAsks(runs: Run[], hidden: string[], clipped: string): { asks: string[]; unshown: string[] } {
+	const asks: string[] = [], unshown: string[] = [];
+	for (let room = DIGEST_CHARS_SHOWN, index = 0; index < hidden.length; index++) {
+		if (runs[index].state !== "blocked") continue;
+		const [first, ...rest] = hidden[index].split("\n");
+		const full = [first, ...rest.filter((line) => NEVER_CUT.test(line))].join("\n");
+		const text = full.length > ASKS_CHARS_SHOWN ? `${full.slice(0, ASKS_CHARS_SHOWN - clipped.length - 1)}\n${clipped}` : full;
+		if (text !== full || text.length > room) unshown.push(runs[index].name);
+		if (text.length > room) continue;
+		asks.push(text);
+		room -= text.length;
+	}
+	return { asks, unshown };
+}
+
+/** The digest lines of `runs`, each entry from `textOf`: the newest entries that fit the shown limits, or a preview of the newest one when it alone does not fit. Before them come a line naming the ref `keep` stores the rest in full under, the first, ASK and DENIED lines of each blocked fork not shown while they fit, clipped and marked when over ASKS_CHARS_SHOWN, and a line naming the blocked forks clipped or not fitting. `received` holds the runs main gets in full or by ref. */
+export function capDigest(runs: Run[], textOf: (run: Run) => string, keep: (ref: string, text: string) => void): { lines: string[]; received: Run[] } {
+	const entries = runs.map(textOf);
+	let start = entries.length;
+	for (let chars = 0; start && entries.length - start < DIGEST_ENTRIES_SHOWN && chars + entries[start - 1].length <= DIGEST_CHARS_SHOWN; ) chars += entries[--start].length;
+	if (!start) return { lines: entries, received: runs };
+	const preview = start === entries.length;
+	const shown = preview ? [`${entries[start - 1].slice(0, DIGEST_CHARS_SHOWN)}\u2026`] : entries.slice(start);
+	const hidden = preview ? entries : entries.slice(0, start);
+	const label = `${hidden.length} ${preview ? "fork results in full" : "older fork results"}`;
+	const ref = `rc-digest-${randomUUID()}`;
+	let stored = true;
+	try {
+		keep(ref, hidden.join("\n"));
+	} catch {
+		stored = false;
+	}
+	const { asks, unshown } = blockedAsks(runs, hidden, `[clipped${stored ? `, full: result_fetch ${ref}` : ""}]`);
+	const rest = [...asks, ...(unshown.length ? [`[blocked forks whose asks are not shown in full: ${unshown.join(", ")}]`] : []), ...shown];
+	if (!stored) return { lines: [`[${label} not shown]`, ...rest], received: preview ? [] : runs.slice(start) };
+	return { lines: [`[${label}: result_fetch ${ref}]`, ...rest], received: runs };
 }
 
 /** The lines of `unread` after the `sent` lines it starts with, or all of `unread` when it does not start with them. */

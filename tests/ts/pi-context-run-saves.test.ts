@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { registerBackgroundHooks, Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
+import { registerBackgroundHooks, Background, RECENT_RUNS_KEPT } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { Registry, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { loadExtension } from "./helpers.ts";
 
@@ -65,4 +65,11 @@ test("a cleared field survives the JSON round trip of the session file", () => {
 	const stored = JSON.parse(JSON.stringify(appended));
 	handlers.session_start({ reason: "startup" }, session(...stored));
 	assert.equal(registry.get("a")?.unread, undefined);
+});
+
+test("a new session keeps an unread run older than the newest ones, so its result still arrives", () => {
+	const { handlers, registry, session } = boot();
+	const runs = Array.from({ length: RECENT_RUNS_KEPT + 1 }, (_, index) => ({ ...run(`r${index}`), state: "done", unread: "u" }));
+	handlers.session_start({ reason: "startup" }, session(...runs));
+	assert.equal(registry.get("r0")?.unread, "u");
 });
