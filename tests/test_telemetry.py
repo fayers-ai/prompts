@@ -120,7 +120,7 @@ def test_event_carries_only_allowlisted_properties(
         *("exit_reason", "auto_update", "auto_update_held", "check_failed_source"),
         *("subcommand", "trigger"),
         *("pi_failed", "error_kind", "run_id", "stages"),
-        *("flags", "duration_s", "os", "python", "schema"),
+        *("flags", "duration_s", "os", "python", "schema", "llm_prompts_release"),
     }
     assert properties["from"]["cline-hooks"] == {
         "commit": None,
@@ -698,7 +698,7 @@ def test_a_failed_command_also_sends_an_exception_event_without_paths(
     assert set(raised["properties"]) == {
         "$exception_list",
         *telemetry._EXCEPTION_CONTEXT,
-        *("llm_prompts_commit", "versions", "dependency"),
+        *("llm_prompts_commit", "versions", "dependency", "llm_prompts_release"),
     }
     assert set(raised["properties"]["llm_prompts_commit"]) == VERSION_KEYS
     assert all(
@@ -1212,7 +1212,7 @@ def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
         *("inference_s", "command_wait_s", "user_wait_s"),
         *("inference_share", "command_wait_share", "user_wait_share"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
-        *("os", "python", "schema", "dedupe_saved_chars"),
+        *("os", "python", "schema", "llm_prompts_release", "dedupe_saved_chars"),
     }
     assert properties["role"] == (role if role != "acme-team-role" else "other")
     assert properties["model_tier"] == tier
@@ -1243,7 +1243,7 @@ def test_a_finished_review_loop_sends_only_its_rounds_end_deferred_and_version(
     assert set(properties) == {
         *("rounds", "end", "deferred"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
-        *("os", "python", "schema"),
+        *("os", "python", "schema", "llm_prompts_release"),
     }
     assert (properties["rounds"], properties["end"], properties["deferred"]) == (
         *(2, "escalated", 1),
@@ -1275,7 +1275,7 @@ def test_a_session_end_names_only_public_prompts_and_plugins(
     assert set(properties) == {
         *("frontend", "agents", "skills", "commands", "blocks", "plugins"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
-        *("os", "python", "schema"),
+        *("os", "python", "schema", "llm_prompts_release"),
     }
     assert {k: properties[k] for k in telemetry.COUNT_KINDS} == {
         "agents": {"reasoner": 2, "Explore": 1, "other": 3},
@@ -1412,7 +1412,7 @@ def test_an_opened_pr_sends_only_its_time_role_tier_and_version(
     assert set(properties) == {
         *("role", "model_tier", "time_to_pr_s", "via"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
-        *("os", "python", "schema"),
+        *("os", "python", "schema", "llm_prompts_release"),
     }
     assert (properties["role"], properties["model_tier"]) == ("writer", tier)
     assert properties["via"] == "gh"

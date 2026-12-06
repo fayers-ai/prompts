@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -233,7 +234,10 @@ def test_post_event_adds_the_envelope_and_returns_delivery(
     body = json.loads(posted.call_args.args[0])
     assert delivered is False
     assert body["api_key"] == telemetry_core.POSTHOG_TOKEN
-    assert body["distinct_id"] == "id-1"
+    assert (body["distinct_id"], body["properties"]) == (
+        "id-1",
+        {"llm_prompts_release": version("llm-prompts")},
+    )
 
 
 def test_post_event_prints_the_payload_then_the_result_when_debugging(

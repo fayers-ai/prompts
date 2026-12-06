@@ -1374,7 +1374,7 @@ class TestUpdateCheckOnTaskStart:
         tools = ("llm_prompts", "cline_hooks", "mcp_memory")
         assert set(starts[0]) == {
             *("frontend", "source", *tools),
-            *("os", "python", "schema"),
+            *("os", "python", "schema", "llm_prompts_release"),
         }
         assert all(set(starts[0][tool]) == VERSION_KEYS for tool in tools)
 
