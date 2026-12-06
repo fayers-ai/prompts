@@ -427,12 +427,13 @@ class SettingsApp(App[bool]):
 
     TITLE = "llm-prompts settings"
     KEYS_HELP = "Enter edits, a adds, d resets, ctrl+s reviews and saves, esc quits."
-    INLINE_ROWS = 12
-    CSS = f"""
-    Screen:inline {{ max-height: {INLINE_ROWS}; }}
-    SettingsTree {{ height: 1fr; padding: 0 1; }}
-    #help {{ height: auto; padding: 0 1; color: $text-muted; }}
-    #help.-error {{ color: $error; }}
+    CSS = """
+    SettingsTree { height: 1fr; padding: 0 1; }
+    SettingsTree > .tree--cursor, SettingsTree:focus > .tree--cursor {
+        color: ansi_default; background: ansi_default; text-style: reverse;
+    }
+    #help { height: auto; padding: 0 1; color: $text-muted; }
+    #help.-error { color: $error; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         ("escape", "leave", "Quit"),
@@ -441,6 +442,7 @@ class SettingsApp(App[bool]):
 
     def __init__(self, loaded: LoadedConfig, tools: Sequence[Tool | str] = ()) -> None:
         super().__init__()
+        self.theme = "ansi-dark"
         self._loaded = loaded
         self._tools = [_load_tool(tool) for tool in tools]
         config = loaded.doc.unwrap()
