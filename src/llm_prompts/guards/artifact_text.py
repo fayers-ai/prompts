@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
+import tempfile
 from typing import TYPE_CHECKING, cast
 
 from cline_hooks.core.plugin import HookResult, HooksPlugin
@@ -23,6 +25,31 @@ if TYPE_CHECKING:
 BLOCKING_CHECKS = ("banned-word", "non-ascii", "semicolon")
 _STDIN = "-"
 _TEXT, _FILE = "text", "file"
+SHARED_TEMP_DIRS = {Path("/tmp"), Path(tempfile.gettempdir())}
+FIXED_TEXT_STEMS = (
+    "body",
+    "msg",
+    "message",
+    "commit",
+    "commit-msg",
+    "commit-message",
+    "pr",
+    "pr-body",
+    "pr-description",
+    "description",
+    "summary",
+    "notes",
+    "issue",
+    "issue-body",
+    "comment",
+    "review",
+    "release-notes",
+)
+# A stem from FIXED_TEXT_STEMS, `-` and `_` alike, with no extension or a short one, so a mktemp template run such as body.gFCqhO passes.
+_FIXED_TEXT_NAME = re.compile(
+    rf"(?:{'|'.join(FIXED_TEXT_STEMS).replace('-', '[-_]')})(?:\.[a-z]{{1,4}}|\.markdown)?",
+    re.IGNORECASE,
+)
 _COMMIT_FLAGS = {"m": _TEXT, "message": _TEXT, "F": _FILE, "file": _FILE}
 _GH_FLAGS = {
     "t": _TEXT,
@@ -83,6 +110,30 @@ def _heredoc_bodies(line: str) -> list[str]:
     ]
 
 
+def _shared_temp_name(cwd: str, name: str) -> bool:
+    """Return whether the file sits directly in a shared temp dir under a fixed name that another agent may also write."""
+    path = Path(cwd) / name
+    return (
+        not {"$", "`"} & set(name)
+        and path.parent in SHARED_TEMP_DIRS
+        and _FIXED_TEXT_NAME.fullmatch(path.name) is not None
+    )
+
+
+def shared_temp_files(command: str, root: str) -> list[str]:
+    """Return each commit, PR or issue text file in the shell line with a fixed name in a shared temp dir."""
+    commands = _parse(command) or []
+    return [
+        value
+        for index, cmd in enumerate(commands)
+        if (form := _form(cmd))
+        for kind, value in _flag_values(form[2], form[1])
+        if kind == _FILE
+        and value != _STDIN
+        and _shared_temp_name(effective_cwd(commands, index, root), value)
+    ]
+
+
 def failures(command: str, root: str) -> list[tuple[str, int, str]]:
     """Return ``(source, line number, check)`` for each blocking check the commit, PR and issue text in the shell line fails."""
     commands = _parse(command, split=True) or []
@@ -118,10 +169,14 @@ class ArtifactText(HooksPlugin):
         if not guards_active() or hook_name != PluginScope.PRE_SHELL:
             return None
         roots = cast("list[str]", kwargs.get("workspace_roots") or [])
-        found = failures(
-            cast("str", kwargs.get("command") or ""),
-            roots[0] if roots else os.getcwd(),
-        )
+        command = cast("str", kwargs.get("command") or "")
+        root = roots[0] if roots else os.getcwd()
+        if shared := shared_temp_files(command, root):
+            return HookResult(
+                block=f"Blocked: {', '.join(shared)} has a fixed name in the shared temp dir, so another agent may overwrite it."
+                " Write the text to a file made by plain `mktemp`, or pass it on stdin with `--body-file -` or `-F -`."
+            )
+        found = failures(command, root)
         if not found:
             return None
         return HookResult(
