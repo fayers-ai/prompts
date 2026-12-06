@@ -17,7 +17,9 @@ description: Run a long unattended session as lead while the user is away, deliv
 - To park a choice, MUST {% if AGENT == "pi" %}pin it once with the `asks` tool{% else %}ask once through the question tool{% endif %} and notify, then carry on with independent work.
 - {% if AGENT == "pi" %}MUST set the parked work's memory `task/` to `blocked` with the ask.{% else %}Where a task board exists, MUST mark the parked work's row blocked with the ask.{% endif +%}
 - Where the {% if AGENT == "pi" %}`asks`{% else %}question{% endif %} tool is unavailable or errors, MUST keep the choice parked and put the ask in the notification and the final reply.
-{% if AGENT != "pi" %}
+{% if AGENT == "pi" %}
+- MUST NOT ask the user a question outside the `asks` tool, even in plain text.
+{% else %}
 - Each later message MUST restate the pending ask until it is answered.
 {% endif %}
 - Destructive, irreversible, production and shared-state steps, and rule or skill edits, MUST wait for the answer.
@@ -40,7 +42,8 @@ description: Run a long unattended session as lead while the user is away, deliv
 
 ## Handover
 
-- MUST keep following this skill across later user messages until the user says they are back. Answering a parked ask or sending a new request does not end it.
+- MUST keep following this skill across later user messages
+  until the user {% if AGENT == "pi" %}runs `/back` or presses ctrl+shift+y{% else %}says they are back{% endif %}. Answering a parked ask or sending a new request does not end it.
 - Before the user returns or the session ends, MUST record open follow-ups as tasks.
 
 ## Extensions

@@ -79,7 +79,7 @@ auto = false
 
 ### Review limit
 
-`gh pr create` is blocked once you have this many open PRs in a repo. PRs in the merge queue do not count. While any pi session is AFK, `limit_factor` under `[afk]` scales the limit and the fork limit for every session and agent. It defaults to 1 (no change). A value above 1 raises them and a value below 1 lowers them, rounded down to at least 1:
+`gh pr create` is blocked once you have this many open PRs in a repo. PRs in the merge queue do not count. A pi session is AFK from `/afk`, ctrl+shift+y or a read of the afk skill until `/back` or ctrl+shift+y, and shows AFK in its footer. While any pi session is AFK, `limit_factor` under `[afk]` scales the limit and the fork limit for every session and agent. It defaults to 1 (no change). A value above 1 raises them and a value below 1 lowers them, rounded down to at least 1:
 
 ```toml
 [reviews]

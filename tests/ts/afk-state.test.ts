@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { tempDir } from "./helpers.ts";
 import { afkActive, registerAfkState, writeAfkState } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/afk-state.ts";
+import { afkOn } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { maxLive, maxWork } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 
 const setup = (limits = '{"maxLive":4,"maxWork":3,"afkFactor":2}') => {
@@ -48,16 +49,20 @@ test("a pid whose start time differs is not AFK", { skip: !fs.existsSync("/proc/
 
 const fakePi = (active: string[], branch: unknown[] = []) => {
 	const handlers = new Map<string, (event: unknown, ctx: unknown) => void>();
-	const state = { active, branch };
+	const commands = new Map<string, (args: string, ctx: unknown) => void>();
+	const state = { active, branch, status: undefined as string | undefined, sent: [] as unknown[] };
 	const pi = {
 		on: (name: string, handler: any) => handlers.set(name, handler),
+		registerCommand: (name: string, options: any) => commands.set(name, options.handler),
+		registerShortcut: (key: string, options: any) => commands.set(key, (_args, ctx) => options.handler(ctx)),
+		sendMessage: (message: unknown) => state.sent.push(message),
 		getActiveTools: () => state.active,
 		setActiveTools: (tools: string[]) => (state.active = tools),
 		appendEntry: (customType: string, data: unknown) => state.branch.push({ type: "custom", customType, data }),
 	};
-	const ctx = { sessionManager: { getSessionId: () => "s1", getBranch: () => state.branch }, hasPendingMessages: () => queued };
+	const ctx = { sessionManager: { getSessionId: () => "s1", getBranch: () => state.branch }, hasPendingMessages: () => queued, ui: { setStatus: (_key: string, text?: string) => (state.status = text) } };
 	let queued = false;
-	return { pi, state, fire: (name: string, event = {}) => handlers.get(name)!(event, ctx), queue: (on: boolean) => (queued = on) };
+	return { pi, state, fire: (name: string, event = {}) => handlers.get(name)!(event, ctx), run: (name: string, args = "") => commands.get(name)!(args, ctx), queue: (on: boolean) => (queued = on) };
 };
 
 test("registerAfkState writes the file at turn end, keeps the answer, and removes the file at shutdown", () => {
@@ -132,4 +137,22 @@ test("a message queued during a run sets the tools of the turn that delivers it"
 	queue(false);
 	fire("turn_end");
 	assert.deepEqual(state.active, ["read", "ask_user"]);
+});
+
+test("/afk and the AFK key switch AFK on with the footer showing it and ask_user hidden, a reply keeps it on, and /back ends it", () => {
+	const { dir } = setup();
+	const { pi, state, fire, run } = fakePi(["read", "ask_user"]);
+	const prompt = (text: string) => state.branch.push({ type: "message", message: { role: "user", content: text } });
+	registerAfkState(pi as any, dir, (ctx: any) => afkOn(ctx.sessionManager.getBranch()));
+	fire("session_start");
+	run("afk", "back at 6");
+	assert.deepEqual([state.active, state.status], [["read"], "AFK"]);
+	prompt("I'm back for a sec, keep going");
+	fire("turn_end");
+	assert.deepEqual(state.active, ["read"]);
+	run("back");
+	assert.deepEqual([state.active, state.status], [["read", "ask_user"], undefined]);
+	run("ctrl+shift+y");
+	assert.equal(state.status, "AFK");
+	assert.equal(state.sent.length, 3);
 });
