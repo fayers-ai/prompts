@@ -314,6 +314,41 @@ describe("a writer that starts its own branch from a base ref", () => {
 		}
 	});
 
+	test("keeps a continued local branch whose origin branch was deleted during the run", async () => {
+		for (const first of [done, { type: "fork-failed", reason: "stopped" } as const]) {
+			const name = `kept-deleted-${first.type}`;
+			const repo = originRepo(name);
+			git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature/pr");
+			git(repo, "branch", "feature/pr");
+			const tip = git(repo, "rev-parse", "feature/pr");
+			const tree = await createWorktree(repo, path.join(scratch, "worktrees"), `own-${name}`, { base: "feature/pr", branch: "feature/pr" });
+			git(path.join(scratch, `${name}.git`), "branch", "-D", "feature/pr");
+			assert.equal((await land({ tree, first })).state, "escalated");
+			assert.equal(git(repo, "rev-parse", "feature/pr"), tip);
+		}
+	});
+
+	test("keeps a pushed branch whose origin branch was deleted before landing", async () => {
+		const repo = originRepo("pushed-deleted");
+		git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature/pr");
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-pushed-deleted", { branch: "feature/pr" });
+		commit(tree.path, "a.txt", "1", "pr work");
+		git(tree.path, "push", "-q");
+		git(path.join(scratch, "pushed-deleted.git"), "branch", "-D", "feature/pr");
+		assert.equal((await land({ tree, first: done })).state, "escalated");
+		assert.equal(git(repo, "rev-parse", "feature/pr"), git(tree.path, "rev-parse", "HEAD"));
+	});
+
+	test("keeps a branch whose origin branch was force-pushed during the run", async () => {
+		const repo = originRepo("force-pushed");
+		git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature/pr");
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-force-pushed", { branch: "feature/pr" });
+		const remote = path.join(scratch, "force-pushed.git");
+		git(remote, "update-ref", "refs/heads/feature/pr", git(remote, "rev-parse", "main"));
+		assert.equal((await land({ tree, first: done })).state, "escalated");
+		assert.equal(git(repo, "rev-parse", "feature/pr"), git(tree.path, "rev-parse", "HEAD"));
+	});
+
 	test("names a missing local branch when base names the branch", async () => {
 		const repo = originRepo("kept-missing");
 		git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature/pr");

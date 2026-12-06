@@ -235,9 +235,12 @@ async function onRemote(tree: Worktree): Promise<boolean> {
 	return cherry.code === 0 && !/^\+ /m.test(cherry.out);
 }
 
-/** Removes the worktree and its branch when the fork left no changes besides untracked `.context` files, and every commit in it is on the remote. */
+/** Whether the base is the `PUSH_REMOTE` branch of the fork branch's name and a prune fetch finds it gone, or the fetch fails. */
+const ownRemoteGone = async (tree: Worktree) => tree.base === `${PUSH_REMOTE}/${tree.branch}` && ((await git(checkoutOf(tree), "fetch", "-q", "--prune", PUSH_REMOTE)).code !== 0 || !(await existing(checkoutOf(tree), tree.base)).length);
+
+/** Removes the worktree and its branch when the fork left no changes besides untracked `.context` files, every commit in it is on the remote, and a base that is the fork branch's remote branch still exists. */
 export async function dropIfClean(tree: Worktree): Promise<boolean> {
-	if (!fs.existsSync(tree.path)) return false;
+	if (!fs.existsSync(tree.path) || (await ownRemoteGone(tree))) return false;
 	const status = await git(checkoutOf(tree), "status", "--porcelain");
 	const ahead = await git(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)));
 	if (status.code || ahead.code || status.out.split("\n").some((line) => line && !CONTEXT_FILES.test(line))) return false;
@@ -342,10 +345,10 @@ async function pushedRefOf(tree: Worktree, head: string): Promise<string | undef
 	return undefined;
 }
 
-/** The base, when the fork moved it from the commit it started at to its own clean HEAD by a push. */
+/** The base, when the fork moved it from the commit it started at to its own clean HEAD by a push. A failed fetch trusts none. */
 async function pushedToBase(tree: Worktree): Promise<{ remote: string; head: string } | undefined> {
 	const checkout = checkoutOf(tree);
-	if (!tree.start || !tree.base.startsWith(`${PUSH_REMOTE}/`) || (await gitOut(checkout, "status", "--porcelain")) !== "") return undefined;
+	if (!tree.start || !tree.base.startsWith(`${PUSH_REMOTE}/`) || (await gitOut(checkout, "status", "--porcelain")) !== "" || (await git(checkout, "fetch", "-q", "--prune", PUSH_REMOTE)).code) return undefined;
 	const head = await gitOut(checkout, "rev-parse", "HEAD");
 	const base = (await existing(checkout, tree.base)).length ? await gitOut(checkout, "rev-parse", tree.base) : "";
 	return head === base && head !== tree.start ? { remote: tree.base, head } : undefined;
@@ -361,7 +364,7 @@ async function landNow({ tree, first, privateNames: extraNames, signal, rebase }
 	if (pushed && (await hasBranch(tree)) && (await unmerged(tree.repo, tree.branch, tree.base))) return escalate(`pushed ${pushed.remote} but kept ${tree.branch} with unpushed commits`);
 	if (pushed) tree.pushedRef = await pushedRefOf(tree, pushed.head);
 	if (pushed) return { state: "landed", sha: await gitOut(checkoutOf(tree), "rev-parse", pushed.head), note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
-	if (tree.own) return (await gitOut(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)))) === "0" ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);
+	if (tree.own) return !(await ownRemoteGone(tree)) && (await gitOut(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)))) === "0" ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);
 	if (rebase) await rebaseOntoBase(tree);
 	const reason = await refusal(tree, extraNames);
 	if (reason) return escalate(reason);
