@@ -63,9 +63,9 @@ def git(repo: Path, *args: str) -> str:
 class Project:
     """A local clone with a bare origin, worktrees and a fake gh."""
 
-    def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.root = root
-        self.clock = 1_700_000_000
+    def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch, base: Path) -> None:
+        self.root, self.base = root, base
+        self.clock = 1_700_000_060
         self.origin = root / "origin.git"
         self.repo = root / "repo"
         self.state_path = root / "gh-state.json"
@@ -76,14 +76,7 @@ class Project:
         self.save_state()
         for key, value in _IDENTITY.items():
             monkeypatch.setenv(key, value)
-        subprocess.run(
-            ["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True
-        )
-        subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True)
-        git(self.repo, "remote", "add", "origin", str(self.origin))
-        self.commit_base(self.repo)
-        git(self.repo, "push", "-q", "-u", "origin", "main")
-        git(self.repo, "remote", "set-head", "origin", "main")
+        self.copy_base(self.origin, self.repo)
         bin_dir = root / "bin"
         bin_dir.mkdir()
         gh = bin_dir / "gh"
@@ -105,15 +98,8 @@ class Project:
 
     def add_tool(self, name: str) -> Path:
         """Add a second cloned tool with its own origin; its gh state is shared."""
-        origin = self.root / f"{name}-origin.git"
         repo = self.root / name
-        subprocess.run(
-            ["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True
-        )
-        subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
-        git(repo, "remote", "add", "origin", str(origin))
-        self.commit_base(repo)
-        git(repo, "push", "-q", "-u", "origin", "main")
+        self.copy_base(self.root / f"{name}-origin.git", repo)
         self.extra.append((name, repo, "src/prompts/"))
         return repo
 
@@ -141,20 +127,17 @@ class Project:
         self.state = state
         self.save_state()
 
-    def commit_base(self, repo: Path) -> None:
-        """Commit the base file with the PR template, its checker and its limits."""
-        for path in contribute.PR_BODY_FILES:
-            (repo / path).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(Path(__file__).resolve().parents[1] / path, repo / path)
-        git(repo, "add", *contribute.PR_BODY_FILES)
-        self.commit(repo, "base.txt", "base\n", "chore: base")
+    def copy_base(self, origin: Path, repo: Path) -> None:
+        shutil.copytree(self.base / "origin.git", origin, symlinks=True)
+        shutil.copytree(self.base / "repo", repo, symlinks=True)
+        git(repo, "remote", "set-url", "origin", str(origin))
+        git(repo, "update-index", "-q", "--refresh")
 
     def commit(
         self, repo: Path, name: str, content: str, message: str, encoding: str = "utf-8"
     ) -> str:
         (repo / name).write_text(content, encoding=encoding)
         git(repo, "add", name)
-        self.clock += 60
         git(repo, "commit", "-q", "-m", message, "--date", f"{self.clock} +0000")
         return git(repo, "rev-parse", "HEAD")
 
@@ -232,9 +215,25 @@ class Project:
         return [name for name in out.splitlines() if name != "main"]
 
 
+@pytest.fixture(scope="module")
+def base(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    repo = (root := tmp_path_factory.mktemp("base")) / "repo"
+    git(root, "init", "-q", "--bare", "-b", "main", "origin.git")
+    git(root, "clone", "-q", "origin.git", "repo")
+    for path in contribute.PR_BODY_FILES:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(Path(__file__).resolve().parents[1] / path, repo / path)
+    (repo / "base.txt").write_text("base\n", encoding="utf-8")
+    git(repo, "add", "base.txt", *contribute.PR_BODY_FILES)
+    git(repo, "commit", "-q", "-m", "chore: base", "--date", "1700000060 +0000")
+    git(repo, "push", "-q", "-u", "origin", "main")
+    git(repo, "remote", "set-head", "origin", "main")
+    return root
+
+
 @pytest.fixture
-def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Project:
-    return Project(tmp_path, monkeypatch)
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: Path) -> Project:
+    return Project(tmp_path, monkeypatch, base)
 
 
 def test_branch_records_a_worktree_as_local_only(
