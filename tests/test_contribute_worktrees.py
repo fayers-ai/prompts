@@ -53,10 +53,10 @@ def git(repo: Path, *args: str) -> str:
     """Run real git in ``repo`` and return stripped stdout."""
     return subprocess.run(
         ["git", "-C", str(repo), *args],
+        env={**os.environ, **_IDENTITY},
         capture_output=True,
         text=True,
         check=True,
-        env={**os.environ, **_IDENTITY},
     ).stdout.strip()
 
 
@@ -1986,12 +1986,13 @@ def test_a_ready_worktree_is_pushed_and_opens_a_draft_pr(
     assert create[:6] == ["pr", "create", "--draft", "--base", "main", "--head"]
     assert create[create.index("--title") + 1] == "feat: a"
     [entry] = project.entries()
-    assert (entry.pr, entry.pr_state, entry.remote_head, entry.ready) == (
-        100,
-        "OPEN",
-        tip,
-        True,
-    )
+    assert (
+        entry.pr,
+        entry.pr_state,
+        entry.remote_head,
+        entry.ready,
+        git(path, "rev-parse", "--abbrev-ref", "feat/a@{upstream}"),
+    ) == (100, "OPEN", tip, True, "origin/tester/contribute/feat/a")
     [pr] = project.load_state()["prs"].values()
     assert pr["headRefName"] == "tester/contribute/feat/a"
 

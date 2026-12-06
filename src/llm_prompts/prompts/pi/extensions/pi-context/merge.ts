@@ -49,6 +49,8 @@ export interface Worktree {
 	own?: boolean;
 	/** The commit the base branch was at when the worktree was made. */
 	start?: string;
+	/** The remote branch the writer's work was pushed to, when its name differs from the local branch. */
+	pushedRef?: string;
 }
 
 /** The main checkout's branch and uncommitted changes. */
@@ -246,10 +248,13 @@ export async function restoreWorktree(tree: Worktree): Promise<void> {
 	if (tree.provided) throw new Error(`the worktree ${tree.path} is gone`);
 	await git(tree.repo, "worktree", "prune");
 	if (tree.own) await git(tree.repo, "fetch", "-q", PUSH_REMOTE);
-	const remote = `refs/remotes/${PUSH_REMOTE}/${tree.branch}`;
-	const from = tree.own && (await git(tree.repo, "rev-parse", "--verify", "--quiet", remote)).code === 0 ? remote : tree.base;
+	const resolves = async (ref: string) => (await git(tree.repo, "rev-parse", "--verify", "--quiet", `refs/remotes/${ref}`)).code === 0;
+	const pushedRef = tree.pushedRef && (await resolves(tree.pushedRef)) ? tree.pushedRef : undefined;
+	const remote = `refs/remotes/${pushedRef ?? `${PUSH_REMOTE}/${tree.branch}`}`;
+	const fromRemote = tree.own && (pushedRef !== undefined || (await resolves(`${PUSH_REMOTE}/${tree.branch}`)));
 	if (await hasBranch(tree)) await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
-	else await addBranchWorktree(tree.repo, tree.path, tree.branch, from, Boolean(tree.own));
+	else await addBranchWorktree(tree.repo, tree.path, tree.branch, fromRemote ? remote : tree.base, Boolean(tree.own));
+	if (fromRemote && pushedRef) await gitOut(tree.repo, "config", `branch.${tree.branch}.merge`, `refs/heads/${pushedRef.slice(PUSH_REMOTE.length + 1)}`);
 }
 
 /** The worktree a continued run works in: the kept one, or a new one when it is gone. */
@@ -325,6 +330,14 @@ async function pushedTo(tree: Worktree): Promise<{ remote: string; head: string 
 	return remote ? { remote, head } : undefined;
 }
 
+/** The remote branch the work was pushed to: the branch's upstream when it holds `head`. */
+async function pushedRefOf(tree: Worktree, head: string): Promise<string | undefined> {
+	const checkout = checkoutOf(tree);
+	const upstream = (await git(checkout, "rev-parse", "--abbrev-ref", `${tree.branch}@{upstream}`)).out.trim();
+	if (upstream.startsWith(`${PUSH_REMOTE}/`) && (await git(checkout, "merge-base", "--is-ancestor", head, upstream)).code === 0) return upstream;
+	return undefined;
+}
+
 /** The base, when the fork moved it from the commit it started at to its own clean HEAD by a push. */
 async function pushedToBase(tree: Worktree): Promise<{ remote: string; head: string } | undefined> {
 	const checkout = checkoutOf(tree);
@@ -342,6 +355,7 @@ async function landNow({ tree, first, privateNames: extraNames, signal, rebase }
 	const pushed = (await pushedTo(tree)) ?? (await pushedToBase(tree));
 	if (signal?.aborted) return escalate(CANCELLED);
 	if (pushed && (await hasBranch(tree)) && (await unmerged(tree.repo, tree.branch, tree.base))) return escalate(`pushed ${pushed.remote} but kept ${tree.branch} with unpushed commits`);
+	if (pushed) tree.pushedRef = await pushedRefOf(tree, pushed.head);
 	if (pushed) return { state: "landed", sha: await gitOut(checkoutOf(tree), "rev-parse", pushed.head), note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
 	if (tree.own) return (await gitOut(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)))) === "0" ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);
 	if (rebase) await rebaseOntoBase(tree);
