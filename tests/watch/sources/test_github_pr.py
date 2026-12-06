@@ -53,7 +53,10 @@ class FakeGithub:
         )
 
     def pr(
-        self, runs: list[dict[str, Any]] | None = None, labels: tuple[str, ...] = ()
+        self,
+        runs: list[dict[str, Any]] | None = None,
+        labels: tuple[str, ...] = (),
+        queue: tuple[str, ...] = (),
     ) -> None:
         self.bodies["repos/o/r/pulls/7"] = {
             "state": "open",
@@ -64,7 +67,14 @@ class FakeGithub:
             "labels": [{"name": name} for name in labels],
             "user": AUTHOR,
         }
-        self.bodies["repos/o/r/pulls/7/reviews?per_page=100"] = []
+        self.bodies.update(
+            {
+                "repos/o/r/pulls/7/reviews?per_page=100": [],
+                "repos/o/r/issues/7/events?per_page=100": [
+                    {"event": event} for event in ("labeled", *queue)
+                ],
+            }
+        )
         self.bodies["repos/o/r/commits/abc123/check-runs?filter=all&per_page=100"] = {
             "check_runs": [
                 {
@@ -749,7 +759,11 @@ def test_gh_pr_author_watch_picks_up_a_new_pr_and_drops_a_merged_one(
     github: FakeGithub, capsys: pytest.CaptureFixture[str]
 ) -> None:
     github.pr()
-    for path in ("pulls/9", "pulls/9/reviews?per_page=100"):
+    for path in (
+        "pulls/9",
+        "pulls/9/reviews?per_page=100",
+        "issues/9/events?per_page=100",
+    ):
         github.bodies[f"repos/o/r/{path}"] = github.bodies[
             f"repos/o/r/{path.replace('9', '7')}"
         ]
@@ -1011,13 +1025,22 @@ def test_ready_accepts_a_pr_blocked_only_by_dependencies_with_a_pending_unblocke
 
 
 @pytest.mark.parametrize(
-    ("draft", "ci", "auto", "ready", "stalled"),
+    ("draft", "ci", "auto", "ready", "stalled", "queue"),
     [
-        (False, "pass", True, "true", "false"),
-        (True, "pass", True, "false", "false"),
-        (False, "fail", True, "false", "false"),
-        (False, "fail", False, "false", "true"),
-        (True, "pass", False, "false", "false"),
+        (False, "pass", True, "true", "false", ()),
+        (True, "pass", True, "false", "false", ()),
+        (False, "fail", True, "false", "false", ()),
+        (False, "fail", False, "false", "true", ()),
+        (True, "pass", False, "false", "false", ()),
+        (False, "pass", False, "true", "false", ("added_to_merge_queue",)),
+        (
+            False,
+            "pass",
+            False,
+            "true",
+            "true",
+            ("added_to_merge_queue", "removed_from_merge_queue"),
+        ),
     ],
 )
 def test_gh_pr_reports_branch_draft_auto_merge_ready_and_stalled(
@@ -1029,9 +1052,10 @@ def test_gh_pr_reports_branch_draft_auto_merge_ready_and_stalled(
     auto: bool,
     ready: str,
     stalled: str,
+    queue: tuple[str, ...],
 ) -> None:
     conclusion = "success" if ci == "pass" else "failure"
-    github.pr([{"status": "completed", "conclusion": conclusion}])
+    github.pr([{"status": "completed", "conclusion": conclusion}], queue=queue)
     github.bodies["repos/o/r/pulls/7"].update(  # type: ignore[attr-defined]
         {"draft": draft, "auto_merge": {"merge_method": "squash"} if auto else None}
     )
