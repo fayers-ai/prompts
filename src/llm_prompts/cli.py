@@ -1817,14 +1817,21 @@ def _run_command(
     add_pr_parsers(contribute_sub, [tool_parser, repo_parser])
     ready_parser.add_argument(
         "--tier",
-        required=True,
         help=f"The review tier. It must match one of the repo's review:<tier> labels, which it sets. What each tier needs: {repos.ci_url()}#blocked-prs.",
+    )
+    ready_parser.add_argument(
+        "--undo",
+        action="store_true",
+        help="Instead take the PR out of the merge queue, turn its auto-merge off and make it a draft.",
     )
     pr_parser = subparsers.add_parser("pr", parents=[repo_parser])
     pr_parser.add_argument("numbers", type=int, nargs=1)
     pr_parser.add_argument("--tool", required=True)
     pr_parser.add_argument("--tier", required=True)
-    pr_parser.set_defaults(command="contribute", contribute_command="ready", wait=True)
+    pr_parser.set_defaults(
+        command="contribute", contribute_command="ready", wait=True, undo=False
+    )
+    _list_public(contribute_sub)
 
     _list_public(subparsers)
     args = parser.parse_args()
@@ -2224,7 +2231,7 @@ def _run_command(
                     _ContributeTarget(
                         args.repo,
                         Path.cwd()
-                        if args.contribute_command in ("ready", "unready")
+                        if args.contribute_command == "ready"
                         and not getattr(args, "wait", False)
                         else checkout_of(args.repo),
                         "",
@@ -2239,12 +2246,12 @@ def _run_command(
                 print("No local tool checkouts, so nothing to contribute.")
                 return 0
             return list_targets(targets)
-        if args.contribute_command in ("ready", "unready"):
+        if args.contribute_command == "ready":
             from .github.pr import run_pr
 
             return max(
                 run_unready(targets[0].repo, number, args.repo)
-                if args.contribute_command == "unready"
+                if args.undo
                 else run_pr(*targets[0][1:], number, args.tier)
                 if args.wait
                 else run_ready(targets[0].repo, number, args.tier, args.repo)

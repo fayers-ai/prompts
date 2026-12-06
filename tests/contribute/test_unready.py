@@ -1,4 +1,4 @@
-"""Tests for contribute unready, which takes a PR out of the merge queue."""
+"""Tests for contribute ready --undo, which takes a PR out of the merge queue."""
 
 from __future__ import annotations
 
@@ -86,14 +86,19 @@ def test_unready_reports_a_failed_step(
     assert "#7: not unready (boom)" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("command", [["ready", "--undo"], ["unready"]])
 @pytest.mark.parametrize(
     ("target", "slug"), [(["--tool", "tool-a"], None), (["--repo", "o/ci"], "o/ci")]
 )
 def test_the_cli_reaches_run_unready(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: list[str], slug: str | None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    command: list[str],
+    target: list[str],
+    slug: str | None,
 ) -> None:
     monkeypatch.setattr(
-        sys, "argv", ["llm-prompts", "contribute", "unready", "3", *target]
+        sys, "argv", ["llm-prompts", "contribute", *command, "3", *target]
     )
     monkeypatch.chdir(tmp_path)
     with (
@@ -107,11 +112,12 @@ def test_the_cli_reaches_run_unready(
 @pytest.mark.parametrize(
     ("target", "message"),
     [
-        ([], "unready requires --tool NAME or --repo OWNER/NAME."),
+        ([], "ready requires --tool NAME or --repo OWNER/NAME."),
         (
             ["--tool", "tool-a", "--repo", "o/ci"],
-            "unready takes --tool NAME or --repo OWNER/NAME, not both.",
+            "ready takes --tool NAME or --repo OWNER/NAME, not both.",
         ),
+        (["--tool", "tool-a", "--wait"], "--wait and --undo cannot be combined."),
     ],
 )
 def test_the_cli_needs_one_tool_or_repo(
@@ -121,7 +127,7 @@ def test_the_cli_needs_one_tool_or_repo(
     message: str,
 ) -> None:
     monkeypatch.setattr(
-        sys, "argv", ["llm-prompts", "contribute", "unready", "3", *target]
+        sys, "argv", ["llm-prompts", "contribute", "ready", "3", "--undo", *target]
     )
     with pytest.raises(SystemExit):
         cli.main()

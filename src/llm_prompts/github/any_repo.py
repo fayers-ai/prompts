@@ -30,7 +30,11 @@ repo_parser.add_argument(
 
 
 def add_pr_parsers(subparsers: Any, parents: list[argparse.ArgumentParser]) -> None:
-    """Add ``contribute open``, which opens a draft PR for the current branch of any repo, and ``contribute unready``."""
+    """Add ``contribute open`` and the hidden ``unready``.
+
+    ``open`` opens a draft PR for the current branch of any repo. ``unready`` is the
+    old name of ``contribute ready --undo``.
+    """
     parser = subparsers.add_parser(
         "open",
         help="Push the current branch of the repo checked out here and open its draft PR "
@@ -41,21 +45,24 @@ def add_pr_parsers(subparsers: Any, parents: list[argparse.ArgumentParser]) -> N
     parser.add_argument(
         "--title", help="The PR title (default: the first commit's subject)."
     )
-    subparsers.add_parser(
-        "unready",
-        help="Take a PR out of the merge queue, turn its auto-merge off and make it a draft.",
-        parents=parents,
-    ).add_argument(
-        "numbers", type=int, nargs="+", metavar="number", help="The PR numbers."
-    )
+    unready = subparsers.add_parser("unready", parents=parents)
+    unready.add_argument("numbers", type=int, nargs="+")
+    unready.set_defaults(contribute_command="ready", undo=True, wait=False, tier=None)
 
 
 def require_target(
     args: argparse.Namespace, parsers: dict[str, argparse.ArgumentParser]
 ) -> None:
-    """Fail ``contribute ready`` and ``unready``, and ``contribute update --pr``, unless exactly one of --tool and --repo names the repo."""
+    """Fail ``contribute ready`` and ``update --pr`` without exactly one of --tool and --repo.
+
+    Also fail ``contribute ready`` without --tier or --undo, or with both --undo and --wait.
+    """
     command = getattr(args, "contribute_command", None)
-    needs = command in ("ready", "unready") or (command == "update" and args.numbers)
+    if command == "ready" and not (args.tier or args.undo):
+        parsers[command].error("ready needs --tier, or --undo.")
+    if command == "ready" and args.undo and args.wait:
+        parsers[command].error("--wait and --undo cannot be combined.")
+    needs = command == "ready" or (command == "update" and args.numbers)
     flag = "--pr" if command == "update" else command
     if needs and args.tool is None and args.repo is None:
         parsers[args.contribute_command].error(

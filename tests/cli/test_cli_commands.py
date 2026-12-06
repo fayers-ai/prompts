@@ -48,6 +48,7 @@ class TestHelp:
             ([], "update", "session-telemetry"),
             ([], "update", "review-receipt"),
             ([], "contribute", "pr"),
+            (["contribute"], "ready", "unready"),
         ],
     )
     def test_help_lists_only_public_commands(
@@ -158,3 +159,13 @@ def test_ready_wait_in_another_repo_reviews_the_pr_checked_out_there(
     ):
         assert pr.run_pr(tmp_path, "", 7, "agent") == 1
     assert review.call_args.args[0] == tmp_path.resolve()
+
+
+def test_ready_without_tier_or_undo_is_refused(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with patch(
+        "sys.argv", ["llm-prompts", "contribute", "ready", "3", "--repo", "o/ci"]
+    ):
+        assert run_capturing_exit(main) == 2
+    assert "ready needs --tier, or --undo." in capsys.readouterr().err

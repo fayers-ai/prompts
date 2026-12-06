@@ -74,7 +74,7 @@ def test_unready_handles_later_numbers_after_a_failure(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     with patch("llm_prompts.github.unready.run_unready", side_effect=[1, 0]) as unready:
-        assert _run(monkeypatch, "unready", "1", "2", "--repo", "o/ci") == 1
+        assert _run(monkeypatch, "ready", "1", "2", "--repo", "o/ci", "--undo") == 1
     assert [call.args[1] for call in unready.call_args_list] == [1, 2]
 
 
