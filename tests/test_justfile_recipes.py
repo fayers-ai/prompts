@@ -86,3 +86,33 @@ def test_pnpm_refuses_to_install_through_a_linked_node_modules(
     assert (ran.returncode == 0) is not linked
     assert installed.exists() is not linked
     assert ("node_modules is a symlink" in ran.stderr) is linked
+
+
+def test_validate_mods_copies_each_plugin_whole_where_cp_drops_a_trailing_slash_dir(
+    tmp_path: Path,
+) -> None:
+    just = shutil.which("just")
+    if not just:
+        pytest.skip("just is not on PATH")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    bsd_cp = bin_dir / "cp"
+    bsd_cp.write_text(
+        '#!/bin/sh\nsrc="$2"\ncase "$src" in */) src="$src." ;; esac\n'
+        'exec /bin/cp -r "$src" "$3"\n',
+        encoding="utf-8",
+    )
+    bsd_cp.chmod(0o755)
+    fake_claude = bin_dir / "claude"
+    fake_claude.write_text('#!/bin/sh\ntest -d "$4/core"\n', encoding="utf-8")
+    fake_claude.chmod(0o755)
+
+    ran = subprocess.run(
+        [just, "--justfile", str(JUSTFILE), "validate-mods"],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert ran.returncode == 0, ran.stderr
