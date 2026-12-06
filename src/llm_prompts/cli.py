@@ -1769,7 +1769,7 @@ def _run_command(
 
     update_parser = contribute_sub.add_parser(
         "update",
-        help="Rebase your open PRs that are behind main onto it (dry run unless --apply).",
+        help="Rebase your open PRs that are behind main, or behind the PR they build on, onto it (dry run unless --apply).",
         parents=[tool_parser, repo_parser],
     )
     update_parser.add_argument(
