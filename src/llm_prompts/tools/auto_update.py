@@ -195,6 +195,11 @@ def _handed_over_lock(lock_path: Path) -> bool:
         return False
 
 
+def lock_path() -> Path:
+    """Return the file an update holds locked while it runs."""
+    return state_dir() / "auto-update.lock"
+
+
 @contextmanager
 def lock(check: bool = False) -> Iterator[bool]:
     """Yield True while this process holds the update lock, False if another holds it.
@@ -207,11 +212,10 @@ def lock(check: bool = False) -> Iterator[bool]:
     keeps the lock its parent took.
     """
     state_dir().mkdir(parents=True, exist_ok=True)
-    lock_path = state_dir() / "auto-update.lock"
-    if _handed_over_lock(lock_path):
+    if _handed_over_lock(lock_path()):
         yield True
         return
-    with lock_path.open("a") as lock_file:
+    with lock_path().open("a") as lock_file:
         try:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -231,9 +235,7 @@ def lock(check: bool = False) -> Iterator[bool]:
 def busy_message() -> str:
     """Return the note for a command that found the update lock held, naming an update check."""
     with suppress(OSError):
-        if (state_dir() / "auto-update.lock").read_text(
-            encoding="utf-8"
-        ) == _CHECK_MARKER:
+        if lock_path().read_text(encoding="utf-8") == _CHECK_MARKER:
             return UPDATE_CHECKING
     return UPDATE_RUNNING
 
