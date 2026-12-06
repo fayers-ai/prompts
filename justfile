@@ -5,13 +5,16 @@ low := `command -v nice > /dev/null && echo "nice -n 10"`
 # Half the host's cores, at least 4.
 test_cores := `n="$(getconf _NPROCESSORS_ONLN)"; echo $(( n / 2 > 4 ? n / 2 : 4 ))`
 
-@_default: lint _checks
+@_default: lint _local
 
 [parallel]
-ci: lint-check _checks
+ci: lint-check _checks test-cov
 
 [parallel]
-_checks: type-check type-check-ts test (test-ts '2') test-scripts check validate-mods dead-code duplicates ascii-code file-length ts-lint
+_local: _checks test
+
+[parallel]
+_checks: type-check type-check-ts (test-ts '2') test-scripts check validate-mods dead-code duplicates ascii-code file-length ts-lint
 
 @_uv:
     uv -V 2> /dev/null || { echo 'Please install uv: https://docs.astral.sh/uv/getting-started/installation/'; exit 1;}
@@ -59,6 +62,9 @@ type-check-ts: _pnpm
     {{low}} pnpm type-check
 
 test: _uv
+    TEST_CORES={{test_cores}} {{low}} uv run pytest -q --nf -n auto --dist worksteal
+
+test-cov: _uv
     TEST_CORES={{test_cores}} {{low}} uv run pytest -q --nf -n auto --dist worksteal --cov=. --cov-report=xml
 
 test-ts min_runs='1': _pnpm _uv
