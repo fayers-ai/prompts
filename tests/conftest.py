@@ -20,6 +20,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from support.just_stub import just_on_path  # ruff: ignore[unused-import]
+from support.claude.binary import no_claude_binary  # ruff: ignore[unused-import]
 from support.skill_commands import no_detected_skill_commands  # ruff: ignore[unused-import]
 from support.temp_root import isolate_temp_root
 from worker_share import (

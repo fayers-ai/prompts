@@ -1,12 +1,17 @@
-// Shows context use, the prompt cache and the pending asks as rows of the status line, adds the asks tool to pin and resolve them, and answers /asks and /state without a model turn.
+// Shows context use, the prompt cache, the tokens billed since Claude Code started with their pace, the cost, and the pending asks as rows of the status line, adds the asks tool to pin and resolve them, and answers /asks and /state without a model turn.
 import { askEvent, askLines, listAsks, openAsks } from '../core/asks.js'
-import { askRows, formatGit, GIT_STATUS_ARGS, group, usageRow } from '../core/status.js'
+import { askRows, formatGit, GIT_STATUS_ARGS, group, paceLabel, trackRate, usageRow } from '../core/status.js'
+
+const BILLED_TOKEN_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']
 
 const events = []
+const rates = []
+let billedTokens = 0
 
 function statusRows(usage, now) {
   const asks = openAsks(events)
-  const rows = [usageRow(usage, now)]
+  const pace = paceLabel(billedTokens, trackRate(rates, now, billedTokens), usage.cost?.usd)
+  const rows = [`${usageRow(usage, now)} | ${pace}`]
   if (asks.length > 0) rows.push('asks: ' + askLines(asks).join(' | '))
   return rows
 }
@@ -21,6 +26,11 @@ async function readGit($) {
 }
 
 const stateView = async ($) => [`git: ${formatGit(await readGit($))}`, ...group('waiting on you', askRows(openAsks(events)))].join('\n')
+
+/** Adds the tokens billed for a completed turn to the total since this process started. */
+export function countTurn(e) {
+  billedTokens += BILLED_TOKEN_FIELDS.reduce((sum, field) => sum + (e.usage?.[field] ?? 0), 0)
+}
 
 export async function registerTools($) {
   await $.tool.register({

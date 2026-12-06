@@ -1,4 +1,4 @@
-"""The ``claude.mods`` setting installs the ``fai`` mods plugin into Claude Code."""
+"""The ``claude.mods`` setting, on by default, installs the ``fai`` mods plugin into Claude Code."""
 
 from __future__ import annotations
 
@@ -8,7 +8,10 @@ from unittest.mock import patch
 
 import pytest
 
-from llm_prompts.install import main as install_main
+from llm_prompts.install import (
+    _install_claude_mods,
+    main as install_main,
+)
 
 pytestmark = pytest.mark.usefixtures("bare_tree")
 
@@ -27,7 +30,7 @@ def _install(
         install_main(["claude-code"])
 
 
-def test_mods_setting_installs_and_removes_the_fai_plugin(
+def test_mods_setting_installs_the_fai_plugin_by_default_and_removes_it_when_off(
     tmp_path: Path,
     isolated_config_dir: Path,
     capsys: pytest.CaptureFixture[str],
@@ -37,10 +40,10 @@ def test_mods_setting_installs_and_removes_the_fai_plugin(
     plugin = home / ".claude" / "skills" / "fai"
     config = isolated_config_dir / "config.toml"
 
-    _install(home, manifest)
+    _install(home, manifest, version=None)
     assert not plugin.exists()
+    assert "Skipped mods" not in capsys.readouterr().err
 
-    config.write_text("[claude]\nmods = true\n")
     _install(home, manifest, version=(2, 1, 286))
     assert not plugin.exists()
     assert (
@@ -63,3 +66,20 @@ def test_mods_setting_installs_and_removes_the_fai_plugin(
     config.write_text("[claude]\nmods = false\n")
     _install(home, manifest)
     assert not plugin.exists()
+
+
+def test_mods_install_leaves_a_skill_of_the_same_name_alone(tmp_path: Path) -> None:
+    skills = tmp_path / "skills"
+    skill = skills / "fai" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("a skill")
+    mods = Path(__file__).parents[1] / "src/llm_prompts/prompts/claude-code/mods"
+    core = Path(__file__).parents[1] / "src/llm_prompts/prompts/pi/extensions/core"
+
+    with patch("llm_prompts.install._claude_version", return_value=(2, 1, 336)):
+        installed = _install_claude_mods(
+            [mods], skills, {str(skill.parent)}, core, {"fai"}
+        )
+
+    assert installed == set()
+    assert skill.read_text() == "a skill"

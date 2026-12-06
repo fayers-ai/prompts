@@ -9,8 +9,11 @@ import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@e
 import { coldSessionFilesOf, forkRegistry, isLive, type Run } from "./pi-context/registry.ts";
 import { entriesOf } from "./pi-context/branch.ts";
 import { membersOf } from "./pi-context/live-view.ts";
-import { PACE_EVENT, trackGrowth, trackRate, type PaceSample } from "./pi-context/pace/note.ts";
+import { PACE_EVENT, trackGrowth, type PaceSample } from "./pi-context/pace/note.ts";
 import { RUN_TYPE, RunSaves, savedRuns } from "./pi-context/run-saves.ts";
+import { formatDollars, formatTokens, trackRate } from "./core/status.js";
+
+export { trackRate };
 
 const BYTES_PER_TOKEN = 4;
 const MESSAGE_LINE_START = '{"type":"message"';
@@ -269,20 +272,7 @@ export function addForkChildren(root: Scan, scans: Map<string, Scan>, runs: Run[
 	}
 }
 
-const TOKENS_PER_K = 1000;
-const TOKENS_PER_M = 1_000_000;
-const WHOLE_DOLLARS_FROM = 100;
-
 type LeadUsage = Pick<ContextUsage, "tokens" | "contextWindow" | "percent"> | undefined;
-
-function formatTokens(tokens: number): string {
-	if (tokens < TOKENS_PER_K) return String(tokens);
-	return tokens < TOKENS_PER_M ? `${Math.round(tokens / TOKENS_PER_K)}k` : `${(tokens / TOKENS_PER_M).toFixed(1)}M`;
-}
-
-function formatDollars(cost: number): string {
-	return `$${cost.toFixed(cost < WHOLE_DOLLARS_FROM ? 2 : 0)}`;
-}
 
 function formatUsage(tokens: number | null, contextWindow: number | undefined, percent: number | null): string {
 	if (tokens === null) return "unknown";

@@ -130,7 +130,7 @@ SETTINGS = (
     Setting(
         "claude",
         "mods",
-        False,
+        True,
         "Install the fai mods plugin into Claude Code. Needs Claude Code 2.1.287 or newer.",
         rendered=True,
     ),
