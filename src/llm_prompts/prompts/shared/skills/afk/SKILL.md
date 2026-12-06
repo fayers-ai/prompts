@@ -22,6 +22,7 @@ description: Run a long unattended session as lead while the user is away, deliv
 {% else %}
 - Each later message MUST restate the pending ask until it is answered.
 {% endif %}
+- MUST NOT rerun a parked step, even at a check-in, until its ask is answered.
 - Destructive, irreversible, production and shared-state steps, and rule or skill edits, MUST wait for the answer.
 
 ## Work
