@@ -57,8 +57,8 @@
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/edit.py                                          |       65 |        3 |     95% | 50-51, 82 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
-| src/llm\_prompts/config/settings.py                                      |      100 |        1 |     99% |       245 |
-| src/llm\_prompts/config/settings\_app.py                                 |      588 |       39 |     93% |88, 100, 124, 142, 171, 199, 231, 236-237, 267, 271, 286-289, 299-300, 551-553, 621, 677, 740, 773, 780-781, 793, 801, 804, 818, 840-844, 848, 851, 874, 884-885 |
+| src/llm\_prompts/config/settings.py                                      |      102 |        1 |     99% |       253 |
+| src/llm\_prompts/config/settings\_app.py                                 |      588 |       39 |     93% |88, 100, 124, 142, 171, 199, 231, 236-237, 267, 271, 286-289, 299-300, 564-566, 634, 690, 753, 786, 793-794, 806, 814, 817, 831, 853-857, 861, 864, 887, 897-898 |
 | src/llm\_prompts/config/tool\_settings.py                                |      183 |        4 |     98% |99, 104, 155, 225 |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/main\_sync.py                                       |      661 |       24 |     96% |244, 302-303, 315, 447-448, 533, 675-676, 823, 906, 933-934, 1090, 1171, 1190-1191, 1209, 1226, 1239, 1243, 1279, 1344, 1410 |
@@ -186,6 +186,7 @@
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       39 |        0 |    100% |           |
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
+| tests/settings/test\_sections.py                                         |       17 |        0 |    100% |           |
 | tests/support/\_\_init\_\_.py                                            |        0 |        0 |    100% |           |
 | tests/support/temp\_root.py                                              |       19 |        3 |     84% |     20-22 |
 | tests/test\_afk.py                                                       |       17 |        0 |    100% |           |
@@ -261,7 +262,7 @@
 | tests/test\_session\_start\_checklist.py                                 |       38 |        0 |    100% |           |
 | tests/test\_settings.py                                                  |      116 |        0 |    100% |           |
 | tests/test\_settings\_app.py                                             |      319 |        0 |    100% |           |
-| tests/test\_settings\_layout.py                                          |       31 |        0 |    100% |           |
+| tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      652 |        0 |    100% |           |
 | tests/test\_shared\_tool\_paths.py                                       |       66 |        0 |    100% |           |
 | tests/test\_shell\_rules.py                                              |       87 |        0 |    100% |           |
@@ -286,7 +287,7 @@
 | tests/watch/test\_runner.py                                              |      120 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **47463** |  **859** | **98%** |           |
+| **TOTAL**                                                                | **47487** |  **859** | **98%** |           |
 
 
 ## Setup coverage badge
