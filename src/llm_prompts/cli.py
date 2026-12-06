@@ -723,6 +723,7 @@ def _sync_local_source(
         sync_diverged,
         unreleased,
     )
+    from .git.fetch_auth import fetch_source
     from .hooks.remedies import saved_conflict_notes
     from .tools.setup import _expand, _is_local_path
 
@@ -732,13 +733,8 @@ def _sync_local_source(
     repo = _expand(source)
     if not (repo / ".git").is_dir():
         return unchanged
-    fetch = (
-        subprocess.CompletedProcess([], 0, "", "")
-        if repo in _FETCHED_REPOS
-        else run_git(repo, "fetch", "--quiet", "--tags", "--force")
-    )
+    fetch, fetch_error = fetch_source(name, repo, repo in _FETCHED_REPOS)
     fetch_failed = fetch.returncode != 0
-    fetch_error = f"[{name}] could not fetch: {fetch.stderr.strip()}"
     fetch_failure = _PullOutcome(
         name, False, [fetch_error], failed="source_fetch_failed"
     )
