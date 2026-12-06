@@ -12,6 +12,7 @@ from typing import Any, ClassVar, Self
 from ...telemetry_core import read_config
 from ..core.source import Fields, WatchError
 from . import rest
+from .dequeues import Dequeues
 from .github_triage import is_expected
 from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare
 
@@ -203,6 +204,7 @@ class GithubPrSource(CachedRest):
         "conflicts": ["conflicts=true"],
         "blocked": ["blocked=true"],
         "stalled": ["stalled=true"],
+        "dequeued": ["dequeued=true"],
     }
     terminal: ClassVar[Sequence[str]] = ["merged=true", "state=CLOSED"]
     values: ClassVar[Mapping[str, Sequence[str]]] = {
@@ -216,12 +218,18 @@ class GithubPrSource(CachedRest):
         "ready": BOOLEAN,
         "blocked": BOOLEAN,
         "stalled": BOOLEAN,
+        "dequeued": BOOLEAN,
     }
 
     def __init__(self, repo: str, number: int, head: str | None) -> None:
         """Watch pull request number in repo, reporting ``ci=pending`` until head is the PR's head."""
         super().__init__()
-        self._repo, self._number, self._head = repo, number, head
+        self._repo, self._number, self._head, self._dequeues = (
+            repo,
+            number,
+            head,
+            Dequeues(),
+        )
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
@@ -457,17 +465,28 @@ class GithubPrSource(CachedRest):
             "draft": str(bool(pull.get("draft"))).lower(),
             "auto_merge": str(pull.get("auto_merge") is not None).lower(),
             "ready": str(not pull.get("draft") and ci == "pass").lower(),
+            "dequeued": str(
+                self._dequeues(
+                    queue_events
+                    := [  # GitHub clears auto_merge while the PR is in the merge queue.
+                        event
+                        for event in self._get_all(
+                            f"repos/{self._repo}/issues/{self._number}/events{PAGE}"
+                        )
+                        if event["event"].endswith("_merge_queue")
+                    ]
+                    if pull["state"] == "open" and pull.get("auto_merge") is None
+                    else [],
+                    lambda: self._get(pulls)[0]["merged"],
+                )
+                and not pull.get("draft")
+            ).lower(),
             "stalled": str(
                 pull["state"] == "open"
                 and not pull.get("draft")
                 and pull.get("auto_merge") is None
-                and [  # GitHub clears auto_merge while the PR is in the merge queue.
-                    event["event"]
-                    for event in self._get_all(
-                        f"repos/{self._repo}/issues/{self._number}/events{PAGE}"
-                    )
-                    if event["event"].endswith("_merge_queue")
-                ][-1:]
-                != ["added_to_merge_queue"]
+                and not (
+                    queue_events and queue_events[-1]["event"] == "added_to_merge_queue"
+                )
             ).lower(),
         }

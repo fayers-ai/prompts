@@ -1,0 +1,68 @@
+"""Tests for the watch gh-pr source's dequeued field."""
+
+from __future__ import annotations
+
+from collections import UserDict
+
+from conftest import FakeSubprocess, run_cli
+import pytest
+from test_github_pr import FakeGithub
+
+OLD = "2000-01-01T00:00:00Z"
+NEW = "2999-01-01T00:00:00Z"
+ADDED = {"event": "added_to_merge_queue", "created_at": OLD}
+REMOVED = {"event": "removed_from_merge_queue", "created_at": NEW}
+
+
+class MergeOnEventsRead(UserDict[str, object]):
+    """Bodies whose pull request reads as merged once the issue events were read."""
+
+    def __getitem__(self, path: str) -> object:
+        if path.endswith("/events?per_page=100"):
+            self.data["repos/o/r/pulls/7"]["merged"] = True  # type: ignore[index]
+        return super().__getitem__(path)
+
+
+@pytest.fixture
+def github(fake_subprocess: FakeSubprocess) -> FakeGithub:
+    return FakeGithub(fake_subprocess)
+
+
+@pytest.mark.parametrize(
+    ("pull", "events", "dequeued"),
+    [
+        ({}, [ADDED], False),
+        ({}, [ADDED, {**REMOVED, "created_at": OLD}], False),
+        ({}, [ADDED, REMOVED], True),
+        ({}, [ADDED, REMOVED, {**ADDED, "created_at": NEW}], True),
+        ({"draft": True}, [ADDED, REMOVED], False),
+        ({"auto_merge": {"merge_method": "squash"}}, [ADDED, REMOVED], False),
+        ({"merged": True}, [ADDED, REMOVED], False),
+    ],
+    ids=[
+        "queued",
+        "dequeued before the watch",
+        "dequeued",
+        "dequeued and requeued between polls",
+        "draft",
+        "auto-merge on",
+        "merged before the events read",
+    ],
+)
+def test_gh_pr_reports_dequeued_for_a_removal_after_the_watch_started(
+    github: FakeGithub,
+    monkeypatch: pytest.MonkeyPatch,
+    pull: dict[str, object],
+    events: list[dict[str, str]],
+    dequeued: bool,
+) -> None:
+    github.pr([{"status": "completed", "conclusion": "success"}])
+    if pull.get("merged"):
+        github.bodies = MergeOnEventsRead(github.bodies)  # type: ignore[assignment]
+        pull = {}
+    github.bodies["repos/o/r/pulls/7"].update(pull)  # type: ignore[attr-defined]
+    github.bodies["repos/o/r/issues/7/events?per_page=100"] = events
+
+    argv = ("7", "--repo", "o/r", "--until", "dequeued", "--json", "--timeout", "0.05")
+
+    assert run_cli(monkeypatch, "gh-pr", *argv) == (0 if dequeued else 124)
