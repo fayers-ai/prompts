@@ -22,7 +22,14 @@ def test_the_editor_and_review_have_no_footer(isolated_config_dir: Path) -> None
             help = app.query_one("#help", Static)
             assert not app.query(Footer)
             assert str(help.render()) == app.KEYS_HELP
-            await pilot.press("down", "down", "down", "down", "down", "enter")
+            tree = app.query_one(Tree)
+            stack = list(tree.root.children)
+            while (
+                node := stack.pop()
+            ).data is None or node.data.name != "benchmark.jobs":
+                stack.extend(node.children)
+            tree.move_cursor(node)
+            await pilot.press("enter")
             assert "esc cancels" in str(help.render())
             await pilot.press("escape", "ctrl+s")
             assert str(help.render()).endswith(app.KEYS_HELP)

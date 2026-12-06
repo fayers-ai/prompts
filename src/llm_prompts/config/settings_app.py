@@ -23,7 +23,7 @@ from tomlkit.items import Table
 from ..common.exit_reason import ExitReason
 from ..tools.setup import config_errors, config_path
 from .edit import LoadedConfig, load_doc, save_doc
-from .settings import SETTINGS, Setting, config_problems, parse_value
+from .settings import SECTIONS, SETTINGS, Setting, config_problems, parse_value
 from .tool_settings import (
     Tool,
     ToolSetting,
@@ -386,7 +386,7 @@ def _tool_text(setting: ToolSetting, value: Any) -> str:
 class Item:
     """What one line of the settings tree shows and edits.
 
-    ``kind`` is group, setting, repos, repo, table, entry, field, tool or info.
+    ``kind`` is group, section, setting, repos, repo, table, entry, field, tool or info.
     """
 
     kind: str
@@ -476,9 +476,20 @@ class SettingsApp(App[bool]):
         own.add_leaf(
             Text(str(config_path()), style="dim"), Item("info", help="The config file.")
         )
-        for setting in SETTINGS:
-            name = f"{setting.table}.{setting.key}"
-            own.add_leaf("", Item("setting", name, setting, help=setting.description))
+        for title, tables in SECTIONS.items():
+            section = own.add(
+                Text(title, style="bold"), Item("section", title), expand=True
+            )
+            for setting in (s for s in SETTINGS if s.table in tables):
+                section.add_leaf(
+                    "",
+                    Item(
+                        "setting",
+                        f"{setting.table}.{setting.key}",
+                        setting,
+                        help=setting.description,
+                    ),
+                )
         self._fill_repos(
             own.add(
                 "",
@@ -538,8 +549,10 @@ class SettingsApp(App[bool]):
     def _fill_repos(self, node: TreeNode[Item]) -> None:
         node.remove_children()
         for scope in self._repos:
-            help = "Review limit for this repo. d removes it."
-            node.add_leaf("", Item("repo", scope, help=help))
+            node.add_leaf(
+                "",
+                Item("repo", scope, help="Review limit for this repo. d removes it."),
+            )
 
     def _fill_table(self, node: TreeNode[Item]) -> None:
         """Rebuild the entries of a table line, keeping open the entries that were open."""
@@ -654,7 +667,7 @@ class SettingsApp(App[bool]):
                 stack.extend(
                     (child, width - tree.guide_depth) for child in node.children
                 )
-                if node.data is not None and node.data.kind != "info":
+                if node.data is not None and node.data.kind not in {"info", "section"}:
                     node.set_label(self._label(node.data, width))
                     count += node.data.kind in EDITABLE and self._is_edited(node.data)
             title = group.data.name + (f" - {count} unsaved" if count else "")
