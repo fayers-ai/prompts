@@ -2896,6 +2896,7 @@ class _RepoSync:
                 )
                 _git_network(
                     "push",
+                    "--set-upstream",
                     *lease,
                     remote,
                     f"refs/heads/{entry.branch}:refs/heads/{name}",
