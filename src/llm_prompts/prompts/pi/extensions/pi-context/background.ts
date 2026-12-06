@@ -6,7 +6,7 @@ import { clickToOpen, forgetClick } from "./click-open.ts";
 import { AUTO_RESUME_LIMIT, autoResumes, isLive, registryOf, runsElsewhere, sessionFileOf, type Registry, type Run } from "./registry.ts";
 import type { LiveView, Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
-import { isTeam } from "./roles.ts";
+import { isTeam, ROLES } from "./roles.ts";
 import { afterSent, capDigest, collapseDigest, digestLine, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
@@ -203,7 +203,7 @@ export class Background {
 	private slotsNote(running: { role: string }[]): string {
 		const capacity = this.capacity;
 		if (!capacity) return "";
-		const [writer, reader] = POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (run.role === "reader") === (pool === "reader")).length)));
+		const [writer, reader] = POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (ROLES[run.role as keyof typeof ROLES]?.writes ? "writer" : "reader") === pool).length)));
 		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ": with a writer slot free, staff open work per the afk skill") : ""}]`;
 	}
 
