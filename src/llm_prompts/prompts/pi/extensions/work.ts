@@ -1,4 +1,4 @@
-// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo.
+// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`.
 // Config: maxWork in pi-context/forks.json (see pi-context/fork.ts). Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
 import { execFileSync } from "node:child_process";
@@ -11,16 +11,18 @@ import { Type } from "typebox";
 import { maxWork } from "./pi-context/fork.ts";
 import { panel } from "./pi-context/panel.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
+import { applyStates, linkBadge, linkReason, LINK_REFRESH_MS, parseLink, prsLanded, readStates, refLinks, type Link } from "./pi-context/work/links.ts";
 
 const WIDGET_KEY = "work";
 const PICKUP_TYPE = "work-pickup";
+const LINKS_TYPE = "work-links";
 const KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 const DONE_KEEP_MS = 24 * 60 * 60 * 1000;
 const STATUSES = ["doing", "queued", "waiting"] as const;
 
 type Status = (typeof STATUSES)[number] | "done";
 /** A waiting ask waits on the user, or with `on: "pr"` only on its PR's CI, review or merge. */
-export type WorkRow = { key: string; text: string; task?: string; status: Status; at: number; on?: "pr" };
+export type WorkRow = { key: string; text: string; task?: string; status: Status; at: number; on?: "pr"; links?: Link[] };
 type WorkFile = { pid: number; rows: WorkRow[] };
 type Session = Pick<ExtensionContext, "cwd" | "sessionManager">;
 
@@ -124,7 +126,7 @@ function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 			? panel((theme) => ({
 					title: "Work",
 					meta: `${active(rows)}/${maxWork()}`,
-					rows: groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys })),
+					rows: groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => `${key}${linkBadge(rows.find((row) => row.key === key)?.links)}`) })),
 				}))
 			: undefined,
 	);
@@ -160,30 +162,116 @@ function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: stri
 	const live = new Set<Fork>([...(runs?.live() ?? []), ...processes]);
 	return rows.flatMap((row) => {
 		const own = ownForks(row, rows, [...(runs?.all() ?? []), ...processes]);
-		if (row.status === "doing" && !own.some((fork) => live.has(fork)) && (own.length || unstaffed)) return [{ key: row.key, reason: own.length ? "its forks finished" : "no live fork or process on it" }];
+		const staffed = own.some((fork) => live.has(fork));
+		const linked = linkReason(row, staffed);
+		if (linked) return [{ key: row.key, reason: linked }];
+		if (row.status === "doing" && !staffed && (own.length || unstaffed)) return [{ key: row.key, reason: own.length ? "its forks finished" : "no live fork or process on it" }];
 		if (row.status === "waiting" && own.some((fork) => !live.has(fork) && (fork.endedAt ?? 0) > row.at)) return [{ key: row.key, reason: "a fork finished since it waited" }];
 		return [];
 	});
 }
 
-const staleNote = (ctx: Session, unstaffed = false) =>
-	staleAsks(ctx, unstaffed)
-		.map(({ key, reason }) => `${key} (${reason})`)
-		.join(", ");
+const staleText = (stale: { key: string; reason: string }[]) => stale.map(({ key, reason }) => `${key} (${reason})`).join(", ");
+const staleNote = (ctx: Session, unstaffed = false) => staleText(staleAsks(ctx, unstaffed));
+const STALE_LEAD = "Stale asks, MUST update each with `work wait`, `work done`, `work drop` or a new fork: ";
+const nextLine = (rows: WorkRow[]) => {
+	const next = active(rows) < maxWork() ? keysOf(rows, "queued")[0] : undefined;
+	return next ? ` Next queued: ${next}. Start it now.` : "";
+};
+const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "done").flatMap((row) => row.links ?? []).filter((link) => link.kind !== "link" && link.state !== "merged");
+
+/** Ends each ask waiting on PRs that all merged, and returns the line that says so, or "". */
+function landAsks(rows: WorkRow[]): string {
+	const landed = rows.filter((row) => row.status === "waiting" && row.on === "pr" && prsLanded(row.links));
+	for (const row of landed) {
+		Object.assign(row, { status: "done", at: Date.now() });
+		delete row.on;
+	}
+	return landed.length ? `work: done ${landed.map((row) => row.key).join(", ")}, its PRs merged.${nextLine(rows)}` : "";
+}
 
 export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	events = pi.events;
 	let offered = false;
+	let lastRead = 0;
+	let reading: Promise<void> | undefined;
+	let followUp: Promise<void> | undefined;
+	let generation = 0;
+	let abort = new AbortController();
+	let timer: ReturnType<typeof setInterval> | undefined;
+	let unsubscribe: (() => void) | undefined;
+
+	/** Reads the state of this session's tracked links at most every LINK_REFRESH_MS, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged and tells the lead, and with wake also tells it of new stale asks. */
+	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true } = {}): Promise<void> {
+		const started = generation;
+		if (reading) {
+			if (force)
+				followUp ??= reading.then(() => {
+					followUp = undefined;
+					return started === generation ? refreshLinks(ctx, { force, wake }) : undefined;
+				});
+			return followUp ?? reading;
+		}
+		if (!force && Date.now() - lastRead < LINK_REFRESH_MS) return Promise.resolve();
+		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => !force || !link.state);
+		if (!tracked.length) return Promise.resolve();
+		if (!force) lastRead = Date.now();
+		reading = (async () => {
+			const states = await readStates(tracked, abort.signal);
+			if (started !== generation) return;
+			const before = new Set(staleAsks(ctx, true).map(({ key, reason }) => `${key} ${reason}`));
+			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
+			const rows = readFile(file).rows;
+			const changed = rows.map((row) => applyStates(row.links ?? [], states)).includes(true);
+			const landed = landAsks(rows);
+			if (!changed && !landed) return;
+			writeFile(file, rows);
+			refresh(ctx);
+			const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
+			const content = [landed, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
+			if (content) pi.sendMessage({ customType: LINKS_TYPE, content, display: false }, { deliverAs: "steer", triggerTurn: true });
+		})().finally(() => (reading = undefined));
+		return reading;
+	}
+
+	/** Links each GitHub PR and issue in a finished fork's ref to the ask of this session the fork staffs. */
+	function linkForkRef(ctx: ExtensionContext, run: { work?: string; ref?: string; endedAt?: number }): void {
+		const found = refLinks(run.ref);
+		if (!run.work || !run.endedAt || !found.length) return;
+		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
+		const rows = readFile(file).rows;
+		const row = rows.find((candidate) => candidate.key === run.work);
+		const added = found.filter((link) => row && !row.links?.some((own) => own.ref === link.ref && own.kind === link.kind));
+		if (!row || !added.length) return;
+		row.links = [...(row.links ?? []), ...added];
+		writeFile(file, rows);
+		void refreshLinks(ctx, { force: true });
+	}
 
 	pi.on("session_start", (_event, ctx) => {
 		offered = false;
+		lastRead = 0;
 		refresh(ctx);
+		clearInterval(timer);
+		timer = setInterval(() => void refreshLinks(ctx), LINK_REFRESH_MS);
+		timer.unref();
+		unsubscribe?.();
+		unsubscribe = forkRegistry()?.onChange((run) => linkForkRef(ctx, run));
+	});
+
+	pi.on("session_shutdown", () => {
+		generation++;
+		abort.abort();
+		abort = new AbortController();
+		clearInterval(timer);
+		unsubscribe?.();
 	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
+		void refreshLinks(ctx);
 		const stale = staleNote(ctx, true);
-		const content = [offered ? undefined : pickup(ctx), stale && `Stale asks, MUST update each with \`work wait\`, \`work done\`, \`work drop\` or a new fork: ${stale}`].filter(Boolean).join("\n");
+		const content = [offered ? undefined : pickup(ctx), stale && `${STALE_LEAD}${stale}`].filter(Boolean).join("\n");
 		offered = true;
 		if (content) return { message: { customType: PICKUP_TYPE, content, display: false } };
 	});
@@ -191,14 +279,16 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "work",
 		label: "Work",
-		description: `Track the user's asks of this session, at most the installed cap (maxWork) in progress. add <key> <text> [task] starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. start, done and drop also act on an ask an ended session left. done <key> ends an ask and names the next queued one. wait <key> [on] marks an ask as blocked on the user, or with on pr as waiting only on its PR's CI, review or merge once its fork ended. drop <key> removes it. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
+		description: `Track the user's asks of this session, at most the installed cap (maxWork) in progress. add <key> <text> [task] starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. start, done and drop also act on an ask an ended session left. done <key> ends an ask and names the next queued one. wait <key> [on] marks an ask as blocked on the user, or with on pr as waiting only on its PR's CI, review or merge once its fork ended, and ends it once its linked PRs merge. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, whose state it tracks, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
 		parameters: Type.Object({
-			action: Type.Union([Type.Literal("add"), Type.Literal("start"), Type.Literal("done"), Type.Literal("wait"), Type.Literal("drop"), Type.Literal("move"), Type.Literal("list")]),
+			action: Type.Union([Type.Literal("add"), Type.Literal("start"), Type.Literal("done"), Type.Literal("wait"), Type.Literal("drop"), Type.Literal("move"), Type.Literal("list"), Type.Literal("link"), Type.Literal("unlink")]),
 			key: Type.Optional(Type.String({ description: "Short slug, such as fix-login. Required except for list" })),
 			text: Type.Optional(Type.String({ description: "What the user asked, for add" })),
 			task: Type.Optional(Type.String({ description: "The planned memory task/ name, for add" })),
 			before: Type.Optional(Type.String({ description: "The queued ask to move key in front of, for move. Omit to move key first" })),
 			on: Type.Optional(Type.Union([Type.Literal("user"), Type.Literal("pr")], { description: "For wait: user (default), or pr when the ask waits only on its PR's CI, review or merge" })),
+			ref: Type.Optional(Type.String({ description: "For link, unlink and add: a GitHub PR or issue URL, owner/repo#N with kind, or any ticket, CR or URL" })),
+			kind: Type.Optional(Type.Union([Type.Literal("pr"), Type.Literal("issue")], { description: "For link of owner/repo#N: whether N is a PR or an issue" })),
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
@@ -207,9 +297,9 @@ export default function (pi: ExtensionAPI) {
 			const reply = (text: string) => {
 				refresh(ctx);
 				const stale = staleNote(ctx);
-				return { content: [{ type: "text" as const, text: stale ? `${text}\nStale asks, MUST update each with \`work wait\`, \`work done\`, \`work drop\` or a new fork: ${stale}` : text }], details: {} };
+				return { content: [{ type: "text" as const, text: stale ? `${text}\n${STALE_LEAD}${stale}` : text }], details: {} };
 			};
-			if (params.action === "list") return reply(rows.map((row) => `${row.status} ${row.key}: ${row.text}`).join("\n") || "no asks");
+			if (params.action === "list") return reply(rows.map((row) => [`${row.status} ${row.key}: ${row.text}`, ...(row.links ?? []).map((link) => `  ${link.ref}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
 			const key = params.key ?? "";
 			if (!KEY_PATTERN.test(key)) throw new Error(`key must match ${KEY_PATTERN}`);
 			let row = rows.find((candidate) => candidate.key === key);
@@ -218,8 +308,9 @@ export default function (pi: ExtensionAPI) {
 				if (!params.text) throw new Error("add needs text");
 				if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}`);
 				const status = active(rows) < cap ? "doing" : "queued";
-				rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, { key, text: params.text, ...(params.task ? { task: params.task } : {}), status, at: Date.now() });
+				rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(params.ref ? { links: [parseLink(params.ref, params.kind)] } : {}), status, at: Date.now() });
 				save();
+				if (params.ref) await refreshLinks(ctx, { force: true, wake: false });
 				return reply(status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key));
 			}
 			const source = row || params.action === "wait" || params.action === "move" ? undefined : endedWork(ctx).find((ended) => ended.rows.some((candidate) => candidate.key === key && candidate.status !== "done"));
@@ -236,6 +327,17 @@ export default function (pi: ExtensionAPI) {
 				rows.push(row);
 			}
 			if (!row) throw new Error(`unknown ask "${key}"`);
+			if (params.action === "link" || params.action === "unlink") {
+				if (!params.ref) throw new Error(`${params.action} needs ref`);
+				const link = parseLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind as "pr" | "issue" | undefined);
+				const others = (row.links ?? []).filter((own) => own.ref !== link.ref || own.kind !== link.kind);
+				row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;
+				if (!row.links.length) delete row.links;
+				const landed = landAsks(rows);
+				save();
+				if (params.action === "link") await refreshLinks(ctx, { force: true, wake: false });
+				return reply(`${params.action === "link" ? "linked" : "unlinked"} ${key} ${params.action === "link" ? "to" : "from"} ${link.ref}${landed && `\n${landed}`}`);
+			}
 			if (params.action === "move") {
 				const queued = (name: string) => {
 					const found = rows.find((candidate) => candidate.key === name);
@@ -266,11 +368,12 @@ export default function (pi: ExtensionAPI) {
 			} else row.status = params.action === "done" ? "done" : "waiting";
 			if (params.action === "wait" && params.on === "pr") row.on = "pr";
 			else delete row.on;
+			if (params.action === "wait") for (const link of row.links ?? []) link.seen = link.comments;
 			row.at = Date.now();
+			const landed = params.action === "wait" ? landAsks(rows) : "";
 			save();
 			if (params.action === "start") return reply(`started ${key} (${active(rows)}/${cap})`);
-			const next = active(rows) < cap ? keysOf(rows, "queued")[0] : undefined;
-			return reply(`${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${next ? ` Next queued: ${next}. Start it now.` : ""}`);
+			return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows)}`);
 		},
 	});
 }
