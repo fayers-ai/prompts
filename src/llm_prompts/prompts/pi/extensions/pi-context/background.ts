@@ -39,8 +39,8 @@ const MINUTE_MS = 60_000;
 const CHECK_IN_DEFAULTS = { checkInMinutes: 15, checkInTurns: 25 };
 const checkInLine = (name: string, minutes: number, turns: number, passed: number | false, lastCall?: string) => `[fork ${name}] ${passed ? `past ${passed} turns after ${minutes}m` : `still running after ${minutes}m, ${turns} turn${turns === 1 ? "" : "s"}`}${lastCall ? `, last call ${lastCall}` : ""}. ${passed ? "Give it a turn budget with fork_steer turns, or split the task." : "Check on it with fork_steer, or stop it with fork_cancel."}`;
 
-/** The fork limit, the forks running in the whole delegate tree when known, the work note, and whether AFK is on, for the digest's slots note. */
-export type Capacity = { limit: () => number; live?: () => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean };
+/** The fork limit, the forks running in the whole delegate tree when known, the work note, and whether AFK is on, for the digest's slots note, and the work ask a resumed fork staffs. */
+export type Capacity = { limit: () => number; live?: () => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
 
 const AFK_SKILL_READ = /(^|\/)afk\/SKILL\.md$/;
 const AFK_SKILL_COMMAND = /^(<skill name="afk"|\/skill:afk(\s|$))/;

@@ -931,7 +931,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			registry.update(run.id, { state: run.state });
 			throw error;
 		});
-		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, role: role.name, ...(upgrade && { agent: undefined }), task, work, turnLimit: turns, turnsUsed: undefined, tree, worktree: tree?.path, branch: tree?.branch, ...(home && { target: sameDir(home, ctx.cwd) ? undefined : home }), startedAt: Date.now(), endedAt: undefined, endedBy: undefined, outcome: undefined, notify: undefined, next: undefined, nextWork: undefined, nextTurns: undefined });
+		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, role: role.name, ...(upgrade && { agent: undefined }), task, work: work ?? background.capacity?.resumedAsk?.({ name: run.name, task }, run) ?? run.work, turnLimit: turns, turnsUsed: undefined, tree, worktree: tree?.path, branch: tree?.branch, ...(home && { target: sameDir(home, ctx.cwd) ? undefined : home }), startedAt: Date.now(), endedAt: undefined, endedBy: undefined, outcome: undefined, notify: undefined, next: undefined, nextWork: undefined, nextTurns: undefined });
 		const rewind = context > RESUME_REWIND_TOKENS ? `Your context is ~${thousands(context)} tokens. Before this task, checkpoint rewind the finished work of earlier tasks into a summary.\n` : "";
 		const message = `${upgrade ? "You are now a writer, so you may edit, commit and make the writes your task needs.\n" : ""}${worktreeLine(tree, home)}${summary === false ? rewind : `Summary of your session so far:\n${summary}\n\n`}Task: ${withNamedRefs(branchOf(ctx.sessionManager), task)}`;
 		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${toolCallId}`, role, tree, target: run.target ?? run.cwd, model: cold ? (run.model ?? (ctx.model && `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}`)) : run.model, files: run.files, mode: cold ? "cold" : "resume" }, { message, resume: !cold });
@@ -971,7 +971,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			name: Type.String({ description: "Name of the lost, finished or running fork" }),
 			task: Type.Optional(Type.String({ description: "A new task for a finished fork, or one a running fork starts after it replies. Without it, a lost fork continues its own task" })),
 			role: Type.Optional(Type.Literal("writer", { description: "With task: upgrade a finished reader to a writer on its own session, for a task that needs writes its role blocked" })),
-			work: Type.Optional(Type.String({ description: "With task: the key of the work ask the new task staffs, as for fork" })), turns: TURNS_PARAM,
+			work: Type.Optional(Type.String({ description: "With task: the key of the work ask the new task staffs, as for fork. Without it, the fork staffs the one ask the new task names, else its earlier ask" })), turns: TURNS_PARAM,
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);

@@ -93,6 +93,18 @@ const mentions = (fork: Fork, key: string) => new RegExp(`(?<![\\w.-])${key.repl
 export const ownForks = <T extends Fork>(row: WorkRow, rows: WorkRow[], forks: T[]): T[] =>
 	forks.filter((fork) => (fork.work ? fork.work === row.key : fork.name === row.key || (!rows.some((other) => other.key === fork.name) && mentions(fork, row.key))));
 
+/** The one open ask a fork works, or undefined when it works none or several. */
+const askOf = (rows: WorkRow[], fork: Fork) => {
+	const keys = rows.filter((row) => row.status !== "done" && ownForks(row, rows, [fork]).length).map((row) => row.key);
+	return keys.length === 1 ? keys[0] : undefined;
+};
+
+/** The ask a finished fork staffs on its `next` task: the one ask that task names, else the fork's earlier work key, else the one ask its earlier task named. */
+export const resumedAsk = (ctx: Session, next: Fork, run: Fork) => {
+	const rows = sessionWork(ctx);
+	return askOf(rows, next) ?? run.work ?? askOf(rows, run);
+};
+
 const keysOf = (rows: WorkRow[], status: Status) => rows.filter((row) => row.status === status).map((row) => row.key);
 const active = (rows: WorkRow[]) => keysOf(rows, "doing").length;
 
@@ -154,18 +166,20 @@ function liveProcesses(): (Fork & { state: string })[] {
 	return list.filter(({ status }) => LIVE_PROCESS.has(status)).map(({ name, command }) => ({ name, task: `${name} ${command}`, state: "running" }));
 }
 
-/** The asks of this session whose status no longer fits their forks: a doing ask whose forks all finished (or, with `unstaffed`, that has no live fork or process), and a waiting ask with a fork that finished since it waited. */
+/** The asks of this session whose status no longer fits their forks: a doing ask whose forks all finished (or, with `unstaffed`, that has no live fork or process), naming the live forks that staff no ask, and a waiting ask with a fork that finished since it waited. */
 function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: string }[] {
 	const rows = sessionWork(ctx);
 	const runs = forkRegistry();
 	const processes = liveProcesses();
 	const live = new Set<Fork>([...(runs?.live() ?? []), ...processes]);
+	const unlinked = (runs?.live() ?? []).filter((fork) => !fork.stub && !fork.work && !rows.some((row) => ownForks(row, rows, [fork]).length)).map((fork) => fork.name);
+	const loose = unlinked.length ? `, live forks with no work key: ${unlinked.join(", ")}` : "";
 	return rows.flatMap((row) => {
 		const own = ownForks(row, rows, [...(runs?.all() ?? []), ...processes]);
 		const staffed = own.some((fork) => live.has(fork));
 		const linked = linkReason(row, staffed);
 		if (linked) return [{ key: row.key, reason: linked }];
-		if (row.status === "doing" && !staffed && (own.length || unstaffed)) return [{ key: row.key, reason: own.length ? "its forks finished" : "no live fork or process on it" }];
+		if (row.status === "doing" && !staffed && (own.length || unstaffed)) return [{ key: row.key, reason: `${own.length ? "its forks finished" : "no live fork or process on it"}${loose}` }];
 		if (row.status === "waiting" && own.some((fork) => !live.has(fork) && (fork.endedAt ?? 0) > row.at)) return [{ key: row.key, reason: "a fork finished since it waited" }];
 		return [];
 	});

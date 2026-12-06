@@ -1368,17 +1368,17 @@ describe("fork tool", () => {
 			assert.deepEqual(seen.args.slice(4, 6), ["--model", "prov/cheap:low"]);
 		});
 
-		test("fork_resume with a task continues a finished cold worker on its own session and model", async () => {
-			const { tools, sent, appended, ctx } = await fork({ task: "STUB_REPORT", name: "again", model: "prov/cheap" });
+		test("fork_resume with a task continues a finished cold worker on its own session, model and the work ask the work tool resolves", async () => {
+			const { tools, sent, appended, ctx, background } = await fork({ task: "STUB_REPORT", name: "again", model: "prov/cheap" });
+			background.capacity = { limit: () => 10, resumedAsk: (next, run) => (next.task === "STUB_INSPECT" && run.task === "STUB_REPORT" ? "first-ask" : undefined) };
 			sent.length = 0;
 			const continued = await tools.fork_resume.execute("r", { name: "again", task: "STUB_INSPECT" }, undefined, undefined, ctx);
 			assert.equal(continued.content[0].text, "continued fork again (background)");
 			await eventually(() => sent.length > 0);
 			const seen = JSON.parse((appended.at(-1)![1] as { text: string }).text.replace(/^echo: /, ""));
 			assert.deepEqual(seen.args.slice(0, 4), ["--mode", "rpc", "--session", path.join(registryOf().all().find((run) => run.name === "again")!.files!, "session", "session.jsonl")]);
-			assert.deepEqual(seen.args.slice(4, 6), ["--model", "prov/cheap"]);
-			assert.equal(seen.prompt, "Task: STUB_INSPECT");
-			assert.equal(seen.env.mode, "resume");
+			assert.deepEqual([seen.args.slice(4, 6), seen.prompt], [["--model", "prov/cheap"], "Task: STUB_INSPECT"]);
+			assert.deepEqual([seen.env.mode, registryOf().all().find((run) => run.name === "again")!.work], ["resume", "first-ask"]);
 		});
 
 		test("fork_resume with a task continues a finished fork a new session archived", async () => {
