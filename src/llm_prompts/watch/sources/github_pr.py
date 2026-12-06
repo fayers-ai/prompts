@@ -430,7 +430,9 @@ class GithubPrSource(CachedRest):
                 labels,
                 pull.get("updated_at") or "",
             )
-            if ci == "cancelled" and self._rerun_may_follow(sha, runs):
+            if (ci == "cancelled" and self._rerun_may_follow(sha, runs)) or (
+                ci == "pass" and any(run.get("head_sha", sha) != sha for run in runs)
+            ):
                 ci = "pending"
             if ci != "fail" and any(
                 self._awaits_approval(suite)
