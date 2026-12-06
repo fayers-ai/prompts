@@ -219,6 +219,11 @@ export class Registry {
 		return [...this.runs.values()];
 	}
 
+	/** Every run, with the ones `restore` archived. */
+	withArchived(): Run[] {
+		return [...this.runs.values(), ...this.archived.values()];
+	}
+
 	live(): Run[] {
 		return this.all().filter(isLive);
 	}

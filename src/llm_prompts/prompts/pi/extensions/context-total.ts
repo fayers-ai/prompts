@@ -8,6 +8,7 @@ import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@e
 import { coldSessionFilesOf, forkRegistry, isLive, type Run } from "./pi-context/registry.ts";
 import { entriesOf } from "./pi-context/branch.ts";
 import { membersOf } from "./pi-context/live-view.ts";
+import { RUN_TYPE, RunSaves, savedRuns } from "./pi-context/run-saves.ts";
 
 const BYTES_PER_TOKEN = 4;
 const MESSAGE_LINE_START = '{"type":"message"';
@@ -57,7 +58,6 @@ export type Scan = {
 	usage: UsageTotals;
 	compacted: boolean;
 	partial: boolean;
-	file?: string;
 	/** Read after its run finished, so its file no longer changes. */
 	final?: boolean;
 	children: Map<string, Child>;
@@ -199,34 +199,21 @@ async function readIfPresent(scan: Scan, file: string): Promise<void> {
 	}
 }
 
-async function earlierScan(scans: Map<string, Scan>, { sessionId, since }: Child, file: string): Promise<Scan> {
+function scanOf(scans: Map<string, Scan>, { sessionId, since }: Child, file: string): Scan {
 	const scan = scans.get(file) ?? createScan(sessionId, since);
 	scans.set(file, scan);
-	await readIfPresent(scan, file);
 	return scan;
 }
 
-function finishedNode(child: Child): Node {
-	const { usage } = child;
-	return {
-		sessionId: child.sessionId,
-		label: child.label,
-		definition: child.definition,
-		state: "finished",
-		tokens: usage?.tokens ?? null,
-		contextWindow: usage?.contextWindow,
-		percent: usage?.percent ?? null,
-	};
+function finishedNode({ sessionId, label, definition, usage }: Child): Node {
+	return { sessionId, label, definition, state: "finished", tokens: usage?.tokens ?? null, contextWindow: usage?.contextWindow, percent: usage?.percent ?? null };
 }
 
 export async function sampleChildren(root: Scan, scans: Map<string, Scan>, options: SampleOptions = {}): Promise<Sample> {
 	const nodes: Node[] = [];
-	const touched: Scan[] = [root];
 	for (const child of listChildren(root)) {
-		for (const file of child.earlierPaths ?? []) touched.push(await earlierScan(scans, child, file));
-		let childScan = scans.get(child.sessionId);
-		if (childScan?.file !== child.sessionPath) scans.set(child.sessionId, (childScan = { ...createScan(child.sessionId, child.since), file: child.sessionPath }));
-		touched.push(childScan);
+		for (const file of child.earlierPaths ?? []) await readIfPresent(scanOf(scans, child, file), file);
+		const childScan = scanOf(scans, child, child.sessionPath);
 		if (!(child.done && childScan.final)) await readIfPresent(childScan, child.sessionPath);
 		childScan.final = child.done;
 		if (child.done) {
@@ -237,6 +224,7 @@ export async function sampleChildren(root: Scan, scans: Map<string, Scan>, optio
 		const contextWindow = childScan.provider && childScan.modelId ? options.windowOf?.(childScan.provider, childScan.modelId) : undefined;
 		nodes.push({ sessionId: child.sessionId, label: child.label, definition: child.definition, state: "live", tokens, contextWindow, percent: percentOf(tokens, contextWindow) });
 	}
+	const touched = [root, ...scans.values()];
 	const tree = touched.reduce<UsageTotals>(
 		(sum, scan) => ({ tokens: sum.tokens + scan.usage.tokens, cost: sum.cost + scan.usage.cost }),
 		{ tokens: 0, cost: 0 },
@@ -246,20 +234,28 @@ export async function sampleChildren(root: Scan, scans: Map<string, Scan>, optio
 
 const coldSessions = new Map<string, { mtimeMs: number; found: string[] }>();
 
-/** A run's session files, oldest first: its seed, then a cold worker's sessions, listed again only when its session directory changed. */
-function forkSessionFiles({ files = "", model }: Run): string[] {
+/** A run's session files, oldest first: its seed, then a cold worker's sessions, listed again only when its session directory changed. Once its files are gone, its retained accounting sessions `<name>-<id>.jsonl` and `<name>-<id>-<id8>.jsonl`. */
+function forkSessionFiles({ files = "", model, name, id }: Run): string[] {
+	const retained = path.join(getAgentDir(), "sessions", "pi-context");
+	const kept = fs.existsSync(files) || !fs.existsSync(retained) ? [] : fs.readdirSync(retained).filter((file) => file.startsWith(`${name}-${id}`) && /^(-[0-9a-f]{8})?\.jsonl$/.test(file.slice(`${name}-${id}`.length)));
+	if (kept.length) return kept.map((file) => path.join(retained, file));
 	const mtimeMs = model ? fs.statSync(path.join(files, "session"), { throwIfNoEntry: false })?.mtimeMs : undefined;
 	if (mtimeMs !== undefined && coldSessions.get(files)?.mtimeMs !== mtimeMs) coldSessions.set(files, { mtimeMs, found: coldSessionFilesOf(files) });
 	return [path.join(files, "seed.jsonl"), ...((mtimeMs !== undefined && coldSessions.get(files)?.found) || [])];
 }
 
+/** A team's members: from its run dir, else from the runs its retained sessions saved once the run dir is swept. */
+const membersOfTeam = (team: Run): Run[] =>
+	fs.existsSync(team.files ?? "") ? membersOf(team.files ?? "") : [...savedRuns(forkSessionFiles(team).flatMap((file) => readParsed(file, (text) => text.split("\n").filter((entry) => entry.includes(RUN_TYPE)).map((entry) => JSON.parse(entry)), [])), RUN_TYPE, new RunSaves(), (run) => run.owner === team.id).values()];
+
 /** Records each fork run and team member that is not queued as a child of the root, a finished one with its last sampled context. A member of a team that is no longer live counts as finished, and an ended team's members are read only on the first sample that finds it ended. */
 export function addForkChildren(root: Scan, scans: Map<string, Scan>, runs: Run[]): void {
-	const members = runs.flatMap((run) => (run.role === "team" && run.files && !root.children.get(run.id)?.done ? membersOf(run.files).map((member) => (isLive(run) ? member : { ...member, state: "done" as const })) : []));
+	const members = runs.flatMap((run) => (run.role === "team" && run.files && !root.children.get(run.id)?.done ? membersOfTeam(run).map((member) => (isLive(run) ? member : { ...member, state: "done" as const })) : []));
 	for (const run of [...runs, ...members].filter((candidate) => !candidate.queued)) {
 		const done = !isLive(run);
-		const scan = scans.get(run.id);
-		const [sessionPath, ...earlierPaths] = forkSessionFiles(run).reverse();
+		const tracked = root.children.get(run.id);
+		const [sessionPath, ...earlierPaths] = tracked && !fs.existsSync(run.files ?? "") ? [tracked.sessionPath, ...(tracked.earlierPaths ?? [])] : forkSessionFiles(run).reverse();
+		const scan = scans.get(sessionPath);
 		root.children.set(run.id, {
 			sessionId: run.id,
 			sessionPath,
@@ -357,13 +353,16 @@ export function formatReport(lead: LeadUsage, sample: Sample): string {
 	].join("\n");
 }
 
-function readJson(file: string): Record<string, unknown> {
+/** Parses a file's text, or returns the fallback when the file cannot be read or parsed. */
+function readParsed<T>(file: string, parse: (text: string) => T, fallback: T): T {
 	try {
-		return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+		return parse(fs.readFileSync(file, "utf8"));
 	} catch {
-		return {};
+		return fallback;
 	}
 }
+
+const readJson = (file: string): Record<string, unknown> => readParsed(file, JSON.parse, {});
 
 export function readConfig(file: string): { footer: boolean; intervalSeconds: number } {
 	const config = readJson(file);
@@ -385,7 +384,7 @@ export default function (pi: ExtensionAPI) {
 
 	async function sample(ctx: ExtensionContext): Promise<{ lead: LeadUsage; sampled: Sample }> {
 		const root = syncLead(tracker, ctx.sessionManager.getSessionId(), entriesOf(ctx.sessionManager) as Entry[]);
-		addForkChildren(root, scans, forkRegistry()?.all() ?? []);
+		addForkChildren(root, scans, forkRegistry()?.withArchived() ?? []);
 		const windowOf = (provider: string, modelId: string) => ctx.modelRegistry.find(provider, modelId)?.contextWindow;
 		return { lead: ctx.getContextUsage(), sampled: await sampleChildren(root, scans, { windowOf }) };
 	}

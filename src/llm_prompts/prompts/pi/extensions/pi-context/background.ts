@@ -12,7 +12,7 @@ import type { Reply } from "./reply.ts";
 import { isTeam } from "./roles.ts";
 import { afterSent, capDigest, collapseDigest, digestLine, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { entriesOf } from "./branch.ts";
-import { RunSaves, savedRuns } from "./run-saves.ts";
+import { RUN_TYPE, RunSaves, savedRuns } from "./run-saves.ts";
 
 export const RESULTS_TYPE = "pi-context-results";
 
@@ -440,8 +440,6 @@ export class Background {
 		if (message) this.pi.sendMessage(message, { deliverAs: "steer", triggerTurn: true });
 	}
 }
-
-const RUN_TYPE = "pi-context-run";
 
 const lostNote = ({ endedBy, worktree, task, files, name, autoResumes: tries = 0 }: Run) =>
 	`${endedBy === "reload" ? "a /reload ended it" : "its session ended"} before it finished.${tries >= AUTO_RESUME_LIMIT ? ` It stopped resuming by itself after ${tries} tries without a reply.` : ""}${worktree ? ` Its worktree ${worktree} is kept.` : ""}${files ? ` fork_resume ${name} continues it.` : ""} Task: ${task}`;

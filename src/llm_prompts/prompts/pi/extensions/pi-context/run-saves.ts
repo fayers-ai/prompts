@@ -1,6 +1,9 @@
 // Saves a run whole once and then only its changed fields, and merges those records back into the runs on restore.
 import { isOwnRun, type Run } from "./registry.ts";
 
+/** The custom entry type a session saves its runs under. */
+export const RUN_TYPE = "pi-context-run";
+
 /** A saved record: a whole run, or with `delta` only the fields that changed since the record before it. */
 type Saved = Partial<Run> & { id: string; delta?: true };
 
@@ -26,14 +29,14 @@ export class RunSaves {
 }
 
 /** The latest state of each own run. A whole record replaces the one before it. A delta record, or an unmarked record without a name, merges into it. */
-export function savedRuns(entries: { type: string; customType?: string; data?: unknown }[], type: string, saves: RunSaves): Map<string, Run> {
+export function savedRuns(entries: { type: string; customType?: string; data?: unknown }[], type: string, saves: RunSaves, own = isOwnRun): Map<string, Run> {
 	const latest = new Map<string, Run>();
 	for (const entry of entries) {
 		if (entry.type !== "custom" || entry.customType !== type) continue;
 		const { delta, ...data } = entry.data as Saved;
 		const base = delta || !("name" in data) ? latest.get(data.id) : undefined;
 		const merged = { ...base, ...Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value ?? undefined])) } as Run;
-		if (isOwnRun(merged)) latest.set(data.id, merged);
+		if (own(merged)) latest.set(data.id, merged);
 	}
 	saves.reset(latest.values());
 	return latest;

@@ -176,6 +176,44 @@ test("a resumed cold worker bills every session file it has had, live and after 
 	assert.deepEqual([await cost(scans), await cost(new Map())], [2.875, 2.875]);
 });
 
+test("a finished cold worker's billed usage stays in the tree after its run files are removed, live and after a reload", async () => {
+	writeFileSync(join(dir, "c", "session", "a.jsonl"), costed(0.5));
+	const retained = join(dir, "agent", "sessions", "pi-context");
+	writeFileSync(join(retained, "cold-r1.jsonl"), costed(0.5));
+	writeFileSync(join(retained, "cold-r1-0a1b2c3d.jsonl"), costed(0.25));
+	writeFileSync(join(retained, "cold-r10.jsonl"), costed(8));
+	const run = { id: "r1", name: "cold", role: "reader", state: "running", model: "prov/mod", files: join(dir, "c"), startedAt: 0 };
+	const scans = new Map();
+	const cost = async (current: object) => (ext.module.addForkChildren(scan, scans, [current]), (await ext.module.sampleChildren(scan, scans)).tree.cost);
+	assert.equal(await cost(run), 0.5);
+	memory.remove(join(dir, "c"));
+	assert.equal(await cost({ ...run, state: "done" }), 0.5);
+	scan = ext.module.createScan("owner");
+	scans.clear();
+	assert.equal(await cost({ ...run, state: "done" }), 0.75);
+});
+
+test("after a reload, a swept team's members are found in its retained session and still billed", async () => {
+	const retained = join(dir, "agent", "sessions", "pi-context");
+	const saved = (data: object) => line({ type: "custom", customType: "pi-context-run", data });
+	writeFileSync(join(retained, "team-t1.jsonl"), saved({ id: "m1", name: "member", role: "writer", state: "running", owner: "t1", files: join(dir, "m"), startedAt: 0 }) + saved({ id: "m1", delta: true, state: "done" }) + saved({ id: "x1", name: "other", role: "reader", state: "done", owner: "t9", startedAt: 0 }));
+	writeFileSync(join(retained, "member-m1.jsonl"), costed(0.5));
+	writeFileSync(join(retained, "other-x1.jsonl"), costed(8));
+	const scans = new Map();
+	ext.module.addForkChildren(scan, scans, [{ id: "t1", name: "team", role: "team", state: "done", files: join(dir, "team"), startedAt: 0 }]);
+	assert.equal((await ext.module.sampleChildren(scan, scans)).tree.cost, 0.5);
+});
+
+test("an unreadable retained team session is skipped and the team's other sessions are still read", async () => {
+	const retained = join(dir, "agent", "sessions", "pi-context");
+	memory.mkdir(join(retained, "team-t1.jsonl"));
+	writeFileSync(join(retained, "team-t1-0123abcd.jsonl"), line({ type: "custom", customType: "pi-context-run", data: { id: "m1", name: "member", role: "writer", state: "done", owner: "t1", files: join(dir, "m"), startedAt: 0 } }));
+	writeFileSync(join(retained, "member-m1.jsonl"), costed(0.5));
+	const scans = new Map();
+	ext.module.addForkChildren(scan, scans, [{ id: "t1", name: "team", role: "team", state: "done", files: join(dir, "team"), startedAt: 0 }]);
+	assert.equal((await ext.module.sampleChildren(scan, scans)).tree.cost, 0.5);
+});
+
 test("the report counts only live sessions and the footer shows the billed tree total and its rate", () => {
 	const sample = {
 		nodes: [node("a", "live", 2000, 10000, 20), node("b", "live", null, null, null), node("c", "finished", 400, 1000, 40)],
