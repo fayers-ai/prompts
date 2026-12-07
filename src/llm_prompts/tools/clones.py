@@ -136,7 +136,7 @@ def _run_clone(git_url: str, dest: Path) -> int:
         subprocess.TimeoutExpired: When the clone outlasts ``CLONE_TIMEOUT``.
     """
     process = subprocess.Popen(
-        ["git", "clone", "--quiet", git_url, str(dest)],
+        ["git", "clone", "--quiet", "--filter=blob:none", git_url, str(dest)],
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
