@@ -59,7 +59,7 @@
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/edit.py                                          |       65 |        3 |     95% | 50-51, 82 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
-| src/llm\_prompts/config/settings.py                                      |      108 |        1 |     99% |       260 |
+| src/llm\_prompts/config/settings.py                                      |      108 |        1 |     99% |       272 |
 | src/llm\_prompts/config/settings\_app.py                                 |      588 |       39 |     93% |90, 102, 126, 144, 173, 201, 233, 238-239, 269, 273, 288-291, 301-302, 569-571, 639, 695, 758, 791, 798-799, 811, 819, 822, 836, 858-862, 866, 869, 892, 902-903 |
 | src/llm\_prompts/config/tool\_settings.py                                |      229 |        4 |     98% |86, 157, 208, 306 |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
@@ -164,7 +164,7 @@
 | tests/benchmark/test\_bench\_agents.py                                   |       72 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_audit.py                                    |       81 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_cell.py                                     |      249 |        4 |     98% |218, 342, 347, 459 |
-| tests/benchmark/test\_bench\_check\_sandbox.py                           |       64 |        0 |    100% |           |
+| tests/benchmark/test\_bench\_check\_sandbox.py                           |       66 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_checks.py                                   |      212 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_command.py                                  |      491 |        2 |     99% |   54, 806 |
 | tests/benchmark/test\_bench\_e2e.py                                      |       56 |       32 |     43% |38-40, 51-57, 61, 69-116 |
@@ -255,7 +255,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
 | tests/test\_install\_codex.py                                            |      273 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     2014 |        1 |     99% |      2883 |
+| tests/test\_install\_pi.py                                               |     2014 |        1 |     99% |      2885 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       54 |        3 |     94% |26, 57, 96 |
@@ -320,7 +320,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       57 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **48764** |  **865** | **98%** |           |
+| **TOTAL**                                                                | **48766** |  **865** | **98%** |           |
 
 
 ## Setup coverage badge
