@@ -14,10 +14,10 @@ from unittest.mock import patch
 
 import pytest
 import yaml
+from cline_hooks.quality.file_length import TEST_PATH
 from conftest import fake_mcp_server
 
 from llm_prompts.common.exit_reason import ExitReason
-from llm_prompts.guards.quality_limits import TEST_PATH
 from llm_prompts.install import (
     _expanded_definition,
     _linked_content,

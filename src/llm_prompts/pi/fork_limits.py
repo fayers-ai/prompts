@@ -22,9 +22,10 @@ def fork_limits_json() -> str:
     These are the ``[forks]`` and ``[work]`` limits, the file-length limits, the test-file pattern, the maintenance settings,
     and each ``[projects]`` key's work and file-length values.
     """
+    from cline_hooks.quality.file_length import TEST_PATH, grown_limit
+
     from ..config.projects import project_overrides
     from ..config.settings import configured
-    from ..guards.quality_limits import TEST_PATH, grown_limit
 
     config = read_config()
     limit = config.get("forks", {}).get("max_live")

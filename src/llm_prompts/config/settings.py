@@ -6,6 +6,8 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from cline_hooks.plugins.file_structure import MAX_FILE_LINES
+
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
@@ -81,7 +83,7 @@ SETTINGS = (
     Setting(
         "quality",
         "max_file_lines",
-        400,
+        MAX_FILE_LINES,
         "Longest file the code-quality checks allow in changed code.",
         per_project=True,
     ),

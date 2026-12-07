@@ -10,75 +10,28 @@ from collections.abc import Container
 from pathlib import Path, PurePosixPath
 
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
+from cline_hooks.quality.file_length import SOURCE_SUFFIXES, TEST_PATH, long_files
 
 from ..config.settings import configured
 from ..git.main_sync import run_git
-from .quality_eslint import SUFFIXES as JS_SUFFIXES
 from .quality_files import added_lines, changed_files, renamed_from
 
-SOURCE_SUFFIXES = (".py", *JS_SUFFIXES)
-TEST_PATH = re.compile(
-    r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*\.py$|_test\.py$|\.(test|spec)\.[cm]?[jt]sx?$"
-)
-GROWTH_ALLOWANCE = 0.1
 _PYLINT_MESSAGE = re.compile(r"^\S+:\d+: R0801 ")
 _PYLINT_START = re.compile(r"^\S+:\d+: ")
 _PYLINT_END = re.compile(r"^(\*+ Module |-+$|Your code has been rated )")
 
 
-def _size(path: str, source: str) -> tuple[int, str]:
-    """Return the non-import statements of Python ``source``, else its lines, with the unit."""
-    if path.endswith(".py"):
-        try:
-            tree = ast.parse(source)
-        except (SyntaxError, ValueError):
-            pass
-        else:
-            return sum(
-                isinstance(node, ast.stmt)
-                and not isinstance(node, (ast.Import, ast.ImportFrom))
-                for node in ast.walk(tree)
-            ), "non-import statements"
-    return len(source.splitlines()), "lines"
-
-
-def grown_limit(limit: int) -> int:
-    """Return the lines an existing file may grow to, ``GROWTH_ALLOWANCE`` over ``limit``."""
-    return int(limit * (1 + GROWTH_ALLOWANCE))
-
-
-def _base_size(repo: Path, path: str, base: str) -> int | None:
-    """Return the size of ``path`` at ``base``, None when it is new."""
-    shown = run_git(repo, "show", f"{base}:{path}")
-    return None if shown.returncode else _size(path, shown.stdout)[0]
-
-
-def long_files(repo: Path, files: list[str], base: str) -> list[str]:
-    """Flag each new non-test file over the limit, and each existing one the change grew past ``grown_limit``.
-
-    Python files grow by non-import statements.
-    """
-    old = renamed_from(repo, base)
-    sources = {
-        name: (repo / name).read_text(encoding="utf-8")
-        for name in files
-        if not TEST_PATH.search(name)
-    }
+def _long_files(repo: Path, files: list[str], base: str) -> list[str]:
+    """Flag each file the shared file-length check flags, at the limit configured for its directory."""
+    by_limit: dict[int, list[str]] = {}
+    for name in files:
+        by_limit.setdefault(
+            int(configured("quality.max_file_lines", repo / name)), []
+        ).append(name)
     return [
-        f"{name}: file has {length} lines, over the limit of {limit}, and is new"
-        if was is None
-        else f"{name}: file has {length} lines, over {grown_limit(limit)}, the limit of {limit}"
-        f" plus {GROWTH_ALLOWANCE:.0%} for an existing file, and the change grew it from {was} to {now} {size[1]}"
-        for name, source in sources.items()
-        if (length := len(source.splitlines()))
-        > (limit := int(configured("quality.max_file_lines", repo / name)))
-        and (
-            (was := _base_size(repo, old.get(name, name), base)) is None
-            or (
-                length > grown_limit(limit)
-                and (now := (size := _size(name, source))[0]) > was
-            )
-        )
+        finding
+        for limit, group in by_limit.items()
+        for finding in long_files(repo, group, base, limit)
     ]
 
 
@@ -319,7 +272,7 @@ def limit_findings(
     if not files:
         return []
     return [
-        *long_files(repo, files, base),
+        *_long_files(repo, files, base),
         *_crowded_folders(repo, files, base),
         *_test_heavy(repo, files, base),
         *_duplicates(repo, files, base),
