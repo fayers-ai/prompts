@@ -31,4 +31,4 @@ A human MUST review the change when:
 - It changes the workflow for all users or frontends, such as a new rule file or mandatory skill.
 - It changes rule precedence or which instructions an agent trusts.
 
-A non-owner MUST also approve the change when it greatly changes how agents work in every session.
+A change that greatly changes how agents work in every session MUST carry `review:other-human`.

@@ -7,8 +7,8 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 - MUST get different-model review and fix notes until re-review has none, then MUST run `contribute ready --tool NAME N --tier TIER`
   once CI passes, marking it ready with squash auto-merge and `review:<tier>`. It refuses `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
-- A PR the user is asked to approve MUST carry `review:owner` at the ask: `contribute ready <n> --repo <owner/repo> --tier owner`.
-  For a ready PR, `gh pr edit <n> --repo <owner/repo> --add-label review:owner --remove-label review:agent --remove-label review:non-owner`.
+- A PR for the user to approve MUST carry `review:human`: `contribute ready <n> --repo <owner/repo> --tier human`.
+  A non-owner's `--tier agent` needs a human.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open`.
 - `watch gh-pr` MUST add `--until comments`, and on ready PRs `--until blocked`.
 

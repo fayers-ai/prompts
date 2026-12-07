@@ -247,7 +247,7 @@ class TestRunReady:
         fake_subprocess: FakeSubprocess,
         tmp_path: Path,
         tier: str = "agent",
-        labels: str = "review:agent\nreview:owner\nreview:non-owner\n",
+        labels: str = "review:agent\nreview:human\nreview:other-human\n",
         labels_returncode: int = 0,
         ci: str | WatchError = "pass",
         pr_labels: str = "docs",
@@ -329,9 +329,9 @@ class TestRunReady:
     @pytest.mark.parametrize(
         ("tier", "removed"),
         [
-            ("agent", "review:owner,review:non-owner"),
-            ("owner", "review:agent,review:non-owner"),
-            ("non-owner", "review:agent,review:owner"),
+            ("agent", "review:human,review:other-human"),
+            ("human", "review:agent,review:other-human"),
+            ("other-human", "review:agent,review:human"),
         ],
     )
     def test_tier_labels_before_ready_then_enables_auto_merge(
