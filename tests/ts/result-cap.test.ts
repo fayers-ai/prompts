@@ -66,6 +66,14 @@ describe("result_fetch", () => {
 		assert.equal((await fetch({ ref: "rc-t1", pattern: "match", limit: 10000 })).content[0].text, "0: line 0 match\n3: line 3 match\n6: line 6 match\n9: line 9 match");
 	});
 
+	test("a leading inline flag group sets the regex flags, and an unsupported flag is a tool error", async () => {
+		const fetch = await capped();
+		assert.equal((await fetch({ ref: "rc-t1", pattern: "(?i)LINE 0" })).content[0].text, "0: line 0 match");
+		const bad = await fetch({ ref: "rc-t1", pattern: "(?x)line" });
+		assert.equal(bad.isError, true);
+		assert.match(bad.content[0].text, /unsupported inline flag x/);
+	});
+
 	test("a ref stored twice returns the later text", async () => {
 		const { makeCtx, callTool } = await loadExtension("result-cap");
 		const branch = ["old", "new"].map((stored) => ({ type: "custom", customType: "result-cap", data: { ref: "rc-fork-x", text: stored } }));
@@ -95,5 +103,6 @@ describe("result_query", () => {
 		const shown = matched.slice(1, 4).map(({ id, name }) => JSON.stringify({ id, name }));
 		assert.equal(out, [`rows 3 of ${matched.length} matched, 100 total (offset 1); omitted ${matched.length - 4}`, ...shown].join("\n"));
 		assert.equal((await ask({ ref: "rc-t1", where: { id: "^5$" } })).content[0].text, `rows 1 of 1 matched, 100 total (offset 0); omitted 0\n${JSON.stringify(rows[5])}`);
+		assert.equal((await ask({ ref: "rc-t1", where: { name: "(?i)^ITEM-5$" } })).content[0].text, `rows 1 of 1 matched, 100 total (offset 0); omitted 0\n${JSON.stringify(rows[5])}`);
 	});
 });
