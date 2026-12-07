@@ -37,7 +37,10 @@ export default function (pi: ExtensionAPI) {
 			useStubPrefix(pi, handshake);
 		} else useLeadPrefix(pi, handshake);
 		if (cacheKey) useCacheKey(pi, cacheKey);
-		if (isTeam()) registerBackgroundHooks(pi, background);
+		if (isTeam()) {
+			trackPrefix(pi);
+			registerBackgroundHooks(pi, background);
+		}
 		const bridge = readBridgeConfig(handshake);
 		if (bridge) registerChildBridge(pi, bridge);
 		if (section !== undefined) useServersSection(pi, section);

@@ -532,8 +532,8 @@ const writePrice = (price: Price) => price.cacheWrite || price.input;
 
 /** Tokens a cold fork starts with, measured: its prompt, the summary and the task. */
 const COLD_START_TOKENS = 35_000;
-/** Follow-up calls a fork makes after its start, measured per role. */
-const FOLLOW_UP_CALLS = { reader: 1, writer: 5 };
+/** Follow-up calls a fork makes after its start, the median per role of a lead session's cold forks. */
+const FOLLOW_UP_CALLS = { reader: 10, writer: 20 };
 
 /** What a fork of `role` costs in dollars over its life, warm on a `context` copy or cold with a summary: the cold side pays a summary call over `context`, then each follow-up call reads the side's context from the cache. Undefined without prices.
  * shortcut: warm assumes main's cache is warm, so a lapsed cache favours cold more than this prices, upgrade when the cache time left is known here. */
