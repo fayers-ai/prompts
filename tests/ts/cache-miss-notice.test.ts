@@ -7,7 +7,19 @@ const assistant = (cacheRead: number, cacheWrite: number, timestamp: number) => 
 const result = { toolCallId: "c", toolName: "bash", input: {}, content: [{ type: "text", text: "out" }], isError: false };
 
 describe("cache miss notice", () => {
-	useEnv({ PI_CONTEXT_CHILD: undefined, PI_CACHE_RETENTION: undefined });
+	useEnv({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_FORK_MODE: undefined, PI_CACHE_RETENTION: undefined });
+
+	test("reports a resumed fork's first request miss, and skips a new fork's first request", async () => {
+		const branch: unknown[] = [{ type: "message", message: assistant(100_000, 40_000, 0) }, { type: "thinking_level_change", thinkingLevel: "high" }];
+		process.env.PI_CONTEXT_CHILD = "handshake.json";
+		for (const [mode, reported] of [["resume", true], ["warm", false]] as const) {
+			process.env.PI_CONTEXT_FORK_MODE = mode;
+			const ext = await loadExtension("cache-miss-notice");
+			ext.ctx.sessionManager.getBranch = () => branch as never;
+			await ext.fire("message_end", { message: assistant(1_000, 140_000, 60_000) });
+			assert.equal(Boolean(await ext.fire("tool_result", result)), reported, mode);
+		}
+	});
 
 	test("tells the model once, on the next tool result, about a miss after a thinking level change", async () => {
 		const branch: unknown[] = [{ type: "message", message: assistant(100_000, 40_000, 0) }, { type: "thinking_level_change", thinkingLevel: "high" }];
