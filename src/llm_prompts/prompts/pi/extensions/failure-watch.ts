@@ -1,7 +1,7 @@
 // In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep or test that found nothing) and tells it to start an investigation fork for each new class of failure and track it to a fix.
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
-// Also reminds the lead to run the retrospective skill after a compaction or `work done`, until it reads the installed skill or a user message loads it with `/skill:retrospective`: on the `work done` result, once at the settle after a compaction, and at each agent start.
+// Also reminds the lead to run the retrospective skill only at a task end or a compaction: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective` first.
 // Config: maintenance in pi-context/forks.json (see pi-context/installed.ts)
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched)
@@ -92,7 +92,7 @@ const noteText = (entries: Entry[]) =>
 			: []),
 	].join("\n");
 
-/** Reminds the lead of a due retrospective until it reads the installed skill or a user message loads it with `/skill:retrospective`, and returns the note for an agent start. */
+/** Reminds the lead of a due retrospective at a task end and after a compaction, until it reads the installed skill or a user message loads it with `/skill:retrospective`. */
 function watchRetrospective(pi: ExtensionAPI) {
 	let retrospectiveDue = false;
 	let retrospectiveShown = false;
@@ -127,19 +127,13 @@ function watchRetrospective(pi: ExtensionAPI) {
 		retrospectiveShown = true;
 		return { content: [...(event.content as Block[]), { type: "text", text: RETROSPECTIVE_DUE }] as typeof event.content };
 	});
-
-	return () => {
-		if (!remindRetrospective()) return [];
-		retrospectiveShown = true;
-		return [RETROSPECTIVE_DUE];
-	};
 }
 
 export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	const known = new Set<string>();
 	const covered = new Set<string>();
-	const retrospectiveNote = watchRetrospective(pi);
+	watchRetrospective(pi);
 	let pending = new Map<string, { count: number; isNew: boolean; call: string; open: boolean; noted: boolean }>();
 
 	const actOn = (toolName: string, input: Record<string, unknown> | undefined) => {
@@ -170,11 +164,10 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", () => {
-		const due = retrospectiveNote();
-		if (!pending.size) return due.length ? { message: { customType: "failure-watch", content: due.join("\n"), display: false } } : undefined;
+		if (!pending.size) return undefined;
 		const entries = [...pending].map(([failure, each]) => ({ failure, ...each, isNew: each.isNew && !covered.has(failure) }));
 		pending = new Map(entries.filter(({ open }) => open).map(({ failure, ...each }) => [failure, { ...each, isNew: false, noted: true }]));
-		const content = [noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) }))), ...due].join("\n");
+		const content = noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) })));
 		return { message: { customType: "failure-watch", content, display: false } };
 	});
 }
