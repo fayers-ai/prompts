@@ -1,11 +1,8 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, and of links other extensions read through the `work:link-sources` event channel, and wakes the lead when a linked PR fails CI, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens.
 // Config: maxWork in pi-context/forks.json (see pi-context/fork.ts). Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { openAsks } from "./pending-asks.ts";
@@ -13,52 +10,16 @@ import { branchOf } from "./pi-context/branch.ts";
 import { maxWork } from "./pi-context/fork.ts";
 import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { forkRegistry, pidAlive } from "./pi-context/registry.ts";
-import { applyStates, linkBadge, linkReason, LINK_REFRESH_MS, parseLink, prsLanded, prsWaitable, readStates, refLinks, useLinkSources, type Link } from "./pi-context/work/links.ts";
+import { applyStates, linkBadge, linkReason, LINK_REFRESH_MS, parseLink, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, useLinkSources } from "./pi-context/work/links.ts";
+import { fileOf, readFile, repoDir, STATUSES, writeFile, type Status, type WorkFile, type WorkRow } from "./pi-context/work/store.ts";
+
+export type { WorkRow };
 
 const WIDGET_KEY = "work";
 const PICKUP_TYPE = "work-pickup";
 const LINKS_TYPE = "work-links";
 const KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,39}$/;
-const DONE_KEEP_MS = 24 * 60 * 60 * 1000;
-const STATUSES = ["doing", "queued", "waiting"] as const;
-
-type Status = (typeof STATUSES)[number] | "done";
-/** A waiting ask waits on the user, or with `on: "pr"` only on its PR's CI, review or merge. */
-export type WorkRow = { key: string; text: string; task?: string; status: Status; at: number; on?: "pr"; links?: Link[] };
-type WorkFile = { pid: number; rows: WorkRow[] };
 type Session = Pick<ExtensionContext, "cwd" | "sessionManager">;
-
-const toplevels = new Map<string, string>();
-const toplevel = (cwd: string) => {
-	if (!toplevels.has(cwd)) {
-		let top = path.resolve(cwd);
-		try {
-			top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || top;
-		} catch {}
-		toplevels.set(cwd, top);
-	}
-	return toplevels.get(cwd)!;
-};
-const repoDir = (cwd: string) => path.join(getAgentDir(), "work", createHash("sha1").update(toplevel(cwd)).digest("hex"));
-const fileOf = (cwd: string, sessionId: string) => path.join(repoDir(cwd), `${sessionId}.json`);
-
-function readFile(file: string): WorkFile {
-	try {
-		const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<WorkFile>;
-		return { pid: parsed.pid ?? 0, rows: Array.isArray(parsed.rows) ? parsed.rows : [] };
-	} catch {
-		return { pid: 0, rows: [] };
-	}
-}
-
-function writeFile(file: string, rows: WorkRow[], pid = process.pid, now = Date.now()): void {
-	const kept = rows.filter((row) => row.status !== "done" || now - row.at < DONE_KEEP_MS);
-	if (!kept.length) return fs.rmSync(file, { force: true });
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	const temp = `${file}.${process.pid}.tmp`;
-	fs.writeFileSync(temp, `${JSON.stringify({ pid, rows: kept }, null, 2)}\n`);
-	fs.renameSync(temp, file);
-}
 
 /** The asks of this session, in the order they were added. */
 export const sessionWork = ({ cwd, sessionManager }: Session): WorkRow[] => readFile(fileOf(cwd, sessionManager.getSessionId())).rows;
@@ -172,7 +133,7 @@ function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: stri
 		const staffed = own.some((fork) => live.has(fork));
 		const linked = linkReason(row, staffed);
 		if (linked) return [{ key: row.key, reason: linked }];
-		if (row.status === "doing" && !staffed && (own.length || unstaffed)) return [{ key: row.key, reason: `${own.length ? "its forks finished" : "no live fork or process on it"}${loose}` }];
+		if (row.status === "doing" && !staffed && (own.length || unstaffed) && !prsUnread(row.links)) return [{ key: row.key, reason: `${own.length ? "its forks finished" : "no live fork or process on it"}${loose}` }];
 		if (row.status === "waiting" && own.some((fork) => !live.has(fork) && (fork.endedAt ?? 0) > row.at)) return [{ key: row.key, reason: "a fork finished since it waited" }];
 		return [];
 	});
@@ -186,6 +147,14 @@ const nextLine = (rows: WorkRow[]) => {
 	return next ? ` Next queued: ${next}. Start it now.` : "";
 };
 const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "done").flatMap((row) => row.links ?? []).filter((link) => link.kind !== "link" && !link.events?.includes("merged"));
+
+/** Moves each doing ask whose forks all ended and whose PRs are ready to merge to waiting on them. */
+function waitAsks(rows: WorkRow[]): boolean {
+	const runs = forkRegistry();
+	const ready = rows.filter((row) => row.status === "doing" && prsReady(row.links) && ownForks(row, rows, runs?.all() ?? []).length && !ownForks(row, rows, [...(runs?.live() ?? []), ...liveProcesses()]).length);
+	for (const row of ready) Object.assign(row, { status: "waiting", on: "pr", at: Date.now() });
+	return ready.length > 0;
+}
 
 /** Ends each ask waiting on PRs that all merged, and returns the line that says so, or "". */
 function landAsks(rows: WorkRow[]): string {
@@ -242,8 +211,9 @@ export default function (pi: ExtensionAPI) {
 			const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states) }));
 			const changed = applied.some((row) => row.changed);
 			const woke = applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)).join(", ");
+			const waited = waitAsks(rows);
 			const landed = landAsks(rows);
-			if (!changed && !landed) return;
+			if (!changed && !landed && !waited) return;
 			writeFile(file, rows);
 			refresh(ctx);
 			const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
@@ -253,18 +223,31 @@ export default function (pi: ExtensionAPI) {
 		return reading;
 	}
 
-	/** Links each GitHub PR and issue in a finished fork's ref to the ask of this session the fork staffs. */
-	function linkForkRef(ctx: ExtensionContext, run: { work?: string; ref?: string; endedAt?: number }): void {
+	/** Links each GitHub PR and issue in a finished fork's ref to the ask of this session the fork staffs, and returns whether it linked any. */
+	function linkForkRef(ctx: ExtensionContext, run: { work?: string; ref?: string; endedAt?: number }): boolean {
 		const found = refLinks(run.ref);
-		if (!run.work || !run.endedAt || !found.length) return;
+		if (!run.work || !run.endedAt || !found.length) return false;
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 		const rows = readFile(file).rows;
 		const row = rows.find((candidate) => candidate.key === run.work);
 		const added = found.filter((link) => row && !row.links?.some((own) => own.ref === link.ref && own.kind === link.kind));
-		if (!row || !added.length) return;
+		if (!row || !added.length) return false;
 		row.links = [...(row.links ?? []), ...added];
 		writeFile(file, rows);
 		void refreshLinks(ctx, { force: true });
+		return true;
+	}
+
+	/** Waits and ends the asks a fork's end settles, as the last read of their links shows them. */
+	function settleAsks(ctx: ExtensionContext): void {
+		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
+		const rows = readFile(file).rows;
+		const waited = waitAsks(rows);
+		const landed = landAsks(rows);
+		if (!waited && !landed) return;
+		writeFile(file, rows);
+		refresh(ctx);
+		if (landed) pi.sendMessage({ customType: LINKS_TYPE, content: landed, display: false }, { deliverAs: "steer", triggerTurn: true });
 	}
 
 	pi.on("session_start", (_event, ctx) => {
@@ -276,7 +259,9 @@ export default function (pi: ExtensionAPI) {
 		timer = setInterval(() => void refreshLinks(ctx), LINK_REFRESH_MS);
 		timer.unref();
 		unsubscribe?.();
-		unsubscribe = forkRegistry()?.onChange((run) => linkForkRef(ctx, run));
+		unsubscribe = forkRegistry()?.onChange((run) => {
+			if (!linkForkRef(ctx, run) && run.endedAt) settleAsks(ctx);
+		});
 	});
 
 	pi.on("session_shutdown", () => {

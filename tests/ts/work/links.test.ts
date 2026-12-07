@@ -116,4 +116,64 @@ describe("work link wakes", () => {
 		assert.match(last.content, /a: acme\/widgets#6 merged/);
 		assert.match(last.content, /work: done a, its PRs merged/);
 	});
+
+	/** A registry holding one live fork `a` that staffs ask `a`, and ends it with a ref, as the fork extension does. */
+	function fork() {
+		const listeners: ((run: object) => void)[] = [];
+		const run: { name: string; work: string; task: string; endedAt?: number; ref?: string } = { name: "a", work: "a", task: "" };
+		(globalThis as any)[Symbol.for("pi-context.registry")] = { all: () => [run], live: () => (run.endedAt ? [] : [run]), onChange: (listener: (run: object) => void) => (listeners.push(listener), () => {}) };
+		return (ref?: string) => {
+			Object.assign(run, { endedAt: Date.now(), ref });
+			for (const listener of listeners) listener(run);
+		};
+	}
+	const statusOf = async (ext: any, ctx: object, want: RegExp) => (await waitForEntry(() => ext.module.sessionWork(ctx), (row) => want.test(row.status), 3000).catch(() => undefined), ext.module.sessionWork(ctx)[0].status);
+
+	test("a doing ask whose fork ended on a PR out of draft with CI not awaiting approval waits on that PR unflagged, else stays doing", async () => {
+		try {
+			for (const [fields, status] of [[{}, "waiting"], [{ draft: "true" }, "doing"], [{ ci: "approval" }, "doing"]] as const) {
+				const end = fork();
+				const { ext, work, ctx } = await lead();
+				pr(fields);
+				await work({ action: "add", key: "a", text: "fix a" });
+				await ext.fire("session_start", { reason: "startup" }, ctx);
+				end("https://github.com/acme/widgets/pull/5");
+				assert.doesNotMatch(ext.module.workNote(ctx), /stale/);
+				await waitForEntry(() => ext.module.sessionWork(ctx)[0].links ?? [], (link) => link.events !== undefined, 5000);
+				assert.equal(await statusOf(ext, ctx, /waiting/), status, JSON.stringify(fields));
+			}
+		} finally {
+			delete (globalThis as any)[Symbol.for("pi-context.registry")];
+		}
+	});
+
+	test("a doing ask whose PRs merged before its fork ended ends when the fork ends", async () => {
+		try {
+			const end = fork();
+			const { ext, work, ctx } = await lead();
+			pr({ merged: "true", state: "CLOSED" });
+			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+			await ext.fire("session_start", { reason: "startup" }, ctx);
+			assert.equal(ext.module.sessionWork(ctx)[0].status, "doing");
+			end();
+			assert.equal(await statusOf(ext, ctx, /done/), "done");
+		} finally {
+			delete (globalThis as any)[Symbol.for("pi-context.registry")];
+		}
+	});
+
+	test("a doing ask whose PR got comments since its first read stays doing when its fork ends", async () => {
+		try {
+			const end = fork();
+			const { ext, work, ctx, wakes } = await lead();
+			pr({});
+			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+			pr({ comments: "i1" });
+			await wakes(1);
+			end();
+			assert.equal(await statusOf(ext, ctx, /waiting/), "doing");
+		} finally {
+			delete (globalThis as any)[Symbol.for("pi-context.registry")];
+		}
+	});
 });
