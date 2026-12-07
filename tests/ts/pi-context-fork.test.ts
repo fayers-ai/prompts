@@ -1433,8 +1433,8 @@ describe("fork tool", () => {
 			fs.writeFileSync(gate, "");
 			await eventually(() => registryOf().all().find((run) => run.name === "stuck")?.state === "blocked");
 			const run = registryOf().all().find((candidate) => candidate.name === "stuck");
-			assert.equal(run?.next, "STUB_INSPECT");
-			assert.match(run?.unread ?? "", /queued task kept: STUB_INSPECT/);
+			assert.deepEqual([run?.next, /queued task kept: STUB_INSPECT/.test(run?.unread ?? "")], ["STUB_INSPECT", true]);
+			assert.deepEqual([(await tools.fork_cancel.execute("c", { name: "stuck" }, undefined, undefined, ctx)).content[0].text, registryOf().all().find((candidate) => candidate.name === "stuck")?.next], ["dropped the queued task of fork stuck: STUB_INSPECT", undefined]);
 		});
 
 		test("a queued task starts cold on a summary when the fork ends over 150K tokens", async () => {
