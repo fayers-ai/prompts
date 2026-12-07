@@ -66,20 +66,29 @@ describe("pending asks", () => {
 		assert.equal(lastWidget(), undefined);
 	});
 
-	test("an answered ask_user call resolves the asks open before it, and a cancelled or failed one resolves none", async () => {
+	test("an answered ask_user call resolves the open asks it names, and a cancelled or failed one resolves none", async () => {
 		const { ext, ctx, lastWidget } = await load();
 		const askUser = async (toolCallId: string, details: object, isError = false) => {
-			await ext.fire("tool_call", { toolCallId, toolName: "ask_user", input: {} }, ctx);
+			await ext.fire("tool_call", { toolCallId, toolName: "ask_user", input: { question: "a1: which name?" } }, ctx);
 			await ext.fire("tool_result", { toolCallId, toolName: "ask_user", content: [{ type: "text", text: "answer" }], details, isError }, ctx);
 		};
 		await ext.callTool("asks", { action: "add", text: "pick a name" }, ctx);
 		await askUser("u1", { cancelled: true });
 		await askUser("u2", { cancelled: false }, true);
 		assert.match(lastWidget()!.join("\n"), /pick a name/);
-		await ext.fire("tool_call", { toolCallId: "u3", toolName: "ask_user", input: {} }, ctx);
-		await ext.callTool("asks", { action: "add", text: "later" }, ctx);
+		await ext.fire("tool_call", { toolCallId: "u3", toolName: "ask_user", input: { questions: [{ question: "which one?" }], context: "Re-asking a1." } }, ctx);
+		await ext.callTool("asks", { action: "add", text: "later a1" }, ctx);
 		await ext.fire("tool_result", { toolCallId: "u3", toolName: "ask_user", content: [{ type: "text", text: "A" }], details: { cancelled: false }, isError: false }, ctx);
-		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 1 \u00b7 /answer", " a2  later"]);
+		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 1 \u00b7 /answer", " a2  later a1"]);
+	});
+
+	test("an answered ask_user call that names no pinned ask leaves every ask open", async () => {
+		const { ext, ctx, lastWidget } = await load();
+		await ext.callTool("asks", { action: "add", text: "review prompts#1767" }, ctx);
+		await ext.callTool("asks", { action: "add", text: "publish the CR" }, ctx);
+		await ext.fire("tool_call", { toolCallId: "u1", toolName: "ask_user", input: { question: "Which option should I build (a11 or a2x)?" } }, ctx);
+		await ext.fire("tool_result", { toolCallId: "u1", toolName: "ask_user", content: [{ type: "text", text: "1" }], details: { cancelled: false }, isError: false }, ctx);
+		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 2 \u00b7 /answer", " a1  review prompts#1767", " a2  publish the CR"]);
 	});
 
 	test("each ask stays on one line, cut with an ellipsis, under a header that counts the asks", async () => {
@@ -124,7 +133,7 @@ describe("pending asks", () => {
 		branch.push(...ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data })));
 		for (let quiet = 0; quiet < 4; quiet++) assert.equal(await turn(), undefined);
 		const message = await turn();
-		assert.equal(message.content, "[asks] still open: a1. Resolve any you have answered, re-ask through ask_user any that block work, and leave the rest.");
+		assert.equal(message.content, "[asks] still open: a1. Resolve any you have answered, re-ask through ask_user any that block work, naming each id, and leave the rest.");
 		assert.equal(message.display, false);
 		assert.equal(await turn(), undefined);
 	});
