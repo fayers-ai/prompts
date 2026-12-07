@@ -207,18 +207,19 @@ export class Background {
 
 	/** While AFK is on with no fork live here or in another pi process and a writer slot free, a results message telling main to staff open work, once until a fork starts or `userWrote` is called. */
 	idleNudge(): { customType: string; content: string; display: true } | undefined {
-		if (this.registry.live().length || this.runsLiveElsewhere()) return void (this.nudged = false);
-		if (this.nudged || !this.capacity?.afk?.() || !this.capacity.limit("writer")) return undefined;
+		if (this.registry.live().length) return void (this.nudged = false);
+		if (!this.capacity?.afk?.()) return undefined;
+		if (this.runsLiveElsewhere()) return void (this.nudged = false);
+		if (this.nudged || !this.capacity.limit("writer")) return undefined;
 		this.nudged = true;
 		return { customType: RESULTS_TYPE, content: `0 forks running while AFK.${this.slotsNote([])}${this.workNote()}`, display: true };
 	}
 
-	/** Whether a lost run still runs in another live pi process, by the latest record that process saved to the session file. */
+	/** Whether another live pi process runs a fork: a lost run here, or one it started later, by the latest record that process saved to the session file. */
 	private runsLiveElsewhere(): boolean {
-		const elsewhere = this.registry.all().filter((run) => run.state === "lost" && runsElsewhere(run));
-		if (!elsewhere.length) return false;
 		const saved = this.sessionFile ? savedRunsIn(this.sessionFile) : new Map<string, Run>();
-		return elsewhere.some((run) => isLive(saved.get(run.id) ?? { ...run, state: "running" }));
+		for (const run of this.registry.all()) if (run.state === "lost" && !saved.has(run.id)) saved.set(run.id, { ...run, state: "running" });
+		return [...saved.values()].some((run) => isLive(run) && runsElsewhere(run));
 	}
 
 	/** Lets the idle nudge fire again after a user message. */
