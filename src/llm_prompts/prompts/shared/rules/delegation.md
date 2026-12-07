@@ -3,7 +3,7 @@ roles: lead, coordinator, reasoner
 targets: claude-code, pi
 ---
 
-# Delegate complex thought to subagents
+# Delegation
 
 - MUST delegate complex thought to {% if AGENT == "pi" %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
 - Main MUST run work (research, builds) in background agents, except a known-target read.{% if AGENT == "pi" %} After large inline work, SHOULD `checkpoint rewind` to its outcome.{% endif +%}
@@ -36,9 +36,9 @@ targets: claude-code, pi
 
 {% if AGENT == "pi" %}
 - Any delegate except a `team` MUST NOT fork.
-- A `team` forks its readers and writers and reports once. Its writers land in its worktree. A team given `branch` pushes it and owns that change per the `lead` skill.
+- A `team` forks readers and writers and reports once. Its writers land in its worktree. Given `branch`, it pushes and owns that change per the `lead` skill.
 - A `reader` (default) only reads. A `writer` works only in its worktree, landing on the current branch or its `branch`, one per branch.
-- SHOULD size a writer's task to one context (a package or fixed-interface part), not relay it across contexts.
+- SHOULD keep each writer task in one context, not relay it across contexts.
 - A cold worker starts with an empty session: its `task` MUST carry every binding constraint.
 {% else %}
 - MUST use only named tiers, passing the installed `<tier>-<model>-<effort>` name, never the bare tier - `reasoner` (Opus, holds `{{TOOL_AGENT}}`), `worker` (mechanical),
@@ -53,9 +53,9 @@ State the change concisely.
 State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `SendMessage` follows this plus
 `anti-yap.md`: ask/answer only.{% endif +%}
 
-- MUST NOT ask a read-only role to write files - artifacts go to a `{% if AGENT == "pi" %}writer{% else %}worker{% endif %}`. Scratch notes stay in the report unless asked for a file.
+- MUST NOT ask a read-only role to write files - artifacts go to a `{% if AGENT == "pi" %}writer{% else %}worker{% endif %}`, scratch notes to the report unless a file is asked for.
 - MUST state a code comment's policy/convention, not draft prose.
-- A design/planning prompt MUST route full output to implementers and a few lines to main: change, gain, risk. MUST NOT make it main's deliverable.
+- A design/planning prompt MUST send full output to implementers. Main gets only change, gain, risk.
 
 {% if AGENT == "pi" %}A warm fork inherits the session: its task SHOULD be one line, ideally the user's words, and MUST add the list items its role changes (scope boundary, own paths).
 {% endif %}Every {% if AGENT == "pi" %}cold worker's {% endif %}spawn prompt MUST specify:
@@ -64,7 +64,7 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 - the memory/MCP facts it needs.
 {% endif %}
 - source order - memory, local checkout, internal/official docs, public web last - report back if unanswered, never widen.
-- for a tracked task (memory `task/`, plan slice, ticket): its recorded decisions, and that new ones come back in the report, never to memory.
+- for a tracked task (memory `task/`, plan slice, ticket): its recorded decisions, and that new ones go to the report, never memory.
 - the scope boundary it MUST NOT cross - remote/live systems: read-only, naming disallowed mutations and whether it may push.
 - where the user or another session edits the same files: its own paths, and that it MUST NOT touch or repair others, even half-written.
 - lint/format/test conventions: package config outranks memory/global preferences - MUST match the file edited.
@@ -91,7 +91,7 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 ## Effort, not model tier
 
 {% if AGENT == "pi" %}
-- A warm fork runs at main's model and effort, a cold one at its `agent`/`model` effort, else pi's default. Mechanical/lookup SHOULD run `low`/`medium`.
+- A warm fork runs at main's model and effort, a cold one at its `agent`/`model`'s, else pi's default. Mechanical/lookup SHOULD run `low`/`medium`.
 {% else %}
 - Unset, a delegate inherits the spawner's effort: a mechanical Sonnet/Haiku SHOULD run `low`/`medium`.
 {% endif %}
