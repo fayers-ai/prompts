@@ -17,6 +17,22 @@ describe("work link wakes", () => {
 	const pr = (fields: object) => report("gh-pr acme/widgets#5", prFields(fields));
 	const issue = (fields: object) => report("gh-issue acme/widgets#3", { state: "OPEN", closed: "false", comments: "", prs: "", ...fields });
 
+	test("wait on pr links the PR ref of a finished fork on the ask and names the link command when none is linked", async () => {
+		const registry = Symbol.for("pi-context.registry");
+		const runs = [{ name: "w", state: "done", task: "", work: "a", endedAt: 1, ref: "https://github.com/acme/widgets/pull/5" }];
+		(globalThis as any)[registry] = { all: () => runs, live: () => [] };
+		try {
+			const { work } = await load();
+			pr({});
+			await work({ action: "add", key: "a", text: "fix a" });
+			await work({ action: "add", key: "b", text: "fix b" });
+			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /^waiting on CI, review or merge: a\./);
+			await assert.rejects(work({ action: "wait", key: "b", on: "pr" }), /`work link b <ref>`, then `work wait`/);
+		} finally {
+			delete (globalThis as any)[registry];
+		}
+	});
+
 	async function lead(pi: object = {}) {
 		const sent: any[] = [];
 		const loaded = await load(2, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args), ...pi });

@@ -357,8 +357,16 @@ export default function (pi: ExtensionAPI) {
 				save();
 				return reply(`queue: ${keysOf(rows, "queued").join(", ")}`);
 			}
+			if (params.action === "wait" && params.on === "pr") {
+				const found = ownForks(row, rows, (forkRegistry()?.all() ?? []).filter((fork) => fork.endedAt)).flatMap((fork) => refLinks(fork.ref));
+				const added = found.filter((link) => !row!.links?.some((own) => own.ref === link.ref && own.kind === link.kind));
+				if (added.length) {
+					row!.links = [...(row!.links ?? []), ...added];
+					save();
+				}
+			}
 			if (params.action === "wait" && params.on === "pr" && row.links?.some((link) => !link.events) && (await refreshLinks(ctx, { force: true, wake: false }).then(() => rows.splice(0, rows.length, ...readFile(file).rows)))) row = rows.find((candidate) => candidate.key === key)!;
-			const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && `${key} needs linked PRs that all read open or merged. \`work link\` its PR, or unlink a closed one, first` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait`);
+			const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && `${key} needs linked PRs that all read open or merged. \`work link ${key} <ref>\`, then \`work wait\`, or unlink a closed PR, first` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait`);
 			if (refusal) throw new Error(`${refusal}, keep the ask doing with a fork on it, or \`work drop\` it.`);
 			if (params.action === "drop") rows.splice(rows.indexOf(row), 1);
 			else if (params.action === "start") {
