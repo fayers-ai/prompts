@@ -1,4 +1,4 @@
-// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, and of links other extensions read through the `work:link-sources` event channel, and wakes the lead when a linked PR fails CI, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens.
+// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and wakes the lead when a linked PR fails CI, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens.
 // Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import { branchOf } from "./pi-context/branch.ts";
 import { maxWork } from "./pi-context/fork.ts";
 import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { forkRegistry, pidAlive } from "./pi-context/registry.ts";
-import { applyStates, linkBadge, linkReason, LINK_REFRESH_MS, parseLink, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, useLinkSources } from "./pi-context/work/links.ts";
+import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, parseLink, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, useLinkSources } from "./pi-context/work/links.ts";
 import { fileOf, readFile, repoDir, STATUSES, writeFile, type Status, type WorkFile, type WorkRow } from "./pi-context/work/store.ts";
 
 export type { WorkRow };
@@ -282,7 +282,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "work",
 		label: "Work",
-		description: `Track the user's asks of this session, at most the installed cap (maxWork) in progress. add <key> <text> [task] starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. start, done and drop also act on an ask an ended session left. done <key> ends an ask and names the next queued one. wait <key> [on] marks an ask as blocked on the user while a pinned ask is open (pin it with the asks tool, action add, before calling wait), or with on pr as waiting only on its linked PRs' CI, review or merge once its fork ended and each PR read open or merged, and ends it once its linked PRs merge. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, whose state it tracks, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
+		description: `Track the user's asks of this session, at most the installed cap (maxWork) in progress. add <key> <text> [task] starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. start, done and drop also act on an ask an ended session left. done <key> ends an ask and names the next queued one. wait <key> [on] marks an ask as blocked on the user while a pinned ask is open (pin it with the asks tool, action add, before calling wait), or with on pr as waiting only on its linked PRs' CI, review or merge once its fork ended and each PR read open or merged, and ends it once its linked PRs merge. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, whose state it tracks and which must exist, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("add"), Type.Literal("start"), Type.Literal("done"), Type.Literal("wait"), Type.Literal("drop"), Type.Literal("move"), Type.Literal("list"), Type.Literal("link"), Type.Literal("unlink")]),
 			key: Type.Optional(Type.String({ description: "Short slug, such as fix-login. Required except for list" })),
@@ -307,14 +307,29 @@ export default function (pi: ExtensionAPI) {
 			if (!KEY_PATTERN.test(key)) throw new Error(`key must match ${KEY_PATTERN}`);
 			let row = rows.find((candidate) => candidate.key === key);
 			const save = () => writeFile(file, rows);
+			/** Checks a link stored on the ask. Where it does not exist and this call `added` it, removes it from the ask again, adding `kept` to the error. */
+			const verify = (link: Link, added: boolean, kept = "") =>
+				checkLink(link, ctx.cwd).catch((error: Error) => {
+					if (!added) throw error;
+					const stored = readFile(file).rows;
+					for (const own of [stored.find((candidate) => candidate.key === key), rows.find((candidate) => candidate.key === key)]) {
+						if (own?.links) own.links = own.links.filter((other) => other.ref !== link.ref || other.kind !== link.kind);
+						if (own && !own.links?.length) delete own.links;
+					}
+					writeFile(file, stored);
+					refresh(ctx);
+					throw new Error(`${error.message}${kept}`);
+				});
 			if (params.action === "add") {
 				if (!params.text) throw new Error("add needs text");
 				if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}`);
 				const status = active(rows) < cap ? "doing" : "queued";
-				rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(params.ref ? { links: [parseLink(params.ref, params.kind)] } : {}), status, at: Date.now() });
+				const link = params.ref ? parseLink(params.ref, params.kind) : undefined;
+				rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() });
 				save();
-				if (params.ref) await refreshLinks(ctx, { force: true, wake: false });
-				return reply(status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key));
+				const note = link ? await verify(link, true, `. ${key} was added without the link`) : "";
+				if (link) await refreshLinks(ctx, { force: true, wake: false });
+				return reply(`${status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key)}${note}`);
 			}
 			const source = row || params.action === "wait" || params.action === "move" ? undefined : endedWork(ctx).find((ended) => ended.rows.some((candidate) => candidate.key === key && candidate.status !== "done"));
 			if (source) {
@@ -334,12 +349,14 @@ export default function (pi: ExtensionAPI) {
 				if (!params.ref) throw new Error(`${params.action} needs ref`);
 				const link = parseLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind);
 				const others = (row.links ?? []).filter((own) => own.ref !== link.ref || own.kind !== link.kind);
+				const added = others.length === (row.links?.length ?? 0);
 				row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;
 				if (!row.links.length) delete row.links;
 				const landed = landAsks(rows, ctx.cwd);
 				save();
+				const note = params.action === "link" ? await verify(link, added) : "";
 				if (params.action === "link") await refreshLinks(ctx, { force: true, wake: false });
-				return reply(`${params.action === "link" ? "linked" : "unlinked"} ${key} ${params.action === "link" ? "to" : "from"} ${link.ref}${landed && `\n${landed}`}`);
+				return reply(`${params.action === "link" ? "linked" : "unlinked"} ${key} ${params.action === "link" ? "to" : "from"} ${link.ref}${note}${landed && `\n${landed}`}`);
 			}
 			if (params.action === "move") {
 				const queued = (name: string) => {
