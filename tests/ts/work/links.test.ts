@@ -30,6 +30,14 @@ describe("work link wakes", () => {
 		return { ...loaded, sent, wakes };
 	}
 
+	test("wait on pr sees a link made in the same concurrent batch", async () => {
+		const { work } = await lead();
+		pr({});
+		await work({ action: "add", key: "a", text: "fix a" });
+		const results = await Promise.allSettled([work({ action: "link", key: "a", ref: "https://github.com/acme/widgets/pull/5" }), work({ action: "wait", key: "a", on: "pr" })]);
+		assert.deepEqual(results.map((result) => result.status), ["fulfilled", "fulfilled"]);
+	});
+
 	test("a PR in any repo wakes the lead once when its CI fails, and again once it is blocked", async () => {
 		const { work, wakes } = await lead();
 		pr({});
