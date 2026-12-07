@@ -6,6 +6,7 @@ import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEve
 import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
+import { onlyRuns, pathWords, QUOTED } from "./guard/inline.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -240,7 +241,6 @@ function writeBlock(role: Role, resolved: string | undefined, worktree: string, 
 
 const installedReason = (role: Role, agentDir: string, worktree: string) => `role ${role.name} may not change installed prompt files under ${agentDir}. Edit the source in ${worktree}/src/llm_prompts/prompts/ instead`;
 
-const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
 const GIT_STASH = /(?:^|[;&|\n(]\s*)(?:\w+=\S*\s+|env\s+(?:-\S+\s+)*)*git(?:\s+(?:-[cC]\s+\S+|-\S+))*\s+stash\b(?!\s+(?:list|show)\b)/;
 const shellQuote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 const SEPARATOR = /[;&|\n]/;
@@ -319,56 +319,47 @@ const INLINE_EXEMPT_MCP = ["mcp__memory__*"];
 type InlineGuardSettings = { limit?: unknown; commands?: unknown; mcp?: unknown };
 const stringsOr = (value: unknown, fallback: string[]) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : fallback);
 
-/** Whether every part of the shell command, other than a `cd`, starts with one of `prefixes`. Heredoc bodies and quoted text do not split it. */
-const onlyRuns = (command: string, prefixes: string[]) =>
-	command
-		.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[^]*?\n\s*\2(?=[\s)]|$)/g, "<<$2")
-		.replace(QUOTED, "''")
-		.split(/&&|\|\||[;|\n]/).map((part) => part.trim()).filter((part) => part && !/^cd(\s|$)/.test(part)).every((part) => prefixes.some((prefix) => part === prefix || part.startsWith(`${prefix} `))) && /\S/.test(command);
-
 /**
  * In the top-level session, blocks a work call once `llmPrompts.inlineGuard.limit` work calls ran since the last fork, fork_resume, fork_steer or ask_user call or checkpoint rewind, across user messages.
  * A codemode call is not counted itself: the calls its script makes are, by the same rules. A delegate's MCP call that main runs for it is not counted.
- * Exempt: shell commands of `commands` alone, MCP tools of `mcp`, and a read of a file the latest user message names by path or `mayReadDoc` allows.
+ * Exempt: shell commands of `commands`, with file writes before them, MCP tools of `mcp`, and a read of a file that a user message or tool result named by path since then, or that `mayReadDoc` allows.
  */
 export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()): void {
 	const mayRead = docReader(pi, agentDir);
 	let calls = 0;
-	let userText = "";
-	pi.on("input", ({ text, source }) => {
-		if (source === "extension") return;
-		userText = text;
-	});
+	const named = new Set<string>();
+	const reset = () => {
+		calls = 0;
+		named.clear();
+	};
+	const learn = (text: string) => {
+		for (const word of pathWords(text)) named.add(word);
+	};
+	pi.on("input", ({ text, source }) => void (source !== "extension" && learn(text)));
 	const scripts = new Set<string>();
-	pi.on("tool_result", ({ toolName, toolCallId, parentToolCallId, details, isError }) => {
+	pi.on("tool_result", ({ toolName, toolCallId, parentToolCallId, details, isError, content }) => {
+		for (const part of content ?? []) if (part.type === "text") learn(part.text);
 		if (toolName === "codemode" && parentToolCallId === undefined) scripts.delete(toolCallId);
-		if (toolName === "checkpoint" && !isError && (details as { action?: string } | undefined)?.action === "rewind") calls = 0;
+		if (toolName === "checkpoint" && !isError && (details as { action?: string } | undefined)?.action === "rewind") reset();
 	});
 	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId, input }, { cwd }) => {
 		const scripted = parentToolCallId !== undefined && scripts.has(parentToolCallId) && !(isProxied(toolName) && isForwarded(parentToolCallId, toolName, input));
 		if (parentToolCallId !== undefined && !scripted) return undefined;
 		if (toolName === "codemode") return void scripts.add(toolCallId);
-		if (INLINE_RESET_TOOLS.includes(toolName)) return void (calls = 0);
+		if (INLINE_RESET_TOOLS.includes(toolName)) return reset();
 		if (pi.getFlag("orchestrate") === true || !matches(INLINE_WORK_TOOLS, toolName)) return undefined;
 		const settings = ((pi.getSettings?.() as { llmPrompts?: { inlineGuard?: InlineGuardSettings } } | undefined)?.llmPrompts?.inlineGuard ?? {}) as InlineGuardSettings;
 		if (toolName === "bash" && typeof input.command === "string" && onlyRuns(input.command, stringsOr(settings.commands, INLINE_EXEMPT_COMMANDS))) return undefined;
 		if (toolName.startsWith("mcp__") && matches(stringsOr(settings.mcp, INLINE_EXEMPT_MCP), toolName)) return undefined;
 		const target = (input as { path?: unknown }).path;
-		if (toolName === "read" && typeof target === "string" && target && (mayRead(target, cwd) || namesPath(userText, target, cwd))) return undefined;
+		if (toolName === "read" && typeof target === "string" && target && (mayRead(target, cwd) || [...named].some((word) => samePath(word, target, cwd)))) return undefined;
 		const limit = typeof settings.limit === "number" ? settings.limit : INLINE_WORK_LIMIT;
 		if (calls < limit) return void calls++;
-		return { block: true, reason: `${calls} work calls ran inline since the last fork or checkpoint rewind. Delegate this work to a fork, or checkpoint rewind the finished detour, then retry.` };
+		return { block: true, reason: `${calls} work calls ran inline since the last fork or checkpoint rewind. Nothing in this call ran. Delegate this work to a fork, or checkpoint rewind the finished detour, then retry. Write files with the write tool, not a shell command.` };
 	});
 }
 
-/** Whether a word of `text`, stripped of quotes and trailing punctuation, resolves from `cwd` to the same path as `target`. */
-const namesPath = (text: string, target: string, cwd: string) => {
-	const resolved = path.resolve(cwd, expandHome(target.replace(/^@/, "")));
-	return text.split(/\s+/).some((word) => {
-		const named = word.replace(/^[`'"(<\[@]+|[`'")>\],.:;!?]+$/g, "");
-		return named !== "" && path.resolve(cwd, expandHome(named)) === resolved;
-	});
-};
+const samePath = (word: string, target: string, cwd: string) => path.resolve(cwd, expandHome(word)) === path.resolve(cwd, expandHome(target.replace(/^@/, "")));
 
 /** Tracks the loaded skills and returns whether `mayReadDoc` allows a read of `target` from `cwd`, counting HANDOFF.md in `cwd` and the loaded skill files. */
 function docReader(pi: ExtensionAPI, agentDir: string): (target: string, cwd: string) => boolean {
