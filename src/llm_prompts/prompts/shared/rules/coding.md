@@ -14,8 +14,8 @@ description: Coding guidelines to follow when generating, reviewing, or modifyin
   4. Write it as one readable line.
   5. Write new code.
 - MUST NOT cut trust-boundary validation, data-loss error handling, security or accessibility.
-- Code MUST be self-documenting with descriptive names. Comments MUST describe the code. Add one only for genuinely complex code,
-  or to mark a known limit as `shortcut: <limit>, <when to upgrade>`. A comment MUST NOT describe the change, its reason, or code using it.
+- Code MUST be self-documenting with descriptive names. Comments MUST describe the code. Add one only for genuinely complex code.
+  A comment MUST NOT describe the change, its reason, or code using it.
 - MUST add new imports in the SAME edit as their code.
 - When a change adds or newly requires an env var, config key or setting, MUST update every doc, template and manifest listing it in the SAME change.
 - Code MUST follow the package's existing style.
