@@ -28,6 +28,7 @@ These rules MUST override others.
   `--fixup=<target>` for another angle (keeps the better message).
 - Before amending, MUST check `git -P log --oneline @{u}..HEAD`. Empty output means HEAD is pushed - MUST NOT amend.
   MUST make a new commit instead, except each change to your own PR branch (see `llm-prompts` skill `contribute.md`).
+  With no upstream the check fails (exit 128): MUST check `git -P log --oneline HEAD --not --remotes` instead. A failed check is not empty output.
 - If using a focus chain, the last task MUST be committing the changes.
 - MUST work in a worktree, never the primary checkout or a fresh clone: `git worktree add -b <login>/<slug> ../<repo>-worktrees/<slug> origin/main`.
   Land: rebase onto `main`, `git merge --ff-only` on main, then drop the worktree and branch. llm-prompts, cline-hooks, mcp-memory: land via `llm-prompts contribute sync`.
