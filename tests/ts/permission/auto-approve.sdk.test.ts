@@ -65,3 +65,15 @@ test("/afk turns auto-approve on across a restart, /back turns it off, and a man
 	await restarted.run("/permission-system:auto-approve on own");
 	assert.equal(await (await pi.open()).status(), "auto-approve: off");
 });
+
+test("/back keeps auto-approve on when it was on before /afk, also across a restart", async () => {
+	const pi = await harness();
+	pi.faux.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage([fauxText("ok")])));
+	const first = await pi.open();
+	await first.run("/permission-system:auto-approve on");
+	await first.run("/afk");
+	await first.session.waitForIdle();
+	const restarted = await pi.open();
+	await restarted.run("/back");
+	assert.equal(await restarted.status(), "auto-approve: own (command), forwarded (command)");
+});
