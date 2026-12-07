@@ -8,7 +8,9 @@ from types import SimpleNamespace
 import pytest
 from conftest import FakeSubprocess, run_cli
 
+from llm_prompts.watch.core.condition import expand
 from llm_prompts.watch.sources.command import CommandSource
+from llm_prompts.watch.sources.github_pr import GithubPrSource
 
 
 def test_cli_exits_0_when_the_command_succeeds(
@@ -100,10 +102,16 @@ def test_cli_runs_a_source_an_installed_package_provides(
 def test_cli_exits_1_when_a_field_never_takes_the_value(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert run_cli(monkeypatch, "gh-pr", "1", "--until", "ci=failure") == 1
+    assert run_cli(monkeypatch, "gh-pr", "1", "--until", "ci=bogus") == 1
     assert capsys.readouterr().err == (
-        "watch: ci takes pass, fail, cancelled, pending, approval or none, not 'failure'.\n"
+        "watch: ci takes pass, fail, cancelled, pending, approval or none, not 'bogus'.\n"
     )
+
+
+def test_cli_gh_pr_until_accepts_ci_failure_as_ci_fail() -> None:
+    conditions = expand(["ci=failure"], GithubPrSource.aliases, GithubPrSource.values)
+
+    assert [(c.field, c.value) for c in conditions] == [("ci", "fail")]
 
 
 def test_cli_help_lists_the_values_each_field_takes(
@@ -129,9 +137,9 @@ def test_cli_exits_1_on_a_value_a_field_never_takes_before_any_pr_is_found(
 ) -> None:
     argv = ("gh-pr", "--author", "@me", "--repo", "o/r", "--follow")
 
-    assert run_cli(monkeypatch, *argv, "--until", "ci=failure") == 1
+    assert run_cli(monkeypatch, *argv, "--until", "ci=bogus") == 1
     assert capsys.readouterr().err == (
-        "watch: ci takes pass, fail, cancelled, pending, approval or none, not 'failure'.\n"
+        "watch: ci takes pass, fail, cancelled, pending, approval or none, not 'bogus'.\n"
     )
 
 
