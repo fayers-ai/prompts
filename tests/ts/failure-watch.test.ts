@@ -206,16 +206,23 @@ describe("failure-watch", () => {
 		const done = { toolName: "work", isError: false, input: { action: "done" }, content: [{ type: "text", text: "done x." }] };
 		const read = (file: string, isError = false) => ({ toolName: "read", isError, input: { path: file }, content: [] });
 		const skill = () => path.join(process.env.PI_CODING_AGENT_DIR!, "skills", "retrospective", "SKILL.md");
+		const prompt = (text: string) => ({ message: { role: "user", content: [{ type: "text", text }] } });
 		const settle = async (ext: Awaited<ReturnType<typeof load>>["ext"]) =>
 			(await ext.fire("agent_before_settle", { entries: [] }, ext.ctx)) as { entries: { content: string }[]; continue: boolean } | undefined;
 
-		test("is due after a compaction or work done until the skill is read", async () => {
-			for (const event of ["session_compact", "work"]) {
+		test("is due after a compaction or work done until the skill is read or loaded", async () => {
+			const loads: (() => [string, object, string?])[] = [
+				() => ["tool_result", read(skill())],
+				() => ["tool_result", read("@skills/retrospective/SKILL.md"), process.env.PI_CODING_AGENT_DIR],
+				() => ["message_end", prompt(`<skill name="retrospective" location="${skill()}">\nbody\n</skill>\n\nnow`)],
+			];
+			for (const [event, loaded] of ["session_compact", "work"].flatMap((event) => loads.map((loader) => [event, loader] as const))) {
 				const { ext, note } = await load(true);
 				await (event === "work" ? ext.fire("tool_result", done) : ext.fire("session_compact", {}, ext.ctx));
 				assert.match((await note())!, /retrospective due: you MUST run the retrospective skill/);
 				assert.match((await note())!, /retrospective due/);
-				await ext.fire("tool_result", read(skill()));
+				const [name, payload, cwd] = loaded();
+				await ext.fire(name, payload, cwd ? { ...ext.ctx, cwd } : ext.ctx);
 				assert.equal(await note(), undefined);
 			}
 		});
@@ -236,11 +243,13 @@ describe("failure-watch", () => {
 			assert.equal(await settle(ext), undefined);
 		});
 
-		test("stays due after a failed read or a read of another file with the same suffix", async () => {
+		test("stays due after a failed read, a read of another file with the same suffix, or a skill command that did not load", async () => {
 			const { ext, note } = await load(true);
 			await ext.fire("session_compact", {}, ext.ctx);
 			await ext.fire("tool_result", read(skill(), true));
 			await ext.fire("tool_result", read("/elsewhere/skills/retrospective/SKILL.md"));
+			await ext.fire("input", { text: "/skill:retrospective" }, ext.ctx);
+			await ext.fire("message_end", prompt("/skill:retrospective"), ext.ctx);
 			assert.match((await note())!, /retrospective due/);
 		});
 
