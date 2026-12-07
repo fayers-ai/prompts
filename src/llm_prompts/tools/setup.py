@@ -25,6 +25,7 @@ from ..config.file import config_path, load_config
 from ..git.network import run_with_retries
 from ..git.squash_subject import squash_pr_number
 from . import repos
+from .env.plugin_load import report_installed
 from .env.last_good import (
     STARTUP_CHECK,
     clone_or_self,
@@ -1296,7 +1297,10 @@ def run_setup(
         if not dry_run:
             changed = _repair_unstartable(env) or changed
     if not dry_run:
-        print("\nAll tools installed successfully.")
+        report_installed(
+            _uv_tools_dir() / name / "bin" / "python",
+            check_plugins=_OWN_PACKAGE in (name, *env.members),
+        )
         write_pyproject_stamp()
         write_checkout_stamp(tools)
         telemetry_core.record_public_sources(tools)
