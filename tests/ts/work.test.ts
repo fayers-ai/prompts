@@ -50,13 +50,13 @@ describe("work", () => {
 	});
 
 	test("start of a queued ask at the cap fails, wait frees the slot, and start of a waiting ask at the cap queues it first", async () => {
-		const { work, lastWidget } = await load(1);
+		const { work, lastWidget, pin } = await load(1);
 		await work({ action: "add", key: "a", text: "fix a" });
 		await work({ action: "add", key: "b", text: "fix b" });
 		await work({ action: "add", key: "c", text: "fix c" });
 		await assert.rejects(work({ action: "start", key: "b" }), /cap/);
+		pin();
 		assert.match(await work({ action: "wait", key: "a" }), /waiting on the user: a\. Next queued: b/);
-		assert.match(await work({ action: "wait", key: "a", on: "pr" }), /^waiting on CI, review or merge: a\./);
 		await work({ action: "start", key: "b" });
 		assert.deepEqual(lastWidget(), ["Work \u00b7 1/1", " doing    b", " queued   c", " waiting  a"]);
 		assert.equal(await work({ action: "start", key: "a" }), "We're already working on 1 things: b. I've queued a and will start it when one finishes.");
@@ -125,7 +125,8 @@ describe("work", () => {
 	});
 
 	test("the reply and the note flag a doing ask whose forks all finished, naming live forks with no work key, and a waiting ask a fork finished for", async () => {
-		const { ext, work, ctx } = await load(3);
+		const { ext, work, ctx, pin } = await load(3);
+		pin();
 		const registry = Symbol.for("pi-context.registry");
 		const fork = (name: string, state: string, endedAt?: number) => ({ name, state, task: "", endedAt });
 		let runs = [fork("a", "running")];
@@ -254,6 +255,27 @@ describe("work", () => {
 			assert.match(await work({ action: "list" }), /done a: fix a[\s\S]*b \(its PR merged\)/);
 		});
 
+		test("wait refuses an ask with no open pinned ask, and wait on pr one whose linked PRs are not all read and open or merged, naming the alternatives", async () => {
+			const { work, pin, ctx } = await load();
+			report(prLine("o/r#1", { state: "CLOSED" }), prLine("o/r#2", {}));
+			await work({ action: "add", key: "a", text: "fix a", ref: "TICKET-123" });
+			const keep = "keep the ask doing with a fork on it, or `work drop` it";
+			await assert.rejects(work({ action: "wait", key: "a" }), new RegExp(`a: no pinned ask is open\\. Pin the user's decision with the asks tool, ${keep}\\.`));
+			await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /a needs linked PRs that all read open or merged\. `work link` its PR, or unlink a closed one, first, keep the ask doing/);
+			pin();
+			(ctx.sessionManager.getBranch() as object[]).push({ type: "custom", customType: "pending-asks", data: { action: "resolve", id: "a1" } });
+			await assert.rejects(work({ action: "wait", key: "a" }), /no pinned ask is open/);
+			for (const ref of ["https://github.com/o/r/pull/9", "https://github.com/o/r/pull/1"]) {
+				await work({ action: "link", key: "a", ref });
+				await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /needs linked PRs/);
+				await work({ action: "unlink", key: "a", ref });
+			}
+			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });
+			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /^waiting on CI, review or merge: a\./);
+			pin("a2");
+			assert.match(await work({ action: "wait", key: "a" }), /^waiting on the user: a\./);
+		});
+
 		test("wait on a merged PR and unlink of the last unmerged PR end the ask at once", async () => {
 			const { work } = await load();
 			report(prLine("o/r#1", merged), prLine("o/r#2", {}));
@@ -265,13 +287,13 @@ describe("work", () => {
 			assert.match(await work({ action: "unlink", key: "b", ref: "o/r#2" }), /work: done b, its PRs merged/);
 		});
 
-		test("a merged PR with a closed unmerged one does not end the ask, and flags it", async () => {
+		test("wait on pr refuses an ask with a merged PR and a closed unmerged one", async () => {
 			const { work } = await load();
 			report(prLine("o/r#1", merged), prLine("o/r#2", { state: "CLOSED" }));
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });
-			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /a \(a PR closed unmerged\)/);
-			assert.match(await work({ action: "list" }), /^waiting a/);
+			await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /needs linked PRs/);
+			assert.match(await work({ action: "list" }), /^doing a/);
 		});
 
 		test("a closed PR is still read, so a reopen shows, and a failed read keeps the lines it printed", async () => {
