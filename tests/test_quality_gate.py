@@ -9,6 +9,7 @@ import pytest
 
 from llm_prompts.guards.quality_gate import quality_block
 from llm_prompts.guards.quality_scope import SINCE_FILE
+from llm_prompts.guards.receipts import push_order
 from llm_prompts.home import state_dir
 
 pytestmark = pytest.mark.real_io
@@ -56,6 +57,7 @@ def test_a_push_is_blocked_only_while_the_agent_gate_finds_a_problem(
     marker.write_text("0", encoding="utf-8")
     repo = _repo_with_a_committed_finding(tmp_path / "r")
 
-    message = quality_block(repo)
+    message = quality_block(repo, "`make check`")
 
     assert (message is not None and "a.py" in message) is blocked
+    assert (message is not None and push_order("`make check`") in message) is blocked

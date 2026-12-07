@@ -34,7 +34,14 @@ from .git_directory import (
     subcommand_at,
 )
 from .options import COMMIT_OPTIONS, OptionSpec
-from .receipts import ReceiptStore, review_block, reviewed, tree_fingerprint
+from .receipts import (
+    ReceiptStore,
+    gate_label,
+    push_order,
+    review_block,
+    reviewed,
+    tree_fingerprint,
+)
 from .shell.nodes import HEREDOC_BODY, shell_nodes
 
 if TYPE_CHECKING:
@@ -592,7 +599,7 @@ def _push_target(toplevel: Path, refspec: str) -> tuple[str, str] | None:
 def _quality_block(toplevel: Path) -> str | None:
     from .quality_gate import quality_block
 
-    return quality_block(toplevel)
+    return quality_block(toplevel, gate_label(toplevel))
 
 
 def _unreviewed(toplevel: Path, refspecs: list[str]) -> bool:
@@ -1029,7 +1036,9 @@ class CommitGuard(GatePlugin):
             ):
                 repo = _repo(effective_cwd(commands, index, _root(workspace_roots)))
                 if repo and _unreviewed(repo[0], ["HEAD"]):
-                    return HookResult(block=review_block("gh pr create"))
+                    return HookResult(
+                        block=review_block("gh pr create", gate_label(repo[0]))
+                    )
             verb = _git_verb(cmd)
             if verb is None or commands is None:
                 continue
@@ -1044,7 +1053,7 @@ class CommitGuard(GatePlugin):
             if verb == "push" and _unreviewed(
                 repo[0], _push_refspecs(repo[0], cmd.words)[1]
             ):
-                return HookResult(block=review_block("git push"))
+                return HookResult(block=review_block("git push", gate_label(repo[0])))
             quality = verb == "push" and _quality_block(repo[0])
             if quality:
                 return HookResult(block=quality)
@@ -1116,7 +1125,7 @@ class CommitGuard(GatePlugin):
                     else ""
                 )
                 return HookResult(
-                    block=f"MUST run {gate.label} and see it pass on the current files before git {verb}. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir` or `touch` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed}"
+                    block=f"MUST run {gate.label} and see it pass on the current files before git {verb}. Run it alone in its own shell call, then run git {verb} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir` or `touch` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
                 )
         return None
 
