@@ -50,6 +50,7 @@ for (const [title, leadAge, mode, note, reload] of [["re-seeds from the lead", 0
 				registryOf().restore(registryOf().all().map((run) => (run.state === "lost" ? { ...run, state: "running" as const } : run)));
 				registerFork(pi, [process.execPath, STUB], new Background(pi), async () => "SUMMARY");
 				await handlers.session_start({ reason: "reload" }, ctx);
+				await handlers.before_agent_start({ messageType: "user", prompt: "go" }, ctx);
 			}
 			for (let i = 0; registryOf().all().find((run) => run.name === "late")?.state !== "done" && i < 500; i++) await new Promise((resolve) => setTimeout(resolve, 10));
 			assert.ok(fs.readFileSync(modes, "utf8").split("\n").includes(`${late.id} ${mode}`));
@@ -101,6 +102,7 @@ test("a queued cold continuation keeps its model and summary across a reload", a
 	assert.ok(registryOf().get(old.id)?.queued?.message.includes("Summary of your session so far:\nSUMMARY"));
 	fs.writeFileSync(gate, "");
 	await handlers.session_start({ reason: "reload" }, ctx);
+	await handlers.before_agent_start({ messageType: "user", prompt: "go" }, ctx);
 	for (let i = 0; registryOf().get(old.id)?.state === "running" && i < 500; i++) await new Promise((resolve) => setTimeout(resolve, 10));
 	const unread = registryOf().get(old.id)?.unread ?? "";
 	assert.ok(unread.includes('"--model","prov/mod:high"') && !unread.includes('"--session",'));
