@@ -34,6 +34,7 @@ from .git_directory import (
     subcommand_at,
 )
 from .options import COMMIT_OPTIONS, OptionSpec
+from .pr.draft import ready_block
 from .receipts import (
     ReceiptStore,
     gate_label,
@@ -1035,10 +1036,12 @@ class CommitGuard(GatePlugin):
                 and not _asks_help(cmd.words, 2)
             ):
                 repo = _repo(effective_cwd(commands, index, _root(workspace_roots)))
-                if repo and _unreviewed(repo[0], ["HEAD"]):
-                    return HookResult(
-                        block=review_block("gh pr create", gate_label(repo[0]))
-                    )
+                if block := ready_block(cmd.words[2:]) or (
+                    review_block("gh pr create", gate_label(repo[0]))
+                    if repo and _unreviewed(repo[0], ["HEAD"])
+                    else None
+                ):
+                    return HookResult(block=block)
             verb = _git_verb(cmd)
             if verb is None or commands is None:
                 continue
