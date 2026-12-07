@@ -11,6 +11,7 @@ import shutil
 import tomllib
 from typing import TYPE_CHECKING
 
+from llm_prompts.common.jsonfile import write_text_atomic
 from llm_prompts.common.python_argv import python_argv
 
 if TYPE_CHECKING:
@@ -96,7 +97,8 @@ def write_recover_script(env_dir: Path, snapshot: Path) -> None:
 
     if (script := recover_script(env_dir)) is None:
         return
-    script.write_text(
+    write_text_atomic(
+        script,
         _RECOVER_SCRIPT.format(
             env=shlex.quote(str(env_dir)),
             copy=shlex.quote(str(snapshot)),
@@ -113,7 +115,6 @@ def write_recover_script(env_dir: Path, snapshot: Path) -> None:
             python=shlex.join(python_argv(env_dir / "bin" / "python")),
             check=shlex.quote(STARTUP_CHECK),
         ),
-        encoding="utf-8",
     )
     script.chmod(0o755)
 
