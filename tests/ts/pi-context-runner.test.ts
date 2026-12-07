@@ -128,6 +128,7 @@ describe("RpcChild shutdown", { timeout: 10_000 }, () => {
 
 	test("close terminates a child that ignores the closed input after the grace period", async () => {
 		const child = start({ env: { ...process.env, STUB_IGNORE_EOF: "1" } });
+		await child.prompt("hello");
 		child.close(50);
 		assert.equal((await child.exited).signal, "SIGTERM");
 	});
