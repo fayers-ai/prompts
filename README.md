@@ -65,7 +65,7 @@
 | src/llm\_prompts/config/editor/rows.py                                   |      109 |        9 |     92% |61, 73, 87, 121, 151, 156-157, 187, 191 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      118 |        2 |     98% |  217, 308 |
+| src/llm\_prompts/config/settings.py                                      |      119 |        2 |     98% |  225, 316 |
 | src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |73, 103, 136-139, 149-150, 444-446, 525, 583, 587, 622, 657, 690, 697-698, 710, 719, 722, 736, 760-764, 768, 771, 794, 804-805 |
 | src/llm\_prompts/config/tool\_settings.py                                |      232 |        4 |     98% |86, 157, 209, 314 |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
@@ -272,7 +272,7 @@
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |       95 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1056 |        1 |     99% |        52 |
-| tests/test\_fork\_limits.py                                              |       14 |        0 |    100% |           |
+| tests/test\_fork\_limits.py                                              |       20 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      155 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
 | tests/test\_github\_api.py                                               |      166 |        0 |    100% |           |
@@ -288,7 +288,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
 | tests/test\_install\_codex.py                                            |      273 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     2027 |        1 |     99% |      2921 |
+| tests/test\_install\_pi.py                                               |     2028 |        1 |     99% |      2924 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       54 |        3 |     94% |26, 57, 96 |
@@ -355,7 +355,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **50495** |  **904** | **98%** |           |
+| **TOTAL**                                                                | **50503** |  **904** | **98%** |           |
 
 
 ## Setup coverage badge
