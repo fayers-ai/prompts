@@ -1,5 +1,7 @@
 // Stands in for `pi --mode rpc`: the prompt text picks the behaviour, and a steer ends a turn that says whether a prompt came first.
-const out = (record) => process.stdout.write(`${JSON.stringify(record)}\n`);
+// The prompt "burst" sends its response and its whole turn in one write.
+let burst = null;
+const out = (record) => (burst ? burst.push(record) : process.stdout.write(`${JSON.stringify(record)}\n`));
 const usage = (cacheRead) => ({ input: 10, output: 5, cacheRead, cacheWrite: 1 });
 const respond = (cmd, data) => out({ id: cmd.id, type: "response", command: cmd.type, success: true, data });
 let lastText = null;
@@ -18,6 +20,7 @@ function onPrompt(cmd) {
 	const text = cmd.message;
 	prompted = true;
 	if (text === "crash") process.exit(3);
+	if (text === "burst") burst = [];
 	respond(cmd, { disposition: text === "handled" ? "handled" : "started" });
 	if (text === "handled") lastText = "stale";
 	if (text === "handled" || text === "hang") return;
@@ -45,6 +48,8 @@ function onPrompt(cmd) {
 	if (text === "update") out({ type: "tool_execution_update", toolCallId: "t1", partialResult: { content: [{ type: "text", text: "x".repeat(50_000) }] } });
 	if (text === "notify") out({ type: "extension_ui_request", id: "ui-n", method: "notify", message: "hi" });
 	runTurn(text);
+	if (burst) process.stdout.write(burst.map((record) => `${JSON.stringify(record)}\n`).join(""));
+	burst = null;
 }
 
 function onLine(line) {
