@@ -3259,15 +3259,18 @@ def _write_pi_fork_tiers(path: Path, root_dir: Path, overlay_dirs: list[Path]) -
     _write_if_changed(path, json.dumps(tiers, indent=2) + "\n", path.name, "agents")
 
 
-def _write_pi_fork_limits(path: Path) -> None:
+def _write_pi_fork_limits(agents_dest: Path) -> Path:
     """Write the ``[forks]`` and ``[work]`` limits and the maintenance setting of ``config.toml`` for pi-context.
 
     Args:
-        path: Destination ``forks.json``.
+        agents_dest: The pi agents directory, whose sibling ``pi-context`` holds ``forks.json``.
+
+    Returns:
+        The written ``forks.json`` path.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    content = fork_limits_json()
-    _write_if_changed(path, content, path.name, "agents")
+    path = agents_dest.parent / "pi-context" / "forks.json"
+    _write_if_changed(path, fork_limits_json(), path.name, "agents")
+    return path
 
 
 def _pi_agent_dialect(
@@ -5964,6 +5967,8 @@ def main(
                 pi_offered_extensions or pi_extensions or [],
             )
 
+    if "pi" in frozen_agents & set(targets):
+        _write_pi_fork_limits(dirs["pi"]["agents"])
     for agents_target in ("claude-code", "pi"):
         if agents_target not in active_targets:
             continue
@@ -5985,9 +5990,7 @@ def main(
                 if not pi_failed_sources:
                     _write_pi_fork_tiers(tiers_path, root_dir, overlay_dirs)
                 installed_files["pi"].append(str(tiers_path))
-                limits_path = tiers_path.with_name("forks.json")
-                _write_pi_fork_limits(limits_path)
-                installed_files["pi"].append(str(limits_path))
+                installed_files["pi"].append(str(_write_pi_fork_limits(agents_dest)))
             if agents_target == "pi" and (pi_bundle_held or pi_failed_sources):
                 if pi_failed_sources:
                     log(
