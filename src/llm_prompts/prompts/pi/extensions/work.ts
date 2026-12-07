@@ -372,6 +372,7 @@ export default function (pi: ExtensionAPI) {
 				save();
 				return reply(`queue: ${keysOf(rows, "queued").join(", ")}`);
 			}
+			if (params.action === "wait" && params.on === "pr" && row.links?.some((link) => !link.events) && (await refreshLinks(ctx, { force: true, wake: false }).then(() => true))) row.links = readFile(file).rows.find((candidate) => candidate.key === key)?.links;
 			const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && `${key} needs linked PRs that all read open or merged. \`work link\` its PR, or unlink a closed one, first` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool`);
 			if (refusal) throw new Error(`${refusal}, keep the ask doing with a fork on it, or \`work drop\` it.`);
 			if (params.action === "drop") rows.splice(rows.indexOf(row), 1);
