@@ -78,10 +78,8 @@ const PUSH_REMOTE = "origin";
 const checkoutOf = (tree: Worktree) => tree.checkout ?? tree.path;
 
 const hasLocal = async (repo: string, branch: string) => (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`)).code === 0;
-/** Renames the local branch `branch` to a free `<branch>-backup` or `<branch>-backup-<n>`, which no branch has as its name or ref prefix, with no upstream, and returns the new name. Fails, naming the worktree, when a worktree has `branch` checked out. */
+/** Renames the local branch `branch` to a free `<branch>-backup` or `<branch>-backup-<n>`, which no branch has as its name or ref prefix, with no upstream, and returns the new name. */
 async function backUp(repo: string, branch: string): Promise<string> {
-	const holder = (await gitOut(repo, "worktree", "list", "--porcelain")).split("\n\n").find((entry) => entry.split("\n").includes(`branch refs/heads/${branch}`));
-	if (holder) throw new Error(`the local branch ${branch} has commits its start ref lacks and is checked out in ${holder.split("\n")[0].slice("worktree ".length)}: switch that worktree off it`);
 	let backup = `${branch}-backup`;
 	for (let n = 2; await gitOut(repo, "for-each-ref", "--count=1", `refs/heads/${backup}`); n++) backup = `${branch}-backup-${n}`;
 	await gitOut(repo, "branch", "-m", branch, backup);
@@ -89,8 +87,10 @@ async function backUp(repo: string, branch: string): Promise<string> {
 	return backup;
 }
 
-/** Adds a worktree on the branch `branch` from the commit `from`: a new branch, or a kept one that `from` contains, which moves to `from`. A kept branch with commits `from` lacks is renamed by `backUp` first, and its new name returned. A failed add deletes only the branch it made. An own branch gets the push remote branch of the same name as its upstream, so a plain `git push` works. */
+/** Adds a worktree on the branch `branch` from the commit `from`: a new branch, or a kept one that `from` contains, which moves to `from`. A kept branch with commits `from` lacks is renamed by `backUp` first, and its new name returned. Fails first, naming the worktree and the fix, when another worktree has `branch` checked out. A failed add deletes only the branch it made. An own branch gets the push remote branch of the same name as its upstream, so a plain `git push` works. */
 async function addBranchWorktree(repo: string, dir: string, branch: string, from: string, own: boolean): Promise<string | undefined> {
+	const holder = (await gitOut(repo, "worktree", "list", "--porcelain")).split("\n\n").find((entry) => entry.split("\n").includes(`branch refs/heads/${branch}`));
+	if (holder) throw new Error(`the local branch ${branch} is checked out in ${holder.split("\n")[0].slice("worktree ".length)}: remove that worktree, or pick a new branch name`);
 	const backup = (await hasLocal(repo, branch)) && (await git(repo, "merge-base", "--is-ancestor", `refs/heads/${branch}`, from)).code ? await backUp(repo, branch) : undefined;
 	const made = !backup && (await hasLocal(repo, branch)) ? undefined : await git(repo, "branch", "--no-track", branch, from);
 	const added = made?.code ? made : await git(repo, "worktree", "add", ...(made ? [dir, branch] : ["-B", branch, dir, from]));
