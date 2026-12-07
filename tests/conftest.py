@@ -736,6 +736,14 @@ def in_process_hooks() -> Iterator[None]:
         yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def no_update_lock_wait() -> Iterator[None]:
+    """Make an update that finds the lock held stop at once, not wait the default two minutes."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("LLM_PROMPTS_UPDATE_LOCK_WAIT", "0")
+        yield
+
+
 _FAST_GIT_CONFIG = {
     "core.fsync": "none",
     "maintenance.auto": "false",
