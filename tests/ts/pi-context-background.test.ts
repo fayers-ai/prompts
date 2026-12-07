@@ -53,9 +53,9 @@ describe("Background", () => {
 
 	test("each finished run wakes an idle main at once, while another run is still live", () => {
 		background.finish(ctx(), "a", done(), "OUTCOME done ref:rc");
-		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: true, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } }, { deliverAs: "steer", triggerTurn: true }]]);
+		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } }, { deliverAs: "steer", triggerTurn: true }]]);
 		background.finish(ctx(), "b", done(), "OUTCOME done ref:rc\nASK: keep it?");
-		assert.equal(sent[1][0].content, "[fork b done] ASK: keep it? ref rc\n0 forks still running.");
+		assert.deepEqual([sent[1][0].content, (sent[1][0] as any).display], ["[fork b done] ASK: keep it? ref rc\n0 forks still running.", true]);
 		assert.equal(background.digestMessage()?.content, undefined);
 	});
 
@@ -67,7 +67,7 @@ describe("Background", () => {
 
 	test("a run that needs main wakes it at once and the digest keeps what it asks", () => {
 		background.finish(ctx(), "a", { state: "blocked", outcome: "blocked-on-user", ref: "rc" }, "OUTCOME blocked-on-user ref:rc\nASK: A or B?");
-		assert.equal(sent.length, 1);
+		assert.deepEqual([sent.length, (sent[0][0] as any).display], [1, true]);
 		assert.equal(sent[0][0].content, "[fork a blocked-on-user] ASK: A or B? ref rc\n1 fork still running.");
 	});
 
@@ -168,7 +168,7 @@ describe("Background", () => {
 		await background.steer("a", "one");
 		await background.steer("a", "two");
 		background.finish(ctx(), "a", { state: "failed" }, "boom");
-		assert.match(sent[0][0].content, /\[held steers not delivered: "one", "two"\]/);
+		assert.deepEqual([/\[held steers not delivered: "one", "two"\]/.test(sent[0][0].content), (sent[0][0] as any).display], [true, true]);
 		background.attach("b", { steer: async () => undefined, holding: true, dropped: ["three"], watch: () => () => undefined });
 		assert.equal(background.cancel("b")?.dropped, '[held steers not delivered: "three"]');
 	});
@@ -237,7 +237,7 @@ describe("hooks", () => {
 
 	test("the next run starts with the digest of results that did not wake main, once", () => {
 		finishHeld(ctx(), "a", done(), "OUTCOME done ref:rc");
-		assert.deepEqual(handlers.before_agent_start({}, ctx()), { message: { customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: true, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } } });
+		assert.deepEqual(handlers.before_agent_start({}, ctx()), { message: { customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } } });
 		assert.equal(handlers.before_agent_start({}, ctx()), undefined);
 	});
 
@@ -245,7 +245,7 @@ describe("hooks", () => {
 		background.finish(ctx(false), "a", done(), "OUTCOME done ref:rc");
 		background.finish(ctx(false), "b", done(), "OUTCOME done ref:rc");
 		handlers.turn_end({ message: { role: "assistant", stopReason: "toolUse" } }, ctx(false));
-		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n[fork b done] ref rc\n0 forks still running.", display: true, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }, { name: "b", outcome: "done", state: "done", ref: "rc" }], footer: "0 running" } }, { deliverAs: "steer", triggerTurn: true }]]);
+		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n[fork b done] ref rc\n0 forks still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }, { name: "b", outcome: "done", state: "done", ref: "rc" }], footer: "0 running" } }, { deliverAs: "steer", triggerTurn: true }]]);
 		handlers.turn_end({ message: { role: "assistant", stopReason: "toolUse" } }, ctx(false));
 		assert.equal(sent.length, 1);
 	});
@@ -266,7 +266,7 @@ describe("hooks", () => {
 		background.finish(main, "a", done(), "OUTCOME done ref:rc");
 		handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, main);
 		handlers.agent_settled({ aborted: false }, main);
-		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: true, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } }, { deliverAs: "steer", triggerTurn: true }]]);
+		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } }, { deliverAs: "steer", triggerTurn: true }]]);
 		handlers.agent_settled({ aborted: false }, main);
 		assert.equal(sent.length, 1);
 	});
@@ -283,7 +283,7 @@ describe("hooks", () => {
 	test("a session appends the digest when it settles and continues with it", async () => {
 		finishHeld(ctx(), "a", done(), "OUTCOME done ref:rc");
 		const settled = await handlers.agent_before_settle({ entries: [] }, { ...ctx(), hasUI: true });
-		assert.deepEqual(settled, { entries: [{ type: "custom_message", customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: true, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } }], continue: true });
+		assert.deepEqual(settled, { entries: [{ type: "custom_message", customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } }], continue: true });
 		assert.equal(await handlers.agent_before_settle({ entries: [] }, { ...ctx(), hasUI: true }), undefined);
 	});
 
@@ -485,12 +485,12 @@ describe("renderResults", () => {
 	initTheme();
 	const theme = { fg: (_color: string, text: string) => text, bg: (_color: string, text: string) => text } as any;
 	const options = (expanded: boolean) => ({ expanded, outputPad: 0, keyHint: (_key: string, text: string) => `ctrl+o ${text}`, keyText: () => "ctrl+o" }) as any;
-	const message = (details?: unknown) => ({ role: "custom", customType: "pi-context-results", content: "[fork a done] long body ref rc\n1 fork still running.", display: true, details, timestamp: 1 }) as any;
+	const message = (details?: unknown, content = "[fork a done] long body ref rc\n1 fork still running.") => ({ role: "custom", customType: "pi-context-results", content, display: true, details, timestamp: 1 }) as any;
 	const details = { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" };
 	const shown = (msg: any, expanded: boolean) => renderResults(msg, options(expanded), theme)?.render(60).map((line) => line.trimEnd());
 
-	test("collapsed, a digest of done forks is one row with the footer and the expand hint", () => {
-		assert.deepEqual(shown(message(details), false), ["a done \u00b7 1 running \u00b7 ctrl+o to expand"]);
+	test("collapsed, a digest of done forks is one row with the footer and the expand hint, under any ASK line of a done fork", () => {
+		assert.deepEqual([shown(message(details), false), shown(message(details, "[fork a done] ASK: keep it? ref rc"), false)], [["a done \u00b7 1 running \u00b7 ctrl+o to expand"], ["  ASK: keep it? ref rc", "a done \u00b7 1 running \u00b7 ctrl+o to expand"]]);
 	});
 
 	test("a click opens a collapsed digest to its full text, and a second click closes it", () => {

@@ -48,6 +48,19 @@ describe("status shortcuts", () => {
 		assert.deepEqual(ext.pi.sent, []);
 	});
 
+	test("status lists a finished blocked-on-user fork with an unread digest under waiting on you", async () => {
+		const { ext, ctx, shown } = await load();
+		const registry = Symbol.for("pi-context.registry");
+		(globalThis as any)[registry] = { live: () => [], all: () => [{ name: "ask-b", state: "blocked", task: "t", unread: "ASK: A?" }, { name: "seen-c", state: "blocked", task: "t" }, { name: "ok-a", state: "done", task: "t" }] };
+		try {
+			await ext.fire("input", { text: "status", source: "interactive" }, ctx);
+		} finally {
+			delete (globalThis as any)[registry];
+		}
+		assert.match(shown(), /waiting on you:\n  fork ask-b blocked-on-user/);
+		assert.doesNotMatch(shown(), /ok-a|seen-c/);
+	});
+
 	test("status lists each live fork under the ask it is named after, else under the ask its task names, else on its own", async () => {
 		const { ext, ctx, track, shown } = await load();
 		await track({ action: "add", key: "fix-x", text: "fix x" });
@@ -75,6 +88,14 @@ describe("status shortcuts", () => {
 		assert.deepEqual(await ext.fire("input", { text: "asks", source: "interactive" }, ctx), { action: "handled" });
 		assert.match(shown(), /a1: ok to push\?/);
 		assert.equal(await ext.fire("input", { text: "board", source: "interactive" }, ctx), undefined);
+		assert.deepEqual(ext.pi.sent, []);
+	});
+
+	test("the /status command shows the live forks and the work asks without starting a turn", async () => {
+		const { ext, ctx, track, shown } = await load();
+		await track({ action: "add", key: "a", text: "fix a" });
+		await withForks([{ name: "bg", state: "running", task: "other" }], () => ext.runCommand("status", "", ctx));
+		assert.match(shown(), /doing:\n {2}a: fix a\n {2}fork bg running/);
 		assert.deepEqual(ext.pi.sent, []);
 	});
 });

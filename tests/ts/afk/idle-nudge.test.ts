@@ -29,7 +29,7 @@ test("while AFK is on with no fork live and a writer slot free, main's settle ca
 	registry.start(run("a"));
 	assert.equal(await settle(), undefined);
 	background.cancel("a");
-	const nudge = { entries: [{ type: "custom_message", customType: "pi-context-results", content: "0 forks running while AFK. [slots: 2 writer, 2 reader free: with a writer slot free, staff open work per the afk skill]", display: true }], continue: true };
+	const nudge = { entries: [{ type: "custom_message", customType: "pi-context-results", content: "0 forks running while AFK. [slots: 2 writer, 2 reader free: with a writer slot free, staff open work per the afk skill]", display: false }], continue: true };
 	assert.deepEqual(await settle(), nudge);
 	assert.equal(await settle(), undefined);
 	userWrites();

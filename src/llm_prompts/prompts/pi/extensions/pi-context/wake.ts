@@ -18,7 +18,15 @@ export function wakeReason(run: Run): WakeReason | undefined {
 	return "finished";
 }
 
-const NEVER_CUT = /^(ASK:|DENIED: ")/;
+const ASK_START = '(ASK:|DENIED: ")';
+const NEVER_CUT = new RegExp(`^${ASK_START}`);
+const ASK_LINE = new RegExp(`(^|\\] )${ASK_START}`);
+
+/** The ASK and DENIED lines of a digest or reply text. */
+export const askLines = (text: string): string[] => text.split("\n").filter((line) => ASK_LINE.test(line));
+
+/** Whether the user sees a run's digest line: it failed, is blocked on the user, was lost, or carries an ASK or DENIED line. */
+export const showsUser = (run: Run): boolean => ["blocked", "failed", "lost"].includes(run.state) || askLines(run.unread ?? "").length > 0;
 
 /** The lines of a reply main may keep, each marked whole when it is never cut: a reply call's verdict, findings, asks and denials, then its report quoted, or a text reply's ASK and DENIED lines. */
 function digestParts(reply: string | Reply): { lines: { line: string; whole: boolean }[]; cut: boolean } {
@@ -47,12 +55,13 @@ const paintCode = (fg: Paint, code: string) => fg(CODE_COLORS[code] ?? "muted", 
 const entryHeader = (run: DigestDetails["forks"][number], fg = plain) =>
 	`${fg("customMessageText", `[fork ${run.name} `)}${paintCode(fg, run.outcome ?? run.state)}${fg("customMessageText", "]")}`;
 
-/** A header line per fork that is not done, then one line naming the done forks and the footer, each outcome coloured by kind and the footer dimmed. Refs stay out: main reads them in the message content. */
-export function collapseDigest({ forks, footer }: DigestDetails, fg = plain): string {
+/** A header line per fork that is not done, then the given ASK and DENIED lines indented without their fork header, then one line naming the done forks and the footer, each outcome coloured by kind and the footer dimmed. Refs stay out: main reads them in the message content. */
+export function collapseDigest({ forks, footer }: DigestDetails, fg = plain, asks: string[] = []): string {
 	const done = forks.filter((run) => run.outcome === "done").map((run) => run.name);
 	const doneText = done.length ? `${fg("customMessageText", `${done.join(", ")} `)}${paintCode(fg, "done")}` : "";
 	const last = doneText && footer ? `${doneText}${fg("dim", ` \u00b7 ${footer}`)}` : doneText || (footer && fg("dim", footer));
-	return [...forks.filter((run) => run.outcome !== "done").map((run) => entryHeader(run, fg)), last].filter(Boolean).join("\n");
+	const askText = asks.map((ask) => fg("customMessageText", `  ${ask.replace(/^\[fork [^\]]*\] /, "")}`));
+	return [...forks.filter((run) => run.outcome !== "done").map((run) => entryHeader(run, fg)), ...askText, last].filter(Boolean).join("\n");
 }
 
 /** The PR numbers a text names as `PR #N`, `/pull/N` or `owner/repo#N`. shortcut: numbers only, so PRs of two repos with one number match, upgrade when that misnames a writer. */
