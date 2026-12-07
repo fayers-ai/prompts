@@ -11,7 +11,7 @@ import { isTeam, ROLES } from "./roles.ts";
 import { afterSent, capDigest, collapseDigest, digestLine, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
-import { RUN_TYPE, RunSaves, savedRuns } from "./run-saves.ts";
+import { RUN_TYPE, RunSaves, savedRuns, savedRunsIn } from "./run-saves.ts";
 
 export const RESULTS_TYPE = "pi-context-results";
 
@@ -84,6 +84,8 @@ export class Background {
 	view: LiveView | undefined;
 	/** Adds the free fork slots to the digest's live count, when set. */
 	capacity: Capacity | undefined;
+	/** The session file, where another pi process on this session saves the runs it runs. */
+	sessionFile: string | undefined;
 
 	constructor(pi: Pick<ExtensionAPI, "sendMessage" | "appendEntry">, registry: Registry = registryOf()) {
 		this.pi = pi;
@@ -203,12 +205,20 @@ export class Background {
 		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: true, details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
 	}
 
-	/** While AFK is on with no fork live and a writer slot free, a results message telling main to staff open work, once until a fork starts or `userWrote` is called. */
+	/** While AFK is on with no fork live here or in another pi process and a writer slot free, a results message telling main to staff open work, once until a fork starts or `userWrote` is called. */
 	idleNudge(): { customType: string; content: string; display: true } | undefined {
-		if (this.registry.live().length) return void (this.nudged = false);
+		if (this.registry.live().length || this.runsLiveElsewhere()) return void (this.nudged = false);
 		if (this.nudged || !this.capacity?.afk?.() || !this.capacity.limit("writer")) return undefined;
 		this.nudged = true;
 		return { customType: RESULTS_TYPE, content: `0 forks running while AFK.${this.slotsNote([])}${this.workNote()}`, display: true };
+	}
+
+	/** Whether a lost run still runs in another live pi process, by the latest record that process saved to the session file. */
+	private runsLiveElsewhere(): boolean {
+		const elsewhere = this.registry.all().filter((run) => run.state === "lost" && runsElsewhere(run));
+		if (!elsewhere.length) return false;
+		const saved = this.sessionFile ? savedRunsIn(this.sessionFile) : new Map<string, Run>();
+		return elsewhere.some((run) => isLive(saved.get(run.id) ?? { ...run, state: "running" }));
 	}
 
 	/** Lets the idle nudge fire again after a user message. */
@@ -327,6 +337,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 	};
 
 	pi.on("session_start", (event, ctx) => {
+		background.sessionFile = ctx.sessionManager.getSessionFile?.();
 		stopSaving?.();
 		const entries = entriesOf(ctx.sessionManager);
 		const latest = savedRuns(entries, RUN_TYPE, runSaves);

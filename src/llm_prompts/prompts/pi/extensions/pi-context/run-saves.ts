@@ -1,4 +1,5 @@
 // Saves a run whole once and then only its changed fields, and merges those records back into the runs on restore.
+import fs from "node:fs";
 import { isOwnRun, type Run } from "./registry.ts";
 
 /** The custom entry type a session saves its runs under. */
@@ -40,4 +41,20 @@ export function savedRuns(entries: { type: string; customType?: string; data?: u
 	}
 	saves.reset(latest.values());
 	return latest;
+}
+
+/** The latest state of each own run as saved in session file `file` now, such as by another pi process on the session, skipping a line still being written. */
+export function savedRunsIn(file: string): Map<string, Run> {
+	let lines: string[] = [];
+	try {
+		lines = fs.readFileSync(file, "utf8").split("\n");
+	} catch {}
+	const entries = lines.flatMap((line) => {
+		try {
+			return [JSON.parse(line)];
+		} catch {
+			return [];
+		}
+	});
+	return savedRuns(entries, RUN_TYPE, new RunSaves());
 }
