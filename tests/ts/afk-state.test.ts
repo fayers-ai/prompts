@@ -181,3 +181,26 @@ test("auto-approve turns on at /afk and the AFK key, off at /back even with an a
 	fire("session_tree");
 	assert.deepEqual(sent.slice(3), ["off", "on"]);
 });
+
+test("/back keeps auto-approve on for forwarded asks until the forks live at /back finish, and a fork started after /back does not hold it", () => {
+	const { dir } = setup();
+	let live = ["a", "b"];
+	const host = { ...fakePi([]), sent: [] as string[] };
+	Object.assign(host.pi, { getCommands: () => [{ name: "permission-system:auto-approve" }], sendUserMessage: (text: string) => host.sent.push(text.split(" ").slice(1).join(" ")) });
+	registerAfkState(host.pi as any, dir, (ctx: any) => afkOn(ctx.sessionManager.getBranch()), registerAutoApprove(host.pi as any, () => live));
+	host.fire("session_start");
+	host.run("afk");
+	host.run("back");
+	assert.deepEqual(host.sent, ["on", "off own"]);
+	live = ["b", "c"];
+	host.fire("agent_end");
+	assert.deepEqual(host.sent, ["on", "off own"]);
+	live = ["c"];
+	host.fire("agent_end");
+	host.fire("agent_end");
+	assert.deepEqual(host.sent, ["on", "off own", "off forwarded"]);
+	host.run("afk");
+	live = [];
+	host.run("back");
+	assert.deepEqual(host.sent.slice(3), ["on", "off"]);
+});
