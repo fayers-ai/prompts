@@ -145,6 +145,10 @@ export class LiveView {
 
 	constructor(registry: Registry = registryOf(), received: (run: Run) => boolean = () => false, events?: Pick<ExtensionAPI["events"], "emit">) {
 		this.registry = registry;
+		registry.progress = (id) => {
+			const activity = this.activity.get(id);
+			return activity ? { last: activity.last, context: activity.usage?.context } : {};
+		};
 		this.received = received;
 		this.events = events;
 	}
@@ -224,12 +228,14 @@ export class LiveView {
 		const row = (run: Run, prefix: string): string => {
 			if (!isLive(run)) return fit(paint.fg("dim", `${prefix}${FINISH_GLYPH[run.state] ?? "\u2717"} ${run.name} ${roleTag(run, PLAIN)} ${run.state}`));
 			const activity = this.activity.get(run.id);
-			const turns = activity?.turns ?? 0;
+			const turns = activity?.turns ?? run.turnsUsed ?? 0;
+			const usage = activity?.usage ?? (run.context === undefined ? undefined : { context: run.context, cache: 1 });
+			const last = activity?.last ?? run.last;
 			const glyph = run.queued ? paint.fg("dim", "\u25cb") : run.state === "landing" ? paint.fg("success", "\u21b3") : paint.fg("accent", frame);
-			const counted = this.registry.get(run.id) ? ` \u00b7 ${turns} turn${turns === 1 ? "" : "s"}` : "";
-			const meta = paint.fg("dim", `${run.queued ? "queued" : `${elapsed(now - run.startedAt)}${counted}`}${targetText(run)}`) + usageText(activity?.usage, windowFor(run, this.modelRegistry, this.window), paint) + (run.state === "landing" ? paint.fg("dim", " \u00b7 landing") : "") + (run.next ? paint.fg("dim", ` \u00b7 next: ${run.next}`) : "");
+			const counted = ` \u00b7 ${turns} turn${turns === 1 ? "" : "s"}`;
+			const meta = paint.fg("dim", `${run.queued ? "queued" : `${elapsed(now - run.startedAt)}${counted}`}${targetText(run)}`) + usageText(usage, windowFor(run, this.modelRegistry, this.window), paint) + (run.state === "landing" ? paint.fg("dim", " \u00b7 landing") : "") + (run.next ? paint.fg("dim", ` \u00b7 next: ${run.next}`) : "");
 			const head = `${prefix}${glyph} ${paint.fg("accent", paint.bold(run.name))} ${roleTag(run, paint)}`;
-			const details = `${meta}${activity?.last ? `  ${paint.fg("muted", activity.last)}` : ""}`;
+			const details = `${meta}${last ? `  ${paint.fg("muted", last)}` : ""}`;
 			return fit(Number.isFinite(width) ? `${head} ${truncateToWidth(details, Math.max(0, width - visibleWidth(head) - 1))}` : `${head} ${details}`);
 		};
 		const drawn = new Set<Run>();
@@ -319,6 +325,7 @@ export class LiveView {
 	/** Shows `text` as a fork's activity until its next step, or clears it. */
 	note(runId: string, text: string | undefined): void {
 		this.activity.set(runId, { ...(this.activity.get(runId) ?? { turns: 0 }), last: text });
+		this.registry.writeMembers();
 		this.schedule();
 	}
 
@@ -341,6 +348,7 @@ export class LiveView {
 			if (text.trim()) activity.last = short(text);
 		} else return;
 		this.activity.set(runId, activity);
+		this.registry.writeMembers();
 		this.schedule();
 	}
 }

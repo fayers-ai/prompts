@@ -161,8 +161,8 @@ test("a team's members show under its row from the file the team writes in its r
 	fs.writeFileSync(path.join(dir, MEMBERS_FILE), JSON.stringify([member({ id: "m1", name: "builder", role: "writer" }), member({ id: "m2", name: "checker", model: "prov/anthropic.claude-sonnet-5:low" }), member({ id: "m3", name: "gone", state: "done" })]));
 	assert.deepEqual(view.lines(65_000)?.slice(1), [
 		"\u25d3 lead-team [team] 1m00s \u00b7 0 turns",
-		"  \u251c \u25d3 builder [writer] 30s",
-		"  \u2514 \u25d3 checker [reader \u00b7 sonnet] 30s",
+		"  \u251c \u25d3 builder [writer] 30s \u00b7 0 turns",
+		"  \u2514 \u25d3 checker [reader \u00b7 sonnet] 30s \u00b7 0 turns",
 	]);
 });
 
@@ -173,6 +173,25 @@ test("a team writes its members' state to its run dir", () => {
 	registry.start(run({ id: "m1", name: "builder", owner: "t" }));
 	registry.update("m1", { state: "done" });
 	assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).map((member: Run) => [member.name, member.state]), [["builder", "done"]]);
+});
+
+test("a team member's row shows its turns, context and last call, as the team writes them", () => {
+	const dir = tempDir("team");
+	const teamRegistry = new Registry(path.join(dir, MEMBERS_FILE));
+	const teamView = new LiveView(teamRegistry);
+	const listeners: ((record: any) => void)[] = [];
+	teamRegistry.start(run({ id: "m1", name: "builder", role: "writer", owner: "t", startedAt: 35_000 }));
+	teamView.watch("m1", { watch: (listener) => (listeners.push(listener), () => undefined) });
+	teamRegistry.update("m1", { turnsUsed: 2 });
+	for (const record of [
+		{ type: "message_end", message: { role: "assistant", content: [], usage: { input: 1_000, cacheRead: 40_000, output: 2_000 } } },
+		{ type: "tool_execution_start", toolName: "bash", args: { command: "git status" } },
+	]) listeners.forEach((listener) => listener(record));
+	const registry = new Registry();
+	const view = new LiveView(registry);
+	view.window = 1_000_000;
+	registry.start(run({ id: "t", name: "lead-team", role: "team", files: dir, startedAt: 5_000 }));
+	assert.equal(view.lines(65_000)?.[2], "  \u2514 \u25d3 builder [writer] 30s \u00b7 2 turns \u00b7 ctx 43k/1M  bash: git status");
 });
 
 test("a fork row with a long command fits in 100 columns and shows the tool with a 40 character command", () => {
