@@ -6,6 +6,7 @@ import os
 import pwd
 import shlex
 import shutil
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -65,20 +66,18 @@ def test_command_exit_does_not_see_host_secrets(
 
 
 @pytest.mark.skipif(not shutil.which("bwrap"), reason="bwrap is absent")
-def test_a_linux_cell_cannot_see_or_change_a_sibling_cell_in_the_temp_dir(
-    tmp_path: Path,
-) -> None:
-    cell, sibling = tmp_path / "cell", tmp_path / "sibling"
-    cell.mkdir()
-    sibling.mkdir()
-    (sibling / "memory.db").write_text("secret")
-    sandbox = SandboxPolicy((cell,))
-
-    assert command_exit(f"test ! -e {sibling}/memory.db", cell, sandbox=sandbox)
-    assert not command_exit(f"touch {sibling}/new", cell, sandbox=sandbox)
-    assert not (sibling / "new").exists()
-    assert command_exit(f"touch {cell}/mine", cell, sandbox=sandbox)
-    assert (cell / "mine").exists()
+def test_a_linux_cell_cannot_see_or_change_a_sibling_cell_in_the_temp_dir() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        cell, sibling = Path(temp) / "cell", Path(temp) / "sibling"
+        cell.mkdir()
+        sibling.mkdir()
+        (sibling / "memory.db").write_text("secret")
+        sandbox = SandboxPolicy((cell,))
+        assert command_exit(f"test ! -e {sibling}/memory.db", cell, sandbox=sandbox)
+        assert not command_exit(f"touch {sibling}/new", cell, sandbox=sandbox)
+        assert not (sibling / "new").exists()
+        assert command_exit(f"touch {cell}/mine", cell, sandbox=sandbox)
+        assert (cell / "mine").exists()
 
 
 @pytest.mark.skipif(not shutil.which("bwrap"), reason="bwrap is absent")
