@@ -1,7 +1,11 @@
-// Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task.
+// Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead instead of with an emoji)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { CONTINUE_MESSAGE as CD_CONTINUE } from "./cd.ts";
+import { branchOf } from "./pi-context/branch.ts";
+import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "./reload-now.ts";
+import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "./restart.ts";
 
 const PARAMETERS = Type.Object({
 	instructions: Type.String({
@@ -11,8 +15,33 @@ const PARAMETERS = Type.Object({
 
 const CONTINUE_MESSAGE =
 	"Compaction finished. Before acting, re-read each in-progress memory `task/` entity the summary names, in the memory project the summary names for it. Then continue the task from the summary. If nothing is open, ";
-const continueMessage = () =>
+export const continueMessage = () =>
 	CONTINUE_MESSAGE + (process.env.PI_CONTEXT_CHILD ? "reply to your lead in your required format." : "reply with one emoji.");
+
+export const COMPACT_FAILED = "Compaction failed: ";
+const NO_REPLY = "Compaction refused: this turn has no reply to the user's last message yet. First write your reply to it as text, then call compact_now again.";
+
+type Entry = { type: string; message?: { role?: string; content?: unknown } };
+const parts = (content: unknown): { type?: string; text?: unknown }[] => (Array.isArray(content) ? content : [{ type: "text", text: content }]);
+const textOf = (content: unknown) => parts(content).flatMap((part) => (part?.type === "text" ? [String(part.text ?? "")] : [])).join("");
+const isFinishedReply = (entry: Entry | undefined) => entry?.message?.role === "assistant" && !parts(entry.message.content).some((part) => part?.type === "toolCall");
+const extensionSent = (text: string) => text.startsWith(COMPACT_FAILED) || [continueMessage(), RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE].includes(text);
+
+/** Whether the run the user's last message started still has no assistant reply text. A run starts at a user message, or at a custom message that follows a finished reply (a fork result, a work notice). Custom messages sent with the user's message or steered in mid-run, and the continue messages extensions send as the user, do not count. */
+const awaitsReply = (entries: Entry[]) => {
+	const messages = entries.filter((entry) => entry.type === "message" || entry.type === "custom_message");
+	for (let index = messages.length - 1; index >= 0; index--) {
+		const { message } = messages[index];
+		if (message?.role === "user") {
+			return !extensionSent(textOf(message.content)) && !messages.slice(index + 1).some((entry) => entry.message?.role === "assistant" && textOf(entry.message.content).trim());
+		}
+		if (messages[index].type !== "custom_message") continue;
+		let before = index - 1;
+		while (before >= 0 && messages[before].type === "custom_message") before--;
+		if (before < 0 || isFinishedReply(messages[before])) return false;
+	}
+	return false;
+};
 
 export default function (pi: ExtensionAPI) {
 	let pendingSummary: string | undefined;
@@ -61,7 +90,7 @@ export default function (pi: ExtensionAPI) {
 			onError: (error) => {
 				pendingSummary = undefined;
 				notify(ctx, `Compaction failed: ${error.message}`, "error");
-				pi.sendUserMessage(`Compaction failed: ${error.message}. Continue the task.`, { deliverAs: "followUp" });
+				pi.sendUserMessage(`${COMPACT_FAILED}${error.message}. Continue the task.`, { deliverAs: "followUp" });
 			},
 		});
 	});
@@ -73,7 +102,9 @@ export default function (pi: ExtensionAPI) {
 			"Compact this session's context. It ends the turn at once. `instructions` is the summary that replaces the old context. It follows the context-window rule for summaries: goals, then open tasks, asks and decisions, naming each in-progress memory `task/` entity with its memory project, with each PR, issue, CI or merge state timed or left out. Messages that arrive later stay in context. The session continues automatically after compaction.",
 		promptSnippet: "Compact the session context with a model-written summary",
 		parameters: PARAMETERS,
-		async execute(_toolCallId, params) {
+		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+			if (!process.env.PI_CONTEXT_CHILD && awaitsReply(branchOf(ctx.sessionManager) as unknown as Entry[]))
+				return { content: [{ type: "text", text: NO_REPLY }], details: {}, isError: true };
 			requested = params.instructions;
 			return {
 				content: [{ type: "text", text: "Compaction requested. The turn ends and pi compacts now, then sends a message to continue." }],

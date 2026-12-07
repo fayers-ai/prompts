@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { CONTINUE_MESSAGE as CD_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/cd.ts";
+import { COMPACT_FAILED, continueMessage } from "../../src/llm_prompts/prompts/pi/extensions/compact-now.ts";
+import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/reload-now.ts";
+import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/restart.ts";
 import { loadExtension, useEnv } from "./helpers.ts";
 
 const entry = (id: string, type = "message", role = "user") => ({ id, type, message: { role } });
@@ -116,5 +120,45 @@ describe("compact_now", () => {
 		const branch = [entry("old"), entry("result", "message", "toolResult"), entry("late"), entry("later")];
 		const result = await beforeCompact(ext, branch, "later");
 		assert.equal(result.compaction.firstKeptEntryId, "later");
+	});
+
+	const said = (text: string, tool = true) => ({ type: "message", message: { role: "assistant", content: [...(text ? [{ type: "text", text }] : []), ...(tool ? [{ type: "toolCall", name: "compact_now" }] : [])] } });
+	const user = { type: "message", message: { role: "user", content: "why?" } };
+	const custom = (customType: string) => ({ type: "custom_message", customType });
+	const refused = async (branch: unknown[]) => {
+		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch } } });
+		const result = await ext.callTool("compact_now", { instructions: "summary" });
+		return result.terminate !== true && result.isError === true && /write your reply/.test(result.content[0].text);
+	};
+
+	test("refuses until the turn has reply text for the user's last message, unless a non-user message started the turn", async () => {
+		assert.equal(await refused([user, said("")]), true);
+		assert.equal(await refused([user, said("  ", false), said("")]), true);
+		assert.equal(await refused([said("old answer", false), user, said("")]), true);
+		assert.equal(await refused([user, said("Because X.", false), said("")]), false);
+		assert.equal(await refused([user, said("Because X.")]), false);
+		assert.equal(await refused([user, said("", false), custom("fork"), said("")]), false);
+		assert.equal(await refused([said("done", false), custom("fork"), custom("no-yap"), said("")]), false);
+	});
+
+	test("still refuses when the user's turn carries custom messages sent with it or steered in mid-turn", async () => {
+		assert.equal(await refused([user, custom("fork"), custom("cache-miss-notice"), said("")]), true);
+		const toolResult = { type: "message", message: { role: "toolResult", content: [] } };
+		assert.equal(await refused([user, said(""), toolResult, custom("load-when"), said("")]), true);
+	});
+
+	test("treats the continue messages that extensions send as the user as non-user turn starts", async () => {
+		const sent = (content: string) => ({ type: "message", message: { role: "user", content: [{ type: "text", text: content }] } });
+		for (const text of [continueMessage(), `${COMPACT_FAILED}timeout. Continue the task.`, RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE])
+			assert.equal(await refused([sent(text), said("")]), false, text);
+	});
+
+	test("lets a delegate compact without reply text, since it answers through reply", async () => {
+		process.env.PI_CONTEXT_CHILD = "1";
+		try {
+			assert.equal(await refused([user, said("")]), false);
+		} finally {
+			process.env.PI_CONTEXT_CHILD = "";
+		}
 	});
 });
