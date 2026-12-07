@@ -8,12 +8,15 @@ import tomllib
 from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, distribution, entry_points
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import tomlkit
 
 from ..telemetry_core import DEPENDENCIES
 from ..tools.setup import redact_credentials
+
+if TYPE_CHECKING:
+    from .edit import LoadedConfig
 
 GROUP = "llm_prompts.settings"
 _TYPES = ("boolean", "integer", "number", "string")
@@ -333,6 +336,11 @@ def read_values(tool: Tool) -> dict[str, Any]:
         raise ValueError(f"{tool.name}: {tool.config_file} is not valid TOML") from None
     except (OSError, UnicodeDecodeError):
         raise ValueError(f"{tool.name}: {tool.config_file} cannot be read") from None
+
+
+def shown_values(tool: Tool, loaded: LoadedConfig) -> dict[str, Any]:
+    """Return the values the tool exports, else the values in its ``loaded`` file."""
+    return tool.values if tool.values is not None else loaded.doc.unwrap()
 
 
 def shown(value: Any) -> str:

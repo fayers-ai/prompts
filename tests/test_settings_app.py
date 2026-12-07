@@ -648,6 +648,40 @@ def test_a_bool_set_back_to_its_default_is_removed_from_the_file(
     assert tool_file.read_text(encoding="utf-8") == "max_memory_mb = 5\n"
 
 
+def test_a_value_the_tool_exports_is_shown_over_its_file(
+    isolated_config_dir: Path, tmp_path: Path
+) -> None:
+    _write_config(isolated_config_dir, _TOOL)
+    tool_file = tmp_path / "config.toml"
+    tool_file.write_text("old_enabled = true\n", encoding="utf-8")
+    tool = _tool(tool_file)._replace(values={"enabled": True, "limits": {"a": 1}})
+
+    async def labels() -> list[str]:
+        app = SettingsApp(load_doc(), [tool])
+        async with app.run_test():
+            return _labels(app)
+
+    shown = [" ".join(label.split()) for label in asyncio.run(labels())]
+    assert "enabled true" in shown
+    assert "limits = {a = 1}, not editable here" in shown
+
+
+def test_a_reset_that_leaves_the_tool_file_unchanged_is_not_saved(
+    isolated_config_dir: Path, tmp_path: Path
+) -> None:
+    _write_config(isolated_config_dir, _TOOL)
+    tool_file = tmp_path / "config.toml"
+    tool_file.write_text("old_enabled = true\n", encoding="utf-8")
+    tool = _tool(tool_file)._replace(values={"enabled": True})
+
+    review, app = _run(("cline-hooks", "enabled", "d"), tools=[tool])
+
+    assert "cline-hooks enabled is not changed" in " ".join(review.split())
+    assert "Nothing to save." in review
+    assert app.return_value is not True
+    assert tool_file.read_text(encoding="utf-8") == "old_enabled = true\n"
+
+
 def test_a_setting_it_cannot_edit_is_shown_read_only(
     isolated_config_dir: Path, tmp_path: Path
 ) -> None:
