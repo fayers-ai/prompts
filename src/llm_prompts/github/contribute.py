@@ -205,10 +205,8 @@ def _reflog(repo: Path, ref: str) -> list[str]:
 def _refs_moved() -> None:
     """Forget the git reads that depend on where refs point. Call it after anything moves a ref."""
     _reflogs.clear()
-    _git_cached.cache_clear()
-    _git_contains.cache_clear()
-    _refs.cache_clear()
-    _snapshot.cache_clear()
+    for cached in (_git_cached, _git_contains, _refs, _snapshot, _default_branch):
+        cached.cache_clear()
 
 
 def _heads(repo: Path) -> dict[str, str]:
@@ -299,6 +297,7 @@ def _pr_view(repo: Path, number: int, fields: str) -> Any:
     return with_retries(partial(github_api.pr_view, repo, number, fields.split(",")))
 
 
+@cache
 def _default_branch(repo: Path, remote: str) -> str:
     """Return the branch ``remote`` points its HEAD at, else the checked-out branch's same-named upstream there, else ``main``."""
     try:
@@ -324,14 +323,16 @@ def fetch_base(repo: Path, remote: str) -> None:
 def base_ref(repo: Path) -> str:
     """Return the base ref to diff against: the default branch of ``upstream`` post-fork, else of ``origin``."""
     remote = (
-        "upstream" if "upstream" in _git("remote", repo=repo).splitlines() else "origin"
+        "upstream"
+        if "upstream" in _git_cached(repo, "remote").splitlines()
+        else "origin"
     )
     return f"{remote}/{_default_branch(repo, remote)}"
 
 
 def stale_main_warning(repo: Path, base: str) -> str | None:
     """Warn if a commit on ``main`` is already reachable from ``base`` (e.g. squash-merged upstream)."""
-    output = _git("cherry", base, "main", repo=repo)
+    output = _git_cached(repo, "cherry", base, "main")
     if not any(line.startswith("-") for line in output.splitlines()):
         return None
     return (
@@ -703,7 +704,7 @@ def _base_reader(repo: Path, base: str) -> Callable[[str], str]:
 
     def read(path: str) -> str:
         try:
-            return _git("show", f"{base}:{path}", repo=repo)
+            return _git_cached(repo, "show", f"{base}:{path}")
         except subprocess.CalledProcessError as error:
             raise _missing_on_base(path) from error
 

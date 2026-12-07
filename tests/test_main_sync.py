@@ -271,7 +271,11 @@ LOCAL_AUTHOR = (
 
 @pytest.fixture(autouse=True)
 def _replays_change_the_tree(fake_subprocess: FakeSubprocess) -> None:
-    """Answer the replay's tip, floor and change trees as distinct, so no replay looks empty."""
+    """Answer the replay's tip, floor and change trees as distinct, so no replay looks empty, and each merge input as a commit."""
+    fake_subprocess.on_match(
+        lambda argv: "--batch-check=%(objectname) %(objecttype)" in argv,
+        stdout="b commit\no commit\nt commit\n",
+    )
     fake_subprocess.on_match(
         lambda argv: (
             "rev-parse" in argv and sum(arg.endswith("^{tree}") for arg in argv) == 3
@@ -790,8 +794,11 @@ class TestMergeTree:
     def test_tree_input_merges_as_a_commit(
         self, fake_subprocess: FakeSubprocess
     ) -> None:
-        fake_subprocess.on("cat-file", "-t", "base", stdout="tree\n")
-        fake_subprocess.on("commit-tree", "base", stdout="commit-b\n")
+        fake_subprocess.on_match(
+            lambda argv: "--batch-check=%(objectname) %(objecttype)" in argv,
+            stdout="tree-b tree\no commit\nt commit\n",
+        )
+        fake_subprocess.on("commit-tree", "tree-b", stdout="commit-b\n")
         fake_subprocess.on("merge-tree", stdout="tree-x\n")
 
         _merge_tree(REPO, "base", "ours", "theirs")
