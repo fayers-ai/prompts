@@ -203,6 +203,20 @@ describe("a warm fork's first request", () => {
 		assert.equal(await forkRequest(own), undefined);
 	});
 
+	const forkTool = (properties: Record<string, unknown>, required: string[]) => ({ name: "fork", input_schema: { type: "object", properties, required } });
+	const leadWithFork = { ...lead, tools: [...lead.tools, forkTool({ task: { type: "string" } }, ["task"])] };
+
+	test("sends main's prefix when a tool of the same name only adds an optional parameter, as an update since main loaded does", async () => {
+		const own = { ...reinstalled, tools: [forkTool({ task: { type: "string" }, priority: { type: "number" } }, ["task"])] };
+		const sent = await forkRequest(own, leadWithFork);
+		assert.deepEqual([sent.system, sent.tools], [leadWithFork.system, leadWithFork.tools]);
+	});
+
+	test("keeps its own prefix when a tool of the same name adds a required parameter", async () => {
+		const own = { ...reinstalled, tools: [forkTool({ task: { type: "string" }, priority: { type: "number" } }, ["task", "priority"])] };
+		assert.equal(await forkRequest(own, leadWithFork), undefined);
+	});
+
 	test("keeps its own prefix on a request without tools, such as its compaction summary", async () => {
 		assert.equal(await forkRequest({ system: "Summarize the conversation", messages: [] }), undefined);
 	});
