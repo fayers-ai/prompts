@@ -173,7 +173,7 @@ const extendsSchema = ({ properties: mainProperties = {}, required: mainRequired
 	ownRequired.every((key) => mainRequired.includes(key));
 
 let lastPrefix: Prefix | undefined;
-/** Remembers the system prompt and tools of main's latest provider request that declares tools, which a compaction summary does not. */
+/** Remembers the system prompt and tools, as sent, of the latest provider request of main or a team that declares tools, which a compaction summary does not. */
 export function trackPrefix(pi: ExtensionAPI): void {
 	pi.on("before_provider_request", ({ payload }) => {
 		if (toolsOf(payload as Prefix).length) lastPrefix = prefixOf(payload as Prefix);
@@ -182,7 +182,7 @@ export function trackPrefix(pi: ExtensionAPI): void {
 
 export const LEAD_PREFIX_FILE = "lead-prefix.json";
 
-/** Writes the system prompt and tools of main's latest provider request into a warm fork's run directory. */
+/** Writes the system prompt and tools of the forking session's latest provider request into a warm fork's run directory. */
 export function writeLeadPrefix(dir: string): void {
 	if (lastPrefix) fs.writeFileSync(path.join(dir, LEAD_PREFIX_FILE), JSON.stringify(lastPrefix), { mode: 0o600 });
 }
@@ -191,7 +191,7 @@ export function writeLeadPrefix(dir: string): void {
 export function useCacheKey(pi: ExtensionAPI, cacheKey: string): void {
 	pi.on("before_provider_request", ({ payload }) => ((payload as Prefix).prompt_cache_key === undefined ? undefined : { ...(payload as object), prompt_cache_key: cacheKey }));
 }
-/** In a warm fork: sends main's system prompt (cwd included), tools and prompt cache key verbatim in place of its own when main declares each of its tools with parameters the fork's tools still accept, so its requests read main's prompt cache. The fork's own task carries any worktree line. A call to a tool of main's that the fork lacks or its role blocks fails at execution. */
+/** In a warm fork: sends the forking session's system prompt (cwd included), tools and prompt cache key verbatim in place of its own when that session declares each of its tools with parameters the fork's tools still accept, so its requests read that session's prompt cache. The fork's own task carries any worktree line. A call to a tool of that session's that the fork lacks or its role blocks fails at execution. */
 export function useLeadPrefix(pi: ExtensionAPI, handshakeFile: string): void {
 	let lead: Prefix;
 	try {

@@ -233,6 +233,23 @@ describe("a warm fork's first request", () => {
 	});
 });
 
+describe("a team's warm member", () => {
+	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-team-prefix-"));
+	after(() => fs.rmSync(scratch, { recursive: true }));
+	const [team, member] = ["team", "member"].map((dir) => path.join(scratch, dir));
+	useEnv(() => ({ PI_CONTEXT_CHILD: path.join(team, "handshake.json"), PI_CONTEXT_ROLE: "team" }));
+
+	test("gets the prefix the team sent, so its first request reads the team's prompt cache", async () => {
+		const main = { system: [{ type: "text", text: "main's rules" }], tools: [{ name: "read" }, { name: "fork" }] };
+		for (const dir of [team, member]) fs.mkdirSync(dir);
+		fs.writeFileSync(path.join(team, "lead-prefix.json"), JSON.stringify(main));
+		fs.writeFileSync(path.join(team, "handshake.json"), JSON.stringify({ role: "team", inherited: "r1" }));
+		await (await loadExtension("pi-context/index")).fire("before_provider_request", { payload: { system: "team's own", tools: [{ name: "read" }], messages: [1] } });
+		writeLeadPrefix(member);
+		assert.deepEqual(JSON.parse(fs.readFileSync(path.join(member, "lead-prefix.json"), "utf8")), main);
+	});
+});
+
 describe("a cold worker's requests", () => {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-stub-prefix-"));
 	after(() => fs.rmSync(scratch, { recursive: true }));
