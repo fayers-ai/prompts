@@ -106,12 +106,14 @@ describe("work", () => {
 		assert.match(await work({ action: "start", key: "c" }, next), /started c/);
 	});
 
-	test("every turn flags a doing ask with no fork on it, and says nothing without one", async () => {
+	test("a turn flags a doing ask with no fork on it only when the stale set changes", async () => {
 		const { ext, work, ctx } = await load();
 		await ext.fire("session_start", { reason: "startup" }, ctx);
-		assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ctx), undefined);
 		await work({ action: "add", key: "a", text: "fix a" });
-		for (const prompt of ["one", "two"]) assert.match((await ext.fire("before_agent_start", { prompt }, ctx))?.message.content, /Stale asks.*a \(no live fork or process on it\)/);
+		assert.match((await ext.fire("before_agent_start", { prompt: "one" }, ctx))?.message.content, /Stale asks.*a \(no live fork or process on it\)/);
+		assert.equal(await ext.fire("before_agent_start", { prompt: "two" }, ctx), undefined);
+		await work({ action: "add", key: "b", text: "fix b" });
+		assert.match((await ext.fire("before_agent_start", { prompt: "three" }, ctx))?.message.content, /Stale asks.*a \(no live fork or process on it\), b \(no/);
 	});
 
 	test("a live background process that names an ask backs it, and a finished one does not", async () => {
@@ -137,11 +139,11 @@ describe("work", () => {
 			assert.doesNotMatch(await work({ action: "list" }), /Stale/);
 			await work({ action: "wait", key: "b" });
 			runs = [fork("a", "done", Date.now()), fork("b", "done", Date.now() + 1), fork("helper", "running")];
-			const reply = await work({ action: "list" });
-			assert.match(reply, /Stale asks.*a \(its forks finished, live forks with no work key: helper\), b \(a fork finished since it waited\)/);
+			assert.match(await work({ action: "list" }), /Stale asks.*a \(its forks finished, live forks with no work key: helper\), b \(a fork finished since it waited\)/);
 			assert.match(ext.module.workNote(ctx), /\| stale: a \(its forks finished, live forks with no work key: helper\), b/);
-			await work({ action: "done", key: "a" });
-			assert.doesNotMatch(await work({ action: "list" }), /a \(its forks/);
+			runs.push(fork("helper2", "running"));
+			assert.doesNotMatch(await work({ action: "list" }), /Stale asks/);
+			assert.doesNotMatch(await work({ action: "done", key: "a" }), /a \(its forks/);
 		} finally {
 			delete (globalThis as any)[registry];
 		}
