@@ -28,7 +28,13 @@ targets: claude-code, pi
 {% if AGENT == "pi" %}
 - A cross-session exchange belongs to the main thread: a delegate MUST report back and let main send.
 - A peer that does not reply may still be busy - MUST NOT read silence as failure or keep waiting.
+{% if has_command("hc") and has_command("herdr") %}
 - MUST NOT say a message reached a peer until you confirm it: `hc send` prints `"started": true`, or `herdr pane read <id>` shows the prompt submitted.
+{% elif has_command("hc") %}
+- MUST NOT say a message reached a peer until you confirm it: `hc send` prints `"started": true`.
+{% elif has_command("herdr") %}
+- MUST NOT say a message reached a peer until you confirm it: `herdr pane read <id>` shows the prompt submitted.
+{% endif %}
 {% else %}
 - A cross-session exchange belongs to the main thread: a delegate's send goes out under the session's address and any reply lands there, not with the delegate,
   so it MUST report back and let main send.
