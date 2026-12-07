@@ -14,7 +14,7 @@ const liveForks = (): Fork[] => forkRegistry()?.live() ?? [];
 const line = (row: WorkRow) => `${row.key}: ${row.text}`;
 
 /** The git line, a `work A/N` header, then the doing asks with their live forks, the queued asks, the asks that wait on the user with the pinned asks, and the asks that wait only on CI, review or merge when there are any. A fork goes under the ask named after it, else under each ask its task names. */
-function formatStatus(porcelain: string | undefined, rows: WorkRow[], asks: Ask[], forks: Fork[]): string {
+function formatStatus(porcelain: string | undefined, rows: WorkRow[], asks: Ask[], forks: Fork[], cwd: string): string {
 	const of = (status: WorkRow["status"]) => rows.filter((row) => row.status === status);
 	const linked = new Set<Fork>();
 	const doing = of("doing").map((row) => {
@@ -24,7 +24,7 @@ function formatStatus(porcelain: string | undefined, rows: WorkRow[], asks: Ask[
 	});
 	return [
 		`git: ${formatGit(porcelain)}`,
-		`work ${of("doing").length}/${maxWork()}`,
+		`work ${of("doing").length}/${maxWork(undefined, cwd)}`,
 		...group("doing", [...doing, ...forks.filter((fork) => !linked.has(fork)).map(({ name, state }) => `fork ${name} ${state}`)]),
 		...group("queued", of("queued").map(line)),
 		...group("waiting on you", [...of("waiting").filter((row) => !row.on).map(line), ...askRows(asks)]),
@@ -45,7 +45,7 @@ async function readGit(pi: ExtensionAPI): Promise<string | undefined> {
 export default function (pi: ExtensionAPI) {
 	const branch = (ctx: ExtensionContext) => branchOf(ctx.sessionManager) as never;
 	const views: Record<string, (ctx: ExtensionContext) => Promise<string>> = {
-		status: async (ctx) => formatStatus(await readGit(pi), sessionWork(ctx), openAsks(branch(ctx)), liveForks()),
+		status: async (ctx) => formatStatus(await readGit(pi), sessionWork(ctx), openAsks(branch(ctx)), liveForks(), ctx.cwd),
 		asks: async (ctx) => listAsks(branch(ctx)),
 	};
 
