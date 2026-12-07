@@ -39,6 +39,11 @@ describe("Background", () => {
 		assert.deepEqual((sent[0][0] as any).details, { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" });
 	});
 
+	test("a finished run records the ref its reply names, apart from its result ref", () => {
+		background.finish(ctx(), "a", done(), "OUTCOME done ref:https://github.com/o/r/pull/7");
+		assert.deepEqual([registry.get("a")?.ref, registry.get("a")?.replyRef], ["rc", "https://github.com/o/r/pull/7"]);
+	});
+
 	test("the digest footer counts queued forks apart from running ones", () => {
 		registry.start(run("c", { queued: { message: "m", resume: false } }));
 		background.capacity = { limit: () => 2 };

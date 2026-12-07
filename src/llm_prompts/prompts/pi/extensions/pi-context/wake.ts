@@ -69,7 +69,8 @@ const prNumbers = (text = ""): string[] => [...new Set(Array.from(text.matchAll(
 
 const replyString = (reply: string | Reply) => (typeof reply === "string" ? reply : replyText(reply));
 
-const replyRef = (reply: string | Reply) => (typeof reply === "string" ? /^OUTCOME .*?\bref:(.*)$/m.exec(reply)?.[1] : reply.ref);
+/** The `ref` a reply names, from its `OUTCOME` line or its `reply` call. */
+export const replyRef = (reply: string | Reply) => (typeof reply === "string" ? /^OUTCOME .*?\bref:(.*)$/m.exec(reply)?.[1] : reply.ref);
 
 /** The PR numbers a writer's reply refs named so far, with this reply's. */
 export const writerPrs = (run: Run, reply: string | Reply): string[] | undefined => (run.role === "writer" ? [...new Set([...(run.prs ?? []), ...prNumbers(replyRef(reply))])] : run.prs);

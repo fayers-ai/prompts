@@ -421,7 +421,7 @@ describe("work", () => {
 			assert.match(await work({ action: "list" }), /^waiting a/);
 		});
 
-		test("a finished fork's PR ref links that PR to the ask it staffed", async () => {
+		test("the PR a finished fork's reply names links to the ask it staffed", async () => {
 			const registry = Symbol.for("pi-context.registry");
 			const listeners: ((run: object) => void)[] = [];
 			(globalThis as any)[registry] = { all: () => [], live: () => [], onChange: (listener: (run: object) => void) => (listeners.push(listener), () => {}) };
@@ -430,7 +430,7 @@ describe("work", () => {
 				report(prLine("o/r#7", { ci: "fail" }));
 				await work({ action: "add", key: "a", text: "fix a" });
 				await ext.fire("session_start", { reason: "startup" }, ctx);
-				for (const listener of listeners) listener({ name: "w", work: "a", endedAt: Date.now(), ref: "https://github.com/o/r/pull/7" });
+				for (const listener of listeners) listener({ name: "w", work: "a", endedAt: Date.now(), ref: "rc-fork-w-1", replyRef: "https://github.com/o/r/pull/7" });
 				await waitForEntry(() => [lastWidget()], (lines) => lines?.join("").includes("#7 ci-fail"), 5000);
 			} finally {
 				delete (globalThis as any)[registry];

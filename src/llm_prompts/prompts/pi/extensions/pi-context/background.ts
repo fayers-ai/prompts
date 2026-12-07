@@ -8,7 +8,7 @@ import { budgetTurns } from "./forks/budget.ts";
 import type { LiveView, Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
 import { isTeam, ROLES } from "./roles.ts";
-import { afterSent, askLines, capDigest, collapseDigest, digestLine, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
+import { afterSent, askLines, capDigest, collapseDigest, digestLine, replyRef, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
 import { RUN_TYPE, RunSaves, savedRuns, savedRunsIn } from "./run-saves.ts";
@@ -165,7 +165,7 @@ export class Background {
 		const current = this.registry.get(runId);
 		if (!current || !isLive(current)) return;
 		const held = this.holding;
-		const ended = { ...current, ...patch, prs: writerPrs(current, text), autoResumes: undefined, endedAt: Date.now() };
+		const ended = { ...current, ...patch, prs: writerPrs(current, text), replyRef: replyRef(text), autoResumes: undefined, endedAt: Date.now() };
 		if (ended.stub && ended.state === "done") {
 			this.registry.update(runId, ended);
 			return;

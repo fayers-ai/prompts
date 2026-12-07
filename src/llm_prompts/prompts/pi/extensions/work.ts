@@ -225,9 +225,9 @@ export default function (pi: ExtensionAPI) {
 		return reading;
 	}
 
-	/** Links each GitHub PR and issue in a finished fork's ref to the ask of this session the fork staffs, and returns whether it linked any. */
-	function linkForkRef(ctx: ExtensionContext, run: { work?: string; ref?: string; endedAt?: number }): boolean {
-		const found = refLinks(run.ref);
+	/** Links each GitHub PR and issue in the ref a finished fork's reply names to the ask of this session the fork staffs, and returns whether it linked any. */
+	function linkForkRef(ctx: ExtensionContext, run: { work?: string; replyRef?: string; endedAt?: number }): boolean {
+		const found = refLinks(run.replyRef);
 		if (!run.work || !run.endedAt || !found.length) return false;
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 		const rows = readFile(file).rows;
@@ -377,7 +377,7 @@ export default function (pi: ExtensionAPI) {
 				return reply(`queue: ${keysOf(rows, "queued").join(", ")}`);
 			}
 			if (params.action === "wait" && params.on === "pr") {
-				const found = ownForks(row, rows, (forkRegistry()?.all() ?? []).filter((fork) => fork.endedAt)).flatMap((fork) => refLinks(fork.ref));
+				const found = ownForks(row, rows, (forkRegistry()?.all() ?? []).filter((fork) => fork.endedAt)).flatMap((fork) => refLinks(fork.replyRef));
 				const added = found.filter((link) => !row!.links?.some((own) => own.ref === link.ref && own.kind === link.kind));
 				if (added.length) {
 					row!.links = [...(row!.links ?? []), ...added];
