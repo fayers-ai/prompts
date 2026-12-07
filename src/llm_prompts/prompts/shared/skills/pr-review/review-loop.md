@@ -41,6 +41,9 @@ Pass this to the reviewer with the content to review.
 - Where findings repeat a root cause, the fixer MUST state the feature's invariant in one line, enforce it in one place by construction,
   and delete the per-path special cases, not patch each instance.
 - Where a fix would add new state (a file, a lock or a journal), the fixer MUST first try a simpler design that removes the problem.
+- Where round 2 returns at least as many medium or high findings as round 1, the caller MUST stop patching.
+  It MUST start one judgment delegate to propose a simpler design, in place of round 3.
+  The design goes to whoever gets the remaining findings: the fixer, or the user where a 2-round cap applies.
 - The caller MUST stop the review loop after 5 fix rounds, or once only edge cases remain.
 {% if AGENT == "pi" %}
 - A re-review MUST `fork_resume` the PR's last reviewer, even when its cache has expired. Where `fork_resume` refuses it, or the last reviewer is not a fork, start a fresh fork.
