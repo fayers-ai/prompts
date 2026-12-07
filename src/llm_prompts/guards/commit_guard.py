@@ -35,7 +35,7 @@ from .git_directory import (
 )
 from .options import COMMIT_OPTIONS, OptionSpec
 from .pr.draft import ready_block
-from .push.leak_names import leak_block
+from .push import leak_names, publish
 from .receipts import (
     ReceiptStore,
     gate_label,
@@ -1027,11 +1027,13 @@ class CommitGuard(GatePlugin):
         )
 
     def _check(self, command: str, workspace_roots: list[str]) -> HookResult | None:
-        """Return a block for a git commit or push in a repo whose tests have not passed on its current files."""
-        commands = _parse(command, split=True)
+        """Return a block for a gh call leaking a listed name, or a git commit or push in a repo whose tests have not passed on its current files."""
+        commands, root = _parse(command, split=True), _root(workspace_roots)
         for index, cmd in enumerate(commands or []):
+            if leaked := publish.publish_block(command, commands or [], index, root):
+                return HookResult(block=leaked)
             if commands and _primary_verb(cmd) == "pr create":
-                repo = _repo(effective_cwd(commands, index, _root(workspace_roots)))
+                repo = _repo(effective_cwd(commands, index, root))
                 if block := ready_block(cmd.words[2:], repo and repo[0]) or (
                     repo
                     and _unreviewed(repo[0], ["HEAD"])
@@ -1046,18 +1048,16 @@ class CommitGuard(GatePlugin):
             if not repo:
                 continue
             in_progress = any((repo[1] / marker).exists() for marker in IN_PROGRESS)
-            pushed = verb == "push" and (
-                _push_block(repo, cmd.words, command)
-                or leak_block(repo[0], cmd.words, _push_remote(repo[0]))
-            )
-            if pushed:
+            if verb == "push" and (
+                pushed := _push_block(repo, cmd.words, command)
+                or leak_names.leak_block(repo[0], cmd.words, _push_remote(repo[0]))
+            ):
                 return HookResult(block=pushed)
             if verb == "push" and _unreviewed(
                 repo[0], _push_refspecs(repo[0], cmd.words)[1]
             ):
                 return HookResult(block=review_block("git push", gate_label(repo[0])))
-            quality = verb == "push" and _quality_block(repo[0])
-            if quality:
+            if verb == "push" and (quality := _quality_block(repo[0])):
                 return HookResult(block=quality)
             gate = _test_gate(
                 repo[0],

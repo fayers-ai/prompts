@@ -2,20 +2,18 @@
 
 from __future__ import annotations
 
-import re
 import shutil
 import subprocess
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
 
-from llm_prompts import home
 from llm_prompts.guards.git_directory import subcommand_at
+
+from .names import PUBLIC_HOSTS, host, listed_names, matched, name_pattern
 
 if TYPE_CHECKING:
     from pathlib import Path
+    import re
 
-PUBLIC_HOSTS = frozenset({"github.com", "gitlab.com", "bitbucket.org"})
-NAMES_FILE = "internal-names.txt"
 GIT = shutil.which("git") or "git"
 _VALUE_OPTIONS = ("-o", "--push-option", "--receive-pack", "--exec")
 _BULK_OPTIONS = {
@@ -25,14 +23,6 @@ _BULK_OPTIONS = {
     "--tags": "--tags",
 }
 _LOG = ("log", "-p", "-m", "--format=%an <%ae>%n%cn <%ce>%n%B")
-
-
-def _names(path: Path) -> list[str]:
-    """Return the names in ``path``, one per line, skipping blanks and `#` comments."""
-    if not path.is_file():
-        return []
-    lines = (line.strip() for line in path.read_text(encoding="utf-8").splitlines())
-    return [line for line in lines if line and not line.startswith("#")]
 
 
 def _lines(toplevel: Path, *args: str) -> list[str]:
@@ -101,14 +91,6 @@ def _revisions(
     return revisions
 
 
-def _host(url: str) -> str:
-    """Return the lowercased host of a git URL, or an empty string for a local path."""
-    if "://" in url:
-        return urlsplit(url).hostname or ""
-    head, colon, _ = url.partition(":")
-    return head.rpartition("@")[2].lower() if colon and "/" not in head else ""
-
-
 def _destination(toplevel: Path, remote: str) -> tuple[list[str], list[str]]:
     """Return the push URLs of ``remote`` and the refs that hold what it already has.
 
@@ -169,21 +151,19 @@ def leak_block(toplevel: Path, words: list[str], default_remote: str) -> str | N
     diff, merge diff, message or author matches case-blind as a whole word, as
     `rg -iwF` does.
     """
-    path = home.config_dir() / NAMES_FILE
-    names = _names(path)
+    names = listed_names()
     push = _parse(words, default_remote)
     if not names or push is None:
         return None
     remote = push[0]
     urls, present = _destination(toplevel, remote)
-    hosts = {_host(url) for url in urls}
+    hosts = {host(url) for url in urls}
     if not hosts & PUBLIC_HOSTS:
         return None
     label = f"`{remote}`" if present or remote in _lines(toplevel, "remote") else ""
     label = label or f"at {', '.join(sorted(hosts & PUBLIC_HOSTS))}"
     revisions = _revisions(toplevel, *push)
-    groups = (f"(?P<n{index}>{re.escape(name)})" for index, name in enumerate(names))
-    pattern = re.compile(rf"(?<!\w)(?:{'|'.join(groups)})(?!\w)", re.IGNORECASE)
+    pattern = name_pattern(names)
     try:
         found = _first_match(
             toplevel, [*_LOG, *revisions, "--not", *present, "--"], pattern
@@ -191,13 +171,13 @@ def leak_block(toplevel: Path, words: list[str], default_remote: str) -> str | N
     except subprocess.CalledProcessError:
         return (
             f"MUST NOT push to the public remote {label}: git could not list the"
-            " outgoing commits to scan them for the names listed in"
-            f" {path}. Push an explicit refspec of an existing ref, such as"
+            " outgoing commits to scan them for the listed internal names."
+            " Push an explicit refspec of an existing ref, such as"
             " `git push <remote> HEAD:<branch>`."
         )
     if not found:
         return None
-    name = names[int((found.lastgroup or "n0")[1:])]
+    name, path = matched(names, found)
     return (
         f"MUST NOT push to the public remote {label}: the outgoing commits contain"
         f" `{name}`, a name listed in {path}. Remove it from the diff, commit messages"
