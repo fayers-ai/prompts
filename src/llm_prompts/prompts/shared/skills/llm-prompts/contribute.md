@@ -2,7 +2,8 @@
 
 Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUEST_TEMPLATE.md`, never another repo's.
 
-- MUST open every PR as a draft until review is clean. MUST NOT request reviewers unasked.
+- MUST open every PR as a draft until review is clean, and make a ready PR a draft before pushing to it (`sync --apply` does, else `ready --undo`).
+  MUST NOT request reviewers unasked.
 - MUST NOT rewrite commits backing an approved PR. New work MUST get its own commit and PR.
 - MUST get different-model review and fix notes until re-review has none, then MUST run `contribute ready --tool NAME N --tier TIER`
   without waiting for CI, marking it ready with squash auto-merge and `review:<tier>`. It refuses failed CI and `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.

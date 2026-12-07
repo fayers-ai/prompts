@@ -2946,7 +2946,19 @@ class _RepoSync:
                     return
                 if name in self.remote_heads:
                     relation = "force"
-            if action and (failure := check_tip(self.repo, tip, self.base)):
+            from .unready import run_unready
+
+            if action and (
+                failure := check_tip(self.repo, tip, self.base)
+                or (
+                    action == "push"
+                    and pr
+                    and number
+                    and not pr.is_draft
+                    and run_unready(self.repo, number)
+                    and "its PR is still ready for review"
+                )
+            ):
                 self.fail(entry, f"not pushed, {failure}")
                 return
             if action:
@@ -2997,7 +3009,9 @@ class _RepoSync:
             elif action:
                 self.say(entry, "pushed")
             if pr is not None:
-                self.settle_body(entry, pr, tip)
+                self.settle_body(
+                    entry, pr._replace(is_draft=pr.is_draft or action == "push"), tip
+                )
         except subprocess.CalledProcessError as error:
             reason = first_stderr_line(error)
             failed = (

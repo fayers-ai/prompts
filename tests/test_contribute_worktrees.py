@@ -2354,15 +2354,18 @@ def test_rescan_keeps_a_diverged_branch_from_being_force_pushed(
     assert git(project.origin, "rev-parse", _remote("feat/a")) == remote_tip
 
 
-def test_a_rewrite_is_force_pushed_to_an_own_pr_that_is_no_longer_a_draft(
+def test_a_rewrite_turns_an_own_ready_pr_back_into_a_draft_and_force_pushes_it(
     project: Project, pushed: Path
 ) -> None:
-    project.add_pr(100, _remote("feat/a"), isDraft=False)
+    project.add_pr(100, _remote("feat/a"), isDraft=False, title="feat: a")
     tip = _amend(project, pushed, "fix: a")
 
     assert project.run(apply=True) == 0
 
     assert git(project.origin, "rev-parse", _remote("feat/a")) == tip
+    assert project.load_state()["prs"]["100"]["isDraft"] is True
+    [edit] = project.gh_calls("pr", "edit")
+    assert edit[edit.index("--title") + 1] == "fix: a"
 
 
 def test_a_reviewed_sync_opens_its_pr_ready_for_review(
