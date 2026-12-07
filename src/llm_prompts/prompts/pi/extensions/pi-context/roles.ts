@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
 
 export type Role = {
@@ -91,7 +92,6 @@ export const COLD_CARD = `${COLD_OPENING} ${OUTCOME}`;
 /** The role whose tools a cold worker declares: a team its own, a reader or writer the writer's, so both send one prompt prefix. Its own role still limits what it may call. */
 export const declaredRole = (role: Role): Role => (role.name === "team" ? role : ROLES.writer);
 
-const globRegExp = (pattern: string) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
 const matches = (globs: string[], name: string) => globs.some((glob) => globRegExp(glob).test(name));
 
 const MCP_RESOURCE_TOOLS = new Set(["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"]);
@@ -168,14 +168,6 @@ export const mayUse = (role: Role, toolName: string): boolean => toolName.starts
 const toolOf = (name: string) => name.split("__").slice(2).join("__");
 /** Whether a glob of `role.mcp` allows the tool. A role without `writes` never gets a tool with "write" in its name this way. */
 const mayUseMcpByGlob = (role: Role, toolName: string) => matches(role.mcp, toolName) && (role.writes || !/write/i.test(toolOf(toolName)));
-const STATE_WORDS = ["mark", "set", "write", "create", "delete", "update", "add", "remove", "send", "post", "put", "move", "archive", "clear", "reset", "toggle", "save", "upsert", "patch", "modify", "submit", "start", "stop", "approve", "merge", "execute", "invoke", "apply", "accept", "reply", "edit", "rotate", "cancel", "revise", "request", "upload", "confirm", "rate", "install", "deploy", "trigger"];
-const READ_WORDS = ["get", "list", "search", "describe", "read"];
-const wordsOf = (tool: string) => tool.split(/[_.-]|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/).map((word) => word.toLowerCase());
-/** Whether the tool's name reads as read-only: it has a word of `READ_WORDS`, does not start with "run", and has no word of `STATE_WORDS`, a best-effort deny list of state-changing verbs. */
-const readNamed = (tool: string) => {
-	const words = wordsOf(tool);
-	return words[0] !== "run" && words.some((word) => READ_WORDS.includes(word)) && !words.some((word) => STATE_WORDS.includes(word));
-};
 
 export const withReadMcp = (role: Role, readMcp: ReadMcp[] = []): Role => ({ ...role, readMcp });
 
@@ -186,10 +178,7 @@ export function readOnlyMcp(role: Role, tools: { name: string; annotations?: { r
 	const servers = role.mcp.map(serverOf);
 	const named = (role.readMcp ?? []).map(({ tool }) => tool);
 	return tools
-		.filter(({ name, annotations }) => {
-			const tool = toolOf(name);
-			return name.startsWith("mcp__") && !servers.some((server) => globRegExp(server).test(serverOf(name))) && !matches(named, name) && !/write/i.test(tool) && (annotations?.readOnlyHint ?? readNamed(tool));
-		})
+		.filter(({ name, annotations }) => isReadOnlyTool(name, annotations) && !servers.some((server) => globRegExp(server).test(serverOf(name))) && !matches(named, name))
 		.map(({ name }) => ({ tool: name }));
 }
 

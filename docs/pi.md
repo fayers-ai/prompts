@@ -16,7 +16,7 @@ The guard hooks (`CommitGuard`, `PrimaryCheckoutGuard`, `ShellRules`, `ReviewLim
 
 `CommitGuard` also blocks `git commit` and `git push` until the repo's test command passed on the current files. `$PI_CONTEXT_TEST_CMD` sets that command. Without it, the first gate in `shared/test-gates.json` (an overlay's gates before the core ones) whose files match (on an orphan branch, only files in the index count) and whose program is on PATH, or is an executable path from the repo root, picks it, for example `just`, `make test`, `npm test`, `uv run pytest`, `cargo test`, `go test ./...` or `./gradlew test`. A repo that matches no gate has no test check.
 
-The seeded `pi-permission-system` config asks before `git push`, `gh pr` and `gh issue` writes, llm-prompts install, setup, update, uninstall and contribute, and edits to rule files. `git commit` never asks, so a commit message holding `push` or `-f` runs. Install adds that rule once to an existing config. `net-guard` is best effort and not a security boundary. `pane-reaper` never uses `--force` or `-D`.
+The seeded `pi-permission-system` config asks before `git push`, `gh pr` and `gh issue` writes, llm-prompts install, setup, update, uninstall and contribute, and edits to rule files. `git commit` never asks, so a commit message holding `push` or `-f` runs. Its `read-mcp` authorizer link allows an ask for an MCP tool whose `readOnlyHint` is true or, without one, whose name reads as read-only, except tools matching a glob in `llmPrompts.permissions.readMcpDeny`. A deny rule still denies. Install adds that rule and that link once to an existing config. `net-guard` is best effort and not a security boundary. `pane-reaper` never uses `--force` or `-D`.
 
 ## Extensions
 
