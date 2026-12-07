@@ -18,6 +18,7 @@ def fork_limits_json() -> str:
         "maxLive": limit,
         "maxReaders": configured("forks.max_readers"),
         "maxWork": configured("work.max_in_flight"),
+        "maxWorkAfk": configured("work.afk_max_in_flight"),
         "maxFileLines": configured("quality.max_file_lines"),
         "maintenance": configured("maintenance.enabled") or None,
     }

@@ -1,7 +1,7 @@
 // Adds the fork tool, which runs a delegate on a copy of this session that shares its prompt cache, or a cold worker on a cheaper model. A writer works in a git worktree and lands its commits through the merge queue. fork_resume with role writer turns a finished reader into a writer.
 // Config: llmPrompts.forks in pi settings: mcpProxy (unset: a fork uses main's MCP servers, except a warm fork a reload resumed, which starts its own; true: always main's; false: a warm fork starts its own), privateNames (regex of names a writer's commits may not land with), memoryMax and cpuQuota (systemd limits of one fork and its processes, defaulting to a quarter of the host's memory and half its cores), readMcp (array of {tool, argsMatch?}: extra MCP tools, as globs, a delegate may call when each argsMatch regex matches the whole of that string argument), checkInMinutes and checkInTurns (see background.ts)
 // Config: agent-role-variants.json in the pi agent directory, written by llm-prompts install (the models and efforts per role that the fork tool's agent param picks from)
-// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install from `max_live` under `[forks]` in config.toml (most writer and team forks that run at once, default 10: more wait in a queue), `max_readers` under `[forks]` (most forks of a role that does not write that run at once, default 10), `maxWork` from `max_in_flight` under `[work]` (most user asks in progress at once in one session, default 3), and `maxFileLines` from `max_file_lines` under `[quality]` (a writer task header lists the files the task names that are near this line limit or over it)
+// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install from `max_live` under `[forks]` in config.toml (most writer and team forks that run at once, default 10: more wait in a queue), `max_readers` under `[forks]` (most forks of a role that does not write that run at once, default 10), `maxWork` from `max_in_flight` under `[work]` (most user asks in progress at once in one session, default 3), `maxWorkAfk` from `afk_max_in_flight` under `[work]` (the same while a session is AFK, default 10), and `maxFileLines` from `max_file_lines` under `[quality]` (a writer task header lists the files the task names that are near this line limit or over it)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which cannot fork unless its role is team), PI_CONTEXT_ROLE, PI_CONTEXT_RUN_ID and PI_CONTEXT_FORK_MODE (set for a delegate: warm, cold, from or resume), PI_CONTEXT_WORKTREE (set for a writer: its worktree, for hooks that resolve the session repo), PI_CONTEXT_MEMBERS_FILE (set for a team: the file where its registry writes its members' state), PI_CONTEXT_SLOTS_DIR (the fork slot files the root session and its delegates share, so the fork limit counts every delegate in the tree), PI_CACHE_RETENTION (set to short for a delegate other than a team, so its prompt cache lives five minutes)
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -21,7 +21,7 @@ import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts";
 import { branchOf } from "./branch.ts"; import { budgetTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { packagesNote } from "./forks/packages.ts"; import { longFilesNote } from "./forks/long-files.ts";
-import { afkScaled } from "./afk-state.ts";
+import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedValue } from "./installed.ts";
 
 const holdsCall = (entry: SessionEntry, toolCallId: string) =>
@@ -145,7 +145,7 @@ const STUB_SUFFIX = 'That is all the shared context. Once you have read it, call
 /** The conversation a queued fork was called with, kept in its files so a resume starts it from that point. */
 const QUEUED_ENTRIES = "queued-entries.json";
 
-const DEFAULT_MAX_LIVE = 10, DEFAULT_MAX_READERS = 10, DEFAULT_MAX_WORK = 3;
+const DEFAULT_MAX_LIVE = 10, DEFAULT_MAX_READERS = 10, DEFAULT_MAX_WORK = 3, DEFAULT_MAX_WORK_AFK = 10;
 
 /** Whether a warm fork runs its MCP calls in main: unless `mcpProxy` is false, and, when it is unset, not after a reload, because main runs no MCP call until it next runs a tool. */
 const proxiesMcp = (mcpProxy: boolean | undefined, reloaded = false) => mcpProxy ?? !reloaded;
@@ -158,8 +158,8 @@ const rawForkSettings = (pi: ExtensionAPI) => ((pi.getSettings?.() as { llmPromp
 /** The most writer and team forks, and the most forks of a role that does not write, that run at once, scaled by `afkFactor` of the installed `pi-context/forks.json` while a session is AFK: `maxLive` and `maxReaders` of that file when each is a positive integer, else the default. */
 export const maxLive = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxLive", DEFAULT_MAX_LIVE, agentDir), installedValue("afkFactor", agentDir), agentDir), maxReaders = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxReaders", DEFAULT_MAX_READERS, agentDir), installedValue("afkFactor", agentDir), agentDir);
 
-/** The most user asks in progress at once in one session: `maxWork` of the installed `pi-context/forks.json` when it is a positive integer, else the default. */
-export const maxWork = (agentDir = getAgentDir()) => installedLimit("maxWork", DEFAULT_MAX_WORK, agentDir);
+/** The most user asks in progress at once in one session: `maxWorkAfk` of the installed `pi-context/forks.json` while a session is AFK, else `maxWork`, when it is a positive integer, else the default. */
+export const maxWork = (agentDir = getAgentDir()) => afkActive(agentDir) ? installedLimit("maxWorkAfk", DEFAULT_MAX_WORK_AFK, agentDir) : installedLimit("maxWork", DEFAULT_MAX_WORK, agentDir);
 
 function installedLimit(key: string, fallback: number, agentDir: string): number {
 	const limit = installedValue(key, agentDir);

@@ -64,6 +64,7 @@ def test_check_prints_values_with_defaults(
         "quality.min_test_ratio_lines = 10 (default)\n"
         "forks.max_readers = 10 (default)\n"
         "work.max_in_flight = 3 (default)\n"
+        "work.afk_max_in_flight = 10 (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
         "maintenance.enabled = false (default)\n"
         "pi.claude_plugin_skills = true (default)\n"
@@ -214,7 +215,9 @@ def test_check_rejects_a_benchmark_value_that_is_not_a_table(
     assert "[benchmark] must be a table" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("name", ["benchmark.jobs", "work.max_in_flight"])
+@pytest.mark.parametrize(
+    "name", ["benchmark.jobs", "work.max_in_flight", "work.afk_max_in_flight"]
+)
 @pytest.mark.parametrize("value", ["0", "-1", '"4"', "true"])
 def test_check_rejects_a_count_below_one(
     isolated_config_dir: Path,

@@ -1841,6 +1841,7 @@ class TestPiAgents:
             "afkFactor": 1.0,
             "maxReaders": 10,
             "maxWork": 3,
+            "maxWorkAfk": 10,
             "maxFileLines": 400,
         }
 
@@ -1853,6 +1854,7 @@ class TestPiAgents:
             "maxLive": 3,
             "maxReaders": 10,
             "maxWork": 5,
+            "maxWorkAfk": 10,
             "maxFileLines": 400,
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())
