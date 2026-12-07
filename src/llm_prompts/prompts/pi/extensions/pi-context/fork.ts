@@ -939,13 +939,13 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	pi.registerTool({
 		name: "fork_cancel",
 		label: "Fork cancel",
-		description: "Stop a live background fork by name, or drop the task fork_resume queued for it first. A writer's worktree stays where it is.",
+		description: "Stop a live background fork by name, or drop the task fork_resume queued for it first, also one a finished fork kept. A writer's worktree stays where it is.",
 		promptSnippet: "Stop a live background fork",
 		parameters: Type.Object({ name: Type.String({ description: "Name of the background fork" }) }),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
 			assertMayFork();
-			const queued = registry.live().find((live) => !live.stub && live.name === params.name && live.next !== undefined);
+			const queued = registry.all().reverse().find((run) => !run.stub && run.name === params.name && run.next !== undefined);
 			if (queued) {
 				const { next } = queued;
 				registry.update(queued.id, { next: undefined, nextWork: undefined, nextTurns: undefined, nextPriority: undefined });
