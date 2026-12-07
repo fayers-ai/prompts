@@ -677,14 +677,31 @@ def unpublished(repo: Path, upstream: str, copied: Collection[str]) -> list[str]
     return [sha for sha, rest in reversed(rows) if _identity(rest) not in on_open_prs]
 
 
-def _as_commit(repo: Path, rev: str) -> str:
-    """Return ``rev``, or a parentless commit of its tree where it names a tree: older git takes only commits in `git merge-tree`."""
-    if _read(repo, "cat-file", "-t", rev).strip() != "tree":
-        return rev
+def _merge_inputs(repo: Path, base: str, ours: str, theirs: str) -> list[str]:
+    """Return the `git merge-tree` arguments that merge ``theirs`` onto ``ours`` from ``base``, each tree replaced by a parentless commit of it: older git takes only commits."""
+    return [
+        flag
+        + (_tree_commit(repo, row.partition(" ")[0]) if row.endswith(" tree") else rev)
+        for flag, rev, row in zip(
+            ("--merge-base=", "", ""),
+            (base, ours, theirs),
+            _read(
+                repo,
+                "cat-file",
+                "--batch-check=%(objectname) %(objecttype)",
+                input=f"{base}\n{ours}\n{theirs}\n",
+            ).splitlines(),
+            strict=True,
+        )
+    ]
+
+
+@cache
+def _tree_commit(repo: Path, tree: str) -> str:
     return _read(
         repo,
         "commit-tree",
-        rev,
+        tree,
         "-m",
         "llm-prompts: merge-tree input",
         env=_EARLIER_MAINS_IDENTITY,
@@ -697,8 +714,7 @@ def _merge_tree(repo: Path, base: str, ours: str, theirs: str) -> str:
         "merge-tree",
         "--write-tree",
         "--name-only",
-        f"--merge-base={_as_commit(repo, base)}",
-        *(_as_commit(repo, rev) for rev in (ours, theirs)),
+        *_merge_inputs(repo, base, ours, theirs),
     )
     if result.returncode == 0:
         return result.stdout.splitlines()[0]
