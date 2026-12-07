@@ -1,11 +1,14 @@
 // In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep or test that found nothing) and tells it to start an investigation fork for each new class of failure and track it to a fix.
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
+// Also reminds the lead to run the retrospective skill after a compaction or `work done`, until it reads the installed skill: on the `work done` result, once at the settle after a compaction, and at each agent start.
 // Config: maintenance in pi-context/forks.json (see pi-context/installed.ts)
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched)
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import path from "node:path";
+import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { maintenanceOn } from "./pi-context/installed.ts";
+import { expandHome } from "./pi-context/roles.ts";
 
 const CLASS_CHARS = 120;
 const VARIABLE_PART = /"[^"]*"|'[^']*'|`[^`]*`|\b(?:tier|tool|name) [^\s:]+|\d+/g;
@@ -15,6 +18,7 @@ const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g;
 const FORK_TOOLS = new Set(["fork", "fork_resume", "fork_steer"]);
 const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation)/;
 const OWNING_WORK_ACTIONS = new Set(["add", "link", "start"]);
+const RETROSPECTIVE_DUE = "Maintenance mode: retrospective due: you MUST run the retrospective skill.";
 
 type Block = { type: string; text?: string };
 
@@ -85,10 +89,48 @@ const noteText = (entries: Entry[]) =>
 			: []),
 	].join("\n");
 
+/** Reminds the lead of a due retrospective until it reads the installed skill, and returns the note for an agent start. */
+function watchRetrospective(pi: ExtensionAPI) {
+	let retrospectiveDue = false;
+	let retrospectiveShown = false;
+	const retrospectiveSkill = () => path.join(getAgentDir(), "skills", "retrospective", "SKILL.md");
+	const remindRetrospective = () => retrospectiveDue && maintenanceOn();
+
+	pi.on("session_compact", () => {
+		retrospectiveDue = true;
+		retrospectiveShown = false;
+	});
+
+	pi.on("agent_before_settle", (event) => {
+		if (!remindRetrospective() || retrospectiveShown) return undefined;
+		retrospectiveShown = true;
+		const message = { type: "custom_message" as const, customType: "failure-watch", content: RETROSPECTIVE_DUE, display: false };
+		return { entries: [...event.entries, message], continue: true };
+	});
+
+	pi.on("tool_result", (event) => {
+		if (event.isError) return undefined;
+		const input = event.input as Record<string, unknown> | undefined;
+		if (event.toolName === "read" && path.resolve(expandHome(String(input?.path ?? ""))) === retrospectiveSkill()) retrospectiveDue = false;
+		if (event.toolName !== "work" || input?.action !== "done") return undefined;
+		retrospectiveDue = true;
+		if (!remindRetrospective()) return undefined;
+		retrospectiveShown = true;
+		return { content: [...(event.content as Block[]), { type: "text", text: RETROSPECTIVE_DUE }] as typeof event.content };
+	});
+
+	return () => {
+		if (!remindRetrospective()) return [];
+		retrospectiveShown = true;
+		return [RETROSPECTIVE_DUE];
+	};
+}
+
 export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	const known = new Set<string>();
 	const covered = new Set<string>();
+	const retrospectiveNote = watchRetrospective(pi);
 	let pending = new Map<string, { count: number; isNew: boolean; call: string; open: boolean; noted: boolean }>();
 
 	const actOn = (toolName: string, input: Record<string, unknown> | undefined) => {
@@ -119,10 +161,11 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", () => {
-		if (!pending.size) return undefined;
+		const due = retrospectiveNote();
+		if (!pending.size) return due.length ? { message: { customType: "failure-watch", content: due.join("\n"), display: false } } : undefined;
 		const entries = [...pending].map(([failure, each]) => ({ failure, ...each, isNew: each.isNew && !covered.has(failure) }));
 		pending = new Map(entries.filter(({ open }) => open).map(({ failure, ...each }) => [failure, { ...each, isNew: false, noted: true }]));
-		const content = noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) })));
+		const content = [noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) }))), ...due].join("\n");
 		return { message: { customType: "failure-watch", content, display: false } };
 	});
 }
