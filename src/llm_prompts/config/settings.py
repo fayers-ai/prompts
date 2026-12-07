@@ -31,7 +31,7 @@ class Setting(NamedTuple):
 
     table: str
     key: str
-    default: bool | int | float
+    default: bool | int | float | str
     description: str
     rendered: bool = False
 
@@ -132,7 +132,14 @@ SETTINGS = (
         "maintenance",
         "enabled",
         False,
-        "Turn on maintenance mode for the lead of every session: handle every PR watch, run retrospectives and look for improvements to the agent setup.",
+        "Turn on maintenance mode for the lead session (every session, or only those under `maintenance.dir`): handle every PR watch, run retrospectives and look for improvements to the agent setup.",
+        rendered=True,
+    ),
+    Setting(
+        "maintenance",
+        "dir",
+        "",
+        "Run maintenance mode only in sessions whose working directory is this folder or inside it. Empty runs it in every session.",
         rendered=True,
     ),
     Setting(
@@ -159,7 +166,7 @@ SECTIONS = {
 """The settings editor's sections, each with the config tables whose settings it shows."""
 
 
-def configured(name: str) -> bool | int | float:
+def configured(name: str) -> bool | int | float | str:
     """Return a setting's value from the config file, or its default when the file leaves it out.
 
     Args:
@@ -177,12 +184,14 @@ def configured(name: str) -> bool | int | float:
     )
 
 
-def parse_value(setting: Setting, text: str) -> int | float:
-    """Return ``text`` as the number ``setting`` takes.
+def parse_value(setting: Setting, text: str) -> int | float | str:
+    """Return ``text`` as the value ``setting`` takes: itself for a text setting, else a number.
 
     Raises:
         ValueError: When the text is not that kind of number.
     """
+    if isinstance(setting.default, str):
+        return text
     whole = type(setting.default) is int
     try:
         return int(text) if whole else float(text)

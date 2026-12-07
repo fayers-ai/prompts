@@ -10,11 +10,11 @@ const bash = (command: string, text: string) => ({ ...failed("bash", text), inpu
 
 const ok = (toolName: string, input: object) => ({ toolName, isError: false, input, content: [] });
 
-async function load(maintenance: boolean, settings = {}) {
+async function load(maintenance: boolean, settings = {}, { maintenanceDir, cwd }: { maintenanceDir?: string; cwd?: string } = {}) {
 	const agentDir = tempDir("failure-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
-	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance }));
-	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => settings } });
+	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance, maintenanceDir }));
+	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => settings }, ctx: cwd ? { cwd } : {} });
 	return { ext, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
 }
 
@@ -25,6 +25,18 @@ describe("failure-watch", () => {
 		const { ext, note } = await load(false);
 		await ext.fire("tool_result", failed("codemode", "Script failed: boom"));
 		assert.equal(await note(), undefined);
+	});
+
+	test("runs only in a session inside the maintenance dir when one is set", async () => {
+		for (const [cwd, on] of [["/work/other", false], ["/work/maint-other", false], ["/work/maint", true], ["/work/maint/sub", true]] as const) {
+			const { ext, note } = await load(true, {}, { maintenanceDir: "/work/maint", cwd });
+			await ext.fire("tool_result", failed("codemode", "Script failed: boom"));
+			const shown = await note();
+			assert.equal(Boolean(shown?.includes("NEW codemode")), on, cwd);
+			if (!on) assert.equal(shown, undefined, cwd);
+			const result = await ext.fire("tool_result", { toolName: "work", isError: false, input: { action: "done" }, content: [{ type: "text", text: "done x." }] });
+			assert.equal(Boolean(result?.content.at(-1).text.includes("retrospective due")), on, cwd);
+		}
 	});
 
 	test("flags each failure and tells the lead to investigate a new class once", async () => {

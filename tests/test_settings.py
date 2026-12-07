@@ -67,6 +67,7 @@ def test_check_prints_values_with_defaults(
         "work.afk_max_in_flight = 10 (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
         "maintenance.enabled = false (default)\n"
+        "maintenance.dir =  (default)\n"
         "pi.claude_plugin_skills = true (default)\n"
         "claude.mods = true (default)\n"
         "\n"
