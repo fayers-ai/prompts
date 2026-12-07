@@ -7,7 +7,9 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+import tempfile
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 from ..benchmark.agents import AGENTS
@@ -29,7 +31,6 @@ from ..watch.sources.github_pr import GithubPrSource
 from . import api as github_api
 from .ready_wait import CI_TIMEOUT_S, READY_UNTILS
 from .contribute import (
-    Checkout,
     checkouts,
     first_stderr_line,
     run_ready,
@@ -45,6 +46,8 @@ def _gh(repo: Path, *args: str) -> str:
 
 
 MAX_FIX_ROUNDS = 5
+REBASE_ATTEMPTS = 3
+HEAD_REMOTE = "origin"
 AGENT_TIMEOUT_S = 1800
 CLEAN_VERDICT = re.compile(
     r"\A\s*OUTCOME[^\n]*\nCLEAN[ \t\r]*(?:\s*\n[ \t]*DEFERRED:[^\n]*)*\s*\Z"
@@ -182,9 +185,46 @@ def _commit_fixes(path: Path, base: str) -> bool:
     return True
 
 
+def _fetch(path: Path, remote: str, ref: str) -> None:
+    run_with_retries(
+        ["git", "fetch", "--quiet", remote, ref],
+        cwd=path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+
+@contextmanager
+def _pr_checkout(repo: Path, branch: str, linked: Path | None) -> Generator[Path]:
+    """Yield ``linked``, else ``repo`` when it is on ``branch``, else a temporary detached worktree at ``HEAD_REMOTE``'s ``branch``."""
+    if linked is not None:
+        yield linked
+    elif _git(repo, "branch", "--show-current").strip() == branch:
+        yield repo
+    else:
+        with tempfile.TemporaryDirectory(prefix="contribute-ready-") as scratch:
+            work = Path(scratch) / "pr"
+            _fetch(repo, HEAD_REMOTE, branch)
+            _git(repo, "worktree", "prune")
+            _git(
+                repo,
+                "worktree",
+                "add",
+                "--quiet",
+                "--detach",
+                str(work),
+                f"{HEAD_REMOTE}/{branch}",
+            )
+            try:
+                yield work
+            finally:
+                _git(repo, "worktree", "remove", "--force", str(work))
+
+
 def _push(path: Path, branch: str) -> None:
     # shortcut: pushes to origin, so a PR from a fork is not supported. Use the remote of the PR's head when needed.
-    _git(path, "push", "--force-with-lease", "origin", f"HEAD:{branch}")
+    _git(path, "push", "--force-with-lease", HEAD_REMOTE, f"HEAD:{branch}")
 
 
 def review_and_fix(
@@ -262,8 +302,42 @@ def _size_passes(checkout: Path, prefix: str) -> bool:
     return result.passed
 
 
+def _review_and_rebase(
+    repo: Path,
+    path: Path,
+    number: int,
+    branch: str,
+    remote: str,
+    base: str,
+    prefix: str,
+) -> str | None:
+    """Review PR ``number`` in ``path`` and rebase it onto ``base``, moving ``path`` to a head the rebase changed and reviewing it again up to ``REBASE_ATTEMPTS`` times, and return the reviewed head, or None after a step that stopped."""
+    for _ in range(REBASE_ATTEMPTS):
+        if not review_and_fix(
+            path,
+            number,
+            branch,
+            f"{remote}/{base}",
+            lambda: _size_passes(path, prefix),
+        ):
+            print(f"#{number}: the review is not CLEAN")
+            return None
+        reviewed = _require_pr_head(path, number)
+        if run_update(repo, True, (number,)):
+            return None
+        head = _pr_head(path, number)
+        if head == reviewed:
+            return reviewed
+        _fetch(path, HEAD_REMOTE, branch)
+        _git(path, "reset", "--quiet", "--keep", head)
+    print(
+        f"#{number}: the rebase onto main changed the PR head. Review it again before marking it ready."
+    )
+    return None
+
+
 def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
-    """Check the size of PR ``number``'s prompts under ``prefix`` in the worktree on its branch, or with an empty ``prefix`` use ``repo`` itself and skip the size check, review and fix it, rebase it onto main, wait for its CI and mark it ready with its review tier, stopping at the first failing step."""
+    """Check the size of PR ``number``'s prompts under ``prefix`` in the worktree on its branch, or with an empty ``prefix`` in ``repo`` or another checkout of the branch and skip the size check, review and fix it, rebase it onto main, wait for its CI and mark it ready with its review tier, stopping at the first failing step."""
     try:
         view = json.loads(
             _gh(
@@ -278,57 +352,35 @@ def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
         if view["state"] != "OPEN":
             print(f"#{number} is {view['state'].lower()}")
             return 1
-        checkout = (
-            next((c for c in checkouts(repo) if c.branch == view["headRefName"]), None)
-            if prefix
-            else Checkout(repo, view["headRefName"])
-        )
-        if checkout is None:
-            print(
-                f"#{number}: {view['headRefName']} is not checked out in a worktree of {repo}"
-            )
+        branch = view["headRefName"]
+        linked = next((c.path for c in checkouts(repo) if c.branch == branch), None)
+        if prefix and linked is None:
+            print(f"#{number}: {branch} is not checked out in a worktree of {repo}")
             return 1
         require_judge("auto")
-        if not _size_passes(checkout.path, prefix):
-            return 1
-        remote = "upstream" if github_api.has_upstream(checkout.path) else "origin"
-        run_with_retries(
-            ["git", "fetch", "--quiet", remote, view["baseRefName"]],
-            cwd=checkout.path,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        if not review_and_fix(
-            checkout.path,
-            number,
-            view["headRefName"],
-            f"{remote}/{view['baseRefName']}",
-            lambda: _size_passes(checkout.path, prefix),
-        ):
-            print(f"#{number}: the review is not CLEAN")
-            return 1
-        reviewed = _require_pr_head(checkout.path, number)
-        if run_update(repo, True, (number,)):
-            return 1
-        if _pr_head(checkout.path, number) != reviewed:
-            print(
-                f"#{number}: the rebase onto main changed the PR head. Review it again before marking it ready."
+        remote = "upstream" if github_api.has_upstream(repo) else "origin"
+        with _pr_checkout(repo, branch, linked) as path:
+            if not _size_passes(path, prefix):
+                return 1
+            _fetch(path, remote, view["baseRefName"])
+            reviewed = _review_and_rebase(
+                repo, path, number, branch, remote, view["baseRefName"], prefix
             )
-            return 1
-        owner, name = github_api.base_repo(repo)
-        if status := watch(
-            [GithubPrSource(f"{owner}/{name}", number, reviewed)],
-            READY_UNTILS,
-            interval=None,
-            timeout=CI_TIMEOUT_S,
-        ):
-            print(
-                f"#{number}: CI did not finish"
-                if status == EXIT_TIMEOUT
-                else f"#{number}: the CI watch failed"
-            )
-            return 1
+            if reviewed is None:
+                return 1
+            owner, name = github_api.base_repo(repo)
+            if status := watch(
+                [GithubPrSource(f"{owner}/{name}", number, reviewed)],
+                READY_UNTILS,
+                interval=None,
+                timeout=CI_TIMEOUT_S,
+            ):
+                print(
+                    f"#{number}: CI did not finish"
+                    if status == EXIT_TIMEOUT
+                    else f"#{number}: the CI watch failed"
+                )
+                return 1
     except subprocess.CalledProcessError as error:
         print(f"command failed: {first_stderr_line(error)}", file=sys.stderr)
         return 1
