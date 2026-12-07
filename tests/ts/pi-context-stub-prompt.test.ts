@@ -98,6 +98,27 @@ const names = ["reply", "read", "bash", "edit", "write", "mcp__docs__search", "m
 const mainPi = { getAllTools: () => names.map((name) => ({ name, description: name, parameters: {}, exposure: "visible" })), getActiveTools: () => names } as never;
 const mainCtx = { tools: [], getSystemPrompt: () => "" } as never;
 
+test("a cold writer in a linked worktree names its context files by their main checkout path, so it sends the system prompt a worker there sends", { timeout: 120_000 }, async () => {
+	requests.length = 0;
+	const { work, run } = coldHarness();
+	const [repo, worktree] = ["repo", "worktree"].map((name) => path.join(work, name));
+	for (const dir of [repo, worktree]) {
+		fs.mkdirSync(dir);
+		fs.writeFileSync(path.join(dir, "AGENTS.md"), "repo rules");
+	}
+	fs.mkdirSync(path.join(repo, ".git", "worktrees", "w"), { recursive: true });
+	fs.writeFileSync(path.join(repo, ".git", "worktrees", "w", "commondir"), "../..\n");
+	fs.writeFileSync(path.join(worktree, ".git"), `gitdir: ${path.join(repo, ".git", "worktrees", "w")}\n`);
+	await run(path.join(work, "in-repo"), undefined, "Task: go", repo, ROLES.writer);
+	await run(path.join(work, "in-worktree"), undefined, "Task: go", worktree, ROLES.writer);
+
+	assert.equal(requests.length, 2);
+	const [inRepo, inWorktree] = requests.map((request) => JSON.stringify(prefixOf(request)).split("<cwd>")[0]);
+	assert.ok(inWorktree.includes(`path=\\"${path.join(repo, "AGENTS.md")}`));
+	assert.equal(inWorktree, inRepo);
+	assert.ok(JSON.stringify(requests[1].messages).includes(`Use each context file your system prompt names under ${repo} at the same path under ${worktree}.`));
+});
+
 test("a cold reader and a cold writer copied from one stub send the same system prompt and tools", { timeout: 120_000 }, async () => {
 	requests.length = 0;
 	const { work, run } = coldHarness();
