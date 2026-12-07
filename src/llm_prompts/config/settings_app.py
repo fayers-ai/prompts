@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-import re
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar
 
 import tomlkit
 from rich.text import Text
@@ -17,13 +16,33 @@ from textual.screen import Screen
 from textual.widgets import Input, Static, Tree
 from textual.widgets.tree import TreeNode
 from tomlkit import TOMLDocument
-from tomlkit.exceptions import TOMLKitError
-from tomlkit.items import Table
 
 from ..common.exit_reason import ExitReason
-from ..tools.setup import config_errors, config_path
+from ..tools.setup import config_path
 from .edit import LoadedConfig, load_doc, save_doc
-from .settings import SECTIONS, SETTINGS, Setting, config_problems, parse_value
+from .editor.projects import (
+    PATH_HINT,
+    PER_PROJECT,
+    Projects,
+    Value,
+    apply_projects,
+    check_path,
+    describe_project,
+    plain,
+    project_changes,
+    project_settings,
+)
+from .editor.rows import (
+    ENTRY_FIELDS,
+    Field,
+    Row,
+    apply_rows,
+    describe_rows,
+    problems_without_values,
+    rows as entry_rows,
+)
+from .projects import PROJECTS
+from .settings import SECTIONS, SETTINGS, Setting, parse_value
 from .tool_settings import (
     Tool,
     ToolSetting,
@@ -38,126 +57,7 @@ def _table(config: dict[str, Any], name: str) -> dict[str, Any]:
     return table if isinstance(table, dict) else {}
 
 
-Value = bool | int | float | None
-
-
 Repos = dict[str, int]
-
-
-class Field(NamedTuple):
-    """One string field of a ``[[tools]]`` or ``[[plugins]]`` entry."""
-
-    key: str
-    hint: str
-    is_list: bool = False
-    is_table: bool = False
-
-
-ENTRY_FIELDS = {
-    "tools": (
-        Field("name", "name"),
-        Field("source", "git URL or local path"),
-        Field("ref", "latest release (default)"),
-        Field("test", "test command (local path only)"),
-    ),
-    "plugins": (
-        Field("name", "name"),
-        Field("source", "git URL"),
-        Field("command", "or a command that prints a skill with --skill"),
-        Field("description", "skill description when the command gives none"),
-        Field("ref", "default branch (default)"),
-        Field("skills", "all skills (default)", is_list=True),
-        Field(
-            "frontmatter_overrides",
-            'none (default), e.g. skill = {key = "value"}',
-            is_table=True,
-        ),
-    ),
-}
-
-
-Row = tuple[int | None, dict[str, str]]
-
-
-"""An entry's index in the loaded file (None for a new one) and its field texts."""
-
-
-def _field_text(entry: dict[str, Any], field: Field) -> str:
-    value = entry.get(field.key)
-    if value is None:
-        return ""
-    if field.is_list and isinstance(value, list):
-        return ", ".join(map(str, value))
-    if field.is_table and isinstance(value, dict):
-        table = tomlkit.inline_table()
-        table.update(tomlkit.item(value).unwrap())
-        return table.as_string()[1:-1].strip()
-    return str(value)
-
-
-def _rows(config: dict[str, Any], table: str) -> list[Row] | None:
-    """Return the rows of ``table``'s entries, or None when it is not a list of tables."""
-    entries = config.get(table, [])
-    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
-        return None
-    return [
-        (index, {field.key: _field_text(entry, field) for field in ENTRY_FIELDS[table]})
-        for index, entry in enumerate(entries)
-    ]
-
-
-def _apply_rows(doc: TOMLDocument, table: str, rows: list[Row]) -> None:
-    """Replace ``table``'s entries in ``doc`` with ``rows``, writing only changed fields."""
-    # shortcut: an inline-table array (`tools = [{...}]`) is rewritten as [[tools]] tables
-    # on save, losing its layout. Keep that form if users report writing it.
-    old = list(doc.get(table, []))
-    entries = tomlkit.aot()
-    for origin, texts in rows:
-        entry = tomlkit.table()
-        if origin is not None and isinstance(old[origin], Table):
-            entry = old[origin]
-        elif origin is not None:
-            entry.update(old[origin])
-        for field in ENTRY_FIELDS[table]:
-            text = texts[field.key].strip()
-            if text == _field_text(entry, field):
-                continue
-            if not text:
-                entry.pop(field.key, None)
-            elif field.is_list:
-                entry[field.key] = [s.strip() for s in text.split(",") if s.strip()]
-            elif field.is_table:
-                try:
-                    entry[field.key] = tomlkit.parse(f"v = {{{text}}}")["v"].unwrap()
-                except TOMLKitError:
-                    raise ValueError(
-                        f"{field.key} must be TOML key = value pairs"
-                    ) from None
-            else:
-                entry[field.key] = text
-        if origin is None:
-            entry.add(tomlkit.nl())
-        entries.append(entry)
-    if entries:
-        doc[table] = entries
-    else:
-        doc.pop(table, None)
-
-
-def _describe_rows(table: str, before: list[Row], rows: list[Row]) -> list[str]:
-    """Return lines naming ``table``'s entries and which of their fields changed, never a value."""
-    names = [texts["name"].strip() or "(no name)" for _, texts in rows]
-    lines = [f"[[{table}]] = {', '.join(names) or 'none'}"]
-    for name, (origin, texts) in zip(names, rows, strict=True):
-        if origin is None:
-            lines.append(f"{name}: added")
-            continue
-        changed = [
-            key for key, text in texts.items() if text.strip() != before[origin][1][key]
-        ]
-        if changed:
-            lines.append(f"{name}: {', '.join(changed)} changed")
-    return lines
 
 
 def _doc_table(doc: dict[str, Any], name: str) -> dict[str, Any]:
@@ -179,11 +79,13 @@ def _edited(
     edits: dict[Setting, Value],
     repos: Repos | None,
     entries: dict[str, list[Row]],
+    projects: tuple[Projects, Projects],
 ) -> TOMLDocument:
     """Return a copy of the loaded document with each edit applied.
 
     A setting edited to None is removed. ``repos``, when given, replaces
     ``reviews.repos``. ``entries`` replaces the rows of each table it names.
+    ``projects`` holds the loaded and edited ``[projects]`` settings.
 
     Raises:
         TypeError: When an edited table is not a table.
@@ -207,7 +109,8 @@ def _edited(
                 if limits.get(scope) != limit:
                     limits[scope] = limit
     for name, rows in entries.items():
-        _apply_rows(doc, name, rows)
+        apply_rows(doc, name, rows)
+    apply_projects(doc, *projects)
     return doc
 
 
@@ -217,61 +120,6 @@ def _describe(setting: Setting, value: Value) -> str:
     return f"{setting.table}.{setting.key} = {text}" + (
         " (default)" if value is None else ""
     )
-
-
-_ENTRY_FIELDS = {
-    "frontmatter_overrides": "frontmatter_overrides",
-    "source": "source",
-    "path": "source",
-    "name": "name",
-}
-
-
-def _entry_problems(table: str, entries: Any) -> list[str]:
-    """Return the problems in an array of tables, naming each entry and field but never a value."""
-    if not isinstance(entries, list):
-        return [f"[[{table}]] must be a list of tables"]
-    baseline = set(config_errors({"tools": []}))
-    problems: list[str] = []
-    for number, entry in enumerate(entries, start=1):
-        if not isinstance(entry, dict):
-            problems.append(f"[[{table}]] entry {number} must be a table")
-            continue
-        alone = (
-            {"tools": [entry]} if table == "tools" else {"tools": [], table: [entry]}
-        )
-        for error in config_errors(alone):
-            if error in baseline:
-                continue
-            head = re.sub(r"^\[[^\]]*\] ", "", error).partition(": ")[0].lower()
-            field = next((f for word, f in _ENTRY_FIELDS.items() if word in head), None)
-            problem = f"[[{table}]] entry {number}" + (
-                f": {field} is invalid" if field else " is invalid"
-            )
-            if problem not in problems:
-                problems.append(problem)
-    return problems
-
-
-def _problems_without_values(config: dict[str, Any]) -> list[str]:
-    """Return the config's problems, naming each invalid field and rule but never a value."""
-    tools = config.get("tools", [])
-    problems = [] if tools else config_errors({})
-    problems += _entry_problems("tools", tools) + _entry_problems(
-        "plugins", config.get("plugins", [])
-    )
-    entry_errors = set(config_errors(config))
-    for problem in config_problems(config):
-        if problem in entry_errors:
-            continue
-        rule, got, _ = problem.partition(", got ")
-        if problem.startswith("["):
-            problems.append(problem)
-        elif got:
-            problems.append(rule)
-        else:
-            problems.append(f"{problem.partition(' ')[0]} is invalid")
-    return problems
 
 
 LoadedTool = tuple[Tool, LoadedConfig] | str
@@ -321,7 +169,7 @@ class ReviewScreen(Screen[None]):
         super().__init__()
         self._saved = saved
         self._changes = changes
-        self._errors = _problems_without_values(doc.unwrap())
+        self._errors = problems_without_values(doc.unwrap())
         self._own_changed = doc != loaded.doc
         self._pending = [
             *tool_saves,
@@ -370,10 +218,6 @@ class ReviewScreen(Screen[None]):
         self.app.exit(True)
 
 
-def _plain(value: object) -> str:
-    return str(value).lower() if isinstance(value, bool) else str(value)
-
-
 def _tool_text(setting: ToolSetting, value: Any) -> str:
     """Return the editor text of a tool setting's file value, empty for its default or a value it cannot show."""
     valid = value is not None and setting.problem(value) is None
@@ -410,7 +254,8 @@ class Item:
 
 
 KEY_WIDTH = 30
-EDITABLE = {"setting", "repo", "field", "tool"}
+EDITABLE = {"setting", "override", "repo", "field", "tool"}
+LISTS = {"repos": "owner/repo", PROJECTS: PATH_HINT}
 
 
 class SettingsTree(Tree[Item]):
@@ -456,7 +301,11 @@ class SettingsApp(App[bool]):
         repos = _table(config, "reviews").get("repos")
         self._initial_repos: Repos = dict(repos) if isinstance(repos, dict) else {}
         self._repos = dict(self._initial_repos)
-        self._initial_rows = {table: _rows(config, table) for table in ENTRY_FIELDS}
+        self._initial_projects = project_settings(config)
+        self._projects = {p: dict(v) for p, v in self._initial_projects.items()}
+        self._initial_rows = {
+            table: entry_rows(config, table) for table in ENTRY_FIELDS
+        }
         self._rows = copy.deepcopy(self._initial_rows)
         self._initial_tools = {
             f"tool-{number}-{index}": _tool_text(
@@ -503,6 +352,8 @@ class SettingsApp(App[bool]):
                 expand=True,
             )
         )
+        help = "Settings for every file and folder under a path. a adds a path."
+        self._fill_projects(own.add("", Item(PROJECTS, PROJECTS, help=help)))
         for table in ENTRY_FIELDS:
             help = f"a adds a {table[:-1]}, d removes one, shift+up and shift+down move one."
             self._fill_table(own.add("", Item("table", table, table=table, help=help)))
@@ -559,6 +410,30 @@ class SettingsApp(App[bool]):
                 Item("repo", scope, help="Review limit for this repo. d removes it."),
             )
 
+    def _fill_projects(self, node: TreeNode[Item]) -> None:
+        node.remove_children()
+        for path in self._projects:
+            project = node.add("", Item("project", path, help="d removes this path."))
+            for setting in PER_PROJECT:
+                help = f"{setting.description}\nEmpty uses the global value."
+                name = f"{setting.table}.{setting.key}"
+                project.add_leaf("", Item("override", name, setting, path, help=help))
+
+    def _values(self, item: Item, *, initial: bool = False) -> dict[Setting, Value]:
+        """Return the values ``item``'s setting is kept in: its path's, or the global ones."""
+        if item.kind != "override":
+            return self._initial_own if initial else self._own
+        if initial:
+            return self._initial_projects.get(item.table, {})
+        return self._projects[item.table]
+
+    def _current(self, item: Item, setting: Setting) -> Value:
+        """Return the value a setting line takes, falling back to the global value, then the default."""
+        for value in (self._values(item).get(setting), self._own[setting]):
+            if value is not None:
+                return value
+        return setting.default
+
     def _fill_table(self, node: TreeNode[Item]) -> None:
         """Rebuild the entries of a table line, keeping open the entries that were open."""
         open_rows = [c.data.texts for c in node.children if c.data and c.is_expanded]
@@ -589,8 +464,8 @@ class SettingsApp(App[bool]):
     def _text(self, item: Item) -> str:
         """Return the editor text of an editable line, empty for its default."""
         if item.setting:
-            value = self._own[item.setting]
-            return "" if value is None else _plain(value)
+            value = self._values(item).get(item.setting)
+            return "" if value is None else plain(value)
         if item.kind == "repo":
             return str(self._repos[item.name])
         if item.entry_field:
@@ -601,6 +476,8 @@ class SettingsApp(App[bool]):
         """Return the text the line shows after its key."""
         if item.kind == "repos":
             return "" if self._repos else "none"
+        if item.kind == PROJECTS:
+            return "" if self._projects else "none"
         if item.kind == "table":
             return str(len(self._rows[item.table] or []))
         if item.kind not in EDITABLE:
@@ -609,7 +486,8 @@ class SettingsApp(App[bool]):
         if text or item.kind == "repo":
             return text
         if item.setting:
-            return f"{_plain(item.setting.default)} (default)"
+            kind = "global" if item.kind == "override" else "default"
+            return f"{plain(self._current(item, item.setting))} ({kind})"
         if item.tool:
             return f"{shown(item.tool.default)} (default)"
         return item.entry_field.hint if item.entry_field else ""
@@ -633,14 +511,24 @@ class SettingsApp(App[bool]):
         if item.kind == "repo":
             return self._initial_repos.get(item.name) != self._repos[item.name]
         if item.setting:
-            return self._own[item.setting] != self._initial_own[item.setting]
+            return self._values(item).get(item.setting) != self._values(
+                item, initial=True
+            ).get(item.setting)
+        if item.kind == PROJECTS:
+            return project_changes(self._initial_projects, self._projects) != []
+        if item.kind == "project":
+            return self._projects[item.name] != self._initial_projects.get(
+                item.name, {}
+            )
         if item.tool:
             return self._tool_values[item.tool_id] != self._initial_tools[item.tool_id]
         return False
 
     def _removed(self) -> int:
         """Return how many repos and entries of the loaded file were removed."""
-        repos = sum(scope not in self._repos for scope in self._initial_repos)
+        repos = sum(scope not in self._repos for scope in self._initial_repos) + sum(
+            path not in self._projects for path in self._initial_projects
+        )
         return repos + sum(
             len(self._initial_rows[table] or [])
             - sum(origin is not None for origin, _ in self._rows[table] or [])
@@ -650,7 +538,7 @@ class SettingsApp(App[bool]):
     def _label(self, item: Item, width: int) -> Text:
         """Return the line's label, with its value starting after ``width`` columns of key."""
         value = self._value(item)
-        default = value.endswith("(default)") or (
+        default = value.endswith(("(default)", "(global)")) or (
             item.entry_field is not None and not self._text(item)
         )
         text = Text(("* " if self._is_edited(item) else "  ") + f"{item.key:<{width}} ")
@@ -694,10 +582,11 @@ class SettingsApp(App[bool]):
         if item is None or item.kind not in EDITABLE:
             return
         if item.setting and isinstance(item.setting.default, bool):
-            value = self._own[item.setting]
-            self._own[item.setting] = not (
-                item.setting.default if value is None else bool(value)
-            )
+            values = self._values(item)
+            if item.kind == "override" and item.setting in values:
+                del values[item.setting]
+            else:
+                values[item.setting] = not self._current(item, item.setting)
             self._relabel()
         elif item.tool and item.tool.kind == "boolean":
             value = self._tool_values[item.tool_id] or shown(item.tool.default)
@@ -727,7 +616,17 @@ class SettingsApp(App[bool]):
             ValueError: When the text is not a value the line takes.
         """
         if item.setting:
-            self._own[item.setting] = parse_value(item.setting, text) if text else None
+            values = self._values(item)
+            values[item.setting] = parse_value(item.setting, text) if text else None
+            if item.kind == "override" and not text:
+                del values[item.setting]
+        elif item.kind == PROJECTS:
+            check_path(text, self._projects)
+            self._projects[text] = {}
+            if node := self._find(item):
+                self._fill_projects(node)
+                node.expand()
+                self.query_one(SettingsTree).move_cursor(node.children[-1].expand())
         elif item.kind == "repo":
             try:
                 self._repos[item.name] = int(text)
@@ -809,10 +708,11 @@ class SettingsApp(App[bool]):
         node = self._cursor()
         if node is None or node.data is None:
             return
-        if node.data.kind in ("repos", "repo"):
-            repos = node if node.data.kind == "repos" else node.parent
-            if repos is not None and repos.data is not None:
-                self._edit(repos.data, "", "owner/repo")
+        top: TreeNode[Item] | None = node
+        while top is not None and (top.data is None or top.data.kind not in LISTS):
+            top = top.parent
+        if top is not None and top.data is not None:
+            self._edit(top.data, "", LISTS[top.data.kind])
             return
         table = self._table_node(node)
         if table is None or table.data is None:
@@ -834,8 +734,10 @@ class SettingsApp(App[bool]):
         item = node.data if node else None
         if node is None or item is None:
             return
-        if item.kind in ("repo", "entry"):
-            if item.kind == "repo":
+        if item.kind in ("repo", "entry", "project"):
+            if item.kind == "project":
+                del self._projects[item.name]
+            elif item.kind == "repo":
                 del self._repos[item.name]
             elif (row := self._origin(item)) is not None:
                 (self._rows[item.table] or []).remove(row)
@@ -917,15 +819,16 @@ class SettingsApp(App[bool]):
     def action_review(self) -> None:
         if not self._commit():
             return
+        edits = self._edits()
+        repos = None if self._repos == self._initial_repos else self._repos
+        entries = {
+            table: rows
+            for table, rows in self._rows.items()
+            if rows is not None and rows != self._initial_rows[table]
+        }
+        projects = (self._initial_projects, self._projects)
         try:
-            edits = self._edits()
-            repos = None if self._repos == self._initial_repos else self._repos
-            entries = {
-                table: rows
-                for table, rows in self._rows.items()
-                if rows is not None and rows != self._initial_rows[table]
-            }
-            doc = _edited(self._loaded, edits, repos, entries)
+            doc = _edited(self._loaded, edits, repos, entries, projects)
             tool_changes, tool_saves = self._tool_saves()
         except (TypeError, ValueError) as error:
             self._say(str(error), error=True)
@@ -935,8 +838,17 @@ class SettingsApp(App[bool]):
             limits = ", ".join(f"{scope}={limit}" for scope, limit in repos.items())
             changes.append(f"reviews.repos = {limits or 'none'}")
         for table, rows in entries.items():
-            changes += _describe_rows(table, self._initial_rows[table] or [], rows)
-        self.changed_tables = set(entries) | {s.table for s in edits if s.rendered}
+            changes += describe_rows(table, self._initial_rows[table] or [], rows)
+        project_edits = project_changes(*projects)
+        changes += [describe_project(*change) for change in project_edits]
+        dropped = [
+            d
+            for p, s, _ in project_edits
+            if s is None
+            for d in self._initial_projects[p]
+        ]
+        edited = [*edits, *(s for _, s, _ in project_edits if s is not None), *dropped]
+        self.changed_tables = set(entries) | {s.table for s in edited if s.rendered}
         self.push_screen(
             ReviewScreen(
                 self._loaded, changes + tool_changes, doc, tool_saves, self._tool_saved
