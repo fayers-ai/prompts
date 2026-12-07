@@ -334,6 +334,88 @@ def test_a_per_repo_limit_that_is_not_a_number_stays_on_the_editor(
     assert screen == "o/a must be a whole number"
 
 
+def test_each_project_path_overrides_its_own_settings(
+    isolated_config_dir: Path,
+) -> None:
+    path = _write_config(
+        isolated_config_dir,
+        f"{_TOOL}[work]\nmax_in_flight = 3\n"
+        '[projects."/a".work]\nmax_in_flight = 1\n'
+        '[projects."/b".quality]\nenabled = true\n',
+    )
+
+    screen, app = _run(
+        ("llm-prompts", "projects", "/a", "work.max_in_flight", "=4"),
+        ("llm-prompts", "projects", "/b", "d"),
+        ("llm-prompts", "projects", "a"),
+        ("=~/c",),
+        ("llm-prompts", "projects", "~/c", "quality.max_file_lines", "=600"),
+    )
+
+    assert 'projects."/a".work.max_in_flight = 4' in screen
+    assert 'projects."/b" removed' in screen
+    assert 'projects."~/c".quality.max_file_lines = 600' in screen
+    assert app.return_value is True
+    assert app.changed_tables == {"work"}
+    assert path.read_text(encoding="utf-8") == (
+        f"{_TOOL}[work]\nmax_in_flight = 3\n"
+        '[projects."/a".work]\nmax_in_flight = 4\n'
+        '\n[projects."~/c".quality]\nmax_file_lines = 600\n'
+    )
+
+
+def test_an_unset_project_setting_shows_the_global_value(
+    isolated_config_dir: Path,
+) -> None:
+    _write_config(
+        isolated_config_dir,
+        f'{_TOOL}[work]\nmax_in_flight = 3\n[projects."/a".quality]\nenabled = true\n',
+    )
+
+    async def labels() -> list[str]:
+        app = SettingsApp(load_doc())
+        async with app.run_test(size=(120, 60)):
+            return _labels(app)
+
+    assert any(
+        "work.max_in_flight" in label and label.endswith("3 (global)")
+        for label in asyncio.run(labels())
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        (
+            "rel/path",
+            "Enter a path that is not listed yet, absolute or starting with ~",
+        ),
+        ("/a", "Enter a path that is not listed yet, absolute or starting with ~"),
+    ],
+)
+def test_a_project_path_that_is_relative_or_listed_stays_on_the_editor(
+    isolated_config_dir: Path, text: str, error: str
+) -> None:
+    _write_config(
+        isolated_config_dir, f'{_TOOL}[projects."/a".work]\nmax_in_flight = 1\n'
+    )
+
+    screen, _ = _run(("llm-prompts", "projects", "a"), (f"={text}",), save=False)
+
+    assert screen == error
+
+
+def test_a_project_count_below_one_blocks_the_save(isolated_config_dir: Path) -> None:
+    path = _write_config(
+        isolated_config_dir, f'{_TOOL}[projects."/a".work]\nmax_in_flight = 1\n'
+    )
+
+    screen, _ = _run(("llm-prompts", "projects", "/a", "work.max_in_flight", "=0"))
+
+    assert "must be at least 1" in screen
+    assert path.read_text(encoding="utf-8").endswith("max_in_flight = 1\n")
+
+
 _TWO_TOOLS = (
     '[[tools]]\nname = "a"  # first\nsource = "https://github.com/example/a.git"\n\n'
     '[[tools]]\nname = "b"\nsource = "https://github.com/example/b.git"\n'
