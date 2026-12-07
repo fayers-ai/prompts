@@ -270,7 +270,12 @@ class TestRunReady:
             source.return_value.poll.side_effect = (
                 ci
                 if isinstance(ci, WatchError)
-                else lambda: {"ci": ci, "labels": pr_labels, "conflicts": conflicts}
+                else lambda: {
+                    "ci": ci,
+                    "labels": pr_labels,
+                    "conflicts": conflicts,
+                    "auto_merge": "false",
+                }
             )
             return contribute.run_ready(tmp_path, 7, tier, slug)
 

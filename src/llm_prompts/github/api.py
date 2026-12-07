@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from functools import cache, partial
 from pathlib import Path
 from typing import Any
@@ -164,9 +164,41 @@ def _gh_graphql(repo: Path, query: str, variables: dict[str, Any]) -> Any:
     """Run a GraphQL query through ``gh api graphql`` and return its ``data``."""
     argv = ["gh", "api", "graphql", "-f", f"query={query}"]
     for key, value in variables.items():
-        argv += [] if value is None else ["-f", f"{key}={value}"]
+        flag = "-F" if isinstance(value, int) else "-f"
+        argv += [] if value is None else [flag, f"{key}={value}"]
     ran = run_with_retries(argv, cwd=repo, capture_output=True, text=True, check=True)
     return json.loads(ran.stdout)["data"]
+
+
+def dequeue_before_relabel(
+    repo: Path,
+    owner: str,
+    name: str,
+    number: int,
+    fields: Mapping[str, str],
+    stale: Collection[str],
+) -> None:
+    """Remove PR ``number`` of ``owner/name`` from the merge queue if it is queued with any ``stale`` label.
+
+    ``fields`` are the PR's watch fields, whose ``auto_merge`` is also true while it is queued.
+    """
+    if fields["auto_merge"] != "true" or not set(stale) & set(
+        fields["labels"].split(",")
+    ):
+        return
+    pull = _gh_graphql(
+        repo,
+        "query($owner: String!, $name: String!, $number: Int!) "
+        "{ repository(owner: $owner, name: $name) "
+        "{ pullRequest(number: $number) { id isInMergeQueue } } }",
+        {"owner": owner, "name": name, "number": number},
+    )["repository"]["pullRequest"]
+    if pull["isInMergeQueue"]:
+        _gh_graphql(
+            repo,
+            "mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }",
+            {"id": pull["id"]},
+        )
 
 
 def pr_list(
