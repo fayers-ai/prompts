@@ -9,11 +9,12 @@ from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
 import pytest
+import yaml
 from conftest import FakeSubprocess, spooled_events
 
 from llm_prompts import telemetry_core
 from llm_prompts.benchmark.scenarios.checks.judge import JudgeMissing
-from llm_prompts.github import pr
+from llm_prompts.github import pr, ready_wait
 from llm_prompts.github.contribute import Checkout
 from llm_prompts.size.guard import CheckResult
 from llm_prompts.watch.core.runner import watch
@@ -486,3 +487,12 @@ def test_a_finished_review_loop_sends_its_rounds_end_and_deferred_count(
     for private in ("feat/x", "/wt", "a.py", "origin/main", '"t"'):
         assert private not in sent
     assert not re.search(r"\b7\b", sent.replace(properties["python"], ""))
+
+
+def test_the_ci_test_job_times_out_before_the_ready_wait_gives_up() -> None:
+    workflow = yaml.safe_load(
+        (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert workflow["jobs"]["test"]["timeout-minutes"] * 60 < ready_wait.CI_TIMEOUT_S
