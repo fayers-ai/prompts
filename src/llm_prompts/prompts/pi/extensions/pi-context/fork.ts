@@ -202,8 +202,8 @@ const stubTask = (shared: string) => `${shared}\n\n${STUB_SUFFIX}`;
 const COLD_STUB_TEXT = "You hold the system prompt, rules and context that the cold workers on your model share.";
 
 const STUBS = "stubs";
-/** How long a stub lock lasts without a refresh before another build may take it. */
-export const STUB_LOCK = { staleMs: 5 * 60_000 };
+/** How long a stub lock lasts without a refresh before another build may take it, and the most time between a build's refreshes, which run at least five times per stale time. */
+export const STUB_LOCK = { staleMs: 5 * 60_000, beatMs: 60_000 };
 const STUB_POLL_MS = 100;
 const stubsDir = () => path.join(getAgentDir(), "pi-context", STUBS);
 /** Names the published stub a child copies, which no `from` can name. */
@@ -874,7 +874,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 						if (readText(lock) === token) return fs.utimesSync(lock, new Date(), new Date());
 					} catch {}
 					clearInterval(beat);
-				}, STUB_LOCK.staleMs / 5).unref();
+				}, Math.min(STUB_LOCK.beatMs, STUB_LOCK.staleMs / 5)).unref();
 				try {
 					const result = await forkTool.execute(toolCallId, { ...common, role: stubRole(role).name, name: stub, model: params.model, task: stubTask(COLD_STUB_TEXT), [STUB_BUILD]: poolOf(role) } as Static<typeof forkParams>, signal, onUpdate, ctx);
 					stubId = (result.details as { runId: string }).runId;
