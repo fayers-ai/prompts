@@ -56,8 +56,10 @@ def _run(
         patch("llm_prompts.github.pr.require_judge"),
         patch(
             "llm_prompts.github.pr.review_and_fix",
-            side_effect=lambda _path, _number, _branch, base, _after: (
-                clean and base == ("upstream/main" if upstream else "origin/main")
+            side_effect=lambda path, _number, _branch, base, _after: (
+                clean
+                and base == ("upstream/main" if upstream else "origin/main")
+                and path == (Path("/wt") if prefix else REPO)
             ),
         ),
         patch("llm_prompts.github.pr.github_api.has_upstream", return_value=upstream),
