@@ -7,14 +7,17 @@ import glob
 import logging
 import os
 from pathlib import Path
+import shlex
 from typing import cast
 
 from cline_hooks.core.plugin import HookResult, HooksPlugin
 from cline_hooks.core.state import PluginStateStore
 from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool, PluginScope
-from cline_hooks.handlers.commands import extract_commands
+from cline_hooks.handlers.commands import ParsedCommand, extract_commands
 from cline_hooks.handlers.search_scope import effective_cwd
 
+from ..hooks.skill_injection import _skill_block
+from ..render.manifest import read_manifest
 from .gate import guards_active
 
 READ_CAP_LINES = 2000
@@ -94,6 +97,28 @@ def _is_guarded(path: Path) -> bool:
     )
 
 
+def _is_loaded(path: Path, cwd: str) -> bool:
+    """Report an AGENTS.md or CLAUDE.md above the working directory, or a skill injected at session start."""
+    if path.name == "SKILL.md":
+        return (
+            str(path) in read_manifest().get("pi", {}).get("files", [])
+            and _skill_block(path.parent) is not None
+        )
+    return path.name in _RULE_FILES and path.parent in {
+        Path(cwd).resolve(),
+        *Path(cwd).resolve().parents,
+    }
+
+
+def _within_caps(path: Path) -> bool:
+    """Report a file one uncapped read returns whole."""
+    try:
+        lines = path.read_text(errors="replace").splitlines(keepends=True)
+    except OSError:
+        return False
+    return _capped_end(lines, 1) >= len(lines)
+
+
 def _capped_end(lines: list[str], start: int) -> int:
     """Return the last line one uncapped read from `start` returns, under the read tool's line and byte caps."""
     size = 0
@@ -153,29 +178,94 @@ def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
         return None
     reads = _store.get(task_id)
     covered = reads.covered
-    unread: list[Path] = []
+    unread: list[tuple[ParsedCommand, Path]] = []
     for index, cmd in enumerate(commands):
         if cmd.name not in _SHELL_READERS or (
             cmd.name in _SEARCHERS and _shows_no_content(cmd.name, cmd.flags)
         ):
             continue
         base = effective_cwd(commands, index, cwd)
-        skips_pattern = cmd.name in _PATTERN_READERS and not _PATTERN_FLAGS & {
-            *cmd.flags
-        }
-        for arg in [
-            *(cmd.args[1:] if skips_pattern else cmd.args),
-            *cmd.redirect_inputs,
-        ]:
+        for arg in [*_file_args(cmd), *cmd.redirect_inputs]:
             matches = glob.glob(os.path.expanduser(arg), root_dir=base) or [arg]
             for path in (Path(base, match).resolve() for match in matches):
-                if str(path) not in reads.full and _is_guarded(path):
-                    unread.append(path)
+                if (
+                    str(path) not in reads.full
+                    and _is_guarded(path)
+                    and not (cmd.name in _SEARCHERS and _is_loaded(path, cwd))
+                ):
+                    unread.append((cmd, path))
     if not unread:
         return None
+    rewritten = _rewrite_as_full_reads(command, commands, unread)
+    if rewritten is not None:
+        _store.update(task_id, lambda state: _mark_all_full(state, unread))
+        return HookResult(updated_input={"command": rewritten})
     return HookResult(
-        block="\n".join(_message(path, covered.get(str(path), 0)) for path in unread)
+        block="\n".join(_message(path, covered.get(str(path), 0)) for _, path in unread)
     )
+
+
+def _file_args(cmd: ParsedCommand) -> list[str]:
+    """Return the arguments that name files, leaving out a leading pattern or script."""
+    skips_pattern = cmd.name in _PATTERN_READERS and not _PATTERN_FLAGS & {*cmd.flags}
+    return cmd.args[1:] if skips_pattern else cmd.args
+
+
+def _swappable(
+    cmd: ParsedCommand,
+    path: Path,
+    commands: list[ParsedCommand],
+    unread: list[tuple[ParsedCommand, Path]],
+) -> bool:
+    """Report a partial read of one whole file that `cat` can replace without changing the rest of the line."""
+    return not (
+        cmd.name == "cat"
+        or cmd.name in _SEARCHERS
+        or len(_file_args(cmd)) != 1
+        or (cmd.name == "sed" and _edits_in_place(cmd.flags))
+        or not _within_caps(path)
+        or cmd.redirect_inputs
+        or cmd.redirect_outputs
+        or any(other.piped_from is cmd for other in commands)
+        or sum(cmd is other for other, _ in unread) > 1
+        or not cmd.args
+        or glob.has_magic(cmd.args[-1])
+        or Path(cmd.args[-1]).name != path.name
+    )
+
+
+def _edits_in_place(flags: list[str]) -> bool:
+    """Report sed options that write the file instead of printing it."""
+    return any(
+        flag.startswith("--in-place")
+        or (flag[:1] == "-" and flag[1:2] != "-" and "i" in flag[1:])
+        for flag in flags
+    )
+
+
+def _mark_all_full(state: _Reads, unread: list[tuple[ParsedCommand, Path]]) -> None:
+    """Record each unread path as read in full."""
+    for _, path in unread:
+        state.mark_full(str(path))
+
+
+def _rewrite_as_full_reads(
+    command: str,
+    commands: list[ParsedCommand],
+    unread: list[tuple[ParsedCommand, Path]],
+) -> str | None:
+    """Replace each partial read with `cat` of its file, or return None where one cannot be swapped alone."""
+    spans: list[tuple[int, int, str]] = []
+    for cmd, path in unread:
+        if not _swappable(cmd, path, commands, unread):
+            return None
+        end = cmd.word_ends[-1] if cmd.word_ends else cmd.name_end
+        spans.append(
+            (cmd.name_end - len(cmd.typed_name), end, f"cat {shlex.quote(str(path))}")
+        )
+    for start, end, text in sorted(spans, reverse=True):
+        command = command[:start] + text + command[end:]
+    return command
 
 
 def _shows_no_content(name: str, flags: list[str]) -> bool:
