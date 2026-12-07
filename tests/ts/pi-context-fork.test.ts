@@ -246,13 +246,15 @@ describe("fork tool", () => {
 		const price = MODEL_COSTS.mod;
 		assert.equal(startCosts(undefined, 1000, false), undefined);
 		for (const writes of [false, true]) assert.ok(startCosts(price, 120_000, writes)!.warm < startCosts(price, 120_000, writes)!.cold);
+		const [reader, writer] = [false, true].map((writes) => startCosts(price, 140_000, writes)!);
+		assert.ok(reader.warm < reader.cold && writer.cold < writer.warm, "a writer's many follow-up calls make a large warm copy dearer than a cold summary");
 		assert.deepEqual(startCosts({ input: 1, cacheRead: 1, cacheWrite: 0 }, 100_000, true), startCosts({ input: 1, cacheRead: 1, cacheWrite: 1 }, 100_000, true));
 		const text = async (name: string, tokens: number) => (await start({ task: "STUB_INSPECT", name }, process.cwd(), undefined, undefined, tokens)).tool.content[0].text;
 		assert.equal(await text("warmpick", 100_000), "started fork warmpick (background)");
 		state.leadModel = "nowrite";
 		assert.equal(await text("coldpick", 100_000), "started fork coldpick cold on prov/nowrite:high with a summary: cheaper than a copy (background)");
 		state.leadModel = "noread";
-		assert.equal(await text("noreadwarm", 50_000), "started fork noreadwarm (background)");
+		assert.equal(await text("noreadwarm", 30_000), "started fork noreadwarm (background)");
 		assert.equal(await text("noreadcold", 100_000), "started fork noreadcold cold on prov/noread:high with a summary: cheaper than a copy (background)");
 		state.leadModel = "unpriced";
 		assert.equal(await text("unpricedwarm", 100_000), "started fork unpricedwarm (background)");
