@@ -24,6 +24,7 @@ from llm_prompts.size.guard import (
     format_report,
     iter_artifacts,
     parked_state_lines,
+    resolve_skip_set,
 )
 from llm_prompts.size.limits import (
     AGENT_BASE_DESCRIPTION_MAX_CHARS,
@@ -1300,178 +1301,94 @@ class TestStaleAllowances:
         assert result.stale == []
 
 
-class TestCollectionShareCredit:
+class TestOverlayCollectionCredit:
     @staticmethod
     def _check(own: Path, *overlays: Path) -> CheckResult:
         with patch("llm_prompts.size.guard._own_root_dir", return_value=own):
             return check([own, *overlays], targets=("pi",))
 
+    @staticmethod
+    def _collection(result: CheckResult) -> Artifact:
+        (collection,) = (a for a in result.artifacts if a.metric == COLLECTION_BYTES)
+        return collection
+
     def _cap_own_collection(self, own: Path, room: int = 0) -> int:
         _make_prompts_tree(own, targets=("pi",))
-        (current,) = (
-            a.value for a in self._check(own).artifacts if a.metric == COLLECTION_BYTES
-        )
+        current = self._collection(self._check(own)).value
         _write(
             own / ALLOWANCES_FILENAME,
             json.dumps({COLLECTION_BYTES: {"pi": current + room}}),
         )
         return int(current) + room
 
-    def test_declared_workflow_bytes_raise_the_collection_ceiling(
+    @staticmethod
+    def _add_overlay_files(overlay: Path) -> None:
+        _write(overlay / "shared" / "rules" / "external-rule.md", "x" * 1_000)
+        _write(
+            overlay / "shared" / "skills" / "external-skill" / "SKILL.md",
+            "---\nname: external-skill\ndescription: External.\n---\n\n" + "y" * 1_000,
+        )
+
+    def test_an_overlay_is_measured_apart_from_the_core_collection(
         self, tmp_path: Path
     ) -> None:
         own, overlay = tmp_path / "own", tmp_path / "overlay"
         cap = self._cap_own_collection(own)
-        workflow = "# External\n\n" + "x" * 1_000 + "\n"
-        _write(overlay / "shared" / "workflows" / "external-workflow.md", workflow)
-        _write(
-            overlay / ALLOWANCES_FILENAME,
-            json.dumps(
-                {
-                    COLLECTION_SHARE_BYTES: {
-                        "workflows/external-workflow.md": len(workflow)
-                    }
-                }
-            ),
-        )
+        self._add_overlay_files(overlay)
 
         result = self._check(own, overlay)
 
-        (collection,) = (a for a in result.artifacts if a.metric == COLLECTION_BYTES)
-        assert collection.allowance == cap + len(workflow)
+        assert self._collection(result).value == cap
+        (share,) = (a for a in result.artifacts if a.metric == COLLECTION_SHARE_BYTES)
+        assert (share.target, share.source, share.value > 2_000) == (
+            "pi",
+            overlay,
+            True,
+        )
         assert result.violations == []
-        assert result.stale == []
 
-    def test_an_owned_skill_is_credited_only_with_its_roots_own_files(
+    def test_an_overlay_over_its_budget_never_freezes_the_target(
         self, tmp_path: Path
     ) -> None:
-        own, overlay = tmp_path / "own", tmp_path / "overlay"
-        _make_prompts_tree(own, targets=("pi",))
-        _write(own / "shared" / "skills" / "external-skill" / "base.md", "Base.\n")
-        skill_md = "---\nname: external-skill\ndescription: External.\n---\n\nBody.\n"
-        _write(overlay / "shared" / "skills" / "external-skill" / "SKILL.md", skill_md)
-        _write(overlay / "shared" / "skills" / "external-skill" / "own.md", "Own.\n")
-        _write(
-            overlay / ALLOWANCES_FILENAME,
-            json.dumps({COLLECTION_SHARE_BYTES: {"skills/external-skill": 10_000}}),
-        )
-
-        (credit,) = (
-            a
-            for a in self._check(own, overlay).artifacts
-            if a.metric == COLLECTION_SHARE_BYTES
-        )
-
-        assert credit.value == len(skill_md) + len("Own.\n")
-
-    def test_the_base_package_gets_no_credit_for_its_own_files(
-        self, tmp_path: Path
-    ) -> None:
-        _make_prompts_tree(tmp_path, targets=("pi",))
-        _write(
-            tmp_path / ALLOWANCES_FILENAME,
-            json.dumps({COLLECTION_SHARE_BYTES: {"workflows/flow.md": 1_000}}),
-        )
-
-        result = self._check(tmp_path)
-
-        assert not any(a.metric == COLLECTION_SHARE_BYTES for a in result.artifacts)
-        assert any("flow.md" in line for line in result.stale)
-
-    def test_a_skill_is_credited_apart_from_a_same_named_workflow(
-        self, tmp_path: Path
-    ) -> None:
-        own, overlay = tmp_path / "own", tmp_path / "overlay"
-        _make_prompts_tree(own, targets=("pi",))
-        _write(overlay / "shared" / "workflows" / "foo.md", "# Foo\n")
-        skill_md = "---\nname: foo.md\ndescription: Foo.\n---\n\nBody.\n"
-        _write(overlay / "shared" / "skills" / "foo.md" / "SKILL.md", skill_md)
-        _write(
-            overlay / ALLOWANCES_FILENAME,
-            json.dumps({COLLECTION_SHARE_BYTES: {"skills/foo.md": 10_000}}),
-        )
-
-        (credit,) = (
-            a
-            for a in self._check(own, overlay).artifacts
-            if a.metric == COLLECTION_SHARE_BYTES
-        )
-
-        assert credit.value == len(skill_md)
-
-    @pytest.mark.parametrize(
-        ("growth", "violations"), [(50, []), (150, [COLLECTION_BYTES])]
-    )
-    def test_growth_past_the_declared_bytes_uses_the_remaining_room(
-        self, tmp_path: Path, growth: int, violations: list[str]
-    ) -> None:
-        own, overlay = tmp_path / "own", tmp_path / "overlay"
-        self._cap_own_collection(own, room=100)
-        workflow = "# External\n\n" + "x" * 1_000 + "\n"
-        _write(
-            overlay / "shared" / "workflows" / "external-workflow.md",
-            workflow + "y" * growth,
-        )
-        _write(
-            overlay / ALLOWANCES_FILENAME,
-            json.dumps(
-                {
-                    COLLECTION_SHARE_BYTES: {
-                        "workflows/external-workflow.md": len(workflow)
-                    }
-                }
-            ),
-        )
-
-        result = self._check(own, overlay)
-
-        assert [v.metric for v in result.violations] == violations
-
-    def test_without_declarations_the_collection_has_no_allowance_or_credit(
-        self, tmp_path: Path
-    ) -> None:
-        _make_prompts_tree(tmp_path, targets=("pi",))
-
-        artifacts = self._check(tmp_path).artifacts
-
-        (collection,) = (a for a in artifacts if a.metric == COLLECTION_BYTES)
-        assert collection.allowance is None
-        assert not any(a.metric == COLLECTION_SHARE_BYTES for a in artifacts)
-
-    def test_a_rule_gets_no_credit(self, tmp_path: Path) -> None:
         own, overlay = tmp_path / "own", tmp_path / "overlay"
         self._cap_own_collection(own)
-        rule = "# External\n\n" + "x" * 1_000 + "\n"
-        _write(overlay / "shared" / "rules" / "external-rule.md", rule)
+        self._add_overlay_files(overlay)
         _write(
             overlay / ALLOWANCES_FILENAME,
-            json.dumps({COLLECTION_SHARE_BYTES: {"rules/external-rule.md": len(rule)}}),
+            json.dumps({COLLECTION_SHARE_BYTES: {"pi": 100}}),
         )
 
         result = self._check(own, overlay)
 
-        assert [v.metric for v in result.violations] == [COLLECTION_BYTES]
-        assert not any(a.metric == COLLECTION_SHARE_BYTES for a in result.artifacts)
+        assert [v.metric for v in result.violations] == [COLLECTION_SHARE_BYTES]
+        assert resolve_skip_set(result.violations) == ({}, frozenset())
 
-    def test_a_shadowed_declaration_gets_no_credit_and_is_stale(
+    def test_core_over_its_ceiling_still_freezes_the_target(
         self, tmp_path: Path
     ) -> None:
-        own, winner, shadowed = (tmp_path / n for n in ("own", "winner", "shadowed"))
-        _make_prompts_tree(own, targets=("pi",))
-        for overlay in (winner, shadowed):
-            _write(overlay / "shared" / "workflows" / "external-workflow.md", "# Ext\n")
+        own, overlay = tmp_path / "own", tmp_path / "overlay"
+        self._cap_own_collection(own, room=-1)
+        self._add_overlay_files(overlay)
+
+        result = self._check(own, overlay)
+
+        assert resolve_skip_set(result.violations)[1] == frozenset({"pi"})
+
+    def test_a_per_name_share_declaration_is_reported_stale(
+        self, tmp_path: Path
+    ) -> None:
+        own, overlay = tmp_path / "own", tmp_path / "overlay"
+        self._cap_own_collection(own)
+        self._add_overlay_files(overlay)
         path = _write(
-            shadowed / ALLOWANCES_FILENAME,
-            json.dumps(
-                {COLLECTION_SHARE_BYTES: {"workflows/external-workflow.md": 1_000}}
-            ),
+            overlay / ALLOWANCES_FILENAME,
+            json.dumps({COLLECTION_SHARE_BYTES: {"skills/external-skill": 900_000}}),
         )
 
-        result = self._check(own, winner, shadowed)
+        result = self._check(own, overlay)
 
-        assert not any(a.metric == COLLECTION_SHARE_BYTES for a in result.artifacts)
         assert any(
-            "external-workflow.md" in line and str(path) in line
+            "skills/external-skill" in line and str(path) in line
             for line in result.stale
         )
 
