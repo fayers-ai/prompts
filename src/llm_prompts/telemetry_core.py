@@ -15,13 +15,13 @@ import traceback
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from importlib.metadata import version as package_version
 from pathlib import Path
 from subprocess import DEVNULL, CalledProcessError, Popen, SubprocessError, run
 from typing import Any
 
 from . import home, tool_paths
 from .common.python_argv import python_argv
+from .common.dist.release import installed_release
 from .config.file import config_path, load_config
 from .tools import repos
 
@@ -429,7 +429,7 @@ def _envelope(event: dict[str, Any], install_id: str) -> str:
             **event,
             "properties": {
                 **event.get("properties", {}),
-                "llm_prompts_release": package_version(OWN),
+                "llm_prompts_release": installed_release(OWN),
             },
             "api_key": POSTHOG_TOKEN,
             "distinct_id": install_id,
