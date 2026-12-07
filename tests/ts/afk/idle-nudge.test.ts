@@ -1,19 +1,30 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { Background, registerBackgroundHooks } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
-import { Registry, type Run } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { savedRunsIn } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/run-saves.ts";
+import { processStart, psStart, Registry, type Run } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 const run = (id: string): Run => ({ id, name: id, role: "reader", state: "running", task: "t", startedAt: 1 });
 
-test("while AFK is on with no fork live and a writer slot free, main's settle carries one nudge to staff open work until a fork runs or the user writes", async () => {
+const parent = { pid: process.ppid, pidStart: processStart(process.ppid) };
+
+const session = (afk: () => boolean) => {
 	const handlers: Record<string, (event: any, ctx: any) => any> = {};
 	const pi = { on: (event: string, handler: any) => (handlers[event] = handler), sendMessage: () => {}, appendEntry: () => {} };
 	const registry = new Registry();
 	const background = new Background(pi as any, registry);
 	registerBackgroundHooks(pi as any, background, registry);
-	let afk = true;
-	background.capacity = { limit: () => 2, afk: () => afk };
+	background.capacity = { limit: () => 2, afk };
 	const settle = () => handlers.agent_before_settle({ entries: [], continue: false }, { isIdle: () => true, hasUI: true });
+	return { handlers, registry, background, settle };
+};
+
+test("while AFK is on with no fork live and a writer slot free, main's settle carries one nudge to staff open work until a fork runs or the user writes", async () => {
+	let afk = true;
+	const { handlers, registry, background, settle } = session(() => afk);
 	const userWrites = () => handlers.before_agent_start({ messageType: "user", prompt: "hi" }, {});
 	registry.start(run("a"));
 	assert.equal(await settle(), undefined);
@@ -35,4 +46,39 @@ test("while AFK is on with no fork live and a writer slot free, main's settle ca
 	userWrites();
 	afk = false;
 	assert.equal(await settle(), undefined);
+});
+
+test("the idle nudge stays quiet while a lost run still runs in another live pi process", async () => {
+	const { registry, settle } = session(() => true);
+	registry.start(run("a"));
+	registry.update("a", { state: "lost", ...parent });
+	assert.equal(await settle(), undefined);
+	registry.update("a", { pid: process.pid, pidStart: processStart(process.pid) });
+	assert.equal((await settle())?.continue, true);
+});
+
+test("the idle nudge fires once the other pi process saved the lost run as ended, or its pid now belongs to a newer process", async () => {
+	const { registry, background, settle } = session(() => true);
+	const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "idle-nudge-")), "session.jsonl");
+	const saved = (data: object) => fs.appendFileSync(file, `${JSON.stringify({ type: "custom", customType: "pi-context-run", data })}\n`);
+	background.sessionFile = file;
+	registry.start(run("a"));
+	registry.update("a", { state: "lost", ...parent });
+	saved({ ...run("a"), ...parent });
+	assert.equal(await settle(), undefined);
+	saved({ id: "a", delta: true, state: "done" });
+	assert.equal((await settle())?.continue, true);
+	const other = session(() => true);
+	other.registry.start(run("b"));
+	other.registry.update("b", { state: "lost", pid: process.ppid, pidStart: parent.pidStart! + 1 });
+	assert.equal((await other.settle())?.continue, true);
+});
+
+test("without /proc a process start time comes from ps, and a dead pid has none", () => {
+	assert.ok(Math.abs(psStart(process.pid)! - (Date.now() - process.uptime() * 1000)) < 2000);
+	assert.equal(psStart(2 ** 22 + 1), undefined);
+});
+
+test("a session file that cannot be read holds no saved runs", () => {
+	assert.equal(savedRunsIn(fs.mkdtempSync(path.join(os.tmpdir(), "idle-nudge-"))).size, 0);
 });

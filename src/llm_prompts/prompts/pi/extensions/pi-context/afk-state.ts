@@ -4,24 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { branchOf } from "./branch.ts";
+import { processStart } from "./registry.ts";
 
 const afkDir = (agentDir: string) => path.join(agentDir, "pi-context", "afk");
 const HIDDEN_ENTRY = "afk-hidden";
 const AFK_BLOCKED = ["ask_user"];
 export const AFK_MODE_ENTRY = "afk-mode";
 const AFK_SHORTCUT = "ctrl+shift+y";
-
-/** The start time of process `pid` in clock ticks, or undefined where /proc has none. */
-const processStart = (pid: number): number | undefined => {
-	const tick = Number(fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(")").pop()?.trim().split(/\s+/)[19]);
-	return tick > 0 ? tick : undefined;
-};
-
-const tryProcessStart = (pid: number) => {
-	try {
-		return processStart(pid);
-	} catch {}
-};
 
 /** Whether `file` names a live process. Deletes it when the process is dead or the file is invalid. */
 function live(file: string): boolean {
@@ -35,7 +24,7 @@ function live(file: string): boolean {
 			} catch (error) {
 				ok = (error as NodeJS.ErrnoException).code === "EPERM";
 			}
-			const started = tryProcessStart(pid);
+			const started = processStart(pid);
 			ok = ok && (start.length === 0 || started === undefined || started === start[0]);
 		}
 	} catch {
@@ -52,7 +41,7 @@ export function writeAfkState(agentDir: string, sessionId: string, on: boolean):
 		if (on) {
 			fs.mkdirSync(afkDir(agentDir), { recursive: true });
 			const temp = `${file}.tmp`;
-			fs.writeFileSync(temp, [process.pid, tryProcessStart(process.pid)].filter(Boolean).join(" "));
+			fs.writeFileSync(temp, [process.pid, processStart(process.pid)].filter(Boolean).join(" "));
 			fs.renameSync(temp, file);
 		} else fs.rmSync(file, { force: true });
 	} catch {}

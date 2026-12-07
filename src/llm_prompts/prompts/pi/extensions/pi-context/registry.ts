@@ -1,4 +1,5 @@
 // Keeps the state of every fork run, shared by the extensions of one pi process.
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import type { ExtensionToolContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import path from "node:path";
@@ -87,6 +88,8 @@ export type Run = {
 	held?: string[];
 	/** The pid of the pi process that last ran it. */
 	pid?: number;
+	/** The start time of that process, which tells it from a later process given the same pid. */
+	pidStart?: number;
 };
 
 const LIVE: RunState[] = ["running", "landing"];
@@ -143,15 +146,38 @@ const CONTINUING_STARTS = ["reload", "startup", "resume"];
 /** Whether a session starting for `reason` resumes the lost run by itself. */
 export const autoResumes = (run: Run, reason: string): boolean => CONTINUING_STARTS.includes(reason) && isOwnRun(run) && canResume(run) && (run.autoResumes ?? 0) < AUTO_RESUME_LIMIT;
 
+/** The start time of process `pid` in epoch ms from ps, for a platform without /proc such as macOS, or undefined where ps has none. */
+export const psStart = (pid: number): number | undefined => {
+	const { stdout } = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+	const ms = Date.parse(stdout?.trim() ?? "");
+	return ms > 0 ? ms : undefined;
+};
+
+/** The start time of process `pid` in clock ticks from /proc, else from ps, or undefined where neither has one. */
+export const processStart = (pid: number): number | undefined => {
+	try {
+		const tick = Number(fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(")").pop()?.trim().split(/\s+/)[19]);
+		return tick > 0 ? tick : undefined;
+	} catch {
+		return fs.existsSync("/proc/self") ? undefined : psStart(pid);
+	}
+};
+
+let ownStart: number | undefined;
+
+/** This process's pid and start time, which a run records as the process that runs it. */
+const ownProcess = () => ({ pid: process.pid, pidStart: (ownStart ??= processStart(process.pid)) });
+
 /** Whether another pi process that still runs started the run, such as a second pi on the same session file. */
-export const runsElsewhere = ({ pid }: Run): boolean => {
+export const runsElsewhere = ({ pid, pidStart }: Run): boolean => {
 	if (!pid || pid === process.pid) return false;
 	try {
 		process.kill(pid, 0);
-		return true;
 	} catch (error) {
-		return (error as NodeJS.ErrnoException).code === "EPERM";
+		if ((error as NodeJS.ErrnoException).code !== "EPERM") return false;
 	}
+	const started = pidStart && processStart(pid);
+	return !started || started === pidStart;
 };
 
 /** Whether a lost run that no other live pi process runs has its session still there to continue, or never started. */
@@ -203,7 +229,7 @@ export class Registry {
 
 	start(run: Run): Run {
 		if (process.env.PI_CONTEXT_RUN_ID) run.owner = process.env.PI_CONTEXT_RUN_ID;
-		run.pid = process.pid;
+		Object.assign(run, ownProcess());
 		this.runs.set(run.id, run);
 		this.notify(run);
 		return run;
@@ -212,7 +238,7 @@ export class Registry {
 	update(id: string, patch: Partial<Run>): Run | undefined {
 		const run = this.runs.get(id);
 		if (!run) return undefined;
-		Object.assign(run, patch, patch.state === "running" && { pid: process.pid });
+		Object.assign(run, patch, patch.state === "running" && ownProcess());
 		this.notify(run);
 		return run;
 	}
