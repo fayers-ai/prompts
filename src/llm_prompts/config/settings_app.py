@@ -460,7 +460,7 @@ class SettingsApp(App[bool]):
         self._rows = copy.deepcopy(self._initial_rows)
         self._initial_tools = {
             f"tool-{number}-{index}": _tool_text(
-                setting, entry[1].doc.unwrap().get(setting.key)
+                setting, setting.found(entry[1].doc.unwrap())
             )
             for number, entry in enumerate(self._tools)
             if not isinstance(entry, str)
@@ -517,16 +517,19 @@ class SettingsApp(App[bool]):
                 Text(str(tool.config_file), style="dim"),
                 Item("info", help="The config file."),
             )
+            sections = {"": group}
             for index, tool_setting in enumerate(tool.settings):
-                problem = (
-                    tool_setting.problem(values[tool_setting.key])
-                    if tool_setting.key in values
-                    else None
+                if (table := tool_setting.table) not in sections:
+                    sections[table] = group.add(
+                        Text(table, style="bold"), Item("section", table), expand=True
+                    )
+                problem = tool_setting.misplaced(values) or tool_setting.problem(
+                    tool_setting.found(values)
                 )
                 help = tool_setting.description + (
                     f"\nInvalid in the file: {problem}" if problem else ""
                 )
-                if tool_setting.editable:
+                if tool_setting.editable and not tool_setting.misplaced(values):
                     item = Item(
                         "tool",
                         tool_setting.key,
@@ -534,9 +537,9 @@ class SettingsApp(App[bool]):
                         tool_id=f"tool-{number}-{index}",
                         help=help,
                     )
-                    group.add_leaf("", item)
+                    sections[table].add_leaf("", item)
                 else:
-                    group.add_leaf(
+                    sections[table].add_leaf(
                         f"  {tool_setting.key} = {value_text(tool_setting, values)}",
                         Item("info", tool_setting.key, help=help),
                     )
@@ -898,14 +901,15 @@ class SettingsApp(App[bool]):
                     value = setting.parse(text) if text else None
                 except ValueError as error:
                     raise ValueError(f"{tool.name}: {error}") from None
-                if value is None:
-                    doc.pop(setting.key, None)
-                    changes.append(
-                        f"{tool.name} {setting.key} = {shown(setting.default)} (default)"
+                setting.put(doc, value)
+                changes.append(
+                    f"{tool.name} {setting.name} = "
+                    + (
+                        shown(value)
+                        if value is not None
+                        else f"{shown(setting.default)} (default)"
                     )
-                else:
-                    doc[setting.key] = value
-                    changes.append(f"{tool.name} {setting.key} = {shown(value)}")
+                )
             if doc != loaded.doc:
                 saves.append((tool.config_file, LoadedConfig(doc, loaded.text)))
         return changes, saves

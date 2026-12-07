@@ -20,7 +20,7 @@ _TYPES = ("boolean", "integer", "number", "string")
 
 
 class ToolSetting(NamedTuple):
-    """One top-level setting of a tool's schema.
+    """One setting of a tool's schema, in the nested table at ``path`` of the tool's file or at its top level.
 
     ``kind`` is a JSON schema scalar type, or ``array`` of ``item_kind`` scalars. An empty ``kind`` marks a setting
     this editor cannot edit, such as a table or a field of several types.
@@ -32,6 +32,59 @@ class ToolSetting(NamedTuple):
     description: str
     rules: dict[str, Any]
     item_kind: str = ""
+    path: tuple[str, ...] = ()
+
+    @property
+    def table(self) -> str:
+        """The TOML name of this setting's table, empty at the top level."""
+        return ".".join(tomlkit.key(part).as_string() for part in self.path)
+
+    @property
+    def name(self) -> str:
+        """The setting's dotted key in the tool's file."""
+        return ".".join(
+            tomlkit.key(part).as_string() for part in (*self.path, self.key)
+        )
+
+    def found(self, values: dict[str, Any]) -> Any:
+        """Return this setting's value in ``values``, or None where they do not set it."""
+        found: Any = values
+        for part in self.path:
+            found = found.get(part)
+            if not isinstance(found, dict):
+                return None
+        return found.get(self.key)
+
+    def misplaced(self, values: dict[str, Any]) -> str | None:
+        """Return why ``values`` hold a value that is not a table where this setting's table goes, or None."""
+        found: Any = values
+        for part in self.path:
+            found = found.get(part, {})
+            if not isinstance(found, dict):
+                return f"{self.table} in the file is not a table"
+        return None
+
+    def put(self, doc: dict[str, Any], value: Any) -> None:
+        """Set this setting to ``value`` in the tool's ``doc``, or remove it for None.
+
+        Raises:
+            TypeError: When the file holds a value that is not a table where this setting's table goes.
+        """
+        if why := self.misplaced(doc):
+            raise TypeError(why)
+        tables = [doc]
+        for part in self.path:
+            tables.append(tables[-1].setdefault(part, tomlkit.table()))
+        if value is not None:
+            tables[-1][self.key] = value
+            return
+        tables[-1].pop(self.key, None)
+        for part, parent, table in reversed(
+            [*zip(self.path, tables, tables[1:], strict=False)]
+        ):
+            if table:
+                break
+            parent.pop(part)
 
     @property
     def editable(self) -> bool:
@@ -94,8 +147,8 @@ class ToolSetting(NamedTuple):
         return value
 
     def problem(self, value: Any) -> str | None:
-        """Return why the schema rejects ``value`` read from the tool's file, or None when it allows it."""
-        if not self.editable:
+        """Return why the schema rejects ``value`` read from the tool's file, or None when it allows it or it is unset."""
+        if not self.editable or value is None:
             return None
         kind, rules = self.kind, self.rules
         values = [value]
@@ -178,12 +231,39 @@ def _scalar_options(
     return None
 
 
-def scalar_settings(schema: dict[str, Any]) -> tuple[ToolSetting, ...]:
-    """Return every top-level setting of ``schema``, marking those that are not a scalar or an array of scalars."""
-    found = []
-    for key, raw in schema.get("properties", {}).items():
+def _ref(prop: dict[str, Any]) -> str:
+    """Return the ``$ref`` of ``prop`` or of its one-item ``allOf``, or an empty string."""
+    one = prop.get("allOf", [])
+    return prop.get("$ref") or (one[0].get("$ref", "") if len(one) == 1 else "")
+
+
+def scalar_settings(
+    schema: dict[str, Any],
+    path: tuple[str, ...] = (),
+    node: dict[str, Any] | None = None,
+    defaults: dict[str, Any] | None = None,
+    refs: frozenset[str] = frozenset(),
+) -> tuple[ToolSetting, ...]:
+    """Return every setting of ``schema``, with each nested table's settings in that table.
+
+    A setting's default comes from its parent table's default where that sets it.
+    Marks the settings that are not a scalar or an array of scalars, or that repeat a table they are in.
+    """
+    found: list[ToolSetting] = []
+    for key, raw in (schema if node is None else node).get("properties", {}).items():
         prop = _resolved(schema, raw)
-        option = _scalar_options(schema, prop)
+        default = (defaults or {}).get(key, prop.get("default"))
+        ref = _ref(raw)
+        if "properties" in prop and ref not in refs:
+            found += scalar_settings(
+                schema,
+                (*path, key),
+                prop,
+                default if isinstance(default, dict) else {},
+                refs | {ref} - {""},
+            )
+            continue
+        option = None if "properties" in prop else _scalar_options(schema, prop)
         rules = (
             {}
             if option is None
@@ -193,10 +273,11 @@ def scalar_settings(schema: dict[str, Any]) -> tuple[ToolSetting, ...]:
             ToolSetting(
                 key,
                 "" if option is None else option["type"],
-                prop.get("default"),
+                default,
                 prop.get("description", ""),
                 rules,
                 "" if option is None else option.get("items", {}).get("type", ""),
+                path,
             )
         )
     return tuple(found)
@@ -285,20 +366,21 @@ def report(tools: list[Tool | str]) -> list[str]:
         lines.append(f"{tool.name}: {tool.config_file}")
         for setting in tool.settings:
             lines.append(
-                f"  {setting.key} = {value_text(setting, values)}{_note(setting)}"
+                f"  {setting.name} = {value_text(setting, values)}{_note(setting)}"
             )
     return lines
 
 
 def value_text(setting: ToolSetting, values: dict[str, Any]) -> str:
     """Return the setting's value in ``values`` or its default, marked invalid or not editable where so."""
-    if setting.key not in values:
+    value = setting.found(values)
+    if why := setting.misplaced(values):
+        text = f"{shown(setting.default)} (default) (invalid: {why})"
+    elif value is None:
         text = f"{shown(setting.default)} (default)"
     else:
-        problem = setting.problem(values[setting.key])
-        text = shown(values[setting.key]) + (
-            f" (invalid: {problem})" if problem else ""
-        )
+        problem = setting.problem(value)
+        text = shown(value) + (f" (invalid: {problem})" if problem else "")
     return text if setting.editable else f"{text}, not editable here"
 
 
