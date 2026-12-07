@@ -1352,10 +1352,9 @@ class TestPrimaryCheckoutGuard:
         assert primary("git branch -fM old new") is not None
         assert primary("git branch -d done") is None
 
-    def test_the_exact_same_command_again_proceeds_once(self, primary: RunHook) -> None:
-        assert primary("git reset --hard") is not None
-        assert primary("git commit -m y") is not None
-        assert primary("git commit -m y") is None
+    def test_the_exact_same_command_again_stays_blocked(self, primary: RunHook) -> None:
+        first = primary("git commit -m y")
+        assert first is not None and "MUST NOT retry" in (first.block or "")
         assert primary("git commit -m y") is not None
 
     def test_allows_everything_in_a_linked_worktree(
