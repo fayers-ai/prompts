@@ -206,7 +206,7 @@ export function checkReadMcp(value: unknown): { valid: ReadMcp[]; dropped: unkno
 /** The note a reader's block gets when a writer may make the call: its lead can upgrade it on the same session. */
 export const UPGRADE_HINT = 'If the task needs this call, reply blocked so your lead can make you a writer with fork_resume({name, task, role: "writer"}).';
 
-export function decide(role: Role, toolName: string, input: Record<string, unknown>, worktree?: string, repo?: string): Block | undefined {
+export function decide(role: Role, toolName: string, input: Record<string, unknown>, worktree?: string, repo?: string, agentDir = getAgentDir()): Block | undefined {
 	const hint = role.name === "reader" && mayUse(ROLES.writer, toolName) ? ` ${UPGRADE_HINT}` : "";
 	if (!mayUse(role, toolName)) return { block: true, reason: `role ${role.name} may not use ${toolName}${hint}` };
 	if (toolName.startsWith("mcp__") && !mayUseMcpByGlob(role, toolName) && !role.readMcp?.some((entry) => globRegExp(entry.tool).test(toolName) && argsMatch(entry, input))) {
@@ -217,6 +217,7 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	if (worktree && repo && SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && namesMainCheckout(input.command, worktree, repo)) {
 		return { block: true, reason: `role ${role.name} may not name the main checkout ${repo} in a command, even to read it. Use your worktree ${worktree} instead` };
 	}
+	if (worktree && SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && writesInstalled(input.command, agentDir, worktree)) return { block: true, reason: installedReason(role, agentDir, worktree) };
 	if (SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && GIT_STASH.test(input.command.replace(QUOTED, "''"))) return { block: true, reason: `role ${role.name} may not run git stash, because every worktree of the repo shares one stash list. Make a WIP commit or use git diff > file instead` };
 	if (!(WRITE_TOOLS.includes(toolName) || startsProcess(toolName, input))) return undefined;
 	if (!worktree) return { block: true, reason: `role ${role.name} has no worktree to write in` };
@@ -225,7 +226,17 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	if (resolved && aliasesOf(worktree).some((root) => inside(root, resolved))) return undefined;
 	const main = resolved && repo ? aliasesOf(repo).find((root) => inside(root, resolved)) : undefined;
 	if (main !== undefined && resolved) return { block: true, reason: `role ${role.name} may not change the main checkout ${repo}. Use ${worktree + resolved.slice(main.length)} in your worktree instead` };
+	if (resolved && aliasesOf(agentDir).some((root) => inside(root, resolved))) return { block: true, reason: installedReason(role, agentDir, worktree) };
 	return { block: true, reason: `role ${role.name} may write only inside ${worktree}` };
+}
+
+const installedReason = (role: Role, agentDir: string, worktree: string) => `role ${role.name} may not change installed prompt files under ${agentDir}. Edit the source in ${worktree}/src/llm_prompts/prompts/ instead`;
+
+/** Whether the shell command redirects into, or tees to, a path under `agentDir` outside `worktree`. */
+function writesInstalled(command: string, agentDir: string, worktree: string): boolean {
+	const worktreePath = shellPathPattern([worktree]);
+	const inWorktree = (offset: number) => [...command.matchAll(worktreePath)].some((match) => match.index === offset);
+	return [...command.matchAll(shellPathPattern([agentDir]))].some(({ index }) => /(?:>>?|\btee\s+(?:-\S+\s+)*)\s*["']?$/.test(command.slice(0, index)) && !inWorktree(index));
 }
 
 const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
