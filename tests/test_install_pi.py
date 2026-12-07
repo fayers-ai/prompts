@@ -18,6 +18,7 @@ from cline_hooks.quality.file_length import TEST_PATH
 from conftest import fake_mcp_server
 
 from llm_prompts.common.exit_reason import ExitReason
+from llm_prompts.config.settings import configured
 from llm_prompts.install import (
     _expanded_definition,
     _linked_content,
@@ -1846,6 +1847,7 @@ class TestPiAgents:
             "maxFileLines": 400,
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
+            "issueRepos": str(configured("work.issue_repos")).split(),
         }
 
         (isolated_config_dir / "config.toml").write_text(
@@ -1861,6 +1863,7 @@ class TestPiAgents:
             "maxFileLines": 400,
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
+            "issueRepos": str(configured("work.issue_repos")).split(),
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())
         assert str(limits_path) in recorded["agents"]["pi"]["files"]

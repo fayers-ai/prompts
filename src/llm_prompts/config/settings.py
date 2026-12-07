@@ -11,6 +11,7 @@ from cline_hooks.plugins.file_structure import MAX_FILE_LINES
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
+from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import (
     config_errors,
     config_path,
@@ -137,6 +138,13 @@ SETTINGS = (
         "Asks a pi session works on at once while it is AFK. It queues the rest.",
         rendered=True,
         per_project=True,
+    ),
+    Setting(
+        "work",
+        "issue_repos",
+        " ".join(f"{OWNER}/{name}" for name in REPO_NAMES),
+        "Space-separated `owner/repo` names whose work a GitHub issue tracks. A pi fork or `work start` on an ask in one of them with no linked issue gets a note naming the `work link` fix. Empty turns the note off.",
+        rendered=True,
     ),
     Setting(
         "afk",

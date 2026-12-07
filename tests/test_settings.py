@@ -67,6 +67,7 @@ def test_check_prints_values_with_defaults(
         "forks.max_readers = 10 (default)\n"
         "work.max_in_flight = 3 (default)\n"
         "work.afk_max_in_flight = 10 (default)\n"
+        f"work.issue_repos = {configured('work.issue_repos')} (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
         "maintenance.enabled = false (default)\n"
         "maintenance.dir =  (default)\n"

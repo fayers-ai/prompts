@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, test } from "node:test";
+import { useEnv } from "../helpers.ts";
+import { load, storedFile } from "./helpers.ts";
+
+const NOTE = /has no linked issue, but its work is in acme\/tool, which tracks work with issues\. File or find one, then `work link a acme\/tool#<n> issue`/;
+
+async function setup(remote = "git@github.com:acme/tool.git") {
+	const loaded = await load();
+	const forks = path.join(loaded.agentDir, "pi-context", "forks.json");
+	fs.writeFileSync(forks, JSON.stringify({ maxWork: 2, issueRepos: ["acme/tool"] }));
+	execFileSync("git", ["init", "-q"], { cwd: loaded.cwd });
+	execFileSync("git", ["remote", "add", "origin", remote], { cwd: loaded.cwd });
+	const result = async (toolName: string, input: object) => {
+		const patch = (await loaded.ext.fire("tool_result", { toolName, input, content: [{ type: "text", text: "ok" }], isError: false }, loaded.ctx)) as { content?: { text: string }[] } | undefined;
+		return (patch?.content ?? [{ text: "ok" }]).map((block) => block.text).join("\n");
+	};
+	/** Sets the links of ask `key` in the stored work file, as `work link` would. */
+	const link = (key: string, links: object[]) => {
+		const file = storedFile(loaded.agentDir, "s1");
+		const stored = JSON.parse(fs.readFileSync(file, "utf8"));
+		stored.rows.find((row: { key: string }) => row.key === key).links = links;
+		fs.writeFileSync(file, JSON.stringify(stored));
+	};
+	return { ...loaded, result, link };
+}
+
+describe("work issue note", () => {
+	useEnv({ PI_CONTEXT_CHILD: undefined });
+
+	test("fork, fork_resume and work start on an ask in a tracked repo with no issue name the link fix", async () => {
+		const { work, result } = await setup();
+		await work({ action: "add", key: "a", text: "fix a" });
+		assert.match(await result("fork", { name: "f", task: "t", work: "a" }), NOTE);
+		assert.match(await result("fork_resume", { name: "f", task: "t", work: "a" }), NOTE);
+		assert.match(await result("work", { action: "start", key: "a" }), NOTE);
+	});
+
+	test("a linked PR names the ask's repo over the cwd remote", async () => {
+		const { work, result, link } = await setup("git@github.com:other/thing.git");
+		await work({ action: "add", key: "a", text: "fix a" });
+		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
+		link("a", [{ ref: "acme/tool#5", kind: "pr" }]);
+		assert.match(await result("fork", { name: "f", task: "t", work: "a" }), NOTE);
+	});
+
+	test("the cwd remote matches github.com exactly, in scp, ssh and https forms, read on each call", async () => {
+		const { work, result, cwd } = await setup("ssh://git@github.com:22/acme/tool.git");
+		await work({ action: "add", key: "a", text: "fix a" });
+		assert.match(await result("fork", { name: "f", task: "t", work: "a" }), NOTE);
+		execFileSync("git", ["remote", "set-url", "origin", "https://notgithub.com/acme/tool.git"], { cwd });
+		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
+		execFileSync("git", ["remote", "set-url", "origin", "https://git.example.org/github.com/acme/tool.git"], { cwd });
+		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
+		execFileSync("git", ["remote", "set-url", "origin", "https://github.com/acme/tool"], { cwd });
+		assert.match(await result("fork", { name: "f", task: "t", work: "a" }), NOTE);
+	});
+
+	test("a work start that leaves the ask queued gets no note", async () => {
+		const { work, result } = await setup();
+		for (const key of ["a", "b", "c"]) await work({ action: "add", key, text: `fix ${key}` });
+		assert.equal(await result("work", { action: "start", key: "c" }), "ok");
+	});
+
+	test("an ask with a linked issue, an untracked repo or no work key gets no note", async () => {
+		const { work, result, link, agentDir } = await setup();
+		await work({ action: "add", key: "a", text: "fix a" });
+		assert.equal(await result("fork", { name: "f", task: "t" }), "ok");
+		assert.equal(await result("work", { action: "link", key: "a" }), "ok");
+		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2 }));
+		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
+		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2, issueRepos: ["acme/tool"] }));
+		link("a", [{ ref: "acme/tool#7", kind: "issue" }]);
+		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
+	});
+});

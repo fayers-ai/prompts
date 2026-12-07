@@ -148,6 +148,13 @@ max_in_flight = 3
 afk_max_in_flight = 10
 ```
 
+A fork or `work start` on an ask whose work is in one of `issue_repos` and has no linked GitHub issue gets a note naming the `work link <key> <owner/repo#n> issue` fix. The ask's repos are those of its linked PRs and issues, else the session folder's `origin` remote. The default lists llm-prompts' own repos, and an empty value turns the note off:
+
+```toml
+[work]
+issue_repos = "owner/repo other/repo"
+```
+
 ### Maintenance mode
 
 Maintenance mode makes the lead handle every PR watch, run retrospectives and look for improvements to the agent setup. It may open issues for setup problems without asking. In pi, each failed tool call is listed, and the lead starts an investigation fork for each new class of failure. A failure that no later call of its turn acted on is marked, and the lead must act on it next. Acting means a successful retry, a memory write, a fork call, or a `work` add, link or start. A fork call or a `work` add, link or start that names a class marks it covered, so later failures of it need no action. A failure stays in each note until then. It is off by default:
