@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -61,3 +62,32 @@ def test_ready_accepts_a_stale_checks_label_once_ci_passes(
     fake_subprocess.on("gh", "api", "repos/o/r/labels", stdout="review:agent\n")
 
     assert contribute.run_ready(tmp_path, 7, "agent") == 0
+
+
+def test_ready_with_a_new_tier_dequeues_a_queued_pr_before_relabeling(
+    github: FakeGithub, fake_subprocess: FakeSubprocess, tmp_path: Path
+) -> None:
+    github.pr(PASSED, labels=("review:agent",), queue=("added_to_merge_queue",))
+    fake_subprocess.on("remote", "get-url", "upstream", returncode=2)
+    fake_subprocess.on("remote", "get-url", "origin", stdout="git@github.com:o/r.git\n")
+    fake_subprocess.on(
+        "gh", "api", "repos/o/r/labels", stdout="review:agent\nreview:human\n"
+    )
+    pull = {"id": "PR_7", "isInMergeQueue": True}
+    fake_subprocess.on(
+        "gh",
+        "api",
+        "graphql",
+        stdout=[
+            json.dumps({"data": {"repository": {"pullRequest": pull}}}),
+            '{"data": {}}',
+        ],
+    )
+
+    assert contribute.run_ready(tmp_path, 7, "human") == 0
+    commands = [" ".join(argv) for argv in fake_subprocess.commands]
+    dequeue = next(i for i, c in enumerate(commands) if "dequeuePullRequest" in c)
+    assert "id=PR_7" in commands[dequeue]
+    assert dequeue < next(
+        i for i, c in enumerate(commands) if c.startswith("gh pr edit")
+    )

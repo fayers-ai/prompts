@@ -27,6 +27,7 @@ def test_unfinished_ci_still_marks_the_pr_ready_and_names_the_watch_when_pending
             "ci": ci,
             "labels": "blocked:checks",
             "conflicts": "false",
+            "auto_merge": "false",
         }
         assert contribute.run_ready(tmp_path, 7, "agent", "octo/widgets") == 0
 
@@ -52,7 +53,12 @@ def test_a_checks_label_is_stale_once_ci_passes() -> None:
 def test_ready_with_a_stale_conflicts_label_marks_the_pr_ready(
     tmp_path: Path,
 ) -> None:
-    fields = {"ci": "pass", "labels": "blocked:conflicts", "conflicts": "false"}
+    fields = {
+        "ci": "pass",
+        "labels": "blocked:conflicts",
+        "conflicts": "false",
+        "auto_merge": "false",
+    }
     with (
         patch("llm_prompts.github.contribute.GithubPrSource") as source,
         patch(
