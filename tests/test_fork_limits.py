@@ -11,14 +11,14 @@ from llm_prompts.pi.fork_limits import fork_limits_json
 @pytest.mark.parametrize(
     ("config", "expected"),
     [
-        ("", {"maxReaders": 10, "maxWork": 3}),
+        ("", {"maxReaders": 10, "maxWork": 3, "maxFileLines": 400}),
         (
             "[maintenance]\nenabled = true\n",
-            {"maxReaders": 10, "maxWork": 3, "maintenance": True},
+            {"maxReaders": 10, "maxWork": 3, "maxFileLines": 400, "maintenance": True},
         ),
         (
             "[forks]\nmax_live = 2\nmax_readers = 4\n",
-            {"maxLive": 2, "maxReaders": 4, "maxWork": 3},
+            {"maxLive": 2, "maxReaders": 4, "maxWork": 3, "maxFileLines": 400},
         ),
     ],
 )
