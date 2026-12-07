@@ -1,4 +1,4 @@
-// Finds the git checkout a fork works in, and refuses a writer whose directory is not a checkout but holds one, such as a workspace whose packages are each a git checkout.
+// Finds the git checkout a fork works in, and refuses a writer whose directory is not a checkout but holds one, such as a workspace whose packages are each a git checkout. A directory holding only linked worktrees is allowed.
 import fs from "node:fs";
 import path from "node:path";
 import { gitOut } from "../../merge.ts";
@@ -22,10 +22,19 @@ function checkoutsBelow(dir: string, depth = NESTED_CHECKOUT_DEPTH): string[] {
 	});
 }
 
-/** The toplevel of the git checkout at `dir`, or undefined when it is not one. For a writer, throws when `dir` is not a checkout but holds one, as the writer would commit in that primary checkout instead of its own worktree. */
+/** Whether the checkout at `dir` is a linked worktree: its `.git` is a file naming a gitdir under `worktrees/`. */
+function isLinkedWorktree(dir: string): boolean {
+	try {
+		return /^gitdir: .*[\\/]worktrees[\\/][^\\/]+\s*$/.test(fs.readFileSync(path.join(dir, ".git"), "utf8"));
+	} catch {
+		return false;
+	}
+}
+
+/** The toplevel of the git checkout at `dir`, or undefined when it is not one. For a writer, throws when `dir` is not a checkout but holds one other than a linked worktree, as the writer would commit in that primary checkout instead of its own worktree. */
 export async function checkoutOf(dir: string, writes: boolean): Promise<string | undefined> {
 	const checkout = await gitOut(dir, "rev-parse", "--show-toplevel").catch(() => undefined);
-	const below = writes && !checkout ? checkoutsBelow(dir) : [];
+	const below = writes && !checkout ? checkoutsBelow(dir).filter((sub) => !isLinkedWorktree(sub)) : [];
 	if (below.length) throw new Error(`${dir} is not a git checkout but holds the checkout${below.length > 1 ? "s" : ""} ${below.join(", ")}: pass ${below.length > 1 ? "one" : "it"} as target, so the writer gets its own worktree`);
 	return checkout;
 }
