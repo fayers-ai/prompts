@@ -67,7 +67,7 @@
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
 | src/llm\_prompts/config/settings.py                                      |      118 |        2 |     98% |  217, 308 |
 | src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |73, 103, 136-139, 149-150, 444-446, 525, 583, 587, 622, 657, 690, 697-698, 710, 719, 722, 736, 760-764, 768, 771, 794, 804-805 |
-| src/llm\_prompts/config/tool\_settings.py                                |      229 |        4 |     98% |86, 157, 208, 306 |
+| src/llm\_prompts/config/tool\_settings.py                                |      232 |        4 |     98% |86, 157, 209, 314 |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
 | src/llm\_prompts/git/main\_sync.py                                       |      662 |       24 |     96% |244, 302-303, 315, 447-448, 533, 675-676, 839, 922, 949-950, 1106, 1187, 1206-1207, 1225, 1242, 1255, 1259, 1295, 1360, 1426 |
@@ -336,7 +336,7 @@
 | tests/test\_telemetry\_dedupe.py                                         |        8 |        0 |    100% |           |
 | tests/test\_todos\_script.py                                             |       88 |        0 |    100% |           |
 | tests/test\_tool\_paths.py                                               |       43 |        0 |    100% |           |
-| tests/test\_tool\_settings.py                                            |      139 |        0 |    100% |           |
+| tests/test\_tool\_settings.py                                            |      149 |        0 |    100% |           |
 | tests/test\_uninstall.py                                                 |      186 |        0 |    100% |           |
 | tests/test\_worker\_share.py                                             |       84 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
@@ -355,7 +355,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **50434** |  **904** | **98%** |           |
+| **TOTAL**                                                                | **50447** |  **904** | **98%** |           |
 
 
 ## Setup coverage badge
