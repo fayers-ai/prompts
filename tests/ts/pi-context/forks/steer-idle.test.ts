@@ -20,11 +20,11 @@ test("a steer to a fork whose child finished its prompt is queued as its next ta
 	assert.deepEqual([registry.get("a")?.next, registry.get("a")?.nextTurns, registry.get("a")?.nextPriority], ["go on", 5, "urgent"]);
 });
 
-test("a child is idle as soon as its turn settles, before its final response is fetched", async () => {
+test("a child is idle and holds no steers as soon as its turn settles, before its final response is fetched", async () => {
 	const child = RpcChild.start({ command: [process.execPath, join(import.meta.dirname, "../../fixtures/rpc-stub.mjs")], args: [], cwd: process.cwd() });
-	let idleAtSettle: boolean | undefined;
-	child.watch((record) => record.type === "agent_settled" && (idleAtSettle = child.idle));
-	await child.prompt("hello");
+	let atSettle: boolean[] | undefined;
+	child.watch((record) => record.type === "agent_settled" && (atSettle = [child.idle, child.holding]));
+	await child.prompt("burst");
 	child.kill();
-	assert.equal(idleAtSettle, true);
+	assert.deepEqual(atSettle, [true, false]);
 });

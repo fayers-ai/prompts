@@ -97,6 +97,7 @@ export class RpcChild {
 	private ended: Exit | undefined;
 	private busy = false;
 	private inTurn = false;
+	private prompted = false;
 	/** Steering messages that arrived before the first prompt, sent once the child takes it. */
 	private early: string[] | undefined = [];
 	/** The held steering messages that the child did not take. */
@@ -150,7 +151,7 @@ export class RpcChild {
 
 	async prompt(text: string): Promise<Turn> {
 		if (this.busy) return failedTurn("a prompt is already running");
-		this.busy = this.inTurn = true;
+		this.busy = this.inTurn = this.prompted = true;
 		try {
 			return await this.runPrompt(text);
 		} finally {
@@ -175,12 +176,12 @@ export class RpcChild {
 
 	/** Whether `steer` holds a message for the first prompt, as none has started yet. */
 	get holding(): boolean {
-		return Boolean(this.early);
+		return Boolean(this.early) && !this.idle;
 	}
 
 	/** Whether the child finished its prompt, so it cannot take a steer. */
 	get idle(): boolean {
-		return !this.early && !this.inTurn;
+		return this.prompted && !this.inTurn;
 	}
 
 	/** The held steering messages that the child has not taken. */
