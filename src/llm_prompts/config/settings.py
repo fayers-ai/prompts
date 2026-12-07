@@ -115,6 +115,13 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "work",
+        "afk_max_in_flight",
+        10,
+        "Asks a pi session works on at once while it is AFK. It queues the rest.",
+        rendered=True,
+    ),
+    Setting(
         "afk",
         "limit_factor",
         1.0,
@@ -230,7 +237,12 @@ def report(config: dict[str, Any]) -> list[str]:
     ]
 
 
-COUNTS = ("benchmark.jobs", "forks.max_readers", "work.max_in_flight")
+COUNTS = (
+    "benchmark.jobs",
+    "forks.max_readers",
+    "work.max_in_flight",
+    "work.afk_max_in_flight",
+)
 
 
 def _count_errors(config: dict[str, Any]) -> list[str]:
