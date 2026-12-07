@@ -21,7 +21,7 @@ import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thous
 import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts";
-import { branchOf } from "./branch.ts"; import { budgetTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts";
+import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts";
 import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedValue } from "./installed.ts";
 
@@ -796,7 +796,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				}
 				const placed = { worktree: tree?.path, branch: tree?.branch, tree };
 				if (tooLarge) registry.update(runId, placed);
-				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: (params as { [AGENT_TYPE]?: string })[AGENT_TYPE], model, state: "running", task: params.task, work: params.work, turnLimit: params.turns, priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
+				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: (params as { [AGENT_TYPE]?: string })[AGENT_TYPE], model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const message = `${worktreeLine(tree, role.writes ? home : undefined, params.task)}${summary ? `Summary of the session you fork from:\n${summary}\n\n` : ""}Task: ${withNamedRefs(branchOf(ctx.sessionManager), params.task, source || tooLarge || params.model ? [] : entries)}`;
 				const queued = slotsOf(role, pool).full(role.name === "team", params.priority);
 				startRun(ctx, { id: runId, name, ref, role, tree, target, model, files, mode: tooLarge || params.model !== undefined || STUB_SOURCE in params ? "cold" : source ? "from" : "warm", pool }, { entries, message, resume: Boolean(source), stub: pool !== undefined });
@@ -805,7 +805,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (tooLarge) {
 				signal?.throwIfAborted();
 				busy = slotsOf(role, pool).full(role.name === "team", params.priority);
-				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, state: "running", task: params.task, work: params.work, turnLimit: params.turns, priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
+				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const cancelled = background.track(runId);
 				const cancelOnAbort = () => void background.cancelRun(runId);
 				signal?.addEventListener("abort", cancelOnAbort, { once: true });
@@ -927,7 +927,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			registry.update(run.id, { state: run.state });
 			throw error;
 		});
-		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, role: role.name, ...(upgrade && { agent: undefined }), task, work: work ?? background.capacity?.resumedAsk?.({ name: run.name, task }, run) ?? run.work, turnLimit: turns, priority, turnsUsed: undefined, tree, worktree: tree?.path, branch: tree?.branch, ...(home && { target: sameDir(home, ctx.cwd) ? undefined : home }), startedAt: Date.now(), endedAt: undefined, endedBy: undefined, outcome: undefined, notify: undefined, next: undefined, nextWork: undefined, nextTurns: undefined, nextPriority: undefined });
+		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, role: role.name, ...(upgrade && { agent: undefined }), task, work: work ?? background.capacity?.resumedAsk?.({ name: run.name, task }, run) ?? run.work, turnLimit: startTurns(role.name, turns), priority, turnsUsed: undefined, tree, worktree: tree?.path, branch: tree?.branch, ...(home && { target: sameDir(home, ctx.cwd) ? undefined : home }), startedAt: Date.now(), endedAt: undefined, endedBy: undefined, outcome: undefined, notify: undefined, next: undefined, nextWork: undefined, nextTurns: undefined, nextPriority: undefined });
 		const rewind = context > RESUME_REWIND_TOKENS ? `Your context is ~${thousands(context)} tokens. Before this task, checkpoint rewind the finished work of earlier tasks into a summary.\n` : "";
 		const message = `${upgrade ? "You are now a writer, so you may edit, commit and make the writes your task needs.\n" : ""}${worktreeLine(tree, home, task)}${summary === false ? rewind : `Summary of your session so far:\n${summary}\n\n`}Task: ${withNamedRefs(branchOf(ctx.sessionManager), task)}`;
 		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${toolCallId}`, role, tree, target: run.target ?? run.cwd, model: cold ? (run.model ?? (ctx.model && `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}`)) : run.model, files: run.files, mode: cold ? "cold" : "resume" }, { message, resume: !cold });

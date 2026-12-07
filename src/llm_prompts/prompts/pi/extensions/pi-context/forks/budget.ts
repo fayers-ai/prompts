@@ -1,4 +1,4 @@
-// Holds a background fork to the turn budget its lead gave with the `turns` parameter of fork, fork_resume or fork_steer: a writer or team is steered to wrap up once WRAP_UP_TURNS or fewer turns are left, and once its child has taken that many turns, it is steered once to reply with its state.
+// Holds a background fork to the turn budget its lead gave with the `turns` parameter of fork, fork_resume or fork_steer, or TEAM_TURNS for a team started or given a new task without one: a writer or team is steered to wrap up once WRAP_UP_TURNS or fewer turns are left, and once its child has taken that many turns, it is steered once to reply with its state.
 import { Type } from "typebox";
 import type { Watchable } from "../live-view.ts";
 import { isLive, type Registry } from "../registry.ts";
@@ -13,6 +13,12 @@ export const wrapUpSteer = (left: number, pushes: boolean) => `You have ${left} 
 const WRAP_UP_ROLES = new Set(["writer", "team"]);
 
 export const TURNS_PARAM = Type.Optional(Type.Integer({ minimum: 1, description: "Turn budget: after this many more turns the fork is told to stop and reply with its state" }));
+
+/** The turn budget a team fork gets when it starts, or takes a new task, without `turns`. */
+export const TEAM_TURNS = 60;
+
+/** The turn limit a fork of role `role` starts a task with: `turns`, else TEAM_TURNS for a team. */
+export const startTurns = (role: string, turns: number | undefined): number | undefined => turns ?? (role === "team" ? TEAM_TURNS : undefined);
 
 /** The turn limit, counted on the turns run `runId` has used, that a budget of `turns` more turns gives, or undefined without one. */
 export const budgetTurns = (registry: Registry, runId: string, turns: number | undefined): number | undefined => turns && (registry.get(runId)?.turnsUsed ?? 0) + turns;

@@ -39,7 +39,10 @@ export type LinkSource = {
 /** The pi event bus channel another extension answers with its link sources. */
 export const LINK_SOURCES_CHANNEL = "work:link-sources";
 
-/** The text of each event that wakes the lead when a link newly shows it. */
+/** The events a link newly shows that the lead is told of without starting its turn. */
+const QUIET_EVENTS = new Set(["merged"]);
+
+/** The text of each event the lead is told of when a link newly shows it. */
 const WAKE_TEXT: Record<string, (detail: string) => string> = {
 	"ci-failed": () => "failed CI",
 	"ci-cancelled": () => "had CI cancelled",
@@ -196,20 +199,22 @@ const wakeText = (event: string) => {
 	return WAKE_TEXT[name]?.(detail.join(" "));
 };
 
-/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline. Returns whether any changed, and a `<ref> <text>` line for each wake event a link newly shows since its last read. */
-export function applyStates(links: Link[], states: Map<string, Read>): { changed: boolean; woke: string[] } {
+/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read, and whether any of those is `urgent`, one not in QUIET_EVENTS. */
+export function applyStates(links: Link[], states: Map<string, Read>): { changed: boolean; woke: string[]; urgent: boolean } {
 	let changed = false;
+	let urgent = false;
 	const woke: string[] = [];
 	for (const link of links) {
 		const read = link.kind === "link" ? undefined : states.get(`${link.kind} ${link.ref}`);
 		if (!read) continue;
 		const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];
 		woke.push(...new Set(fresh.flatMap((event) => wakeText(event) ?? []).map((text) => `${link.ref} ${text}`)));
+		urgent ||= fresh.some((event) => wakeText(event) && !QUIET_EVENTS.has(event.split(" ")[0]));
 		changed ||= read.state !== link.state || read.comments !== link.comments || read.events.join() !== link.events?.join() || read.readAt !== link.readAt;
 		if (!link.events) link.seen ??= read.comments;
 		Object.assign(link, read);
 	}
-	return { changed, woke };
+	return { changed, woke, urgent };
 }
 
 const shows = (link: Link, event: string) => link.events?.includes(event) ?? false;

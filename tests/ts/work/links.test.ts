@@ -20,7 +20,7 @@ describe("work link wakes", () => {
 
 	test("wait on pr links the PR ref of a finished fork on the ask and names the link command when none is linked", async () => {
 		const registry = Symbol.for("pi-context.registry");
-		const runs = [{ name: "w", state: "done", task: "", work: "a", endedAt: 1, ref: "https://github.com/acme/widgets/pull/5" }];
+		const runs = [{ name: "w", state: "done", task: "", work: "a", endedAt: 1, replyRef: "https://github.com/acme/widgets/pull/5" }];
 		(globalThis as any)[registry] = { all: () => runs, live: () => [] };
 		try {
 			const { work } = await load();
@@ -150,7 +150,7 @@ describe("work link wakes", () => {
 		const run: { name: string; work: string; task: string; endedAt?: number; ref?: string } = { name: "a", work: "a", task: "" };
 		(globalThis as any)[Symbol.for("pi-context.registry")] = { all: () => [run], live: () => (run.endedAt ? [] : [run]), onChange: (listener: (run: object) => void) => (listeners.push(listener), () => {}) };
 		return (ref?: string) => {
-			Object.assign(run, { endedAt: Date.now(), ref });
+			Object.assign(run, { endedAt: Date.now(), replyRef: ref });
 			for (const listener of listeners) listener(run);
 		};
 	}
@@ -168,6 +168,22 @@ describe("work link wakes", () => {
 				await waitForEntry(() => ext.module.sessionWork(ctx)[0].links ?? [], (link) => link.events !== undefined, 5000);
 				assert.equal(ext.module.sessionWork(ctx)[0].status, status, JSON.stringify(fields));
 			}
+		} finally {
+			delete (globalThis as any)[Symbol.for("pi-context.registry")];
+		}
+	});
+
+	test("a fork that ends on a PR whose read shows no state wakes the lead", async () => {
+		try {
+			const end = fork();
+			const { ext, work, ctx, sent } = await lead();
+			fs.writeFileSync(lines, "");
+			await work({ action: "add", key: "a", text: "fix a" });
+			await ext.fire("session_start", { reason: "startup" }, ctx);
+			end("https://github.com/acme/widgets/pull/5");
+			const [message, options] = await waitForEntry(() => sent, ([message]) => /acme\/widgets#5/.test(message.content), 5000);
+			assert.match(message.content, /^work: a: could not read acme\/widgets#5\.$/);
+			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 		} finally {
 			delete (globalThis as any)[Symbol.for("pi-context.registry")];
 		}

@@ -28,6 +28,8 @@ export type Run = {
 	outcome?: string;
 	notify?: boolean;
 	ref?: string;
+	/** The `ref` the run's reply names, such as its PR URL. */
+	replyRef?: string;
 	worktree?: string;
 	branch?: string;
 	/** A writer's worktree, as the landing needs it. */

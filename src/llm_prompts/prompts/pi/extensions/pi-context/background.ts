@@ -1,4 +1,4 @@
-// Tracks background fork runs: wakes an idle main session when one finishes, delivers results that arrive during a run at the end of its turn, holds a session without a UI until they finish and notes a fork that runs long.
+// Tracks background fork runs: wakes an idle main session when one finishes, unless every finished run ended done or found-it and linked a PR to the work ask it staffs, outside a team and AFK, delivers results that arrive during a run at the end of its turn, holds a session without a UI until they finish and notes a fork that runs long.
 // Config: llmPrompts.forks.checkInMinutes in pi settings (minutes a fork runs before the next tool result names it, default 15; 0 turns the note off) and llmPrompts.forks.checkInTurns (the next tool result names a fork each time its turns pass a multiple of this, default 25; 0 turns the note off)
 import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
@@ -8,7 +8,7 @@ import { budgetTurns } from "./forks/budget.ts";
 import type { LiveView, Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
 import { isTeam, ROLES } from "./roles.ts";
-import { afterSent, askLines, capDigest, collapseDigest, digestLine, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
+import { afterSent, askLines, capDigest, collapseDigest, deliveryOf, digestLine, needsLead, replyRef, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
 import { RUN_TYPE, RunSaves, savedRuns, savedRunsIn } from "./run-saves.ts";
@@ -43,7 +43,7 @@ export type Pool = "writer" | "reader";
 const POOLS: Pool[] = ["writer", "reader"];
 
 /** Each pool's fork limit, the forks running in it in the whole delegate tree when known, the work note, whether AFK is on, for the digest's slots note, and the work ask a resumed fork staffs. */
-export type Capacity = { limit: (pool: Pool) => number; live?: (pool: Pool) => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
+export type Capacity = { limit: (pool: Pool) => number; live?: (pool: Pool) => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; workWakes?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
 
 const AFK_SKILL_READ = /(^|\/)afk\/SKILL\.md$/;
 const AFK_SKILL_COMMAND = /^(<skill name="afk"|\/skill:afk(\s|$))/;
@@ -157,7 +157,7 @@ export class Background {
 		return dropped.length ? `[held steers not delivered: ${dropped.map((message) => JSON.stringify(message.slice(0, DROPPED_PREVIEW_CHARS))).join(", ")}]` : undefined;
 	}
 
-	/** Records how a background run ended and wakes main. A cancelled run is ignored, and a stub that finished done is recorded without a message. */
+	/** Records how a background run ended and gives main its digest. A cancelled run is ignored, and a stub that finished done is recorded without a message. */
 	finish(ctx: Pick<ExtensionContext, "isIdle">, runId: string, patch: Partial<Run>, text: string | Reply, note?: string): void {
 		this.controllers.delete(runId);
 		const dropped = this.dropHeld(runId);
@@ -165,7 +165,7 @@ export class Background {
 		const current = this.registry.get(runId);
 		if (!current || !isLive(current)) return;
 		const held = this.holding;
-		const ended = { ...current, ...patch, prs: writerPrs(current, text), autoResumes: undefined, endedAt: Date.now() };
+		const ended = { ...current, ...patch, prs: writerPrs(current, text), replyRef: replyRef(text), autoResumes: undefined, endedAt: Date.now() };
 		if (ended.stub && ended.state === "done") {
 			this.registry.update(runId, ended);
 			return;
@@ -194,7 +194,7 @@ export class Background {
 
 	/** The digest lines of the runs that finished since main last received them and the running and queued fork counts, as a results message, or undefined. A line stays unread until the run that received it settles. The forks and a short footer for the collapsed view are in `details`. */
 	digestMessage(): { customType: string; content: string; display: boolean; details: DigestDetails } | undefined {
-		const unread = this.registry.all().filter((run) => run.unread && this.delivered.get(run.id) !== run.unread).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
+		const unread = this.unreadRuns();
 		if (!unread.length) return undefined;
 		const { lines, received } = capDigest(unread, (run) => afterSent(run.unread!, this.delivered.get(run.id)), (ref, text) => this.pi.appendEntry("result-cap", { ref, text }));
 		for (const run of received) this.delivered.set(run.id, run.unread!);
@@ -309,10 +309,24 @@ export class Background {
 		await Promise.all(this.following.values());
 	}
 
-	/** Steers the digest into main's turn, or starts a turn with it when main is idle. */
+	/** The runs with digest lines main has not received, oldest first. */
+	private unreadRuns(): Run[] {
+		return this.registry.all().filter((run) => run.unread && this.delivered.get(run.id) !== run.unread).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
+	}
+
+	/** Whether the unread digest needs main to act: always in a team or while AFK is on, else when a run needs the lead or the capacity's work asks do. False with no unread digest. */
+	digestWakes(): boolean {
+		const unread = this.unreadRuns();
+		if (!unread.length) return false;
+		const work = Boolean(this.capacity?.workWakes?.());
+		return isTeam() || Boolean(this.capacity?.afk?.()) || needsLead(unread) || work;
+	}
+
+	/** Steers the digest into main's turn, and starts a turn with it on an idle main when it needs main to act. */
 	wake() {
+		const wakes = this.digestWakes();
 		const message = this.digestMessage();
-		if (message) this.pi.sendMessage(message, { deliverAs: "steer", triggerTurn: true });
+		if (message) this.pi.sendMessage(message, deliveryOf(wakes));
 	}
 }
 
@@ -390,8 +404,10 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 
 	pi.on("agent_before_settle", async (event, ctx) => {
 		if (!ctx.hasUI || isTeam()) await background.hold();
-		const message = background.digestMessage() ?? background.idleNudge();
+		const wakes = background.digestWakes();
+		const digest = background.digestMessage();
+		const message = digest ?? background.idleNudge();
 		if (!message) return undefined;
-		return { entries: [...event.entries, { type: "custom_message" as const, ...message }], continue: true };
+		return { entries: [...event.entries, { type: "custom_message" as const, ...message }], continue: !digest || wakes || !ctx.hasUI };
 	});
 }
