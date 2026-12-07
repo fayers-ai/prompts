@@ -87,3 +87,14 @@ def test_public_overlay_is_not_tagged(overlay: Path, tmp_path: Path) -> None:
 
     assert "internal to" not in _installed(overlay, tmp_path)
     assert internal_source_names([overlay]) == []
+
+
+def test_own_package_overlay_is_not_internal(monkeypatch: pytest.MonkeyPatch) -> None:
+    entry = EntryPoint(name="hooks", value="cline_hooks", group="llm_prompts")
+    monkeypatch.setattr("importlib.metadata.entry_points", lambda group: [entry])
+    internal_overlays.cache_clear()
+    try:
+        assert internal_overlays() == ()
+        assert internal_source_names([prompts_dir("cline_hooks")]) == []
+    finally:
+        internal_overlays.cache_clear()

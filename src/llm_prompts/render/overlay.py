@@ -165,14 +165,19 @@ INTERNAL_SOURCES_FILE = "internal-sources.txt"
 def internal_overlays() -> tuple[tuple[str, Path], ...]:
     """Return each internal overlay's entry point name and resolved prompts dir.
 
-    Every overlay is internal unless its prompts dir holds a ``.public`` marker.
+    Every overlay is internal unless it is one of llm-prompts' own public packages
+    or its prompts dir holds a ``.public`` marker.
     """
     from importlib.metadata import entry_points
 
     from llm_prompts import install
+    from llm_prompts.tools.repos import TOOLS
 
+    public = {tool.replace("-", "_") for tool in TOOLS}
     overlays = []
     for ep in entry_points(group="llm_prompts"):
+        if ep.module in public:
+            continue
         with contextlib.suppress(Exception):
             path = install.prompts_dir(ep.value).resolve()
             if path.is_dir() and not (path / PUBLIC_OVERLAY_MARKER).exists():
