@@ -38,6 +38,7 @@ targets: claude-code, pi
 - Any delegate except a `team` MUST NOT fork.
 - A `team` forks readers and writers and reports once. Its writers land in its worktree. Given `branch`, it pushes and owns that change per the `lead` skill.
 - A `reader` (default) only reads. A `writer` works only in its worktree, landing on the current branch or its `branch`, one per branch.
+  A writer given `branch` MUST get `target`, the change's checkout, where the fork would otherwise use another checkout.
 - SHOULD keep each writer task in one context, not relay it across contexts.
 - A cold worker starts with an empty session: its `task` MUST carry every binding constraint.
 {% else %}
