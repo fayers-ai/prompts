@@ -25,6 +25,7 @@ from ..config.file import config_path, load_config
 from ..git.network import run_with_retries
 from ..git.squash_subject import squash_pr_number
 from . import repos
+from .env import plugin_check
 from .env.last_good import (
     STARTUP_CHECK,
     clone_or_self,
@@ -790,7 +791,7 @@ def _startup_problem(env: SharedEnv) -> str | None:
     """Return why the installed env cannot start llm-prompts, or None if it can."""
     if _OWN_PACKAGE not in (env.name, *env.members):
         return None
-    python = _uv_tools_dir() / env.name / "bin" / "python"
+    python = plugin_check.env_python(_uv_tools_dir() / env.name)
     try:
         result = subprocess.run(
             [*python_argv(python), "-c", STARTUP_CHECK],
@@ -1296,7 +1297,12 @@ def run_setup(
         if not dry_run:
             changed = _repair_unstartable(env) or changed
     if not dry_run:
-        print("\nAll tools installed successfully.")
+        print(
+            plugin_check.install_summary(
+                plugin_check.env_python(_uv_tools_dir() / env.name),
+                applies=_OWN_PACKAGE in (env.name, *env.members),
+            )
+        )
         write_pyproject_stamp()
         write_checkout_stamp(tools)
         telemetry_core.record_public_sources(tools)
