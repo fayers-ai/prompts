@@ -45,6 +45,7 @@ from .common.jsonfile import write_text_atomic
 from .home import account_home, is_rooted, set_root, tilde, user_home
 from .pi import models as pi_models
 from .pi.fork_limits import fork_limits_json
+from .pi.permission_seed import fix_permission_config
 from .render import agent_levels, skill_owner
 from .render.mcp import (
     CLAUDE_NAMING,
@@ -4730,23 +4731,15 @@ def _pi_permission_config() -> Path:
     return _pi_agent_dir() / "extensions" / "pi-permission-system" / "config.json"
 
 
-_PI_COMMIT_ALLOW = "git commit *"
-_PI_COMMIT_ALLOW_OFFER = f"permission.bash.{_PI_COMMIT_ALLOW}"
-
-
 def _fix_pi_permission_config(seed: dict[str, Any], offered: list[str]) -> list[str]:
-    """Remove ``yoloMode``, and offer the seed's ``git commit *`` allow once.
-
-    pi-permission-system 45 and later ignore ``yoloMode``. The allow goes right
-    after the last ``git`` ask rule the seed ships, so a commit message holding
-    ``push`` or ``-f`` does not prompt and the user's later rules still win.
+    """Apply ``fix_permission_config`` to the user's pi-permission-system config.
 
     Args:
         seed: The shipped pi-permission-system config.
         offered: Dotted seed keys offered at earlier installs for this file.
 
     Returns:
-        ``offered`` with the allow recorded once it was offered.
+        ``offered`` with each offer recorded.
     """
     config_path = _pi_permission_config()
     try:
@@ -4756,28 +4749,7 @@ def _fix_pi_permission_config(seed: dict[str, Any], offered: list[str]) -> list[
         return offered
     if not isinstance(config, dict):
         return offered
-    changed = "yoloMode" in config
-    config.pop("yoloMode", None)
-    permission = config.get("permission")
-    bash = permission.get("bash") if isinstance(permission, dict) else None
-    seed_bash = seed.get("permission", {}).get("bash", {})
-    if (
-        isinstance(bash, dict)
-        and seed_bash.get(_PI_COMMIT_ALLOW) == "allow"
-        and _PI_COMMIT_ALLOW_OFFER not in offered
-    ):
-        offered = sorted({*offered, _PI_COMMIT_ALLOW_OFFER})
-        seed_asks = {
-            key
-            for key, action in seed_bash.items()
-            if key.startswith("git ") and action == "ask"
-        }
-        asks = [i for i, key in enumerate(bash) if key in seed_asks]
-        if asks and _PI_COMMIT_ALLOW not in bash:
-            items = list(bash.items())
-            items.insert(asks[-1] + 1, (_PI_COMMIT_ALLOW, "allow"))
-            config["permission"]["bash"] = dict(items)
-            changed = True
+    changed, offered = fix_permission_config(config, seed, offered)
     if changed:
         write_text_atomic(config_path, _dump_json_like(config, text))
     return offered
