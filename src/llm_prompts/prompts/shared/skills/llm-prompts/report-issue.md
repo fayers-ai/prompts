@@ -19,6 +19,4 @@ Feature requests and ideas: `{{SKILL_DIR}}/request.md`.
 
 ## Open
 
-{% set ISSUE_TYPE = "Bug" %}
-{% set ISSUE_LABEL = "bug" %}
-{% include "shared/includes/issue-open.md" %}
+- MUST file it per the `file-issue` skill, as a bug.

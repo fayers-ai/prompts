@@ -62,6 +62,10 @@ A subagent MUST NOT run `afk`.
 You MUST load the `llm-prompts` skill and follow its `edit.md` before creating, editing, or deleting any rule or skill source file in this repo, and its `setup.md` before running `llm-prompts setup`,
 `update` or `install` or changing its config.
 
+## Issues
+
+Before filing any issue, you MUST use the `file-issue` skill.
+
 ## PR triage
 
 When triaging PRs, you **MUST** use the `pr-triage` skill.

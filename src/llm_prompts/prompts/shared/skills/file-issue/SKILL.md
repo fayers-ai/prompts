@@ -1,0 +1,20 @@
+---
+name: file-issue
+description: File an issue in a repo's tracker, with or without the user's approval first. Use before filing any issue, including a tracking issue or a gap in delivered work.
+---
+
+# Filing an issue
+
+- Before filing, MUST search the tracker's open issues for a duplicate or a parent. A duplicate gets no new issue.
+- A tracking issue for work you do in a repo the user opted in MUST be filed without asking, then reported.
+  A repo is opted in only where memory's `user-preferences/tracking-issue-opt-in` entity names it or its owner.
+  File it in the tracker the repo or memory names, else in the repo host's issues.
+- Otherwise MUST show the user the target repo, title and body, and ask the user for approval.
+  MUST NOT file the issue before the user approves. Edits requested -> redraft, show again.
+- Another tracker: file through its CLI or MCP tool, with the same title and body.
+- To file on github.com: `gh issue create -R <owner/name> --title "<title>" --body-file -`,
+  adding `--type Bug` for a bug or `--type Feature` otherwise if the owner has issue types (`gh api orgs/<owner>/issue-types`),
+  else `--label bug` or `--label enhancement` only if the repo has it (`gh label list -R <owner/name>`).
+- On GitHub, MUST follow the `llm-prompts` skill's `issue-rules.md` part before filing (content, parent search) and after it (links, fields, status).
+- MUST report the issue URL.
+- Filing MUST NOT push, open a PR, or comment on other issues.
