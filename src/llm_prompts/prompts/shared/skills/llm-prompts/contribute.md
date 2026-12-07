@@ -5,7 +5,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 - MUST open every PR as a draft until review is clean. MUST NOT request reviewers unasked.
 - MUST NOT rewrite commits backing an approved PR. New work MUST get its own commit and PR.
 - MUST get different-model review and fix notes until re-review has none, then MUST run `contribute ready --tool NAME N --tier TIER`
-  once CI passes, marking it ready with squash auto-merge and `review:<tier>`. It refuses `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.
+  without waiting for CI, marking it ready with squash auto-merge and `review:<tier>`. It refuses failed CI and `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
 - A PR for the user to approve MUST carry `review:human`: `contribute ready <n> --repo <owner/repo> --tier human`.
   A non-owner's `--tier agent` needs a human.
