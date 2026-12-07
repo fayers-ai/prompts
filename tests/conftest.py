@@ -31,6 +31,7 @@ from worker_share import (
     RUN_DIR,
     SharedScheduling,
     available_cores,
+    blocking_stdio,
     register_run,
     release_run,
     start_workers,
@@ -1195,6 +1196,12 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
         return (yield)
     finally:
         faulthandler.cancel_dump_traceback_later()
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
+    sys.stdout = blocking_stdio(sys.stdout)
+    sys.stderr = blocking_stdio(sys.stderr)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:

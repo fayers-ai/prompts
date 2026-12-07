@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -12,6 +14,7 @@ import pytest
 from worker_share import (
     SharedScheduling,
     available_cores,
+    blocking_stdio,
     register_run,
     release_run,
     run_with_share,
@@ -154,3 +157,29 @@ def test_a_minimum_run_count_splits_the_cores_before_other_runs_register(
     assert worker_limit(tmp_path, CORES, min_runs=2) == CORES // 2
     register_run(tmp_path, os.getppid())
     assert worker_limit(tmp_path, CORES, min_runs=2) == CORES // 2
+
+
+def test_a_stream_on_a_non_blocking_pipe_writes_past_a_full_buffer() -> None:
+    read_fd, write_fd = os.pipe()
+    os.set_blocking(write_fd, False)
+    received = bytearray()
+
+    def read_slowly() -> None:
+        time.sleep(0.2)
+        while chunk := os.read(read_fd, 65536):
+            received.extend(chunk)
+
+    reader = threading.Thread(target=read_slowly, daemon=True)
+    reader.start()
+    text = "x" * (1 << 20)
+    try:
+        with open(write_fd, "w", encoding="utf-8", closefd=False) as original:
+            stream = blocking_stdio(original)
+            stream.write(text)
+            stream.flush()
+    finally:
+        os.close(write_fd)
+    reader.join()
+    os.close(read_fd)
+
+    assert received.decode() == text
