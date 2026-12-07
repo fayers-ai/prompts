@@ -1187,8 +1187,8 @@ def _repo_key(repo: Path) -> str:
     return str(repo.expanduser().resolve())
 
 
-def checkouts(repo: Path, *, include_self: bool = False) -> list[Checkout]:
-    """List the branches checked out in ``repo``'s linked worktrees, and in ``repo`` itself with ``include_self``."""
+def checkouts(repo: Path) -> list[Checkout]:
+    """List the branches checked out in ``repo``'s linked worktrees."""
     found: list[Checkout] = []
     path: Path | None = None
     for line in _git_cached(repo, "worktree", "list", "--porcelain").splitlines():
@@ -1196,11 +1196,7 @@ def checkouts(repo: Path, *, include_self: bool = False) -> list[Checkout]:
             path = Path(line.removeprefix("worktree ")).resolve()
         elif line.startswith("branch refs/heads/") and path is not None:
             found.append(Checkout(path, line.removeprefix("branch refs/heads/")))
-    return [
-        c
-        for c in found
-        if (include_self or c.path != repo.resolve()) and c.path.exists()
-    ]
+    return [c for c in found if c.path != repo.resolve() and c.path.exists()]
 
 
 def _record_branch(

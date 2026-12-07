@@ -29,6 +29,7 @@ from ..watch.sources.github_pr import GithubPrSource
 from . import api as github_api
 from .ready_wait import CI_TIMEOUT_S, READY_UNTILS
 from .contribute import (
+    Checkout,
     checkouts,
     first_stderr_line,
     run_ready,
@@ -262,7 +263,7 @@ def _size_passes(checkout: Path, prefix: str) -> bool:
 
 
 def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
-    """Check the size of PR ``number``'s prompts under ``prefix``, unless it is empty, review and fix it, rebase it onto main, wait for its CI and mark it ready with its review tier, stopping at the first failing step."""
+    """Check the size of PR ``number``'s prompts under ``prefix`` in the worktree on its branch, or with an empty ``prefix`` use ``repo`` itself and skip the size check, review and fix it, rebase it onto main, wait for its CI and mark it ready with its review tier, stopping at the first failing step."""
     try:
         view = json.loads(
             _gh(
@@ -277,13 +278,10 @@ def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
         if view["state"] != "OPEN":
             print(f"#{number} is {view['state'].lower()}")
             return 1
-        checkout = next(
-            (
-                c
-                for c in checkouts(repo, include_self=not prefix)
-                if c.branch == view["headRefName"]
-            ),
-            None,
+        checkout = (
+            next((c for c in checkouts(repo) if c.branch == view["headRefName"]), None)
+            if prefix
+            else Checkout(repo, view["headRefName"])
         )
         if checkout is None:
             print(
