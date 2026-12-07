@@ -16,6 +16,7 @@ OWNER: str = _REGISTRY["owner"]
 CI: str = _REGISTRY["ci"]
 CI_REPO = f"{OWNER}/{CI}"
 TOOLS = tuple(_REPOS)
+REPO_NAMES = (*_REPOS.values(), CI)
 
 
 def repo_url(package: str) -> str:
