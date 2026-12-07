@@ -124,8 +124,9 @@ def _log_blocker(blocked: str, fingerprint: str) -> None:
 def held_checkouts() -> list[tuple[str, str]]:
     """Return the kind and ``update --hold`` name of each checkout the automatic update leaves alone.
 
-    A live session holds its tool or plugin checkout. A plugin update resets its
-    checkout, so a plugin checkout with unpushed commits or edits is held too.
+    A live session holds its tool or plugin checkout, but not from a linked
+    worktree of it. A plugin update resets its checkout, so a plugin checkout
+    with unpushed commits or edits is held too.
     """
     config = read_config()
     held = _held_git_dirs()
@@ -144,7 +145,7 @@ def held_checkouts() -> list[tuple[str, str]]:
     kinds = []
     for name, repo, has_changes in checkouts:
         git_dir = (repo / ".git").resolve()
-        if any(path == git_dir or git_dir in path.parents for path in held):
+        if git_dir in held:
             kinds.append(("session", name))
         elif has_changes is not None and has_changes(repo):
             kinds.append(("local-changes", name))

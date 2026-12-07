@@ -440,15 +440,24 @@ def test_a_non_table_update_setting_blocks(isolated_config_dir: Path) -> None:
 
 
 @pytest.mark.real_io
+@pytest.mark.parametrize(
+    ("git_dir", "kinds"),
+    [("", [("session", "llm-prompts")]), ("worktrees/feature", [])],
+    ids=["the checkout", "a linked worktree"],
+)
 def test_a_live_session_holds_only_the_checkout_it_uses(
-    tmp_path: Path, isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    git_dir: str,
+    kinds: list[tuple[str, str]],
 ) -> None:
     clone = _checkout(tmp_path)
     _config(isolated_config_dir, clone)
     locks = tmp_path / "checkout-locks.json"
     monkeypatch.setattr(auto_update, "_CHECKOUT_LOCKS", locks)
     held = {
-        "git_dir": str(clone / ".git"),
+        "git_dir": str(clone / ".git" / git_dir),
         "name": "",
         "session": "s",
         "pid": os.getpid(),
@@ -457,7 +466,7 @@ def test_a_live_session_holds_only_the_checkout_it_uses(
     assert auto_update.held_checkouts() == []
     locks.write_text(json.dumps([{**held, "at": time.time()}]))
     assert auto_update.blocker("") is None
-    assert auto_update.held_checkouts() == [("session", "llm-prompts")]
+    assert auto_update.held_checkouts() == kinds
 
 
 @pytest.mark.parametrize(
