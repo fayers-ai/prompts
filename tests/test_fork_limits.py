@@ -3,9 +3,9 @@
 import json
 from pathlib import Path
 
+from cline_hooks.quality.file_length import TEST_PATH
 import pytest
 
-from llm_prompts.guards.quality_limits import TEST_PATH
 from llm_prompts.pi.fork_limits import fork_limits_json
 
 
