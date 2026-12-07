@@ -192,6 +192,7 @@ class GithubPrSource(CachedRest):
     aliases: ClassVar[Mapping[str, Sequence[str]]] = {
         "merged": ["merged=true"],
         "ci": ["ci=pass", "ci=fail", "ci=cancelled", "ci=approval"],
+        "ci=failure": ["ci=fail"],
         "ready": ["ready=true"],
         "approval": ["ci=approval"],
         "update": ["changed:reviews"],
