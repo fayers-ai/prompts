@@ -179,4 +179,6 @@ def test_full_read_guard_blocks_a_partial_read_of_a_skill(
 def test_full_read_guard_blocks_a_shell_filter_of_a_skill(
     skill: Path, tmp_path: Path
 ) -> None:
-    assert_blocked(pi_call("bash", {"command": f"head {skill}"}, tmp_path), "in full")
+    assert_blocked(
+        pi_call("bash", {"command": f"head {skill} | wc -l"}, tmp_path), "in full"
+    )
