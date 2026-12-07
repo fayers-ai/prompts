@@ -14,11 +14,9 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 CORRECTION_PATTERNS = re.compile(
-    r"(?i)(?:^|\n)\s*(?:"
-    r"no[,.\s!]|nope|wrong|stop|wait|don'?t|do not|not that|"
-    r"I said|I meant|that'?s not|actually[,.]|"
-    r"WOAH|NO[!.]"
-    r")",
+    r"(?i)(?:^|\n)\s*(?:no[,.\s!]|nope|wrong|stop|wait|don'?t|do not|not that|"
+    r"I said|I meant|that'?s not|actually[,.]|WOAH|what happened\s*[?!.]*\s*$)"
+    r"|\b(?:ffs|wtf)\b|(?<=\w)\?{2,}(?!\S)|\b(?:did (?:it|that|this) again|happens again)\b",
 )
 INTERRUPTION_MARKER = "[Request interrupted by user]"
 HOOK_FEEDBACK_MARKERS = (

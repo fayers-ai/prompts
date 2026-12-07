@@ -325,6 +325,31 @@ class TestExtractCorrections:
         corrections = mod.extract_corrections(session)
         assert [c["user_said"] for c in corrections] == ["no, use uv instead"]
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("ffs, use uv", True),
+            ("WTF is this", True),
+            ("you did it again", True),
+            ("why did you delete it??", True),
+            ("make sure this never happens again", True),
+            ("what happened?", True),
+            ("you did this again", True),
+            ("what happened in the build?", False),
+            ("const x = a ?? b", False),
+            ("x ??= 1", False),
+            ("try again", False),
+            ("will this happen again?", False),
+            ("run the suite again", False),
+            ("is this fine? yes", False),
+        ],
+    )
+    def test_catches_angry_corrections(
+        self, mod: ModuleType, text: str, expected: bool
+    ) -> None:
+        session = _session([{"type": "user", "message": {"content": text}}])
+        assert bool(mod.extract_corrections(session)) is expected
+
     def test_keeps_a_correction_mentioning_hook_feedback_later(
         self, mod: ModuleType
     ) -> None:
