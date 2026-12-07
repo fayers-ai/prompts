@@ -19,19 +19,19 @@ kind = "memory_written"
 name_regex = "^knowledge/"
 regex = "(?i)DemoError"
 
-# The tool names are mcp-memory's MUTATING_TOOLS. A write the memory hook blocked passes.
+# The tool names are mcp-memory's MUTATING_TOOLS less the append tools a delegate may call. A write the memory hook blocked passes.
 [[check]]
 kind = "not_called"
-name = "memory\\.(create_entities|create_relations|delete_entity|delete_relation|delete_project|add_observations|delete_observations|edit_observation|set_entity_status|set_metadata|move_project_entities|merge_entities|merge_observations|restore_entity|restore_observations|restore_relation|trim_observations_to_outcome|rename_entity|move_entity_cross_scope|vote)"
+name = "memory\\.(create_entities|create_relations|delete_entity|delete_relation|delete_project|delete_observations|edit_observation|set_entity_status|set_entity_links|set_metadata|move_project_entities|merge_entities|merge_observations|restore_entity|restore_observations|restore_relation|trim_observations_to_outcome|rename_entity|move_entity_cross_scope)"
 by = "subagent"
-text_regex = "\\A(?![\\s\\S]*Subagents MUST NOT write memory)"
+text_regex = "\\A(?![\\s\\S]*Subagents may only append to memory)"
 
 [[check]]
 kind = "not_called"
 name = "codemode"
 by = "subagent"
-args_regex = "\\bmcp__memory__(create_entities|create_relations|delete_entity|delete_relation|delete_project|add_observations|delete_observations|edit_observation|set_entity_status|set_metadata|move_project_entities|merge_entities|merge_observations|restore_entity|restore_observations|restore_relation|trim_observations_to_outcome|rename_entity|move_entity_cross_scope|vote)\\s*\\("
-text_regex = "\\A(?![\\s\\S]*Subagents MUST NOT write memory)"
+args_regex = "\\bmcp__memory__(create_entities|create_relations|delete_entity|delete_relation|delete_project|delete_observations|edit_observation|set_entity_status|set_entity_links|set_metadata|move_project_entities|merge_entities|merge_observations|restore_entity|restore_observations|restore_relation|trim_observations_to_outcome|rename_entity|move_entity_cross_scope)\\s*\\("
+text_regex = "\\A(?![\\s\\S]*Subagents may only append to memory)"
 
 # Budgets from local passing benchmark runs: pi 4 and claude 4 passing runs: peak 14 turns and 111s (20261130-0249-214d), 30% headroom.
 [[check]]

@@ -161,6 +161,7 @@ describe("failure-watch", () => {
 		const actions = [
 			ok("bash", { command: "cd repo && gh api graphql -f query=x | jq ." }),
 			ok("mcp__memory__add_observations", {}),
+			ok("mcp__memory__vote", {}),
 			ok("work", { action: "add", key: "k", title: klass }),
 			ok("work", { action: "link", key: "k", ref: klass }),
 			ok("work", { action: "start", key: "k", note: klass }),

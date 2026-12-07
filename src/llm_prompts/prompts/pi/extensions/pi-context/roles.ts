@@ -34,14 +34,9 @@ const FORK_TOOLS = ["fork", "fork_resume", "fork_cancel", "fork_steer", "fork_li
 const ASK_TOOLS = ["ask_user", "asks"];
 /** Every tool main has but the fork and ask tools. */
 const WRITER_TOOLS = [...READ_TOOLS, "edit", "write", "process", "*"];
-const READ_MCP = [
-	"mcp__semble__*",
-	"mcp__memory__read_*",
-	"mcp__memory__search_*",
-	"mcp__memory__get_*",
-	"mcp__memory__list_*",
-];
-const ALL_MCP = ["mcp__*"];
+const MEMORY_MCP = ["mcp__memory__read_*", "mcp__memory__search_*", "mcp__memory__get_*", "mcp__memory__list_*", "mcp__memory__add_observations", "mcp__memory__vote"];
+const READ_MCP = ["mcp__semble__*", ...MEMORY_MCP];
+const ALL_MCP = ["mcp__*", ...MEMORY_MCP];
 
 /** A role's duty, and its card for a warm fork. */
 const cards = (duty: string) => ({ duty, card: `${WARM_OPENING} ${duty} ${OUTCOME}` });
@@ -52,7 +47,7 @@ export const isTeam = (): boolean => process.env.PI_CONTEXT_ROLE === "team";
 export const ROLES: Record<Exclude<Role["name"], "orchestrator">, Role> = {
 	reader: {
 		name: "reader",
-		...cards("You are read-only. Investigate and report. Do not change files, git state or memory."),
+		...cards("You are read-only. Investigate and report. Do not change files or git state. Memory: append only."),
 		tools: READ_TOOLS,
 		mcp: READ_MCP,
 		skills: [],
@@ -60,7 +55,7 @@ export const ROLES: Record<Exclude<Role["name"], "orchestrator">, Role> = {
 	},
 	writer: {
 		name: "writer",
-		...cards("You work in your own git worktree. Commit your work there. Do not touch other paths or memory."),
+		...cards("You work in your own git worktree. Commit your work there. Do not touch other paths. Memory: append only."),
 		tools: WRITER_TOOLS,
 		mcp: ALL_MCP,
 		skills: [],
@@ -163,12 +158,13 @@ function namesMainCheckout(command: string, worktree: string, repo: string): boo
 }
 
 /** Returns a block when the role may not make this call. A role with `writes` may write only inside its worktree, and may not name its main checkout `repo` in a shell command. */
-/** Whether `role` may use the tool at all, before any check of its input. A glob never grants a fork or ask tool, which a role must name. */
-export const mayUse = (role: Role, toolName: string): boolean => toolName.startsWith("mcp__") ? mayUseMcpByGlob(role, toolName) || matches((role.readMcp ?? []).map(({ tool }) => tool), toolName) : role.tools.includes(toolName) || (matches(role.tools, toolName) && ![...FORK_TOOLS, ...ASK_TOOLS].includes(toolName));
+/** Whether `role` may use the tool at all, before any check of its input. A glob never grants a fork or ask tool, which a role must name. `readMcp` never grants a memory tool outside `MEMORY_MCP`. */
+export const mayUse = (role: Role, toolName: string): boolean => toolName.startsWith("mcp__") ? mayUseMcpByGlob(role, toolName) || (matches((role.readMcp ?? []).map(({ tool }) => tool), toolName) && (serverOf(toolName) !== serverOf(MEMORY_MCP[0]) || matches(MEMORY_MCP, toolName))) : role.tools.includes(toolName) || (matches(role.tools, toolName) && ![...FORK_TOOLS, ...ASK_TOOLS].includes(toolName));
 
 const toolOf = (name: string) => name.split("__").slice(2).join("__");
-/** Whether a glob of `role.mcp` allows the tool. A role without `writes` never gets a tool with "write" in its name this way. */
-const mayUseMcpByGlob = (role: Role, toolName: string) => matches(role.mcp, toolName) && (role.writes || !/write/i.test(toolOf(toolName)));
+/** Whether a glob of `role.mcp` allows the tool. Globs that name the tool's server replace the rest for it. A role without `writes` never gets a tool with "write" in its name this way. */
+const mayUseMcpByGlob = (role: Role, toolName: string) => matches(globsFor(role.mcp, toolName), toolName) && (role.writes || !/write/i.test(toolOf(toolName)));
+const globsFor = (globs: string[], name: string) => (globs.some((glob) => serverOf(glob) === serverOf(name)) ? globs.filter((glob) => serverOf(glob) === serverOf(name)) : globs);
 
 export const withReadMcp = (role: Role, readMcp: ReadMcp[] = []): Role => ({ ...role, readMcp });
 

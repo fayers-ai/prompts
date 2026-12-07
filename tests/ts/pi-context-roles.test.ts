@@ -34,15 +34,17 @@ describe("decide", () => {
 
 	test("MCP tools follow the role's allowlist, including nested calls", () => {
 		assert.equal(decide(ROLES.reader, "mcp__memory__search_nodes", {}), undefined);
-		assert.match(decide(ROLES.reader, "mcp__memory__create_entities", {})?.reason ?? "", /may not use mcp__memory__create_entities/);
+		for (const tool of ["add_observations", "vote"]) assert.equal(decide(ROLES.reader, `mcp__memory__${tool}`, {}), undefined, tool);
+		for (const tool of ["create_entities", "create_relations", "edit_observation", "delete_entity", "set_entity_status", "merge_entities"]) assert.match(decide(ROLES.reader, `mcp__memory__${tool}`, {})?.reason ?? "", /may not use mcp__memory__/, tool);
 		assert.match(decide(ROLES.reader, "write", {})?.reason ?? "", /may not use write/);
 	});
 
-	test("a writer or team may call every MCP tool main can, with any arguments", () => {
+	test("a writer or team may call every MCP tool main can, with any arguments, but writes memory only by appending", () => {
 		for (const role of [ROLES.writer, ROLES.team]) {
-			assert.equal(decide(role, "mcp__memory__create_entities", {}), undefined);
+			for (const tool of ["search_nodes", "add_observations", "vote"]) assert.equal(decide(role, `mcp__memory__${tool}`, {}, "/wt"), undefined, tool);
+			for (const tool of ["create_entities", "edit_observation", "delete_entity", "set_entity_status"]) assert.match(decide(role, `mcp__memory__${tool}`, {}, "/wt")?.reason ?? "", /may not use mcp__memory__/, tool);
 			assert.equal(decide(role, "mcp__posthog__exec", { command: "call dashboard-update {}" }), undefined);
-			assert.equal(decide(role, "mcp__reviews__ReviewReadActions", { action: "get-cr-info" }), undefined);
+			assert.equal(decide(role, "mcp__reviews__ReviewReadActions", { action: "get-review-info" }), undefined);
 		}
 	});
 
@@ -132,6 +134,14 @@ describe("decide", () => {
 		assert.match(decide(ROLES.reader, "mcp__semble__write_index", {})?.reason ?? "", /may not use mcp__semble__write_index/);
 		assert.equal(decide(withReadMcp(ROLES.reader, [{ tool: "mcp__semble__write_index" }]), "mcp__semble__write_index", {}), undefined);
 		assert.equal(decide(ROLES.writer, "mcp__semble__write_index", {}, "/wt"), undefined);
+	});
+
+	test("the readMcp setting never grants a memory tool beyond add_observations and vote", () => {
+		for (const role of [ROLES.reader, ROLES.writer]) {
+			const configured = withReadMcp(role, [{ tool: "mcp__memory__*" }]);
+			for (const tool of ["mcp__memory__create_entities", "mcp__memory__edit_observation", "mcp__memory__delete_entity", "mcp__memory__set_entity_links"]) assert.match(decide(configured, tool, {}, "/wt")?.reason ?? "", new RegExp(`may not use ${tool}`));
+			assert.equal(decide(configured, "mcp__memory__add_observations", {}, "/wt"), undefined);
+		}
 	});
 
 	test("a writer's readMcp argsMatch does not limit its MCP calls", () => {

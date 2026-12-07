@@ -190,7 +190,7 @@ describe("fork tool", () => {
 			assert.equal(holding(name, tokens, name === "idle" ? Date.now() - 6 * 60_000 : undefined) && (sent.length = 0, await tools.fork_resume.execute("r", { name, task: "STUB_INSPECT" }, undefined, undefined, ctx)).content[0].text, `continued fork ${name} cold with a summary: ${why} (background)`);
 			await eventually(() => sent.length > 0);
 			const seen = JSON.parse((appended.at(-1)![1] as { text: string }).text.replace(/^echo: /, ""));
-			assert.deepEqual([seen.args.includes("--session"), seen.args[seen.args.indexOf("--model") + 1], seen.prompt], [false, model ?? `prov/${state.leadModel}:high`, "You are read-only. Investigate and report. Do not change files, git state or memory.\n\nSummary of your session so far:\nSUMMARY OF MAIN\n\nTask: STUB_INSPECT"]);
+			assert.deepEqual([seen.args.includes("--session"), seen.args[seen.args.indexOf("--model") + 1], seen.prompt], [false, model ?? `prov/${state.leadModel}:high`, "You are read-only. Investigate and report. Do not change files or git state. Memory: append only.\n\nSummary of your session so far:\nSUMMARY OF MAIN\n\nTask: STUB_INSPECT"]);
 		});
 
 		test("fork_resume with a task on a running fork queues it, lists it, and starts it after the fork replies, on its work ask", async () => {

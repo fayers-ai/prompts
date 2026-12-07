@@ -34,7 +34,7 @@ description: Coding guidelines to follow when generating, reviewing, or modifyin
 - When fixing a bug, MUST fix ALL related issues in its code path. MUST NOT dismiss a pre-existing failure with the same root cause or context.
 - Before adding a parameter to a signature, MUST verify the body uses it.
 - Before declaring code dead, MUST search the WHOLE workspace.
-- After fixing an error you wrote, MUST record the mistake and fix in memory - a delegate reports it instead.
+- After fixing an error you wrote, MUST record the mistake and fix in memory.
 - MUST NOT use non-ascii (e.g. emdash).
 - In committed files, MUST NOT name collaborators or hardcode user-specific values (aliases, account IDs, stack names) - use a placeholder (`<account-id>`).
 - In a globally-distributed instruction or doc, MUST state the action. MUST NOT state behaviour depending on the reader's local config ("this command is auto-approved").

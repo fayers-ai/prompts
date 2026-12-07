@@ -29,8 +29,10 @@ Kiro supports spawning parallel AI agents as a DAG pipeline via the `subagent` t
 
 ## Memory
 
-- Subagents share the memory database but MUST NOT write to it - main writes after a fresh read
-- Instruct subagents to report decisions and why, gotchas and reusable how-tos so main can persist them
+- Subagents share the memory database and MAY write it only with `add_observations` and `vote`.
+  Each searches for a duplicate first, tags provenance `observed` or `inferred` (`user` only for user words its task quotes), and names what it wrote in its report.
+- Only main makes every other memory write, after a fresh read
+- Instruct subagents to report decisions and why, gotchas and reusable how-tos they did not write, so main can persist them
 - Include memory rules in the `prompt_template` so subagents follow the same conventions
 
 ## Role selection
