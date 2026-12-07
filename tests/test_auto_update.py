@@ -4,13 +4,15 @@ import fcntl
 import io
 import json
 import os
+import resource
 import signal
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -378,18 +380,40 @@ def test_a_run_while_another_holds_the_lock_reports_it_stopped(
     assert (unblocked / "auto-update.log").read_text() == "Started at t\n"
 
 
-@pytest.mark.parametrize(
-    ("returncode", "logged"), [(0, "Started"), (-signal.SIGKILL, "killed by SIGKILL")]
-)
-def test_a_successful_or_killed_run_clears_an_old_failure(
-    unblocked: Path, fake_subprocess: FakeSubprocess, returncode: int, logged: str
+def test_a_successful_run_clears_an_old_failure(
+    unblocked: Path, fake_subprocess: FakeSubprocess
 ) -> None:
     auto_update.record_failure("v2", "could not fetch")
-    fake_subprocess.on_match(_is_update, returncode=returncode)
+    fake_subprocess.on_match(_is_update, returncode=0)
     auto_update.run()
-    assert auto_update.failure("v2") is None and logged in (
-        unblocked / "auto-update.log"
-    ).read_text(encoding="utf-8")
+    assert auto_update.failure("v2") is None
+
+
+def test_a_killed_run_records_the_signal_as_a_failure(
+    unblocked: Path, fake_subprocess: FakeSubprocess
+) -> None:
+    fake_subprocess.on_match(_is_update, returncode=-signal.SIGXCPU)
+    auto_update.run()
+    assert auto_update.failure("v2") == "The update was killed by SIGXCPU."
+
+
+def test_start_lifts_the_hook_cpu_limit_for_the_detached_runner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spawned: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        subprocess, "Popen", lambda argv, **kwargs: spawned.append(kwargs)
+    )
+    monkeypatch.setattr(auto_update, "held_checkouts", list)
+    monkeypatch.setattr(auto_update, "blocker", lambda fingerprint: None)
+    auto_update.start("v1")
+    soft, hard = resource.getrlimit(resource.RLIMIT_CPU)
+    resource.setrlimit(resource.RLIMIT_CPU, (1, hard))
+    try:
+        cast("Callable[[], None]", spawned[0]["preexec_fn"])()
+        assert resource.getrlimit(resource.RLIMIT_CPU)[0] == hard
+    finally:
+        resource.setrlimit(resource.RLIMIT_CPU, (soft, hard))
 
 
 @contextmanager
