@@ -19,6 +19,9 @@ from typing import Any, Self, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from support.hooks.data_dir import (
+    isolated_cline_hooks_data_dir,  # ruff: ignore[unused-import]
+)
 from support.just_stub import just_on_path  # ruff: ignore[unused-import]
 from support.claude.binary import no_claude_binary  # ruff: ignore[unused-import]
 from support.skill_commands import no_detected_skill_commands  # ruff: ignore[unused-import]

@@ -175,3 +175,10 @@ def test_rule_dirs_are_guarded_only_under_agent_dirs(
     assert read(pi_workflow, limit=1), "pi installs workflows in its prompts dir"
     assert not read(clone, limit=1)
     assert not read(other, limit=1)
+
+
+def test_the_read_record_lives_in_a_private_data_dir(
+    skill: Path, tmp_path: Path
+) -> None:
+    assert read(skill, limit=1)
+    assert (tmp_path / "cline-hooks-data" / "full-reads.json").exists()
