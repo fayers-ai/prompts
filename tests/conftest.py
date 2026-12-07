@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import faulthandler
 import io
 import json
 import os
@@ -1181,6 +1182,19 @@ def pytest_xdist_make_scheduler(
     scheduler = SharedScheduling(config, log)
     scheduler.run_dir, scheduler.cores = RUN_DIR, available_cores()
     return scheduler
+
+
+TEST_TIMEOUT_S = 300
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> object:
+    """Dump every thread's stack and end the worker when a test runs past ``TEST_TIMEOUT_S``."""
+    faulthandler.dump_traceback_later(TEST_TIMEOUT_S, exit=True)
+    try:
+        return (yield)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:

@@ -322,7 +322,6 @@ python_files = "test_*.py"
 pythonpath = ["src", "tests/watch/sources"]
 addopts = ["--color=yes"]
 tmp_path_retention_policy = "failed"
-faulthandler_timeout = 300
 markers = [
     "real_io: run real processes and git instead of the fakes",
     "real_prompts: read the packaged prompts tree and run the size scan",
