@@ -33,7 +33,7 @@ dead-code: _uv
 duplicates: _uv
     {{low}} uv run pylint --disable=all --enable=duplicate-code src/
 
-# Fail on a source file changed since the merge base with origin/main that is over quality.max_file_lines and longer than at that base.
+# Fail on a new source file since the merge base with origin/main that is over quality.max_file_lines, or a changed one that grew past 10% over it.
 file-length: _uv
     #!/usr/bin/env bash
     git fetch -q origin main:refs/remotes/origin/main 2> /dev/null || {

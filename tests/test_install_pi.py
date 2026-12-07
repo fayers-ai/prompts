@@ -17,6 +17,7 @@ import yaml
 from conftest import fake_mcp_server
 
 from llm_prompts.common.exit_reason import ExitReason
+from llm_prompts.guards.quality_limits import TEST_PATH
 from llm_prompts.install import (
     _expanded_definition,
     _linked_content,
@@ -1843,6 +1844,8 @@ class TestPiAgents:
             "maxWork": 3,
             "maxWorkAfk": 10,
             "maxFileLines": 400,
+            "testPath": TEST_PATH.pattern,
+            "maxGrownFileLines": 440,
         }
 
         (isolated_config_dir / "config.toml").write_text(
@@ -1856,6 +1859,8 @@ class TestPiAgents:
             "maxWork": 5,
             "maxWorkAfk": 10,
             "maxFileLines": 400,
+            "testPath": TEST_PATH.pattern,
+            "maxGrownFileLines": 440,
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())
         assert str(limits_path) in recorded["agents"]["pi"]["files"]
