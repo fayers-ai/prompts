@@ -1,10 +1,12 @@
 // In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep or test that found nothing) and tells it to start an investigation fork for each new class of failure and track it to a fix.
+// A failure whose identical call (same tool and input) later succeeds is dropped, as a one-off fault such as an MCP timeout.
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched)
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { maintenanceOn } from "./pi-context/installed.ts";
@@ -43,6 +45,10 @@ const bashTool = (command: string) => `bash[${afterCd(command).split(/[\s;&|]/)[
 const bashClass = (command: string, text: string) => `${bashTool(command)} exit ${exitCode(text) ?? "?"}`;
 
 const FIRST_STAGE = /\s*(?:\||&&|;).*$/s;
+
+/** A short hash of the tool and its exact input, which a retry repeats to show a failure was a one-off. */
+const exactCall = (toolName: string, input: Record<string, unknown> | undefined) =>
+	createHash("sha256").update(`${toolName} ${JSON.stringify(input ?? {})}`).digest("hex").slice(0, 12);
 
 /** The call a successful retry must repeat: a bash call's first stage after any `cd <dir> &&`, else the tool and its target path. */
 const callOf = (toolName: string, input: Record<string, unknown> | undefined) =>
@@ -130,14 +136,31 @@ function watchRetrospective(pi: ExtensionAPI) {
 	});
 }
 
+/** Failures by class, with how often each exact call, by hash, failed. */
+type Pending = Map<string, { count: number; isNew: boolean; call: string; exact: Map<string, number>; open: boolean; noted: boolean }>;
+
+/** Drops each unnoted failure of this exact call, and a class left with none, as the call now works. */
+function dropRetried(pending: Pending, known: Set<string>, exact: string) {
+	for (const [failure, each] of pending) {
+		const repeats = each.exact.get(exact);
+		if (each.noted || !repeats) continue;
+		each.exact.delete(exact);
+		each.count -= repeats;
+		if (each.exact.size) continue;
+		pending.delete(failure);
+		if (each.isNew) known.delete(failure);
+	}
+}
+
 export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	const known = new Set<string>();
 	const covered = new Set<string>();
 	watchRetrospective(pi);
-	let pending = new Map<string, { count: number; isNew: boolean; call: string; open: boolean; noted: boolean }>();
+	let pending: Pending = new Map();
 
 	const actOn = (toolName: string, input: Record<string, unknown> | undefined) => {
+		dropRetried(pending, known, exactCall(toolName, input));
 		const owned = owns(toolName, input) ? JSON.stringify(input) : "";
 		const wrote = MEMORY_WRITE.test(toolName);
 		const call = callOf(toolName, input);
@@ -150,6 +173,16 @@ export default function (pi: ExtensionAPI) {
 		}
 	};
 
+	/** Adds a failure to its class, counting a class an earlier note showed afresh. */
+	const record = (failure: string, call: string, exact: string) => {
+		const seen = pending.get(failure);
+		const fresh = seen?.noted ? undefined : seen;
+		const repeats = new Map(fresh?.exact);
+		repeats.set(exact, (repeats.get(exact) ?? 0) + 1);
+		pending.set(failure, { count: (fresh?.count ?? 0) + 1, isNew: seen?.isNew ?? !known.has(failure), call, exact: repeats, open: !covered.has(failure), noted: false });
+		known.add(failure);
+	};
+
 	pi.on("tool_result", (event, ctx) => {
 		if (!maintenanceOn(ctx.cwd)) return;
 		const input = event.input as Record<string, unknown> | undefined;
@@ -159,9 +192,7 @@ export default function (pi: ExtensionAPI) {
 		const text = textOf(event.content as Block[]);
 		if (isNoMatch(command, text, pi.getSettings().shellCommandPrefix ?? "")) return;
 		const failure = command ? bashClass(command, text) : failureClass(event.toolName, event.content as Block[]);
-		const seen = pending.get(failure);
-		pending.set(failure, { count: (seen?.count ?? 0) + 1, isNew: seen?.isNew ?? !known.has(failure), call, open: !covered.has(failure), noted: false });
-		known.add(failure);
+		record(failure, call, exactCall(event.toolName, input));
 	});
 
 	pi.on("before_agent_start", () => {
