@@ -100,9 +100,19 @@ function compare(a: string, b: string): number {
 
 const reply = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], details: undefined, isError });
 
+/** A RegExp from `pattern`, with a leading inline flag group such as `(?i)` moved into its flags. */
+export function inlineRegExp(pattern: string, flags = ""): RegExp {
+	const [group, inline = ""] = pattern.match(/^\(\?([a-zA-Z]+)\)/) ?? [""];
+	const unsupported = [...inline].find((flag) => !"ims".includes(flag));
+	if (unsupported) throw new Error(`unsupported inline flag ${unsupported}; use i, m or s`);
+	return new RegExp(pattern.slice(group.length), [...new Set(flags + inline)].join(""));
+}
+
+const invalid = (label: string, error: unknown) => reply(`${label}: ${(error as Error).message}`, true);
+
 function select(full: string, pattern: string | undefined): string {
 	if (!pattern) return full;
-	const regex = new RegExp(pattern);
+	const regex = inlineRegExp(pattern);
 	return full
 		.split("\n")
 		.flatMap((line, index) => (regex.test(line) ? [`${index}: ${line}`] : []))
@@ -114,7 +124,7 @@ export default function (pi: ExtensionAPI) {
 		name: "result_fetch",
 		label: "Result fetch",
 		description:
-			"Read the full text of a capped or folded tool result by its `ref`. `pattern` (regex) keeps only matching lines, as `<line>: <text>`. `offset` and `limit` slice the text in characters.",
+			"Read the full text of a capped or folded tool result by its `ref`. `pattern` (regex, may start with inline flags `(?i)`, `(?m)` or `(?s)`) keeps only matching lines, as `<line>: <text>`. `offset` and `limit` slice the text in characters.",
 		parameters: Type.Object({
 			ref: Type.String(),
 			offset: Type.Optional(Type.Integer({ minimum: 0 })),
@@ -128,8 +138,8 @@ export default function (pi: ExtensionAPI) {
 			let selected: string;
 			try {
 				selected = select(stored.text, params.pattern);
-			} catch {
-				return reply(`Invalid pattern ${params.pattern}`, true);
+			} catch (error) {
+				return invalid(`Invalid pattern ${params.pattern}`, error);
 			}
 			const offset = params.offset ?? 0;
 			const end = offset + (params.limit ?? capChars());
@@ -141,7 +151,7 @@ export default function (pi: ExtensionAPI) {
 		name: "result_query",
 		label: "Result query",
 		description:
-			"Query a capped list result (JSON list, grep lines, paths or git log lines) by its `ref`. `where` maps a field to a regex it must match. `sort` is a field, or `-field` for descending. `count_by` counts the matching rows per value of a field. `fields` picks the fields to return as JSON lines.",
+			"Query a capped list result (JSON list, grep lines, paths or git log lines) by its `ref`. `where` maps a field to a regex it must match, which may start with inline flags `(?i)`, `(?m)` or `(?s)`. `sort` is a field, or `-field` for descending. `count_by` counts the matching rows per value of a field. `fields` picks the fields to return as JSON lines.",
 		parameters: Type.Object({
 			ref: Type.String(),
 			where: Type.Optional(Type.Record(Type.String(), Type.String())),
@@ -163,9 +173,9 @@ export default function (pi: ExtensionAPI) {
 			if (unknown) return reply(`Unknown field ${unknown}; fields: ${list.fields.join(", ")}`, true);
 			let patterns: [string, RegExp][];
 			try {
-				patterns = where.map(([field, pattern]) => [field, new RegExp(pattern)]);
-			} catch {
-				return reply(`Invalid where pattern in ${JSON.stringify(params.where)}`, true);
+				patterns = where.map(([field, pattern]) => [field, inlineRegExp(pattern)]);
+			} catch (error) {
+				return invalid(`Invalid where pattern in ${JSON.stringify(params.where)}`, error);
 			}
 			const matched = list.rows.filter((row) => patterns.every(([field, pattern]) => pattern.test(cell(row, field))));
 			if (sortField) matched.sort((a, b) => compare(cell(a, sortField), cell(b, sortField)) * (params.sort?.startsWith("-") ? -1 : 1));

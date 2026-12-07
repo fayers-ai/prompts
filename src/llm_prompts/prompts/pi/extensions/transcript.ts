@@ -3,6 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
+import { inlineRegExp } from "./result-cap.ts";
 
 type Block = { type: string; id?: string; name?: string; text?: string; arguments?: unknown };
 type Message = { role: string; content?: string | Block[]; toolName?: string; customType?: string; details?: { action?: string; target?: string } };
@@ -65,7 +66,7 @@ export default function (pi: ExtensionAPI) {
 		name: "transcript",
 		label: "Transcript",
 		description:
-			"Read this session's own branch, including entries folds, checkpoint rewinds and compaction took out of your context. No arguments: an index of those regions. `around`: the raw entries of the region holding an entry id or checkpoint target. `pattern`: matching entries (regex). Page with `offset` and `limit` in characters.",
+			"Read this session's own branch, including entries folds, checkpoint rewinds and compaction took out of your context. No arguments: an index of those regions. `around`: the raw entries of the region holding an entry id or checkpoint target. `pattern`: matching entries (case-insensitive regex, may start with inline flags `(?m)` or `(?s)`). Page with `offset` and `limit` in characters.",
 		parameters: Type.Object({
 			pattern: Type.Optional(Type.String()),
 			around: Type.Optional(Type.String()),
@@ -80,9 +81,9 @@ export default function (pi: ExtensionAPI) {
 			if (params.pattern) {
 				let regex: RegExp;
 				try {
-					regex = new RegExp(params.pattern, "i");
-				} catch {
-					return { content: [{ type: "text" as const, text: `Invalid pattern ${params.pattern}` }], details: {}, isError: true };
+					regex = inlineRegExp(params.pattern, "i");
+				} catch (error) {
+					return { content: [{ type: "text" as const, text: `Invalid pattern ${params.pattern}: ${(error as Error).message}` }], details: {}, isError: true };
 				}
 				body = branch.map(render).filter((line) => regex.test(line)).map((line) => line.slice(0, LINE_CHARS)).join("\n") || `no entry matches /${params.pattern}/`;
 			} else if (params.around) {
