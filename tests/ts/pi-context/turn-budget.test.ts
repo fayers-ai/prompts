@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BUDGET_STEER, budgetTurns, watchBudget } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/budget.ts";
+import { BUDGET_STEER, budgetTurns, WRAP_UP_TURNS, watchBudget, wrapUpSteer } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/budget.ts";
 import { Registry } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 /** A registry holding running fork `a` with `turnLimit`, and a child whose assistant turns `turn()` ends, recording each steer. */
-function forkWith(turnLimit?: number, registry = new Registry(), refusal?: () => string | undefined) {
-	if (!registry.get("a")) registry.start({ id: "a", name: "a", role: "writer", state: "running", task: "t", startedAt: 1, turnLimit });
+function forkWith(turnLimit?: number, registry = new Registry(), refusal?: () => string | undefined, run: Partial<Parameters<Registry["start"]>[0]> = {}) {
+	if (!registry.get("a")) registry.start({ id: "a", name: "a", role: "reader", state: "running", task: "t", startedAt: 1, turnLimit, ...run });
 	const steered: string[] = [];
 	let listener: ((record: any) => void) | undefined;
 	watchBudget(registry, "a", { steer: async (text) => (steered.push(text), refusal?.()), watch: (watcher) => ((listener = watcher), () => (listener = undefined)) });
@@ -21,6 +21,22 @@ test("a fork is steered once to reply when its turns reach the budget", async ()
 	assert.deepEqual(steered, [BUDGET_STEER]);
 	await turn();
 	assert.deepEqual(steered, [BUDGET_STEER]);
+});
+
+test("a writer on its own branch is told to wrap up and push once when its budget nears its end", async () => {
+	const tree = { repo: "r", path: "p", branch: "b", base: "main", snapshot: "s", own: true };
+	const { steered, turn } = forkWith(WRAP_UP_TURNS + 2, undefined, undefined, { role: "writer", tree });
+	await turn();
+	assert.deepEqual(steered, []);
+	await turn();
+	await turn();
+	assert.deepEqual(steered, [wrapUpSteer(WRAP_UP_TURNS, true)]);
+});
+
+test("a writer with a budget under the wrap-up threshold is told to commit on its first turn", async () => {
+	const { steered, turn } = forkWith(3, undefined, undefined, { role: "writer" });
+	await turn();
+	assert.deepEqual(steered, [wrapUpSteer(2, false)]);
 });
 
 test("a fork without a budget is never steered", async () => {
