@@ -4,6 +4,7 @@ import path from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 import { AUTO_RESUME_LIMIT, processStart, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { TEAM_TURNS } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/budget.ts";
 import { agentDir, FORKS_FILE, limit, branch, eventually, childStarted, reopen, start, fork, resetForks } from "./fork-harness.ts";
 
 describe("fork tool", () => {
@@ -125,6 +126,14 @@ describe("fork tool", () => {
 			assert.equal(fs.existsSync(path.join(run().files!, "queued-entries.json")), false);
 			fs.writeFileSync(gate, "");
 			await eventually(() => sent.length === 3);
+		});
+
+		test("a team resumed with a new task and no turns gets the default team budget", async () => {
+			limit(2);
+			const { tools, ctx } = await fork({ task: "STUB_REPORT", name: "crew", role: "team" }, agentDir);
+			await eventually(() => registryOf().all().find((run) => run.name === "crew")?.state === "done");
+			await tools.fork_resume.execute("r", { name: "crew", task: "STUB_REPORT" }, undefined, undefined, ctx);
+			assert.equal(registryOf().all().find((run) => run.name === "crew")!.turnLimit, TEAM_TURNS);
 		});
 
 		test("a team fork under a maxLive of 1 is refused at once", async () => {

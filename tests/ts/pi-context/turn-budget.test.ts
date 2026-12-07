@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BUDGET_STEER, budgetTurns, WRAP_UP_TURNS, watchBudget, wrapUpSteer } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/budget.ts";
+import { BUDGET_STEER, budgetTurns, startTurns, TEAM_TURNS, WRAP_UP_TURNS, watchBudget, wrapUpSteer } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/budget.ts";
 import { Registry } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 /** A registry holding running fork `a` with `turnLimit`, and a child whose assistant turns `turn()` ends, recording each steer. */
@@ -84,4 +84,10 @@ test("a refused stop steer is sent again on the next turn", async () => {
 	await turn();
 	await turn();
 	assert.deepEqual(steered, [BUDGET_STEER, BUDGET_STEER]);
+});
+
+test("a team fork started without a budget gets the default team budget, and other roles none", () => {
+	assert.equal(startTurns("team", undefined), TEAM_TURNS);
+	assert.equal(startTurns("team", 5), 5);
+	assert.equal(startTurns("writer", undefined), undefined);
 });
