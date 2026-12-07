@@ -963,7 +963,7 @@ class TestCommitGuard:
         subprocess.run([*git, "checkout", "-q", "pr"], check=True)
         (repo / "a.txt").write_text("two", encoding="utf-8")
         subprocess.run([*git, "commit", "-qam", "work"], check=True)
-        for command in ("git push", "gh pr create --fill"):
+        for command in ("git push", "gh pr create --draft --fill"):
             blocked = hook("PreShell", command=command)
             assert all(
                 part in str(blocked and blocked.block)
@@ -977,7 +977,7 @@ class TestCommitGuard:
 
         _reviewed(repo, "scope")
         assert hook("PreShell", command="git push") is None
-        assert hook("PreShell", command="gh pr create --fill") is None
+        assert hook("PreShell", command="gh pr create --draft --fill") is None
         assert hook("PreShell", command="git push origin main") is None
 
         (repo / "a.txt").write_text("three", encoding="utf-8")

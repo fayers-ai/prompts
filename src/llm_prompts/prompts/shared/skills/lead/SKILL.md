@@ -24,7 +24,7 @@ description: Run a pipeline of delegates that each own one change from request t
   1. Start a writer whose commits land on the owner's branch.
   2. Start a cold reviewer on a different model from the writer's and run the review loop per `pr-review`'s `review-loop.md`, resuming the writer with findings, until `CLEAN`.
   3. Run any pre-push scan the rules require in its own call, then the repo's full test suite, to a pass.
-  4. Push its branch and open a draft PR or review, with any agent-review label the repo uses in the create call.
+  4. Push its branch and open a draft PR (`gh pr create --draft`) or review, with any agent-review label the repo uses in the create call.
 {% if AGENT == "pi" %}
   5. Once the PR is open, mark it ready with auto-merge through the repo's own ready or merge command, else mark it ready and enable auto-merge.
      MUST NOT start a watch, even where another skill says to watch CI.

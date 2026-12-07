@@ -34,6 +34,7 @@ from .git_directory import (
     subcommand_at,
 )
 from .options import COMMIT_OPTIONS, OptionSpec
+from .pr.draft import ready_block
 from .receipts import (
     ReceiptStore,
     gate_label,
@@ -1028,17 +1029,14 @@ class CommitGuard(GatePlugin):
         """Return a block for a git commit or push in a repo whose tests have not passed on its current files."""
         commands = _parse(command, split=True)
         for index, cmd in enumerate(commands or []):
-            if (
-                commands
-                and cmd.name == "gh"
-                and cmd.words[:2] == ["pr", "create"]
-                and not _asks_help(cmd.words, 2)
-            ):
+            if commands and _primary_verb(cmd) == "pr create":
                 repo = _repo(effective_cwd(commands, index, _root(workspace_roots)))
-                if repo and _unreviewed(repo[0], ["HEAD"]):
-                    return HookResult(
-                        block=review_block("gh pr create", gate_label(repo[0]))
-                    )
+                if block := ready_block(cmd.words[2:], repo and repo[0]) or (
+                    repo
+                    and _unreviewed(repo[0], ["HEAD"])
+                    and review_block("gh pr create", gate_label(repo[0]))
+                ):
+                    return HookResult(block=block)
             verb = _git_verb(cmd)
             if verb is None or commands is None:
                 continue
