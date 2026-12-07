@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
+from resource import RLIMIT_CPU, getrlimit, setrlimit
 
 from cline_hooks.plugins.checkout_lock import LOCK_TTL_SECONDS
 from cline_hooks.state.paths import get_data_dir
@@ -322,12 +323,13 @@ def run(hold: Sequence[str] = ()) -> None:
             + (f"\nThe update {status}.\n" if result.returncode else ""),
             encoding="utf-8",
         )
-        if result.returncode > 0:
+        if result.returncode:
             lines = output.strip().splitlines()
             if result.returncode == PARTIAL_UPDATE_EXIT:
                 lines = [x for x in lines if x.startswith(UPDATED_EXCEPT)] or lines
             record_failure(
-                _fingerprint(), lines[-1] if lines else f"exit {result.returncode}"
+                _fingerprint(),
+                lines[-1] if lines else f"The update {status}.",
             )
         else:
             _failure_file().unlink(missing_ok=True)
@@ -339,6 +341,11 @@ def _script() -> str:
     return (
         str(beside) if beside.exists() else shutil.which("llm-prompts") or "llm-prompts"
     )
+
+
+def _lift_cpu_limit() -> None:
+    """Raise this process's CPU time limit to its hard limit, as the hook that starts it sets a low one."""
+    setrlimit(RLIMIT_CPU, (getrlimit(RLIMIT_CPU)[1],) * 2)
 
 
 def start(
@@ -364,5 +371,6 @@ def start(
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
+        preexec_fn=_lift_cpu_limit,  # ruff: ignore[subprocess-popen-preexec-fn]
     )
     return "started", held
