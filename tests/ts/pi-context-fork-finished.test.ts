@@ -172,8 +172,8 @@ describe("fork tool", () => {
 		});
 
 		test("a stub build whose end event was missed is still published and unlocked", async () => {
-			const staleMs = STUB_LOCK.staleMs;
-			STUB_LOCK.staleMs = 300;
+			const beatMs = STUB_LOCK.beatMs;
+			STUB_LOCK.beatMs = 20;
 			const registry = registryOf();
 			const onChange = registry.onChange;
 			const unsubscribes: (() => void)[] = [];
@@ -191,7 +191,7 @@ describe("fork tool", () => {
 				assert.deepEqual(fs.readdirSync(path.join(agentDir, "pi-context", "stubs")).filter((entry) => entry.endsWith(".lock")), []);
 			} finally {
 				registry.onChange = onChange;
-				STUB_LOCK.staleMs = staleMs;
+				STUB_LOCK.beatMs = beatMs;
 			}
 		});
 
