@@ -494,6 +494,7 @@ def test_an_update_refuses_with_a_retry_note_while_an_update_check_holds_the_loc
     monkeypatch.setattr(auto_update, "state_dir", lambda: tmp_path)
     with (
         auto_update.lock(check=True),
+        patch.object(auto_update, "LOCK_WAIT_SECONDS", 0),
         patch("sys.argv", ["llm-prompts", "update", "--only", "x.md"]),
     ):
         del os.environ[auto_update.LOCK_FD_ENV]
