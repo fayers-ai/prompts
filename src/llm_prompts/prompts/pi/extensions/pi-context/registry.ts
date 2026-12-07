@@ -58,6 +58,8 @@ export type Run = {
 	lastRequestAt?: number;
 	/** The context size of the delegate's last request, in tokens. */
 	context?: number;
+	/** A team member's last tool call or reply line, which its team writes for the lead's widget. */
+	last?: string;
 	/** What a fork waiting for a free slot starts with, so `fork_resume` can start it after a reload. */
 	queued?: { message: string; resume: boolean; mode?: ForkMode; model?: string };
 	/** When the fork last began waiting for a free slot, kept after it starts. */
@@ -232,6 +234,9 @@ export class Registry {
 	/** `membersFile` is where every change writes the runs, for the process that started this one. */
 	private membersFile: string | undefined;
 
+	/** The live progress the members file adds to each run, which the team's widget tracks. */
+	progress: ((id: string) => Partial<Run>) | undefined;
+
 	constructor(membersFile = process.env.PI_CONTEXT_MEMBERS_FILE) {
 		this.membersFile = membersFile;
 	}
@@ -312,11 +317,11 @@ export class Registry {
 		for (const listener of this.listeners) listener(run);
 	}
 
-	private writeMembers() {
+	writeMembers() {
 		if (this.membersFile) {
 			try {
 				const temp = `${this.membersFile}.tmp`;
-				fs.writeFileSync(temp, JSON.stringify(this.all()));
+				fs.writeFileSync(temp, JSON.stringify(this.all().map((run) => ({ ...run, ...this.progress?.(run.id) }))));
 				fs.renameSync(temp, this.membersFile);
 			} catch (error) {
 				// shortcut: a missing run dir drops the update, since the team's lead removed it, so upgrade if the lead's widget must never lag
