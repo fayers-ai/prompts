@@ -154,7 +154,7 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("message_end", ({ message }) => {
 		const name = message.role === "toolResult" && message.isError ? message.toolName : "";
-		if (!liveTools().some((each) => each.name === name && each.exposure === "codemode")) return undefined;
+		if (!liveTools().some((each) => each.name === name && (each.exposure === "codemode" || each.exposure === "deferred"))) return undefined;
 		return { message: { ...message, content: [{ type: "text" as const, text: `Tool ${name} is callable only in codemode: call await tools.${name}(args) inside a codemode script.` }] } };
 	});
 	pi.on("before_agent_start", (event) => {

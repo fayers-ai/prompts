@@ -170,6 +170,7 @@ const missing = (toolName: string, isError = true) => ({ message: { role: "toolR
 
 for (const [label, event, exposure, codemode] of [
 	["codemode-only", missing(NAME), "codemode", `Tool ${NAME} is callable only in codemode: call await tools.${NAME}(args) inside a codemode script.`],
+	["deferred", missing(NAME), "deferred", `Tool ${NAME} is callable only in codemode: call await tools.${NAME}(args) inside a codemode script.`],
 	["inactive-direct", missing(NAME), "direct", null],
 	["hidden", missing(NAME), "hidden", null],
 	["unknown-mcp", missing("mcp__docs__other"), "codemode", null],
