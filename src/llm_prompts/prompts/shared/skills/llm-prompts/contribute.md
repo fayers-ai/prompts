@@ -51,7 +51,8 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 
 ## PR content
 
-- Follow the template (What/Why, optional Dependencies/Issues: `Refs #<n>`). MUST run `llm-prompts contribute check-body FILE` on a body before `gh pr create`/`edit`.
+- Follow the template (What/Why, optional Dependencies/Issues: `Refs #<n>`). MUST pipe the body to `contribute check-body -`
+  and also to `gh pr create/edit --body-file -`, never a saved file. Edit from `gh pr view <n> --json body -q .body`.
 - `sync` writes the recorded Why. A body edit MUST NOT contain `<!--`. Sync marks What bullets `[](#sync)`.
 - Title: first commit's subject plus `(+N more)`. A multi-commit PR MUST set `--title B "TEXT"`.
 - Description MUST be easy to follow: at most 3 short full-sentence WHAT/WHY bullets per section, no HOW, process notes or restated title/diff.
