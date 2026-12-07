@@ -102,7 +102,10 @@ def test_flags_a_long_committed_file_only_when_the_change_grows_it(
 
     assert findings == (
         [
-            f"a.py: file has 9 lines, over the limit of 5, and the change grew it from 8 to 9 {unit}"
+            (
+                "a.py: file has 9 lines, over 5, the limit of 5 plus 10% for an existing file,"
+                f" and the change grew it from 8 to 9 {unit}"
+            )
         ]
         if unit
         else []
@@ -120,6 +123,29 @@ def test_skips_a_long_python_file_that_gains_only_imports_and_wrapped_lines(
     )
 
     assert not any("a.py: file has" in line for line in limit_findings(repo))
+
+
+@pytest.mark.parametrize(
+    ("base", "lines", "flagged"),
+    [(None, 401, True), (400, 430, False), (400, 440, False), (400, 441, True)],
+)
+def test_lets_only_an_existing_file_grow_up_to_the_allowance_over_the_limit(
+    isolated_config_dir: Path,
+    tmp_path: Path,
+    base: int | None,
+    lines: int,
+    flagged: bool,
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        CONFIG.replace("max_file_lines = 5", "max_file_lines = 400"), encoding="utf-8"
+    )
+    repo = _repo(tmp_path / "r")
+    if base:
+        (repo / "a.js").write_text("x;\n" * base, encoding="utf-8")
+        _commit(repo)
+    (repo / "a.js").write_text("x;\n" * lines, encoding="utf-8")
+
+    assert any("a.js: file has" in line for line in limit_findings(repo)) is flagged
 
 
 @pytest.mark.parametrize(

@@ -20,6 +20,7 @@ SOURCE_SUFFIXES = (".py", *JS_SUFFIXES)
 TEST_PATH = re.compile(
     r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*\.py$|_test\.py$|\.(test|spec)\.[cm]?[jt]sx?$"
 )
+GROWTH_ALLOWANCE = 0.1
 _PYLINT_MESSAGE = re.compile(r"^\S+:\d+: R0801 ")
 _PYLINT_START = re.compile(r"^\S+:\d+: ")
 _PYLINT_END = re.compile(r"^(\*+ Module |-+$|Your code has been rated )")
@@ -41,14 +42,22 @@ def _size(path: str, source: str) -> tuple[int, str]:
     return len(source.splitlines()), "lines"
 
 
-def _base_size(repo: Path, path: str, base: str) -> int:
-    """Return the size of ``path`` at ``base``, 0 when it is new."""
+def grown_limit(limit: int) -> int:
+    """Return the lines an existing file may grow to, ``GROWTH_ALLOWANCE`` over ``limit``."""
+    return int(limit * (1 + GROWTH_ALLOWANCE))
+
+
+def _base_size(repo: Path, path: str, base: str) -> int | None:
+    """Return the size of ``path`` at ``base``, None when it is new."""
     shown = run_git(repo, "show", f"{base}:{path}")
-    return 0 if shown.returncode else _size(path, shown.stdout)[0]
+    return None if shown.returncode else _size(path, shown.stdout)[0]
 
 
 def long_files(repo: Path, files: list[str], base: str) -> list[str]:
-    """Flag each non-test file over the limit that the change grew, by non-import statements for Python."""
+    """Flag each new non-test file over the limit, and each existing one the change grew past ``grown_limit``.
+
+    Python files grow by non-import statements.
+    """
     limit = int(configured("quality.max_file_lines"))
     old = renamed_from(repo, base)
     sources = {
@@ -57,12 +66,19 @@ def long_files(repo: Path, files: list[str], base: str) -> list[str]:
         if not TEST_PATH.search(name)
     }
     return [
-        f"{name}: file has {length} lines, over the limit of {limit}, and the change grew it"
-        f" from {was} to {now} {size[1]}"
+        f"{name}: file has {length} lines, over the limit of {limit}, and is new"
+        if was is None
+        else f"{name}: file has {length} lines, over {grown_limit(limit)}, the limit of {limit}"
+        f" plus {GROWTH_ALLOWANCE:.0%} for an existing file, and the change grew it from {was} to {now} {size[1]}"
         for name, source in sources.items()
         if (length := len(source.splitlines())) > limit
-        and (now := (size := _size(name, source))[0])
-        > (was := _base_size(repo, old.get(name, name), base))
+        and (
+            (was := _base_size(repo, old.get(name, name), base)) is None
+            or (
+                length > grown_limit(limit)
+                and (now := (size := _size(name, source))[0]) > was
+            )
+        )
     ]
 
 

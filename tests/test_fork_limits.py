@@ -55,4 +55,5 @@ def test_fork_limits_hold_only_the_values_that_are_set(
     assert json.loads(fork_limits_json()) == expected | {
         "afkFactor": 1.0,
         "testPath": TEST_PATH.pattern,
+        "maxGrownFileLines": 440,
     }

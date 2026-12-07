@@ -1845,6 +1845,7 @@ class TestPiAgents:
             "maxWorkAfk": 10,
             "maxFileLines": 400,
             "testPath": TEST_PATH.pattern,
+            "maxGrownFileLines": 440,
         }
 
         (isolated_config_dir / "config.toml").write_text(
@@ -1859,6 +1860,7 @@ class TestPiAgents:
             "maxWorkAfk": 10,
             "maxFileLines": 400,
             "testPath": TEST_PATH.pattern,
+            "maxGrownFileLines": 440,
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())
         assert str(limits_path) in recorded["agents"]["pi"]["files"]
