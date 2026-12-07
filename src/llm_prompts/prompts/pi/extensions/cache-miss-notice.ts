@@ -1,5 +1,5 @@
 // Tells the model about a large prompt cache miss and its likely cause, by adding one line to the next tool result, or as a message at the next run start when the turn had no tool call.
-// Env: PI_CACHE_RETENTION (long means a one hour cache, otherwise five minutes), PI_CONTEXT_CHILD (a delegate's handshake, whose first request misses by design)
+// Env: PI_CACHE_RETENTION (long means a one hour cache, otherwise five minutes), PI_CONTEXT_CHILD (a delegate's handshake, whose first request misses by design unless it resumes), PI_CONTEXT_FORK_MODE (resume for a delegate that continues its own session)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { changedPrefixParts } from "./prompt-cache-stabilizer.ts";
 import { branchOf } from "./pi-context/branch.ts";
@@ -79,7 +79,7 @@ export default function (pi: ExtensionAPI) {
 	let prefixChanges: string[] = [];
 	let previousMessages: string[] = [];
 	let messageChange: string | undefined;
-	let skipNext = Boolean(process.env.PI_CONTEXT_CHILD);
+	let skipNext = Boolean(process.env.PI_CONTEXT_CHILD) && process.env.PI_CONTEXT_FORK_MODE !== "resume";
 	let pending: string | undefined;
 	pi.on("before_provider_request", (event) => {
 		const { current, changed } = changedPrefixParts(previousPrefix, event.payload as never);
