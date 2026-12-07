@@ -262,7 +262,7 @@ describe("work", () => {
 			report(prLine("o/r#1", { state: "CLOSED" }), prLine("o/r#2", {}));
 			await work({ action: "add", key: "a", text: "fix a", ref: "TICKET-123" });
 			const keep = "keep the ask doing with a fork on it, or `work drop` it";
-			await assert.rejects(work({ action: "wait", key: "a" }), new RegExp(`a: no pinned ask is open\\. Pin the user's decision with the asks tool, ${keep}\\.`));
+			await assert.rejects(work({ action: "wait", key: "a" }), new RegExp(`a: no pinned ask is open\\. Pin the user's decision with the asks tool \\(action add\\) first, then call work wait, ${keep}\\.`));
 			await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /a needs linked PRs that all read open or merged\. `work link` its PR, or unlink a closed one, first, keep the ask doing/);
 			pin();
 			(ctx.sessionManager.getBranch() as object[]).push({ type: "custom", customType: "pending-asks", data: { action: "resolve", id: "a1" } });
