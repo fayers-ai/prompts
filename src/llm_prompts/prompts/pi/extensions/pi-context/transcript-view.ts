@@ -1,4 +1,4 @@
-// Opens a picker of the background forks and an overlay with the picked fork's transcript, which follows its session file while the fork runs and streams the assistant message the file does not hold yet. Its input line sends the typed text to the fork as the user's steer, or as a new task for a finished fork, and tells the lead.
+// Opens a picker of the background forks and an overlay with the picked fork's transcript, which follows its session file while the fork runs and streams the assistant message the file does not hold yet. Its input line sends the typed text to the fork as the user's steer, or as a new task for a finished fork, or to a team member's team for it to pass on, and tells the lead.
 import fs from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -86,6 +86,8 @@ function transcriptLines(entries: Entry[] | undefined, pending: Message[], paint
 	});
 }
 
+/** The team that started each team member, by the member's run id. */
+const teamsOf = (registry: Registry): Map<string, Run> => new Map(registry.all().flatMap((team) => (team.role === "team" && team.files ? membersOf(team.files).map((member) => [member.id, team] as const) : [])));
 /** The forks and the members of each team, live ones first, then finished ones, newest first. */
 const pickable = (registry: Registry): Run[] => [...registry.all(), ...registry.all().flatMap((run) => (run.role === "team" && run.files ? membersOf(run.files) : []))].sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.startedAt - a.startedAt);
 
@@ -97,23 +99,25 @@ async function openForks(pi: ExtensionAPI, ctx: ExtensionContext, registry: Regi
 	const picked = runs[labels.indexOf((await ctx.ui.select("Background forks", labels)) ?? "")];
 	if (!picked) return;
 	const current = () => pickable(registry).find((run) => run.id === picked.id) ?? picked;
+	const team = teamsOf(registry).get(picked.id);
+	const target = team ?? picked;
 	await ctx.ui.custom<void>(
 		(tui, theme, keybindings, done) => {
 			let stamp = "";
 			let entries: Entry[] | undefined;
 			let lines: string[] = [];
 			let status = "";
-			/** Whether the user's text reaches this run: not a team's member, a stub or an older fork of the same name. */
-			const steerable = () => steerTarget(registry, picked.name)?.id === picked.id;
+			/** Whether the user's text reaches this run, or a member's team: not a stub or an older fork of the same name. */
+			const steerable = () => steerTarget(registry, target.name)?.id === target.id;
 			const input = new Input({ prompt: "> " });
 			input.focused = true;
 			input.onSubmit = (text) => {
 				if (!text.trim()) return;
 				input.setValue("");
-				const { name } = current();
+				const name = team ? team.name : current().name;
 				status = theme.fg("dim", "sending...");
 				tui.requestRender();
-				steer(ctx, name, `${FROM_USER}${text}`).then(
+				steer(ctx, name, `${FROM_USER}${team ? `for your member ${picked.name}: ` : ""}${text}`).then(
 					(outcome) => {
 						status = theme.fg("success", outcome);
 						pi.sendMessage({ customType: RESULTS_TYPE, content: `the user sent fork ${name}: ${JSON.stringify(text)}. ${outcome}`, display: true }, { deliverAs: "nextTurn" });
@@ -139,14 +143,14 @@ async function openForks(pi: ExtensionAPI, ctx: ExtensionContext, registry: Regi
 				done();
 			};
 			input.onEscape = close;
+			const sendHint = (run: Run) => (!steerable() ? "read-only" : team ? `enter sends it through team ${team.name}` : isLive(run) ? "enter steers it" : "enter gives it a new task");
 			return {
 				refresh,
 				render(width: number): string[] {
 					const run = current();
 					const rows = Math.max(1, (tui.terminal?.rows ?? 24) - MARGIN_ROWS - 3);
 					const body = lines.flatMap((line) => wrapTextWithAnsi(line, Math.max(1, width)));
-					const send = !steerable() ? "read-only" : isLive(run) ? "enter steers it" : "enter gives it a new task";
-					const head = `${theme.bold(run.name)} ${theme.fg("dim", `[${kindOf(run)}] ${run.state} \u00b7 ${send} \u00b7 esc closes`)}`;
+					const head = `${theme.bold(run.name)} ${theme.fg("dim", `[${kindOf(run)}] ${run.state} \u00b7 ${sendHint(run)} \u00b7 esc closes`)}`;
 					return [head, ...body.slice(-rows), ...(steerable() ? [status, ...input.render(width)] : [])].map((line) => truncateToWidth(line, width));
 				},
 				handleInput(data: string): void {
