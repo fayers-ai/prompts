@@ -62,6 +62,7 @@ from .limits import (
     AGENT_DESCRIPTION_CHARS,
     COLLECTION_BYTES,
     COLLECTION_CEILING_METRICS,
+    COLLECTION_SHARE_BYTES,
     COLLECTION_SCHEDULE,
     DECLARABLE_METRICS,
     FINALS,
@@ -835,10 +836,10 @@ def ceiling_for(artifact: Artifact) -> int | None:
     Returns:
         The byte/line/char ceiling, or None for a bool artifact.
     """
-    if artifact.metric not in FINALS:
-        return None
     if artifact.allowance is not None:
         return artifact.allowance
+    if artifact.metric not in FINALS:
+        return None
     if artifact.metric in COLLECTION_CEILING_METRICS:
         return COLLECTION_SCHEDULE.active_threshold()
     ceiling = FINALS[artifact.metric]
@@ -1145,17 +1146,17 @@ def resolve_skip_set(
     Returns:
         Each violating target's set of resolved `Violation.source` paths
         (`collection_bytes` violations contribute none), and the target of
-        every `collection_bytes` violation.
+        every `collection_bytes` violation. An overlay over its
+        `collection_share_bytes` budget is reported but neither skips nor
+        freezes anything.
     """
+    violations = list(violations)
     skip_sets: dict[str, set[Path]] = {}
-    frozen_agents: set[str] = set()
     for v in violations:
-        if v.metric == COLLECTION_BYTES:
-            frozen_agents.add(v.target)
-        else:
+        if v.metric not in {COLLECTION_BYTES, COLLECTION_SHARE_BYTES}:
             skip_sets.setdefault(v.target, set()).add(v.source.resolve())
     return {target: frozenset(paths) for target, paths in skip_sets.items()}, frozenset(
-        frozen_agents
+        v.target for v in violations if v.metric == COLLECTION_BYTES
     )
 
 

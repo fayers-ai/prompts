@@ -22,8 +22,9 @@ SKILL_DESCRIPTION_CHARS = "skill_description_chars"
 AGENT_DESCRIPTION_CHARS = "agent_description_chars"
 COLLECTION_BYTES = "collection_bytes"
 PI_ROLE_PROMPT_BYTES = "pi_role_prompt_bytes"
-# Declared by an overlay root to credit a target's `collection_bytes` ceiling
-# with the bytes it owns for one skill or workflow. Never a ceiling of its own.
+# The bytes one overlay adds to a target's worst-case session, checked against
+# the budget that overlay declares for the target, else the active collection
+# step. It never counts towards the core `collection_bytes`.
 COLLECTION_SHARE_BYTES = "collection_share_bytes"
 # Report-only parts of `collection_bytes`: what a session loads up front versus
 # what it loads on demand. No ceilings. `start_bytes` is the up-front parts
@@ -70,7 +71,7 @@ UNITS: dict[str, str] = {
     PI_ROLE_PROMPT_BYTES: "llm-prompts-owned expanded prompt bytes",
     NO_LONG_LINES: "chars",
     NO_LAZY_CONTINUATIONS: "lines",
-    COLLECTION_SHARE_BYTES: "owned bytes credited to collection_bytes",
+    COLLECTION_SHARE_BYTES: "bytes one overlay adds per target",
 }
 
 FINALS: dict[str, int] = {

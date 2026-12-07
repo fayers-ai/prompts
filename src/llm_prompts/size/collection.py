@@ -403,57 +403,11 @@ def _target_parts(
     return parts
 
 
-def _collection_credits(
-    roots: Sequence[Path],
-    target: str,
-    counted: Iterable[tuple[tuple[str, str], Path, LoadedBytes]],
-) -> list[Artifact]:
-    """Credit each declared skill or workflow with the bytes its root owns.
-
-    An overlay declares each credit under ``<subdir>/<name>``, such as
-    ``skills/foo`` or ``workflows/foo.md``. The declaration counts only when
-    that overlay owns the name's winning file, and then only that overlay's own
-    files for the name, up to the declared bytes.
-
-    Args:
-        roots: Prompts directories, this package's own first.
-        target: Render target the files were counted for.
-        counted: Skill and workflow files from `_counted_files`, each named
-            by its subdir and installed name, only read if a root declares a
-            credit.
-
-    Returns:
-        One `collection_share_bytes` artifact per credited declaration, its
-        value the credit and its source the winning file.
-    """
-    declared = {
-        root: shares
-        for root in roots[1:]
-        if (shares := _declared_allowances(root)[0].get(COLLECTION_SHARE_BYTES))
-    }
-    if not declared:
-        return []
-
-    def owner(path: Path) -> Path:
-        return next(root for root in roots if path.is_relative_to(root))
-
-    winners: dict[tuple[str, str], Path] = {}
-    sizes: dict[tuple[str, str], list[tuple[Path, int]]] = {}
-    for key, path, size in counted:
-        winners.setdefault(key, path)
-        sizes.setdefault(key, []).append((owner(path), size.total))
-    return [
-        Artifact(
-            COLLECTION_SHARE_BYTES,
-            target,
-            name,
-            min(limit, sum(size for src_root, size in sizes[key] if src_root == root)),
-            winner,
-        )
-        for root, shares in declared.items()
-        for key, winner in winners.items()
-        if owner(winner) == root and (limit := shares.get(name := "/".join(key)))
-    ]
+def _session_bytes(parts: dict[str, int]) -> int:
+    """Return a target's worst-case session bytes from its measured parts."""
+    return sum(
+        parts[m] for m in (*ALWAYS_LOADED_METRICS, *WORST_CASE_ON_DEMAND_METRICS)
+    )
 
 
 def collection_artifacts(
@@ -479,9 +433,12 @@ def collection_artifacts(
     Returns:
         One `collection_bytes` `Artifact` per target, carrying that target's
         worst-case session bytes and any allowance the base root declares for
-        it, raised by the target's `collection_share_bytes` credits, then
-        report-only artifacts per target: `start_bytes`, one for each part
-        that splits the bytes into up-front and on-demand, and one per credit.
+        it, measured on this package's own sources only, then report-only
+        artifacts per target: `start_bytes` and one for each part that splits
+        the bytes into up-front and on-demand. Each overlay that adds bytes to
+        a target gets a `collection_share_bytes` artifact: the bytes it adds,
+        against the budget it declares for that target, else the active
+        collection step.
     """
     if not roots:
         return []
@@ -489,39 +446,26 @@ def collection_artifacts(
     allowances, _ = _declared_allowances(root)
     declared = allowances.get(COLLECTION_BYTES, {})
     measured = {t: _target_parts(root, overlays, t, vars_root) for t in targets}
+    core = {
+        t: _session_bytes(_target_parts(root, (), t, vars_root))
+        if overlays
+        else _session_bytes(parts)
+        for t, parts in measured.items()
+    }
     start = {
         t: sum(parts[m] for m in ALWAYS_LOADED_METRICS) for t, parts in measured.items()
     }
-    credits = {
-        t: _collection_credits(
-            roots,
-            t,
-            (
-                ((subdir, name), path, size)
-                for subdir in ("workflows", "skills")
-                if subdir == "skills" or subdir in content_subdirs(t)
-                for name, path, size in _counted_files(
-                    root, overlays, t, subdir, vars_root
-                )
-            ),
-        )
-        for t in targets
-    }
-    credited = {t: sum(int(a.value) for a in shares) for t, shares in credits.items()}
     return [
         *(
             Artifact(
                 COLLECTION_BYTES,
                 target,
                 target,
-                start[target] + sum(parts[m] for m in WORST_CASE_ON_DEMAND_METRICS),
+                core[target],
                 root,
-                declared.get(target, COLLECTION_SCHEDULE.active_threshold())
-                + credited[target]
-                if credited[target]
-                else declared.get(target),
+                declared.get(target),
             )
-            for target, parts in measured.items()
+            for target in measured
         ),
         *(
             Artifact(START_BYTES, target, target, start[target], root)
@@ -532,7 +476,27 @@ def collection_artifacts(
             for target, parts in measured.items()
             for metric, value in parts.items()
         ),
-        *(share for shares in credits.values() for share in shares),
+        *(
+            Artifact(
+                COLLECTION_SHARE_BYTES,
+                target,
+                target,
+                added,
+                overlay,
+                _declared_allowances(overlay)[0]
+                .get(COLLECTION_SHARE_BYTES, {})
+                .get(target, COLLECTION_SCHEDULE.active_threshold()),
+            )
+            for overlay in overlays
+            for target in measured
+            if (
+                added := _session_bytes(
+                    _target_parts(root, (overlay,), target, vars_root)
+                )
+                - core[target]
+            )
+            > 0
+        ),
     ]
 
 
@@ -546,7 +510,7 @@ def evaluate_collection(artifacts: Iterable[Artifact]) -> list[Violation]:
 
     Args:
         artifacts: Collection artifacts from `collection_artifacts`. Only the
-            `collection_bytes` totals have a ceiling.
+            `collection_bytes` totals and overlay shares have a ceiling.
 
     Returns:
         Violations for every target over its ceiling.
@@ -556,7 +520,7 @@ def evaluate_collection(artifacts: Iterable[Artifact]) -> list[Violation]:
     """
     violations: list[Violation] = []
     for artifact in artifacts:
-        if artifact.metric != COLLECTION_BYTES:
+        if artifact.metric not in {COLLECTION_BYTES, COLLECTION_SHARE_BYTES}:
             continue
         if violation := ceiling_violation(artifact):
             violations.append(violation)
