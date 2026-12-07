@@ -343,7 +343,7 @@ class TestIterArtifactsDispatch:
         _make_prompts_tree(tmp_path)
         _write(
             tmp_path / "claude-code" / "rules" / "agent-only.md",
-            "# Agent-only rule\n\nNever substituted: {{AGENT}}.\n",
+            "# Agent-only rule\n\nNever substituted: {{NOT_A_VAR}}.\n",
         )
 
         with patch("llm_prompts.size.guard._own_root_dir", return_value=tmp_path):
@@ -362,7 +362,7 @@ class TestIterArtifactsDispatch:
                 "agent-only.md",
                 False,
                 leaked[0].source,
-                names=("AGENT",),
+                names=("NOT_A_VAR",),
             )
         ]
 
@@ -1602,14 +1602,20 @@ class TestCheckSource:
         assert "threshold" not in line
 
     def test_malformed_frontmatter_is_a_violation(self, tmp_path: Path) -> None:
-        # Agent-specific rules are linked, not rendered, so their frontmatter
+        # Agent-specific rules skip per-target rendering, so their frontmatter
         # reaches the frontmatter-validity check unchanged.
         source = tmp_path / "claude-code" / "rules" / "malformed.md"
         content = (
             "---\ndescription: >- [opus, medium effort]\n  Body line.\n---\n\nBody.\n"
         )
 
-        with patch("llm_prompts.size.guard._own_root_dir", return_value=tmp_path):
+        with (
+            patch("llm_prompts.size.guard._own_root_dir", return_value=tmp_path),
+            patch(
+                "llm_prompts.size.guard._own_vars_path",
+                return_value=_write(tmp_path / "vars.json", "{}"),
+            ),
+        ):
             result = check_source(source, content, targets=("claude-code",))
 
         assert any(v.metric == FRONTMATTER_VALID for v in result.violations)

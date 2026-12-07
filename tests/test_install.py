@@ -2231,7 +2231,7 @@ class TestInstallLinked:
             tmp_path / "src", "rule.md", "---\nload_when: env:MY_FLAG\n---\n\n# Body\n"
         )
         dest = tmp_path / "dest" / "rule.md"
-        _install_linked(src, dest, "rule")
+        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
         installed = dest.read_text(encoding="utf-8")
         assert not installed.startswith("---")
         assert "# Body" in installed
@@ -2239,7 +2239,7 @@ class TestInstallLinked:
     def test_non_gating_frontmatter_preserved_verbatim(self, tmp_path: Path) -> None:
         src = _make_rule(tmp_path / "src", "wf.md", _NON_GATING_FRONTMATTER)
         dest = tmp_path / "dest" / "wf.md"
-        _install_linked(src, dest, "wf")
+        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "wf")
         assert dest.read_text(encoding="utf-8") == _NON_GATING_FRONTMATTER
 
     def test_mixed_frontmatter_keeps_only_non_gating(self, tmp_path: Path) -> None:
@@ -2254,7 +2254,7 @@ class TestInstallLinked:
         )
         src = _make_rule(tmp_path / "src", "rule.md", body)
         dest = tmp_path / "dest" / "rule.md"
-        _install_linked(src, dest, "rule")
+        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
         installed = dest.read_text(encoding="utf-8")
         assert "load_when" not in installed
         assert "description: A thing" in installed
@@ -2264,7 +2264,7 @@ class TestInstallLinked:
         body = "# Body\n\nsome text\n"
         src = _make_rule(tmp_path / "src", "rule.md", body)
         dest = tmp_path / "dest" / "rule.md"
-        _install_linked(src, dest, "rule")
+        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
         assert dest.read_text(encoding="utf-8") == body
 
 
@@ -2280,7 +2280,7 @@ class TestInstallLinkedSkipsUnchanged:
         src = _make_rule(tmp_path / "src", "rule.md", "# Body\n")
         dest = _make_rule(tmp_path / "dest", "rule.md", "# Body\n")
 
-        _install_linked(src, dest, "rule")
+        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
 
         written.assert_not_called()
 
@@ -2292,7 +2292,7 @@ class TestInstallLinkedSkipsUnchanged:
         dest.parent.mkdir()
         dest.symlink_to(src)
 
-        _install_linked(src, dest, "rule")
+        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
 
         written.assert_not_called()
         assert dest.is_symlink()
@@ -2316,8 +2316,9 @@ class TestRenderedAndLinkedContentEquivalence:
     """Guards the render-vs-linked dispatch a measurement tool must replicate exactly.
 
     Shared sources are rendered (variables substituted); agent-specific sources
-    are only stripped of gating keys. `_rendered_content`/`_linked_content` must
-    stay byte-identical to what the real install path writes to disk for both.
+    are substituted and stripped of gating keys. `_rendered_content` and
+    `_linked_content` must stay byte-identical to what the real install path
+    writes to disk for both.
     """
 
     def test_rendered_shared_content_matches_install_output(
@@ -2383,9 +2384,11 @@ class TestRenderedAndLinkedContentEquivalence:
         )
         dest = tmp_path / "dest" / "shell.md"
 
-        _install_linked(src, dest, "shell")
+        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "shell")
 
-        assert dest.read_text(encoding="utf-8") == _linked_content(src)
+        assert dest.read_text(encoding="utf-8") == _linked_content(
+            src, tmp_path / "vars.json"
+        )
 
 
 class TestRenderForKiro:

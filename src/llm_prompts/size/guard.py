@@ -4,8 +4,8 @@ Rules that need `herdr` are measured as if it is on PATH.
 
 Every measurement replicates the render-vs-linked dispatch `install.py` itself
 uses (`_collect_content_srcs`'s `agent_specific` flag): shared sources are
-rendered with variables substituted, agent-specific sources are only stripped
-of their gating keys. Calling a per-target render function directly, or
+rendered per target, agent-specific sources are substituted with the agent's
+vars.json and stripped of their gating keys. Calling a per-target render function directly, or
 re-implementing that dispatch, understates measurements and is exactly the
 class of bug this guard exists to catch.
 """
@@ -500,8 +500,8 @@ def _iter_rendered_kind_artifacts(
     """Yield size/validity artifacts for one rules/workflows subdir.
 
     Replicates `_collect_content_srcs`'s dispatch exactly: shared sources are
-    rendered with variables substituted, agent-specific sources are only
-    stripped of gating keys.
+    rendered per target, agent-specific sources are substituted with the
+    agent's vars.json and stripped of gating keys.
 
     Args:
         root: Prompts directory being scanned.
@@ -522,7 +522,7 @@ def _iter_rendered_kind_artifacts(
     ):
         try:
             content = (
-                _linked_content(src)
+                _linked_content(src, vars_path)
                 if agent_specific
                 else _rendered_content(src, vars_path, target)
             )
