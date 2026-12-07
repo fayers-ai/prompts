@@ -1,11 +1,15 @@
 ---
 audience: main
 roles: lead
+pi_load_when: cwd:{{ setting("maintenance.dir") }}
 ---
 
 {% if setting("maintenance.enabled") %}
 # Maintenance mode
 
+{% if AGENT != "pi" and setting("maintenance.dir") %}
+- This section applies only in a session whose working directory is `{{ setting("maintenance.dir") }}` or inside it. Elsewhere, MUST ignore it.
+{% endif %}
 - MUST handle every PR watch result: act on it, or fix the watch or rule that gave a wrong result.
 - MUST run a retrospective at each task end and each compaction. Record each finding, and look for improvements to this agent setup (prompts, memory, hooks).
 - MUST keep the local install current while this mode is on. Rely on auto-update where it works. Otherwise run `llm-prompts update` after each of your PRs merges.

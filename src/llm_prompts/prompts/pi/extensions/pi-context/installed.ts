@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
@@ -11,5 +12,13 @@ export function installedValue(key: string, agentDir = getAgentDir()): unknown {
 	}
 }
 
-/** Whether maintenance mode is on: `maintenance` of the installed `forks.json` is true. */
-export const maintenanceOn = (agentDir = getAgentDir()) => installedValue("maintenance", agentDir) === true;
+/** Whether `cwd` is `dir` or inside it, with a leading `~` in `dir` expanded. */
+export function inside(cwd: string, dir: string): boolean {
+	return !path.relative(path.resolve(dir.replace(/^~(?=$|\/)/, os.homedir())), path.resolve(cwd)).startsWith("..");
+}
+
+/** Whether maintenance mode is on in `cwd`: `maintenance` of the installed `forks.json` is true, and `cwd` is its `maintenanceDir` or inside it when one is set. */
+export function maintenanceOn(cwd: string, agentDir = getAgentDir()): boolean {
+	const dir = installedValue("maintenanceDir", agentDir);
+	return installedValue("maintenance", agentDir) === true && (typeof dir !== "string" || inside(cwd, dir));
+}

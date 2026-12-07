@@ -143,6 +143,14 @@ Maintenance mode makes the lead handle every PR watch, run retrospectives and lo
 enabled = true
 ```
 
+To keep maintenance mode to one session, set `dir` to the folder that session works in. Only a session whose working directory is that folder or inside it gets the rule, the failure notes and the retrospective reminders:
+
+```toml
+[maintenance]
+enabled = true
+dir = "~/git/llm-prompts"
+```
+
 ### Claude Code plugin skills in pi
 
 Pi loads the skills of every Claude Code plugin enabled in `~/.claude/settings.json` (default on). Turn it off when a pi extension adds those skills only in the repos where they apply:

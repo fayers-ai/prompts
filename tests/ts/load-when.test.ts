@@ -18,11 +18,11 @@ for (const name of "abcdefg") writeFileSync(join(dir, "rules", `${name}.md`), na
 useEnv(() => ({ LOAD_WHEN_SET: "1", LOAD_WHEN_UNSET: undefined, PI_CONTEXT_CHILD: undefined, HOME: project, PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}` }));
 after(() => rmSync(dir, { recursive: true }));
 
-async function start(rules = "AGENTS.md") {
+async function start(rules = "AGENTS.md", agentDir = dir) {
 	const sent: string[] = [];
-	const ext = await loadExtension("load-when", { agentDir: dir, pi: { allTools: [{ name: "load_when_tool" }], sendMessage: (message: { content: string }) => sent.push(message.content) } });
+	const ext = await loadExtension("load-when", { agentDir, pi: { allTools: [{ name: "load_when_tool" }], sendMessage: (message: { content: string }) => sent.push(message.content) } });
 	const fire = async (cwd = project, event = "before_agent_start") => {
-		const contextFiles = [{ path: join(dir, rules), content: "RULES" }];
+		const contextFiles = [{ path: join(agentDir, rules), content: "RULES" }];
 		await ext.fire(event, { systemPromptOptions: { cwd, contextFiles } });
 		return contextFiles.slice(1).map((file) => file.content);
 	};
@@ -40,6 +40,18 @@ test("env and tool rules load when their condition holds, and main-only rules st
 	assert.deepEqual(await (await start()).fire(), ["C", "G"]);
 	writeFileSync(join(dir, "handshake.json"), JSON.stringify({ role: "reader", inherited: true }));
 	assert.deepEqual(await (await start()).fire(), ["B", "C", "G"]);
+});
+
+test("a cwd rule loads in its dir or inside it, with ~ expanded, an empty dir holds everywhere, and a blank rule never loads", async () => {
+	const agentDir = join(dir, "cwd-agent");
+	mkdirSync(join(agentDir, "rules"), { recursive: true });
+	writeFileSync(join(agentDir, "conditional-rules.json"), JSON.stringify({ "cwd:~/maint": ["m.md"], "cwd:": ["n.md", "o.md"] }));
+	for (const name of "mn") writeFileSync(join(agentDir, "rules", `${name}.md`), name.toUpperCase());
+	writeFileSync(join(agentDir, "rules", "o.md"), "\n");
+	const { fire } = await start("AGENTS.md", agentDir);
+	assert.deepEqual(await fire(join(project, "maint", "sub")), ["M", "N"]);
+	assert.deepEqual(await fire(join(project, "maint-other")), ["N"]);
+	assert.deepEqual(await fire(project), ["N"]);
 });
 
 test("nothing loads without the agent dir's AGENTS.md", async () => {

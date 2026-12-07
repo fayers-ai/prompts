@@ -23,6 +23,16 @@ from llm_prompts.pi.fork_limits import fork_limits_json
             },
         ),
         (
+            '[maintenance]\ndir = "~/maint"\n',
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "maintenanceDir": "~",
+            },
+        ),
+        (
             "[forks]\nmax_live = 2\nmax_readers = 4\n[work]\nafk_max_in_flight = 6\n",
             {
                 "maxLive": 2,
@@ -39,4 +49,6 @@ def test_fork_limits_hold_only_the_values_that_are_set(
 ) -> None:
     (isolated_config_dir / "config.toml").write_text(config, encoding="utf-8")
 
+    if "maintenanceDir" in expected:
+        expected["maintenanceDir"] = str(Path.home() / "maint")
     assert json.loads(fork_limits_json()) == expected | {"afkFactor": 1.0}

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from ..tools.setup import read_config
 from .afk import afk_factor
 
 
 def fork_limits_json() -> str:
-    """Return the ``[forks]`` and ``[work]`` limits, the file-length limit and the maintenance setting as the JSON that pi-context reads."""
+    """Return the ``[forks]`` and ``[work]`` limits, the file-length limit and the maintenance settings as the JSON that pi-context reads."""
     from ..config.settings import configured
 
     limit = read_config().get("forks", {}).get("max_live")
@@ -21,6 +22,9 @@ def fork_limits_json() -> str:
         "maxWorkAfk": configured("work.afk_max_in_flight"),
         "maxFileLines": configured("quality.max_file_lines"),
         "maintenance": configured("maintenance.enabled") or None,
+        "maintenanceDir": str(Path(str(dir_)).expanduser())
+        if (dir_ := configured("maintenance.dir"))
+        else None,
     }
     return (
         json.dumps({key: value for key, value in values.items() if value is not None})

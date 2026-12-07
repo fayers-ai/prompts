@@ -17,8 +17,9 @@ def afk_factor() -> float:
     from ..config.settings import configured
 
     factor = configured("afk.limit_factor")
-    valid = isinstance(factor, (int, float)) and not isinstance(factor, bool)
-    return factor if valid and factor > 0 else 1
+    if isinstance(factor, bool) or not isinstance(factor, (int, float)):
+        return 1
+    return factor if factor > 0 else 1
 
 
 def process_start(pid: int) -> int | None:
