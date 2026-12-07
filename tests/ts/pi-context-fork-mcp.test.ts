@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, test } from "node:test";
+import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { agentDir, state, eventually, fork, resetForks } from "./fork-harness.ts";
+
+describe("fork tool", () => {
+	beforeEach(resetForks);
+
+	describe("with the MCP proxy", () => {
+
+		test("starts the child without MCP servers and describes main's tools and servers section in the handshake", async () => {
+			const { tool } = await fork({ task: "STUB_INSPECT" });
+			const seen = JSON.parse(tool.content[0].text.split("\n")[0].replace(/^echo: /, ""));
+			assert.equal(seen.args.at(-1), "--no-mcp");
+			assert.deepEqual(seen.handshake.bridge, { socket: seen.handshake.bridge.socket, activeTools: ["read", "codemode"], tools: [{ name: "mcp__semble__search", description: "d", parameters: {}, exposure: "codemode" }], section: "semble (codemode)" });
+			assert.equal(seen.socketExists, true);
+		});
+
+		test("runs the child's MCP calls in main and reaches main's tool result", async () => {
+			const { tool } = await fork({ task: "STUB_BRIDGE" });
+			assert.match(tool.content[0].text, /^echo: ran mcp__semble__search {"query":"q"}/);
+		});
+
+		test("is on when the mcpProxy setting is unset", async () => {
+			state.settings = {};
+			const { tool } = await fork({ task: "STUB_INSPECT" });
+			const seen = JSON.parse(tool.content[0].text.split("\n")[0].replace(/^echo: /, ""));
+			assert.equal(seen.args.at(-1), "--no-mcp");
+			assert.ok(seen.handshake.bridge);
+		});
+
+		test("leaves the child's own MCP servers on when the proxy is off", async () => {
+			state.settings = { llmPrompts: { forks: { mcpProxy: false } } };
+			const { tool } = await fork({ task: "STUB_INSPECT" });
+			const seen = JSON.parse(tool.content[0].text.split("\n")[0].replace(/^echo: /, ""));
+			assert.equal(seen.args.includes("--no-mcp"), false);
+			assert.equal(seen.handshake.bridge, undefined);
+			assert.equal(seen.handshake.section, "semble (codemode)");
+		});
+
+		test("gives a resumed warm fork the servers section of its first run", async () => {
+			state.settings = { llmPrompts: { forks: { mcpProxy: false } } };
+			const { tools, sent, appended, ctx } = await fork({ task: "STUB_REPORT", name: "again" });
+			sent.length = 0;
+			ctx.getSystemPrompt = () => "<mcp_servers>\nsemble (codemode): connected\n</mcp_servers>";
+			await tools.fork_resume.execute("r", { name: "again", task: "STUB_INSPECT" }, undefined, undefined, ctx);
+			await eventually(() => sent.length > 0);
+			assert.equal(JSON.parse((appended.at(-1)![1] as { text: string }).text.replace(/^echo: /, "")).handshake.section, "semble (codemode)");
+		});
+	});
+
+	describe("as a cold worker", () => {
+		const seen = async (params: Record<string, unknown>, ...rest: [string?, any?]) => JSON.parse((await fork({ task: "STUB_INSPECT", model: "prov/cheap", ...params }, ...rest)).tool.content[0].text.split("\n")[0].replace(/^echo: /, ""));
+
+		test("reaches main's MCP bridge when the mcpProxy setting is false", async () => {
+			state.settings = { llmPrompts: { forks: { mcpProxy: false } } };
+			const started = await seen({});
+			assert.ok(started.handshake.bridge.socket);
+			assert.ok(started.args.includes("--no-mcp"));
+		});
+	});
+
+	describe("with an agent type", () => {
+		const variants = { worker: { haiku: { model: "prov/haiku", efforts: { low: "low", high: "high" } }, sonnet: { model: "sonnet", efforts: { medium: "medium" } } }, reasoner: { opus: { model: "prov/opus", efforts: { high: "high", xhigh: "xhigh" } } } };
+		beforeEach(() => {
+			fs.writeFileSync(path.join(agentDir, "agent-role-variants.json"), JSON.stringify(variants));
+			fs.mkdirSync(path.join(agentDir, "agents"), { recursive: true });
+			fs.writeFileSync(path.join(agentDir, "agents", "worker.md"), '---\nname: worker\nexcludeTools: ["agent"]\n---\n');
+			fs.writeFileSync(path.join(agentDir, "agents", "reasoner.md"), '---\nname: reasoner\nexcludeTools: ["agent", "write", "edit"]\n---\n');
+		});
+		const started = async (agent: string, params: Record<string, unknown> = {}) => {
+			const name = `typed-${registryOf().all().length}`;
+			await fork({ task: "STUB_REPORT", name, agent, target: agentDir, ...params });
+			const run = registryOf().all().find((run) => run.name === name)!;
+			return [run.model, run.role, run.agent];
+		};
+		const refused = async (params: Record<string, unknown>) => String((await fork({ task: "hi", name: "typed", ...params })).tool);
+
+		test("starts the first alias and effort of a role, as a writer when the role may write", async () => {
+			assert.deepEqual(await started("worker"), ["prov/haiku:low", "writer", "worker"]);
+		});
+
+		test("starts the named alias and effort, as a reader when the role excludes write", async () => {
+			assert.deepEqual(await started("reasoner@opus:xhigh"), ["prov/opus:xhigh", "reader", "reasoner"]);
+			assert.deepEqual(await started("worker@sonnet", { role: "writer" }), ["prov/claude-sonnet-5-5:medium", "writer", "worker"]);
+		});
+
+		test("an explicit role overrides the role of the agent type", async () => {
+			assert.deepEqual(await started("worker@haiku:high", { role: "reader" }), ["prov/haiku:high", "reader", "worker"]);
+		});
+
+		test("refuses agent with model or from, and an unknown role, alias or effort", async () => {
+			assert.match(await refused({ agent: "worker", model: "prov/cheap" }), /agent picks the model: drop model/);
+			assert.match(await refused({ agent: "worker", from: "x" }), /agent picks the model: drop from/);
+			assert.match(await refused({ agent: "worker", mode: "cold" }), /agent picks the model: drop mode/);
+			assert.match(await refused({ agent: "nope" }), /unknown agent nope: use one of worker, reasoner/);
+			assert.match(await refused({ agent: "worker@nope" }), /unknown alias nope for worker: use one of haiku, sonnet/);
+			assert.match(await refused({ agent: "worker@haiku:max" }), /unknown effort max for worker@haiku: use one of low, high/);
+		});
+
+		test("refuses when the variants file is missing", async () => {
+			fs.rmSync(path.join(agentDir, "agent-role-variants.json"));
+			assert.match(await refused({ agent: "worker" }), /agent-role-variants\.json.*llm-prompts update/);
+		});
+
+		test("refuses when the role's agent file is missing", async () => {
+			fs.rmSync(path.join(agentDir, "agents", "worker.md"));
+			assert.match(await refused({ agent: "worker" }), /agents\/worker\.md.*llm-prompts update/);
+		});
+
+		test("refuses when the role's agent file has no excludeTools line", async () => {
+			fs.writeFileSync(path.join(agentDir, "agents", "worker.md"), "---\nname: worker\n---\n");
+			assert.match(await refused({ agent: "worker" }), /excludeTools line in agents\/worker\.md.*llm-prompts update/);
+		});
+	});
+
+});
