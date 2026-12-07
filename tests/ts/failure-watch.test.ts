@@ -225,6 +225,13 @@ describe("failure-watch", () => {
 			}
 		});
 
+		test("clears once a retrospective resets its counter", async () => {
+			const { ext } = await load(true);
+			await ext.fire("session_compact", {}, ext.ctx);
+			await ext.fire("tool_result", { ...ok("bash", { command: "cline-hook retro-count --reset" }) });
+			assert.equal(await settle(ext), undefined);
+		});
+
 		test("never repeats at an agent start", async () => {
 			const { ext, note } = await load(true);
 			await ext.fire("session_compact", {}, ext.ctx);
