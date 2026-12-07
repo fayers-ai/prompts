@@ -1,0 +1,31 @@
+// Finds the git checkout a fork works in, and refuses a writer whose directory is not a checkout but holds one, such as a workspace whose packages are each a git checkout.
+import fs from "node:fs";
+import path from "node:path";
+import { gitOut } from "../../merge.ts";
+
+/** How many directory levels below a writer's directory are searched for a git checkout. */
+const NESTED_CHECKOUT_DEPTH = 2;
+
+/** The git checkouts up to `depth` levels below `dir`, skipping hidden directories and `node_modules`. */
+function checkoutsBelow(dir: string, depth = NESTED_CHECKOUT_DEPTH): string[] {
+	if (depth === 0) return [];
+	const entries = (() => {
+		try {
+			return fs.readdirSync(dir, { withFileTypes: true });
+		} catch {
+			return [];
+		}
+	})();
+	return entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules").flatMap((entry) => {
+		const sub = path.join(dir, entry.name);
+		return fs.existsSync(path.join(sub, ".git")) ? [sub] : checkoutsBelow(sub, depth - 1);
+	});
+}
+
+/** The toplevel of the git checkout at `dir`, or undefined when it is not one. For a writer, throws when `dir` is not a checkout but holds one, as the writer would commit in that primary checkout instead of its own worktree. */
+export async function checkoutOf(dir: string, writes: boolean): Promise<string | undefined> {
+	const checkout = await gitOut(dir, "rev-parse", "--show-toplevel").catch(() => undefined);
+	const below = writes && !checkout ? checkoutsBelow(dir) : [];
+	if (below.length) throw new Error(`${dir} is not a git checkout but holds the checkout${below.length > 1 ? "s" : ""} ${below.join(", ")}: pass ${below.length > 1 ? "one" : "it"} as target, so the writer gets its own worktree`);
+	return checkout;
+}
