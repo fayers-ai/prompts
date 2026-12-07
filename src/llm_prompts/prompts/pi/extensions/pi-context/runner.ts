@@ -96,6 +96,7 @@ export class RpcChild {
 	private nextId = 0;
 	private ended: Exit | undefined;
 	private busy = false;
+	private inTurn = false;
 	/** Steering messages that arrived before the first prompt, sent once the child takes it. */
 	private early: string[] | undefined = [];
 	/** The held steering messages that the child did not take. */
@@ -149,11 +150,11 @@ export class RpcChild {
 
 	async prompt(text: string): Promise<Turn> {
 		if (this.busy) return failedTurn("a prompt is already running");
-		this.busy = true;
+		this.busy = this.inTurn = true;
 		try {
 			return await this.runPrompt(text);
 		} finally {
-			this.busy = false;
+			this.busy = this.inTurn = false;
 			this.onRecord = undefined;
 		}
 	}
@@ -177,6 +178,11 @@ export class RpcChild {
 		return Boolean(this.early);
 	}
 
+	/** Whether the child finished its prompt, so it cannot take a steer. */
+	get idle(): boolean {
+		return !this.early && !this.inTurn;
+	}
+
 	/** The held steering messages that the child has not taken. */
 	get dropped(): string[] {
 		return [...(this.early ?? []), ...this.unsent];
@@ -185,7 +191,7 @@ export class RpcChild {
 	/** Queues a steering message for the running prompt, or for the first prompt before one starts, and returns why the child refused it, if it did. */
 	async steer(text: string): Promise<string | undefined> {
 		if (this.early) return void this.early.push(text);
-		if (!this.busy) return "it is not running a prompt";
+		if (this.idle) return "it is not running a prompt";
 		const reply = await this.request({ type: "steer", message: text });
 		return reply.success ? undefined : (reply.error ?? this.endReason());
 	}
@@ -229,6 +235,7 @@ export class RpcChild {
 				} else if (record.type === "agent_settled" && record.aborted && compacting) {
 					compacting = false;
 				} else if (record.type === "agent_settled") {
+					this.inTurn = false;
 					aborted = Boolean(record.aborted);
 					resolve();
 				}

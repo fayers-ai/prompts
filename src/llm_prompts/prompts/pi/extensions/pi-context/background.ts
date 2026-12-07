@@ -4,6 +4,7 @@ import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-
 import { Box, Text } from "@earendil-works/pi-tui";
 import { clickToOpen, forgetClick } from "./click-open.ts";
 import { AUTO_RESUME_LIMIT, autoResumes, isLive, registryOf, runsElsewhere, sessionFileOf, type Registry, type Run } from "./registry.ts";
+import { budgetTurns } from "./forks/budget.ts";
 import type { LiveView, Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
 import { isTeam, ROLES } from "./roles.ts";
@@ -29,7 +30,7 @@ export const renderResults: MessageRenderer<DigestDetails> = (message, { expande
 	return clickToOpen(message, collapsed, outputPad);
 };
 
-type Steerable = Watchable & { steer(text: string): Promise<string | undefined>; holding?: boolean; dropped?: string[]; taken?: Promise<void> };
+type Steerable = Watchable & { steer(text: string): Promise<string | undefined>; holding?: boolean; idle?: boolean; dropped?: string[]; taken?: Promise<void> };
 const DROPPED_PREVIEW_CHARS = 80;
 const MAX_HOLD_MS = 2 * 60 * 60 * 1000;
 const MINUTE_MS = 60_000;
@@ -123,19 +124,25 @@ export class Background {
 		});
 	}
 
-	/** Sends a steering message to a live background run by name. A run whose child has not started its first prompt holds it, and the result says so. */
-	async steer(name: string, message: string): Promise<string | undefined> {
+	/** Sends a steering message to a live background run by name. A run whose child has not started its first prompt holds it, and one whose child finished its prompt queues it as its next task. The result says which. */
+	async steer(name: string, message: string, next: { turns?: number; priority?: Run["nextPriority"] } = {}): Promise<string | undefined> {
 		const live = this.registry.live().filter((run) => !run.stub);
 		const run = live.find((candidate) => candidate.name === name);
 		const child = run && this.children.get(run.id);
 		if (run && (!child || child.holding)) {
 			if (child) await child.steer(message);
-			this.registry.update(run.id, { held: [...(run.held ?? []), message] });
+			this.registry.update(run.id, { held: [...(run.held ?? []), message], ...(next.turns && { turnLimit: budgetTurns(this.registry, run.id, next.turns) }) });
 			return `held the message for fork ${name} until it starts.`;
 		}
 		if (!child) throw new Error(`no live background fork ${name}. Live forks: ${live.map((candidate) => candidate.name).join(", ") || "none"}`);
+		if (child.idle) {
+			if (run.next !== undefined) throw new Error(`fork ${name} finished its prompt and already has a task queued: ${run.next}. Run fork_cancel on the queued task first`);
+			this.registry.update(run.id, { next: message, nextTurns: next.turns, nextPriority: next.priority });
+			return `queued the message for fork ${name}: it starts as its next task after the fork replies.`;
+		}
 		const refused = await child.steer(message);
 		if (refused) throw new Error(`fork ${name} did not take the message: ${refused}`);
+		if (next.turns) this.registry.update(run.id, { turnLimit: budgetTurns(this.registry, run.id, next.turns) });
 		return undefined;
 	}
 
