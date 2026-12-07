@@ -13,7 +13,8 @@ import { parseOutcome, projectResult } from "./outcome.ts";
 import { replyText } from "./reply.ts";
 import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { PRIORITY_PARAM, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR, type Priority } from "./forks/slots.ts";
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
-import { createWorktree, dropIfClean, gitOut, land, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
+import { checkoutOf } from "./forks/dir/checkout.ts";
+import { createWorktree, dropIfClean, land, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
 import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
 import { findModel, tokens } from "./live-view.ts";
 import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, claimStart, queueNote, FINISHED, isLive, mainToolsContext, MEMBERS_FILE, recordMainTools, registryOf, runsElsewhere, sessionFileOf, slotDeadline, type ForkMode, type Registry, type Run, type RunState } from "./registry.ts";
@@ -473,9 +474,6 @@ export function assertMayFork(ctx?: ExtensionToolContext, work?: string) {
 	if (process.env.PI_CONTEXT_CHILD && !isTeam()) throw new Error("Only the top-level session or a team can fork."); else if (ctx) assertWorkAsk(ctx, work);
 }
 
-/** The toplevel of the git checkout at `dir`, or undefined when it is not one. */
-const checkoutOf = (dir: string) => gitOut(dir, "rev-parse", "--show-toplevel").catch(() => undefined);
-
 const sameDir = (a: string, b: string) => fs.realpathSync(a) === fs.realpathSync(b);
 
 /** Whether a finished run's session is still there to continue with a new task. */
@@ -747,7 +745,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		name: "fork",
 		label: "Fork",
 		description:
-			"Run a delegate on a copy of this session, so it knows everything you know and reuses the prompt cache. Give it one self-contained task. A reader (the default) only reads. A writer works in its own git worktree and its commits are rebased, tested and fast-forwarded onto the current branch. A writer can only work in its own worktree, so give each branch its own writer. With branch, and optionally base (a ref, default the current branch), the writer starts on that new branch from the base, or on a kept local branch the base contains. A branch already on origin without base continues from its origin tip, and the writer pushes back to it. A base equal to branch continues a kept local branch from its local tip. A pushed branch lands by that push, unpushed commits escalate, and nothing lands on the current branch. Use it for one PR per writer. target points either role at another directory. A writer whose directory is not a git checkout writes in place, and nothing lands. It returns at once and the result arrives as a message when the delegate calls reply and the work has landed. from runs on a copy of a finished fork's session instead. A session over 150000 tokens of context starts the fork cold on the same model with a summary instead of a copy. A cold worker (model, no from) starts on a copy of a stub kept for its model, effort and role, which the first one builds. An urgent one starts without the stub while another fork builds it.",
+			"Run a delegate on a copy of this session, so it knows everything you know and reuses the prompt cache. Give it one self-contained task. A reader (the default) only reads. A writer works in its own git worktree and its commits are rebased, tested and fast-forwarded onto the current branch. A writer can only work in its own worktree, so give each branch its own writer. With branch, and optionally base (a ref, default the current branch), the writer starts on that new branch from the base, or on a kept local branch the base contains. A branch already on origin without base continues from its origin tip, and the writer pushes back to it. A base equal to branch continues a kept local branch from its local tip. A pushed branch lands by that push, unpushed commits escalate, and nothing lands on the current branch. Use it for one PR per writer. target points either role at another directory. A writer whose directory is not a git checkout writes in place, and nothing lands, unless a git checkout lies within two levels below it: then the fork refuses and names those checkouts to pass as target. It returns at once and the result arrives as a message when the delegate calls reply and the work has landed. from runs on a copy of a finished fork's session instead. A session over 150000 tokens of context starts the fork cold on the same model with a summary instead of a copy. A cold worker (model, no from) starts on a copy of a stub kept for its model, effort and role, which the first one builds. An urgent one starts without the stub while another fork builds it.",
 		promptSnippet: "Run a read-only or worktree-writing delegate on a copy of this session in the background",
 		parameters: forkParams,
 		async execute(toolCallId, params, signal, _onUpdate, ctx): Promise<AgentToolResult<unknown>> {
@@ -767,7 +765,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const targetPath = params.target ?? (source && (source.target ?? source.cwd));
 			const dir = path.resolve(base, expandHome(targetPath ?? "."));
 			if (!fs.existsSync(dir)) throw new Error(`target ${targetPath} does not exist`);
-			const checkout = await checkoutOf(dir);
+			const checkout = await checkoutOf(dir, role.writes);
 			const home = targetPath === undefined ? base : role.writes ? (checkout ?? dir) : dir;
 			if (isTeam() && role.writes && params.branch === undefined) assertInside(base, home);
 			const target = sameDir(home, ctx.cwd) ? undefined : home;
@@ -923,7 +921,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		const tree = await (async () => {
 			await background.ended(run.id);
 			if (!dir) return run.tree && (await resumeWorktree(run.tree, root, run.name));
-			const checkout = await checkoutOf(dir);
+			const checkout = await checkoutOf(dir, true);
 			home = checkout ?? dir;
 			if (isTeam()) assertInside(homeOf(ctx), home);
 			return checkout ? await createWorktree(checkout, root, run.name) : undefined;
