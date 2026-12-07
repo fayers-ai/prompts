@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import fcntl
+import io
 import os
+import select
 import subprocess
 import sys
 import tempfile
+from collections.abc import Buffer
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, TextIO
 
 from xdist.scheduler import WorkStealingScheduling  # type: ignore[import-untyped]
 
@@ -120,3 +123,38 @@ def run_with_share(command: list[str], run_dir: Path = RUN_DIR) -> int:
 
 if __name__ == "__main__":
     sys.exit(run_with_share(sys.argv[1:]))
+
+
+class _BlockingFdWriter(io.RawIOBase):
+    """Write every byte to a descriptor, waiting whenever another process left it non-blocking."""
+
+    def __init__(self, fd: int) -> None:
+        self._fd = fd
+
+    def writable(self) -> bool:
+        return True
+
+    def fileno(self) -> int:
+        return self._fd
+
+    def isatty(self) -> bool:
+        return os.isatty(self._fd)
+
+    def write(self, data: Buffer, /) -> int:
+        view = memoryview(data).cast("B")
+        while view:
+            try:
+                view = view[os.write(self._fd, view) :]
+            except BlockingIOError:
+                select.select([], [self._fd], [])
+        return len(memoryview(data).cast("B"))
+
+
+def blocking_stdio(stream: TextIO) -> TextIO:
+    """Return a stream on the same descriptor that waits out EAGAIN instead of raising BlockingIOError."""
+    return io.TextIOWrapper(
+        io.BufferedWriter(_BlockingFdWriter(stream.fileno())),
+        encoding=stream.encoding,
+        errors=stream.errors,
+        line_buffering=bool(stream.line_buffering),
+    )
