@@ -154,6 +154,28 @@ def limit_block(scope: str, cwd: str, count: int, brief: bool = False) -> str | 
     )
 
 
+def pre_shell_commands(
+    hook_name: str, kwargs: dict[str, object]
+) -> list[tuple[ParsedCommand, str]]:
+    """Return each command of a PreShell call with the directory it runs in."""
+    if not guards_active() or hook_name != PluginScope.PRE_SHELL:
+        return []
+    import bashlex  # type: ignore[import-untyped]
+    import bashlex.errors  # type: ignore[import-untyped]
+
+    try:
+        commands = extract_commands(
+            bashlex.parse(cast("str", kwargs.get("command") or ""))
+        )
+    except (bashlex.errors.ParsingError, NotImplementedError):
+        return []
+    roots = cast("list[str]", kwargs.get("workspace_roots") or [])
+    return [
+        (cmd, effective_cwd(commands, index, roots[0] if roots else os.getcwd()))
+        for index, cmd in enumerate(commands)
+    ]
+
+
 class OpenReviewsSpec:
     """Extension point for commands that open reviews."""
 
@@ -197,20 +219,7 @@ class ReviewLimitGuard(HooksPlugin):
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
         """Return a block for a new review at the limit on PreShell."""
-        if not guards_active() or hook_name != PluginScope.PRE_SHELL:
-            return None
-        import bashlex  # type: ignore[import-untyped]
-        import bashlex.errors  # type: ignore[import-untyped]
-
-        try:
-            commands = extract_commands(
-                bashlex.parse(cast("str", kwargs.get("command") or ""))
-            )
-        except (bashlex.errors.ParsingError, NotImplementedError):
-            return None
-        roots = cast("list[str]", kwargs.get("workspace_roots") or [])
-        for index, cmd in enumerate(commands):
-            cwd = effective_cwd(commands, index, roots[0] if roots else os.getcwd())
+        for cmd, cwd in pre_shell_commands(hook_name, kwargs):
             for scope, count in collect_contributions(
                 OpenReviewsSpec.open_reviews, tuple, command=cmd, cwd=cwd
             ):

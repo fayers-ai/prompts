@@ -1,0 +1,100 @@
+"""Cline-hooks plugin that sends PR open and ready calls to `llm-prompts contribute`."""
+
+from __future__ import annotations
+
+import itertools
+from pathlib import Path
+import re
+from typing import TYPE_CHECKING
+
+from cline_hooks.core.plugin import HookResult, HooksPlugin
+
+from llm_prompts.guards.review_limit import pre_shell_commands
+from llm_prompts.tools.repos import OWNER, REPO_NAMES
+
+if TYPE_CHECKING:
+    import logging
+
+    from cline_hooks.handlers.commands import ParsedCommand
+
+_PR_OPEN_PATH = re.compile(r"/?repos/([^/]+)/([^/]+)/pulls/?(\?.*)?$")
+_METHOD_FLAGS = {"-X", "--method"}
+_FIELD_FLAGS = {"-f", "-F", "--field", "--raw-field", "--input"}
+
+
+def _flag_values(words: list[str], flags: set[str]) -> list[str]:
+    """Return the values passed to the flags as `--flag value` or `--flag=value`."""
+    return [value for flag, value in itertools.pairwise(words) if flag in flags] + [
+        word.partition("=")[2]
+        for word in words
+        if word.partition("=")[0] in flags and "=" in word
+    ]
+
+
+def _creates_pr_through_api(words: list[str]) -> str | None:
+    """Return the `owner/name` a `gh api` call posts a new PR to, else None."""
+    paths = [m for word in words if (m := _PR_OPEN_PATH.match(word))]
+    methods = [method.upper() for method in _flag_values(words, _METHOD_FLAGS)]
+    posts = "POST" in methods or (
+        not methods and any(word in _FIELD_FLAGS for word in words)
+    )
+    return f"{paths[0][1]}/{paths[0][2]}" if paths and posts else None
+
+
+def _repo_of(command: ParsedCommand, cwd: str) -> str | None:
+    """Return the `owner/name` the command targets, from `--repo` or the remotes."""
+    from llm_prompts.common.exit_reason import ExitReason
+    from llm_prompts.github.api import base_repo
+
+    if named := _flag_values(command.words, {"-R", "--repo"}):
+        return "/".join(named[0].split("/")[-2:])
+    try:
+        return "/".join(base_repo(Path(cwd)))
+    except ExitReason:
+        return None
+
+
+def _action(command: ParsedCommand) -> tuple[str, str | None] | None:
+    """Return the `contribute` subcommand for the call and any API repo, else None."""
+    args, words = command.args, command.words
+    if args[:1] == ["api"]:
+        repo = _creates_pr_through_api(words)
+        return ("open", repo) if repo else None
+    if args[:2] == ["pr", "create"]:
+        return "open", None
+    if (args[:2] == ["pr", "ready"] and "--undo" not in words) or (
+        args[:2] == ["pr", "merge"] and "--auto" in words
+    ):
+        return "ready", None
+    return None
+
+
+def contribute_block(command: ParsedCommand, cwd: str) -> str | None:
+    """Return the block for a `gh` call that opens or readies a registered repo PR."""
+    if command.name != "gh" or not (found := _action(command)):
+        return None
+    action, repo = found
+    repo = repo or _repo_of(command, cwd)
+    owner, _, name = (repo or "").partition("/")
+    if owner != OWNER or name not in REPO_NAMES:
+        return None
+    use = f"llm-prompts contribute {action} --repo {repo}" + (
+        " --tier <tier> <number>" if action == "ready" else ""
+    )
+    return (
+        f"MUST NOT use `gh` to {action} a PR in {repo}. MUST run `{use}`,"
+        " which follows the PR template and the repo's checks."
+    )
+
+
+class ContributeGuard(HooksPlugin):
+    """Blocks `gh pr create`, `gh pr ready` and `gh pr merge --auto` in those repos."""
+
+    def on_hook(
+        self, hook_name: str, *, logger: logging.Logger, **kwargs: object
+    ) -> HookResult | None:
+        """Return a block for a `gh` PR open or ready call on PreShell."""
+        for cmd, cwd in pre_shell_commands(hook_name, kwargs):
+            if block := contribute_block(cmd, cwd):
+                return HookResult(block=block)
+        return None

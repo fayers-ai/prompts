@@ -1,0 +1,79 @@
+"""Tests for the guard that sends registered repos' PR calls to `contribute`."""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING
+
+import pytest
+
+from llm_prompts.guards.pr.contribute import ContributeGuard
+
+if TYPE_CHECKING:
+    from cline_hooks.core.plugin import HookResult
+
+
+def _guard(command: str) -> HookResult | None:
+    return ContributeGuard().on_hook(
+        "PreShell",
+        logger=logging.getLogger("test"),
+        command=command,
+        workspace_roots=["/work"],
+    )
+
+
+@pytest.fixture
+def pi_frontend(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
+
+
+pytestmark = pytest.mark.usefixtures("pi_frontend")
+
+
+@pytest.mark.parametrize(
+    ("command", "use"),
+    [
+        (
+            "gh pr create --fill --repo fayers-ai/prompts",
+            "contribute open --repo fayers-ai/prompts",
+        ),
+        ("gh pr create -R fayers-ai/ci --fill", "contribute open --repo fayers-ai/ci"),
+        (
+            "gh pr ready 3 -R fayers-ai/hooks",
+            "contribute ready --repo fayers-ai/hooks --tier <tier>",
+        ),
+        (
+            "gh pr merge 3 --auto --squash -R fayers-ai/memory",
+            "contribute ready --repo fayers-ai/memory",
+        ),
+        (
+            "gh api -X POST repos/fayers-ai/ci/pulls -f title=x",
+            "contribute open --repo fayers-ai/ci",
+        ),
+        (
+            "gh api repos/fayers-ai/prompts/pulls -f title=x",
+            "contribute open --repo fayers-ai/prompts",
+        ),
+    ],
+)
+def test_blocks_gh_in_a_registered_repo(command: str, use: str) -> None:
+    result = _guard(command)
+    assert result is not None
+    assert f"`llm-prompts {use}" in (result.block or "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr create --fill --repo other/app",
+        "gh pr create --fill --repo other/prompts",
+        "gh pr merge 3 --squash -R fayers-ai/prompts",
+        "gh pr view 3 -R fayers-ai/prompts",
+        "gh pr ready 3 --undo -R fayers-ai/prompts",
+        "gh api repos/fayers-ai/ci/pulls",
+        "gh api -X GET repos/fayers-ai/ci/pulls -f state=open",
+        "llm-prompts contribute open --repo fayers-ai/ci",
+    ],
+)
+def test_allows_other_commands(command: str) -> None:
+    assert _guard(command) is None
