@@ -32,6 +32,12 @@ from llm_prompts.github.contribute import (
 from llm_prompts.tools import repos
 from llm_prompts.watch.core.source import WatchError
 
+AUTO_MERGE_PULL = {
+    "merged": False,
+    "isInMergeQueue": False,
+    "autoMergeRequest": {"enabledAt": "2026-01-01T00:00:00Z"},
+}
+
 
 @pytest.fixture(autouse=True)
 def _gh_installed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -253,8 +259,16 @@ class TestRunReady:
         pr_labels: str = "docs",
         slug: str | None = None,
         conflicts: str = "false",
+        pull: dict[str, Any] | None = AUTO_MERGE_PULL,
     ) -> int:
         fake_subprocess.on("remote", "get-url", "upstream", returncode=2)
+        fake_subprocess.on(
+            "gh",
+            "api",
+            "graphql",
+            stdout=json.dumps({"data": {"repository": {"pullRequest": pull}}}),
+            returncode=int(pull is None),
+        )
         fake_subprocess.on(
             "remote", "get-url", "origin", stdout="git@github.com:octo/widgets.git\n"
         )
@@ -344,7 +358,7 @@ class TestRunReady:
             == 0
         )
 
-        assert fake_subprocess.verbs[-3:] == [
+        assert fake_subprocess.verbs[-4:-1] == [
             f"gh pr edit 7 --repo octo/widgets --add-label review:{tier} --remove-label {removed}",
             "gh pr ready 7 --repo octo/widgets",
             "gh pr merge 7 --repo octo/widgets --auto --squash",
@@ -416,15 +430,30 @@ class TestRunReady:
             in capsys.readouterr().out
         )
 
-    def test_ready_reports_auto_merge_on(
+    @pytest.mark.parametrize(
+        ("pull", "out"),
+        [
+            (AUTO_MERGE_PULL, "#7: ready, auto-merge on\n"),
+            (
+                {**AUTO_MERGE_PULL, "isInMergeQueue": True, "autoMergeRequest": None},
+                "#7: ready, in the merge queue\n",
+            ),
+            ({**AUTO_MERGE_PULL, "merged": True}, "#7: ready, merged\n"),
+            ({**AUTO_MERGE_PULL, "autoMergeRequest": None}, "#7: ready\n"),
+            (None, "#7: ready\n"),
+        ],
+    )
+    def test_ready_reports_the_merge_state_it_reads_back(
         self,
         fake_subprocess: FakeSubprocess,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
+        pull: dict[str, Any] | None,
+        out: str,
     ) -> None:
-        assert self._run(fake_subprocess, tmp_path) == 0
+        assert self._run(fake_subprocess, tmp_path, pull=pull) == 0
 
-        assert capsys.readouterr().out == "#7: ready, auto-merge on\n"
+        assert capsys.readouterr().out == out
 
     def test_failed_label_stops_before_ready(
         self,

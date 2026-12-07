@@ -1109,6 +1109,7 @@ def test_ready_accepts_a_pr_blocked_only_by_dependencies_with_a_pending_unblocke
     fake_subprocess.on("remote", "get-url", "upstream", returncode=2)
     fake_subprocess.on("remote", "get-url", "origin", stdout="git@github.com:o/r.git\n")
     fake_subprocess.on("gh", "api", "repos/o/r/labels", stdout="review:agent\n")
+    fake_subprocess.on("gh", "api", "graphql", returncode=1)
 
     assert contribute.run_ready(tmp_path, 7, "agent") == 0
 
