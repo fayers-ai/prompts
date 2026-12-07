@@ -222,11 +222,11 @@ export class Background {
 		return note ? ` ${note}` : "";
 	}
 
-	/** ` [slots: W writer, R reader free]`, with a nudge while AFK is on and a writer slot is free: to staff open work, or at the work cap to `work wait` asks that only wait on CI, review or merge. Without a live count, a pool counts the `running` forks of its roles. "" with no capacity. */
-	private slotsNote(running: { role: string }[]): string {
+	/** ` [slots: W writer, R reader free]`, with a nudge while AFK is on and a writer slot is free: to staff open work, or at the work cap to `work wait` asks that only wait on CI, review or merge. Without a live count, a pool counts the `running` forks of its roles, and the stubs built for it. "" with no capacity. */
+	private slotsNote(running: { role: string; stub?: Pool | true }[]): string {
 		const capacity = this.capacity;
 		if (!capacity) return "";
-		const [writer, reader] = POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (ROLES[run.role as keyof typeof ROLES]?.writes ? "writer" : "reader") === pool).length)));
+		const [writer, reader] = POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (typeof run.stub === "string" ? run.stub : ROLES[run.role as keyof typeof ROLES]?.writes ? "writer" : "reader") === pool).length)));
 		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ": with a writer slot free, staff open work per the afk skill") : ""}]`;
 	}
 

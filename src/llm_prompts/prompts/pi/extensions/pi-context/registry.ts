@@ -3,6 +3,7 @@ import fs from "node:fs";
 import type { ExtensionToolContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import path from "node:path";
 import { cacheLifetimeMs } from "../context-fold.ts";
+import type { Pool } from "./background.ts";
 import type { Priority } from "./forks/slots.ts";
 
 /** How a delegate starts: on a copy of main's session, as a cold worker, on a copy of a finished fork's session, or on its own session again. */
@@ -42,8 +43,8 @@ export type Run = {
 	from?: string;
 	/** The prompt cache key its requests send when it joined such a group. */
 	cacheKey?: string;
-	/** An automatic cold stub, which no `from`, `fork_resume` or `fork_steer` can continue. */
-	stub?: boolean;
+	/** An automatic cold stub, which no `from`, `fork_resume` or `fork_steer` can continue, with the pool of the cold worker it is built for, whose slot it takes. */
+	stub?: Pool | true;
 	/** The PI_CACHE_RETENTION the delegate runs with, which sets its prompt cache's lifetime. */
 	cacheRetention?: string;
 	/** The model of a cold worker. */
