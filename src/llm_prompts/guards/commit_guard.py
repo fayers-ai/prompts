@@ -35,6 +35,7 @@ from .git_directory import (
 )
 from .options import COMMIT_OPTIONS, OptionSpec
 from .pr.draft import ready_block
+from .push.leak_names import leak_block
 from .receipts import (
     ReceiptStore,
     gate_label,
@@ -1045,7 +1046,10 @@ class CommitGuard(GatePlugin):
             if not repo:
                 continue
             in_progress = any((repo[1] / marker).exists() for marker in IN_PROGRESS)
-            pushed = verb == "push" and _push_block(repo, cmd.words, command)
+            pushed = verb == "push" and (
+                _push_block(repo, cmd.words, command)
+                or leak_block(repo[0], cmd.words, _push_remote(repo[0]))
+            )
             if pushed:
                 return HookResult(block=pushed)
             if verb == "push" and _unreviewed(
