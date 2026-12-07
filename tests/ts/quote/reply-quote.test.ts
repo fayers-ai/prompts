@@ -8,7 +8,13 @@ const assistant = (id: string, text: string | string[], stopReason = "stop") => 
 	id,
 	message: { role: "assistant", stopReason, content: [text].flat().map((part) => ({ type: "text", text: part })) },
 });
-const wake = (id: string) => ({ type: "custom_message", id, customType: "fork-results", content: "[fork a done]" });
+const wake = (id: string, content = "[fork a done]", details?: unknown) => ({ type: "custom_message", id, customType: "pi-context-results", content, details });
+const toolCall = (id: string, name: string, args: Record<string, unknown>) => ({
+	type: "message",
+	id,
+	message: { role: "assistant", stopReason: "toolUse", content: [{ type: "toolCall", id: `${id}-call`, name, arguments: args }] },
+});
+const toolResult = (id: string) => ({ type: "message", id, message: { role: "toolResult", content: [{ type: "text", text: "ok" }] } });
 
 async function setup(branch: unknown[]) {
 	const ext = await loadExtension("reply-quote/index");
@@ -30,18 +36,44 @@ describe("reply-quote", () => {
 		assert.equal(render("Fixed."), "Fixed.");
 	});
 
-	test("a quote the model wrote is replaced by the extension's quote", async () => {
+	test("a quote the model wrote is replaced by the canonical quote of the user message it names", async () => {
 		const { ext, ctx, render } = await setup([user("u1", "fix the build")]);
-		const written = "> fix build\n> please\n\nFixed.";
+		const written = "> FIX the build\n> please\n\nFixed.";
 		await ext.fire("message_end", { message: assistant("a1", written).message }, ctx);
 		assert.equal(render(written), "> fix the build\n\nFixed.");
 	});
 
-	test("a reply after a wake gets no quote once the user message had a text reply", async () => {
+	test("a reply in a turn a wake started gets no quote", async () => {
 		const branch = [user("u1", "fix the build"), assistant("a1", "Waiting."), wake("w1")];
 		const { ext, ctx, render } = await setup(branch);
-		await ext.fire("message_end", { message: assistant("a2", "> fix the build\n\nDone.").message }, ctx);
-		assert.equal(render("> fix the build\n\nDone."), "Done.");
+		await ext.fire("message_end", { message: assistant("a2", "Done.").message }, ctx);
+		assert.equal(render("Done."), "Done.");
+	});
+
+	test("a reply woken by a fork result quotes the user message whose turn started that fork", async () => {
+		const forked = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "Started.")];
+		const later = [user("u2", "unrelated"), assistant("a3", "Ok.")];
+		const { ext, ctx, render } = await setup([...forked, ...later, wake("w1", "results", { forks: [{ name: "rev" }] })]);
+		await ext.fire("message_end", { message: assistant("a4", "Review done.").message }, ctx);
+		assert.equal(render("Review done."), "> review the PR\n\nReview done.");
+	});
+
+	test("a fork started from codemode is found by the name in the wake text", async () => {
+		const code = 'await tools.fork({ name: "rev", task: "review" })';
+		const { ext, ctx, render } = await setup([user("u1", "review the PR"), toolCall("a1", "codemode", { code }), toolResult("t1"), assistant("a2", "Started."), wake("w1", "[fork rev done]")]);
+		await ext.fire("message_end", { message: assistant("a3", "Review done.").message }, ctx);
+		assert.equal(render("Review done."), "> review the PR\n\nReview done.");
+	});
+
+	test("a quote the model wrote picks the user message it names, and an unknown one shows no quote", async () => {
+		const branch = [user("u1", "Fix   the BUILD please"), assistant("a1", "Fixed."), user("u2", "now the docs"), assistant("a2", "Done.")];
+		const { ext, ctx, render } = await setup(branch);
+		const chosen = "> fix the build...\n\nAlso fixed.";
+		await ext.fire("message_end", { message: assistant("a3", chosen).message }, ctx);
+		assert.equal(render(chosen), "> Fix the BUILD please\n\nAlso fixed.");
+		const unknown = "> something else\n\nHm.";
+		await ext.fire("message_end", { message: assistant("a4", unknown).message }, ctx);
+		assert.equal(render(unknown), "Hm.");
 	});
 
 	test("the quote is shortened to one line", async () => {
