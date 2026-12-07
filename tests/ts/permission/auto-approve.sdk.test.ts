@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { join, resolve } from "node:path";
+import { afterEach, test } from "node:test";
+import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai";
+import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, type ExtensionContext, ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
+import { registerAfkState } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/afk-state.ts";
+import { afkOn } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
+import { branchOf } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/branch.ts";
+import { registerAutoApprove } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/permission/auto-approve.ts";
+import { tempDir, useEnv } from "../helpers.ts";
+
+const PERMISSION_SYSTEM = resolve("node_modules/@gotgenes/pi-permission-system/src/index.ts");
+let dir = "";
+const sessions: { extensionRunner: { emit(event: object): Promise<unknown> }; dispose(): void }[] = [];
+afterEach(async () => {
+	for (const session of sessions.splice(0)) {
+		await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+		session.dispose();
+	}
+});
+useEnv(() => ((dir = tempDir("auto-approve")), { PI_CONTEXT_CHILD: undefined, PI_CODING_AGENT_DIR: dir }));
+
+/** Runs pi sessions with the real permission system and the auto-approve and AFK extensions on one session file, each `open` standing for a restart. */
+async function harness() {
+	const faux = fauxProvider();
+	const modelRuntime = await ModelRuntime.create({ authPath: join(dir, "auth.json"), modelsPath: null, refreshOnCreate: false });
+	modelRuntime.registerNativeProvider(faux.provider);
+	let ui: ExtensionContext["ui"] | undefined;
+	const extensionFactories = [
+		(pi: ExtensionAPI) => void pi.on("session_start", (_event, ctx) => void (ui = ctx.ui)),
+		(pi: ExtensionAPI) => void registerAfkState(pi, dir, (ctx) => afkOn(branchOf(ctx.sessionManager)), registerAutoApprove(pi)),
+	];
+	let file: string | undefined;
+	const open = async () => {
+		const resourceLoader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, additionalExtensionPaths: [PERMISSION_SYSTEM], extensionFactories });
+		await resourceLoader.reload();
+		const sessionManager = file ? SessionManager.open(file, dir) : SessionManager.create(dir, dir);
+		const { session } = await createAgentSession({ cwd: dir, agentDir: dir, model: faux.getModel(), modelRuntime, resourceLoader, sessionManager });
+		sessions.push(session);
+		await session.bindExtensions({});
+		file = sessionManager.getSessionFile();
+		const status = async () => {
+			await session.waitForIdle();
+			const notes: string[] = [];
+			const notify = ui!.notify;
+			ui!.notify = (text, type) => (notes.push(text), notify.call(ui, text, type));
+			await session.prompt("/permission-system:auto-approve status");
+			ui!.notify = notify;
+			return notes.find((note) => note.startsWith("auto-approve: "));
+		};
+		return { session, status, run: (text: string) => session.prompt(text) };
+	};
+	return { faux, open };
+}
+
+test("/afk turns auto-approve on across a restart, /back turns it off, and a manual grant is not kept", async () => {
+	const pi = await harness();
+	pi.faux.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage([fauxText("ok")])));
+	const first = await pi.open();
+	await first.run("/afk");
+	await first.session.waitForIdle();
+	const restarted = await pi.open();
+	assert.equal(await restarted.status(), "auto-approve: own (command), forwarded (command)");
+	await restarted.run("/back");
+	await restarted.run("/permission-system:auto-approve on own");
+	assert.equal(await (await pi.open()).status(), "auto-approve: off");
+});

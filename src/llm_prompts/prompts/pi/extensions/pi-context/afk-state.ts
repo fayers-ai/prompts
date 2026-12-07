@@ -72,21 +72,23 @@ export function afkScaled(base: number, factor: unknown, agentDir: string): numb
 	return typeof factor === "number" && factor > 0 && afkActive(agentDir) ? Math.max(1, Math.floor(base * factor)) : base;
 }
 
-/** Keeps the state file of the session in step with `isAfk` before each run, given the run's prompt, when a message is queued during a run, given the queued messages, and at each turn end and session start, removes it at shutdown, blocks ask_user calls and shows AFK in the footer while the session is AFK, switches AFK with /afk, /back and the AFK key, and returns whether the session was AFK at the last of those. */
-export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx: ExtensionContext, prompts: string[]) => boolean): () => boolean {
+/** Keeps the state file of the session in step with `isAfk` before each run, given the run's prompt, when a message is queued during a run, given the messages queued since the last /afk, /back or AFK key, and at each turn end, session start and tree move, calling `onSwitch` with whether the user switched it and the context when AFK switches there and at each /afk, /back and AFK key, removes it at shutdown, blocks ask_user calls and shows AFK in the footer while the session is AFK, switches AFK with /afk, /back and the AFK key, and returns whether the session was AFK at the last of those. */
+export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx: ExtensionContext, prompts: string[]) => boolean, onSwitch: (afk: boolean, byUser: boolean, ctx: ExtensionContext) => void = () => {}): () => boolean {
 	let afk = false;
 	let queued: string[] = [];
-	const sync = (ctx: ExtensionContext, prompts: string[] = [], incoming: string[] = []) => {
+	const sync = (ctx: ExtensionContext, prompts: string[] = [], incoming: string[] = [], byUser = false) => {
 		if (!ctx.hasPendingMessages()) queued = [];
 		queued = [...queued, ...incoming];
 		const now = isAfk(ctx, [...queued, ...prompts]);
 		if (now !== afk || now) writeAfkState(agentDir, ctx.sessionManager.getSessionId(), now);
 		ctx.ui.setStatus("afk", now ? "AFK" : undefined);
+		if (now !== afk || byUser) onSwitch(now, byUser, ctx);
 		afk = now;
 	};
 	const setAfk = (ctx: ExtensionContext, on: boolean, note = "") => {
 		pi.appendEntry(AFK_MODE_ENTRY, { on });
-		sync(ctx);
+		queued = [];
+		sync(ctx, [], [], true);
 		const content = on ? `The user is AFK. MUST read and follow the afk skill.${note ? ` Their note: ${note}` : ""}` : "The user is back. MUST follow the afk skill's Handover section, then stop following the afk skill.";
 		pi.sendMessage({ customType: "afk-notice", content, display: true }, { triggerTurn: true, deliverAs: "steer" });
 	};
@@ -110,6 +112,7 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		if (event.message.role === "user") queued = queued.slice(1);
 	});
 	pi.on("turn_end", (_event, ctx) => sync(ctx));
+	pi.on("session_tree", (_event, ctx) => sync(ctx));
 	pi.on("session_shutdown", (_event, ctx) => {
 		afk = false;
 		writeAfkState(agentDir, ctx.sessionManager.getSessionId(), false);
