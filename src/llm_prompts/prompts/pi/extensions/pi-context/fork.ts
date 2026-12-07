@@ -702,15 +702,15 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (!current || !isLive(current) || runSignal.aborted) return;
 			const end = { ...endOf(ref, turn, merged.landing), lastRequestAt: turn.lastRequestAt, context: turn.context };
 			const text = turn.error ?? replyOf(turn);
-			const { next } = current;
 			const proceeds = end.state === "done" || end.state === "found-it";
 			const merge = merged.landing && tree ? `[merge: ${describeLanding(merged.landing, tree)}]` : tree && (await dropIfClean(tree)) ? "[merge: worktree removed: clean]" : undefined;
+			const { next, nextWork, nextTurns, nextPriority } = registry.get(runId) ?? current;
 			const kept = next !== undefined && !proceeds && `[queued task kept: ${next}]`;
 			const note = [merged.waited, merge, kept].filter(Boolean).join(" ") || undefined;
 			background.finish(ctx, runId, end, turn.error ?? turn.reply ?? text, note);
 			const ended = registry.get(runId);
 			if (!(ended?.stub && ended.state === "done")) pi.appendEntry("result-cap", { ref: end.ref, text: merged.landing?.state === "escalated" && tree ? `${text}\n[merge: ${describeLanding(merged.landing, tree, true)}]` : text });
-			if (next !== undefined && proceeds) await continueRun(ctx, name, next, `next-${newRunId()}`, false, current.nextWork, current.nextTurns, current.nextPriority);
+			if (next !== undefined && proceeds) await continueRun(ctx, name, next, `next-${newRunId()}`, false, nextWork, nextTurns, nextPriority);
 		};
 		const onFail = async (error: unknown) => {
 			if (registry.get(runId)?.state === "cancelled") fs.rmSync(path.join(run.files, QUEUED_ENTRIES), { force: true });
@@ -997,7 +997,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	pi.registerTool({
 		name: "fork_steer",
 		label: "Fork steer",
-		description: "Send a message to a live background fork. It reaches the fork after its current tool calls, before its next model call. A finished fork instead resumes in the background with the message as its new task, at priority when given.",
+		description: "Send a message to a live background fork. It reaches the fork after its current tool calls, before its next model call. A finished fork instead resumes in the background with the message as its new task, at priority when given. A fork whose last prompt ended before it replied queues the message as its next task.",
 		promptSnippet: "Steer a live background fork, or resume a finished one",
 		parameters: Type.Object({ name: Type.String({ description: "Name of the background fork" }), message: Type.String({ description: "What the fork should do differently or also do" }), turns: TURNS_PARAM, priority: PRIORITY_PARAM }),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
@@ -1011,8 +1011,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	async function steerFork(ctx: ExtensionToolContext, name: string, message: string, callId: string, refs: boolean, turns?: number, priority?: Priority) {
 		const target = (registry.unarchive(name), steerTarget(registry, name));
 		if (target && !isLive(target)) return continueRun(ctx, name, message, callId, false, undefined, turns, priority);
-		if (target && turns) registry.update(target.id, { turnLimit: budgetTurns(registry, target.id, turns) });
-		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message);
+		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority });
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}` }], details: { name } };
 	}
 
