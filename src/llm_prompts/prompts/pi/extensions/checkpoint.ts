@@ -334,11 +334,16 @@ export default function (pi: ExtensionAPI) {
 			const mode = params.mode ?? "summary";
 			if (mode === "summary" && !params.summary) throw new Error("rewind in summary mode needs a summary");
 			if (mode === "summary") {
-				const region = foldRegion(entries, kept).filter((entry) => !callIds(entry.sourceEntry.message).includes(toolCallId));
-				const folded = textTokens(...region.flatMap((entry) => entry.messages.map((message) => message.content)));
+				const foldedFrom = (index: number) =>
+					textTokens(...foldRegion(entries, index).filter((entry) => !callIds(entry.sourceEntry.message).includes(toolCallId)).flatMap((entry) => entry.messages.map((message) => message.content)));
+				const folded = foldedFrom(kept);
 				const summary = textTokens(params.summary);
-				if (summary > folded)
-					throw new Error(`the summary has ~${summary} tokens, more than the ~${folded} tokens of the steps it folds. Shorten the summary, use mode raw, or rewind to an earlier target.`);
+				if (summary > folded) {
+					const back = recentCalls(entries).findIndex((call) => boundary(entries, call.callId) < kept && foldedFrom(boundary(entries, call.callId)) >= summary);
+					const keeps = folded === 0 ? ` A rewind keeps its target's own call and result, so "${target}" folds only what came after it.` : "";
+					const fix = back < 0 ? "Shorten the summary or use mode raw." : `Rewind to "-${back + 1}" to fold more, shorten the summary or use mode raw.`;
+					throw new Error(`the summary has ~${summary} tokens, more than the ~${folded} tokens of the steps it folds.${keeps} ${fix}`);
+				}
 			}
 			return reply(`rewinding to "${target}"`, { action: "rewind", target, mode, summary: params.summary });
 		},

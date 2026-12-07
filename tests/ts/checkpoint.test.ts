@@ -55,13 +55,13 @@ describe("checkpoint tool", () => {
 
 	test("a rewind defaults to the latest mark and rejects unknown or folded marks and a summary longer than the steps it folds", async () => {
 		const { ext, ctx } = await load(TWO_MARKS, ["r3"]);
-		assert.equal((await ext.callTool("checkpoint", { action: "rewind", summary: "s" }, ctx)).details.target, "a");
+		assert.equal((await ext.callTool("checkpoint", { action: "rewind", summary: "x".repeat(60) }, ctx)).details.target, "a");
 		await assert.rejects(ext.callTool("checkpoint", { action: "rewind", target: "b", summary: "s" }, ctx), /unknown checkpoint "b".*a/);
 		await assert.rejects(load([]).then(({ ext, ctx }) => ext.callTool("checkpoint", { action: "rewind", summary: "s" }, ctx)), /no marks to rewind to\. Target a mark \(none yet\), -N/);
-		await assert.rejects(ext.callTool("checkpoint", { action: "rewind" }, ctx), /needs a summary/);
-		const rewindA = (summary: string) => ext.tools.checkpoint.execute("c5", { action: "rewind", target: "a", summary }, undefined, undefined, ctx);
-		await assert.rejects(rewindA("x".repeat(400)), /summary has ~100 tokens, more than the ~15 tokens of the steps it folds\. Shorten the summary, use mode raw, or rewind to an earlier target/);
-		assert.equal((await rewindA("x".repeat(60))).details.target, "a");
+		const rewindTo = (target: string, summary: string) => ext.tools.checkpoint.execute("c5", { action: "rewind", target, summary }, undefined, undefined, ctx);
+		await assert.rejects(rewindTo("a", "x".repeat(400)), /summary has ~100 tokens, more than the ~15 tokens of the steps it folds\. Shorten the summary or use mode raw\.$/);
+		await assert.rejects(rewindTo("-1", "x".repeat(20)), /more than the ~0 tokens of the steps it folds\. A rewind keeps its target's own call and result, so "-1" folds only what came after it\. Rewind to "-2" to fold more, shorten the summary or use mode raw\.$/);
+		await assert.rejects(rewindTo("a", ""), /needs a summary/);
 	});
 
 	test("an error result is never folded", async () => {
