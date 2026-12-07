@@ -492,6 +492,7 @@ def test_an_update_refuses_with_a_retry_note_while_an_update_check_holds_the_loc
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(auto_update, "state_dir", lambda: tmp_path)
+    monkeypatch.setattr(auto_update, "LOCK_WAIT_SECONDS", 0)
     with (
         auto_update.lock(check=True),
         patch("sys.argv", ["llm-prompts", "update", "--only", "x.md"]),
