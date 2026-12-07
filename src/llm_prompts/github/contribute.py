@@ -709,10 +709,14 @@ def _base_reader(repo: Path, base: str) -> Callable[[str], str]:
     return read
 
 
-def check_body(body_file: Path, repo: Path) -> int:
-    """Print each problem in the PR body at ``body_file`` against ``repo``'s template and return 1 when there is one."""
+def check_body(body_file: str | Path, repo: Path) -> int:
+    """Print each problem in the PR body at ``body_file`` (stdin for ``-``) against ``repo``'s template and return 1 when there is one."""
     try:
-        body = body_file.read_text(encoding="utf-8")
+        body = (
+            sys.stdin.read()
+            if body_file == "-"
+            else Path(body_file).read_text(encoding="utf-8")
+        )
     except OSError as error:
         print(f"PR body: {body_file}: {error.strerror}", file=sys.stderr)
         return 1
