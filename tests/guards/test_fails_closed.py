@@ -1,8 +1,12 @@
+import fcntl
+
 from cline_hooks.core.plugin import HookResult, HooksPlugin, collect_hook_results
 import pytest
 
 from llm_prompts.guards.artifact_text import ArtifactText
 from llm_prompts.guards.commit_guard import CommitGuard, PrimaryCheckoutGuard
+from llm_prompts.guards.gate import GatePlugin
+from llm_prompts.tools import auto_update
 
 
 def _raise(*_args: object, **_kwargs: object) -> HookResult | None:
@@ -17,3 +21,17 @@ def test_a_guard_that_raises_blocks_the_shell_call(
     result = collect_hook_results([guard()], "PreShell", command="git commit -m x")
     assert result.block
     assert f"cline-hook plugins --disable {guard.__name__}" in result.block
+
+
+class _HalfInstalled(GatePlugin):
+    def on_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
+        raise ImportError("cannot import name 'agent_levels' from 'llm_prompts.render'")
+
+
+def test_a_guard_import_error_skips_the_guard_only_while_an_update_runs() -> None:
+    auto_update.state_dir().mkdir(parents=True, exist_ok=True)
+    with auto_update.lock_path().open("a") as lock_file:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        during = collect_hook_results([_HalfInstalled()], "PreShell", command="ls")
+    after = collect_hook_results([_HalfInstalled()], "PreShell", command="ls")
+    assert (bool(during.block), bool(after.block)) == (False, True)
