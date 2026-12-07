@@ -23,6 +23,7 @@ Reason = Literal[
     "invalid_tool_paths",
     "tool_install_failed",
     "tool_unstartable",
+    "plugin_load_failed",
     "installed_edits",
     "source_migration_failed",
     "held_source_needs_install",
