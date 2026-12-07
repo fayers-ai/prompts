@@ -202,6 +202,14 @@ export default function (pi: ExtensionAPI) {
 	events = pi.events;
 	useLinkSources(pi.events);
 	let offered = false;
+	/** The sorted stale ask keys last told per call site, so each tells the lead only when its stale set changes. */
+	const told = { turn: "", reply: "" };
+	const staleLine = (site: keyof typeof told, stale: { key: string; reason: string }[]) => {
+		const keys = stale.map(({ key }) => key).sort().join(" ");
+		const changed = keys !== told[site];
+		told[site] = keys;
+		return changed && keys ? `${STALE_LEAD}${staleText(stale)}` : "";
+	};
 	let lastRead = 0;
 	let reading: Promise<void> | undefined;
 	let followUp: Promise<void> | undefined;
@@ -261,6 +269,7 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", (_event, ctx) => {
 		offered = false;
+		Object.assign(told, { turn: "", reply: "" });
 		lastRead = 0;
 		refresh(ctx);
 		clearInterval(timer);
@@ -280,8 +289,7 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("before_agent_start", (_event, ctx) => {
 		void refreshLinks(ctx);
-		const stale = staleNote(ctx, true);
-		const content = [offered ? undefined : pickup(ctx), stale && `${STALE_LEAD}${stale}`].filter(Boolean).join("\n");
+		const content = [offered ? undefined : pickup(ctx), staleLine("turn", staleAsks(ctx, true))].filter(Boolean).join("\n");
 		offered = true;
 		if (content) return { message: { customType: PICKUP_TYPE, content, display: false } };
 	});
@@ -306,8 +314,8 @@ export default function (pi: ExtensionAPI) {
 			const cap = maxWork();
 			const reply = (text: string) => {
 				refresh(ctx);
-				const stale = staleNote(ctx);
-				return { content: [{ type: "text" as const, text: stale ? `${text}\n${STALE_LEAD}${stale}` : text }], details: {} };
+				const stale = staleLine("reply", staleAsks(ctx));
+				return { content: [{ type: "text" as const, text: stale ? `${text}\n${stale}` : text }], details: {} };
 			};
 			if (params.action === "list") return reply(rows.map((row) => [`${row.status} ${row.key}: ${row.text}`, ...(row.links ?? []).map((link) => `  ${link.ref}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
 			const key = params.key ?? "";
