@@ -308,16 +308,16 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(repo, "rev-parse", "feature/pr"), git(repo, "rev-parse", "HEAD"));
 	});
 
-	test("names the worktree that has a diverged local branch checked out and leaves the branch alone", async () => {
-		const repo = originRepo("kept-checked-out");
-		git(repo, "push", "-q", "origin", "origin/main:refs/heads/feature/pr");
-		const other = path.join(scratch, "kept-checked-out-other");
-		git(repo, "worktree", "add", "-q", "-b", "feature/pr", other);
-		const tip = git(repo, "rev-parse", "feature/pr");
-		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-checked-out", { branch: "feature/pr" }), new RegExp(`checked out in ${fs.realpathSync(other)}:`));
-		assert.equal(git(other, "symbolic-ref", "--short", "HEAD"), "feature/pr");
-		assert.equal(git(repo, "rev-parse", "feature/pr"), tip);
-	});
+	for (const [kind, start] of [["diverged", "HEAD"], ["contained", "origin/main"]])
+		test(`names the worktree that has a ${kind} local branch checked out, and the fix, and leaves the branch alone`, async () => {
+			const repo = originRepo(`kept-checked-out-${kind}`);
+			const other = path.join(scratch, `kept-checked-out-${kind}-other`);
+			git(repo, "worktree", "add", "-q", "-b", "feature/pr", other, start);
+			const tip = git(repo, "rev-parse", "feature/pr");
+			await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), `own-kept-checked-out-${kind}`, { base: "origin/main", branch: "feature/pr" }), new RegExp(`checked out in ${fs.realpathSync(other)}: remove that worktree, or pick a new branch name$`));
+			assert.equal(git(other, "symbolic-ref", "--short", "HEAD"), "feature/pr");
+			assert.equal(git(repo, "rev-parse", "feature/pr"), tip);
+		});
 
 	test("continues a kept local branch ahead of its origin branch when base names the branch", async () => {
 		const repo = originRepo("kept-rebased");
