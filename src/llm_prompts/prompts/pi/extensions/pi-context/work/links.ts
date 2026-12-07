@@ -170,7 +170,7 @@ const wakeText = (event: string) => {
 	return WAKE_TEXT[name]?.(detail.join(" "));
 };
 
-/** Sets each link's state, events and comments from what `readStates` read. Returns whether any changed, and a `<ref> <text>` line for each wake event a link newly shows since its last read. */
+/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline. Returns whether any changed, and a `<ref> <text>` line for each wake event a link newly shows since its last read. */
 export function applyStates(links: Link[], states: Map<string, Read>): { changed: boolean; woke: string[] } {
 	let changed = false;
 	const woke: string[] = [];
@@ -180,6 +180,7 @@ export function applyStates(links: Link[], states: Map<string, Read>): { changed
 		const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];
 		woke.push(...new Set(fresh.flatMap((event) => wakeText(event) ?? []).map((text) => `${link.ref} ${text}`)));
 		changed ||= read.state !== link.state || read.comments !== link.comments || read.events.join() !== link.events?.join() || read.readAt !== link.readAt;
+		if (!link.events) link.seen ??= read.comments;
 		Object.assign(link, read);
 	}
 	return { changed, woke };
@@ -198,6 +199,14 @@ export const prsWaitable = (links: Link[] = []) => changes(links).length > 0 && 
 
 /** Whether an ask waiting on its PRs can end: it has a PR and each PR merged. */
 export const prsLanded = (links: Link[] = []) => changes(links).length > 0 && changes(links).every((link) => shows(link, "merged"));
+
+const UNREADY = new Set(["draft", "conflicts", "ci-approval"]);
+
+/** Whether a finished fork can leave an ask to its PRs: each read merged, or open out of draft, conflicts and CI approval, with no comments since its `seen` baseline and nothing to act on. */
+export const prsReady = (links: Link[] = []) => prsWaitable(links) && changes(links).every((link) => !UNREADY.has(link.state ?? "") && link.comments === link.seen) && !waitingReason(links);
+
+/** Whether an ask links a PR not read yet. */
+export const prsUnread = (links: Link[] = []) => changes(links).some((link) => link.events === undefined);
 
 /** Why an ask waiting on its PRs needs action, or undefined. */
 function waitingReason(links: Link[]): string | undefined {
