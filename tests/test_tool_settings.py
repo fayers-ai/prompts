@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
+import tomlkit
 from pydantic import BaseModel, Field, PositiveInt
 
 from llm_prompts.config import tool_settings
@@ -303,3 +304,47 @@ def test_the_report_marks_a_file_value_its_schema_rejects(
         '  enabled = "false" (invalid: enabled must be boolean)  # Turn it on'
         in tool_settings.report(tool_settings.load_tools())
     )
+
+
+class _Heavy(BaseModel):
+    model: str = Field(default="opus", description="Heavy model")
+
+
+class _Dream(BaseModel):
+    keep: int = Field(default=5, description="Runs kept")
+    heavy: _Heavy = _Heavy()
+
+
+class _Grouped(BaseModel):
+    enabled: bool = Field(default=False, description="Turn it on")
+    dream: _Dream = Field(default=_Dream(), description="Dreaming")
+
+
+def test_a_nested_table_shows_each_setting_under_its_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('[dream.heavy]\nmodel = "sonnet"\n', encoding="utf-8")
+    _install(monkeypatch, [_export(path, _Grouped)], {"cline-hooks"})
+
+    assert tool_settings.report(tool_settings.load_tools())[2:] == [
+        "  enabled = false (default)  # Turn it on",
+        "  dream.keep = 5 (default)  # Runs kept",
+        '  dream.heavy.model = "sonnet"  # Heavy model',
+    ]
+
+
+def test_a_value_in_the_place_of_its_table_is_not_overwritten() -> None:
+    setting = tool_settings.scalar_settings(_Grouped.model_json_schema())[1]
+
+    with pytest.raises(TypeError, match="dream in the file is not a table"):
+        setting.put({"dream": 5}, 9)
+
+
+def test_a_nested_setting_is_saved_in_its_table() -> None:
+    doc = tomlkit.parse("enabled = true\n")
+    setting = tool_settings.scalar_settings(_Grouped.model_json_schema())[1]
+
+    setting.put(doc, 9)
+
+    assert tomlkit.dumps(doc) == "enabled = true\n\n[dream]\nkeep = 9\n"
