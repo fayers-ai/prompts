@@ -143,7 +143,6 @@ describe("work link wakes", () => {
 			for (const listener of listeners) listener(run);
 		};
 	}
-	const statusOf = async (ext: any, ctx: object, want: RegExp) => (await waitForEntry(() => ext.module.sessionWork(ctx), (row) => want.test(row.status), 3000).catch(() => undefined), ext.module.sessionWork(ctx)[0].status);
 
 	test("a doing ask whose fork ended on a PR out of draft with CI not awaiting approval waits on that PR unflagged, else stays doing", async () => {
 		try {
@@ -156,7 +155,7 @@ describe("work link wakes", () => {
 				end("https://github.com/acme/widgets/pull/5");
 				assert.doesNotMatch(ext.module.workNote(ctx), /stale/);
 				await waitForEntry(() => ext.module.sessionWork(ctx)[0].links ?? [], (link) => link.events !== undefined, 5000);
-				assert.equal(await statusOf(ext, ctx, /waiting/), status, JSON.stringify(fields));
+				assert.equal(ext.module.sessionWork(ctx)[0].status, status, JSON.stringify(fields));
 			}
 		} finally {
 			delete (globalThis as any)[Symbol.for("pi-context.registry")];
@@ -172,7 +171,7 @@ describe("work link wakes", () => {
 			await ext.fire("session_start", { reason: "startup" }, ctx);
 			assert.equal(ext.module.sessionWork(ctx)[0].status, "doing");
 			end();
-			assert.equal(await statusOf(ext, ctx, /done/), "done");
+			assert.equal(ext.module.sessionWork(ctx)[0].status, "done");
 		} finally {
 			delete (globalThis as any)[Symbol.for("pi-context.registry")];
 		}
@@ -187,7 +186,7 @@ describe("work link wakes", () => {
 			pr({ comments: "i1" });
 			await wakes(1);
 			end();
-			assert.equal(await statusOf(ext, ctx, /waiting/), "doing");
+			assert.equal(ext.module.sessionWork(ctx)[0].status, "doing");
 		} finally {
 			delete (globalThis as any)[Symbol.for("pi-context.registry")];
 		}
