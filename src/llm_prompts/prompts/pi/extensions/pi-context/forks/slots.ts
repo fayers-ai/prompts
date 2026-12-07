@@ -6,9 +6,9 @@ import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-const SLOT_POLL_MS = 1000;
-/** How long a process waits before it refills a slot it freed, so other processes' waiters, which poll every SLOT_POLL_MS, get it first. */
-const SLOT_GRACE_MS = 1.5 * SLOT_POLL_MS;
+/** How often a waiter polls the slot files. A process waits 1.5 polls before it refills a slot it freed, so other processes' waiters get it first. */
+export const SLOT_POLL = { ms: 1000 };
+const graceMs = () => 1.5 * SLOT_POLL.ms;
 
 let rootSlotsDir: string | undefined;
 
@@ -61,7 +61,7 @@ const liveDeadline = (deadline: number): number => (deadline > Date.now() ? dead
 /** Orders waiters by priority, then by live deadline. */
 const waitOrder = (a: { priority: Priority; deadline: number }, b: { priority: Priority; deadline: number }): number => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || liveDeadline(a.deadline) - liveDeadline(b.deadline) || 0;
 
-/** Lets at most `limit()` jobs run at once across every process that shares the slot files in `dir`, the root session and its delegates: the rest wait in order of priority and start as a running one ends, first giving the freed slot to other processes' waiters, which each leave a `wait-` file in `dir` holding their pid and the deadline and priority of their first waiter, for SLOT_GRACE_MS, unless a waiter here comes first in order of priority and deadline. No job takes a slot while another process's first waiter comes before it in that order. A team's slot file ends in TEAM_MARK, and teams hold at most `limit() - 1` slots, so teams that wait on their members cannot fill every slot. An urgent job may take one slot over `limit()` and ignores the load. Other jobs wait while `load()` is over MAX_LOAD_PER_CORE. */
+/** Lets at most `limit()` jobs run at once across every process that shares the slot files in `dir`, the root session and its delegates: the rest wait in order of priority and start as a running one ends, first giving the freed slot to other processes' waiters, which each leave a `wait-` file in `dir` holding their pid and the deadline and priority of their first waiter, for 1.5 polls of SLOT_POLL, unless a waiter here comes first in order of priority and deadline. No job takes a slot while another process's first waiter comes before it in that order. A team's slot file ends in TEAM_MARK, and teams hold at most `limit() - 1` slots, so teams that wait on their members cannot fill every slot. An urgent job may take one slot over `limit()` and ignores the load. Other jobs wait while `load()` is over MAX_LOAD_PER_CORE. */
 export class Slots {
 	private waiting: (((slot: string) => void) & { team: boolean; deadline: number; priority: Priority; fail: (error: Error) => void })[] = [];
 	private poll: ReturnType<typeof setInterval> | undefined;
@@ -130,7 +130,7 @@ export class Slots {
 				this.waiting.splice(this.waiting.filter((waiter) => waitOrder(waiter, start) <= 0).length, 0, start);
 				signal?.addEventListener("abort", leave, { once: true });
 				this.markWaiting();
-				this.poll ??= setInterval(() => this.drain(), SLOT_POLL_MS);
+				this.poll ??= setInterval(() => this.drain(), SLOT_POLL.ms);
 			}));
 		try {
 			return await job(slot);
@@ -138,8 +138,8 @@ export class Slots {
 			fs.rmSync(slot, { force: true });
 			const other = this.othersFirst();
 			if (other && (!this.waiting[0] || waitOrder(other, this.waiting[0]) <= 0)) {
-				this.graceUntil = Date.now() + SLOT_GRACE_MS;
-				setTimeout(() => this.drain(), SLOT_GRACE_MS).unref();
+				this.graceUntil = Date.now() + graceMs();
+				setTimeout(() => this.drain(), graceMs()).unref();
 			} else this.drain();
 		}
 	}
