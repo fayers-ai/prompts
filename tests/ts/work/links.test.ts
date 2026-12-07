@@ -173,6 +173,22 @@ describe("work link wakes", () => {
 		}
 	});
 
+	test("a fork that ends on a PR whose read shows no state wakes the lead", async () => {
+		try {
+			const end = fork();
+			const { ext, work, ctx, sent } = await lead();
+			fs.writeFileSync(lines, "");
+			await work({ action: "add", key: "a", text: "fix a" });
+			await ext.fire("session_start", { reason: "startup" }, ctx);
+			end("https://github.com/acme/widgets/pull/5");
+			const [message, options] = await waitForEntry(() => sent, ([message]) => /acme\/widgets#5/.test(message.content), 5000);
+			assert.match(message.content, /^work: a: could not read acme\/widgets#5\.$/);
+			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
+		} finally {
+			delete (globalThis as any)[Symbol.for("pi-context.registry")];
+		}
+	});
+
 	test("a doing ask whose PRs merged before its fork ended ends when the fork ends", async () => {
 		try {
 			const end = fork();

@@ -1,4 +1,4 @@
-// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and wakes the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens.
+// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens. A merge alone does not start the lead's turn.
 // Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in one of these repos and has no linked issue gets a note naming the `work link` fix. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
 import fs from "node:fs";
@@ -11,6 +11,7 @@ import { maxWork } from "./pi-context/fork.ts";
 import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { forkRegistry, pidAlive } from "./pi-context/registry.ts";
 import { useIssueNotes } from "./pi-context/work/issue-note.ts";
+import { deliveryOf } from "./pi-context/wake.ts";
 import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, parseLink, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, useLinkSources } from "./pi-context/work/links.ts";
 import { fileOf, readFile, repoDir, STATUSES, writeFile, type Status, type WorkFile, type WorkRow } from "./pi-context/work/store.ts";
 
@@ -72,6 +73,16 @@ const capLine = (rows: WorkRow[], key: string) =>
 
 /** Whether this session's doing asks fill the work cap. */
 export const workFull = (ctx: Session) => active(sessionWork(ctx)) >= maxWork(undefined, ctx.cwd);
+
+let staleSeen = new Set<string>();
+
+/** Whether this session's asks need the lead to act: one went stale since the last call, or a queued one can start. */
+export function workWakes(ctx: Session): boolean {
+	const stale = staleAsks(ctx, true).map(({ key, reason }) => `${key} ${reason}`);
+	const fresh = stale.some((line) => !staleSeen.has(line));
+	staleSeen = new Set(stale);
+	return fresh || Boolean(nextLine(sessionWork(ctx), ctx.cwd));
+}
 
 /** `[work: A/N | queued: c]` for the asks of this session, or "" when none is open. */
 export function workNote(ctx: Session): string {
@@ -189,7 +200,7 @@ export default function (pi: ExtensionAPI) {
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let unsubscribe: (() => void) | undefined;
 
-	/** Reads the state of this session's tracked links at most every LINK_REFRESH_MS, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged, wakes the lead once per wake event a link newly shows, and with wake also tells it of new stale asks. */
+	/** Reads the state of this session's tracked links at most every LINK_REFRESH_MS, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged, tells the lead once of the wake events links newly show, with force of each link the read showed no state for, and with wake also of new stale asks, starting its turn unless the events are all QUIET_EVENTS and no queued ask can start. */
 	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true } = {}): Promise<void> {
 		const started = generation;
 		if (reading) {
@@ -212,15 +223,17 @@ export default function (pi: ExtensionAPI) {
 			const rows = readFile(file).rows;
 			const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states) }));
 			const changed = applied.some((row) => row.changed);
-			const woke = applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)).join(", ");
+			const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${link.ref}`)) : [];
+			const woke = [...applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)), ...missed].join(", ");
 			const waited = waitAsks(rows);
 			const landed = landAsks(rows, ctx.cwd);
-			if (!changed && !landed && !waited) return;
+			if (!changed && !landed && !waited && !missed.length) return;
 			writeFile(file, rows);
 			refresh(ctx);
 			const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
 			const content = [woke && `work: ${woke}.`, landed, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
-			if (content) pi.sendMessage({ customType: LINKS_TYPE, content, display: false }, { deliverAs: "steer", triggerTurn: true });
+			const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(landed && nextLine(rows, ctx.cwd));
+			if (content) pi.sendMessage({ customType: LINKS_TYPE, content, display: false }, deliveryOf(wakes));
 		})().finally(() => (reading = undefined));
 		return reading;
 	}
@@ -249,7 +262,7 @@ export default function (pi: ExtensionAPI) {
 		if (!waited && !landed) return;
 		writeFile(file, rows);
 		refresh(ctx);
-		if (landed) pi.sendMessage({ customType: LINKS_TYPE, content: landed, display: false }, { deliverAs: "steer", triggerTurn: true });
+		if (landed) pi.sendMessage({ customType: LINKS_TYPE, content: landed, display: false }, deliveryOf(Boolean(nextLine(rows, ctx.cwd))));
 	}
 
 	pi.on("session_start", (_event, ctx) => {

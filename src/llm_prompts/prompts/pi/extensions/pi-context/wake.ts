@@ -4,6 +4,7 @@ import type { ThemeColor } from "@earendil-works/pi-coding-agent";
 import { MAX_BODY_CHARS, OUTCOME_CODES, projectReply } from "./outcome.ts";
 import type { Run } from "./registry.ts";
 import { replyText, type Reply } from "./reply.ts";
+import { refLinks } from "./work/links.ts";
 
 export type WakeReason = "blocked-on-user" | "failed" | "notify" | "invalid" | "error" | "lost" | "finished";
 
@@ -27,6 +28,15 @@ export const askLines = (text: string): string[] => text.split("\n").filter((lin
 
 /** Whether the user sees a run's digest line: it failed, is blocked on the user, was lost, or carries an ASK or DENIED line. */
 export const showsUser = (run: Run): boolean => ["blocked", "failed", "lost"].includes(run.state) || askLines(run.unread ?? "").length > 0;
+
+/** Whether a run's reply ref names a GitHub PR, which the `work` tool links to the ask the run staffs. */
+const linksPr = (run: Run) => Boolean(run.work) && refLinks(run.replyRef).some((link) => link.kind === "pr");
+
+/** Whether the digest of `runs` needs the lead to act: a run that did not end plainly done or found-it, has an ASK or DENIED line, or does not link a PR to the ask it staffs. */
+export const needsLead = (runs: Run[]): boolean => runs.some((run) => wakeReason(run) !== "finished" || askLines(run.unread ?? "").length > 0 || !linksPr(run));
+
+/** The sendMessage options of a background note: one that `wakes` starts a turn on an idle lead, any other waits in the session for its next turn. */
+export const deliveryOf = (wakes: boolean) => (wakes ? { deliverAs: "steer" as const, triggerTurn: true } : { deliverAs: "steer" as const });
 
 /** The lines of a reply main may keep, each marked whole when it is never cut: a reply call's verdict, findings, asks and denials, then its report quoted, or a text reply's ASK and DENIED lines. */
 function digestParts(reply: string | Reply): { lines: { line: string; whole: boolean }[]; cut: boolean } {

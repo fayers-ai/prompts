@@ -200,6 +200,14 @@ describe("work", () => {
 		assert.equal(ext.module.workNote(ctx), "[work: 1/1 | queued: b | stale: a (no live fork or process on it)]");
 	});
 
+	test("workWakes holds once for each ask that went stale since it last ran", async () => {
+		const { ext, work, ctx } = await load(2);
+		await work({ action: "add", key: "a", text: "fix a" });
+		assert.deepEqual([ext.module.workWakes(ctx), ext.module.workWakes(ctx)], [true, false]);
+		await work({ action: "add", key: "b", text: "fix b" });
+		assert.deepEqual([ext.module.workWakes(ctx), ext.module.workWakes(ctx)], [true, false]);
+	});
+
 	test("a fork's work key staffs that ask alone, whatever its name and task say, and a resumed fork staffs the one ask its new task names, else its earlier ask", async () => {
 		const { ext, work, ctx } = await load(3);
 		const registry = Symbol.for("pi-context.registry");
@@ -301,6 +309,20 @@ describe("work", () => {
 			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 			assert.match(message.content, /work: done a, its PRs merged\. Next queued: b\./);
 			assert.match(await work({ action: "list" }), /done a: fix a[\s\S]*b \(its PR merged\)/);
+		});
+
+		test("a merged PR ends the ask waiting on it without starting a lead turn when nothing else needs the lead", async () => {
+			const sent: any[] = [];
+			const { ext, work, ctx } = await load(1, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
+			report(prLine("o/r#1", {}));
+			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
+			await work({ action: "wait", key: "a", on: "pr" });
+			report(prLine("o/r#1", { state: "CLOSED", merged: "true" }));
+			await ext.fire("session_start", { reason: "reload" }, ctx);
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			const [message, options] = await waitForEntry(() => sent, () => true, 5000);
+			assert.deepEqual(options, { deliverAs: "steer" });
+			assert.match(message.content, /work: done a, its PRs merged\.$/);
 		});
 
 		test("wait refuses an ask with no open pinned ask, and wait on pr one whose linked PRs are not all read and open or merged, naming the alternatives", async () => {
