@@ -827,7 +827,7 @@ describe("fork tool", () => {
 			const stub = registryOf().all().find((run) => run.name.startsWith("stub-"))!;
 			const published = path.join(agentDir, "pi-context", "stubs", stub.name.slice("stub-".length), "session", "session.jsonl");
 			const before = fs.readFileSync(published, "utf8");
-			assert.equal(stub.stub, true);
+			assert.equal(stub.stub, "reader");
 			await assert.rejects(tools.fork.execute("call-2", { task: "x", from: stub.name }, undefined, undefined, ctx), /no finished fork/);
 			await assert.rejects(tools.fork_resume.execute("r", { name: stub.name, task: "x" }, undefined, undefined, ctx));
 			await tools.fork.execute("call-3", { task: "STUB_REPORT", name: "h2", model: "prov/cheap" }, undefined, undefined, ctx);

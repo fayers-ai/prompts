@@ -800,7 +800,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				}
 				const placed = { worktree: tree?.path, branch: tree?.branch, tree };
 				if (tooLarge) registry.update(runId, placed);
-				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: true }), agent: (params as { [AGENT_TYPE]?: string })[AGENT_TYPE], model, state: "running", task: params.task, work: params.work, turnLimit: params.turns, priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
+				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: (params as { [AGENT_TYPE]?: string })[AGENT_TYPE], model, state: "running", task: params.task, work: params.work, turnLimit: params.turns, priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const message = `${worktreeLine(tree, role.writes ? home : undefined)}${summary ? `Summary of the session you fork from:\n${summary}\n\n` : ""}Task: ${withNamedRefs(branchOf(ctx.sessionManager), params.task, source || tooLarge || params.model ? [] : entries)}`;
 				const queued = slotsOf(role, pool).full(role.name === "team", params.priority);
 				startRun(ctx, { id: runId, name, ref, role, tree, target, model, files, mode: tooLarge || params.model !== undefined || STUB_SOURCE in params ? "cold" : source ? "from" : "warm", pool }, { entries, message, resume: Boolean(source), stub: pool !== undefined });

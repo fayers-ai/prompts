@@ -77,12 +77,12 @@ describe("Background", () => {
 		assert.equal(background.digestMessage()?.content, undefined);
 	});
 
-	test("with a capacity, the digest names the free slots of each fork pool, where only forks of a writing role take writer slots", () => {
+	test("with a capacity, the digest names the free slots of each fork pool, where only forks of a writing role, or stubs built for one, take writer slots", () => {
 		const slots = (name: string, limit: number) => ((background.capacity = { limit: () => limit }), finishHeld(ctx(), name, done(), "OUTCOME done ref:rc"), background.digestMessage()?.content);
 		assert.equal(slots("a", 4), "[fork a done] ref rc\n1 fork still running. [slots: 4 writer, 3 reader free]");
 		assert.equal(slots("b", 1), "[fork b done] ref rc\n0 forks still running. [slots: 1 writer, 1 reader free]");
-		for (const role of ["writer", "team", "orchestrator"]) registry.start(run(role, { role }));
-		assert.equal(slots("writer", 4), "[fork writer done] ref rc\n2 forks still running. [slots: 3 writer, 3 reader free]");
+		for (const [name, role, stub] of [["writer", "writer"], ["team", "team"], ["orchestrator", "orchestrator"], ["stub-w", "reader", "writer"]] as const) registry.start(run(name, { role, stub }));
+		assert.equal(slots("writer", 4), "[fork writer done] ref rc\n3 forks still running. [slots: 2 writer, 3 reader free]");
 	});
 
 	test("while AFK is on, the slots note tells main to staff open work while a writer slot is free, or at the work cap to free asks that wait on CI", () => {
