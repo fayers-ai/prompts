@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import math
 import os
 import shutil
 import signal
@@ -32,6 +33,10 @@ UPDATE_RUNNING = "Another llm-prompts update is running. Rerun once it finishes.
 UPDATE_CHECKING = "An llm-prompts update check is running. Rerun in a few seconds."
 _CHECK_MARKER = "check"
 _SUCCESS_REASON = "All tools installed successfully."
+LOCK_WAIT_SECONDS = 120
+LOCK_WAIT_ENV = "LLM_PROMPTS_UPDATE_LOCK_WAIT"
+_LOCK_POLL_SECONDS = 1
+_sleep = time.sleep
 
 
 def state_dir() -> Path:
@@ -200,8 +205,17 @@ def lock_path() -> Path:
     return state_dir() / "auto-update.lock"
 
 
+def lock_wait() -> float:
+    """Return how long a run waits for the update lock, in seconds."""
+    try:
+        seconds = float(os.environ[LOCK_WAIT_ENV])
+    except (KeyError, ValueError):
+        return LOCK_WAIT_SECONDS
+    return seconds if math.isfinite(seconds) and seconds >= 0 else LOCK_WAIT_SECONDS
+
+
 @contextmanager
-def lock(check: bool = False) -> Iterator[bool]:
+def lock(check: bool = False, wait: float = 0) -> Iterator[bool]:
     """Yield True while this process holds the update lock, False if another holds it.
 
     With ``check``, the lock file marks the holder as an update check, which
@@ -210,17 +224,25 @@ def lock(check: bool = False) -> Iterator[bool]:
     The holder keeps the lock file open across exec and hands it to children
     through ``LOCK_FD_ENV``, so a restart in place or an ``update --auto`` child
     keeps the lock its parent took.
+
+    With ``wait``, a held lock is retried for up to that many seconds, so a run
+    that overlaps another waits for it instead of stopping.
     """
     state_dir().mkdir(parents=True, exist_ok=True)
     if _handed_over_lock(lock_path()):
         yield True
         return
     with lock_path().open("a") as lock_file:
-        try:
-            fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            yield False
-            return
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    yield False
+                    return
+                _sleep(_LOCK_POLL_SECONDS)
         lock_file.truncate(0)
         lock_file.write(_CHECK_MARKER if check else "")
         lock_file.flush()
@@ -247,25 +269,27 @@ def _fingerprint() -> str:
     return _installed_fingerprint()
 
 
-def run(fingerprint: str, hold: Sequence[str] = ()) -> None:
+def run(hold: Sequence[str] = ()) -> None:
     """Run ``llm-prompts update --auto`` once, logging its output and recording a failure.
 
     Reports what stopped it when it does not run, and logs the exit status of a failed run.
     A run killed by a signal clears the failure record, so the next session start retries it.
 
     Args:
-        fingerprint: The installed versions the update was started at.
         hold: Names of sources whose update check failed, kept at their installed versions
             with each checkout ``held_checkouts`` names.
     """
     from ..cli import PARTIAL_UPDATE_EXIT, _get_installed_version
 
-    with telemetry.Run(_get_installed_version) as report, lock() as held:
+    with (
+        telemetry.Run(_get_installed_version) as report,
+        lock(wait=lock_wait()) as held,
+    ):
         if not held:
             report.begin("update", ["--auto"])
             report.outcome, report.exit_reason = "stopped", "update_running"
             return
-        if (blocked := blocker(fingerprint)) is not None:
+        if (blocked := blocker(fingerprint := _fingerprint())) is not None:
             report.begin("update", ["--auto"])
             report.outcome, report.auto_update = "blocked", blocked
             _log_blocker(blocked, fingerprint)
@@ -332,8 +356,7 @@ def start(
         [
             *python_argv(),
             "-c",
-            "import sys; from llm_prompts.tools.auto_update import run; run(sys.argv[1], sys.argv[2:])",
-            fingerprint,
+            "import sys; from llm_prompts.tools.auto_update import run; run(sys.argv[1:])",
             *dict.fromkeys([*hold, *(name for _, name in held)]),
         ],
         stdin=subprocess.DEVNULL,

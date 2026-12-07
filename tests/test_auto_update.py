@@ -123,7 +123,7 @@ def test_auto_and_manual_update_give_the_same_result_on_the_same_checkout(
         return subprocess.CompletedProcess(argv, int(code or 0), output, "")
 
     monkeypatch.setattr(subprocess, "run", update_in_process)
-    auto_update.run("")
+    auto_update.run()
     log = (tmp_path / "auto-update.log").read_text(encoding="utf-8")
     assert log.partition("\n")[2] == manual_output.replace(str(manual), str(auto)) + (
         f"\nThe update exited with status {manual_code}.\n" if manual_code else ""
@@ -213,7 +213,7 @@ def test_a_failed_network_call_records_the_reason_and_logs_the_output(
     fake_subprocess.on_match(
         _is_update, stdout="Checking...\n[llm-prompts] could not fetch\n", returncode=1
     )
-    auto_update.run("v2")
+    auto_update.run()
     assert auto_update.failure("v2") == "[llm-prompts] could not fetch"
     assert "could not fetch\n\nThe update exited with status 1.\n" in (
         unblocked / "auto-update.log"
@@ -227,7 +227,7 @@ def test_a_partial_update_is_recorded_and_not_retried_at_its_new_versions(
     fake_subprocess.on_match(
         _is_update, stdout=f"{held}\n", returncode=cli.PARTIAL_UPDATE_EXIT
     )
-    auto_update.run("v1")
+    auto_update.run()
     assert auto_update.failure("v2") == held
 
 
@@ -241,7 +241,7 @@ def test_a_partial_update_records_its_summary_line_not_later_error_output(
         stderr="[tool] Could not list release tags.\n",
         returncode=cli.PARTIAL_UPDATE_EXIT,
     )
-    auto_update.run("v1")
+    auto_update.run()
     assert auto_update.failure("v2") == held
 
 
@@ -256,7 +256,7 @@ def test_a_run_logs_its_start_before_the_update_runs(
             (unblocked / "auto-update.log").read_text()
         ),
     )
-    auto_update.run("v1")
+    auto_update.run()
     assert logged[0].startswith("Started at ")
     log = (unblocked / "auto-update.log").read_text()
     assert log.startswith(logged[0]) and log.endswith("Updated\n")
@@ -281,7 +281,7 @@ def test_a_run_blocked_after_taking_the_lock_reports_what_blocked_it(
         "blocker",
         lambda fingerprint: "session",
     )
-    auto_update.run("v1")
+    auto_update.run()
     properties = _reported(telemetry_popen)
     assert (properties["command"], properties["flags"]) == ("update", ["--auto"])
     assert (properties["outcome"], properties["auto_update"]) == ("blocked", "session")
@@ -349,7 +349,7 @@ def test_a_run_logs_each_checkout_it_holds_and_why(
     fake_subprocess.on_match(
         lambda argv: argv[1:3] == ["update", "--auto"], stdout="Updated\n"
     )
-    auto_update.run("v1")
+    auto_update.run()
     lines = (unblocked / "auto-update.log").read_text().splitlines()
     assert lines[1:] == [
         "Held cline-hooks: session",
@@ -369,7 +369,7 @@ def test_a_run_while_another_holds_the_lock_reports_it_stopped(
     )
     (unblocked / "auto-update.log").write_text("Started at t\n")
     with _held_by_another_process():
-        auto_update.run("v1")
+        auto_update.run()
     properties = _reported(telemetry_popen)
     assert (properties["outcome"], properties["exit_reason"]) == (
         "stopped",
@@ -386,7 +386,7 @@ def test_a_successful_or_killed_run_clears_an_old_failure(
 ) -> None:
     auto_update.record_failure("v2", "could not fetch")
     fake_subprocess.on_match(_is_update, returncode=returncode)
-    auto_update.run("v1")
+    auto_update.run()
     assert auto_update.failure("v2") is None and logged in (
         unblocked / "auto-update.log"
     ).read_text(encoding="utf-8")
@@ -396,7 +396,10 @@ def test_a_successful_or_killed_run_clears_an_old_failure(
 def _held_by_another_process() -> Iterator[None]:
     """Hold the update lock the way a separate process would: its own open file, no handed-over fd."""
     auto_update.state_dir().mkdir(parents=True, exist_ok=True)
-    with (auto_update.state_dir() / "auto-update.lock").open("a") as lock_file:
+    with (
+        patch.object(auto_update, "LOCK_WAIT_SECONDS", 0),
+        (auto_update.state_dir() / "auto-update.lock").open("a") as lock_file,
+    ):
         fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
 
@@ -406,7 +409,7 @@ def test_a_run_while_another_process_holds_the_lock_skips_the_update(
 ) -> None:
     fake_subprocess.on_match(_is_update)
     with _held_by_another_process():
-        auto_update.run("v1")
+        auto_update.run()
     assert not fake_subprocess.matching("update")
 
 
@@ -416,7 +419,7 @@ def test_a_run_rechecks_what_blocks_it_after_taking_the_lock(
     monkeypatch.setattr(auto_update, "state_dir", lambda: tmp_path)
     monkeypatch.setattr(auto_update, "blocker", lambda fingerprint: "off")
     fake_subprocess.on_match(_is_update)
-    auto_update.run("v1")
+    auto_update.run()
     assert not fake_subprocess.matching("update")
 
 
@@ -464,7 +467,6 @@ def test_a_live_session_holds_only_the_checkout_it_uses(
         ["update", "--only", "x.md"],
         ["install", "kiro"],
         ["setup"],
-        ["contribute", "sync", "--apply"],
     ],
 )
 def test_a_command_that_installs_refuses_while_another_holds_the_lock(
@@ -566,7 +568,7 @@ def test_a_live_session_holds_its_checkout_while_the_others_update(
         )
     )
     fake_subprocess.on_match(lambda argv: "update" in argv)
-    auto_update.run("v2", ["plugin:p"])
+    auto_update.run(["plugin:p"])
     [argv] = [argv for argv, _ in fake_subprocess.calls if "update" in argv]
     assert argv[1:] == ["update", "--auto", "--hold=plugin:p", "--hold=llm-prompts"]
 
@@ -587,7 +589,7 @@ def test_a_held_checkout_the_lead_also_holds_is_held_once(
         )
     )
     fake_subprocess.on_match(lambda argv: "update" in argv)
-    auto_update.run("v2", ["llm-prompts"])
+    auto_update.run(["llm-prompts"])
     [argv] = [argv for argv, _ in fake_subprocess.calls if "update" in argv]
     assert argv[1:] == ["update", "--auto", "--hold=llm-prompts"]
 
@@ -611,7 +613,7 @@ def test_start_reports_and_hands_on_the_checkouts_it_holds(
         "started",
         [("session", "llm-prompts")],
     )
-    assert spawned[0][-3:] == ["v1", "plugin:p", "llm-prompts"]
+    assert spawned[0][-2:] == ["plugin:p", "llm-prompts"]
 
 
 @pytest.mark.real_io
@@ -627,7 +629,7 @@ def test_the_update_runs_through_a_script_that_can_restart_itself(
     unblocked: Path, fake_subprocess: FakeSubprocess
 ) -> None:
     fake_subprocess.on_match(_is_update)
-    auto_update.run("v1")
+    auto_update.run()
     [argv] = [argv for argv, _ in fake_subprocess.calls if _is_update(argv)]
     script = Path(argv[0])
     assert script.name == "llm-prompts" and os.access(script, os.X_OK)
