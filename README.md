@@ -134,7 +134,7 @@
 | src/llm\_prompts/render/agent\_levels.py                                 |        6 |        0 |    100% |           |
 | src/llm\_prompts/render/manifest.py                                      |      117 |        1 |     99% |        85 |
 | src/llm\_prompts/render/mcp.py                                           |       94 |        2 |     98% |   92, 165 |
-| src/llm\_prompts/render/overlay.py                                       |      124 |       10 |     92% |74, 112, 135, 143-149, 151, 155, 201 |
+| src/llm\_prompts/render/overlay.py                                       |      128 |       11 |     91% |74, 112, 135, 143-149, 151, 155, 203, 206 |
 | src/llm\_prompts/render/skill\_owner.py                                  |       24 |        0 |    100% |           |
 | src/llm\_prompts/render/template.py                                      |      207 |       14 |     93% |153, 515-516, 525-542, 554-558, 562 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
@@ -226,7 +226,7 @@
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
 | tests/handoff/test\_install\_hc.py                                       |       46 |        0 |    100% |           |
 | tests/install/test\_agent\_specific\_rules.py                            |       18 |        0 |    100% |           |
-| tests/install/test\_internal\_sources.py                                 |       48 |        0 |    100% |           |
+| tests/install/test\_internal\_sources.py                                 |       56 |        0 |    100% |           |
 | tests/install/test\_maintenance\_rule.py                                 |       13 |        0 |    100% |           |
 | tests/install/test\_permission\_seed.py                                  |       13 |        0 |    100% |           |
 | tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
@@ -352,7 +352,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **50284** |  **893** | **98%** |           |
+| **TOTAL**                                                                | **50296** |  **894** | **98%** |           |
 
 
 ## Setup coverage badge
