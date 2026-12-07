@@ -2988,7 +2988,7 @@ class TestContributeSubcommand:
         with (
             patch(
                 "sys.argv",
-                ["llm-prompts", "contribute", "ready", "3", *target, "--tier", "owner"],
+                ["llm-prompts", "contribute", "ready", "3", *target, "--tier", "human"],
             ),
             patch("llm_prompts.cli.Path.cwd", return_value=tmp_path),
             patch("llm_prompts.cli._contribute_targets", return_value=[]),
@@ -2999,7 +2999,7 @@ class TestContributeSubcommand:
             patch("llm_prompts.github.contribute.run_ready", return_value=0) as mock,
         ):
             assert main() == 0
-        mock.assert_called_once_with(tmp_path, 3, "owner", slug)
+        mock.assert_called_once_with(tmp_path, 3, "human", slug)
 
 
 class TestGetGhLoginWithoutGh:
