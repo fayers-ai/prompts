@@ -1,3 +1,6 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Extract signals from recent Claude Code and pi session transcripts."""
 
 import argparse

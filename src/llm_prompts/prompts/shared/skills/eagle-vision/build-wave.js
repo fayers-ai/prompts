@@ -23,7 +23,7 @@ const REBUILD = ARGS.rebuild || []
 const PATH_RE = /^(\/[A-Za-z0-9._-]+)+$/
 if (!Number.isInteger(WAVE) || WAVE < 1 || ![PLAN, SKILL].every(p => typeof p === 'string' && PATH_RE.test(p)) || typeof STAMP !== 'string' || !/^[A-Za-z0-9._-]+$/.test(STAMP)) throw new Error(`args must be {plan, skill, wave, stamp}, {plan, skill, wave, stamp, probeOnly} or {plan, skill, wave, stamp, resume, rebuild}, plan and skill absolute paths, stamp a unique [A-Za-z0-9._-] string; got ${JSON.stringify(args)}`)
 
-const FOCUS = `python3 "${SKILL}/focus.py"`
+const FOCUS = `uv run --script "${SKILL}/focus.py"`
 const ROOT = `/tmp/eagle-vision${PLAN}`
 const LOGS = `${ROOT}/wave-${WAVE}/${STAMP}`
 const MAX_FIX_ROUNDS = 2

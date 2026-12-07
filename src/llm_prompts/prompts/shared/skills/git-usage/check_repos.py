@@ -1,3 +1,6 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Report uncommitted and unpushed changes across the workspace and prompt-source repos."""
 
 import argparse

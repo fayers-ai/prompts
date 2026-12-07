@@ -63,7 +63,7 @@ A node's only tests - write no others. Each criterion:
 
 ## Plan directory
 
-- Manage it with `python3 "{{SKILL_DIR}}/focus.py" <command> <dir> ...` - `-h` per command.
+- Manage it with `uv run --script "{{SKILL_DIR}}/focus.py" <command> <dir> ...` - `-h` per command.
 - Multi-repo: one plan dir per repo, as siblings, under a parent PLAN.md holding only the shared layers.
 - Cross-repo order MUST be `--depends <dir>/<node>`.
 - SHOULD run commands on the parent with `<dir>/<node>` ids.

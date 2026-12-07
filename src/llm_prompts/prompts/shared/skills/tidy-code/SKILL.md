@@ -48,7 +48,7 @@ description: "Shrink code in a changeset or file - remove duplication, dead code
 5. Gate: the diff MUST be net-negative, or net-neutral with a clear maintainability win.
 
    ```bash
-   python3 "{{SKILL_DIR}}/check_reduction.py" [range]
+   uv run --script "{{SKILL_DIR}}/check_reduction.py" [range]
    ```
 
    `range` is an optional commit range (e.g. `@{u}..`), default the working tree vs `HEAD`.

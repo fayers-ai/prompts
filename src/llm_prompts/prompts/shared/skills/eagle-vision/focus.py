@@ -1,3 +1,6 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Manage an eagle-vision plan directory."""
 
 import argparse

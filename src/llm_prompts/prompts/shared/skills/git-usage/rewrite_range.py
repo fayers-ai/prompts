@@ -1,3 +1,6 @@
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Execute a scripted interactive rebase from a declarative JSON plan.
 
 Covers reorder, drop, squash, and fixup - the operations `--autosquash`
