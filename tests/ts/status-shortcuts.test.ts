@@ -6,14 +6,14 @@ import { loadExtension, tempDir, useEnv } from "./helpers.ts";
 
 const GIT = "## main...origin/main [ahead 2, behind 1]\n M a.ts\n?? b.ts\n";
 
-async function load({ git = { stdout: GIT, code: 0 }, asks = [] as string[] } = {}) {
+async function load({ git = { stdout: GIT, code: 0 }, asks = [] as string[], cwd = tempDir("status-repo"), forks = {} as object } = {}) {
 	const agentDir = tempDir("status-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"));
-	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2 }));
+	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2, ...forks }));
 	const ext = await loadExtension("status-shortcuts", { agentDir, pi: { exec: async () => ({ stderr: "", killed: false, truncated: false, ...git }) } });
 	const work = await loadExtension("work", { agentDir });
 	const entries = asks.map((text, index) => ({ type: "custom", customType: "pending-asks", data: { action: "add", id: `a${index + 1}`, text } }));
-	const ctx = ext.makeCtx({ cwd: tempDir("status-repo"), sessionManager: { getBranch: () => entries, getSessionId: () => "s1" } as any });
+	const ctx = ext.makeCtx({ cwd, sessionManager: { getBranch: () => entries, getSessionId: () => "s1" } as any });
 	const track = (params: object) => work.callTool("work", params, ctx);
 	return { ext, ctx, track, shown: () => ctx.notices.at(-1)![0] };
 }
@@ -33,6 +33,14 @@ describe("status shortcuts", () => {
 	const bin = tempDir("status-bin");
 	fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\necho '${JSON.stringify({ source: "gh-pr o/r#1", condition: "timeout", fields: { state: "OPEN", merged: "false" } })}'\nexit 124\n`, { mode: 0o755 });
 	useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
+
+	test("status shows the work cap of the projects entry holding the cwd", async () => {
+		const cwd = tempDir("status-repo");
+		const { ext, ctx, track, shown } = await load({ cwd, forks: { projects: { [fs.realpathSync(cwd)]: { maxWork: 4 } } } });
+		await track({ action: "add", key: "a", text: "fix a" });
+		await ext.fire("input", { text: "status", source: "interactive" }, ctx);
+		assert.match(shown(), /^work 1\/4$/m);
+	});
 
 	test("status shows git, the work count, and the doing, queued and waiting asks, with only the asks that wait on the user beside the pinned asks", async () => {
 		const { ext, ctx, track, shown } = await load({ asks: ["ok to push?"] });

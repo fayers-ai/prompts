@@ -58,7 +58,6 @@ def long_files(repo: Path, files: list[str], base: str) -> list[str]:
 
     Python files grow by non-import statements.
     """
-    limit = int(configured("quality.max_file_lines"))
     old = renamed_from(repo, base)
     sources = {
         name: (repo / name).read_text(encoding="utf-8")
@@ -71,7 +70,8 @@ def long_files(repo: Path, files: list[str], base: str) -> list[str]:
         else f"{name}: file has {length} lines, over {grown_limit(limit)}, the limit of {limit}"
         f" plus {GROWTH_ALLOWANCE:.0%} for an existing file, and the change grew it from {was} to {now} {size[1]}"
         for name, source in sources.items()
-        if (length := len(source.splitlines())) > limit
+        if (length := len(source.splitlines()))
+        > (limit := int(configured("quality.max_file_lines", repo / name)))
         and (
             (was := _base_size(repo, old.get(name, name), base)) is None
             or (
@@ -122,7 +122,7 @@ def _crowded_folders(repo: Path, files: list[str], base: str) -> list[str]:
 
 
 def _test_heavy(repo: Path, files: list[str], base: str) -> list[str]:
-    ratio = int(configured("quality.max_test_ratio"))
+    ratio = int(configured("quality.max_test_ratio", repo))
     counts = added_lines(repo, files, base).items()
     tests = sum(
         max(added - removed, 0)
@@ -132,7 +132,7 @@ def _test_heavy(repo: Path, files: list[str], base: str) -> list[str]:
     source = sum(added for name, (added, _) in counts if not TEST_PATH.search(name))
     if (
         source
-        and source >= int(configured("quality.min_test_ratio_lines"))
+        and source >= int(configured("quality.min_test_ratio_lines", repo))
         and tests > ratio * source
     ):
         return [f"{tests} test lines for {source} source lines, over {ratio} to 1"]

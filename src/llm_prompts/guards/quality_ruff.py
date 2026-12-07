@@ -23,21 +23,21 @@ _SIZE = re.compile(
 _DEF = re.compile(r"^(\s*)(?:async\s+)?(?:def|class)\s+(\w+)")
 
 
-def _limit_options(repo: Path) -> list[str]:
-    """Return ruff options that enable the size rules, with our limit where the repo sets none."""
+def _limit_options(repo: Path, name: str) -> tuple[str, ...]:
+    """Return ruff options that enable the size rules, with the limit for file ``name`` where the repo sets none."""
     text = "".join(
         (repo / name).read_text(encoding="utf-8")
         for name in (*_CONFIG_FILES, "pyproject.toml")
         if (repo / name).is_file()
     )
-    return [
+    return (
         "--extend-select=C901,PLR0915",
         *(
-            f"--config={key}={configured(f'quality.{setting}')}"
-            for name, (key, setting) in _LIMITS.items()
-            if name not in text
+            f"--config={key}={configured(f'quality.{setting}', repo / name)}"
+            for option, (key, setting) in _LIMITS.items()
+            if option not in text
         ),
-    ]
+    )
 
 
 def _has_ruff_config(repo: Path) -> bool:
@@ -47,14 +47,20 @@ def _has_ruff_config(repo: Path) -> bool:
     return pyproject.is_file() and "[tool.ruff" in pyproject.read_text(encoding="utf-8")
 
 
-def _ruff(repo: Path, ruff: str, *args: str, stdin: str | None = None) -> list[str]:
+def _ruff(
+    repo: Path,
+    ruff: str,
+    options: tuple[str, ...],
+    *args: str,
+    stdin: str | None = None,
+) -> list[str]:
     ran = subprocess.run(
         [
             ruff,
             "check",
             "--output-format=concise",
             "--no-fix",
-            *_limit_options(repo),
+            *options,
             *args,
         ],
         cwd=repo,
@@ -103,7 +109,14 @@ def ruff_findings(
     ruff = shutil.which("ruff")
     if not files or not ruff or not _has_ruff_config(repo):
         return []
-    findings = _ruff(repo, ruff, *files)
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for name in files:
+        groups.setdefault(_limit_options(repo, name), []).append(name)
+    findings = [
+        line
+        for options, names in groups.items()
+        for line in _ruff(repo, ruff, options, *names)
+    ]
     old = renamed_from(repo, base) if any(map(_SIZE.match, findings)) else {}
 
     @cache
@@ -112,7 +125,15 @@ def ruff_findings(
         if shown.returncode:
             return {}
         return _sizes(
-            _ruff(repo, ruff, "--stdin-filename", path, "-", stdin=shown.stdout),
+            _ruff(
+                repo,
+                ruff,
+                _limit_options(repo, path),
+                "--stdin-filename",
+                path,
+                "-",
+                stdin=shown.stdout,
+            ),
             shown.stdout,
         )
 

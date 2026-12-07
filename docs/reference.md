@@ -117,6 +117,18 @@ min_test_ratio_lines = 10
 
 A new file over `max_file_lines` is flagged. An existing file may grow up to 10% over `max_file_lines`, and is flagged only when the change grows it past that. The file-length check skips test files: files under a `test`, `tests` or `__tests__` folder, `test_*.py` and `*_test.py`, and `*.test.*` or `*.spec.*` JavaScript and TypeScript files. A Python file grows when it gains statements other than imports. Any other file grows when it gains lines. A change is flagged for having over `max_test_ratio` test lines per source line only when it adds at least `min_test_ratio_lines` source lines. Every code-quality check skips files that `.gitattributes` marks `linguist-generated`.
 
+### Per-directory settings
+
+A `[projects."<path>".<table>]` table overrides these settings for every file and folder under `<path>`: `max_in_flight` under `[reviews]`, every `[quality]` setting, and `max_in_flight` and `afk_max_in_flight` under `[work]`. The path is absolute or starts with `~`. Where keys nest, the longest one wins. A file in a linked git worktree uses the keys of the same place in its primary checkout. The work cap and the review limit use the session's or command's folder. A file check uses the file's own path, and the test-ratio check and `agent_gate` use the repo's top level. `[projects]` ranks above `[reviews.repos]` and `[quality.repos]`, which rank above the global value. Pi reads the work cap and `max_file_lines` per folder after `llm-prompts update`:
+
+```toml
+[projects."~/git/repo".work]
+max_in_flight = 5
+
+[projects."~/git/repo/legacy".quality]
+enabled = false
+```
+
 ### No-yap mode
 
 The `no-yap` skill makes the agent tell you only what you must decide, answer or do. Say "use no-yap" or run the `no-yap` skill to turn it on for a session, and say "stop no-yap" to turn it off. Pi keeps that choice after compaction. Other agents may lose it after compaction. Turn it on in every session with:
