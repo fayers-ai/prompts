@@ -3,29 +3,39 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import pytest
+
 from llm_prompts.github import contribute
 from llm_prompts.watch.sources.pr.blockers import merge_blockers
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
 
-
-def test_pending_ci_refusal_names_the_watch_command(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
+@pytest.mark.parametrize("ci", ["pending", "approval", "none"])
+def test_unfinished_ci_still_marks_the_pr_ready_and_names_the_watch_when_pending(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, ci: str
 ) -> None:
-    with patch("llm_prompts.github.contribute.GithubPrSource") as source:
+    with (
+        patch("llm_prompts.github.contribute.GithubPrSource") as source,
+        patch(
+            "llm_prompts.github.contribute._run_with_retries",
+            side_effect=["review:agent", "", "", ""],
+        ) as run,
+    ):
         source.return_value.poll.return_value = {
-            "ci": "pending",
-            "labels": "docs",
+            "ci": ci,
+            "labels": "blocked:checks",
             "conflicts": "false",
         }
-        assert contribute.run_ready(tmp_path, 7, "agent", "octo/widgets") == 1
+        assert contribute.run_ready(tmp_path, 7, "agent", "octo/widgets") == 0
 
-    assert capsys.readouterr().err == (
+    assert run.call_args.args[0][:3] == ["gh", "pr", "merge"]
+    out = capsys.readouterr()
+    assert out.out == "#7: ready, auto-merge on\n"
+    assert out.err == (
         "Wait with: llm-prompts watch gh-pr --repo octo/widgets 7 --until ci.\n"
-    )
+    ) * (ci == "pending")
 
 
 def test_ready_does_not_stop_on_a_stale_conflicts_label() -> None:

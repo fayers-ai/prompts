@@ -277,10 +277,7 @@ class TestRunReady:
     @pytest.mark.parametrize(
         ("ci", "pr_labels", "conflicts", "reason"),
         [
-            *(
-                (ci, "docs", "false", f"CI is {ci})")
-                for ci in ("pending", "fail", "none", "approval")
-            ),
+            *((ci, "docs", "false", f"CI is {ci})") for ci in ("fail", "cancelled")),
             (
                 "pass",
                 "blocked:checks,blocked:dependencies,blocked",

@@ -1050,7 +1050,7 @@ REVIEW_LABEL_PREFIX = "review:"
 
 
 def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
-    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge on, setting its ``review:<tier>`` label first, only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, and its CI passes."""
+    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge on, setting its ``review:<tier>`` label first, only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, and its CI has not failed."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
     try:
         fields = GithubPrSource(f"{owner}/{name}", number, None).poll()
@@ -1060,9 +1060,9 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
     blocked = merge_blockers(
         fields["labels"].split(","),
         fields["conflicts"] == "true",
-        fields["ci"] == "pass",
+        not (failed := fields["ci"] in {"fail", "cancelled"}),
     )
-    if blocked or fields["ci"] != "pass":
+    if blocked or failed:
         hint = (
             "\nGitHub runs no CI or PR events (body edits, reruns) while the PR conflicts. Rebase it on main first."
             if "a merge conflict" in blocked
@@ -1071,7 +1071,6 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
         print(
             f"#{number}: not marked ready ({f'blocked by {", ".join(blocked)}' if blocked else f'CI is {fields["ci"]}'}){hint}"
         )
-        note_pending(fields["ci"], f"{owner}/{name}", number)
         return 1
 
     def pr_command(verb: str, *flags: str) -> list[str]:
@@ -1115,6 +1114,7 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
         )
         return 1
     print(f"#{number}: ready, auto-merge on")
+    note_pending(fields["ci"], f"{owner}/{name}", number)
     return 0
 
 
