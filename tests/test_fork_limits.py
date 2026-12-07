@@ -7,6 +7,9 @@ from cline_hooks.quality.file_length import TEST_PATH
 import pytest
 
 from llm_prompts.pi.fork_limits import fork_limits_json
+from llm_prompts.tools.repos import OWNER, REPO_NAMES
+
+ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
 
 
 @pytest.mark.parametrize(
@@ -56,7 +59,21 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "afkFactor": 1.0,
         "testPath": TEST_PATH.pattern,
         "maxGrownFileLines": 440,
+        "issueRepos": ISSUE_REPOS,
     }
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [('"a/b  c/d"', ["a/b", "c/d"]), ('""', None)]
+)
+def test_fork_limits_hold_the_issue_repos_setting(
+    isolated_config_dir: Path, value: str, expected: list[str] | None
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        f"[work]\nissue_repos = {value}\n", encoding="utf-8"
+    )
+
+    assert json.loads(fork_limits_json()).get("issueRepos") == expected
 
 
 def test_fork_limits_hold_each_project_keys_pi_limits(

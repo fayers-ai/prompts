@@ -1,5 +1,5 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and wakes the lead when a linked PR fails CI, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens.
-// Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
+// Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in one of these repos and has no linked issue gets a note naming the `work link` fix. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +10,7 @@ import { branchOf } from "./pi-context/branch.ts";
 import { maxWork } from "./pi-context/fork.ts";
 import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { forkRegistry, pidAlive } from "./pi-context/registry.ts";
+import { useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, parseLink, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, useLinkSources } from "./pi-context/work/links.ts";
 import { fileOf, readFile, repoDir, STATUSES, writeFile, type Status, type WorkFile, type WorkRow } from "./pi-context/work/store.ts";
 
@@ -170,6 +171,7 @@ export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	events = pi.events;
 	useLinkSources(pi.events);
+	useIssueNotes(pi, sessionWork);
 	let offered = false;
 	/** The sorted stale ask keys last told per call site, so each tells the lead only when its stale set changes. */
 	const told = { turn: "", reply: "" };

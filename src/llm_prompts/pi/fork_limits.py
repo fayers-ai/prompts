@@ -56,6 +56,7 @@ def fork_limits_json() -> str:
         "maintenanceDir": str(Path(str(dir_)).expanduser())
         if (dir_ := configured("maintenance.dir"))
         else None,
+        "issueRepos": str(configured("work.issue_repos")).split() or None,
         "projects": projects or None,
     }
     return (
