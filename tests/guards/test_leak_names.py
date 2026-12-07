@@ -26,6 +26,7 @@ def repo(
 ) -> Path:
     """Return a repo whose `origin/main` holds a clean base commit."""
     monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
+    monkeypatch.setattr("llm_prompts.install._discover_overlay_paths", lambda **_: [])
     (isolated_config_dir / "internal-names.txt").write_text(
         "# names\n\nacme-tool\nacme\ni\n", encoding="utf-8"
     )
@@ -72,7 +73,7 @@ def test_a_listed_name_blocks_a_push_to_a_public_remote_only(
     else:
         assert block is not None
         assert "`acme-tool`" in block
-        assert str(isolated_config_dir / "internal-names.txt") in block
+        assert "a listed internal name" in block
         assert "here" not in block
         _git(repo, "remote", "set-url", "origin", CORP)
         assert _block(repo, "git push origin HEAD:feature") is None

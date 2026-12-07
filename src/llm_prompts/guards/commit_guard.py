@@ -36,6 +36,7 @@ from .git_directory import (
 from .options import COMMIT_OPTIONS, OptionSpec
 from .pr.draft import ready_block
 from .push.leak_names import leak_block
+from .push.publish import publish_hook
 from .receipts import (
     ReceiptStore,
     gate_label,
@@ -913,7 +914,11 @@ class CommitGuard(GatePlugin):
             command = cast("str", kwargs.get("command") or "")
             roots = cast("list[str]", kwargs.get("workspace_roots") or [])
             self._mark(command, roots)
-            blocked = self._skip(command, roots) or self._check(command, roots)
+            blocked = (
+                self._skip(command, roots)
+                or publish_hook(_parse(command, split=True) or [], _root(roots))
+                or self._check(command, roots)
+            )
             if blocked and blocked.block and len(_parse(command) or []) > 1:
                 blocked.block += _NOTHING_RAN
             return blocked

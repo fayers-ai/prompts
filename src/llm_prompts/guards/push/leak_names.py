@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 PUBLIC_HOSTS = frozenset({"github.com", "gitlab.com", "bitbucket.org"})
 NAMES_FILE = "internal-names.txt"
+SOURCES_FILE = "internal-sources.txt"
 GIT = shutil.which("git") or "git"
 _VALUE_OPTIONS = ("-o", "--push-option", "--receive-pack", "--exec")
 _BULK_OPTIONS = {
@@ -33,6 +34,31 @@ def _names(path: Path) -> list[str]:
         return []
     lines = (line.strip() for line in path.read_text(encoding="utf-8").splitlines())
     return [line for line in lines if line and not line.startswith("#")]
+
+
+def internal_names() -> list[str]:
+    """Return the internal names from the user's, each overlay's and install's lists."""
+    from llm_prompts import install
+
+    discover = install._discover_overlay_paths  # ruff: ignore[private-member-access]
+    overlays = discover(quiet=True)
+    files = [
+        home.config_dir() / NAMES_FILE,
+        *(overlay / NAMES_FILE for overlay in overlays),
+        home.config_dir() / SOURCES_FILE,
+    ]
+    return list(dict.fromkeys(name for file in files for name in _names(file)))
+
+
+def name_pattern(names: list[str]) -> re.Pattern[str]:
+    """Return a pattern matching any of ``names`` case-blind as a whole word."""
+    groups = (f"(?P<n{index}>{re.escape(name)})" for index, name in enumerate(names))
+    return re.compile(rf"(?<!\w)(?:{'|'.join(groups)})(?!\w)", re.IGNORECASE)
+
+
+def matched_name(names: list[str], found: re.Match[str]) -> str:
+    """Return the name in ``names`` that ``found`` matched."""
+    return names[int((found.lastgroup or "n0")[1:])]
 
 
 def _lines(toplevel: Path, *args: str) -> list[str]:
@@ -169,8 +195,7 @@ def leak_block(toplevel: Path, words: list[str], default_remote: str) -> str | N
     diff, merge diff, message or author matches case-blind as a whole word, as
     `rg -iwF` does.
     """
-    path = home.config_dir() / NAMES_FILE
-    names = _names(path)
+    names = internal_names()
     push = _parse(words, default_remote)
     if not names or push is None:
         return None
@@ -182,8 +207,7 @@ def leak_block(toplevel: Path, words: list[str], default_remote: str) -> str | N
     label = f"`{remote}`" if present or remote in _lines(toplevel, "remote") else ""
     label = label or f"at {', '.join(sorted(hosts & PUBLIC_HOSTS))}"
     revisions = _revisions(toplevel, *push)
-    groups = (f"(?P<n{index}>{re.escape(name)})" for index, name in enumerate(names))
-    pattern = re.compile(rf"(?<!\w)(?:{'|'.join(groups)})(?!\w)", re.IGNORECASE)
+    pattern = name_pattern(names)
     try:
         found = _first_match(
             toplevel, [*_LOG, *revisions, "--not", *present, "--"], pattern
@@ -191,15 +215,14 @@ def leak_block(toplevel: Path, words: list[str], default_remote: str) -> str | N
     except subprocess.CalledProcessError:
         return (
             f"MUST NOT push to the public remote {label}: git could not list the"
-            " outgoing commits to scan them for the names listed in"
-            f" {path}. Push an explicit refspec of an existing ref, such as"
+            " outgoing commits to scan them for the listed internal names."
+            " Push an explicit refspec of an existing ref, such as"
             " `git push <remote> HEAD:<branch>`."
         )
     if not found:
         return None
-    name = names[int((found.lastgroup or "n0")[1:])]
     return (
         f"MUST NOT push to the public remote {label}: the outgoing commits contain"
-        f" `{name}`, a name listed in {path}. Remove it from the diff, commit messages"
-        " and author details, then push again."
+        f" `{matched_name(names, found)}`, a listed internal name. Remove it from"
+        " the diff, commit messages and author details, then push again."
     )
