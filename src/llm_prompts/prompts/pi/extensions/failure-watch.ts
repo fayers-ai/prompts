@@ -1,7 +1,7 @@
 // In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep or test that found nothing) and tells it to start an investigation fork for each new class of failure and track it to a fix.
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
-// Also reminds the lead to run the retrospective skill after a compaction or `work done`, until it reads the installed skill: on the `work done` result, once at the settle after a compaction, and at each agent start.
+// Also reminds the lead to run the retrospective skill after a compaction or `work done`, until it reads the installed skill or a user message loads it with `/skill:retrospective`: on the `work done` result, once at the settle after a compaction, and at each agent start.
 // Config: maintenance in pi-context/forks.json (see pi-context/installed.ts)
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched)
@@ -89,7 +89,7 @@ const noteText = (entries: Entry[]) =>
 			: []),
 	].join("\n");
 
-/** Reminds the lead of a due retrospective until it reads the installed skill, and returns the note for an agent start. */
+/** Reminds the lead of a due retrospective until it reads the installed skill or a user message loads it with `/skill:retrospective`, and returns the note for an agent start. */
 function watchRetrospective(pi: ExtensionAPI) {
 	let retrospectiveDue = false;
 	let retrospectiveShown = false;
@@ -101,6 +101,12 @@ function watchRetrospective(pi: ExtensionAPI) {
 		retrospectiveShown = false;
 	});
 
+	pi.on("message_end", (event) => {
+		const { role, content } = event.message as { role: string; content: unknown };
+		const text = Array.isArray(content) ? (content as Block[])[0]?.text : content;
+		if (role === "user" && String(text).startsWith(`<skill name="retrospective" location="${retrospectiveSkill()}">`)) retrospectiveDue = false;
+	});
+
 	pi.on("agent_before_settle", (event) => {
 		if (!remindRetrospective() || retrospectiveShown) return undefined;
 		retrospectiveShown = true;
@@ -108,10 +114,10 @@ function watchRetrospective(pi: ExtensionAPI) {
 		return { entries: [...event.entries, message], continue: true };
 	});
 
-	pi.on("tool_result", (event) => {
+	pi.on("tool_result", (event, ctx) => {
 		if (event.isError) return undefined;
 		const input = event.input as Record<string, unknown> | undefined;
-		if (event.toolName === "read" && path.resolve(expandHome(String(input?.path ?? ""))) === retrospectiveSkill()) retrospectiveDue = false;
+		if (event.toolName === "read" && path.resolve(ctx.cwd, expandHome(String(input?.path ?? "").replace(/^@/, ""))) === retrospectiveSkill()) retrospectiveDue = false;
 		if (event.toolName !== "work" || input?.action !== "done") return undefined;
 		retrospectiveDue = true;
 		if (!remindRetrospective()) return undefined;
