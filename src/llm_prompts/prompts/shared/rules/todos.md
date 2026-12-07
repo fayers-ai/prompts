@@ -26,7 +26,7 @@ roles: lead
 - 2+ asks: MUST `TaskCreate` one entry each before starting.
 {% else %}
 - 2+ asks: MUST create one memory `task/` entity and `work add` one ask each before starting.
-- MUST track each user ask with the `work` tool. It keeps at most {{ setting("work.max_in_flight") }} doing in this session, {{ setting("work.afk_max_in_flight") }} while AFK.
+- MUST track each user ask with the `work` tool. It caps the asks doing at once in this session, with a higher cap while AFK.
   A follow-up on a doing ask joins it.
 - MUST `work link` an ask to its issue, PR or ticket, where one exists and its fork's ref did not link it.
 - `work add` of any other new ask at the cap queues it: MUST reply with the line it returns, and MUST NOT start the ask.

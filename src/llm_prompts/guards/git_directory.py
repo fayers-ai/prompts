@@ -57,7 +57,7 @@ def git_directory(commands: list[ParsedCommand], index: int, roots: list[str]) -
     return directory
 
 
-def _checkout(directory: str) -> tuple[Path, Path, Path] | None:
+def checkout(directory: str) -> tuple[Path, Path, Path] | None:
     """Return the top level, git directory and common git directory of the repo holding the directory, or None."""
     result = subprocess.run(
         [
@@ -81,10 +81,10 @@ def _checkout(directory: str) -> tuple[Path, Path, Path] | None:
 
 def is_primary(directory: str) -> Path | None:
     """Return the top level of the repo holding the directory where it is the primary checkout, else None."""
-    checkout = _checkout(directory)
-    if checkout is None:
+    checkout_dirs = checkout(directory)
+    if checkout_dirs is None:
         return None
-    toplevel, git_dir, common = checkout
+    toplevel, git_dir, common = checkout_dirs
     if git_dir != common or any((git_dir / marker).exists() for marker in IN_PROGRESS):
         return None
     return toplevel
@@ -92,8 +92,8 @@ def is_primary(directory: str) -> Path | None:
 
 def is_linked_worktree(directory: str) -> bool:
     """Report whether the directory is inside a linked git worktree."""
-    checkout = _checkout(directory)
-    return checkout is not None and checkout[1] != checkout[2]
+    checkout_dirs = checkout(directory)
+    return checkout_dirs is not None and checkout_dirs[1] != checkout_dirs[2]
 
 
 _PLAIN_PUSH_OPTIONS = {"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose"}

@@ -142,6 +142,21 @@ def test_a_repo_limit_matches_the_repo_in_any_case(isolated_config_dir: Path) ->
     assert _guard("gh pr create --repo Acme/Widgets --fill") is None
 
 
+def test_a_project_limit_for_the_cwd_overrides_the_repo_limit(
+    open_prs: MagicMock, isolated_config_dir: Path
+) -> None:
+    gh = open_prs.side_effect
+    open_prs.side_effect = lambda args, **kwargs: (
+        MagicMock(returncode=1, stdout="") if args[0] == "git" else gh(args, **kwargs)
+    )
+    (isolated_config_dir / "config.toml").write_text(
+        '[reviews.repos]\n"acme/widgets" = 9\n[projects."/work/x".reviews]\nmax_in_flight = 5\n'
+    )
+    result = _guard("cd x && gh pr create --fill")
+    assert result is not None and '[projects."<path>".reviews]' in (result.block or "")
+    assert _guard("gh pr create --fill") is None
+
+
 def test_a_registered_source_blocks_at_its_limit(
     open_prs: MagicMock, isolated_config_dir: Path
 ) -> None:

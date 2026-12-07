@@ -1,15 +1,38 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
-/** One value of the installed `pi-context/forks.json`, or undefined when the file or key is missing. */
-export function installedValue(key: string, agentDir = getAgentDir()): unknown {
+const projectPaths = new Map<string, string>();
+
+/** `target` with its linked git worktree swapped for the primary checkout, so a worktree path matches its repo's projects key. A path outside git, in a primary checkout or in a submodule stays as it is. Cached per directory. */
+export function projectPath(target: string): string {
+	let dir = path.resolve(target);
+	while (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) dir = path.dirname(dir);
+	let root = projectPaths.get(dir);
+	if (root === undefined) {
+		root = dir;
+		try {
+			const [top, gitDir, common] = execFileSync("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n");
+			if (gitDir !== common) root = path.join(path.dirname(common), path.relative(top, dir));
+		} catch {}
+		projectPaths.set(dir, root);
+	}
+	return path.join(root, path.relative(dir, path.resolve(target)));
+}
+
+/** One value of the installed `pi-context/forks.json`, or undefined when the file or key is missing. With `target`, the value under the longest key of its `projects` map that holds `projectPath(target)` and sets `key` comes first. */
+export function installedValue(key: string, agentDir = getAgentDir(), target?: string): unknown {
+	let forks: { projects?: Record<string, Record<string, unknown>> } & Record<string, unknown>;
 	try {
-		return JSON.parse(fs.readFileSync(path.join(agentDir, "pi-context", "forks.json"), "utf8"))[key];
+		forks = JSON.parse(fs.readFileSync(path.join(agentDir, "pi-context", "forks.json"), "utf8")) ?? {};
 	} catch {
 		return undefined;
 	}
+	const at = target && projectPath(target);
+	const [, values] = (at && Object.entries(forks.projects ?? {}).filter(([dir, values]) => key in values && inside(at, dir)).sort(([a], [b]) => b.length - a.length)[0]) || [];
+	return values ? values[key] : forks[key];
 }
 
 /** Whether `cwd` is `dir` or inside it, with a leading `~` in `dir` expanded. */

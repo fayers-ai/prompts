@@ -17,10 +17,10 @@ function lineCount(file: string): number {
 	}
 }
 
-/** A line naming each tracked source file that `task` names, by path or file name, that is within NEAR_LINES of `limit` or over it, since the file-length check fails a new file over `limit` and a change that grows an existing file past `grownLimit`. It skips test files, which match `testPath`. `limit`, `testPath` and `grownLimit` default to `maxFileLines`, `testPath` and `maxGrownFileLines` of the installed `forks.json`, and without both limits the line is empty. */
-export function longFilesNote(dir: string, task: string, limit = installedValue("maxFileLines"), testPath = installedValue("testPath"), grownLimit = installedValue("maxGrownFileLines")): string {
+/** A line naming each tracked source file that `task` names, by path or file name, that is within NEAR_LINES of its file-length limit or over it, since the file-length check fails a new file over its limit and a change that grows an existing file past its grown limit. It skips test files, which match `testPath`. The limits are `limit` and `grownLimit` when given, else `maxFileLines` and `maxGrownFileLines` of the installed `forks.json` for that file, and a file without both is left out. */
+export function longFilesNote(dir: string, task: string, limit?: number, testPath = installedValue("testPath"), grownLimit?: number): string {
 	const named = new Set(task.match(SOURCE_NAME));
-	if (typeof limit !== "number" || typeof grownLimit !== "number" || !named.size) return "";
+	if (!named.size) return "";
 	let tracked: string[];
 	try {
 		tracked = execFileSync("git", ["ls-files"], { cwd: dir, encoding: "utf8" }).split("\n");
@@ -29,7 +29,9 @@ export function longFilesNote(dir: string, task: string, limit = installedValue(
 	}
 	const long = tracked
 		.filter((file) => (named.has(file) || named.has(path.basename(file))) && !(typeof testPath === "string" && new RegExp(testPath).test(file)))
-		.map((file) => [file, lineCount(path.join(dir, file))] as const)
-		.filter(([, lines]) => lines >= limit - NEAR_LINES);
-	return long.length ? `The task names files within ${NEAR_LINES} lines of the ${limit}-line file-length limit or over it: ${long.map(([file, lines]) => `${file} (${lines})`).join(", ")}. The file-length check fails a new file over ${limit} lines. An existing file may grow up to ${Math.round((grownLimit / limit - 1) * 100)}% over the limit, to ${grownLimit} lines. Test files are exempt.\n` : "";
+		.map((file) => [file, lineCount(path.join(dir, file)), limit ?? installedValue("maxFileLines", undefined, path.join(dir, file)), grownLimit ?? installedValue("maxGrownFileLines", undefined, path.join(dir, file))] as const)
+		.filter((entry): entry is readonly [string, number, number, number] => typeof entry[2] === "number" && typeof entry[3] === "number" && entry[1] >= entry[2] - NEAR_LINES);
+	if (!long.length) return "";
+	const [, , max, grown] = long[0];
+	return `The task names files within ${NEAR_LINES} lines of their file-length limit or over it: ${long.map(([file, lines, fileMax]) => `${file} (${lines}/${fileMax})`).join(", ")}. The file-length check fails a new file over its limit. An existing file may grow up to ${Math.round((grown / max - 1) * 100)}% over its limit. Test files are exempt.\n`;
 }

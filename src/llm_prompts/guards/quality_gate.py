@@ -33,7 +33,7 @@ def capped(findings: list[str]) -> list[str]:
 
 def quality_block(toplevel: Path, gate: str) -> str | None:
     """Return a block message ending with the order from ``gate`` where the agent gate is on and the branch's changes have findings, else None."""
-    if not configured("quality.agent_gate"):
+    if not configured("quality.agent_gate", toplevel):
         return None
     base = run_git(toplevel, "merge-base", "HEAD", "origin/HEAD").stdout.strip()
     findings = all_findings(toplevel, base=base or "HEAD")

@@ -1,5 +1,5 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, and of links other extensions read through the `work:link-sources` event channel, and wakes the lead when a linked PR fails CI, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens.
-// Config: maxWork in pi-context/forks.json (see pi-context/fork.ts). Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
+// Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
 import fs from "node:fs";
 import path from "node:path";
@@ -70,7 +70,7 @@ const capLine = (rows: WorkRow[], key: string) =>
 	`We're already working on ${active(rows)} things: ${keysOf(rows, "doing").join(", ")}. I've queued ${key} and will start it when one finishes.`;
 
 /** Whether this session's doing asks fill the work cap. */
-export const workFull = (ctx: Session) => active(sessionWork(ctx)) >= maxWork();
+export const workFull = (ctx: Session) => active(sessionWork(ctx)) >= maxWork(undefined, ctx.cwd);
 
 /** `[work: A/N | queued: c]` for the asks of this session, or "" when none is open. */
 export function workNote(ctx: Session): string {
@@ -78,7 +78,7 @@ export function workNote(ctx: Session): string {
 	if (!rows.some((row) => row.status !== "done")) return "";
 	const queued = keysOf(rows, "queued");
 	const stale = staleNote(ctx, true);
-	return `[work: ${active(rows)}/${maxWork()}${queued.length ? ` | queued: ${queued.join(", ")}` : ""}${stale ? ` | stale: ${stale}` : ""}]`;
+	return `[work: ${active(rows)}/${maxWork(undefined, ctx.cwd)}${queued.length ? ` | queued: ${queued.join(", ")}` : ""}${stale ? ` | stale: ${stale}` : ""}]`;
 }
 
 function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
@@ -90,7 +90,7 @@ function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 		groups.length
 			? panel((theme) => ({
 					title: "Work",
-					meta: `${active(rows)}/${maxWork()}`,
+					meta: `${active(rows)}/${maxWork(undefined, ctx.cwd)}`,
 					rows: groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => `${key}${linkBadge(rows.find((row) => row.key === key)?.links)}`) })),
 				}))
 			: undefined,
@@ -142,8 +142,8 @@ function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: stri
 const staleText = (stale: { key: string; reason: string }[]) => stale.map(({ key, reason }) => `${key} (${reason})`).join(", ");
 const staleNote = (ctx: Session, unstaffed = false) => staleText(staleAsks(ctx, unstaffed));
 const STALE_LEAD = "Stale asks, MUST update each with `work wait`, `work done`, `work drop` or a new fork: ";
-const nextLine = (rows: WorkRow[]) => {
-	const next = active(rows) < maxWork() ? keysOf(rows, "queued")[0] : undefined;
+const nextLine = (rows: WorkRow[], cwd: string) => {
+	const next = active(rows) < maxWork(undefined, cwd) ? keysOf(rows, "queued")[0] : undefined;
 	return next ? ` Next queued: ${next}. Start it now.` : "";
 };
 const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "done").flatMap((row) => row.links ?? []).filter((link) => link.kind !== "link" && !link.events?.includes("merged"));
@@ -157,13 +157,13 @@ function waitAsks(rows: WorkRow[]): boolean {
 }
 
 /** Ends each ask waiting on PRs that all merged, and returns the line that says so, or "". */
-function landAsks(rows: WorkRow[]): string {
+function landAsks(rows: WorkRow[], cwd: string): string {
 	const landed = rows.filter((row) => row.status === "waiting" && row.on === "pr" && prsLanded(row.links));
 	for (const row of landed) {
 		Object.assign(row, { status: "done", at: Date.now() });
 		delete row.on;
 	}
-	return landed.length ? `work: done ${landed.map((row) => row.key).join(", ")}, its PRs merged.${nextLine(rows)}` : "";
+	return landed.length ? `work: done ${landed.map((row) => row.key).join(", ")}, its PRs merged.${nextLine(rows, cwd)}` : "";
 }
 
 export default function (pi: ExtensionAPI) {
@@ -212,7 +212,7 @@ export default function (pi: ExtensionAPI) {
 			const changed = applied.some((row) => row.changed);
 			const woke = applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)).join(", ");
 			const waited = waitAsks(rows);
-			const landed = landAsks(rows);
+			const landed = landAsks(rows, ctx.cwd);
 			if (!changed && !landed && !waited) return;
 			writeFile(file, rows);
 			refresh(ctx);
@@ -243,7 +243,7 @@ export default function (pi: ExtensionAPI) {
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 		const rows = readFile(file).rows;
 		const waited = waitAsks(rows);
-		const landed = landAsks(rows);
+		const landed = landAsks(rows, ctx.cwd);
 		if (!waited && !landed) return;
 		writeFile(file, rows);
 		refresh(ctx);
@@ -296,7 +296,7 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 			const rows = readFile(file).rows;
-			const cap = maxWork();
+			const cap = maxWork(undefined, ctx.cwd);
 			const reply = (text: string) => {
 				refresh(ctx);
 				const stale = staleLine("reply", staleAsks(ctx));
@@ -336,7 +336,7 @@ export default function (pi: ExtensionAPI) {
 				const others = (row.links ?? []).filter((own) => own.ref !== link.ref || own.kind !== link.kind);
 				row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;
 				if (!row.links.length) delete row.links;
-				const landed = landAsks(rows);
+				const landed = landAsks(rows, ctx.cwd);
 				save();
 				if (params.action === "link") await refreshLinks(ctx, { force: true, wake: false });
 				return reply(`${params.action === "link" ? "linked" : "unlinked"} ${key} ${params.action === "link" ? "to" : "from"} ${link.ref}${landed && `\n${landed}`}`);
@@ -384,10 +384,10 @@ export default function (pi: ExtensionAPI) {
 			else delete row.on;
 			if (params.action === "wait") for (const link of row.links ?? []) link.seen = link.comments;
 			row.at = Date.now();
-			const landed = params.action === "wait" ? landAsks(rows) : "";
+			const landed = params.action === "wait" ? landAsks(rows, ctx.cwd) : "";
 			save();
 			if (params.action === "start") return reply(`started ${key} (${active(rows)}/${cap})`);
-			return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows)}`);
+			return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx.cwd)}`);
 		},
 	});
 }

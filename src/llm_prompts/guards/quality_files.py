@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from ..git.main_sync import run_git
-from .quality_scope import quality_on
+from .quality_scope import quality_paths
 
 
 def changed_files(
@@ -25,7 +25,7 @@ def changed_files(
     The list is empty when ``cwd`` is not in a repo or the repo is not opted in.
     """
     top = run_git(Path(cwd), "rev-parse", "--show-toplevel")
-    if top.returncode or not quality_on(cwd):
+    if top.returncode:
         return Path(cwd), []
     repo = Path(top.stdout.strip())
     changed = run_git(repo, "diff", "--name-only", "--diff-filter=d", base)
@@ -34,7 +34,7 @@ def changed_files(
     wanted = {name for name in names if name.endswith(suffixes)}
     if only is not None:
         wanted &= {Path(only).resolve().relative_to(repo.resolve()).as_posix()}
-    return repo, sorted(wanted - _generated(repo, wanted))
+    return repo, sorted(quality_paths(repo, sorted(wanted - _generated(repo, wanted))))
 
 
 def _generated(repo: Path, names: set[str]) -> set[str]:

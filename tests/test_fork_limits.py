@@ -57,3 +57,22 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "testPath": TEST_PATH.pattern,
         "maxGrownFileLines": 440,
     }
+
+
+def test_fork_limits_hold_each_project_keys_pi_limits(
+    isolated_config_dir: Path,
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        '[projects."~/git/a".work]\nmax_in_flight = 5\n'
+        '[projects."~/git/a".quality]\nmax_file_lines = 100\nenabled = true\n'
+        '[projects."~/git/b".reviews]\nmax_in_flight = 1\n',
+        encoding="utf-8",
+    )
+
+    assert json.loads(fork_limits_json())["projects"] == {
+        str((Path.home() / "git" / "a").resolve()): {
+            "maxWork": 5,
+            "maxFileLines": 100,
+            "maxGrownFileLines": 110,
+        }
+    }

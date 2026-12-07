@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import subprocess
 import time
-from pathlib import Path
 
 from ..home import state_dir
 from ..tools.setup import read_config
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 SINCE_FILE = "quality-since"
 
@@ -38,19 +41,38 @@ def _since() -> int:
         return now
 
 
-def quality_on(cwd: str | Path) -> bool:
-    """Report whether the code-quality checks run in the repo at ``cwd``."""
+def quality_paths(repo: Path, names: list[str]) -> list[str]:
+    """Return the ``names`` under ``repo`` that the code-quality checks run on.
+
+    A ``[projects]`` key holding a file decides for it. Otherwise the repo's own setting does.
+    """
+    from ..config.projects import project_value
+
+    if read_config().get("quality", {}).get("enabled", False):
+        _since()
+    decided = {name: project_value("quality.enabled", repo / name) for name in names}
+    fallback = (
+        _repo_on(repo) if any(value is None for value in decided.values()) else False
+    )
+    return [
+        name
+        for name, value in decided.items()
+        if (fallback if value is None else bool(value))
+    ]
+
+
+def _repo_on(cwd: Path) -> bool:
     quality = read_config().get("quality", {})
     if not quality.get("enabled", False):
         return False
     from ..github.api import base_remote_url, parse_remote
 
     since = _since()
-    parsed = parse_remote(base_remote_url(Path(cwd)))
+    parsed = parse_remote(base_remote_url(cwd))
     repos = {key.lower(): value for key, value in quality.get("repos", {}).items()}
     if parsed and f"{parsed[1]}/{parsed[2]}".lower() in repos:
         return bool(repos[f"{parsed[1]}/{parsed[2]}".lower()])
-    if _git(Path(cwd), "rev-parse", "--is-shallow-repository") != "false":
+    if _git(cwd, "rev-parse", "--is-shallow-repository") != "false":
         return False
-    roots = _git(Path(cwd), "log", "--max-parents=0", "--format=%ct", "HEAD")
+    roots = _git(cwd, "log", "--max-parents=0", "--format=%ct", "HEAD")
     return not roots or min(map(int, roots.split())) >= since

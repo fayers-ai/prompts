@@ -17,19 +17,22 @@ _LIMITS = {
 }
 
 
-def _limit_options(repo: Path) -> list[str]:
-    """Return eslint options that set our limit for each size rule the repo config leaves out."""
+def _limit_options(repo: Path, file: str) -> tuple[str, ...]:
+    """Return eslint options that set the limit for ``file`` for each size rule the repo config leaves out."""
     text = "".join(
         path.read_text(encoding="utf-8")
         for path in repo.iterdir()
         if path.is_file() and path.name.startswith((*_CONFIG_PREFIXES, "package.json"))
     )
-    return [
+    return tuple(
         option
         for name, setting in _LIMITS.items()
         if name not in text
-        for option in ("--rule", f"{name}: [error, {configured(f'quality.{setting}')}]")
-    ]
+        for option in (
+            "--rule",
+            f"{name}: [error, {configured(f'quality.{setting}', repo / file)}]",
+        )
+    )
 
 
 def _has_eslint_config(repo: Path) -> bool:
@@ -52,11 +55,18 @@ def eslint_findings(
     eslint = repo / "node_modules" / ".bin" / "eslint"
     if not files or not eslint.is_file() or not _has_eslint_config(repo):
         return []
-    ran = subprocess.run(
-        [str(eslint), "--format=unix", *_limit_options(repo), *files],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return [line for line in ran.stdout.splitlines() if line and ": " in line]
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for file in files:
+        groups.setdefault(_limit_options(repo, file), []).append(file)
+    return [
+        line
+        for options, names in groups.items()
+        for line in subprocess.run(
+            [str(eslint), "--format=unix", *options, *names],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.splitlines()
+        if line and ": " in line
+    ]
