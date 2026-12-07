@@ -10,8 +10,9 @@ from .afk import afk_factor
 
 
 def fork_limits_json() -> str:
-    """Return the ``[forks]`` and ``[work]`` limits, the file-length limit and the maintenance settings as the JSON that pi-context reads."""
+    """Return the ``[forks]`` and ``[work]`` limits, the file-length limit, its test-file pattern and the maintenance settings as pi-context JSON."""
     from ..config.settings import configured
+    from ..guards.quality_limits import TEST_PATH
 
     limit = read_config().get("forks", {}).get("max_live")
     values = {
@@ -21,6 +22,7 @@ def fork_limits_json() -> str:
         "maxWork": configured("work.max_in_flight"),
         "maxWorkAfk": configured("work.afk_max_in_flight"),
         "maxFileLines": configured("quality.max_file_lines"),
+        "testPath": TEST_PATH.pattern,
         "maintenance": configured("maintenance.enabled") or None,
         "maintenanceDir": str(Path(str(dir_)).expanduser())
         if (dir_ := configured("maintenance.dir"))

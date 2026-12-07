@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from llm_prompts.guards.quality_limits import TEST_PATH
 from llm_prompts.pi.fork_limits import fork_limits_json
 
 
@@ -51,4 +52,7 @@ def test_fork_limits_hold_only_the_values_that_are_set(
 
     if "maintenanceDir" in expected:
         expected["maintenanceDir"] = str(Path.home() / "maint")
-    assert json.loads(fork_limits_json()) == expected | {"afkFactor": 1.0}
+    assert json.loads(fork_limits_json()) == expected | {
+        "afkFactor": 1.0,
+        "testPath": TEST_PATH.pattern,
+    }

@@ -17,8 +17,8 @@ from .quality_eslint import SUFFIXES as JS_SUFFIXES
 from .quality_files import added_lines, changed_files, renamed_from
 
 SOURCE_SUFFIXES = (".py", *JS_SUFFIXES)
-_TEST_PATH = re.compile(
-    r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*\.py$|_test\.py$|\.(test|spec)\.[jt]sx?$"
+TEST_PATH = re.compile(
+    r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*\.py$|_test\.py$|\.(test|spec)\.[cm]?[jt]sx?$"
 )
 _PYLINT_MESSAGE = re.compile(r"^\S+:\d+: R0801 ")
 _PYLINT_START = re.compile(r"^\S+:\d+: ")
@@ -48,10 +48,14 @@ def _base_size(repo: Path, path: str, base: str) -> int:
 
 
 def long_files(repo: Path, files: list[str], base: str) -> list[str]:
-    """Flag each file over the limit that the change grew, by non-import statements for Python."""
+    """Flag each non-test file over the limit that the change grew, by non-import statements for Python."""
     limit = int(configured("quality.max_file_lines"))
     old = renamed_from(repo, base)
-    sources = {name: (repo / name).read_text(encoding="utf-8") for name in files}
+    sources = {
+        name: (repo / name).read_text(encoding="utf-8")
+        for name in files
+        if not TEST_PATH.search(name)
+    }
     return [
         f"{name}: file has {length} lines, over the limit of {limit}, and the change grew it"
         f" from {was} to {now} {size[1]}"
@@ -107,9 +111,9 @@ def _test_heavy(repo: Path, files: list[str], base: str) -> list[str]:
     tests = sum(
         max(added - removed, 0)
         for name, (added, removed) in counts
-        if _TEST_PATH.search(name)
+        if TEST_PATH.search(name)
     )
-    source = sum(added for name, (added, _) in counts if not _TEST_PATH.search(name))
+    source = sum(added for name, (added, _) in counts if not TEST_PATH.search(name))
     if (
         source
         and source >= int(configured("quality.min_test_ratio_lines"))

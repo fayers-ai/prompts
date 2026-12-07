@@ -113,7 +113,7 @@ min_test_ratio_lines = 10
 "owner/repo" = true
 ```
 
-A file over `max_file_lines` is flagged only when the change grows it. A Python file grows when it gains statements other than imports. Any other file grows when it gains lines. A change is flagged for having over `max_test_ratio` test lines per source line only when it adds at least `min_test_ratio_lines` source lines. Every code-quality check skips files that `.gitattributes` marks `linguist-generated`.
+A file over `max_file_lines` is flagged only when the change grows it. The file-length check skips test files: files under a `test`, `tests` or `__tests__` folder, `test_*.py` and `*_test.py`, and `*.test.*` or `*.spec.*` JavaScript and TypeScript files. A Python file grows when it gains statements other than imports. Any other file grows when it gains lines. A change is flagged for having over `max_test_ratio` test lines per source line only when it adds at least `min_test_ratio_lines` source lines. Every code-quality check skips files that `.gitattributes` marks `linguist-generated`.
 
 ### No-yap mode
 

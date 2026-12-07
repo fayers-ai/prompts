@@ -45,6 +45,12 @@ def _repo(path: Path) -> Path:
     return path
 
 
+def _write(repo: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8")
+
+
 def _stub_pylint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: str) -> None:
     stub = tmp_path / "bin" / "pylint"
     stub.parent.mkdir()
@@ -59,9 +65,7 @@ def test_flags_long_files_test_heavy_changes_and_duplicates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo = _repo(tmp_path / "r")
-    (repo / "a.py").write_text("x = 1\n" * 6, encoding="utf-8")
-    (repo / "tests").mkdir()
-    (repo / "tests" / "test_a.py").write_text("y = 1\n" * 10, encoding="utf-8")
+    _write(repo, {"a.py": "x = 1\n" * 6, "tests/test_a.py": "y = 1\n" * 10})
     _stub_pylint(tmp_path, monkeypatch, PYLINT_STUB)
 
     findings = limit_findings(repo)
@@ -118,14 +122,16 @@ def test_skips_a_long_python_file_that_gains_only_imports_and_wrapped_lines(
     assert not any("a.py: file has" in line for line in limit_findings(repo))
 
 
-def test_skips_a_long_file_the_repo_marks_generated(
-    isolated_config_dir: Path, tmp_path: Path
+@pytest.mark.parametrize(
+    "name", ["b.js", "tests/a.py", "test_b.py", "c.test.ts", "d.spec.mjs", "e.test.cts"]
+)
+def test_skips_a_long_test_file_or_one_the_repo_marks_generated(
+    isolated_config_dir: Path, tmp_path: Path, name: str
 ) -> None:
     repo = _repo(tmp_path / "r")
-    (repo / ".gitattributes").write_text("b.js linguist-generated\n", encoding="utf-8")
-    (repo / "b.js").write_text("x;\n" * 9, encoding="utf-8")
+    _write(repo, {".gitattributes": "b.js linguist-generated\n", name: "x;\n" * 9})
 
-    assert not any("b.js" in line for line in limit_findings(repo))
+    assert not any(": file has" in line for line in limit_findings(repo))
 
 
 def _commit(repo: Path) -> None:
@@ -164,8 +170,7 @@ def test_counts_only_the_lines_a_renamed_test_file_adds(
         "[quality]\nenabled = true\nmax_test_ratio = 1\n", encoding="utf-8"
     )
     repo = _repo(tmp_path / "r")
-    (repo / "tests").mkdir()
-    (repo / "tests" / "test_a.py").write_text("y = 1\n" * 10, encoding="utf-8")
+    _write(repo, {"tests/test_a.py": "y = 1\n" * 10})
     _commit(repo)
     _move(repo, "tests/test_a.py", "tests/test_b.py", staged)
     (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
@@ -177,12 +182,9 @@ def test_counts_only_the_test_lines_a_change_adds_on_net(
     isolated_config_dir: Path, tmp_path: Path
 ) -> None:
     repo = _repo(tmp_path / "r")
-    (repo / "tests").mkdir()
-    (repo / "tests" / "test_a.py").write_text("y = 1\n" * 10, encoding="utf-8")
-    (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+    _write(repo, {"tests/test_a.py": "y = 1\n" * 10, "a.py": "x = 1\n"})
     _commit(repo)
-    (repo / "tests" / "test_a.py").write_text("y = 2\n" * 10, encoding="utf-8")
-    (repo / "a.py").write_text("x = 1\n" * 3, encoding="utf-8")
+    _write(repo, {"tests/test_a.py": "y = 2\n" * 10, "a.py": "x = 1\n" * 3})
 
     assert not any("test lines" in line for line in limit_findings(repo))
 
@@ -195,9 +197,9 @@ def test_checks_the_test_ratio_only_from_the_default_source_floor(
         "[quality]\nenabled = true\n", encoding="utf-8"
     )
     repo = _repo(tmp_path / "r")
-    (repo / "tests").mkdir()
-    (repo / "tests" / "test_a.py").write_text("y = 1\n" * 4 * source, encoding="utf-8")
-    (repo / "a.py").write_text("x = 1\n" * source, encoding="utf-8")
+    _write(
+        repo, {"tests/test_a.py": "y = 1\n" * 4 * source, "a.py": "x = 1\n" * source}
+    )
 
     assert any("test lines" in line for line in limit_findings(repo)) is flagged
 
@@ -300,8 +302,7 @@ def test_flags_a_duplicate_block_only_where_a_file_gains_it(
     named: str,
 ) -> None:
     repo = _repo(tmp_path / "r")
-    for name, text in (("a", BLOCK), ("b", BLOCK), ("c", c_at_base)):
-        (repo / f"{name}.py").write_text(text, encoding="utf-8")
+    _write(repo, {"a.py": BLOCK, "b.py": BLOCK, "c.py": c_at_base})
     _commit(repo)
     if a_changed:
         (repo / "a.py").write_text(f"z = 0\n{BLOCK}", encoding="utf-8")
@@ -368,11 +369,9 @@ def test_matches_the_shown_block_without_docstrings_imports_and_blank_lines(
     flagged: bool,
 ) -> None:
     repo = _repo(tmp_path / "r")
-    (repo / "a.py").write_text(a_at_base, encoding="utf-8")
-    (repo / "c.py").write_text(c_at_base, encoding="utf-8")
+    _write(repo, {"a.py": a_at_base, "c.py": c_at_base})
     _commit(repo)
-    (repo / "a.py").write_text(f"{a_at_base}z = 0\n", encoding="utf-8")
-    (repo / "c.py").write_text(c_now, encoding="utf-8")
+    _write(repo, {"a.py": f"{a_at_base}z = 0\n", "c.py": c_now})
     report = tmp_path / "report"
     report.write_text(
         f"a.py:1: R0801 Similar lines in 2 files\n{shown}",
