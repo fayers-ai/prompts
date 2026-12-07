@@ -6,14 +6,14 @@ targets: claude-code, pi
 # Delegation
 
 - MUST delegate complex thought to {% if AGENT == "pi" %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
-- Main MUST run work (research, builds) in background agents, except a known-target read.{% if AGENT == "pi" %} After large inline work, SHOULD `checkpoint rewind` to its outcome.{% endif +%}
+- Main MUST run work (research, builds) in background agents, except a known-target read.
 {% if AGENT == "pi" %}
 - SHOULD run mechanical, lookup or review work as a cold worker (`fork` + its tier's `agent`, else `model`), judgment as a warm fork.
 {% else %}
 - SHOULD match {{TOOL_AGENT}}'s `model` to the work. Name one only for expected follow-up, e.g. a foreseeable-blocker stop (size/lint gate, permission denial, build slot).
 {% endif %}
 {% if AGENT == "pi" %}
-  - By job, the cheapest fitting installed tier, escalating on evidence.
+  - Cheapest fitting installed tier by job, escalating on evidence.
   - Judgment (`opus`, `reasoner`/`reviewer`) - design, architecture, root causes, debugging, planning, synthesis.
   - Mechanical (`sonnet`, `worker`/`surveyor`) - decided parallel work: edit pattern, bounded search.
   - Lookup (`haiku`, `<agent>@haiku`) - exact change, known shell recipe, never real reasoning.
@@ -36,7 +36,7 @@ targets: claude-code, pi
 
 {% if AGENT == "pi" %}
 - Any delegate except a `team` MUST NOT fork.
-- A `team` forks its readers and writers (landing in its worktree) and reports once. Given `branch`, it pushes and owns that change per the `lead` skill.
+- A `team` forks readers and writers (landing in its worktree) and reports once. Given `branch`, it pushes and owns that change per the `lead` skill.
 - A `reader` (default) only reads. A `writer` works only in its worktree, landing on the current branch or its `branch`, one per branch.
   A writer given `branch` MUST get `target`, the change's checkout, else the fork uses another.
 - SHOULD keep each writer task in one context, not relay it across contexts.
@@ -54,9 +54,9 @@ State the change concisely.
 State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `SendMessage` follows this plus
 `anti-yap.md`: ask/answer only.{% endif +%}
 
-- MUST NOT ask a read-only role to write files - artifacts go to a `{% if AGENT == "pi" %}writer{% else %}worker{% endif %}`, scratch notes to the report unless a file is asked for.
+- MUST NOT ask a read-only role to write files - artifacts go to a `{% if AGENT == "pi" %}writer{% else %}worker{% endif %}`, scratch notes to the report unless asked.
 - MUST state a code comment's policy/convention, not draft prose.
-- A design/planning prompt MUST send full output to implementers. Main gets only change, gain, risk.
+- A design/planning prompt MUST send full output to implementers, and only change, gain, risk to main.
 
 {% if AGENT == "pi" %}A warm fork inherits the session: its task SHOULD be one line, ideally the user's words, and MUST add the list items its role changes (scope boundary, own paths).
 {% endif %}Every {% if AGENT == "pi" %}cold worker's {% endif %}spawn prompt MUST specify:
@@ -67,25 +67,25 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 - source order - memory, local checkout, internal/official docs, public web last - report back if unanswered, never widen.
 - for a tracked task (memory `task/`, plan slice, ticket): its recorded decisions, and that new ones go to the report, never memory.
 - the scope boundary it MUST NOT cross - remote/live systems: read-only, naming disallowed mutations and whether it may push.
-- where the user or another session edits the same files: its own paths, and that it MUST NOT touch or repair others, even half-written.
+- where others edit the same files: its own paths, and that it MUST NOT touch or repair theirs, even half-written.
 - lint/format/test conventions: package config outranks memory/global preferences - MUST match the file edited.
 - where the prompt pins a shape (signature, return type, format) and says match a sibling, MUST reconcile them.
 - for code/prose, the output-size limit - minimal diff, no unrequested comments/refactors/reformatting, terse report.
 - for a UI/visual change: coding.md's rendered check, reported as seen - MUST NOT accept "done" from a test pass or "folded into another slice".
-- for a shell-restricted delegate: name {% if AGENT == "pi" %}`read`/`grep`/`find`{% else %}Read/Grep/Glob{% endif %} to investigate, and exactly which command it MAY run -
+- for a shell-restricted delegate: name {% if AGENT == "pi" %}`read`/`grep`/`find`{% else %}Read/Grep/Glob{% endif %} to investigate and the exact command it MAY run,
   never implicit {% if AGENT == "pi" %}`bash`{% else %}Bash{% endif %}.
 - a delegate asked a question MUST report the answer, not raw output/file text (except failure, error or named value). A drafted edit returns new wording only.
 
 ## Parallelise by default
 
-- SHOULD parallelise decomposable work, design/research too. Serial only if a step needs prior output.
-- On open design questions, SHOULD send a few {% if AGENT == "pi" %}judgment{% else %}Opus{% endif %} delegates on different angles and synthesize.
+- SHOULD parallelise decomposable work, design/research too, unless a step needs prior output.
+- On open design questions, SHOULD send {% if AGENT == "pi" %}judgment{% else %}Opus{% endif %} delegates on a few angles and synthesize.
 
 {% if AGENT == "pi" %}
 ## Reuse a warm fork
 
 - SHOULD give a finished warm low-context fork its next task via `fork_resume`.
-- MUST start cold only if no warm fork holds the context, or its context costs more.
+- MUST start cold only if no warm fork holds the context or it costs more.
 - SHOULD use `from` mainly for many forks on one base.
 
 {% endif %}
