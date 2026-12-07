@@ -7,6 +7,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 - MUST get different-model review and fix notes until re-review has none, then MUST run `contribute ready --tool NAME N --tier TIER`
   once CI passes, marking it ready with squash auto-merge and `review:<tier>`. It refuses `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
+  A guard, hook or default that affects others' flow MUST use `--tier non-owner`.
 - A PR the user is asked to approve MUST carry `review:owner` at the ask: `contribute ready <n> --repo <owner/repo> --tier owner`.
   For a ready PR, `gh pr edit <n> --repo <owner/repo> --add-label review:owner --remove-label review:agent --remove-label review:non-owner`.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open`.
@@ -28,14 +29,13 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 - `sync` is a dry run until `--apply`. It rebases onto `origin/main` unless approved, runs CI and pushes.
   It force-pushes only a PR unchanged remotely since last sync. After a merge, `--apply` removes the worktree and branch.
 - `update --apply` rebases open PRs behind `main`, leaving auto-merge PRs to the rebase queue unless `--include-auto-merge` or `--pr` names them.
-- MUST NOT edit local `main` by hand. `update` copies ready worktrees into it, then installs. On a conflict naming a worktree, MUST resolve its files, `git add`, rerun.
+- MUST NOT edit local `main` by hand. `update` copies ready worktrees into it. On a conflict naming a worktree, MUST resolve its files, `git add`, rerun.
 
 ## Other
 
-- `contribute` uses GH_TOKEN/GITHUB_TOKEN without gh.
 - MUST keep each primary checkout on `main`, work in a worktree, never a fresh clone.
 - Every PR SHOULD target `main`. Link cross-repo PRs only via `sync --depends-on` (`TOOL:BRANCH`/`owner/repo#N`).
-  MUST NOT copy another PR's commits or add rebase notes.
+  MUST NOT copy another PR's commits.
 - Shared CI logic MUST live in {{ ci_repo }}. Other repos MUST import it.
 - Check push access: `gh repo view --json viewerPermission`. Without `WRITE`/`MAINTAIN`/`ADMIN`, push to a fork from `gh repo fork --remote`, else `git push -u origin <branch>`.
   Then `gh pr create --draft --fill` (`--head <user>:<branch>` for a fork).
