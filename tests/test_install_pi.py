@@ -1866,6 +1866,37 @@ class TestPiAgents:
         assert str(limits_path) in recorded["agents"]["pi"]["files"]
 
     @pytest.mark.usefixtures("core_tree")
+    def test_frozen_pi_still_writes_the_fork_limits(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_config_dir: Path,
+    ) -> None:
+        from llm_prompts.size.limits import COLLECTION_BYTES
+
+        monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+        home = tmp_path / "home"
+        limits_path = home / ".pi/agent/pi-context/forks.json"
+        (isolated_config_dir / "config.toml").write_text(
+            "[work]\nafk_max_in_flight = 7\n"
+        )
+        violation = Violation(
+            metric=COLLECTION_BYTES,
+            target="pi",
+            dest_name="pi",
+            actual=999_999,
+            threshold=50_000,
+            source=tmp_path / "pi",
+        )
+        failing = CheckResult(
+            passed=False, artifacts=[], violations=[violation], report="failed"
+        )
+        with patch("llm_prompts.size.guard.check", return_value=failing):
+            _install(home, tmp_path / "installed.json")
+
+        assert json.loads(limits_path.read_text())["maxWorkAfk"] == 7
+
+    @pytest.mark.usefixtures("core_tree")
     def test_overlay_models_resolve_tiers_last_overlay_winning(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
