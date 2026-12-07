@@ -243,12 +243,12 @@ def _forbid_spawn(*args: Any, **kwargs: Any) -> None:
 
 @pytest.fixture(autouse=True)
 def no_real_io(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fail any process spawn and skip retry waits, unless the test is marked `real_io`."""
+    """Skip retry waits, and fail any process spawn unless the test is marked `real_io`."""
+    monkeypatch.setattr("llm_prompts.git.network.RETRY_DELAY_SECONDS", 0)
     if request.node.get_closest_marker("real_io"):
         return
     monkeypatch.setattr(subprocess, "run", _forbid_spawn)
     monkeypatch.setattr(subprocess, "Popen", _forbid_spawn)
-    monkeypatch.setattr("llm_prompts.git.network.RETRY_DELAY_SECONDS", 0)
 
 
 @pytest.fixture
