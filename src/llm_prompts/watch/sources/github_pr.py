@@ -210,7 +210,7 @@ class GithubPrSource(CachedRest):
         "ci": ["pass", "fail", "cancelled", "pending", "approval", "none"],
         "conflicts": BOOLEAN,
         "draft": BOOLEAN,
-        "auto_merge": BOOLEAN,
+        "auto_merge": [*BOOLEAN, "null"],
         "ready": BOOLEAN,
         "blocked": BOOLEAN,
         "merge_blocked": BOOLEAN,
@@ -401,7 +401,6 @@ class GithubPrSource(CachedRest):
         labels = sorted(label["name"] for label in pull["labels"])
         reviews = self._get_all(f"{pulls}/reviews{PAGE}")
         approval = self._approval_comment() if pull.get("comments") else None
-        owner = self._repo.partition("/")[0]
         author = (pull.get("user") or {}).get("login")
         comments = [
             f"{kind}{comment['id']}"
@@ -414,7 +413,7 @@ class GithubPrSource(CachedRest):
                 ("r", f"{pulls}/comments{PAGE}", pull.get("review_comments")),
             )
             for comment in self._comments(path, count or 0)
-            if not is_expected(comment, owner, approval)
+            if not is_expected(comment, self._repo.partition("/")[0], approval)
             and not (
                 comment.get("in_reply_to_id")
                 and author
@@ -451,6 +450,21 @@ class GithubPrSource(CachedRest):
                 )
             ):
                 ci = "approval"
+        queued = (
+            bool(
+                queue_events
+                := [  # GitHub clears auto_merge while the PR is in the merge queue.
+                    event
+                    for event in self._get_all(
+                        f"repos/{self._repo}/issues/{self._number}/events{PAGE}"
+                    )
+                    if event["event"].endswith("_merge_queue")
+                ]
+                if pull["state"] == "open" and pull.get("auto_merge") is None
+                else []
+            )
+            and queue_events[-1]["event"] == "added_to_merge_queue"
+        )
         return {
             "state": pull["state"].upper(),
             "merged": str(
@@ -465,7 +479,9 @@ class GithubPrSource(CachedRest):
             "comments": ",".join(sorted(comments)),
             "ci": ci,
             "labels": ",".join(labels),
-            "blocked": str(bool(blocking_labels(labels))).lower(),
+            "blocked": str(
+                bool(blocking_labels(labels)) and not (pull.get("draft") or queued)
+            ).lower(),
             "conflicts": str(pull.get("mergeable") is False).lower(),
             "merge_blocked": str(
                 bool(
@@ -474,30 +490,18 @@ class GithubPrSource(CachedRest):
             ).lower(),
             "branch": pull["head"]["ref"],
             "draft": str(bool(pull.get("draft"))).lower(),
-            "auto_merge": str(pull.get("auto_merge") is not None).lower(),
+            "auto_merge": "null"
+            if pull.get("draft")
+            else str(pull.get("auto_merge") is not None or queued).lower(),
             "ready": str(not pull.get("draft") and ci == "pass").lower(),
             "dequeued": str(
-                self._dequeues(
-                    queue_events
-                    := [  # GitHub clears auto_merge while the PR is in the merge queue.
-                        event
-                        for event in self._get_all(
-                            f"repos/{self._repo}/issues/{self._number}/events{PAGE}"
-                        )
-                        if event["event"].endswith("_merge_queue")
-                    ]
-                    if pull["state"] == "open" and pull.get("auto_merge") is None
-                    else [],
-                    lambda: self._get(pulls)[0]["merged"],
-                )
+                self._dequeues(queue_events, lambda: self._get(pulls)[0]["merged"])
                 and not pull.get("draft")
             ).lower(),
             "stalled": str(
                 pull["state"] == "open"
                 and not pull.get("draft")
                 and pull.get("auto_merge") is None
-                and not (
-                    queue_events and queue_events[-1]["event"] == "added_to_merge_queue"
-                )
+                and not queued
             ).lower(),
         }

@@ -1144,7 +1144,11 @@ def test_gh_pr_reports_branch_draft_auto_merge_ready_and_stalled(
     queue: tuple[str, ...],
 ) -> None:
     conclusion = "success" if ci == "pass" else "failure"
-    github.pr([{"status": "completed", "conclusion": conclusion}], queue=queue)
+    github.pr(
+        [{"status": "completed", "conclusion": conclusion}],
+        labels=("blocked:draft",),
+        queue=queue,
+    )
     github.bodies["repos/o/r/pulls/7"].update(  # type: ignore[attr-defined]
         {"draft": draft, "auto_merge": {"merge_method": "squash"} if auto else None}
     )
@@ -1153,10 +1157,13 @@ def test_gh_pr_reports_branch_draft_auto_merge_ready_and_stalled(
 
     assert run_cli(monkeypatch, "gh-pr", *argv) == (0 if stalled == "true" else 124)
     fields = json.loads(capsys.readouterr().out.splitlines()[-1])["fields"]
-    assert [fields[k] for k in ("branch", "draft", "auto_merge", "ready")] == [
+    assert [
+        fields[k] for k in ("branch", "draft", "auto_merge", "blocked", "ready")
+    ] == [
         "feature",
         str(draft).lower(),
-        str(auto).lower(),
+        "null" if draft else str(auto or queue == ("added_to_merge_queue",)).lower(),
+        str(not draft and queue != ("added_to_merge_queue",)).lower(),
         ready,
     ]
 
