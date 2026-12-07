@@ -110,7 +110,7 @@
 | src/llm\_prompts/hooks/remedies.py                                       |        8 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       14 |        0 |    100% |           |
 | src/llm\_prompts/hooks/skill\_injection.py                               |       37 |        2 |     95% |    32, 37 |
-| src/llm\_prompts/install.py                                              |     2555 |      126 |     95% |223, 600, 721, 735, 739-740, 1132, 1297-1299, 1351, 1354-1356, 1371, 1397, 1399, 1457-1458, 1634, 1643-1645, 1719, 1731, 1743, 1910-1912, 2023, 2038-2039, 2167, 2410-2411, 2479-2481, 2523, 2610-2612, 2914, 3051, 3110, 3466-3468, 3552, 3555, 3705-3720, 3730-3734, 3753-3760, 3813, 3910, 3922-3929, 3934, 3944, 4085-4086, 4088-4089, 4141, 4145, 4282, 4525, 4564-4565, 4762, 4791, 4945-4958, 4971-4973, 5177, 5182, 5327-5329, 5361, 5512, 5574, 5583, 5603-5604, 5807, 5879, 5881, 6319, 6323, 6339 |
+| src/llm\_prompts/install.py                                              |     2555 |      126 |     95% |223, 600, 721, 735, 739-740, 1132, 1297-1299, 1351, 1354-1356, 1371, 1397, 1399, 1457-1458, 1634, 1643-1645, 1719, 1731, 1743, 1910-1912, 2023, 2038-2039, 2167, 2410-2411, 2479-2481, 2523, 2610-2612, 2914, 3051, 3110, 3469-3471, 3555, 3558, 3708-3723, 3733-3737, 3756-3763, 3816, 3913, 3925-3932, 3937, 3947, 4088-4089, 4091-4092, 4144, 4148, 4285, 4528, 4567-4568, 4765, 4794, 4948-4961, 4974-4976, 5180, 5185, 5330-5332, 5364, 5515, 5577, 5586, 5606-5607, 5810, 5882, 5884, 6322, 6326, 6342 |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       35 |        7 |     80% |21, 29-30, 41-42, 44-45 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
@@ -134,9 +134,9 @@
 | src/llm\_prompts/render/skill\_owner.py                                  |       24 |        0 |    100% |           |
 | src/llm\_prompts/render/template.py                                      |      207 |       14 |     93% |153, 515-516, 525-542, 554-558, 562 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
-| src/llm\_prompts/size/collection.py                                      |      125 |        3 |     98% |282-283, 487 |
-| src/llm\_prompts/size/guard.py                                           |      484 |       10 |     98% |468-469, 692-694, 729, 751, 755-757 |
-| src/llm\_prompts/size/limits.py                                          |       68 |        1 |     99% |       156 |
+| src/llm\_prompts/size/collection.py                                      |      114 |        3 |     97% |282-283, 444 |
+| src/llm\_prompts/size/guard.py                                           |      483 |       10 |     98% |469-470, 693-695, 730, 752, 756-758 |
+| src/llm\_prompts/size/limits.py                                          |       68 |        1 |     99% |       157 |
 | src/llm\_prompts/size/prompt\_lint.py                                    |       91 |        0 |    100% |           |
 | src/llm\_prompts/size/report.py                                          |      207 |        2 |     99% |  207, 209 |
 | src/llm\_prompts/telemetry\_core.py                                      |      337 |       13 |     96% |80-81, 89-90, 229, 310-311, 508-509, 547-549, 631 |
@@ -279,7 +279,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
 | tests/test\_install\_codex.py                                            |      273 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     2015 |        1 |     99% |      2890 |
+| tests/test\_install\_pi.py                                               |     2027 |        1 |     99% |      2921 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       54 |        3 |     94% |26, 57, 96 |
@@ -297,7 +297,7 @@
 | tests/test\_plugins.py                                                   |      384 |        0 |    100% |           |
 | tests/test\_pr.py                                                        |      192 |        0 |    100% |           |
 | tests/test\_prompt\_checks\_entry\_points.py                             |       13 |        0 |    100% |           |
-| tests/test\_prompt\_sizes.py                                             |      854 |        0 |    100% |           |
+| tests/test\_prompt\_sizes.py                                             |      823 |        0 |    100% |           |
 | tests/test\_quality\_eslint.py                                           |       28 |        0 |    100% |           |
 | tests/test\_quality\_gate.py                                             |       33 |        0 |    100% |           |
 | tests/test\_quality\_limits.py                                           |      178 |        0 |    100% |           |
@@ -346,7 +346,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **49828** |  **883** | **98%** |           |
+| **TOTAL**                                                                | **49797** |  **883** | **98%** |           |
 
 
 ## Setup coverage badge
