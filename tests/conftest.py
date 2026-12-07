@@ -755,19 +755,22 @@ def fast_git_config() -> Iterator[None]:
 def isolated_home(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> Path:
-    """Point the home dir at a per-test temporary dir so no test touches the real home."""
+    """Point the home dir at a per-test temporary dir and hide the machine's mcp-memory unit, so no test touches the real home."""
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(
+        "llm_prompts.tools.services.SYSTEMD_UNIT", home / "mcp-memory.service"
+    )
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.delenv("UV_TOOL_DIR", raising=False)
     for variable in (
+        "UV_TOOL_DIR",
         "XDG_CONFIG_HOME",
         "XDG_DATA_HOME",
         "XDG_STATE_HOME",
         "XDG_CACHE_HOME",
+        tool_paths.ROOT_ENV,
     ):
         monkeypatch.delenv(variable, raising=False)
-    monkeypatch.delenv(tool_paths.ROOT_ENV, raising=False)
     return home
 
 

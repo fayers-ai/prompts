@@ -37,6 +37,7 @@ from .guards.receipts import REVIEW_RECEIPTS, record_review
 from .home import move_old_layout, old_memory_source, set_root
 from .install import AGENT_CLASSES, REMOVED_AGENTS, prompts_dir, user_binary
 from .tools import repos
+from .tools.services import serves_another_home
 from .tools.setup import (
     _UPDATE_INSTRUCTION,
     CHECK_ATTEMPTS,
@@ -1210,7 +1211,7 @@ def _auto_migrate_memory_db(source: Sequence[str] = ()) -> dict[str, list[str]]:
     - a no-op once the DB is already at the default. Remove once all machines are migrated.
 
     Returns:
-        The held entry of mcp-memory where moving the database at ``source`` failed, else none.
+        The held entry of mcp-memory where moving the database failed, else none.
     """
     if binary := user_binary("mcp-memory"):
         result = subprocess.run(
@@ -1224,11 +1225,7 @@ def _auto_migrate_memory_db(source: Sequence[str] = ()) -> dict[str, list[str]]:
         else:
             print(result.stdout, end="")
             print(result.stderr, end="", file=sys.stderr)
-        return (
-            {_MEMORY_TOOL: ["memory_move_failed"] * 2}
-            if source and result.returncode
-            else {}
-        )
+        return {_MEMORY_TOOL: ["memory_move_failed"] * 2} if result.returncode else {}
     return {}
 
 
@@ -2134,7 +2131,9 @@ def _run_command(
                 from .install import try_enable_task_tools_claude_code
 
                 try_enable_task_tools_claude_code()
-            if (source := old_memory_source()) or memory_changed:
+            if (
+                (source := old_memory_source()) or memory_changed
+            ) and not serves_another_home():
                 _flush_memory_telemetry()
                 held.update(_auto_migrate_memory_db(source))
                 _restart_memory_service()
