@@ -153,9 +153,14 @@ def reviewed(toplevel: Path, rev: str = "HEAD") -> bool:
     )
 
 
-def review_block(action: str) -> str:
+def push_order(gate: str) -> str:
+    """Return the fixed commit and push order, starting with the repo's test gate."""
+    return f"Order: {gate}, git commit, pr-review receipts, git push."
+
+
+def review_block(action: str, gate: str) -> str:
     """Return the block for an action on a diff without a clean review."""
-    return f"MUST run the pr-review skill on the current diff before {action}. It needs both receipts: filter_findings.py --scope, then filter_findings.py printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by the patch ID of that checkout's diff. A receipt from a call that runs alongside this one does not count yet: run {action} in a later call. Ask the user if the loop stopped without CLEAN. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again."
+    return f"MUST run the pr-review skill on the current diff before {action}. It needs both receipts: filter_findings.py --scope, then filter_findings.py printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by the patch ID of that checkout's diff. A receipt from a call that runs alongside this one does not count yet: run {action} in a later call. Ask the user if the loop stopped without CLEAN. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again. {push_order(gate)}"
 
 
 def _key(toplevel: Path, command: str) -> str:
@@ -207,3 +212,11 @@ class ReceiptStore:
     def fresh(self, toplevel: Path, fingerprint: str, command: str = "") -> bool:
         """Report whether the last passing test run in the repo, or of the command, saw this fingerprint."""
         return self.stored(toplevel, command) == fingerprint
+
+
+def gate_label(toplevel: Path) -> str:
+    """Return the label of the repo's test run, or a generic name where it has none."""
+    from .commit_guard import _test_gate
+
+    gate = _test_gate(toplevel)
+    return gate.label if gate and gate.label else "the tests"

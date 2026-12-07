@@ -257,6 +257,7 @@ ignore = [
 "tests/test_plugins.py" = ["unsorted-imports", "typing-only-standard-library-import", "typing-only-third-party-import", "pytest-raises-too-broad", "start-process-with-partial-path", "line-too-long"]
 "tests/test_pr.py" = ["unsorted-imports", "too-many-arguments", "line-too-long"]
 "tests/test_prompt_checks_entry_points.py" = ["typing-only-standard-library-import"]
+"tests/guards/test_push_order.py" = ["start-process-with-partial-path"]
 "tests/test_prompt_sizes.py" = ["unsorted-imports", "incorrectly-parenthesized-tuple-in-subscript", "non-augmented-assignment", "missing-blank-line-after-summary", "new-line-after-last-paragraph", "line-too-long"]
 "tests/test_quality_eslint.py" = ["unsorted-imports", "typing-only-standard-library-import", "start-process-with-partial-path"]
 "tests/test_quality_gate.py" = ["unsorted-imports", "typing-only-standard-library-import", "start-process-with-partial-path"]
