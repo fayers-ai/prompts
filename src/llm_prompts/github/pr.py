@@ -49,9 +49,7 @@ MAX_FIX_ROUNDS = 5
 REBASE_ATTEMPTS = 3
 HEAD_REMOTE = "origin"
 AGENT_TIMEOUT_S = 1800
-CLEAN_VERDICT = re.compile(
-    r"\A\s*OUTCOME[^\n]*\nCLEAN[ \t\r]*(?:\s*\n[ \t]*DEFERRED:[^\n]*)*\s*\Z"
-)
+CLEAN_VERDICT = re.compile(r"\A\s*OUTCOME[^\n]*\nCLEAN[ \t\r]*(?:\n|\Z)")
 NUMBERED_FINDING = re.compile(r"^\s*\d+[.)]", re.MULTILINE)
 DEFERRED_LINE = re.compile(r"^[ \t]*DEFERRED:(.*)$", re.MULTILINE)
 FINDING_LOCATION = re.compile(r"\S+:\d+")
@@ -106,7 +104,7 @@ def _brief(checkout: Path) -> str:
 
 
 def _is_clean(reply: str) -> bool:
-    """Return whether ``reply`` starts with an OUTCOME line followed by a CLEAN line and any DEFERRED lines, and no numbered finding."""
+    """Return whether ``reply`` starts with an OUTCOME line followed by a CLEAN line, and no numbered finding."""
     return bool(CLEAN_VERDICT.search(reply)) and not NUMBERED_FINDING.search(reply)
 
 

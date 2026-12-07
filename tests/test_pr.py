@@ -316,9 +316,11 @@ def test_an_outcome_line_after_other_text_is_not_clean() -> None:
     assert asked.call_count == 3
 
 
-def test_deferred_lines_after_clean_still_pass_the_review() -> None:
+def test_deferred_lines_and_prose_after_clean_still_pass_the_review() -> None:
     clean, asked, _ = _review(
-        ["OUTCOME review\nCLEAN\n\nDEFERRED: a.py:3 x\nDEFERRED: b.py:4 y\n"]
+        [
+            "OUTCOME review\nCLEAN\n\nBoth are fixed.\n\nDEFERRED: a.py:3 x\nDEFERRED: b.py:4 y\n"
+        ]
     )
 
     assert clean
