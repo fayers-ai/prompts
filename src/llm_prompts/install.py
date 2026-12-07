@@ -55,7 +55,13 @@ from .render.mcp import (
     pi_tool_name,
     read_only_tools,
 )
-from .render.overlay import merge_agent_text, merged_seed_text
+from .render.overlay import (
+    merge_agent_text,
+    merged_seed_text,
+    record_internal_sources,
+    tag_internal_rule,
+    tag_internal_skill,
+)
 from .render.template import (
     CLAUDE_CODE_PATHS,
     _read_text,
@@ -610,7 +616,7 @@ def _rendered_content(src: Path, vars_path: Path, target: str) -> str:
     Returns:
         Rendered content, as it would be installed.
     """
-    return render_template(str(src), str(vars_path), target)
+    return tag_internal_rule(src, render_template(str(src), str(vars_path), target))
 
 
 def _install_rendered(
@@ -683,8 +689,11 @@ def _linked_content(src: Path, vars_path: Path) -> str:
     Returns:
         Content as it would be installed.
     """
-    return strip_gating_keys(
-        substitute_template(str(src), str(vars_path)), _GATING_FRONTMATTER_KEYS
+    return tag_internal_rule(
+        src,
+        strip_gating_keys(
+            substitute_template(str(src), str(vars_path)), _GATING_FRONTMATTER_KEYS
+        ),
     )
 
 
@@ -865,7 +874,7 @@ class _CodexAgent(_Agent):
                     held_back.append(name)
                     continue
             try:
-                rules[name] = render_template(str(src), str(vars_path), self.name)
+                rules[name] = _rendered_content(src, vars_path, self.name)
             except Exception as e:
                 log("error", f"Failed to render rules/{src.name}: {e}")
 
@@ -1892,9 +1901,11 @@ def _materialize_builtin_skill(
     raw = _read_text(skill_md)
     variables = {**_builtin_skill_vars(vars_path), "SKILL_DIR": str(dest.absolute())}
     try:
-        substituted = strip_gating_keys(
-            substitute_variables(raw, variables),
-            _GATING_FRONTMATTER_KEYS,
+        substituted = tag_internal_skill(
+            source,
+            strip_gating_keys(
+                substitute_variables(raw, variables), _GATING_FRONTMATTER_KEYS
+            ),
         )
     except TemplateError as e:
         log("error", f"Failed to render skill '{source.name}': {e}")
@@ -5685,7 +5696,7 @@ def main(
     root_dir = prompts_dir("llm_prompts")
     dirs = _get_dirs()
 
-    overlay_dirs = _discover_overlay_paths()
+    overlay_dirs = record_internal_sources(_discover_overlay_paths())
     _validate_rule_conditions(root_dir, overlay_dirs)
     trusted = _running_as_installed_tool()
     if not trusted and only is None:
