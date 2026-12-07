@@ -60,10 +60,13 @@
 | src/llm\_prompts/common/telemetry.py                                     |      202 |        2 |     99% |   506-507 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/edit.py                                          |       65 |        3 |     95% | 50-51, 82 |
+| src/llm\_prompts/config/editor/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
+| src/llm\_prompts/config/editor/projects.py                               |       67 |        8 |     88% |87, 91, 94-95, 111, 118, 121, 123 |
+| src/llm\_prompts/config/editor/rows.py                                   |      109 |        9 |     92% |61, 73, 87, 121, 151, 156-157, 187, 191 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
 | src/llm\_prompts/config/settings.py                                      |      118 |        2 |     98% |  217, 308 |
-| src/llm\_prompts/config/settings\_app.py                                 |      588 |       39 |     93% |90, 102, 126, 144, 173, 201, 233, 238-239, 269, 273, 288-291, 301-302, 569-571, 639, 695, 758, 791, 798-799, 811, 819, 822, 836, 858-862, 866, 869, 892, 902-903 |
+| src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |73, 103, 136-139, 149-150, 444-446, 525, 583, 587, 622, 657, 690, 697-698, 710, 719, 722, 736, 760-764, 768, 771, 794, 804-805 |
 | src/llm\_prompts/config/tool\_settings.py                                |      229 |        4 |     98% |86, 157, 208, 306 |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
@@ -318,7 +321,7 @@
 | tests/test\_services.py                                                  |       34 |        0 |    100% |           |
 | tests/test\_session\_start\_checklist.py                                 |       38 |        0 |    100% |           |
 | tests/test\_settings.py                                                  |      138 |        0 |    100% |           |
-| tests/test\_settings\_app.py                                             |      319 |        0 |    100% |           |
+| tests/test\_settings\_app.py                                             |      345 |        0 |    100% |           |
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      651 |        0 |    100% |           |
 | tests/test\_shared\_tool\_paths.py                                       |       66 |        0 |    100% |           |
@@ -352,7 +355,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **50282** |  **894** | **98%** |           |
+| **TOTAL**                                                                | **50434** |  **904** | **98%** |           |
 
 
 ## Setup coverage badge
