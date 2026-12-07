@@ -318,7 +318,7 @@ relative_files = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = "test_*.py"
-pythonpath = ["src"]
+pythonpath = ["src", "tests/watch/sources"]
 addopts = ["--color=yes"]
 tmp_path_retention_policy = "failed"
 markers = [

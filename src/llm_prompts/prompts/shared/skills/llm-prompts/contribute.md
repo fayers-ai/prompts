@@ -3,7 +3,7 @@
 Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUEST_TEMPLATE.md`, never another repo's.
 
 - MUST open every PR as a draft until review is clean. MUST NOT request reviewers unasked.
-- MUST NOT rewrite commits backing an approved PR. New work MUST get its own commit and PR. MUST ask if unsure.
+- MUST NOT rewrite commits backing an approved PR. New work MUST get its own commit and PR.
 - MUST get different-model review and fix notes until re-review has none, then MUST run `contribute ready --tool NAME N --tier TIER`
   once CI passes, marking it ready with squash auto-merge and `review:<tier>`. It refuses `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
@@ -20,11 +20,11 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
   `list` shows each worktree's state offline, flagging diffs over the PR line guideline.
 - A change needing an unmerged same-repo change MUST go in that change's worktree and PR, not stacked.
   `sync` skips a branch holding another worktree's or local `main` commits.
-- `sync --tool NAME --branch B` records the worktree locally: `sync` squashes it into local `main` and pulls, never pushing or touching a PR.
+- `sync --tool NAME --branch B` records the worktree locally: `sync` squashes it into local `main` and pulls, never pushing.
 - `sync --tool NAME --why B "TEXT"` records B's PR Why, local only, and MUST precede `--ready`. `sync` skips a PR with an empty required section.
 - `sync --tool NAME --ready B` lets `sync --apply` push B as `<login>/contribute/B` and open its PR (ready with `--reviewed B`) per the template,
   then refresh its What, and its title only if sync wrote it. `--local B` reverses it. `--forget B` drops it.
-- `sync --rescan` records your open PRs' worktrees, local only. `--only B` syncs B.
+- `sync --rescan` records your open PRs' worktrees. `--only B` syncs B.
 - `sync` is a dry run until `--apply`. It rebases onto `origin/main` unless approved, runs CI and pushes.
   It force-pushes only a PR unchanged remotely since last sync. After a merge, `--apply` removes the worktree and branch.
 - `update --apply` rebases open PRs behind `main`, leaving auto-merge PRs to the rebase queue unless `--include-auto-merge` or `--pr` names them.
@@ -46,15 +46,16 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 
 - MUST set the issue's status per `{{SKILL_DIR}}/issue-rules.md`: `In progress` at writer start.
 - Changed prompts MUST stay within size budget. In llm-prompts, SHOULD link CI size-report.
-- Before each push, MUST pass the repo check (`just` where present). A manual PR branch MUST hold exactly one commit in `origin/main..HEAD`.
+- Before each push, MUST pass the repo check (`just` where present). A manual PR branch MUST hold one commit in `origin/main..HEAD`.
   MUST push with a timeout, `--force-with-lease` only after a rewrite. After each PR create or update, MUST watch CI and fix failures.
 
 ## PR content
 
 - Follow the template (What/Why, optional Dependencies/Issues: `Refs #<n>`). MUST pipe the body to `contribute check-body -`
-  and also to `gh pr create/edit --body-file -`, never a saved file. Edit from `gh pr view <n> --json body -q .body`.
+  and to `gh pr create/edit --body-file -`, never a saved file. Edit from `gh pr view <n> --json body -q .body`.
 - `sync` writes the recorded Why. A body edit MUST NOT contain `<!--`. Sync marks What bullets `[](#sync)`.
 - Title: first commit's subject plus `(+N more)`. A multi-commit PR MUST set `--title B "TEXT"`.
-- Description MUST be easy to follow: at most 3 short full-sentence WHAT/WHY bullets per section, no HOW, process notes or restated title/diff.
+- Description: at most 3 short full-sentence WHAT/WHY bullets per section, no HOW, process notes or restated title/diff.
 - MUST post an eagle-vision plan dir you used or the user names once as a PR comment:
   `uv run --script "{{SKILL_DIR}}/../eagle-vision/focus.py" comment <dir> | gh pr comment <pr> --body-file -`. MUST NOT put it in the description.
+- A PR comment on a PR's state MUST first re-read it: `watch gh-pr <n> --until ci`.
