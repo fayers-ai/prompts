@@ -315,3 +315,19 @@ def test_the_recover_script_fails_when_the_env_lacks_a_script(tmp_path: Path) ->
     recover = _run(entrypoint.with_name("llm-prompts-recover"))
 
     assert recover.returncode != 0
+
+
+def test_rewriting_the_recover_script_never_edits_the_file_in_place(
+    tmp_path: Path,
+) -> None:
+    env_dir, entrypoint = _install(tmp_path)
+    recover = entrypoint.with_name("llm-prompts-recover")
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+    inode = recover.stat().st_ino
+    reader = recover.open(encoding="utf-8")
+
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+
+    assert recover.stat().st_ino != inode
+    assert reader.read().startswith("#!/bin/sh")
+    assert recover.stat().st_mode & 0o777 == 0o755
