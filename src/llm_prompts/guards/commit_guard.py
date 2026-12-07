@@ -26,7 +26,13 @@ from cline_hooks.handlers.search_scope import effective_cwd
 
 from .. import home
 from .gate import GatePlugin, guards_active
-from .git_directory import IN_PROGRESS, git_directory, is_primary, subcommand_at
+from .git_directory import (
+    IN_PROGRESS,
+    git_directory,
+    is_primary,
+    pushes_fast_forwarded_head,
+    subcommand_at,
+)
 from .options import COMMIT_OPTIONS, OptionSpec
 from .receipts import ReceiptStore, review_block, reviewed, tree_fingerprint
 from .shell.nodes import HEREDOC_BODY, shell_nodes
@@ -1214,8 +1220,15 @@ class PrimaryCheckoutGuard(GatePlugin):
             if _primary_verb(cmd) is None:
                 continue
             toplevel = is_primary(git_directory(commands, index, roots))
-            if toplevel is None or (cmd.name, *cmd.words) in _reapply_commands(
-                toplevel
+            if (
+                toplevel is None
+                or (cmd.name, *cmd.words) in _reapply_commands(toplevel)
+                or (
+                    _primary_verb(cmd) == "push"
+                    and pushes_fast_forwarded_head(
+                        cmd.words, git_directory(commands, index, roots)
+                    )
+                )
             ):
                 continue
             return HookResult(block=_PRIMARY_MESSAGE)

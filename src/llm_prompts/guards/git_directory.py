@@ -94,3 +94,84 @@ def is_linked_worktree(directory: str) -> bool:
     """Report whether the directory is inside a linked git worktree."""
     checkout = _checkout(directory)
     return checkout is not None and checkout[1] != checkout[2]
+
+
+_PLAIN_PUSH_OPTIONS = {"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose"}
+
+
+def _git_lines(directory: str, *args: str) -> list[str] | None:
+    """Return the output lines of a git call in the directory, None when it fails."""
+    result = subprocess.run(
+        ["git", "-C", directory, *args], capture_output=True, text=True, check=False
+    )
+    return result.stdout.splitlines() if result.returncode == 0 else None
+
+
+def _primary_branch(directory: str, remote: str) -> str | None:
+    """Return the branch the remote's HEAD names, else its main, mainline or master branch."""
+    head = _git_lines(
+        directory, "symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD"
+    )
+    if head:
+        return head[0].removeprefix(f"{remote}/")
+    return next(
+        (
+            name
+            for name in ("main", "mainline", "master")
+            if _git_lines(
+                directory,
+                "rev-parse",
+                "-q",
+                "--verify",
+                f"refs/remotes/{remote}/{name}",
+            )
+        ),
+        None,
+    )
+
+
+def pushes_fast_forwarded_head(words: list[str], directory: str) -> bool:
+    """Report whether a plain push of the primary branch from a clean tree sends only commits a fast-forward merge or pull brought in."""
+    args = words[subcommand_at(words) + 1 :]
+    options = {word for word in args if word.startswith("-")}
+    positional = [word for word in args if not word.startswith("-")]
+    branch = (_git_lines(directory, "symbolic-ref", "--short", "-q", "HEAD") or [""])[0]
+    remote = (
+        positional[0]
+        if positional
+        else (_git_lines(directory, "config", f"branch.{branch}.remote") or ["origin"])[
+            0
+        ]
+    )
+    primary = _primary_branch(directory, remote)
+    if not options <= _PLAIN_PUSH_OPTIONS or not branch or branch != primary:
+        return False
+    targets = {primary, f"refs/heads/{primary}"}
+    for refspec in positional[1:]:
+        source, colon, target = refspec.partition(":")
+        if source not in {"HEAD", branch} or (colon and target not in targets):
+            return False
+    upstream = _git_lines(directory, "rev-parse", "--abbrev-ref", "@{u}") or [""]
+    if not positional[1:] and (
+        upstream[0] != f"{remote}/{primary}"
+        or _git_lines(directory, "config", "push.default") == ["matching"]
+    ):
+        return False
+    if _git_lines(directory, "status", "--porcelain", "--untracked-files=all") != []:
+        return False
+    outgoing = set(
+        _git_lines(directory, "rev-list", "HEAD", "--not", "--remotes") or []
+    )
+    landed = [
+        message
+        for commit, _, message in (
+            line.partition(" ")
+            for line in _git_lines(directory, "log", "-g", "--format=%H %gs", "HEAD")
+            or []
+        )
+        if commit in outgoing
+    ]
+    return bool(landed) and all(
+        message.startswith(("merge ", "pull")) and message.endswith(": Fast-forward")
+        for message in landed
+    )
