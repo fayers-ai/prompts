@@ -365,6 +365,6 @@ export async function waitForEntry(read: () => any[], match: (entry: any) => boo
 		const found = read().find(match);
 		if (found) return found;
 		if (Date.now() > deadline) throw new Error("timed out waiting for the fork's completion message");
-		await new Promise((resolve) => setTimeout(resolve, 1000));
+		await new Promise((resolve) => setTimeout(resolve, 20));
 	}
 }
