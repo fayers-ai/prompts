@@ -51,6 +51,19 @@ def view(number: str, pr: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def one_pr(argv: list[str], state: dict[str, Any]) -> int:
+    number = option(argv, "-F").removeprefix("number=")
+    found = {
+        "id": f"PR_{number}",
+        "isDraft": state["prs"][number]["isDraft"],
+        "autoMergeRequest": None,
+        "mergeQueueEntry": None,
+    }
+    print(json.dumps({"data": {"repository": {"pullRequest": found}}}))
+    save(state)
+    return 0
+
+
 def main(argv: list[str]) -> int:
     state = load()
     state["calls"].append(argv)
@@ -60,6 +73,8 @@ def main(argv: list[str]) -> int:
                 print(1)
     elif argv[:2] == ["api", "graphql"]:
         query = next(arg for arg in argv if arg.startswith("query="))
+        if "pullRequest(number: $number)" in query:
+            return one_pr(argv, state)
         aliases = {}
         for number in re.findall(r"pr(\d+): pullRequest", query):
             pr = state["prs"].get(number)
@@ -102,7 +117,7 @@ def main(argv: list[str]) -> int:
             pr["title"] = option(argv, "--title")
             pr["body"] = option(argv, "--body")
     elif argv[:2] == ["pr", "ready"]:
-        state["prs"][argv[2]]["isDraft"] = False
+        state["prs"][argv[2]]["isDraft"] = "--undo" in argv
     elif argv[:2] == ["pr", "view"]:
         number = next(
             n for n, pr in state["prs"].items() if pr["headRefName"] == argv[2]
