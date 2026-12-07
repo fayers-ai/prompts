@@ -18,6 +18,7 @@ from .names import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
     import re
 
@@ -29,7 +30,14 @@ _BULK_OPTIONS = {
     "--mirror": "--all",
     "--tags": "--tags",
 }
-_LOG = ("log", "-p", "-m", "--format=%an <%ae>%n%cn <%ce>%n%B")
+_HEADERS = ("log", "--format=%an <%ae>%n%cn <%ce>%n%B")
+_DIFFS = ("log", "-p", "-m", "--summary", "--format=")
+_NEW_PATHS = (" create mode ", " rename ", " copy ")
+
+
+def _added(line: str) -> bool:
+    """Return whether a diff line adds text or a path, not old text or a header."""
+    return line.startswith(("+", *_NEW_PATHS)) and not line.startswith("+++ ")
 
 
 def _lines(toplevel: Path, *args: str) -> list[str]:
@@ -128,9 +136,12 @@ def _push_instead_of(toplevel: Path, url: str) -> str:
 
 
 def _first_match(
-    toplevel: Path, args: list[str], pattern: re.Pattern[str]
+    toplevel: Path,
+    args: list[str],
+    pattern: re.Pattern[str],
+    scanned: Callable[[str], bool] = bool,
 ) -> re.Match[str] | None:
-    """Return the first match of ``pattern`` in a git command's streamed output.
+    """Return the first match of ``pattern`` in the ``scanned`` lines git streams.
 
     Raises:
         CalledProcessError: where git fails before a match.
@@ -140,8 +151,9 @@ def _first_match(
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     ) as process:
-        for line in process.stdout or ():
-            if found := pattern.search(line.decode("utf-8", "replace")):
+        for raw in process.stdout or ():
+            line = raw.decode("utf-8", "replace")
+            if scanned(line) and (found := pattern.search(line)):
                 process.kill()
                 return found
     if process.returncode:
@@ -155,8 +167,9 @@ def leak_block(toplevel: Path, words: list[str], default_remote: str) -> str | N
     ``words`` are the push command's words, and ``default_remote`` the remote
     git picks where they name none. The outgoing commits are the pushed
     revisions not on a ref that holds what the destination has. A name in their
-    diff, merge diff, message or author matches case-blind as a whole word, as
-    `rg -iwF` does.
+    added diff or merge diff lines, new file paths, message or author matches
+    case-blind as a whole word, as `rg -iwF` does. Removed and context lines do
+    not match.
     """
     try:
         names = listed_names()
@@ -175,8 +188,9 @@ def leak_block(toplevel: Path, words: list[str], default_remote: str) -> str | N
     revisions = _revisions(toplevel, *push)
     pattern = name_pattern(names)
     try:
-        found = _first_match(
-            toplevel, [*_LOG, *revisions, "--not", *present, "--"], pattern
+        outgoing = [*revisions, "--not", *present, "--"]
+        found = _first_match(toplevel, [*_HEADERS, *outgoing], pattern) or _first_match(
+            toplevel, [*_DIFFS, *outgoing], pattern, _added
         )
     except subprocess.CalledProcessError:
         return (

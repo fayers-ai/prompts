@@ -78,6 +78,48 @@ def test_a_listed_name_blocks_a_push_to_a_public_remote_only(
         assert _block(repo, "git push origin HEAD:feature") is None
 
 
+@pytest.mark.parametrize(
+    ("change", "blocks"),
+    [
+        ("remove", False),
+        ("context", False),
+        ("add", True),
+        ("message", True),
+        ("author", True),
+    ],
+)
+def test_only_added_lines_messages_and_authors_block(
+    repo: Path, change: str, *, blocks: bool
+) -> None:
+    _commit(repo, "one\nacme\nthree\n")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    content = {
+        "remove": "one\nthree\n",
+        "context": "one\nacme\n3\n",
+        "add": "one\nacme\nthree\nacme\n",
+    }
+    (repo / "a.txt").write_text(content.get(change, "one\n"), encoding="utf-8")
+    _git(repo, "add", "a.txt")
+    message = "uses acme" if change == "message" else "edit"
+    author = "acme" if change == "author" else "t"
+    _git(repo, "-c", f"user.name={author}", "commit", "-qm", message)
+
+    assert (_block(repo, "git push origin HEAD:main") is not None) is blocks
+
+
+@pytest.mark.parametrize("move", [False, True])
+def test_a_new_file_path_with_a_listed_name_blocks(repo: Path, *, move: bool) -> None:
+    _commit(repo, "x\n")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    if move:
+        _git(repo, "mv", "a.txt", "acme.txt")
+        _git(repo, "commit", "-qm", "move")
+    else:
+        _commit(repo, "x\n", name="acme.txt")
+
+    assert _block(repo, "git push origin HEAD:main") is not None
+
+
 def test_a_commit_on_the_tracking_ref_is_not_outgoing(repo: Path) -> None:
     _commit(repo, "acme\n")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
