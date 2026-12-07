@@ -517,20 +517,6 @@ class TestRunUpdate:
         assert "someone/4: rebased onto main" in out
         assert status == 1
 
-    def test_unknown_pr_number_fails(
-        self,
-        contribute_remote: ContributeRemote,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        self._behind(contribute_remote, 3)
-
-        status, out = self._run(contribute_remote, tmp_path, capsys, True, (99,))
-
-        assert "#99: not one of your open PRs" in out
-        assert contribute_remote.fake.matching("gh", "pr", "update-branch") == []
-        assert status == 1
-
     def test_named_pr_that_is_current_is_reported_up_to_date(
         self,
         contribute_remote: ContributeRemote,

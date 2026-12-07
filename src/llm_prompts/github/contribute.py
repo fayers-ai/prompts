@@ -47,6 +47,7 @@ from ..tools import repos
 from ..watch.core.source import WatchError
 from ..watch.sources.pr.blockers import merge_blockers
 from ..watch.sources.github_pr import GithubPrSource
+from .state.foreign import foreign_pr_report
 from . import api as github_api
 from .ready_wait import note_pending
 
@@ -993,7 +994,7 @@ def run_update(
         open_by_number = {open_pr.pr.number: open_pr for open_pr in prs}
         behind_numbers = {open_pr.pr.number for open_pr in behind}
         for number in sorted(set(numbers) - open_by_number.keys()):
-            print(f"#{number}: not one of your open PRs")
+            print(foreign_pr_report(_gh_repo_name(repo), number))
         for number in sorted(set(numbers) & open_by_number.keys() - behind_numbers):
             print(
                 f"#{number}: already up to date with {open_by_number[number].base_branch}"
