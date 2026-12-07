@@ -56,6 +56,8 @@ export interface FakePi {
 	allTools: Record<string, any>[];
 	/** slash command names reported by getCommands */
 	commandNames: string[];
+	/** message renderers passed to registerMessageRenderer, by customType */
+	renderers: Record<string, any>;
 	model?: unknown;
 	thinking?: string;
 	[key: string]: any;
@@ -134,6 +136,7 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 		activeTools: [],
 		allTools: [],
 		commandNames: [],
+		renderers: {},
 		events: {
 			emit: (event: string, payload: unknown) => pi.emitted.push([event, structuredClone(payload)]),
 			on: () => () => {},
@@ -158,7 +161,7 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 		appendEntry: (customType: string, data: unknown) => void pi.appended.push([customType, data]),
 		registerEntryRenderer: () => {},
 		registerMarkdownTransformer: (transformer: unknown, options?: unknown) => void ((pi.markdownTransformer = transformer), (pi.markdownTransformerOptions = options)),
-		registerMessageRenderer: () => {},
+		registerMessageRenderer: (customType: string, renderer: unknown) => void (pi.renderers[customType] = renderer),
 	};
 	return pi as FakePi & ExtensionAPI;
 }

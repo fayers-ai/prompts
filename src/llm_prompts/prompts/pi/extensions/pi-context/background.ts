@@ -8,7 +8,7 @@ import { budgetTurns } from "./forks/budget.ts";
 import type { LiveView, Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
 import { isTeam, ROLES } from "./roles.ts";
-import { afterSent, capDigest, collapseDigest, digestLine, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
+import { afterSent, askLines, capDigest, collapseDigest, digestLine, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
 import { RUN_TYPE, RunSaves, savedRuns, savedRunsIn } from "./run-saves.ts";
@@ -18,7 +18,7 @@ export const RESULTS_TYPE = "pi-context-results";
 const digestFork = ({ name, outcome, state, ref }: Run): DigestDetails["forks"][number] => ({ name, outcome, state, ref });
 
 /**
- * Shows a results message collapsed to a header line per fork that is not done, then one line with the done forks, the running and queued counts and an expand hint, on the default custom message background.
+ * Shows a results message collapsed to a header line per fork that is not done, then its ASK and DENIED lines, then one line with the done forks, the running and queued counts and an expand hint, on the default custom message background.
  * A click toggles it. Expanded by ctrl+o, or without details, pi draws its full text.
  */
 export const renderResults: MessageRenderer<DigestDetails> = (message, { expanded, outputPad, keyHint }, theme) => {
@@ -26,7 +26,8 @@ export const renderResults: MessageRenderer<DigestDetails> = (message, { expande
 	if (expanded) forgetClick(message);
 	if (expanded || !details) return undefined;
 	const collapsed = new Box(outputPad, 0, (text) => theme.bg("customMessageBg", text));
-	collapsed.addChild(new Text(`${collapseDigest(details, (color, text) => theme.fg(color, text))}${theme.fg("dim", " \u00b7 ")}${keyHint("app.tools.expand", "to expand")}`, 0, 0));
+	const asks = typeof message.content === "string" ? askLines(message.content) : [];
+	collapsed.addChild(new Text(`${collapseDigest(details, (color, text) => theme.fg(color, text), asks)}${theme.fg("dim", " \u00b7 ")}${keyHint("app.tools.expand", "to expand")}`, 0, 0));
 	return clickToOpen(message, collapsed, outputPad);
 };
 
@@ -192,7 +193,7 @@ export class Background {
 	}
 
 	/** The digest lines of the runs that finished since main last received them and the running and queued fork counts, as a results message, or undefined. A line stays unread until the run that received it settles. The forks and a short footer for the collapsed view are in `details`. */
-	digestMessage(): { customType: string; content: string; display: true; details: DigestDetails } | undefined {
+	digestMessage(): { customType: string; content: string; display: boolean; details: DigestDetails } | undefined {
 		const unread = this.registry.all().filter((run) => run.unread && this.delivered.get(run.id) !== run.unread).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
 		if (!unread.length) return undefined;
 		const { lines, received } = capDigest(unread, (run) => afterSent(run.unread!, this.delivered.get(run.id)), (ref, text) => this.pi.appendEntry("result-cap", { ref, text }));
@@ -202,17 +203,17 @@ export class Background {
 		const queued = live.filter((run) => run.queued).length;
 		const running = live.length - queued;
 		const footer = `${running} fork${running === 1 ? "" : "s"} still running${queued ? `, ${queued} queued` : ""}.${this.slotsNote(live.filter((run) => !run.queued))}${this.workNote()}`;
-		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: true, details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
+		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: unread.some(showsUser), details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
 	}
 
 	/** While AFK is on with no fork live here or in another pi process and a writer slot free, a results message telling main to staff open work, once until a fork starts or `userWrote` is called. */
-	idleNudge(): { customType: string; content: string; display: true } | undefined {
+	idleNudge(): { customType: string; content: string; display: false } | undefined {
 		if (this.registry.live().length) return void (this.nudged = false);
 		if (!this.capacity?.afk?.()) return undefined;
 		if (this.runsLiveElsewhere()) return void (this.nudged = false);
 		if (this.nudged || !this.capacity.limit("writer")) return undefined;
 		this.nudged = true;
-		return { customType: RESULTS_TYPE, content: `0 forks running while AFK.${this.slotsNote([])}${this.workNote()}`, display: true };
+		return { customType: RESULTS_TYPE, content: `0 forks running while AFK.${this.slotsNote([])}${this.workNote()}`, display: false };
 	}
 
 	/** Whether another live pi process runs a fork: a lost run here, or one it started later, by the latest record that process saved to the session file. */
@@ -347,7 +348,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 		const lost = registry.restore(runs, (run) => isRetained(run, recent));
 		for (const run of lost) {
 			if (runsElsewhere(run)) {
-				pi.sendMessage({ customType: RESULTS_TYPE, content: `fork ${run.name} is running in pid ${run.pid}.`, display: true }, { deliverAs: "nextTurn" });
+				pi.sendMessage({ customType: RESULTS_TYPE, content: `fork ${run.name} is running in pid ${run.pid}.`, display: false }, { deliverAs: "nextTurn" });
 				continue;
 			}
 			save(run);
