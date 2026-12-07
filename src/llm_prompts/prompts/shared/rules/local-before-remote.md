@@ -16,7 +16,7 @@ description: Check memory and known targets before guessing - ask the user rathe
 - Memory has nothing and no known target fits: public web search is allowed. If no usable source is available, MUST ask the user where to look.
   MUST NOT guess with a broad local search (`find` across unrelated directories, grepping the whole filesystem, walking directories you have no reason to think relevant).
 - MUST persist the resolved answer to memory per `memory.md`, so later sessions do not ask or search again.
-- Memory can be stale: treat it as a strong prior, not fact. `user-preferences` can be trusted as-is.
+- Memory can be stale: treat it as a strong prior, not fact. `user-preferences/*` entities can be trusted as-is.
 - Where being wrong is costly (an action, a claim stated as fact), MUST verify the memory-recorded source before relying on it.
 - Where memory conflicts with what you observe live, MUST surface the discrepancy to the user, never silently override either side, per `verify-before-acting.md`.
 - MUST NOT message another agent session for anything memory, the repo or your own tools can answer.
