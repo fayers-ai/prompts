@@ -35,8 +35,11 @@ const untilExit = (text: string) => {
 /** The command with quoted text and fd redirections masked, so their `;`, `&` or `|` do not split it. */
 const masked = (command: string) => command.trim().replace(QUOTED_OR_REDIRECT, "_");
 
+/** The masked command without a leading `cd <dir> &&`, whose failure prints an error and so still counts. */
+const afterCd = (command: string) => masked(command).replace(/^cd\s+\S+\s*&&\s*/, "");
+
 /** The command's first word after any leading `cd <dir> &&`, and its exit code. */
-const bashTool = (command: string) => `bash[${masked(command).replace(/^cd\s+\S+\s*&&\s*/, "").split(/[\s;&|]/)[0]}]`;
+const bashTool = (command: string) => `bash[${afterCd(command).split(/[\s;&|]/)[0]}]`;
 const bashClass = (command: string, text: string) => `${bashTool(command)} exit ${exitCode(text) ?? "?"}`;
 
 const FIRST_STAGE = /\s*(?:\||&&|;).*$/s;
@@ -44,7 +47,7 @@ const FIRST_STAGE = /\s*(?:\||&&|;).*$/s;
 /** The call a successful retry must repeat: a bash call's first stage after any `cd <dir> &&`, else the tool and its target path. */
 const callOf = (toolName: string, input: Record<string, unknown> | undefined) =>
 	toolName === "bash"
-		? masked(String(input?.command ?? "")).replace(/^cd\s+\S+\s*&&\s*/, "").replace(FIRST_STAGE, "")
+		? afterCd(String(input?.command ?? "")).replace(FIRST_STAGE, "")
 		: `${toolName} ${input?.path ?? input?.file_path ?? ""}`;
 
 /** Whether a successful call is a fork or a work add, link or start. */
@@ -52,14 +55,14 @@ const owns = (toolName: string, input: Record<string, unknown> | undefined) =>
 	FORK_TOOLS.has(toolName) || (toolName === "work" && OWNING_WORK_ACTIONS.has(String(input?.action)));
 
 /**
- * A single pipeline whose last stage is grep, rg, test or `[`, that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
+ * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, test or `[`, that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
  * A command list, pipefail (in the command or the shell prefix) or other output could mean an earlier failure, so it still counts.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
  */
 const isNoMatch = (command: string, text: string, prefix: string) =>
 	/^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text)) &&
-	!/\|\||[;&\n]|pipefail/.test(`${masked(command)} ${prefix}`) &&
-	NO_MATCH_LAST_STAGE.test(masked(command));
+	!/\|\||[;&\n]|pipefail/.test(`${afterCd(command)} ${prefix}`) &&
+	NO_MATCH_LAST_STAGE.test(afterCd(command));
 
 /** The tool and its error line (a codemode script's `Script error:` line, else the first line past its header) with quoted names, a name after `tier`, `tool` or `name`, and numbers cut out, so one fault gives one class. */
 export function failureClass(toolName: string, content: Block[]): string {
