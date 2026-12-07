@@ -324,7 +324,7 @@ addopts = ["--color=yes"]
 tmp_path_retention_policy = "failed"
 faulthandler_timeout = 300
 markers = [
-    "real_io: run real processes, git and waits instead of the fakes",
+    "real_io: run real processes and git instead of the fakes",
     "real_prompts: read the packaged prompts tree and run the size scan",
 ]
 
@@ -349,6 +349,9 @@ dev = [
 [tool.uv.sources]
 fayers-configs = { git = "https://github.com/alexfayers/fayers-configs" }
 cline-hooks = { git = "https://github.com/fayers-ai/hooks.git" }
+
+[tool.pylint.main]
+jobs = 0
 
 [tool.pylint.similarities]
 min-similarity-lines = 6

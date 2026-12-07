@@ -31,3 +31,26 @@ export const subjects = (dir: string, range: string) => git(dir, "log", "--forma
 
 export const writer = (repo: string, name: string) => createWorktree(repo, path.join(scratch, "worktrees"), name);
 export const done: Event = { type: "fork-done" };
+
+/** A repo with an origin remote at main and one local-only commit. */
+export function originRepo(name: string) {
+	const repo = newRepo();
+	const remote = path.join(scratch, `${name}.git`);
+	git(scratch, "init", "-q", "--bare", remote);
+	git(repo, "remote", "add", "origin", remote);
+	git(repo, "push", "-q", "origin", "main");
+	git(repo, "fetch", "-q", "origin");
+	commit(repo, "local.txt", "1", "local only");
+	return repo;
+}
+export const own = (repo: string, name: string) => createWorktree(repo, path.join(scratch, "worktrees"), name, { base: "origin/main", branch: "feature/own" });
+
+/** A worktree on `feature/own` from `origin/stack`, with one commit. */
+export async function stacked(name: string) {
+	const repo = originRepo(name);
+	git(repo, "push", "-q", "origin", "main:stack");
+	git(repo, "fetch", "-q", "origin");
+	const tree = await createWorktree(repo, path.join(scratch, "worktrees"), `own-${name}`, { base: "origin/stack", branch: "feature/own" });
+	commit(tree.path, "a.txt", "1", "pr work");
+	return { repo, tree };
+}

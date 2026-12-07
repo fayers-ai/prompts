@@ -5,16 +5,12 @@ import { after, before, describe, test } from "node:test";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { tempDir, useEnv } from "./helpers.ts";
+import { eventually, tempDir, useEnv } from "./helpers.ts";
 import { Background, registerBackgroundHooks } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { registerFork } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 const STUB = join(import.meta.dirname, "fixtures/fork-stub.mjs");
-const eventually = async (done: () => boolean, ms = 8000) => {
-	for (let waited = 0; !done() && waited < ms; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
-	assert.ok(done(), "condition not reached");
-};
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 150));
 const ui = new Proxy({}, { get: () => () => undefined }) as never;
 

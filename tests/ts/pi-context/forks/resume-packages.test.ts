@@ -3,15 +3,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { tempDir, useEnv } from "../../helpers.ts";
+import { eventually, tempDir, useEnv } from "../../helpers.ts";
 import { Background } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { registerFork } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import { isLive, registryOf } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 const [agentDir, repo] = ["agent", "repo"].map((name) => fs.realpathSync(tempDir(`resume-packages-${name}`)));
 useEnv({ PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined, PI_CONTEXT_TEST_CMD: "true" });
-const eventually = async (done: () => boolean) => { for (let i = 0; !done() && i < 500; i++) await new Promise((resolve) => setTimeout(resolve, 10)); };
-
 test("a resumed writer whose worktree has a lockfile but no node_modules is told to install its packages", async () => {
 	for (const args of ["init -q -b main", "config user.email t@example.com", "config user.name t", "commit -q --allow-empty -m start"]) execFileSync("git", args.split(" "), { cwd: repo });
 	const [tools, appended]: [Record<string, any>, unknown[][]] = [{}, []];

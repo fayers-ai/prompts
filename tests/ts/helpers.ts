@@ -358,6 +358,15 @@ export function integrationModel(): string {
 	return model;
 }
 
+/** Polls `done` every 10ms and fails when it is still false after `ms`. */
+export async function eventually(done: () => boolean, ms = 10_000): Promise<void> {
+	const deadline = Date.now() + ms;
+	while (!done()) {
+		if (Date.now() > deadline) throw new Error(`condition not reached within ${ms}ms`);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+}
+
 /** Polls `read` until an entry matches, so an integration test can wait for a background fork to end. */
 export async function waitForEntry(read: () => any[], match: (entry: any) => boolean, timeoutMs = 300_000): Promise<any> {
 	const deadline = Date.now() + timeoutMs;
@@ -365,6 +374,6 @@ export async function waitForEntry(read: () => any[], match: (entry: any) => boo
 		const found = read().find(match);
 		if (found) return found;
 		if (Date.now() > deadline) throw new Error("timed out waiting for the fork's completion message");
-		await new Promise((resolve) => setTimeout(resolve, 1000));
+		await new Promise((resolve) => setTimeout(resolve, 20));
 	}
 }

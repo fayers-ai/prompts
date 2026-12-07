@@ -1,0 +1,342 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { after, before, beforeEach, describe, test } from "node:test";
+import { tempDir, useEnv } from "./helpers.ts";
+import { isLive, MEMBERS_FILE, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { WARM_FORK_MAX_TOKENS, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
+import { agentDir, state, forkDirs, eventually, withLongRetention, settle, reopen, start, fork, resetForks } from "./fork-harness.ts";
+
+describe("fork tool", () => {
+	beforeEach(resetForks);
+
+	describe("as a writer", () => {
+		const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+		useEnv({ PI_CONTEXT_TEST_CMD: "true" });
+
+		const primary = fs.realpathSync(tempDir("pi-context-primary"));
+		const repo = path.join(primary, "lead");
+		after(() => fs.rmSync(primary, { recursive: true }));
+
+		before(() => {
+			git(primary, "init", "-b", "main");
+			git(primary, "config", "user.email", "t@example.com");
+			git(primary, "config", "user.name", "t");
+			git(primary, "commit", "--allow-empty", "-m", "start");
+			git(primary, "worktree", "add", "-q", "-b", "lead", repo);
+		});
+
+		test("makes its own worktree when the session is a primary checkout and no target is given", async () => {
+			const { tool, appended } = await fork({ task: "STUB_WRITE", role: "writer", name: "primary" }, primary);
+			const handshake = JSON.parse((appended[0][1] as { text: string }).text.split("\n")[1]);
+			assert.ok(handshake.worktree.startsWith(path.join(agentDir, "pi-context", "worktrees")));
+			assert.match(tool.details.digest, /\[merge: landed [0-9a-f]{9}\]/);
+			assert.equal(git(primary, "log", "-1", "--format=%s", "main"), "write");
+		});
+
+		describe("as a team", () => {
+			const root = fs.realpathSync(tempDir("pi-context-team"));
+			const lead = path.join(root, "lead");
+			const handshake = path.join(root, "team-handshake.json");
+			after(() => fs.rmSync(root, { recursive: true }));
+			before(() => {
+				git(root, "init", "-b", "main");
+				git(root, "config", "user.email", "t@example.com");
+				git(root, "config", "user.name", "t");
+				git(root, "commit", "--allow-empty", "-m", "start");
+				git(root, "worktree", "add", "-q", "-b", "lead", lead);
+				fs.writeFileSync(handshake, JSON.stringify({ role: "team" }));
+			});
+			useEnv(() => ({ PI_CONTEXT_CHILD: handshake, PI_CONTEXT_ROLE: "team", PI_CONTEXT_WORKTREE: lead, PI_SUBAGENT_PARENT_SESSION: "main-session" }));
+
+			test("a writer member defaults to the team's worktree, not the directory the team's process started in, and may not work outside it, and sends its permission asks to main", async () => {
+				const { tool } = await fork({ task: "STUB_INSPECT", role: "writer", name: "mate" }, root);
+				const seen = JSON.parse(tool.content[0].text.split("\n")[0].replace(/^echo: /, ""));
+				assert.equal(seen.handshake.repo, lead);
+				assert.equal(seen.env.permissionParent, "main-session");
+				const outside = await start({ task: "STUB_INSPECT", role: "writer", name: "stray", target: root }, root);
+				assert.match(outside.tool.message, /outside the team's worktree .* only with branch/);
+				assert.equal(git(root, "branch", "--list", "fork/stray"), "");
+			});
+
+			test("writers forked together from one commit each land on the team's branch, even though the first landing moved it", async () => {
+				const before = git(lead, "rev-parse", "HEAD");
+				const started = await Promise.all(["w1", "w2"].map((name) => start({ task: "STUB_WRITE", role: "writer", name }, root)));
+				const landed = await Promise.all(started.map(({ tool, appended, sent }) => settle(tool, appended, sent)));
+				for (const { details } of landed) assert.match(details.unread, /\[merge: landed [0-9a-f]{9}\]/);
+				assert.equal(git(lead, "rev-list", "--count", `${before}..HEAD`), "2");
+			});
+
+			test("a team's writer with its own branch and base may work in another checkout, on that branch", async () => {
+				const leadHead = git(lead, "rev-parse", "HEAD");
+				const { tool } = await fork({ task: "STUB_WRITE", role: "writer", name: "pusher", target: root, branch: "feature/x", base: "main" }, root);
+				assert.match(tool.details.digest, /\[merge: kept worktree: was not pushed\]/);
+				assert.equal(git(root, "log", "-1", "--format=%s", "feature/x"), "write");
+				assert.equal(git(root, "rev-parse", "feature/x~1"), git(root, "rev-parse", "main"));
+				assert.equal(git(lead, "rev-parse", "HEAD"), leadHead);
+			});
+
+			test("a team's writer with its own branch and no target starts that branch from the team's worktree", async () => {
+				const leadHead = git(lead, "rev-parse", "HEAD");
+				const { tool } = await fork({ task: "STUB_WRITE", role: "writer", name: "brancher", branch: "feature/y" }, root);
+				assert.match(tool.details.digest, /\[merge: kept worktree: was not pushed\]/);
+				assert.equal(git(root, "rev-parse", "feature/y~1"), leadHead);
+				assert.equal(git(lead, "rev-parse", "HEAD"), leadHead);
+			});
+
+			test("a team's writer with base and no branch is refused", async () => {
+				const { tool } = await start({ task: "STUB_WRITE", role: "writer", name: "baseonly", base: "main" }, root);
+				assert.match(tool.message, /base needs a branch/);
+			});
+
+			test("a restarted team resumes its own lost members and not another session's", async () => {
+				const { ctx, begin } = await start({ task: "STUB_INSPECT", name: "unused" }, root);
+				const files = fs.mkdtempSync(path.join(agentDir, "reload-"));
+				const previous = process.env.PI_CONTEXT_RUN_ID;
+				process.env.PI_CONTEXT_RUN_ID = "team1";
+				const lost = { role: "reader", state: "lost", task: "t", files, startedAt: 1, endedBy: "reload", queued: { message: "again", resume: false } } satisfies Omit<Run, "id" | "name">;
+				registryOf().start({ ...lost, id: "mine1", name: "mine" });
+				registryOf().start({ ...lost, id: "theirs1", name: "theirs" });
+				registryOf().update("theirs1", { owner: "other" });
+				try {
+					reopen();
+					await begin({ reason: "startup" }, ctx);
+				} finally {
+					if (previous === undefined) delete process.env.PI_CONTEXT_RUN_ID;
+					else process.env.PI_CONTEXT_RUN_ID = previous;
+				}
+				assert.equal(registryOf().get("mine1")?.state, "running");
+				assert.equal(registryOf().get("mine1")?.autoResumes, undefined);
+				assert.equal(registryOf().get("theirs1")?.state, "lost");
+			});
+
+			test("a team cannot resume or continue a team", async () => {
+				const files = fs.mkdtempSync(path.join(agentDir, "nested-"));
+				fs.writeFileSync(path.join(files, "seed.jsonl"), "{}\n");
+				registryOf().start({ id: "nested1", name: "nested", role: "team", state: "done", task: "t", files, startedAt: 1 });
+				const { tools, ctx } = await start({ task: "STUB_INSPECT", name: "unused" }, root);
+				await assert.rejects(tools.fork_resume.execute("c", { name: "nested", task: "again" }, undefined, undefined, ctx), /A team cannot start a team/);
+			});
+		});
+
+		test("a team gets its own worktree and main's MCP bridge when the mcpProxy setting is false", async () => {
+			state.settings = { llmPrompts: { forks: { mcpProxy: false } } };
+			const { tool } = await withLongRetention(() => fork({ task: "STUB_INSPECT", role: "team", name: "crew" }, repo));
+			const seen = JSON.parse(tool.content[0].text.split("\n")[0].replace(/^echo: /, ""));
+			assert.equal(seen.handshake.role, "team");
+			assert.match(seen.handshake.worktree, /\/crew$/);
+			assert.ok(seen.handshake.bridge.socket);
+			assert.ok(seen.args.includes("--no-mcp"));
+			assert.equal(path.basename(seen.env.membersFile), MEMBERS_FILE);
+			assert.equal(seen.env.cacheRetention, "long");
+		});
+
+		test("a team child starts from a stub whose worktree is gone", async () => {
+			const { tool } = await fork({ task: "STUB_REPORT", model: "prov/cheap", role: "team", name: "gone-team" }, primary);
+			const stub = registryOf().all().find((run) => run.stub && run.role === "team")!;
+			assert.ok(stub.worktree);
+			assert.ok(!fs.existsSync(stub.worktree));
+			assert.doesNotMatch(tool.content[0].text, /child exited|does not exist/);
+			assert.equal(registryOf().all().find((run) => run.name === "gone-team")?.state, "done");
+		});
+
+		test("a writer child starts from a reader stub, which has no worktree", async () => {
+			await fork({ task: "STUB_REPORT", model: "prov/cheap", role: "writer", name: "stub-writer" }, primary);
+			const stub = registryOf().all().find((run) => run.stub)!;
+			assert.deepEqual([stub.role, stub.worktree], ["reader", undefined]);
+			assert.equal(registryOf().all().find((run) => run.name === "stub-writer")?.state, "done");
+		});
+
+		test("a writer from a reader that ran in a primary checkout makes its own worktree", async () => {
+			await fork({ task: "STUB_REPORT", name: "psrc" }, primary);
+			const { tool, appended } = await fork({ task: "STUB_WRITE", role: "writer", name: "pkid", from: "psrc" }, repo);
+			const handshake = JSON.parse((appended[0][1] as { text: string }).text.split("\n")[1]);
+			assert.ok(handshake.worktree.startsWith(path.join(agentDir, "pi-context", "worktrees")));
+			assert.match(JSON.stringify(tool.details), /\[merge: landed [0-9a-f]{9}\]/);
+		});
+
+		test("a large writer cancelled while its summary is written makes no worktree", async () => {
+			let written!: (summary: string) => void;
+			const { tools, ctx } = await start({ task: "STUB_WRITE", role: "writer", name: "bigw" }, repo, undefined, undefined, WARM_FORK_MAX_TOKENS + 1, () => new Promise<string>((resolve) => (written = resolve)));
+			await tools.fork_cancel.execute("c", { name: "bigw" }, undefined, undefined, ctx);
+			written("LATE");
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			assert.equal(git(repo, "branch", "--list", "fork/bigw"), "");
+		});
+
+		test("a large writer cancelled while its worktree is made leaves no run files", async () => {
+			let written!: (summary: string) => void;
+			const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.1 } };
+			const summarize: Summarize = (_ctx, _entries, onUsage) => new Promise<string>((resolve) => (written = (text) => (onUsage?.(usage), resolve(text))));
+			const runs = path.join(agentDir, "pi-context");
+			const before = new Set(fs.readdirSync(runs));
+			const { tools, ctx } = await start({ task: "STUB_WRITE", role: "writer", name: "bigfiles", mode: "cold" }, repo, undefined, undefined, undefined, summarize);
+			written("LATE");
+			await new Promise((resolve) => setImmediate(resolve));
+			await tools.fork_cancel.execute("c", { name: "bigfiles" }, undefined, undefined, ctx);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			assert.deepEqual(fs.readdirSync(runs).filter((entry) => !before.has(entry) && entry !== "worktrees"), []);
+		});
+
+		test("fork_resume with a task continues a cancelled writer in its kept worktree, with its session", async () => {
+			const life = path.join(agentDir, "life.log");
+			const { tools, appended, ctx } = await start({ task: `STUB_STEER STUB_LIFE:${life}`, role: "writer", name: "stopped" }, repo);
+			const run = () => registryOf().all().find((candidate) => candidate.name === "stopped")!;
+			await eventually(() => fs.existsSync(life));
+			const { worktree, files } = run();
+			await tools.fork_cancel.execute("c", { name: "stopped" }, undefined, undefined, ctx);
+			assert.equal((await tools.fork_resume.execute("r", { name: "stopped", task: `STUB_INSPECT STUB_LIFE:${life}` }, undefined, undefined, ctx)).content[0].text, "continued fork stopped (background)");
+			await eventually(() => appended.length > 0);
+			const seen = JSON.parse((appended.at(-1)![1] as { text: string }).text.split("\n")[0].replace(/^echo: /, ""));
+			assert.equal(seen.handshake.worktree, worktree);
+			assert.equal(seen.args[seen.args.indexOf("--session") + 1], path.join(files!, "seed.jsonl"));
+			await eventually(() => !isLive(run()));
+			assert.equal(fs.readFileSync(life, "utf8"), "prompt\nexit\nprompt\nexit\n");
+		});
+
+		test("fork_resume with role writer upgrades a finished reader to a writer in a new worktree, with its session", async () => {
+			const { tools, appended, ctx } = await start({ task: "STUB_REPORT", name: "upgrade" }, repo);
+			const run = () => registryOf().all().find((candidate) => candidate.name === "upgrade")!;
+			await eventually(() => !isLive(run()));
+			const { files } = run();
+			registryOf().update(run().id, { agent: "reasoner" });
+			assert.equal((await tools.fork_resume.execute("r", { name: "upgrade", task: "STUB_INSPECT", role: "writer" }, undefined, undefined, ctx)).content[0].text, "continued fork upgrade (background) as a writer");
+			await eventually(() => appended.length > 1);
+			const seen = JSON.parse((appended.at(-1)![1] as { text: string }).text.split("\n")[0].replace(/^echo: /, ""));
+			assert.equal(seen.handshake.role, "writer");
+			assert.equal(seen.handshake.worktree, run().worktree);
+			assert.equal(run().branch, "fork/upgrade");
+			assert.equal(run().agent, undefined);
+			assert.equal(seen.args[seen.args.indexOf("--session") + 1], path.join(files!, "seed.jsonl"));
+		});
+
+		test("fork_resume with role writer rejects a fork that is not a reader", async () => {
+			const { tools, ctx } = await start({ task: "STUB_REPORT", role: "writer", name: "nonreader" }, repo);
+			await eventually(() => !isLive(registryOf().all().find((candidate) => candidate.name === "nonreader")!));
+			await assert.rejects(tools.fork_resume.execute("r", { name: "nonreader", task: "x", role: "writer" }, undefined, undefined, ctx), /only a reader can become a writer: fork nonreader is a writer.*resumes with task and no role.*new fork with target/);
+		});
+
+		test("a second fork_resume on a cancelled fork while it stops queues its task instead of starting the fork again", async () => {
+			const life = path.join(agentDir, "twice.log");
+			const { tools, ctx } = await start({ task: `STUB_STEER STUB_LIFE:${life}`, role: "writer", name: "twice" }, repo);
+			await eventually(() => fs.existsSync(life));
+			await tools.fork_cancel.execute("c", { name: "twice" }, undefined, undefined, ctx);
+			const resumes = await Promise.allSettled(["r1", "r2"].map((id) => tools.fork_resume.execute(id, { name: "twice", task: `STUB_LIFE:${life}` }, undefined, undefined, ctx)));
+			assert.deepEqual(
+				resumes.map((resume) => resume.status === "fulfilled" && resume.value.content[0].text),
+				["continued fork twice (background)", `queued for fork twice (background): STUB_LIFE:${life} starts after it replies, at normal priority`],
+			);
+			await eventually(() => !isLive(registryOf().all().find((candidate) => candidate.name === "twice")!));
+			assert.equal(fs.readFileSync(life, "utf8"), "prompt\nexit\nprompt\nexit\n");
+		});
+
+		test("a large writer whose tool call is aborted while its summary is written makes no worktree and starts no run", async () => {
+			let written!: (summary: string) => void;
+			const controller = new AbortController();
+			const { sent } = await start({ task: "STUB_WRITE", role: "writer", name: "bigesc" }, repo, undefined, undefined, WARM_FORK_MAX_TOKENS + 1, () => new Promise<string>((resolve) => (written = resolve)), controller.signal);
+			controller.abort();
+			assert.equal(registryOf().all().find((run) => run.name === "bigesc")?.state, "cancelled");
+			written("LATE");
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			assert.equal(git(repo, "branch", "--list", "fork/bigesc"), "");
+			assert.deepEqual(sent, []);
+		});
+
+		test("a large writer whose tool call is already aborted registers no run", async () => {
+			const { tool } = await start({ task: "STUB_WRITE", role: "writer", name: "bigpre" }, repo, undefined, undefined, WARM_FORK_MAX_TOKENS + 1, undefined, AbortSignal.abort());
+			assert.ok(tool instanceof Error);
+			assert.equal(registryOf().all().some((run) => run.name === "bigpre"), false);
+		});
+
+		test("a from fork whose worktree cannot be made leaves no copied session behind", async () => {
+			await fork({ task: "STUB_REPORT", name: "wtsrc" }, repo);
+			const runs = () => fs.readdirSync(path.join(agentDir, "pi-context")).sort();
+			const before = runs();
+			assert.ok((await fork({ task: "x", role: "writer", name: "wtdup", from: "wtsrc", branch: "feature/wtdup", base: "no-such-ref" }, repo)).tool instanceof Error);
+			assert.deepEqual(runs(), before);
+		});
+
+		test("works in a worktree under the agent directory and lands its commits on the main checkout", async () => {
+			const { tool, appended } = await fork({ task: "STUB_WRITE", role: "writer", name: "w" }, repo);
+			const handshake = JSON.parse((appended[0][1] as { text: string }).text.split("\n")[1]);
+			assert.equal(handshake.role, "writer");
+			assert.match((appended[0][1] as { text: string }).text, new RegExp(`Your worktree: ${handshake.worktree}`));
+			assert.ok(handshake.worktree.startsWith(path.join(agentDir, "pi-context", "worktrees")));
+			assert.match((appended[0][1] as { text: string }).text, new RegExp(`worktreeEnv ${handshake.worktree}$`, "m"));
+			assert.match(tool.details.digest, /\[merge: landed [0-9a-f]{9}\]/);
+			assert.equal(fs.readFileSync(path.join(repo, fs.readdirSync(repo).find((file) => file.startsWith("written-"))!), "utf8"), "from the fork");
+			assert.equal(fs.existsSync(handshake.worktree), false);
+		});
+
+		test("does not land the commits of a reply without an OUTCOME line", async () => {
+			const before = git(repo, "rev-parse", "HEAD");
+			const { tool } = await fork({ task: "STUB_WRITE STUB_NO_OUTCOME", role: "writer", name: "nooutcome" }, repo);
+			assert.doesNotMatch(tool.details.digest, /\[merge: landed/);
+			assert.equal(git(repo, "rev-parse", "HEAD"), before);
+		});
+
+		test("with a target lands its commits on the target and leaves the session repo untouched", async () => {
+			const other = fs.realpathSync(tempDir("pi-context-target"));
+			after(() => fs.rmSync(other, { recursive: true }));
+			git(other, "init", "-b", "trunk");
+			git(other, "config", "user.email", "t@example.com");
+			git(other, "config", "user.name", "t");
+			git(other, "commit", "--allow-empty", "-m", "start");
+			const before = git(repo, "rev-parse", "HEAD");
+			const { tool, appended } = await fork({ task: "STUB_WRITE", role: "writer", name: "elsewhere", target: path.relative(repo, other) }, repo);
+			assert.equal(JSON.parse((appended[0][1] as { text: string }).text.split("\n")[1]).repo, other);
+			assert.ok((appended[0][1] as { text: string }).text.includes(`Your commits land on fork/elsewhere in ${other} when you finish. Do not name ${other} or other worktrees in commands.`));
+			assert.match(tool.details.digest, /\[merge: landed [0-9a-f]{9}\]/);
+			assert.equal(git(other, "log", "-1", "--format=%s", "trunk"), "write");
+			assert.equal(git(repo, "rev-parse", "HEAD"), before);
+			assert.equal(git(repo, "status", "--porcelain"), "");
+		});
+
+		test("a writer with an unknown tier fails before it creates a worktree", async () => {
+			const { tool } = await fork({ task: "STUB_WRITE", role: "writer", name: "badtier", model: "nosuch" }, repo);
+			assert.match(String(tool), /unknown model tier nosuch/);
+			assert.equal(forkDirs().some((dir) => String(dir).includes("badtier")), false);
+		});
+
+		test("a writer that switches branch keeps its worktree, with a short digest phrase and the full reason in the stored result", async () => {
+			const { tool, appended } = await fork({ task: "STUB_SWITCH", role: "writer", name: "switcher" }, repo);
+			assert.match(tool.details.digest, /\[merge: kept worktree: fork switched branch\]/);
+			assert.doesNotMatch(tool.details.digest, /worktrees\//);
+			const stored = (appended.find(([type]) => type === "result-cap")?.[1] as { text: string }).text;
+			assert.match(stored, /escalated: the worktree left fork\/switcher for refs\/heads\/elsewhere\nworktree kept at \S+switcher on branch fork\/switcher/);
+		});
+
+		test("a cold writer starts in its worktree and lands through the same queue", async () => {
+			const { tool, appended } = await fork({ task: "STUB_WRITE", role: "writer", name: "cold", model: "prov/cheap" }, repo);
+			const text = (appended.find(([, entry]) => (entry as { ref: string }).ref === "rc-fork-cold-call-id")![1] as { text: string }).text;
+			assert.equal(text.split("\ncwd ")[1], JSON.parse(text.split("\n")[1]).worktree);
+			assert.match(tool.details.digest, /\[merge: landed [0-9a-f]{9}\]/);
+		});
+
+		test("a reader with a target inside a checkout starts in that directory, not the checkout root", async () => {
+			const sub = path.join(repo, "sub");
+			fs.mkdirSync(sub, { recursive: true });
+			const { tool } = await fork({ task: "STUB_INSPECT", name: "subdir", target: "sub" }, repo);
+			assert.equal(JSON.parse(tool.content[0].text.split("\n")[0].replace(/^echo: /, "")).cwd, sub);
+		});
+
+		test("with a target that is not a git checkout writes in place there and reports its outcome without landing", async () => {
+			const plain = fs.realpathSync(tempDir("pi-context-plain"));
+			after(() => fs.rmSync(plain, { recursive: true }));
+			const { tool } = await fork({ task: "STUB_INSPECT", role: "writer", name: "plain", target: plain }, repo);
+			const seen = JSON.parse(tool.content[0].text.split("\n")[0]);
+			assert.equal(seen.cwd, plain);
+			assert.deepEqual([seen.handshake.worktree, seen.handshake.repo], [plain, undefined]);
+			assert.match(seen.prompt, new RegExp(`${plain} is not a git checkout, so you have no worktree: write in place there\\. Nothing lands\\.\nTask: STUB_INSPECT$`));
+			assert.equal(tool.details.merge, undefined);
+			assert.doesNotMatch(tool.details.digest, /\[merge:/);
+		});
+
+		test("a failure before the child starts removes the clean worktree and its branch", async () => {
+			const failed = (await fork({ task: "hi", role: "writer", name: "early" }, repo, { activeTools: [], allTools: undefined as never })).tool;
+			assert.match(failed.details.digest, /^\[fork early failed\][\s\S]*\[merge: worktree removed: clean\]/);
+			assert.equal(execFileSync("git", ["-C", repo, "branch", "--list", "fork/early"], { encoding: "utf8" }), "");
+		});
+	});
+});

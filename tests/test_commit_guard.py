@@ -779,7 +779,7 @@ class TestCommitGuard:
         monkeypatch: pytest.MonkeyPatch,
         probe: str,
     ) -> None:
-        monkeypatch.setattr("llm_prompts.guards.receipts.PROBE_TIMEOUT_SECONDS", 0.5)
+        monkeypatch.setattr("llm_prompts.guards.receipts.PROBE_TIMEOUT_SECONDS", 0.1)
         ran(hook, "just")
         fake_uv.with_name("uv").write_text(f"#!/bin/sh\n{probe}\n", encoding="utf-8")
         assert hook("PreShell", command="just") is None
