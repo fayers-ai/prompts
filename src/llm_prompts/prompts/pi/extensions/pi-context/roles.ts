@@ -5,6 +5,7 @@ import path from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
+import { shellWrites } from "./guard/shell-writes.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -217,13 +218,24 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	if (worktree && repo && SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && namesMainCheckout(input.command, worktree, repo)) {
 		return { block: true, reason: `role ${role.name} may not name the main checkout ${repo} in a command, even to read it. Use your worktree ${worktree} instead` };
 	}
-	if (worktree && SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && writesInstalled(input.command, agentDir, worktree)) return { block: true, reason: installedReason(role, agentDir, worktree) };
+	if (worktree && SHELL_TOOLS.includes(toolName) && typeof input.command === "string") {
+		const cwd = typeof input.cwd === "string" ? path.resolve(worktree, expandHome(input.cwd)) : worktree;
+		const blocked = (shellWrites(input.command, cwd) ?? []).map((target) => writeBlock(role, target, worktree, repo, agentDir, SCRATCH_ROOTS)).find(Boolean);
+		if (blocked) return blocked;
+	}
 	if (SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && GIT_STASH.test(input.command.replace(QUOTED, "''"))) return { block: true, reason: `role ${role.name} may not run git stash, because every worktree of the repo shares one stash list. Make a WIP commit or use git diff > file instead` };
 	if (!(WRITE_TOOLS.includes(toolName) || startsProcess(toolName, input))) return undefined;
 	if (!worktree) return { block: true, reason: `role ${role.name} has no worktree to write in` };
 	const target = PATH_ARGS.map((key) => input[key]).find((value) => typeof value === "string");
-	const resolved = typeof target === "string" ? path.resolve(worktree, expandHome(target)) : undefined;
-	if (resolved && aliasesOf(worktree).some((root) => inside(root, resolved))) return undefined;
+	return writeBlock(role, typeof target === "string" ? path.resolve(worktree, expandHome(target)) : undefined, worktree, repo, agentDir);
+}
+
+/** Directories a shell command may write to besides the worktree: temp files and devices. */
+const SCRATCH_ROOTS = [...new Set(["/tmp", os.tmpdir(), "/dev"])];
+
+/** The block for a write to `resolved`, which may land only inside `worktree` or one of `extraRoots`. */
+function writeBlock(role: Role, resolved: string | undefined, worktree: string, repo: string | undefined, agentDir: string, extraRoots: string[] = []): Block | undefined {
+	if (resolved && [worktree, ...extraRoots].flatMap(aliasesOf).some((root) => inside(root, resolved))) return undefined;
 	const main = resolved && repo ? aliasesOf(repo).find((root) => inside(root, resolved)) : undefined;
 	if (main !== undefined && resolved) return { block: true, reason: `role ${role.name} may not change the main checkout ${repo}. Use ${worktree + resolved.slice(main.length)} in your worktree instead` };
 	if (resolved && aliasesOf(agentDir).some((root) => inside(root, resolved))) return { block: true, reason: installedReason(role, agentDir, worktree) };
@@ -231,13 +243,6 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 }
 
 const installedReason = (role: Role, agentDir: string, worktree: string) => `role ${role.name} may not change installed prompt files under ${agentDir}. Edit the source in ${worktree}/src/llm_prompts/prompts/ instead`;
-
-/** Whether the shell command redirects into, or tees to, a path under `agentDir` outside `worktree`. */
-function writesInstalled(command: string, agentDir: string, worktree: string): boolean {
-	const worktreePath = shellPathPattern([worktree]);
-	const inWorktree = (offset: number) => [...command.matchAll(worktreePath)].some((match) => match.index === offset);
-	return [...command.matchAll(shellPathPattern([agentDir]))].some(({ index }) => /(?:>>?|\btee\s+(?:-\S+\s+)*)\s*["']?$/.test(command.slice(0, index)) && !inWorktree(index));
-}
 
 const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
 const GIT_STASH = /(?:^|[;&|\n(]\s*)(?:\w+=\S*\s+|env\s+(?:-\S+\s+)*)*git(?:\s+(?:-[cC]\s+\S+|-\S+))*\s+stash\b(?!\s+(?:list|show)\b)/;
