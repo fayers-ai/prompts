@@ -82,3 +82,14 @@ test("without /proc a process start time comes from ps, and a dead pid has none"
 test("a session file that cannot be read holds no saved runs", () => {
 	assert.equal(savedRunsIn(fs.mkdtempSync(path.join(os.tmpdir(), "idle-nudge-"))).size, 0);
 });
+
+test("the idle nudge stays quiet while another pi process saved a fork it started after this session began", async () => {
+	const { background, settle } = session(() => true);
+	const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "idle-nudge-")), "session.jsonl");
+	const saved = (data: object) => fs.appendFileSync(file, `${JSON.stringify({ type: "custom", customType: "pi-context-run", data })}\n`);
+	background.sessionFile = file;
+	saved({ ...run("later"), ...parent });
+	assert.equal(await settle(), undefined);
+	saved({ id: "later", delta: true, state: "done" });
+	assert.equal((await settle())?.continue, true);
+});
