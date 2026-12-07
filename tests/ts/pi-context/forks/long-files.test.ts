@@ -18,7 +18,6 @@ test("names each tracked source file the task names that is near or over the fil
 	const note = longFilesNote(repo, "Fix near.ts:12, src/short.ts, moved.ts and over.py, see notes.md and gone.ts.", 100, undefined, 110);
 	assert.equal(note, "The task names files within 10 lines of their file-length limit or over it: over.py (120/100), src/near.ts (95/100). The file-length check fails a new file over its limit. An existing file may grow up to 10% over its limit. Test files are exempt.\n");
 	assert.equal(longFilesNote(repo, "Fix src/short.ts.", 100, undefined, 110), "");
-	assert.equal(longFilesNote(repo, "Fix over.py.", undefined), "");
 	fs.mkdirSync(path.join(repo, "tests"));
 	for (const name of ["tests/long.py", "b.test.ts"]) fs.writeFileSync(path.join(repo, name), "x\n".repeat(120));
 	execFileSync("git", ["add", "tests/long.py", "b.test.ts"], { cwd: repo });

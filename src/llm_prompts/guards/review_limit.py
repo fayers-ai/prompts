@@ -79,7 +79,7 @@ def open_pr_count(cwd: str, repo: str) -> int | None:
     if not login or authors is None:
         return None
     count = authors.split().count(login)
-    if count < review_limit(repo):
+    if count < review_limit(repo, cwd):
         return count
     owner, _, name = owner_repo.partition("/")
     queued = _gh(
@@ -101,9 +101,9 @@ def open_pr_count(cwd: str, repo: str) -> int | None:
     return count - len(queued.split()) if queued is not None else count
 
 
-def review_limit(scope: str, afk: bool | None = None) -> int:
-    """Return the most reviews the user may have open in ``scope``, scaled by the AFK factor while a session is AFK (``afk``, else read from the state files)."""
-    limit = _configured_review_limit(scope)
+def review_limit(scope: str, cwd: str, afk: bool | None = None) -> int:
+    """Return the most reviews the user may have open in ``scope`` from ``cwd``, scaled by the AFK factor while a session is AFK (``afk``, else read from the state files)."""
+    limit = _configured_review_limit(scope, cwd)
     return afk_limit(limit, afk_factor()) if (_afk() if afk is None else afk) else limit
 
 
@@ -113,8 +113,13 @@ def _afk() -> bool:
     return afk_active(_pi_agent_dir())
 
 
-def _configured_review_limit(scope: str) -> int:
+def _configured_review_limit(scope: str, cwd: str) -> int:
+    from ..config.projects import project_value
+
     try:
+        project = project_value("reviews.max_in_flight", cwd)
+        if project is not None:
+            return int(project)
         reviews = read_config().get("reviews", {})
         repos = {key.lower(): value for key, value in reviews.get("repos", {}).items()}
         return int(
@@ -124,13 +129,13 @@ def _configured_review_limit(scope: str) -> int:
         return DEFAULT_LIMIT
 
 
-def limit_block(scope: str, count: int, brief: bool = False) -> str | None:
-    """Return why a new review in ``scope`` is refused when ``count`` reviews are open, or None under the limit.
+def limit_block(scope: str, cwd: str, count: int, brief: bool = False) -> str | None:
+    """Return why a new review in ``scope`` from ``cwd`` is refused when ``count`` reviews are open, or None under the limit.
 
     ``brief`` gives a one-line form for CLI output instead of the agent-facing text.
     """
     afk = _afk()
-    limit = review_limit(scope, afk)
+    limit = review_limit(scope, cwd, afk)
     if count < limit:
         return None
     note = f" (x{afk_factor():g} while a session is AFK)" if afk else ""
@@ -144,7 +149,7 @@ def limit_block(scope: str, count: int, brief: bool = False) -> str | None:
         " The count covers reviews open outside the merge queue."
         " MUST NOT open a new review until some merge, close or enter the merge queue. Updating an open review is allowed."
         " Only the user raises the limit, with `max_in_flight` under"
-        f' `[reviews]`, or `"{scope}"` under `[reviews.repos]`, in llm-prompts\' config.toml.'
+        f' `[reviews]`, or under `[projects."<path>".reviews]` for a directory, in llm-prompts\' config.toml.'
         " The limit is best effort, so parallel creates can go over it by a few."
     )
 
@@ -209,7 +214,7 @@ class ReviewLimitGuard(HooksPlugin):
             for scope, count in collect_contributions(
                 OpenReviewsSpec.open_reviews, tuple, command=cmd, cwd=cwd
             ):
-                block = limit_block(scope, count)
+                block = limit_block(scope, cwd, count)
                 if block:
                     return HookResult(block=block)
         return None

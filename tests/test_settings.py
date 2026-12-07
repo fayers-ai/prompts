@@ -7,10 +7,12 @@ from pathlib import Path
 
 import pytest
 from conftest import FakeSubprocess, run_capturing_exit
+from support.git_repo import git
 
 from llm_prompts import telemetry_core
 from llm_prompts.cli import main
 from llm_prompts.config import tool_settings
+from llm_prompts.config.settings import configured
 
 
 @pytest.fixture(autouse=True)
@@ -341,3 +343,50 @@ def test_a_failed_install_after_saving_exits_with_an_error(
     assert isinstance(result, str)
     assert "`llm-prompts setup` failed" in result
     assert fake_subprocess.commands == [["llm-prompts", "setup"]]
+
+
+@pytest.mark.real_io
+def test_configured_uses_the_longest_project_key_holding_a_path_or_its_worktree(
+    isolated_config_dir: Path, tmp_path: Path
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    worktree = tmp_path / "wt"
+    git(repo, "worktree", "add", "-q", str(worktree))
+    _write_config(
+        isolated_config_dir,
+        f'[work]\nmax_in_flight = 2\n[projects."{tmp_path}".work]\nmax_in_flight = 4\n'
+        f'[projects."{repo / "sub"}".work]\nmax_in_flight = 7\n',
+    )
+
+    assert configured("work.max_in_flight", worktree / "sub" / "new.py") == 7
+    assert configured("work.max_in_flight", repo / "other") == 4
+    assert configured("work.max_in_flight", tmp_path.parent) == 2
+    assert configured("work.max_in_flight") == 2
+
+
+def test_check_lists_project_overrides_and_rejects_bad_ones(
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _write_config(
+        isolated_config_dir,
+        '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
+        '[projects."~/git/a".work]\nmax_in_flight = 5\n'
+        '[projects."~/git/b".work]\nafk_max_in_flight = 0\n'
+        '[projects."~/git/b".forks]\nmax_readers = 2\n'
+        '[projects."git/c".quality]\nenabled = true\n',
+    )
+
+    assert _run(monkeypatch, "--check") == 1
+
+    captured = capsys.readouterr()
+    assert 'projects."~/git/a".work.max_in_flight = 5\n' in captured.out
+    assert captured.err.splitlines() == [
+        'projects."~/git/b".work.afk_max_in_flight must be at least 1, got 0',
+        'projects."~/git/b".forks.max_readers is not a per-project setting',
+        'projects."git/c" must be an absolute path or start with ~',
+    ]

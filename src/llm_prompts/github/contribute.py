@@ -2001,7 +2001,9 @@ def _review_limit_block(repo: Path, branch: str) -> str | None:
 
     scope = "/".join(github_api.base_repo(repo))
     count = open_pr_count(str(repo), scope)
-    block = limit_block(scope, count, brief=True) if count is not None else None
+    block = (
+        limit_block(scope, str(repo), count, brief=True) if count is not None else None
+    )
     return block if block and _open_pr_number(repo, branch) is None else None
 
 

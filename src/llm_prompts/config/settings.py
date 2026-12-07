@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
@@ -15,6 +15,10 @@ from ..tools.setup import (
     read_config,
     redact_credentials,
 )
+from .projects import PROJECTS, project_entries, project_errors, project_value
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 DEFAULT_JOBS = 4
 
@@ -34,6 +38,7 @@ class Setting(NamedTuple):
     default: bool | int | float | str
     description: str
     rendered: bool = False
+    per_project: bool = False
 
 
 SETTINGS = (
@@ -49,6 +54,7 @@ SETTINGS = (
         "max_in_flight",
         DEFAULT_LIMIT,
         "Block gh pr create once you have this many open PRs in a repo.",
+        per_project=True,
     ),
     Setting("benchmark", "jobs", DEFAULT_JOBS, "Benchmark cells to run in parallel."),
     Setting(
@@ -63,42 +69,49 @@ SETTINGS = (
         "enabled",
         False,
         "Check LLM-written code against the code rules in repos created after you turn this on, and in repos listed true under [quality.repos].",
+        per_project=True,
     ),
     Setting(
         "quality",
         "agent_gate",
         False,
         "Block git push while the branch's changes have code-quality findings.",
+        per_project=True,
     ),
     Setting(
         "quality",
         "max_file_lines",
         400,
         "Longest file the code-quality checks allow in changed code.",
+        per_project=True,
     ),
     Setting(
         "quality",
         "max_function_size",
         50,
         "Largest function the code-quality checks allow where the repo sets no limit. Lines for JavaScript and TypeScript, statements for Python.",
+        per_project=True,
     ),
     Setting(
         "quality",
         "max_complexity",
         10,
         "Highest cyclomatic complexity the code-quality checks allow where the repo sets no limit.",
+        per_project=True,
     ),
     Setting(
         "quality",
         "max_test_ratio",
         3,
         "Most changed test lines the code-quality checks allow for each changed source line.",
+        per_project=True,
     ),
     Setting(
         "quality",
         "min_test_ratio_lines",
         10,
         "Fewest source lines a change must add before the code-quality checks apply max_test_ratio.",
+        per_project=True,
     ),
     Setting(
         "forks",
@@ -113,6 +126,7 @@ SETTINGS = (
         3,
         "Asks a pi session works on at once. It queues the rest.",
         rendered=True,
+        per_project=True,
     ),
     Setting(
         "work",
@@ -120,6 +134,7 @@ SETTINGS = (
         10,
         "Asks a pi session works on at once while it is AFK. It queues the rest.",
         rendered=True,
+        per_project=True,
     ),
     Setting(
         "afk",
@@ -166,17 +181,23 @@ SECTIONS = {
 """The settings editor's sections, each with the config tables whose settings it shows."""
 
 
-def configured(name: str) -> bool | int | float | str:
-    """Return a setting's value from the config file, or its default when the file leaves it out.
+def configured(name: str, path: str | Path | None = None) -> bool | int | float | str:
+    """Return a setting's value for ``path`` from ``[projects]``, else from its table in the config file, else its default.
 
     Args:
         name: The setting as ``table.key``.
+        path: The file or directory the value applies to. None reads only the global value.
 
     Raises:
         KeyError: When no setting has that name.
     """
     setting = {f"{s.table}.{s.key}": s for s in SETTINGS}[name]
-    table = read_config().get(setting.table)
+    config = read_config()
+    if path is not None:
+        value = project_value(name, path, config)
+        if value is not None:
+            return value
+    table = config.get(setting.table)
     return (
         table.get(setting.key, setting.default)
         if isinstance(table, dict)
@@ -241,6 +262,10 @@ def report(config: dict[str, Any]) -> list[str]:
             )
     return [
         *lines,
+        *(
+            f'{PROJECTS}."{key}".{name} = {_toml_value(value)}'
+            for key, name, value in project_entries(config)
+        ),
         "",
         f"Telemetry install id: {telemetry_core.install_id() or 'none'}",
     ]
@@ -283,7 +308,12 @@ def _afk_factor_errors(config: dict[str, Any]) -> list[str]:
 
 def config_problems(config: dict[str, Any]) -> list[str]:
     """Return every problem in a parsed config that the settings command reports."""
-    return config_errors(config) + _count_errors(config) + _afk_factor_errors(config)
+    return (
+        config_errors(config)
+        + _count_errors(config)
+        + _afk_factor_errors(config)
+        + project_errors(config)
+    )
 
 
 def _has_terminal() -> bool:
