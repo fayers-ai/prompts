@@ -13,8 +13,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
+  tested-tree:
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      same: ${{ steps.compare.outputs.same }}
+    steps:
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          GROUP_REF: ${{ github.event.merge_group.head_ref }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          tree() { gh api "repos/$REPO/commits/$1" --jq .commit.tree.sha; }
+          pr="$(printf '%s' "$GROUP_REF" | sed -n 's|.*/pr-\([0-9][0-9]*\)-[0-9a-f]*$|\1|p')"
+          if [ -n "$pr" ] && [ "$(tree "$HEAD_SHA")" = "$(tree "$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)")" ]; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
-    if: github.head_ref != 'release-please--branches--main'
+    needs: tested-tree
+    if: always() && github.head_ref != 'release-please--branches--main' && needs.tested-tree.outputs.same != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

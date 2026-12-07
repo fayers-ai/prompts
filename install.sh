@@ -52,7 +52,7 @@ clone_tool() {
         return
     fi
     echo "Cloning $1 to $dest..."
-    GIT_TERMINAL_PROMPT=0 git clone --quiet "$url" "$dest" </dev/null
+    GIT_TERMINAL_PROMPT=0 git clone --quiet --filter=blob:none "$url" "$dest" </dev/null
     tag=$(git -C "$dest" tag --list 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
     if [ -n "$tag" ]; then
         git -C "$dest" reset --hard --quiet "$tag"

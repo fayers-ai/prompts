@@ -86,7 +86,7 @@ def clone_shim(
             "#!/bin/sh\n"
             'if [ "$1" = clone ]; then\n'
             "  eval dest=\\${$#}\n"
-            f'  echo "$GIT_TERMINAL_PROMPT $3" >> {log}\n'
+            f'  echo "$GIT_TERMINAL_PROMPT $3 $4" >> {log}\n'
             f"  {body}\n"
             "fi\n"
             f'exec {real_git} "$@"\n',
@@ -521,7 +521,7 @@ def test_a_stalled_clone_is_tried_once_and_stops_the_migration(
     _write_config(isolated_config_dir, "git+https://u:p@example.invalid/r.git")
     err = _migration_fails()
     assert log.read_text(encoding="utf-8").splitlines() == [
-        "0 https://u:p@example.invalid/r.git"
+        "0 --filter=blob:none https://u:p@example.invalid/r.git"
     ]
     assert not any((isolated_home / ".llm-prompts").iterdir())
     assert "longer than" in err
@@ -809,6 +809,7 @@ def test_the_ref_is_cut_from_the_path_and_the_query_kept(
     _migration_fails()
     assert log.read_text(encoding="utf-8").split() == [
         "0",
+        "--filter=blob:none",
         "https://host/r.git?token=s",
     ]
 
