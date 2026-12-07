@@ -7,9 +7,10 @@ description: Run a long unattended session as lead while the user is away, deliv
 
 ## Decisions
 
-- By default, MUST park every choice, approval and preference per `## User input`.
-- MUST decide a reversible choice alone only where an opt-in allows it. The opt-in can come from any source in `000-rule-precedence.md`, in its order.
-- That rule's "in any doubt, MUST stop" line still holds. Where in doubt, MUST park the choice.
+- MUST park a step per `## User input` only where it is blocked on the user (a login, a secret, a missing fact),
+  or is destructive, irreversible, production or shared-state, or a rule or skill edit. Such a step MUST wait for the answer.
+- MUST decide every other choice, approval and preference alone.
+- `000-rule-precedence.md`'s "in any doubt, MUST stop" line still holds. Where in doubt whether a step is reversible, MUST park it.
 - MUST list each choice decided alone in the handover summary. MUST NOT notify for it.
 
 ## User input
@@ -23,7 +24,6 @@ description: Run a long unattended session as lead while the user is away, deliv
 - Each later message MUST restate the pending ask until it is answered.
 {% endif %}
 - MUST NOT rerun a parked step, even at a check-in, until its ask is answered.
-- Destructive, irreversible, production and shared-state steps, and rule or skill edits, MUST wait for the answer.
 
 ## Work
 
