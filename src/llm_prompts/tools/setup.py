@@ -894,7 +894,12 @@ def _env_problem(env: SharedEnv, env_dir: Path) -> str | None:
 
 def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
     """Swap the saved copy back in, printing how to recover by hand if that fails."""
-    reinstall = f"reinstall it with: {' '.join(env.install_cmd)}"
+    script = recover_script(snapshot)
+    recover = (
+        f"Run `{script}`, or reinstall"
+        if script and script.exists()
+        else "Please reinstall"
+    ) + f" it with: {' '.join(env.install_cmd)}"
     trash = trash_path(snapshot)
     shutil.rmtree(trash, ignore_errors=True)
     try:
@@ -908,26 +913,21 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
                 trash.rename(env_dir)
             raise
     except OSError as error:
-        script = recover_script(snapshot)
-        recover = (
-            f"Run `{script}`, or "
-            if script and script.exists() and snapshot.is_dir()
-            else "Please "
-        )
         print(
-            f"[{env.name}] Could not restore the previous env ({error}). {recover}{reinstall}",
+            f"[{env.name}] Could not restore the previous env ({error}). {recover}",
             file=sys.stderr,
         )
         return
     shutil.rmtree(trash, ignore_errors=True)
-    _drop_snapshot(env_dir, snapshot)
+    relink_entrypoints(env_dir)
     if (problem := _env_problem(env, env_dir) or saved_env_problem(env_dir)) is None:
+        _drop_snapshot(env_dir, snapshot)
         print(
             f"[{env.name}] Update failed, restored the previous env.", file=sys.stderr
         )
     else:
         print(
-            f"[{env.name}] The restored env is broken ({problem}). Please {reinstall}",
+            f"[{env.name}] The restored env is broken ({problem}). {recover}",
             file=sys.stderr,
         )
 

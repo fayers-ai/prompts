@@ -37,17 +37,23 @@ os.execv("/bin/sh", ["sh", sys.argv[2]])
 _RECOVER_SCRIPT = """#!/bin/sh
 env={env}
 copy={copy}
-if [ ! -d "$copy" ]; then
+if [ -d "$copy" ]; then
+    set -- {copy_python}
+elif [ -d "$env" ]; then
+    set -- {python}
+else
     echo "No saved env at $copy" >&2
     exit 1
 fi
 if [ -z "$LLM_PROMPTS_RECOVER_LOCKED" ]; then
-    LLM_PROMPTS_RECOVER_LOCKED=1 exec {copy_python} -c {lock_and_rerun} {lock} "$0"
+    LLM_PROMPTS_RECOVER_LOCKED=1 exec "$@" -c {lock_and_rerun} {lock} "$0"
 fi
-if [ -e "$env" ]; then
-    rm -r "$env" </dev/null || exit 1
+if [ -d "$copy" ]; then
+    if [ -e "$env" ]; then
+        rm -r "$env" </dev/null || exit 1
+    fi
+    mv "$copy" "$env" || exit 1
 fi
-mv "$copy" "$env" || exit 1
 {links}if [ -n "$unlinked" ]; then
     echo "Restored $env, but could not link its scripts" >&2
     exit 1
@@ -100,6 +106,7 @@ def write_recover_script(env_dir: Path, snapshot: Path) -> None:
             links="".join(
                 f"ln -sfn {shlex.quote(str(env_dir / 'bin' / path.name))} "
                 f"{shlex.quote(str(path))} && [ -L {shlex.quote(str(path))} ] "
+                f"&& [ -e {shlex.quote(str(path))} ] "
                 "|| unlinked=1\n"
                 for path in entrypoint_paths(env_dir)
             ),
