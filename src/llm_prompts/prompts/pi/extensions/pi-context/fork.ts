@@ -17,7 +17,7 @@ import { checkoutOf } from "./forks/dir/checkout.ts";
 import { createWorktree, dropIfClean, land, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
 import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
 import { findModel, tokens } from "./live-view.ts";
-import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, claimStart, queueNote, FINISHED, isLive, mainToolsContext, MEMBERS_FILE, recordMainTools, registryOf, runsElsewhere, sessionFileOf, slotDeadline, type ForkMode, type Registry, type Run, type RunState } from "./registry.ts";
+import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thousands, claimStart, queueNote, FINISHED, isLive, mainToolsContext, MEMBERS_FILE, recordMainTools, registryOf, runsElsewhere, sessionFileOf, slotDeadline, type ForkMode, type Registry, type Run, type RunState } from "./registry.ts";
 import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts";
@@ -112,8 +112,6 @@ export const WARM_FORK_MAX_TOKENS = 150_000;
 const IDLE_RESUME_MAX_TOKENS = WARM_FORK_MAX_TOKENS * 0.4, TRIM_CONTEXT_TOKENS = WARM_FORK_MAX_TOKENS * 0.8;
 /** A fork given a new task past this many tokens of context is asked to rewind its earlier tasks first. */
 const RESUME_REWIND_TOKENS = 80_000;
-
-const thousands = (count: number) => `${Math.round(count / 1000)}K`;
 
 export type Summarize = (ctx: ExtensionContext, entries: SessionEntry[], onUsage?: (usage: Usage) => void) => Promise<string>;
 

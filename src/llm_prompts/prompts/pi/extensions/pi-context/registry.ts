@@ -121,6 +121,9 @@ export const slotDeadline = (run: Run | undefined, mode: ForkMode, runs: Run[], 
 	return deadline !== undefined && deadline > now ? deadline : undefined;
 };
 
+/** A token count in thousands, such as 120K. */
+export const thousands = (count: number) => `${Math.round(count / 1000)}K`;
+
 export const cacheText = (left: number): string => (left > 0 ? `cache ${Math.ceil(left / 60_000)}m` : "cache expired");
 
 /** The session file a run's delegate wrote: the seed of a warm fork, or the newest session of a cold worker. */
