@@ -19,6 +19,7 @@ from .pr.blockers import (
     blocking_labels,
     merge_blockers,
 )
+from .pr.suites import required_checks, settle_ci
 from .github_triage import is_expected
 from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare, utc_time
 
@@ -319,9 +320,9 @@ class GithubPrSource(CachedRest):
             return None
         return data if isinstance(data, dict) else None
 
-    def _awaits_approval(self, suite: dict[str, Any]) -> bool:
-        """Whether suite waits for a maintainer, outside the project automation and PR event workflows."""
-        if suite.get("conclusion") != "action_required":
+    def _concluded(self, suite: dict[str, Any], conclusion: str) -> bool:
+        """Whether suite ended with conclusion, outside the project automation and PR event workflows."""
+        if suite.get("conclusion") != conclusion:
             return False
         try:
             data, _ = self._get(
@@ -434,23 +435,30 @@ class GithubPrSource(CachedRest):
                     if not self._is_advisory(run)
                 ]
             )
-            ci = _ci(
-                runs,
-                self._get_all(f"{commit}/status{PAGE}", "statuses"),
-                labels,
-                pull.get("updated_at") or "",
-            )
+            statuses = self._get_all(f"{commit}/status{PAGE}", "statuses")
+            ci = _ci(runs, statuses, labels, pull.get("updated_at") or "")
             if (ci == "cancelled" and self._rerun_may_follow(sha, runs)) or (
                 ci == "pass" and any(run.get("head_sha", sha) != sha for run in runs)
             ):
                 ci = "pending"
-            if ci != "fail" and any(
-                self._awaits_approval(suite)
-                for suite in self._get_all(
-                    f"{commit}/check-suites{PAGE}", "check_suites"
-                )
-            ):
-                ci = "approval"
+            ci = settle_ci(
+                ci,
+                self._get_all(f"{commit}/check-suites{PAGE}", "check_suites"),
+                self._concluded,
+                lambda: (
+                    required_checks(
+                        self._get(
+                            f"repos/{self._repo}/rules/branches/{pull['base']['ref']}",
+                            optional=True,
+                        )[0]
+                        if (pull.get("base") or {}).get("ref")
+                        else None
+                    )
+                    - _ignored_statuses()
+                    - {run["name"] for run in runs}
+                    - {item["context"] for item in statuses}
+                ),
+            )
         queued = (
             bool(
                 queue_events
