@@ -5,7 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { forkRegistry, thousands } from "./pi-context/registry.ts";
 
-const CONTINUE_MESSAGE = "Reload finished. Continue the task. If nothing is open, reply with one emoji.";
+export const CONTINUE_MESSAGE = "Reload finished. Continue the task. If nothing is open, reply with one emoji.";
 const MANAGED_MESSAGE = "A delegate cannot reload. Report the change to your lead instead.";
 const RESUMES = Symbol.for("llm-prompts.reload-now");
 

@@ -12,7 +12,7 @@ const PARAMETERS = Type.Object({
 	path: Type.String({ description: "Directory to move the session to. Relative paths resolve against the current directory." }),
 });
 
-const CONTINUE_MESSAGE = "Directory changed. Continue the task.";
+export const CONTINUE_MESSAGE = "Directory changed. Continue the task.";
 // Returns the reason the session cannot move to target, or undefined where it can.
 function checkTarget(ctx: ExtensionContext, target: string): string | undefined {
 	const forks = (forkRegistry()?.live() ?? []).map((run) => run.name);
