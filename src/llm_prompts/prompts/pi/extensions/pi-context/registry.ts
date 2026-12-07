@@ -168,14 +168,20 @@ let ownStart: number | undefined;
 /** This process's pid and start time, which a run records as the process that runs it. */
 const ownProcess = () => ({ pid: process.pid, pidStart: (ownStart ??= processStart(process.pid)) });
 
-/** Whether another pi process that still runs started the run, such as a second pi on the same session file. */
-export const runsElsewhere = ({ pid, pidStart }: Run): boolean => {
-	if (!pid || pid === process.pid) return false;
+/** Whether a process with this pid runs, counting one this user may not signal. */
+export const pidAlive = (pid: number) => {
+	if (pid <= 0) return false;
 	try {
 		process.kill(pid, 0);
+		return true;
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "EPERM") return false;
+		return (error as NodeJS.ErrnoException).code === "EPERM";
 	}
+};
+
+/** Whether another pi process that still runs started the run, such as a second pi on the same session file. */
+export const runsElsewhere = ({ pid, pidStart }: Run): boolean => {
+	if (!pid || pid === process.pid || !pidAlive(pid)) return false;
 	const started = pidStart && processStart(pid);
 	return !started || started === pidStart;
 };

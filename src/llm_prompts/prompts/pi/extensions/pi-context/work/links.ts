@@ -193,6 +193,9 @@ const changes = (links: Link[]) => {
 	return links.filter((link) => kinds.has(link.kind));
 };
 
+/** Whether an ask can wait on its PRs: it links one, and each read open or merged, so all can merge and end it. */
+export const prsWaitable = (links: Link[] = []) => changes(links).length > 0 && changes(links).every((link) => link.events !== undefined && !shows(link, "closed"));
+
 /** Whether an ask waiting on its PRs can end: it has a PR and each PR merged. */
 export const prsLanded = (links: Link[] = []) => changes(links).length > 0 && changes(links).every((link) => shows(link, "merged"));
 

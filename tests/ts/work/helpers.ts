@@ -11,8 +11,11 @@ export async function load(maxWork = 2, agentDir = tempDir("work-agent"), pi?: o
 	const ext = await loadExtension("work", { agentDir, pi });
 	const widgets: unknown[] = [];
 	const cwd = tempDir("work-repo");
-	const ctxFor = (sessionId: string) => ext.makeCtx({ cwd, ui: { notify: () => {}, setWidget: (_key: string, content?: unknown) => widgets.push(content) }, sessionManager: { getSessionId: () => sessionId, getBranch: () => [] } as any });
+	const branch: object[] = [];
+	const ctxFor = (sessionId: string) => ext.makeCtx({ cwd, ui: { notify: () => {}, setWidget: (_key: string, content?: unknown) => widgets.push(content) }, sessionManager: { getSessionId: () => sessionId, getBranch: () => branch } as any });
 	const ctx = ctxFor("s1");
 	const work = async (params: object, at = ctx) => (await ext.callTool("work", params, at)).content[0].text as string;
-	return { ext, ctx, ctxFor, work, widgets, lastWidget: (width?: number) => renderWidget(widgets.at(-1), width), agentDir, cwd };
+	/** Pins an ask to the user on the session branch, as the asks tool does. */
+	const pin = (id = "a1") => branch.push({ type: "custom", customType: "pending-asks", data: { action: "add", id, text: id } });
+	return { ext, ctx, ctxFor, work, pin, widgets, lastWidget: (width?: number) => renderWidget(widgets.at(-1), width), agentDir, cwd };
 }

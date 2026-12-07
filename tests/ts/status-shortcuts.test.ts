@@ -30,13 +30,16 @@ const withForks = async (forks: object[], run: () => Promise<unknown>) => {
 
 describe("status shortcuts", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
+	const bin = tempDir("status-bin");
+	fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\necho '${JSON.stringify({ source: "gh-pr o/r#1", condition: "timeout", fields: { state: "OPEN", merged: "false" } })}'\nexit 124\n`, { mode: 0o755 });
+	useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 
 	test("status shows git, the work count, and the doing, queued and waiting asks, with only the asks that wait on the user beside the pinned asks", async () => {
 		const { ext, ctx, track, shown } = await load({ asks: ["ok to push?"] });
 		await track({ action: "add", key: "a", text: "fix a" });
 		await track({ action: "add", key: "d", text: "pick d" });
 		await track({ action: "wait", key: "d" });
-		await track({ action: "add", key: "e", text: "ship e" });
+		await track({ action: "add", key: "e", text: "ship e", ref: "https://github.com/o/r/pull/1" });
 		await track({ action: "wait", key: "e", on: "pr" });
 		await track({ action: "add", key: "b", text: "fix b" });
 		await track({ action: "add", key: "c", text: "fix c" });

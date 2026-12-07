@@ -8,10 +8,12 @@ import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { openAsks } from "./pending-asks.ts";
+import { branchOf } from "./pi-context/branch.ts";
 import { maxWork } from "./pi-context/fork.ts";
 import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
-import { forkRegistry } from "./pi-context/registry.ts";
-import { applyStates, linkBadge, linkReason, LINK_REFRESH_MS, parseLink, prsLanded, readStates, refLinks, useLinkSources, type Link } from "./pi-context/work/links.ts";
+import { forkRegistry, pidAlive } from "./pi-context/registry.ts";
+import { applyStates, linkBadge, linkReason, LINK_REFRESH_MS, parseLink, prsLanded, prsWaitable, readStates, refLinks, useLinkSources, type Link } from "./pi-context/work/links.ts";
 
 const WIDGET_KEY = "work";
 const PICKUP_TYPE = "work-pickup";
@@ -58,16 +60,6 @@ function writeFile(file: string, rows: WorkRow[], pid = process.pid, now = Date.
 	fs.renameSync(temp, file);
 }
 
-const alive = (pid: number) => {
-	if (pid <= 0) return false;
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return (error as NodeJS.ErrnoException).code === "EPERM";
-	}
-};
-
 /** The asks of this session, in the order they were added. */
 export const sessionWork = ({ cwd, sessionManager }: Session): WorkRow[] => readFile(fileOf(cwd, sessionManager.getSessionId())).rows;
 
@@ -83,7 +75,7 @@ function endedWork({ cwd, sessionManager }: Session): (WorkFile & { file: string
 		.map((name) => path.join(dir, name))
 		.filter((file) => file !== own)
 		.map((file) => ({ file, ...readFile(file) }))
-		.filter(({ pid, rows }) => (pid === process.pid || !alive(pid)) && rows.some((row) => row.status !== "done"));
+		.filter(({ pid, rows }) => (pid === process.pid || !pidAlive(pid)) && rows.some((row) => row.status !== "done"));
 }
 
 type Fork = { name: string; task: string; work?: string; endedAt?: number };
@@ -297,7 +289,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "work",
 		label: "Work",
-		description: `Track the user's asks of this session, at most the installed cap (maxWork) in progress. add <key> <text> [task] starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. start, done and drop also act on an ask an ended session left. done <key> ends an ask and names the next queued one. wait <key> [on] marks an ask as blocked on the user, or with on pr as waiting only on its PR's CI, review or merge once its fork ended, and ends it once its linked PRs merge. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, whose state it tracks, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
+		description: `Track the user's asks of this session, at most the installed cap (maxWork) in progress. add <key> <text> [task] starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. start, done and drop also act on an ask an ended session left. done <key> ends an ask and names the next queued one. wait <key> [on] marks an ask as blocked on the user while a pinned ask is open, or with on pr as waiting only on its linked PRs' CI, review or merge once its fork ended and each PR read open or merged, and ends it once its linked PRs merge. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, whose state it tracks, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("add"), Type.Literal("start"), Type.Literal("done"), Type.Literal("wait"), Type.Literal("drop"), Type.Literal("move"), Type.Literal("list"), Type.Literal("link"), Type.Literal("unlink")]),
 			key: Type.Optional(Type.String({ description: "Short slug, such as fix-login. Required except for list" })),
@@ -372,6 +364,8 @@ export default function (pi: ExtensionAPI) {
 				save();
 				return reply(`queue: ${keysOf(rows, "queued").join(", ")}`);
 			}
+			const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && `${key} needs linked PRs that all read open or merged. \`work link\` its PR, or unlink a closed one, first` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool`);
+			if (refusal) throw new Error(`${refusal}, keep the ask doing with a fork on it, or \`work drop\` it.`);
 			if (params.action === "drop") rows.splice(rows.indexOf(row), 1);
 			else if (params.action === "start") {
 				if (row.status !== "doing" && active(rows) >= cap) {
