@@ -94,19 +94,30 @@ test("the fork view sends typed text to a live fork as the user's steer, shows t
 	assert.match(JSON.stringify(messages), /the user sent fork steered: \\"try the other file\\"/);
 });
 
-test("the fork view is read-only for a team member, a stub and an older fork of the same name", async () => {
-	const messages: unknown[] = [];
+test("the fork view sends typed text for a team member to its team", async () => {
+	const messages: unknown[][] = [];
 	const extension = await loadExtension("pi-context/index", { agentDir: tempDir("transcript-view"), pi: { sendMessage: (...args: unknown[]) => void messages.push(args) } });
 	const team = tempDir("transcript-view");
-	fs.writeFileSync(path.join(team, MEMBERS_FILE), JSON.stringify([run({ id: "tv-ro-member", name: "helper", startedAt: 9_800 })]));
-	registryOf().start(run({ id: "tv-ro-team", name: "squad", role: "team", files: team, startedAt: 9_700 }));
+	fs.writeFileSync(path.join(team, MEMBERS_FILE), JSON.stringify([run({ id: "tv-member-w", name: "helper", startedAt: 9_800 })]));
+	registryOf().start(run({ id: "tv-member-team", name: "squad", role: "team", files: team, startedAt: 9_700 }));
+	const component = await overlayOf(extension, /helper/);
+	assert.match(component.render(80)[0], /enter sends it through team squad/);
+	type(component, "hello");
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(registryOf().get("tv-member-team")?.held, ["[from the user] for your member helper: hello"]);
+	assert.match(JSON.stringify(messages), /the user sent fork squad/);
+});
+
+test("the fork view is read-only for a stub and an older fork of the same name", async () => {
+	const messages: unknown[] = [];
+	const extension = await loadExtension("pi-context/index", { agentDir: tempDir("transcript-view"), pi: { sendMessage: (...args: unknown[]) => void messages.push(args) } });
 	registryOf().start(run({ id: "tv-ro-stub", name: "stubby", stub: true, startedAt: 9_600 }));
 	for (const [id, startedAt] of [["tv-ro-old", 9_400], ["tv-ro-new", 9_500]] as const) {
 		const files = tempDir("transcript-view");
 		seedOf(files, []);
 		registryOf().start(run({ id, name: "twin", state: "done", files, startedAt }));
 	}
-	for (const [pick, nth] of [[/helper/, 0], [/stubby/, 0], [/twin/, 1]] as const) {
+	for (const [pick, nth] of [[/stubby/, 0], [/twin/, 1]] as const) {
 		const component = await overlayOf(extension, pick, nth);
 		type(component, "hello");
 		await new Promise((resolve) => setImmediate(resolve));
