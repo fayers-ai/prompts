@@ -348,3 +348,31 @@ def test_a_nested_setting_is_saved_in_its_table() -> None:
     setting.put(doc, 9)
 
     assert tomlkit.dumps(doc) == "enabled = true\n\n[dream]\nkeep = 9\n"
+
+
+class _Dreaming(BaseModel):
+    enabled: bool = Field(default=False, description="Turn it on")
+
+
+class _Moved(BaseModel):
+    dream: _Dreaming = Field(default=_Dreaming(), description="Dreaming")
+
+
+def test_exported_values_show_instead_of_the_raw_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("dream_enabled = true\n", encoding="utf-8")
+    export = _EntryPoint(
+        "cline-hooks",
+        lambda: {
+            "config_file": str(path),
+            "schema": _Moved.model_json_schema(),
+            "values": {"dream": {"enabled": True}},
+        },
+    )
+    _install(monkeypatch, [export], {"cline-hooks"})
+
+    assert tool_settings.report(tool_settings.load_tools())[2:] == [
+        "  dream.enabled = true  # Turn it on"
+    ]

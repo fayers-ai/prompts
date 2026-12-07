@@ -200,6 +200,7 @@ class Tool(NamedTuple):
     name: str
     config_file: Path
     settings: tuple[ToolSetting, ...]
+    values: dict[str, Any] | None = None
 
 
 def _resolved(schema: dict[str, Any], prop: dict[str, Any]) -> dict[str, Any]:
@@ -301,7 +302,14 @@ def load_tools() -> list[Tool | str]:
             config_file = Path(export["config_file"])
             if not config_file.is_absolute():
                 raise ValueError(config_file)
-            tools.append(Tool(name, config_file, scalar_settings(export["schema"])))
+            tools.append(
+                Tool(
+                    name,
+                    config_file,
+                    scalar_settings(export["schema"]),
+                    export.get("values"),
+                )
+            )
         except KeyboardInterrupt:
             raise
         except BaseException:
@@ -310,11 +318,13 @@ def load_tools() -> list[Tool | str]:
 
 
 def read_values(tool: Tool) -> dict[str, Any]:
-    """Return the tool's config file as a dict, or an empty one when it does not exist.
+    """Return the tool's exported values, else its config file as a dict, or an empty one when it does not exist.
 
     Raises:
         ValueError: When the file cannot be read or is not valid TOML.
     """
+    if tool.values is not None:
+        return tool.values
     try:
         return tomllib.loads(tool.config_file.read_text(encoding="utf-8"))
     except FileNotFoundError:
