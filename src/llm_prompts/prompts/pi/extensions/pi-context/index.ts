@@ -22,7 +22,7 @@ import { branchOf } from "./branch.ts";
 
 export default function (pi: ExtensionAPI) {
 	const background = new Background(pi);
-	background.view = new LiveView(undefined, (run) => background.received(run));
+	background.view = new LiveView(undefined, (run) => background.received(run), pi.events);
 	const handshake = process.env.PI_CONTEXT_CHILD;
 	pi.registerMessageRenderer(RESULTS_TYPE, renderResults);
 	pi.registerFlag("orchestrate", { description: "Limit this session to delegating and coordinating work", type: "boolean", default: false });

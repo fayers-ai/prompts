@@ -116,7 +116,7 @@ describe("work", () => {
 
 	test("a live background process that names an ask backs it, and a finished one does not", async () => {
 		let processes = [{ name: "a", command: "sleep 9", status: "running" }];
-		const events = { emit: (_event: string, payload: any) => payload.reply(processes), on: () => () => {} };
+		const events = { emit: (_event: string, payload: any) => payload?.reply(processes), on: () => () => {} };
 		const { ext, work, ctx } = await load(2, tempDir("work-agent"), { events });
 		await work({ action: "add", key: "a", text: "fix a" });
 		assert.equal(await ext.fire("before_agent_start", { prompt: "one" }, ctx), undefined);

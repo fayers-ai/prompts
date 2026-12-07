@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { loadExtension, renderWidget } from "./helpers.ts";
+import { loadExtension, makeEvents, renderWidget, tempDir } from "./helpers.ts";
+import { load as loadWork } from "./work/helpers.ts";
 
-async function load() {
-	const ext = await loadExtension("pending-asks");
+async function load(pi?: object) {
+	const ext = await loadExtension("pending-asks", { pi });
 	const widgets: [string, unknown][] = [];
 	const entries = () => ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data }));
 	const ctx = ext.makeCtx({
@@ -24,6 +25,33 @@ describe("pending asks", () => {
 		assert.doesNotMatch(lastWidget()!.join("\n"), /pick a name/);
 		await ext.callTool("asks", { action: "add", text: "third" }, ctx);
 		assert.match(lastWidget()!.join("\n"), /a3.*third/);
+	});
+
+	test("open asks stay the widget nearest the editor after a tool result or a Work widget refresh", async () => {
+		const events = makeEvents();
+		const { ext, ctx, widgets } = await load({ events });
+		const work = await loadWork(2, tempDir("work-agent"), { events });
+		await ext.callTool("asks", { action: "add", text: "pick a name" }, ctx);
+		await ext.fire("tool_result", { toolCallId: "c1", toolName: "codemode", content: [], isError: false }, ctx);
+		assert.equal(widgets.at(-1)?.[0], "pending-asks");
+		const before = widgets.length;
+		await work.work({ action: "add", key: "k1", text: "a task" });
+		assert.ok(work.widgets.length > 0);
+		assert.equal(widgets.length, before + 1);
+		assert.equal(widgets.at(-1)?.[0], "pending-asks");
+	});
+
+	test("open asks stay the widget nearest the editor after the fork live view mounts", async () => {
+		const events = makeEvents();
+		const { ext, ctx, widgets } = await load({ events });
+		await ext.callTool("asks", { action: "add", text: "pick a name" }, ctx);
+		const { LiveView } = await import("../../src/llm_prompts/prompts/pi/extensions/pi-context/live-view.ts");
+		const { Registry } = await import("../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts");
+		const registry = new Registry();
+		new LiveView(registry, undefined, events).bind({ hasUI: true, ui: { setWidget: (key: string, content?: unknown) => widgets.push([key, content]) } } as any);
+		registry.start({ id: "r1", name: "scout", role: "reader", state: "running", task: "t", startedAt: 1_000 });
+		assert.notEqual(widgets.at(-2)?.[0], "pending-asks");
+		assert.equal(widgets.at(-1)?.[0], "pending-asks");
 	});
 
 	test("add with an id is rejected, as add assigns the id", async () => {

@@ -4,7 +4,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Type } from "typebox";
 import { askEvent, askLines, listAsks as listAskEvents, openAsks as openAskEvents, type Ask, type AskEvent, type AskOption as Option } from "./core/asks.js";
 import { branchOf } from "./pi-context/branch.ts";
-import { DOT, panel } from "./pi-context/panel.ts";
+import { DOT, PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 
 const ENTRY_TYPE = "pending-asks";
 const WIDGET_KEY = "pending-asks";
@@ -29,8 +29,12 @@ export const listAsks = (entries: AskEntry[]): string => listAskEvents(askEvents
 type AskContext = Pick<ExtensionContext, "hasUI" | "ui" | "sessionManager">;
 const branchEntries = (ctx: Pick<ExtensionContext, "sessionManager">) => branchOf(ctx.sessionManager) as unknown as AskEntry[];
 
+let lastCtx: AskContext | undefined;
+
+/** Sets the widget again after every tool result and every other panel's refresh too: pi stacks widgets in the order each was last set, so this keeps the asks next to the editor, below the widgets other tools set. */
 const refresh = (ctx: AskContext) => {
 	if (!ctx.hasUI) return;
+	lastCtx = ctx;
 	const asks = openAsks(branchEntries(ctx));
 	ctx.ui.setWidget(
 		WIDGET_KEY,
@@ -96,6 +100,7 @@ function sendReminder(pi: Pick<ExtensionAPI, "sendMessage">, ctx: ExtensionConte
 }
 
 export default function (pi: ExtensionAPI) {
+	pi.events.on(PANEL_SET_EVENT, () => lastCtx && refresh(lastCtx));
 	pi.on("session_start", (_event, ctx) => refresh(ctx));
 	pi.on("session_tree", (_event, ctx) => refresh(ctx));
 
@@ -108,9 +113,9 @@ export default function (pi: ExtensionAPI) {
 		const answered = openBeforeAskUser.get(event.toolCallId);
 		openBeforeAskUser.delete(event.toolCallId);
 		if (answered && !event.isError && !(event.details as { cancelled?: boolean } | undefined)?.cancelled) {
-			const open = new Set(openAsks(branchEntries(ctx)).map((ask) => ask.id));
-			for (const id of answered) if (open.has(id)) resolveAsk(pi, ctx, id);
+			for (const { id } of openAsks(branchEntries(ctx))) if (answered.includes(id)) resolveAsk(pi, ctx, id);
 		}
+		refresh(ctx);
 	});
 
 	pi.on("session_compact", (_event, ctx) => sendReminder(pi, ctx));

@@ -9,7 +9,7 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { maxWork } from "./pi-context/fork.ts";
-import { panel } from "./pi-context/panel.ts";
+import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
 import { applyStates, linkBadge, linkReason, LINK_REFRESH_MS, parseLink, prsLanded, readStates, refLinks, useLinkSources, type Link } from "./pi-context/work/links.ts";
 
@@ -142,6 +142,7 @@ function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 				}))
 			: undefined,
 	);
+	events?.emit(PANEL_SET_EVENT, undefined);
 }
 
 function pickup(ctx: Session): string | undefined {

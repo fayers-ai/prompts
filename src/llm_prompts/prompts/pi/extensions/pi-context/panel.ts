@@ -13,6 +13,9 @@ const MIN_TEXT_WIDTH = 12;
 
 export const DOT = " \u00b7 ";
 
+/** pi.events channel a widget other than the asks emits after it is set, as pi stacks widgets in the order each was last set. */
+export const PANEL_SET_EVENT = "panel:set";
+
 /**
  * A widget with a dim header line, the title and its meta joined by a dot, over rows whose labels share one column.
  * A string row stays on one line, cut with an ellipsis. Every line is cut to the render width.
