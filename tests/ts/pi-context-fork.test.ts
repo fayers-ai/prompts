@@ -265,7 +265,7 @@ async function start(params: Record<string, unknown>, cwd = process.cwd(), main 
 	};
 	const execute = tools.fork.execute;
 	tools.fork = { ...tools.fork, execute: async (...args: unknown[]) => settle(await execute(...args), appended, sent) };
-	return { tool: await execute("call-id", params, signal, undefined, ctx).catch((error: Error) => error), appended, sent, tools, background, ctx, handlers, launch: (more: Record<string, unknown>, id = `call-${randomUUID()}`) => execute(id, more, undefined, undefined, ctx) };
+	return { tool: await execute("call-id", params, signal, undefined, ctx).catch((error: Error) => error), appended, sent, tools, background, ctx, handlers, begin: async (event: { reason: string }, sessionCtx: unknown) => { await handlers.session_start(event, sessionCtx); const result = (await handlers.before_agent_start({ messageType: "user", prompt: "go" }, sessionCtx)) as any; if (result?.message) sent.push([result.message]); }, launch: (more: Record<string, unknown>, id = `call-${randomUUID()}`) => execute(id, more, undefined, undefined, ctx) };
 }
 
 async function fork(...args: Parameters<typeof start>) {
@@ -1123,19 +1123,19 @@ describe("fork tool", () => {
 			const modes = path.join(agentDir, "reload-modes.log");
 			try {
 				process.env.STUB_MODES = modes;
-				const { sent, background, ctx, handlers } = await start({ task: "STUB_HANG", name: "cut" });
+				const { background, ctx, handlers, begin } = await start({ task: "STUB_HANG", name: "cut" });
 				const run = () => registryOf().all().find((candidate) => candidate.name === "cut")!;
 				await childStarted(modes, run().id);
 				await background.shutdown();
 				registryOf().update(run().id, { endedBy: "reload" });
 				reopen();
 				await Promise.all([handlers.session_start({ reason: "reload" }, ctx), handlers.session_start({ reason: "reload" }, ctx)]);
+				assert.deepEqual([run().state, ((await handlers.before_agent_start({ messageType: "custom", message: { customType: "reload", content: "Reload finished." } }, ctx)) as any)?.message.content], ["lost", "resumed forks: cut"], "the first run, not the session start, resumes it");
 				await childStarted(modes, run().id, "resume");
-				await handlers.session_start({ reason: "reload" }, ctx);
+				await begin({ reason: "reload" }, ctx);
 				assert.deepEqual(fs.readFileSync(modes, "utf8").trim().split("\n"), [`${run().id} warm`, `${run().id} resume`]);
 				assert.equal(run().state, "running");
 				assert.equal(run().autoResumes, 1);
-				assert.deepEqual(sent.map(([message, options]) => [message.content, options]), [["resumed forks: cut", { deliverAs: "nextTurn" }]]);
 				await background.shutdown();
 			} finally {
 				delete process.env.STUB_MODES;
@@ -1146,14 +1146,14 @@ describe("fork tool", () => {
 			const modes = path.join(agentDir, "queued-modes.log");
 			try {
 				process.env.STUB_MODES = modes;
-				const { background, ctx, handlers } = await start({ task: "STUB_HANG", name: "wait" });
+				const { background, ctx, begin } = await start({ task: "STUB_HANG", name: "wait" });
 				const run = () => registryOf().all().find((candidate) => candidate.name === "wait")!;
 				await childStarted(modes, run().id);
 				for (let round = 1; round <= 2; round++) {
 					await background.shutdown();
 					registryOf().update(run().id, { queued: { message: "STUB_HANG", resume: true, mode: "resume" }, autoResumes: AUTO_RESUME_LIMIT - 1 });
 					reopen();
-					await handlers.session_start({ reason: "reload" }, ctx);
+					await begin({ reason: "reload" }, ctx);
 					await eventually(() => fs.readFileSync(modes, "utf8").split("\n").filter((line) => line === `${run().id} resume`).length === round);
 					assert.equal(run().autoResumes, AUTO_RESUME_LIMIT - 1);
 				}
@@ -1168,17 +1168,17 @@ describe("fork tool", () => {
 			const modes = path.join(agentDir, "restart-modes.log");
 			try {
 				process.env.STUB_MODES = modes;
-				const { sent, background, ctx, handlers } = await start({ task: "STUB_HANG", name: "cut" });
+				const { sent, background, ctx, begin } = await start({ task: "STUB_HANG", name: "cut" });
 				const run = () => registryOf().all().find((candidate) => candidate.name === "cut")!;
 				await childStarted(modes, run().id);
 				await background.shutdown();
 				reopen();
-				await handlers.session_start({ reason: "startup" }, ctx);
+				await begin({ reason: "startup" }, ctx);
 				await childStarted(modes, run().id, "resume");
 				await background.shutdown();
 				registryOf().update(run().id, { autoResumes: AUTO_RESUME_LIMIT });
 				reopen();
-				await handlers.session_start({ reason: "startup" }, ctx);
+				await begin({ reason: "startup" }, ctx);
 				assert.equal(run().state, "lost");
 				assert.deepEqual(sent.map(([message]) => message.content), ["resumed forks: cut"]);
 			} finally {
@@ -1190,19 +1190,19 @@ describe("fork tool", () => {
 			const modes = path.join(agentDir, "resume-modes.log");
 			try {
 				process.env.STUB_MODES = modes;
-				const { tools, sent, background, ctx, handlers } = await start({ task: "STUB_HANG", name: "cut" });
+				const { tools, sent, background, ctx, begin } = await start({ task: "STUB_HANG", name: "cut" });
 				const run = () => registryOf().all().find((candidate) => candidate.name === "cut")!;
 				await childStarted(modes, run().id);
 				assert.equal(run().pid, process.pid);
 				await background.shutdown();
 				registryOf().update(run().id, { pid: process.ppid, pidStart: processStart(process.ppid) });
 				reopen();
-				await handlers.session_start({ reason: "resume" }, ctx);
+				await begin({ reason: "resume" }, ctx);
 				assert.equal(run().state, "lost");
 				await assert.rejects(tools.fork_resume.execute("r", { name: "cut" }, undefined, undefined, ctx), new RegExp(`fork cut is running in pid ${process.ppid}`));
 				registryOf().update(run().id, { pid: process.pid, pidStart: processStart(process.pid) });
 				reopen();
-				await handlers.session_start({ reason: "resume" }, ctx);
+				await begin({ reason: "resume" }, ctx);
 				await childStarted(modes, run().id, "resume");
 				assert.deepEqual(sent.map(([message]) => message.content), ["resumed forks: cut"]);
 				await background.shutdown();
@@ -1213,25 +1213,25 @@ describe("fork tool", () => {
 
 		test("a reload does not resume a fork that an earlier new or forked session start found lost", async () => {
 			for (const reason of ["new", "fork"]) {
-				const { background, ctx, handlers } = await start({ task: "STUB_HANG", name: `cut-${reason}` });
+				const { background, ctx, begin } = await start({ task: "STUB_HANG", name: `cut-${reason}` });
 				const run = () => registryOf().all().find((candidate) => candidate.name === `cut-${reason}`)!;
 				await background.shutdown();
 				reopen();
-				await handlers.session_start({ reason }, ctx);
+				await begin({ reason }, ctx);
 				registryOf().restore(registryOf().all());
-				await handlers.session_start({ reason: "reload" }, ctx);
+				await begin({ reason: "reload" }, ctx);
 				assert.equal(run().state, "lost");
 			}
 		});
 
 		test("a lost fork that cannot resume is named, so fork_resume can continue it", async () => {
-			const { sent, background, ctx, handlers } = await start({ task: "STUB_HANG", name: "cut" });
+			const { sent, background, ctx, begin } = await start({ task: "STUB_HANG", name: "cut" });
 			const run = () => registryOf().all().find((candidate) => candidate.name === "cut")!;
 			await background.shutdown();
 			registryOf().update(run().id, { role: "team" });
 			limit(1);
 			reopen();
-			await handlers.session_start({ reason: "startup" }, ctx);
+			await begin({ reason: "startup" }, ctx);
 			assert.equal(run().state, "lost");
 			assert.match(sent.at(-1)![0].content, /^could not resume lost forks: cut \(.+\)\. fork_resume continues each\.$/);
 		});
@@ -1243,7 +1243,7 @@ describe("fork tool", () => {
 
 			const resumeQueued = async (toolRuns: boolean, lateTool = false, task = "STUB_BRIDGE") => {
 				limit(1);
-				const { tools, sent, background, ctx, handlers, launch } = await start({ task: "STUB_HANG", name: "holder" });
+				const { tools, sent, background, ctx, handlers, begin, launch } = await start({ task: "STUB_HANG", name: "holder" });
 				await launch({ task, name: "waiting" });
 				background.shutdown();
 				registryOf().update(registryOf().all().find((run) => run.name === "holder")!.id, { state: "cancelled" });
@@ -1252,7 +1252,7 @@ describe("fork tool", () => {
 				await handlers.session_shutdown({ reason: "reload" });
 				if (toolRuns) await tools.fork_cancel.execute("c", { name: "none" }, undefined, undefined, ctx).catch(() => undefined);
 				reopen();
-				await handlers.session_start({ reason: "reload" }, { ...ctx, executeTool: undefined });
+				await begin({ reason: "reload" }, { ...ctx, executeTool: undefined });
 				if (lateTool) await (await loadExtension("result-cap")).callTool("result_fetch", { ref: "none" }, ctx as any);
 				await eventually(() => sent.some(([message]) => message.content.startsWith("[fork waiting ")));
 				return sent.map(([message]) => message.content).find((content) => content.startsWith("[fork waiting "))!;
@@ -1270,7 +1270,7 @@ describe("fork tool", () => {
 				const modes = path.join(agentDir, "bridged-modes.log");
 				try {
 					process.env.STUB_MODES = modes;
-					const { background, ctx, handlers } = await start({ task: "STUB_HANG", name: "cut" });
+					const { background, ctx, begin } = await start({ task: "STUB_HANG", name: "cut" });
 					const run = () => registryOf().all().find((candidate) => candidate.name === "cut")!;
 					const handshake = () => JSON.parse(fs.readFileSync(path.join(run().files!, "handshake.json"), "utf8"));
 					await childStarted(modes, run().id);
@@ -1279,7 +1279,7 @@ describe("fork tool", () => {
 					registryOf().update(run().id, { endedBy: "reload" });
 					ctx.getSystemPrompt = () => "<mcp_servers>\nsemble (codemode): connected\n</mcp_servers>";
 					reopen();
-					await handlers.session_start({ reason: "reload" }, ctx);
+					await begin({ reason: "reload" }, ctx);
 					await eventually(() => run().state === "running");
 					assert.equal(handshake().bridge, undefined);
 					assert.equal(handshake().section, "semble (codemode)");
@@ -1744,7 +1744,7 @@ describe("fork tool", () => {
 			});
 
 			test("a restarted team resumes its own lost members and not another session's", async () => {
-				const { ctx, handlers } = await start({ task: "STUB_INSPECT", name: "unused" }, root);
+				const { ctx, begin } = await start({ task: "STUB_INSPECT", name: "unused" }, root);
 				const files = fs.mkdtempSync(path.join(agentDir, "reload-"));
 				const previous = process.env.PI_CONTEXT_RUN_ID;
 				process.env.PI_CONTEXT_RUN_ID = "team1";
@@ -1754,7 +1754,7 @@ describe("fork tool", () => {
 				registryOf().update("theirs1", { owner: "other" });
 				try {
 					reopen();
-					await handlers.session_start({ reason: "startup" }, ctx);
+					await begin({ reason: "startup" }, ctx);
 				} finally {
 					if (previous === undefined) delete process.env.PI_CONTEXT_RUN_ID;
 					else process.env.PI_CONTEXT_RUN_ID = previous;

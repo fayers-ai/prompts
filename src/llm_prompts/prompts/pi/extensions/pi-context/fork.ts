@@ -1013,28 +1013,26 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}` }], details: { name } };
 	}
 
-	const resuming = new Set<string>();
+	const restored: [id: string, reason: string][] = [];
 	pi.on("session_shutdown", () => recordMainTools(undefined));
-	pi.on("session_start", async (event, ctx) => {
-		if (process.env.PI_CONTEXT_CHILD && !isTeam()) return;
-		const resumed: string[] = [];
-		const failed: string[] = [];
-		for (const id of registry.takeRestored()) {
+	pi.on("session_start", (event) => {
+		if (!process.env.PI_CONTEXT_CHILD || isTeam()) restored.push(...registry.takeRestored().map((id): [string, string] => [id, event.reason]));
+	});
+	pi.on("before_agent_start", async (_event, ctx) => {
+		const [resumed, failed]: string[][] = [[], []];
+		for (const [id, reason] of restored.splice(0)) {
 			const run = registry.get(id);
-			if (!run || resuming.has(id) || !autoResumes(run, event.reason)) continue;
-			resuming.add(run.id);
+			if (!run || !autoResumes(run, reason)) continue;
 			if (!run.queued) registry.update(run.id, { autoResumes: (run.autoResumes ?? 0) + 1 });
 			try {
 				await resumeRun(ctx as ExtensionToolContext, { ...run, files: run.files! }, `reload-${run.id}`, true);
 				resumed.push(run.name);
 			} catch (error) {
 				failed.push(`${run.name} (${error instanceof Error ? error.message : String(error)})`);
-			} finally {
-				resuming.delete(run.id);
 			}
 		}
-		if (failed.length) pi.sendMessage({ customType: RESULTS_TYPE, content: `could not resume lost forks: ${failed.join(", ")}. fork_resume continues each.`, display: true }, { deliverAs: "nextTurn" });
-		if (resumed.length) pi.sendMessage({ customType: RESULTS_TYPE, content: `resumed forks: ${resumed.join(", ")}`, display: true }, { deliverAs: "nextTurn" });
+		const lines = [failed.length ? `could not resume lost forks: ${failed.join(", ")}. fork_resume continues each.` : "", resumed.length ? `resumed forks: ${resumed.join(", ")}` : ""].filter(Boolean);
+		return lines.length ? { message: { customType: RESULTS_TYPE, content: lines.join("\n"), display: true } } : undefined;
 	});
 	/** Steers or continues fork `name` from outside a tool call, as the user's fork view does, and returns the outcome line. */
 	const steerOutside = async (ctx: ExtensionContext, name: string, message: string) => (await steerFork(ctx as ExtensionToolContext, name, message, `view-${newRunId()}`, false)).content[0].text;
