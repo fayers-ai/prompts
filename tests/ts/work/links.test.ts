@@ -38,6 +38,18 @@ describe("work link wakes", () => {
 		assert.deepEqual(results.map((result) => result.status), ["fulfilled", "fulfilled"]);
 	});
 
+	test("wait on pr keeps the link states read for other asks", async () => {
+		const { work } = await lead();
+		const line = (n: number) => JSON.stringify({ source: `gh-pr acme/widgets#${n}`, condition: "timeout", fields: prFields({}) });
+		fs.writeFileSync(lines, "");
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		await work({ action: "add", key: "b", text: "fix b" });
+		await work({ action: "link", key: "b", ref: "https://github.com/acme/widgets/pull/6" });
+		fs.writeFileSync(lines, `${line(5)}\n${line(6)}\n`);
+		await work({ action: "wait", key: "a", on: "pr" });
+		assert.match((await work({ action: "list" })) as string, /acme\/widgets#6 ci-pending/);
+	});
+
 	test("a PR in any repo wakes the lead once when its CI fails, and again once it is blocked", async () => {
 		const { work, wakes } = await lead();
 		pr({});
