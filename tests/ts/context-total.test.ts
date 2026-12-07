@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, beforeEach, describe, test } from "node:test";
+import { after, beforeEach, describe, mock, test } from "node:test";
 import { loadExtension, makeEvents, restoreMocks, useMemoryFs } from "./helpers.ts";
 
 const BYTES_PER_TOKEN = 4;
@@ -305,8 +305,11 @@ describe("pace event", () => {
 });
 
 describe("pace event after a context drop", () => {
-	test("regrowth after a compaction is measured from the new level", async () => {
+	test("regrowth after a compaction is measured from the new level", async (t) => {
 		memory.write(join(dir, "agent/context-total.json"), '{"footer":false,"intervalSeconds":2}');
+		mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+		t.after(() => mock.timers.reset());
+		ext = await loadExtension("context-total", { agentDir: join(dir, "agent") });
 		let tokens = 100_000;
 		const ctx = ext.makeCtx({
 			mode: "tui",
@@ -314,13 +317,17 @@ describe("pace event after a context drop", () => {
 			modelRegistry: { find: () => undefined } as any,
 			getContextUsage: () => ({ tokens, contextWindow: 200_000, percent: 0 }),
 		});
+		const advance = async (ms: number) => {
+			mock.timers.tick(ms);
+			await new Promise((resolve) => setImmediate(resolve));
+		};
 		await ext.fire("session_start", {}, ctx);
-		await new Promise((resolve) => setTimeout(resolve, 100));
+		await advance(100);
 		tokens = 10_000;
 		await ext.fire("session_compact", {}, ctx);
-		await new Promise((resolve) => setTimeout(resolve, 2300));
+		await advance(2300);
 		tokens = 20_000;
-		await new Promise((resolve) => setTimeout(resolve, 2000));
+		await advance(2000);
 		await ext.fire("session_shutdown", {}, ctx);
 		const last = ext.pi.emitted.filter(([event]) => event === "llm-prompts:pace").at(-1)?.[1] as { contextTokens: number; contextPerMin: number };
 		assert.equal(last.contextTokens, 20_000);
