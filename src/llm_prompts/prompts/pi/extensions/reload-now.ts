@@ -3,6 +3,7 @@
 // Env: PI_CONTEXT_CHILD (set in a delegate, which cannot reload)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { forkRegistry, thousands } from "./pi-context/registry.ts";
 
 const CONTINUE_MESSAGE = "Reload finished. Continue the task. If nothing is open, reply with one emoji.";
 const MANAGED_MESSAGE = "A delegate cannot reload. Report the change to your lead instead.";
@@ -12,6 +13,7 @@ const resumes = ((globalThis as any)[RESUMES] ??= new Map<string, () => void>())
 
 export default function (pi: ExtensionAPI) {
 	let requested = false;
+	let warnedForks = "";
 
 	pi.on("session_start", (event, ctx) => {
 		if (event.reason === "reload") resumes.set(ctx.sessionManager.getSessionId(), () => pi.sendUserMessage(CONTINUE_MESSAGE));
@@ -33,6 +35,14 @@ export default function (pi: ExtensionAPI) {
 		parameters: Type.Object({}),
 		async execute() {
 			if (process.env.PI_CONTEXT_CHILD) throw new Error(MANAGED_MESSAGE);
+			const forks = forkRegistry()?.live() ?? [];
+			const names = forks.map((run) => run.name).join(", ");
+			if (names && names !== warnedForks) {
+				warnedForks = names;
+				const tokens = forks.reduce((sum, run) => sum + (run.context ?? 0), 0);
+				throw new Error(`background forks ${names} are still running. A reload ends them. Each one resumes, and where the reload changed its tools, rules or context files, it re-writes its prompt cache (~${thousands(tokens)} tokens in all). Call reload_now again to reload anyway.`);
+			}
+			warnedForks = "";
 			requested = true;
 			return {
 				content: [{ type: "text", text: "Reload requested. Pi reloads after this turn, then sends a message to continue." }],
