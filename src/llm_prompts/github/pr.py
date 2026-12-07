@@ -47,7 +47,7 @@ def _gh(repo: Path, *args: str) -> str:
 MAX_FIX_ROUNDS = 5
 AGENT_TIMEOUT_S = 1800
 CLEAN_VERDICT = re.compile(
-    r"\A\s*OUTCOME[^\n]*\nCLEAN[ \t\r]*(?:\n[ \t]*DEFERRED:[^\n]*)*\s*\Z"
+    r"\A\s*OUTCOME[^\n]*\nCLEAN[ \t\r]*(?:\s*\n[ \t]*DEFERRED:[^\n]*)*\s*\Z"
 )
 NUMBERED_FINDING = re.compile(r"^\s*\d+[.)]", re.MULTILINE)
 DEFERRED_LINE = re.compile(r"^[ \t]*DEFERRED:(.*)$", re.MULTILINE)
