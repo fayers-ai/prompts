@@ -394,12 +394,30 @@ export const WRITER_RULES = "AGENTS.writer.md";
 export const delegateRulesFile = (role: Role["name"], agentDir = getAgentDir()): string | undefined =>
 	[...(role === "team" ? [] : ["AGENTS.reader.md"]), "AGENTS.delegate.md"].map((name) => path.resolve(agentDir, name)).find((candidate) => fs.existsSync(candidate));
 
-/** Puts the agent dir's `delegateRulesFile` in place of its AGENTS.md. */
-export function registerDelegateRules(pi: ExtensionAPI, role: Role["name"], agentDir = getAgentDir()): void {
+const CHECKOUT_PATHS = "checkout-paths";
+
+/** The main checkout of the linked git worktree `dir`, or undefined where `dir` is not one. */
+export function mainCheckout(dir: string): string | undefined {
+	try {
+		const gitdir = path.resolve(dir, /^gitdir: (.+)$/m.exec(fs.readFileSync(path.join(dir, ".git"), "utf8"))?.[1] ?? "");
+		return path.dirname(path.resolve(gitdir, fs.readFileSync(path.join(gitdir, "commondir"), "utf8").trim()));
+	} catch {
+		return undefined;
+	}
+}
+
+/** Puts the agent dir's `delegateRulesFile` in place of its AGENTS.md, and names each context file inside a linked worktree `cwd` by its path in the main checkout, as a worker there sends. */
+export function registerDelegateRules(pi: ExtensionAPI, role: Role["name"], agentDir = getAgentDir(), cwd = process.cwd()): void {
+	const checkout = mainCheckout(cwd);
 	const rules = path.resolve(agentDir, "AGENTS.md");
 	const delegateRules = delegateRulesFile(role, agentDir);
-	pi.on("before_agent_start", ({ systemPromptOptions: { contextFiles } }) => {
+	pi.on("before_agent_start", ({ systemPromptOptions: { contextFiles } }, ctx) => {
 		const file = contextFiles.find((candidate) => path.resolve(candidate.path) === rules);
 		if (file && delegateRules) file.content = fs.readFileSync(delegateRules, "utf8");
+		const renamed = checkout ? contextFiles.filter((context) => inside(cwd, path.resolve(context.path))) : [];
+		if (checkout) for (const context of renamed) context.path = path.join(checkout, path.relative(cwd, path.resolve(context.path)));
+		const told = [...ctx.sessionManager.getBranch()].reverse().find((entry) => entry.type === "compaction" || (entry.type === "custom_message" && entry.customType === CHECKOUT_PATHS))?.type === "custom_message";
+		if (!renamed.length || told) return undefined;
+		return { message: { customType: CHECKOUT_PATHS, content: `Use each context file your system prompt names under ${checkout} at the same path under ${cwd}.`, display: false } };
 	});
 }
