@@ -60,6 +60,7 @@ def test_ready_accepts_a_stale_checks_label_once_ci_passes(
     fake_subprocess.on("remote", "get-url", "upstream", returncode=2)
     fake_subprocess.on("remote", "get-url", "origin", stdout="git@github.com:o/r.git\n")
     fake_subprocess.on("gh", "api", "repos/o/r/labels", stdout="review:agent\n")
+    fake_subprocess.on("gh", "api", "graphql", returncode=1)
 
     assert contribute.run_ready(tmp_path, 7, "agent") == 0
 
@@ -81,6 +82,19 @@ def test_ready_with_a_new_tier_dequeues_a_queued_pr_before_relabeling(
         stdout=[
             json.dumps({"data": {"repository": {"pullRequest": pull}}}),
             '{"data": {}}',
+            json.dumps(
+                {
+                    "data": {
+                        "repository": {
+                            "pullRequest": {
+                                **pull,
+                                "merged": False,
+                                "autoMergeRequest": None,
+                            }
+                        }
+                    }
+                }
+            ),
         ],
     )
 

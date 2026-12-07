@@ -18,6 +18,7 @@ def test_unfinished_ci_still_marks_the_pr_ready_and_names_the_watch_when_pending
 ) -> None:
     with (
         patch("llm_prompts.github.contribute.GithubPrSource") as source,
+        patch("llm_prompts.github.api.merge_state", return_value="auto-merge on"),
         patch(
             "llm_prompts.github.contribute._run_with_retries",
             side_effect=["review:agent", "", "", ""],
@@ -61,6 +62,7 @@ def test_ready_with_a_stale_conflicts_label_marks_the_pr_ready(
     }
     with (
         patch("llm_prompts.github.contribute.GithubPrSource") as source,
+        patch("llm_prompts.github.api.merge_state", return_value="auto-merge on"),
         patch(
             "llm_prompts.github.contribute._run_with_retries",
             side_effect=["review:agent", "", "", ""],

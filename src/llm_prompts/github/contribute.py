@@ -1051,7 +1051,7 @@ REVIEW_LABEL_PREFIX = "review:"
 
 
 def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
-    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge on, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, and its CI has not failed."""
+    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, and its CI has not failed."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
     try:
         fields = GithubPrSource(f"{owner}/{name}", number, None).poll()
@@ -1121,7 +1121,9 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
             f"Retry: {shlex.join(merge)}"
         )
         return 1
-    print(f"#{number}: ready, auto-merge on")
+    print(
+        f"#{number}: ready{f', {state}' if (state := github_api.merge_state(repo, owner, name, number)) else ''}"
+    )
     note_pending(fields["ci"], f"{owner}/{name}", number)
     return 0
 

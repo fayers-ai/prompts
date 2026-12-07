@@ -160,14 +160,16 @@ def _selection(fields: Sequence[str]) -> str:
     return " ".join(_FIELD_SELECTIONS.get(field, field) for field in fields)
 
 
-def _gh_graphql(repo: Path, query: str, variables: dict[str, Any]) -> Any:
-    """Run a GraphQL query through ``gh api graphql`` and return its ``data``."""
+def _gh_graphql(
+    repo: Path, query: str, variables: dict[str, Any], *, check: bool = True
+) -> Any:
+    """Run a GraphQL query through ``gh api graphql`` and return its ``data``, or None when it fails and ``check`` is False."""
     argv = ["gh", "api", "graphql", "-f", f"query={query}"]
     for key, value in variables.items():
         flag = "-F" if isinstance(value, int) else "-f"
         argv += [] if value is None else [flag, f"{key}={value}"]
-    ran = run_with_retries(argv, cwd=repo, capture_output=True, text=True, check=True)
-    return json.loads(ran.stdout)["data"]
+    ran = run_with_retries(argv, cwd=repo, capture_output=True, text=True, check=check)
+    return None if ran.returncode else json.loads(ran.stdout)["data"]
 
 
 def dequeue_before_relabel(
@@ -199,6 +201,26 @@ def dequeue_before_relabel(
             "mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }",
             {"id": pull["id"]},
         )
+
+
+def merge_state(repo: Path, owner: str, name: str, number: int) -> str | None:
+    """Say whether PR ``number`` of ``owner/name`` merged, sits in the merge queue or has auto-merge on, else None, also when the read fails."""
+    data = _gh_graphql(
+        repo,
+        "query($owner: String!, $name: String!, $number: Int!) "
+        "{ repository(owner: $owner, name: $name) "
+        "{ pullRequest(number: $number) { merged isInMergeQueue autoMergeRequest { enabledAt } } } }",
+        {"owner": owner, "name": name, "number": number},
+        check=False,
+    )
+    if data is None:
+        return None
+    pull = data["repository"]["pullRequest"]
+    if pull["merged"]:
+        return "merged"
+    if pull["isInMergeQueue"]:
+        return "in the merge queue"
+    return "auto-merge on" if pull["autoMergeRequest"] else None
 
 
 def pr_list(
