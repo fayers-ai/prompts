@@ -47,6 +47,7 @@ from .tool_settings import (
     Tool,
     ToolSetting,
     shown,
+    shown_values,
     toml_text,
     value_text,
 )
@@ -189,7 +190,7 @@ class ReviewScreen(Screen[None]):
             "Fix these in the editor to save."
             if self._blocked
             else "ctrl+s saves. esc goes back."
-            if self._changes
+            if self._pending
             else "Nothing to save. esc goes back.",
             id="hint",
             markup=False,
@@ -200,7 +201,7 @@ class ReviewScreen(Screen[None]):
         return self._own_changed and bool(self._errors)
 
     def action_save(self) -> None:
-        if not self._changes or self._blocked:
+        if not self._pending or self._blocked:
             return
         while self._pending:
             path, edited = self._pending[0]
@@ -309,7 +310,7 @@ class SettingsApp(App[bool]):
         self._rows = copy.deepcopy(self._initial_rows)
         self._initial_tools = {
             f"tool-{number}-{index}": _tool_text(
-                setting, setting.found(entry[1].doc.unwrap())
+                setting, setting.found(shown_values(*entry))
             )
             for number, entry in enumerate(self._tools)
             if not isinstance(entry, str)
@@ -361,8 +362,8 @@ class SettingsApp(App[bool]):
             if isinstance(entry, str):
                 tree.root.add_leaf(entry, Item("info", entry))
                 continue
-            tool, tool_doc = entry
-            values = tool_doc.doc.unwrap()
+            tool, loaded = entry
+            values = shown_values(*entry)
             group = tree.root.add("", Item("group", tool.name))
             group.add_leaf(
                 Text(str(tool.config_file), style="dim"),
@@ -374,13 +375,17 @@ class SettingsApp(App[bool]):
                     sections[table] = group.add(
                         Text(table, style="bold"), Item("section", table), expand=True
                     )
-                problem = tool_setting.misplaced(values) or tool_setting.problem(
-                    tool_setting.found(values)
+                problem = (
+                    tool_setting.misplaced(values)
+                    or tool_setting.misplaced(loaded.doc)
+                    or tool_setting.problem(tool_setting.found(values))
                 )
                 help = tool_setting.description + (
                     f"\nInvalid in the file: {problem}" if problem else ""
                 )
-                if tool_setting.editable and not tool_setting.misplaced(values):
+                if tool_setting.editable and not (
+                    tool_setting.misplaced(values) or tool_setting.misplaced(loaded.doc)
+                ):
                     item = Item(
                         "tool",
                         tool_setting.key,
@@ -803,15 +808,17 @@ class SettingsApp(App[bool]):
                     value = setting.parse(text) if text else None
                 except ValueError as error:
                     raise ValueError(f"{tool.name}: {error}") from None
-                setting.put(doc, value)
                 changes.append(
-                    f"{tool.name} {setting.name} = "
+                    f"{tool.name} {setting.name} "
                     + (
-                        shown(value)
+                        "is not changed: this edit leaves the file as it is"
+                        if setting.found(doc.unwrap()) == value
+                        else "= " + shown(value)
                         if value is not None
-                        else f"{shown(setting.default)} (default)"
+                        else f"= {shown(setting.default)} (default)"
                     )
                 )
+                setting.put(doc, value)
             if doc != loaded.doc:
                 saves.append((tool.config_file, LoadedConfig(doc, loaded.text)))
         return changes, saves
