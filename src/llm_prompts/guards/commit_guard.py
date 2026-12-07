@@ -1135,7 +1135,10 @@ _PRIMARY_MESSAGE = (
     " To land it, rebase it onto main there, then run `git merge --ff-only <branch>` here,"
     " then `git worktree remove <path> && git branch -d <branch>`."
     " In llm-prompts, cline-hooks and mcp-memory, land with `llm-prompts contribute sync`."
-    " If this change is intentional, run the exact same command again to proceed."
+    " MUST NOT retry this command: it stays blocked."
+    " A fork or delegate works only in its own worktree."
+    " A user who means to change this checkout runs the command from their own terminal,"
+    " or runs `cline-hook plugins --disable PrimaryCheckoutGuard`."
 )
 
 
@@ -1196,12 +1199,12 @@ def _reapply_commands(toplevel: Path) -> set[tuple[str, ...]]:
 
 
 class PrimaryCheckoutGuard(GatePlugin):
-    """Blocks agent changes to a repo's primary checkout, so work happens in worktrees; the exact same command again proceeds."""
+    """Blocks agent changes to a repo's primary checkout, so work happens in worktrees."""
 
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
-        """Block a branch-changing git or gh call in a primary checkout, once per exact command."""
+        """Block a branch-changing git or gh call in a primary checkout."""
         if hook_name != PluginScope.PRE_SHELL:
             return None
         command = cast("str", kwargs.get("command") or "")
@@ -1215,7 +1218,5 @@ class PrimaryCheckoutGuard(GatePlugin):
                 toplevel
             ):
                 continue
-            if not _blocked_once("primary-blocks.json", toplevel, command):
-                return None
             return HookResult(block=_PRIMARY_MESSAGE)
         return None
