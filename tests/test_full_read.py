@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from llm_prompts.guards.full_read import FullReadGuard
+from llm_prompts.render.manifest import write_manifest
+
+if TYPE_CHECKING:
+    from cline_hooks.core.plugin import HookResult
 
 LOGGER = logging.getLogger("test")
 
@@ -44,15 +49,15 @@ def read(
 
 
 def shell(command: str, cwd: Path, task: str = "t") -> bool:
-    """Report whether the guard blocks the shell line."""
-    result = FullReadGuard().on_hook(
-        "PreShell",
-        logger=LOGGER,
-        task_id=task,
-        command=command,
-        workspace_roots=[str(cwd)],
-    )
-    return result is not None and bool(result.block)
+    """Report whether the guard blocks or rewrites the shell line."""
+    result = hook_result(command, cwd, task)
+    return result is not None and bool(result.block or result.updated_input)
+
+
+def blocked(command: str, cwd: Path, task: str = "t") -> bool:
+    """Report whether the guard blocks the shell line without rewriting it."""
+    result = hook_result(command, cwd, task)
+    return result is not None and bool(result.block) and not result.updated_input
 
 
 def test_a_skill_or_rule_file_must_be_read_in_full(skill: Path, tmp_path: Path) -> None:
@@ -105,14 +110,14 @@ def test_shell_filtering_of_a_skill_file_is_blocked_until_it_is_read(
     skill: Path,
 ) -> None:
     cwd = skill.parent
-    assert shell("grep -n foo SKILL.md", cwd)
     assert shell(f"cat {skill} | head -20", cwd)
-    assert shell("sed -n 1,20p SKILL.md", cwd)
+    assert blocked("sed -n 1,20p SKILL.md | tail -2", cwd)
     assert shell("head -5 ../*/SKILL.md", cwd)
     assert not shell("grep -rn foo .", cwd)
     assert not shell("grep -rln SKILL.md .", cwd)
     assert not shell("grep -l foo SKILL.md", cwd)
     assert not shell("cat notes.txt", cwd)
+    assert shell("grep -n foo SKILL.md", cwd)
     assert not read(skill)
     assert not shell("grep -n foo SKILL.md", cwd)
 
@@ -182,3 +187,67 @@ def test_the_read_record_lives_in_a_private_data_dir(
 ) -> None:
     assert read(skill, limit=1)
     assert (tmp_path / "cline-hooks-data" / "full-reads.json").exists()
+
+
+def hook_result(command: str, cwd: Path, task: str = "t") -> HookResult | None:
+    """Return the guard's result for the shell line."""
+    return FullReadGuard().on_hook(
+        "PreShell",
+        logger=LOGGER,
+        task_id=task,
+        command=command,
+        workspace_roots=[str(cwd)],
+    )
+
+
+def test_a_partial_shell_read_becomes_a_full_read_that_keeps_the_chain(
+    skill: Path,
+) -> None:
+    cwd = skill.parent
+    result = hook_result("cd . && sed -n 1,5p SKILL.md; echo done", cwd)
+    assert result is not None
+    assert not result.block
+    assert result.updated_input == {"command": f"cd . && cat {skill}; echo done"}
+    assert not read(skill, offset=1, limit=1), "the rewritten read counts as read"
+
+
+def test_a_partial_read_that_cannot_be_rewritten_stays_blocked(skill: Path) -> None:
+    cwd = skill.parent
+    assert blocked("sed -n 1,5p SKILL.md | head -n 2", cwd)
+    assert blocked("grep foo SKILL.md other.md", cwd)
+    assert blocked("grep foo < SKILL.md", cwd)
+    assert blocked("sed -n 1,5p other.md SKILL.md", cwd)
+    assert blocked("grep x SKILL.md && touch m", cwd)
+    assert blocked("sed -i s/a/b/ SKILL.md", cwd)
+    assert blocked("sed --in-place=.bak s/a/b/ SKILL.md", cwd)
+    assert not shell("sed -n 1,5p missing/SKILL.md", cwd)
+
+
+def test_a_skill_dir_and_a_loaded_context_file_may_be_listed_and_searched(
+    skill: Path, tmp_path: Path
+) -> None:
+    agents = tmp_path / "AGENTS.md"
+    agents.write_text("a\nb\n")
+    cwd = skill.parent
+    assert not shell("ls .", cwd)
+    assert not shell("ls -l SKILL.md", cwd)
+    assert not shell("grep -n a ../../AGENTS.md", cwd)
+
+
+def test_an_injected_skill_may_be_searched_when_the_manifest_lists_it(
+    skill: Path,
+) -> None:
+    skill.write_text("---\nname: demo\nmetadata:\n  inject_at_start: true\n---\nfoo\n")
+    assert blocked("grep -n foo SKILL.md", skill.parent)
+    write_manifest("pi", [str(skill)])
+    assert not shell("grep -n foo SKILL.md", skill.parent)
+
+
+def test_a_partial_read_of_a_file_over_the_read_cap_stays_blocked(
+    skill: Path,
+) -> None:
+    skill.write_text("".join(f"line {n}\n" for n in range(1, 3001)))
+    result = hook_result("sed -n 1,5p SKILL.md", skill.parent)
+    assert result is not None
+    assert result.block
+    assert not result.updated_input
