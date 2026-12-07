@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_commit_guard_case_blind_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-07 20:27 +0000
+            created at 2026-12-07 20:53 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -861,7 +861,7 @@
     <p class="run run2"><span class="n"><a id="t779" href="#t779">779</a></span><span class="t">        <span class="nam">monkeypatch</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">MonkeyPatch</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t780" href="#t780">780</a></span><span class="t">        <span class="nam">probe</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t781" href="#t781">781</a></span><span class="t">    <span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t782" href="#t782">782</a></span><span class="t">        <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setattr</span><span class="op">(</span><span class="str">&quot;llm_prompts.guards.receipts.PROBE_TIMEOUT_SECONDS&quot;</span><span class="op">,</span> <span class="num">0.5</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t782" href="#t782">782</a></span><span class="t">        <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setattr</span><span class="op">(</span><span class="str">&quot;llm_prompts.guards.receipts.PROBE_TIMEOUT_SECONDS&quot;</span><span class="op">,</span> <span class="num">0.1</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t783" href="#t783">783</a></span><span class="t">        <span class="nam">ran</span><span class="op">(</span><span class="nam">hook</span><span class="op">,</span> <span class="str">&quot;just&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t784" href="#t784">784</a></span><span class="t">        <span class="nam">fake_uv</span><span class="op">.</span><span class="nam">with_name</span><span class="op">(</span><span class="str">&quot;uv&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">#!/bin/sh\n</span><span class="op">{</span><span class="nam">probe</span><span class="op">}</span><span class="fst">\n</span><span class="fst">&quot;</span><span class="op">,</span> <span class="nam">encoding</span><span class="op">=</span><span class="str">&quot;utf-8&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t785" href="#t785">785</a></span><span class="t">        <span class="key">assert</span> <span class="nam">hook</span><span class="op">(</span><span class="str">&quot;PreShell&quot;</span><span class="op">,</span> <span class="nam">command</span><span class="op">=</span><span class="str">&quot;just&quot;</span><span class="op">)</span> <span class="key">is</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
@@ -1517,7 +1517,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_commit_guard_case_blind_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-07 20:27 +0000
+            created at 2026-12-07 20:53 +0000
         </p>
     </div>
 </footer>

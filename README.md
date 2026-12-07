@@ -61,7 +61,8 @@
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/edit.py                                          |       65 |        3 |     95% | 50-51, 82 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
-| src/llm\_prompts/config/settings.py                                      |      110 |        2 |     98% |  194, 281 |
+| src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
+| src/llm\_prompts/config/settings.py                                      |      117 |        2 |     98% |  215, 306 |
 | src/llm\_prompts/config/settings\_app.py                                 |      588 |       39 |     93% |90, 102, 126, 144, 173, 201, 233, 238-239, 269, 273, 288-291, 301-302, 569-571, 639, 695, 758, 791, 798-799, 811, 819, 822, 836, 858-862, 866, 869, 892, 902-903 |
 | src/llm\_prompts/config/tool\_settings.py                                |      229 |        4 |     98% |86, 157, 208, 306 |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
@@ -73,8 +74,8 @@
 | src/llm\_prompts/git/worktrees.py                                        |       90 |        3 |     97% |121, 150-151 |
 | src/llm\_prompts/github/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/any\_repo.py                                     |       70 |        7 |     90% |97-98, 108-109, 116-118 |
-| src/llm\_prompts/github/api.py                                           |      134 |        5 |     96% |87, 269-270, 277-281 |
-| src/llm\_prompts/github/contribute.py                                    |     1682 |       65 |     96% |142, 284-285, 516-517, 748, 932-934, 957, 1209, 1212, 1269, 1280, 1390-1391, 1447, 1551, 1597-1598, 1611, 2043, 2051, 2053, 2063-2064, 2106-2107, 2306-2307, 2328, 2344-2345, 2354-2355, 2374, 2385-2386, 2457, 2680-2685, 2689, 2727-2733, 2856, 2902-2903, 2937, 2981, 3063, 3122-3144, 3257, 3402 |
+| src/llm\_prompts/github/api.py                                           |      141 |        5 |     96% |87, 301-302, 309-313 |
+| src/llm\_prompts/github/contribute.py                                    |     1682 |       65 |     96% |142, 284-285, 516-517, 748, 932-934, 957, 1216, 1219, 1276, 1287, 1397-1398, 1454, 1558, 1604-1605, 1618, 2052, 2060, 2062, 2072-2073, 2115-2116, 2315-2316, 2337, 2353-2354, 2363-2364, 2383, 2394-2395, 2466, 2689-2694, 2698, 2736-2742, 2865, 2911-2912, 2946, 2990, 3072, 3131-3153, 3266, 3411 |
 | src/llm\_prompts/github/pr.py                                            |      184 |        9 |     95% |124-140, 167, 383-384 |
 | src/llm\_prompts/github/ready\_wait.py                                   |        7 |        0 |    100% |           |
 | src/llm\_prompts/github/state/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
@@ -82,24 +83,26 @@
 | src/llm\_prompts/github/unready.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/guards/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/artifact\_text.py                                |       85 |        0 |    100% |           |
-| src/llm\_prompts/guards/commit\_guard.py                                 |      588 |        8 |     99% |299, 403, 846, 893, 999, 1047, 1061, 1226 |
+| src/llm\_prompts/guards/commit\_guard.py                                 |      588 |        8 |     99% |299, 403, 846, 893, 999, 1049, 1061, 1226 |
 | src/llm\_prompts/guards/full\_read.py                                    |      163 |        6 |     96% |117-118, 177-178, 287, 306 |
 | src/llm\_prompts/guards/gate.py                                          |       36 |        2 |     94% |     31-32 |
-| src/llm\_prompts/guards/git\_directory.py                                |       78 |        4 |     95% |78, 86, 116, 159 |
+| src/llm\_prompts/guards/git\_directory.py                                |       78 |        3 |     96% |86, 116, 159 |
 | src/llm\_prompts/guards/options.py                                       |       37 |        1 |     97% |        37 |
 | src/llm\_prompts/guards/pr/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/pr/draft.py                                      |       27 |        2 |     93% |    37, 39 |
 | src/llm\_prompts/guards/push/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/push/leak\_names.py                              |      115 |        1 |     99% |        66 |
-| src/llm\_prompts/guards/quality\_eslint.py                               |       24 |        2 |     92% |     38-39 |
-| src/llm\_prompts/guards/quality\_files.py                                |       51 |        0 |    100% |           |
+| src/llm\_prompts/guards/push/leak\_names.py                              |      102 |        3 |     97% |63, 163-164 |
+| src/llm\_prompts/guards/push/names.py                                    |       36 |        0 |    100% |           |
+| src/llm\_prompts/guards/push/publish.py                                  |       96 |        2 |     98% |     30-31 |
+| src/llm\_prompts/guards/quality\_eslint.py                               |       26 |        2 |     92% |     41-42 |
+| src/llm\_prompts/guards/quality\_files.py                                |       51 |        1 |     98% |        29 |
 | src/llm\_prompts/guards/quality\_gate.py                                 |       22 |        1 |     95% |        41 |
-| src/llm\_prompts/guards/quality\_limits.py                               |      139 |        3 |     98% |195-196, 295 |
+| src/llm\_prompts/guards/quality\_limits.py                               |      138 |        3 |     98% |195-196, 295 |
 | src/llm\_prompts/guards/quality\_notes.py                                |       21 |        2 |     90% |    24, 45 |
-| src/llm\_prompts/guards/quality\_ruff.py                                 |       60 |        3 |     95% | 46-47, 73 |
-| src/llm\_prompts/guards/quality\_scope.py                                |       36 |        2 |     94% |     24-25 |
+| src/llm\_prompts/guards/quality\_ruff.py                                 |       63 |        3 |     95% | 46-47, 79 |
+| src/llm\_prompts/guards/quality\_scope.py                                |       43 |        2 |     95% |     27-28 |
 | src/llm\_prompts/guards/receipts.py                                      |      127 |        5 |     96% |77, 85, 99, 184-185 |
-| src/llm\_prompts/guards/review\_limit.py                                 |       88 |        8 |     91% |53-54, 123-124, 158, 196, 204-205 |
+| src/llm\_prompts/guards/review\_limit.py                                 |       92 |        8 |     91% |53-54, 128-129, 163, 201, 209-210 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell\_rules.py                                  |      148 |        7 |     95% |133, 189, 199-200, 221-222, 266 |
@@ -114,7 +117,7 @@
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       35 |        7 |     80% |21, 29-30, 41-42, 44-45 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
-| src/llm\_prompts/pi/fork\_limits.py                                      |       11 |        0 |    100% |           |
+| src/llm\_prompts/pi/fork\_limits.py                                      |       16 |        0 |    100% |           |
 | src/llm\_prompts/pi/models.py                                            |       23 |        5 |     78% |15-16, 43-44, 46 |
 | src/llm\_prompts/pi/permission\_seed.py                                  |       28 |        0 |    100% |           |
 | src/llm\_prompts/prompts/shared/skills/eagle-vision/focus.py             |      689 |       10 |     99% |111, 162, 274, 679, 693, 1217-1220, 1314 |
@@ -142,7 +145,7 @@
 | src/llm\_prompts/telemetry\_core.py                                      |      337 |       13 |     96% |80-81, 89-90, 229, 310-311, 508-509, 547-549, 631 |
 | src/llm\_prompts/tool\_paths.py                                          |       26 |        0 |    100% |           |
 | src/llm\_prompts/tools/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
-| src/llm\_prompts/tools/auto\_update.py                                   |      197 |        5 |     97% |44, 176-179 |
+| src/llm\_prompts/tools/auto\_update.py                                   |      200 |        5 |     98% |45, 177-180 |
 | src/llm\_prompts/tools/clones.py                                         |      248 |       11 |     96% |75, 93-94, 167, 169, 200-201, 211, 316-318 |
 | src/llm\_prompts/tools/env/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/env/last\_good.py                                 |      105 |        6 |     94% |152-153, 191-192, 266-269 |
@@ -204,13 +207,14 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      301 |        1 |     99% |       541 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       62 |        0 |    100% |           |
-| tests/conftest.py                                                        |      526 |       26 |     95% |183, 325-326, 329, 332, 335, 346, 402, 485-496, 501-503, 521-522, 536, 613-617, 709, 936, 976, 986, 1171, 1179 |
+| tests/conftest.py                                                        |      531 |       26 |     95% |183, 325-326, 329, 332, 335, 346, 402, 485-496, 501-503, 521-522, 536, 613-617, 709, 944, 984, 994, 1179, 1187 |
 | tests/contribute/test\_any\_repo.py                                      |       71 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
 | tests/contribute/test\_ready\_wait.py                                    |       27 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       40 |        0 |    100% |           |
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
+| tests/guards/names/test\_publish.py                                      |       78 |        1 |     99% |        24 |
 | tests/guards/test\_draft\_pr.py                                          |       29 |        0 |    100% |           |
 | tests/guards/test\_fails\_closed.py                                      |       25 |        0 |    100% |           |
 | tests/guards/test\_leak\_names.py                                        |      135 |        0 |    100% |           |
@@ -220,7 +224,7 @@
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
 | tests/handoff/test\_install\_hc.py                                       |       46 |        0 |    100% |           |
 | tests/install/test\_agent\_specific\_rules.py                            |       18 |        0 |    100% |           |
-| tests/install/test\_internal\_sources.py                                 |       44 |        0 |    100% |           |
+| tests/install/test\_internal\_sources.py                                 |       48 |        0 |    100% |           |
 | tests/install/test\_maintenance\_rule.py                                 |       13 |        0 |    100% |           |
 | tests/install/test\_permission\_seed.py                                  |       13 |        0 |    100% |           |
 | tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
@@ -243,7 +247,7 @@
 | tests/test\_afk.py                                                       |       17 |        0 |    100% |           |
 | tests/test\_agent\_levels.py                                             |       16 |        0 |    100% |           |
 | tests/test\_artifact\_text.py                                            |       43 |        0 |    100% |           |
-| tests/test\_auto\_update.py                                              |      346 |        0 |    100% |           |
+| tests/test\_auto\_update.py                                              |      363 |        0 |    100% |           |
 | tests/test\_build\_wave.py                                               |      282 |        1 |     99% |       112 |
 | tests/test\_check\_reduction\_script.py                                  |       61 |        0 |    100% |           |
 | tests/test\_check\_repos\_script.py                                      |       67 |        0 |    100% |           |
@@ -263,7 +267,7 @@
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |       95 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1056 |        1 |     99% |        52 |
-| tests/test\_fork\_limits.py                                              |       11 |        0 |    100% |           |
+| tests/test\_fork\_limits.py                                              |       14 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      155 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
 | tests/test\_github\_api.py                                               |      166 |        0 |    100% |           |
@@ -303,15 +307,15 @@
 | tests/test\_quality\_limits.py                                           |      178 |        0 |    100% |           |
 | tests/test\_quality\_notes.py                                            |       24 |        0 |    100% |           |
 | tests/test\_quality\_ruff.py                                             |       24 |        0 |    100% |           |
-| tests/test\_quality\_scope.py                                            |       66 |        0 |    100% |           |
+| tests/test\_quality\_scope.py                                            |       88 |        0 |    100% |           |
 | tests/test\_removed\_agents\_notice.py                                   |       29 |        0 |    100% |           |
 | tests/test\_render\_template.py                                          |      186 |        0 |    100% |           |
 | tests/test\_retrospective\_extract.py                                    |      192 |        0 |    100% |           |
-| tests/test\_review\_limit.py                                             |      104 |        0 |    100% |           |
+| tests/test\_review\_limit.py                                             |      111 |        0 |    100% |           |
 | tests/test\_rewrite\_range\_script.py                                    |       96 |        0 |    100% |           |
 | tests/test\_services.py                                                  |       34 |        0 |    100% |           |
 | tests/test\_session\_start\_checklist.py                                 |       38 |        0 |    100% |           |
-| tests/test\_settings.py                                                  |      117 |        0 |    100% |           |
+| tests/test\_settings.py                                                  |      138 |        0 |    100% |           |
 | tests/test\_settings\_app.py                                             |      319 |        0 |    100% |           |
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      651 |        0 |    100% |           |
@@ -339,14 +343,14 @@
 | tests/update/test\_plugin\_load.py                                       |       13 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_issue.py                               |       84 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr.py                                  |      422 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_pr\_checks\_label.py                   |       26 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_pr\_checks\_label.py                   |       39 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_dequeued.py                        |       32 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_required.py                        |       26 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_triage.py                              |      148 |        1 |     99% |        97 |
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **49797** |  **883** | **98%** |           |
+| **TOTAL**                                                                | **50180** |  **889** | **98%** |           |
 
 
 ## Setup coverage badge
