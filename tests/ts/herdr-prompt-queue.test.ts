@@ -54,7 +54,7 @@ const queueWhileIdle = async () => {
 	key("\r");
 };
 
-useEnv({ HERDR_ENV: "1" });
+useEnv({ HERDR_ENV: "1", HC_TERMINAL_ID: undefined });
 beforeEach(() => {
 	mock.timers.enable({ apis: ["Date", "setTimeout"] });
 	inputs = new Set();
@@ -141,6 +141,17 @@ test("nothing is watched outside Herdr", async () => {
 	delete process.env.HERDR_ENV;
 	await start();
 	assert.equal(inputs.size, 0);
+});
+
+test("in a herdr-core terminal an hc send, whose Enter comes 200ms after the paste, is queued", async () => {
+	delete process.env.HERDR_ENV;
+	process.env.HC_TERMINAL_ID = "t1";
+	await start();
+	key(paste("from hc"));
+	mock.timers.tick(200);
+	assert.equal(key("\r"), true);
+	assert.deepEqual(ext.pi.sent, [["from hc", { deliverAs: "followUp" }]]);
+	assert.equal(editor, "draft");
 });
 
 test("a queued prompt shows a status line until it is sent", async () => {
