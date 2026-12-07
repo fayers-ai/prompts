@@ -15,3 +15,4 @@ This ensures consistency and increases the chance that the user will accept your
 
 When populating a provided template, substitute only the placeholder tokens and leave all fixed boilerplate verbatim - do not reword, grammar-fix, or restyle it, even where it reads awkwardly.
 The exact text may be load-bearing. If boilerplate genuinely needs changing, raise it separately rather than editing inline.
+To find a PR template, list `.github/` and match the file name in any letter case. The common path is `.github/PULL_REQUEST_TEMPLATE.md`, in uppercase.
