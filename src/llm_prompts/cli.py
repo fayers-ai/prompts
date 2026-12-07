@@ -1765,7 +1765,9 @@ def _run_command(
         "check-body",
         help="Check a PR body file against the PR template, as CI does.",
     )
-    check_body_parser.add_argument("body_file", type=Path, metavar="FILE")
+    check_body_parser.add_argument(
+        "body_file", metavar="FILE", help="The PR body file, or - for stdin."
+    )
 
     update_parser = contribute_sub.add_parser(
         "update",

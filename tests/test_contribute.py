@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import subprocess
@@ -1174,11 +1175,19 @@ def test_check_body_command_names_a_leftover_comment_and_each_empty_section(
 
 
 @pytest.mark.real_io
-def test_check_body_command_follows_the_repo_checker_limits(tmp_path: Path) -> None:
-    body = tmp_path / "body.md"
-    body.write_text("## What\n\n- x\n", "utf-8")
-    repo = _checker_repo(tmp_path, optionalSections=["Why", "Dependencies", "Issues"])
-    assert contribute.check_body(body, repo) == 0
+def test_check_body_command_reads_stdin_for_a_dash_and_follows_the_repo_checker_limits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO("## What\n\n- x\n"))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "-").write_text("## What\n", "utf-8")
+    assert [
+        contribute.check_body(
+            name,
+            _checker_repo(tmp_path, optionalSections=["Why", "Dependencies", "Issues"]),
+        )
+        for name in ("-", "./-")
+    ] == [0, 1]
 
 
 @pytest.mark.parametrize(
