@@ -211,7 +211,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      301 |        1 |     99% |       541 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       62 |        0 |    100% |           |
-| tests/conftest.py                                                        |      539 |       26 |     95% |184, 326-327, 330, 333, 336, 347, 403, 486-497, 502-504, 522-523, 537, 614-618, 710, 945, 985, 995, 1180, 1201 |
+| tests/conftest.py                                                        |      543 |       26 |     95% |185, 327-328, 331, 334, 337, 348, 404, 487-498, 503-505, 523-524, 538, 615-619, 711, 946, 986, 996, 1181, 1208 |
 | tests/contribute/test\_any\_repo.py                                      |       71 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_guard.py                                          |       19 |        0 |    100% |           |
@@ -338,7 +338,7 @@
 | tests/test\_tool\_paths.py                                               |       43 |        0 |    100% |           |
 | tests/test\_tool\_settings.py                                            |      149 |        0 |    100% |           |
 | tests/test\_uninstall.py                                                 |      186 |        0 |    100% |           |
-| tests/test\_worker\_share.py                                             |       84 |        0 |    100% |           |
+| tests/test\_worker\_share.py                                             |      106 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/update/test\_auto\_update\_record.py                               |        5 |        0 |    100% |           |
 | tests/update/test\_fetch\_auth.py                                        |       40 |        0 |    100% |           |
@@ -354,8 +354,8 @@
 | tests/watch/sources/test\_github\_triage.py                              |      148 |        1 |     99% |        97 |
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
-| tests/worker\_share.py                                                   |       66 |        1 |     98% |       122 |
-| **TOTAL**                                                                | **50447** |  **904** | **98%** |           |
+| tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
+| **TOTAL**                                                                | **50495** |  **904** | **98%** |           |
 
 
 ## Setup coverage badge
