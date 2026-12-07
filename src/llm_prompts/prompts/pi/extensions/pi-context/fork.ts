@@ -21,7 +21,7 @@ import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thous
 import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts";
-import { branchOf } from "./branch.ts"; import { budgetTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts";
+import { branchOf } from "./branch.ts"; import { budgetTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts";
 import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedValue } from "./installed.ts";
 
@@ -484,7 +484,7 @@ export const steerTarget = (registry: Registry, name: string): Run | undefined =
 export function finishedRun(runs: Run[], name: string): Run & { files: string } {
 	const finished = runs.filter(canContinue);
 	const run = finished.filter((candidate) => candidate.name === name).at(-1);
-	if (!run?.files) throw new Error(`no finished fork ${name}. Finished: ${finished.map((candidate) => candidate.name).join(", ") || "none"}`);
+	if (!run?.files) throw new Error(`no finished fork ${name}. Finished: ${finished.map((candidate) => candidate.name).join(", ") || "none"}${workKeyHint(runs, name)}`);
 	return { ...run, files: run.files };
 }
 
@@ -985,7 +985,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const run = resumable.filter((candidate) => candidate.name === params.name).at(-1);
 			const elsewhere = run ? undefined : registry.all().filter((candidate) => candidate.name === params.name && candidate.state === "lost" && runsElsewhere(candidate)).at(-1);
 			if (elsewhere) throw new Error(`fork ${params.name} is running in pid ${elsewhere.pid}, so resuming it here would start a second copy`);
-			if (!run?.files) throw new Error(`no lost fork ${params.name} to resume. Resumable: ${resumable.map((candidate) => candidate.name).join(", ") || "none"}`);
+			if (!run?.files) throw new Error(`no lost fork ${params.name} to resume. Resumable: ${resumable.map((candidate) => candidate.name).join(", ") || "none"}${workKeyHint(registry.all(), params.name)}`);
 			await resumeRun(ctx, { ...run, files: run.files }, toolCallId, false, params.turns, params.priority);
 			return { content: [{ type: "text", text: `resumed fork ${run.name} (background)` }], details: { name: run.name, runId: run.id } };
 		},
@@ -1007,7 +1007,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	async function steerFork(ctx: ExtensionToolContext, name: string, message: string, callId: string, refs: boolean, turns?: number, priority?: Priority) {
 		const target = (registry.unarchive(name), steerTarget(registry, name));
 		if (target && !isLive(target)) return continueRun(ctx, name, message, callId, false, undefined, turns, priority);
-		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority });
+		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority }).catch((error: Error) => { throw withWorkKeyHint(error, target ? [] : registry.all(), name); });
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}` }], details: { name } };
 	}
 
