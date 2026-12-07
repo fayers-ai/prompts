@@ -1,9 +1,11 @@
-// Shows a one-line `>` quote of a user message on the first assistant text after it, and hides a quote the model wrote atop a message. Display only: the session and model context are unchanged.
+// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork. A model-written quote picks the latest user message containing its first line instead. Display only: the session and model context are unchanged.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const MAX_QUOTE_CHARS = 80;
+const FORK_TOOLS = ["fork", "fork_resume", "fork_steer"];
 
-type Entry = { type: string; id?: string; message?: { role: string; content?: unknown } };
+type Part = { type?: string; text?: string; name?: string; arguments?: { name?: unknown; code?: unknown } };
+type Entry = { type: string; id?: string; content?: unknown; details?: { forks?: { name?: string }[] }; message?: { role: string; content?: unknown } };
 
 function text(content: unknown): string {
 	if (typeof content === "string") return content;
@@ -11,19 +13,60 @@ function text(content: unknown): string {
 	return content.map((part) => (part?.type === "text" ? part.text : "")).join(" ");
 }
 
+const normal = (raw: string) => raw.replace(/\s+/g, " ").trim();
+const role = (entry?: Entry) => (entry?.type === "message" ? entry.message?.role : undefined);
+const quoteOf = (entry: Entry) => oneLine(text(entry.message?.content)) || undefined;
+
+function last(entries: Entry[], matches: (entry: Entry) => boolean): Entry | undefined {
+	for (let i = entries.length - 1; i >= 0; i--) if (matches(entries[i])) return entries[i];
+	return undefined;
+}
+
 function oneLine(raw: string): string {
-	const line = raw.replace(/\s+/g, " ").trim();
+	const line = normal(raw);
 	return line.length > MAX_QUOTE_CHARS ? `${line.slice(0, MAX_QUOTE_CHARS - 3).trimEnd()}...` : line;
 }
 
-/** The quote for a reply that follows `entries`: the latest user message, unless an assistant text already followed it. */
-export function quoteAfter(entries: Entry[]): string | undefined {
-	for (let i = entries.length - 1; i >= 0; i--) {
-		const message = entries[i].type === "message" ? entries[i].message : undefined;
-		if (message?.role === "assistant" && text(message.content).trim()) return undefined;
-		if (message?.role === "user") return oneLine(text(message.content)) || undefined;
+/** The index of the entry that started the turn holding `entries[end]`: a user message, or a custom message sent after a finished run. */
+function turnStart(entries: Entry[], end: number): number {
+	for (let i = end; i >= 0; i--) {
+		if (role(entries[i]) === "user") return i;
+		if (entries[i].type !== "custom_message") continue;
+		const previous = last(entries.slice(0, i), (entry) => entry.type === "message");
+		if (!previous || role(previous) === "assistant") return i;
+	}
+	return -1;
+}
+
+const startsFork = (part: Part, name: string) =>
+	FORK_TOOLS.includes(part.name ?? "")
+		? part.arguments?.name === name
+		: part.name === "codemode" && new RegExp(`\\bname["']?\\s*:\\s*["']${name}["']`).test(String(part.arguments?.code ?? ""));
+
+/** The quote of the user message whose turn started a fork that the wake at `entries[wake]` reports. */
+function forkAsker(entries: Entry[], wake: number): string | undefined {
+	const { details, content } = entries[wake];
+	const names = details?.forks?.length ? details.forks.map((fork) => fork.name ?? "") : [...text(content).matchAll(/\[fork ([a-z0-9-]+)/g)].map((match) => match[1]);
+	for (let i = wake - 1; i >= 0; i--) {
+		const parts = role(entries[i]) === "assistant" ? entries[i].message?.content : undefined;
+		if (!Array.isArray(parts) || !parts.some((part: Part) => part?.type === "toolCall" && names.some((name) => name && startsFork(part, name)))) continue;
+		const origin = turnStart(entries, i);
+		return role(entries[origin]) === "user" ? quoteOf(entries[origin]) : undefined;
 	}
 	return undefined;
+}
+
+/** The quote for a reply that follows `entries` and starts with `first`. */
+export function quoteFor(entries: Entry[], first = ""): string | undefined {
+	const chosen = /^\s*>(.*)/.exec(first)?.[1];
+	if (chosen !== undefined) {
+		const needle = normal(chosen).replace(/\.\.\.$/, "").trimEnd().toLowerCase();
+		const match = needle ? last(entries, (entry) => role(entry) === "user" && normal(text(entry.message?.content)).toLowerCase().includes(needle)) : undefined;
+		return match && quoteOf(match);
+	}
+	const start = turnStart(entries, entries.length - 1);
+	if (start < 0 || entries.slice(start + 1).some((entry) => role(entry) === "assistant" && text(entry.message?.content).trim())) return undefined;
+	return role(entries[start]) === "user" ? quoteOf(entries[start]) : forkAsker(entries, start);
 }
 
 function firstText(content: unknown): string | undefined {
@@ -38,7 +81,7 @@ type Head = { first?: string; quote?: string };
 export default function (pi: ExtensionAPI) {
 	let session: ExtensionContext["sessionManager"] | undefined;
 	const branch = () => (session?.getBranch() ?? []) as Entry[];
-	let streaming: string | undefined;
+	let streaming: Entry[] | undefined;
 	const byText = new Map<string, string | undefined>();
 	const byId = new Map<string, Head>();
 
@@ -48,13 +91,13 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => remember(ctx));
 	pi.on("message_start", (event, ctx) => {
 		remember(ctx);
-		if (event.message.role === "assistant") streaming = quoteAfter(branch());
+		if (event.message.role === "assistant") streaming = branch();
 	});
 	pi.on("message_end", (event, ctx) => {
 		remember(ctx);
 		if (event.message.role !== "assistant") return;
 		const key = firstText(event.message.content);
-		if (key) byText.set(key, quoteAfter(branch()));
+		if (key) byText.set(key, quoteFor(branch(), key));
 		streaming = undefined;
 	});
 
@@ -63,7 +106,7 @@ export default function (pi: ExtensionAPI) {
 		if (cached) return cached;
 		const entries = branch();
 		const index = entries.findIndex((entry) => entry.id === messageId);
-		const head = index < 0 ? {} : { first: firstText(entries[index].message?.content), quote: quoteAfter(entries.slice(0, index)) };
+		const head = index < 0 ? {} : { first: firstText(entries[index].message?.content), quote: quoteFor(entries.slice(0, index), firstText(entries[index].message?.content)) };
 		byId.set(messageId, head);
 		return head;
 	};
@@ -73,7 +116,7 @@ export default function (pi: ExtensionAPI) {
 			const { first, quote } = headFor(messageId);
 			return { isFirst: first === markdown.trim(), quote };
 		}
-		if (isStreaming) return { isFirst: true, quote: streaming };
+		if (isStreaming) return { isFirst: true, quote: streaming && quoteFor(streaming, markdown) };
 		return { isFirst: byText.has(markdown.trim()), quote: byText.get(markdown.trim()) };
 	};
 
