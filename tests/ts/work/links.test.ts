@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { LINK_SOURCES_CHANNEL } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
+import { LINK_SOURCES_CHANNEL, linkReason } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { tempDir, useEnv, waitForEntry } from "../helpers.ts";
 import { load } from "./helpers.ts";
 
@@ -67,7 +67,7 @@ describe("work link wakes", () => {
 		assert.match((await work({ action: "list" })) as string, /acme\/widgets#6 ci-pending/);
 	});
 
-	test("a PR in any repo wakes the lead once when its CI fails, and again once it is blocked", async () => {
+	test("a PR in any repo wakes the lead once when its CI fails, and again once it leaves the merge queue", async () => {
 		const { work, wakes } = await lead();
 		pr({});
 		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
@@ -76,9 +76,19 @@ describe("work link wakes", () => {
 		assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 		assert.match(message.content, /a: acme\/widgets#5 failed CI/);
 		pr({ ci: "fail", dequeued: "true" });
-		const [blocked] = await wakes(2);
-		assert.match(blocked.content, /a: acme\/widgets#5 is blocked/);
-		assert.doesNotMatch(blocked.content, /failed CI/);
+		const [dequeued] = await wakes(2);
+		assert.match(dequeued.content, /a: acme\/widgets#5 left the merge queue: fix the cause and mark it ready again/);
+		assert.doesNotMatch(dequeued.content, /failed CI|is blocked/);
+	});
+
+	test("a PR merge conflict wakes the lead to rebase it, not as blocked", async () => {
+		const { work, wakes } = await lead();
+		pr({});
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		pr({ conflicts: "true" });
+		const [message] = await wakes(1);
+		assert.match(message.content, /a: acme\/widgets#5 has a merge conflict: rebase it onto its base and push/);
+		assert.doesNotMatch(message.content, /is blocked/);
 	});
 
 	test("an issue wakes the lead on a new comment, a PR that fixes it, its close and its reopen", async () => {
@@ -191,5 +201,15 @@ describe("work link wakes", () => {
 		} finally {
 			delete (globalThis as any)[Symbol.for("pi-context.registry")];
 		}
+	});
+});
+
+describe("work link stale reasons", () => {
+	const waiting = (events: string[]) => linkReason({ status: "waiting", on: "pr", links: [{ ref: "acme/widgets#5", kind: "pr", events }] }, false);
+
+	test("a merge conflict or a merge-queue removal flags a waiting ask stale", () => {
+		assert.equal(waiting(["open", "conflicts"]), "its PR has a merge conflict: rebase it onto its base and push");
+		assert.equal(waiting(["open", "dequeued"]), "its PR left the merge queue: fix the cause and mark it ready again");
+		assert.equal(waiting(["open"]), undefined);
 	});
 });

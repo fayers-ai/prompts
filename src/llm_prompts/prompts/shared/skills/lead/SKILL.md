@@ -63,7 +63,7 @@ description: Run a pipeline of delegates that each own one change from request t
 - The lead MUST NOT start one watch per change, nor poll in the foreground.
 - Per event, the lead MUST:
 {% if AGENT == "pi" %}
-  - `failed CI`, `has new comments` or `is blocked` -> resume the owner that replied for the PR's branch (`fork_resume` with a task).
+  - `failed CI`, `has new comments`, `is blocked`, `has a merge conflict` or `left the merge queue` -> resume the owner that replied for the PR's branch (`fork_resume` with a task).
     MUST NOT act where that owner still runs. With none, start a new owner that checks out the pushed branch itself.
 {% endif %}
   - {% if AGENT == "pi" %}`had CI cancelled`{% else %}`ci=cancelled`{% endif %} -> `gh run rerun <id>` for each run from `gh run list --commit <head> --status cancelled`.

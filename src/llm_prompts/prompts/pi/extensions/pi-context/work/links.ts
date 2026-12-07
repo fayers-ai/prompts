@@ -45,6 +45,8 @@ const WAKE_TEXT: Record<string, (detail: string) => string> = {
 	"ci-cancelled": () => "had CI cancelled",
 	approval: () => "waits on CI approval",
 	blocked: () => "is blocked",
+	conflicts: () => "has a merge conflict: rebase it onto its base and push",
+	dequeued: () => "left the merge queue: fix the cause and mark it ready again",
 	closed: () => "closed",
 	open: () => "reopened",
 	comment: () => "has new comments",
@@ -69,7 +71,9 @@ const PR_EVENTS: [string, (fields: Fields) => boolean][] = [
 	["ci-failed", (f) => f.ci === "fail"],
 	["ci-cancelled", (f) => f.ci === "cancelled"],
 	["approval", (f) => f.ci === "approval"],
-	["blocked", (f) => [f.conflicts, f.blocked, f.dequeued].includes("true")],
+	["conflicts", (f) => f.conflicts === "true"],
+	["dequeued", (f) => f.dequeued === "true"],
+	["blocked", (f) => f.blocked === "true"],
 ];
 
 const listed = (name: string, value = "") => value.split(",").filter(Boolean).map((item) => `${name} ${item}`);
@@ -234,7 +238,7 @@ export const prsUnread = (links: Link[] = []) => changes(links).some((link) => l
 function waitingReason(links: Link[]): string | undefined {
 	const blocked = changes(links)
 		.flatMap((link) => link.events ?? [])
-		.find((event) => ["ci-failed", "ci-cancelled", "blocked"].includes(event));
+		.find((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked"].includes(event));
 	if (blocked) return `its PR ${wakeText(blocked)}`;
 	if (changes(links).some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
 	return undefined;
