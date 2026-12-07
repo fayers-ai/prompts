@@ -1,9 +1,9 @@
-// Shows a one-line `>` quote of the user message an assistant reply answers, when an earlier run ended since that message. Display only: the session and model context are unchanged.
+// Shows a one-line `>` quote of a user message on the first assistant text after it, and hides a quote the model wrote atop a message. Display only: the session and model context are unchanged.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const MAX_QUOTE_CHARS = 80;
 
-type Entry = { type: string; id?: string; message?: { role: string; stopReason?: string; content?: unknown } };
+type Entry = { type: string; id?: string; message?: { role: string; content?: unknown } };
 
 function text(content: unknown): string {
 	if (typeof content === "string") return content;
@@ -16,15 +16,12 @@ function oneLine(raw: string): string {
 	return line.length > MAX_QUOTE_CHARS ? `${line.slice(0, MAX_QUOTE_CHARS - 3).trimEnd()}...` : line;
 }
 
-/** The quote for a reply that follows `entries`: the latest user message, when a run ended after it. */
+/** The quote for a reply that follows `entries`: the latest user message, unless an assistant text already followed it. */
 export function quoteAfter(entries: Entry[]): string | undefined {
-	let runEnded = false;
 	for (let i = entries.length - 1; i >= 0; i--) {
 		const message = entries[i].type === "message" ? entries[i].message : undefined;
-		if (message?.role === "assistant" && message.stopReason !== "toolUse") runEnded = true;
-		if (message?.role !== "user") continue;
-		const quote = oneLine(text(message.content));
-		return runEnded && quote ? quote : undefined;
+		if (message?.role === "assistant" && text(message.content).trim()) return undefined;
+		if (message?.role === "user") return oneLine(text(message.content)) || undefined;
 	}
 	return undefined;
 }
@@ -34,12 +31,16 @@ function firstText(content: unknown): string | undefined {
 	return content.find((part) => part?.type === "text" && part.text.trim())?.text.trim();
 }
 
+const withoutLeadingQuote = (markdown: string) => markdown.replace(/^\s*(?:>.*(?:\n|$))+(?:[ \t]*\n)?/, "");
+
+type Head = { first?: string; quote?: string };
+
 export default function (pi: ExtensionAPI) {
 	let session: ExtensionContext["sessionManager"] | undefined;
 	const branch = () => (session?.getBranch() ?? []) as Entry[];
 	let streaming: string | undefined;
 	const byText = new Map<string, string | undefined>();
-	const byId = new Map<string, string | undefined>();
+	const byId = new Map<string, Head>();
 
 	const remember = (ctx: ExtensionContext) => {
 		session = ctx.sessionManager;
@@ -57,19 +58,31 @@ export default function (pi: ExtensionAPI) {
 		streaming = undefined;
 	});
 
-	const quoteFor = (messageId: string): string | undefined => {
-		if (byId.has(messageId)) return byId.get(messageId);
+	const headFor = (messageId: string): Head => {
+		const cached = byId.get(messageId);
+		if (cached) return cached;
 		const entries = branch();
 		const index = entries.findIndex((entry) => entry.id === messageId);
-		const quote = index < 0 ? undefined : quoteAfter(entries.slice(0, index));
-		byId.set(messageId, quote);
-		return quote;
+		const head = index < 0 ? {} : { first: firstText(entries[index].message?.content), quote: quoteAfter(entries.slice(0, index)) };
+		byId.set(messageId, head);
+		return head;
+	};
+
+	const headOf = (markdown: string, isStreaming: boolean, messageId?: string): { isFirst: boolean; quote?: string } => {
+		if (messageId) {
+			const { first, quote } = headFor(messageId);
+			return { isFirst: first === markdown.trim(), quote };
+		}
+		if (isStreaming) return { isFirst: true, quote: streaming };
+		return { isFirst: byText.has(markdown.trim()), quote: byText.get(markdown.trim()) };
 	};
 
 	pi.registerMarkdownTransformer(
 		(markdown, { isStreaming, messageId }) => {
-			const quote = messageId ? quoteFor(messageId) : isStreaming ? streaming : byText.get(markdown.trim());
-			return quote ? `> ${quote}\n\n${markdown}` : markdown;
+			const { isFirst, quote } = headOf(markdown, isStreaming, messageId);
+			if (!isFirst) return markdown;
+			const body = withoutLeadingQuote(markdown);
+			return quote ? `> ${quote}\n\n${body}` : body;
 		},
 		{ messageTypes: ["assistant"] },
 	);
