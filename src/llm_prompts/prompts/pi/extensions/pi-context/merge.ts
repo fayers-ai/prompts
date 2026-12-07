@@ -72,7 +72,7 @@ export const WORKTREE_PROVIDER = Symbol.for("pi-context.worktree-provider");
 
 const provider = () => (globalThis as { [WORKTREE_PROVIDER]?: WorktreeProvider })[WORKTREE_PROVIDER];
 
-const PUSH_REMOTE = "origin";
+export const PUSH_REMOTE = "origin";
 
 /** The git checkout the fork commits in. */
 const checkoutOf = (tree: Worktree) => tree.checkout ?? tree.path;

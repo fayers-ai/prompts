@@ -14,7 +14,7 @@ import { replyText } from "./reply.ts";
 import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { PRIORITY_PARAM, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR, type Priority } from "./forks/slots.ts";
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
-import { createWorktree, dropIfClean, land, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
+import { createWorktree, dropIfClean, land, PUSH_REMOTE, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
 import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
 import { findModel, tokens } from "./live-view.ts";
 import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thousands, claimStart, queueNote, FINISHED, isLive, mainToolsContext, MEMBERS_FILE, recordMainTools, registryOf, runsElsewhere, sessionFileOf, slotDeadline, type ForkMode, type Registry, type Run, type RunState } from "./registry.ts";
@@ -613,8 +613,8 @@ function describeLanding(landing: Landing, tree: Worktree, full = false): string
 }
 
 /** Tells a writer where its commits land, that it must not name its own checkout or other worktrees, and which files its `task` names are near the file-length limit, or that it writes in place in `dir`, which is not a git checkout. Empty for a reader. */
-const worktreeLine = (tree?: Worktree, dir?: string, task = "") =>
-	tree ? `Your worktree: ${tree.path}. ${tree.own ? `Your branch is ${tree.branch}, from ${tree.base}.${tree.backup ? ` The old local ${tree.branch} held commits ${tree.base} lacks, so it is kept as ${tree.backup}: report that name.` : ""}` : `Your commits land on ${tree.branch} in ${tree.repo} when you finish.`} Do not name ${tree.repo} or other worktrees in commands.\n${checkoutNotes(tree, task)}` : dir ? `${dir} is not a git checkout, so you have no worktree: write in place there. Nothing lands.\n` : "";
+export const worktreeLine = (tree?: Worktree, dir?: string, task = "") =>
+	tree ? `Your worktree: ${tree.path}. ${tree.own ? `Your branch is ${tree.branch}, from ${tree.base.startsWith(`${PUSH_REMOTE}/`) ? "" : "the local branch "}${tree.base}. Push it to ${PUSH_REMOTE}: in a contribute repo, open the PR with \`llm-prompts contribute open\`.${tree.backup ? ` The old local ${tree.branch} held commits ${tree.base} lacks, so it is kept as ${tree.backup}: report that name.` : ""}` : `Your commits land on ${tree.branch} in ${tree.repo} when you finish.`} Do not name ${tree.repo} or other worktrees in commands.\n${checkoutNotes(tree, task)}` : dir ? `${dir} is not a git checkout, so you have no worktree: write in place there. Nothing lands.\n` : "";
 
 /** The delegate's reply: its reply call's arguments in the OUTCOME format, or else its last text. */
 const replyOf = (turn: Turn): string => (turn.reply ? replyText(turn.reply) : turn.text);
