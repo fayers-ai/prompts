@@ -1,4 +1,4 @@
-// Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call, and restores the restate rule when there is no UI.
+// Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule when there is no UI.
 // Commands: /answer [<id> [<text>]] (also ctrl+shift+a)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -67,7 +67,7 @@ function reminder(entries: AskEntry[]): string | undefined {
 		.lastIndexOf(true);
 	const turns = entries.slice(since + 1).filter((entry) => entry.type === "message" && entry.message?.role === "user").length + 1;
 	if (turns < REMIND_TURNS) return undefined;
-	return `[asks] still open: ${asks.map((ask) => ask.id).join(", ")}. Resolve any you have answered, re-ask through ask_user any that block work, and leave the rest.`;
+	return `[asks] still open: ${asks.map((ask) => ask.id).join(", ")}. Resolve any you have answered, re-ask through ask_user any that block work, naming each id, and leave the rest.`;
 }
 
 async function answer(pi: ExtensionAPI, ctx: AskContext, args: string): Promise<void> {
@@ -89,6 +89,14 @@ async function answer(pi: ExtensionAPI, ctx: AskContext, args: string): Promise<
 	pi.sendUserMessage(`Answer to ${ask.id}: ${reply}`, { deliverAs: "steer" });
 }
 
+type AskUserInput = { question?: string; context?: string; questions?: { question?: string }[] };
+
+/** The ids of the asks whose id an ask_user call's question or context names as a whole word. */
+const namedAsks = (asks: Ask[], input: AskUserInput): string[] => {
+	const words = new Set([input.question, input.context, ...(input.questions ?? []).map((q) => q.question)].join(" ").split(/\W+/));
+	return asks.flatMap((ask) => (words.has(ask.id) ? [ask.id] : []));
+};
+
 function remindMessage(ctx: ExtensionContext) {
 	const content = reminder(branchEntries(ctx));
 	return content ? { customType: REMIND_TYPE, content, display: false } : undefined;
@@ -104,14 +112,14 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => refresh(ctx));
 	pi.on("session_tree", (_event, ctx) => refresh(ctx));
 
-	const openBeforeAskUser = new Map<string, string[]>();
+	const namedByAskUser = new Map<string, string[]>();
 	pi.on("tool_call", (event, ctx) => {
-		if (event.toolName === ASK_USER_TOOL) openBeforeAskUser.set(event.toolCallId, openAsks(branchEntries(ctx)).map((ask) => ask.id));
+		if (event.toolName === ASK_USER_TOOL) namedByAskUser.set(event.toolCallId, namedAsks(openAsks(branchEntries(ctx)), event.input as AskUserInput));
 	});
 
 	pi.on("tool_result", (event, ctx) => {
-		const answered = openBeforeAskUser.get(event.toolCallId);
-		openBeforeAskUser.delete(event.toolCallId);
+		const answered = namedByAskUser.get(event.toolCallId);
+		namedByAskUser.delete(event.toolCallId);
 		if (answered && !event.isError && !(event.details as { cancelled?: boolean } | undefined)?.cancelled) {
 			for (const { id } of openAsks(branchEntries(ctx))) if (answered.includes(id)) resolveAsk(pi, ctx, id);
 		}
@@ -133,7 +141,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "asks",
 		label: "Asks",
-		description: "Pin an action or decision only the user can take (add, which returns its id), or remove it by that id once answered (resolve). Pinned asks show above the editor.",
+		description: "Pin an action or decision only the user can take (add, which returns its id), or remove it by that id once answered (resolve). Pinned asks show above the editor. An answered ask_user call resolves the asks whose id its question or context names.",
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("add"), Type.Literal("resolve")]),
 			text: Type.Optional(Type.String()),
