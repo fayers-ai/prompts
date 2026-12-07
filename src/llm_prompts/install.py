@@ -669,39 +669,52 @@ def _write_if_changed(
         log("error", f"Failed to install {label}: {e}")
 
 
-def _linked_content(src: Path) -> str:
+def _linked_content(src: Path, vars_path: Path) -> str:
     """Return an agent-specific source file's content, without writing it.
 
-    Only the gating frontmatter keys are stripped; everything else, including
-    the rest of the frontmatter, is carried verbatim - agent-specific sources
-    never go through variable substitution or per-target rendering.
+    Variables and template tags are substituted and the gating frontmatter keys
+    stripped. The rest of the frontmatter is kept, and no per-target rendering runs.
 
     Args:
         src: Source file path.
+        vars_path: Variables JSON path.
 
     Returns:
         Content as it would be installed.
     """
-    return strip_gating_keys(_read_text(src), _GATING_FRONTMATTER_KEYS)
+    return strip_gating_keys(
+        substitute_template(str(src), str(vars_path)), _GATING_FRONTMATTER_KEYS
+    )
 
 
-def _install_linked(src: Path, dest: Path, label: str, group: str = "files") -> None:
-    """Install a file by copying source content to destination.
+def _install_linked(
+    src: Path, dest: Path, vars_path: Path, label: str, group: str = "files"
+) -> None:
+    """Install an agent-specific file at its destination.
 
     Args:
         src: Source file path.
         dest: Destination file path.
+        vars_path: Variables JSON path.
         label: Log label for this file.
         group: Summary group this file belongs to.
     """
-    src_content = _linked_content(src)
+    try:
+        src_content = _linked_content(src, vars_path)
+    except Exception as e:
+        log("error", f"Failed to render {label}: {e}")
+        return
     if dest.exists() and not dest.is_symlink():
         if _read_text(dest) == src_content:
             log("debug", f"{label} is up to date. Skipping.")
             return
         action = "Updated"
     else:
-        if dest.is_symlink() and dest.resolve() == src.resolve():
+        if (
+            dest.is_symlink()
+            and dest.resolve() == src.resolve()
+            and src_content == _read_text(src)
+        ):
             log("debug", f"{label} is up to date. Skipping.")
             return
         action = "Installed" if not dest.exists() else "Updated"
@@ -1396,7 +1409,7 @@ def _collect_content_srcs(
 
     Returns:
         List of (dest_name, source_path, is_agent_specific) tuples. Agent-specific
-        sources are copied verbatim; the rest are rendered.
+        sources skip per-target rendering; the rest are rendered.
     """
     collected: list[tuple[str, Path, bool]] = []
     seen: set[str] = set()
@@ -1489,7 +1502,7 @@ def _install_content(
                 managed.add(name)
             continue
         if agent_specific:
-            _install_linked(src, dest_dir / name, f"{subdir}/{name}", subdir)
+            _install_linked(src, dest_dir / name, vars_path, f"{subdir}/{name}", subdir)
         else:
             _install_rendered(
                 src, dest_dir / name, vars_path, target, f"{subdir}/{name}", subdir
@@ -2447,7 +2460,7 @@ class _RuleSources:
         src, agent_specific = self.sources[name]
         try:
             content = (
-                _linked_content(src)
+                _linked_content(src, self.vars_path)
                 if agent_specific
                 else _rendered_content(src, self.vars_path, self.agent_name)
             )
@@ -2576,12 +2589,12 @@ class _PiRuleBundle:
                     held_back.append(name)
                     continue
             try:
-                if agent_specific:
-                    texts[name] = _linked_content(src)
-                    declared = _read_text(src)
-                else:
-                    texts[name] = _rendered_content(src, vars_path, agent.name)
-                    declared = substitute_template(str(src), str(vars_path))
+                texts[name] = (
+                    _linked_content(src, vars_path)
+                    if agent_specific
+                    else _rendered_content(src, vars_path, agent.name)
+                )
+                declared = substitute_template(str(src), str(vars_path))
             except Exception as e:
                 failures.append((src, f"Failed to render rules/{name}: {e}"))
                 continue

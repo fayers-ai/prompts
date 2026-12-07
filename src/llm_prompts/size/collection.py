@@ -150,7 +150,7 @@ def _counted_files(
         ):
             try:
                 content = (
-                    _linked_content(src)
+                    _linked_content(src, vars_path)
                     if agent_specific
                     else _rendered_content(src, vars_path, target)
                 )

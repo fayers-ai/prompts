@@ -3191,7 +3191,12 @@ class TestRoleMetadataLeavesOtherOutputUnchanged:
         rule = tmp_path / "rule.md"
         rule.write_text("---\nroles: lead\ndescription: d\n---\n\nBody\n")
 
-        assert _linked_content(rule) == "---\ndescription: d\n---\n\nBody\n"
+        assert (
+            _linked_content(
+                rule, Path(__file__).parents[1] / "src/llm_prompts/prompts/pi/vars.json"
+            )
+            == "---\ndescription: d\n---\n\nBody\n"
+        )
 
 
 def _installed_package(home: Path, name: str, version: str | None) -> None:
