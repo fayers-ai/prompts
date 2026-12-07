@@ -1,8 +1,8 @@
-// Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind fails when its summary has more tokens than the steps it folds.
+// Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind fails when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
 // Also appends a short checkpoint reminder to a tool result each time another threshold of tool-result tokens builds up since the last checkpoint call, across user messages. Only the first reminder after a checkpoint call carries the advice.
 // Once per run it also names the mark or tool call to rewind to, when the run's tokens cost more to carry than a rewind costs.
 // Config: settings.json llmPrompts.checkpoint.shape (set to "result" to carry the fold in the rewind tool result instead of a separate message)
-// Config: settings.json llmPrompts.checkpoint.nudgeTokens (tool-result tokens per nudge, default 10000)
+// Config: settings.json llmPrompts.checkpoint.nudgeTokens (tool-result tokens per nudge, default 25000, after at least MIN_RUN_CALLS calls)
 // Config: settings.json llmPrompts.checkpoint.ceilingTokens (context tokens at which a main session is told once to rewind, then compact, default 120000)
 // Config: settings.json llmPrompts.checkpoint.paceMinutes (minutes left before the context limit at which a main session gets a pace note, default [15, 5]. The limit is the lower of ceilingTokens and the window minus compaction.reserveTokens)
 // A pace note also reports a 50% or larger change of the session tree's token rate, at most once per 10 minutes. Its numbers come from context-total's "llm-prompts:pace" event, and the ceiling reminder replaces it in the same result.
@@ -140,7 +140,8 @@ function rawResults(messages: Message[]): string {
 		.join("\n\n");
 }
 
-export const DEFAULT_NUDGE_TOKENS = 10_000;
+export const DEFAULT_NUDGE_TOKENS = 25_000;
+export const SUMMARY_SLACK_TOKENS = 500;
 const DEFAULT_RESERVE_TOKENS = 16384;
 export const DEFAULT_CEILING_TOKENS = 120_000;
 
@@ -245,7 +246,7 @@ function nudge(pi: ExtensionAPI) {
 		tokens += resultTokens;
 		results.set(event.toolCallId, resultTokens);
 		const lines: string[] = [];
-		if (tokens - nudgedAt >= (readSettings(pi)?.nudgeTokens || DEFAULT_NUDGE_TOKENS)) {
+		if (calls >= MIN_RUN_CALLS && tokens - nudgedAt >= (readSettings(pi)?.nudgeTokens || DEFAULT_NUDGE_TOKENS)) {
 			const advice = nudgedAt === 0 ? " If a detour is finished, checkpoint rewind to the call before it, or to `user`, `turn` or `fork:<name>`, with a summary before replying." : "";
 			nudgedAt = tokens;
 			lines.push(`[checkpoint] ${calls} calls, ~${Math.round(tokens / 1000)}K tokens since the last checkpoint.${advice}`);
@@ -338,11 +339,11 @@ export default function (pi: ExtensionAPI) {
 					textTokens(...foldRegion(entries, index).filter((entry) => !callIds(entry.sourceEntry.message).includes(toolCallId)).flatMap((entry) => entry.messages.map((message) => message.content)));
 				const folded = foldedFrom(kept);
 				const summary = textTokens(params.summary);
-				if (summary > folded) {
-					const back = recentCalls(entries).findIndex((call) => boundary(entries, call.callId) < kept && foldedFrom(boundary(entries, call.callId)) >= summary);
+				if (summary > folded + SUMMARY_SLACK_TOKENS) {
+					const back = recentCalls(entries).findIndex((call) => boundary(entries, call.callId) < kept && foldedFrom(boundary(entries, call.callId)) + SUMMARY_SLACK_TOKENS >= summary);
 					const keeps = folded === 0 ? ` A rewind keeps its target's own call and result, so "${target}" folds only what came after it.` : "";
 					const fix = back < 0 ? "Shorten the summary or use mode raw." : `Rewind to "-${back + 1}" to fold more, shorten the summary or use mode raw.`;
-					throw new Error(`the summary has ~${summary} tokens, more than the ~${folded} tokens of the steps it folds.${keeps} ${fix}`);
+					throw new Error(`the summary has ~${summary} tokens, more than ${SUMMARY_SLACK_TOKENS} over the ~${folded} tokens of the steps it folds.${keeps} ${fix}`);
 				}
 			}
 			return reply(`rewinding to "${target}"`, { action: "rewind", target, mode, summary: params.summary });
