@@ -36,9 +36,9 @@ targets: claude-code, pi
 
 {% if AGENT == "pi" %}
 - Any delegate except a `team` MUST NOT fork.
-- A `team` forks readers and writers and reports once. Its writers land in its worktree. Given `branch`, it pushes and owns that change per the `lead` skill.
+- A `team` forks its readers and writers (landing in its worktree) and reports once. Given `branch`, it pushes and owns that change per the `lead` skill.
 - A `reader` (default) only reads. A `writer` works only in its worktree, landing on the current branch or its `branch`, one per branch.
-  A writer given `branch` MUST get `target`, the change's checkout, where the fork would otherwise use another checkout.
+  A writer given `branch` MUST get `target`, the change's checkout, else the fork uses another.
 - SHOULD keep each writer task in one context, not relay it across contexts.
 - A cold worker starts with an empty session: its `task` MUST carry every binding constraint.
 {% else %}
@@ -85,7 +85,7 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 ## Reuse a warm fork
 
 - SHOULD give a finished warm low-context fork its next task via `fork_resume`.
-- MUST start cold only when no warm fork holds the context, or its context costs more.
+- MUST start cold only if no warm fork holds the context, or its context costs more.
 - SHOULD use `from` mainly for many forks on one base.
 
 {% endif %}
