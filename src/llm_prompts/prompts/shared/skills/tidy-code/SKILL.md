@@ -10,7 +10,7 @@ description: "Shrink code in a changeset or file - remove duplication, dead code
 - Every accepted change MUST delete more than it adds.
 - MUST NOT alter behaviour, including an error message, default or edge case. MUST keep it byte-identical.
   A behaviour change is a separate task: record a TODO and leave it out.
-- MUST NOT bug-hunt (`cr-review`). A redesign is in scope ONLY if it is simpler AND byte-identical, with no abstraction and no behaviour change.
+- MUST NOT bug-hunt (a bug-hunting review is a separate task). A redesign is in scope ONLY if it is simpler AND byte-identical, with no abstraction and no behaviour change.
 - Use it for dead code, copy-paste, boilerplate that could collapse, or a commit that bloated a file.
 
 ## Scope

@@ -249,20 +249,17 @@ SCHEDULES: dict[str, Schedule] = {
     ),
     SKILL_BODY_BYTES: Schedule(
         steps=(
-            ScheduleStep("S1", 15_000, frozenset({"oncall", "cr"})),
-            ScheduleStep("S2", 8_000, frozenset({"oncall", "cr", "tidy-code"})),
+            ScheduleStep("S2", 8_000, frozenset({"tidy-code"})),
             ScheduleStep(
                 "S3",
                 6_000,
-                frozenset({"oncall", "cr", "tidy-code", "git-usage", "session-start"}),
+                frozenset({"tidy-code", "git-usage", "session-start"}),
             ),
             ScheduleStep(
                 "S4",
                 5_000,
                 frozenset(
                     {
-                        "oncall",
-                        "cr",
                         "tidy-code",
                         "git-usage",
                         "session-start",
