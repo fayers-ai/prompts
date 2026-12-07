@@ -222,6 +222,11 @@ describe("work", () => {
 		const rc = path.join(bin, "rc");
 		const script = `echo "$*" >> ${calls}\n[ -f ${delay} ] && sleep $(cat ${delay})\nfor ref; do [ "$ref" = o/r#9 ] && exit 1; grep -F "\\"gh-pr $ref\\"" ${lines}; grep -F "\\"gh-issue $ref\\"" ${lines}; done\nexit $(cat ${rc} 2>/dev/null || echo 124)\n`;
 		fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\n${script}`, { mode: 0o755 });
+		const missing = path.join(bin, "missing");
+		const down = path.join(bin, "down");
+		const kinds = path.join(bin, "kinds");
+		const ghCalls = path.join(bin, "gh.log");
+		fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> ${ghCalls}\ncase "$2" in repos/{owner}/{repo}/*) echo https://github.com/o/real/pull/\${2##*/}; exit;; esac\n[ -f ${down} ] && { echo 'error connecting to api.github.com' >&2; exit 1; }\nrepo=\${2%/issues/*}\ngrep -qxF "$repo" ${missing} 2>/dev/null && { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }\nkind=$(grep -F "$repo " ${kinds} 2>/dev/null | cut -d' ' -f2)\n[ -n "$kind" ] && echo https://github.com/\${repo#repos/}/$kind/\${2##*/} || echo ok\n`, { mode: 0o755 });
 		useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 		const prLine = (ref: string, fields: object) => JSON.stringify({ source: `gh-pr ${ref}`, condition: "timeout", fields: { state: "OPEN", merged: "false", draft: "false", conflicts: "false", ci: "pending", approved: "false", comments: "", ...fields } });
 		const report = (...out: string[]) => (fs.writeFileSync(lines, `${out.join("\n")}\n`), fs.writeFileSync(calls, ""));
@@ -238,6 +243,47 @@ describe("work", () => {
 			assert.match(fs.readFileSync(calls, "utf8"), /^watch gh-pr o\/r#12 --follow --until merged --timeout 0 --json$/m);
 			assert.deepEqual(lastWidget(), ["Work \u00b7 1/2", " doing  a #12 ci-pass"]);
 			assert.match(await work({ action: "list" }), /doing a: fix a\n {2}o\/r#12 ci-pass\n {2}TICKET-123/);
+		});
+
+		test("link and add refuse a PR that does not exist and name the session repo's match, and link one GitHub cannot be read as unverified", async () => {
+			const { work } = await load();
+			report(prLine("o/r#7", {}));
+			fs.writeFileSync(missing, "repos/o/old\n");
+			await work({ action: "add", key: "a", text: "fix a" });
+			await assert.rejects(work({ action: "link", key: "a", ref: "o/old#7", kind: "pr" }), /o\/old#7 does not exist or GitHub cannot read it\. Did you mean o\/real#7\?/);
+			await assert.rejects(work({ action: "add", key: "b", text: "fix b", ref: "https://github.com/o/old/pull/7" }), /o\/old#7 does not exist.*\. b was added without the link/);
+			assert.doesNotMatch(await work({ action: "list" }), /o\/old/);
+			fs.writeFileSync(down, "");
+			try {
+				assert.match(await work({ action: "link", key: "a", ref: "o/r#7", kind: "pr" }), /linked a to o\/r#7 \(unverified: GitHub could not be read\)/);
+				assert.match(await work({ action: "add", key: "c", text: "fix c", ref: "o/r#8", kind: "pr" }), /queued c.*\(unverified: GitHub could not be read\)/);
+			} finally {
+				fs.rmSync(down);
+			}
+			fs.writeFileSync(missing, "repos/o/r\n");
+			try {
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/r#7", kind: "pr" }), /does not exist/);
+				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}o\/r#7/);
+			} finally {
+				fs.rmSync(missing);
+			}
+		});
+
+		test("link refuses a PR ref that is an issue and an issue ref that is a PR, and checks no other ref with GitHub", async () => {
+			const { work } = await load();
+			report(prLine("o/r#7", {}));
+			fs.writeFileSync(kinds, "repos/o/i issues\nrepos/o/p pull\n");
+			await work({ action: "add", key: "a", text: "fix a" });
+			try {
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#3", kind: "pr" }), /o\/i#3 is an issue, not a PR\. Link it with kind issue/);
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/p#4", kind: "issue" }), /o\/p#4 is a PR, not an issue\. Link it with kind pr/);
+				assert.match(await work({ action: "link", key: "a", ref: "o/p#4", kind: "pr" }), /linked a to o\/p#4/);
+			} finally {
+				fs.rmSync(kinds);
+			}
+			fs.writeFileSync(ghCalls, "");
+			await work({ action: "link", key: "a", ref: "TICKET-123" });
+			assert.equal(fs.readFileSync(ghCalls, "utf8"), "");
 		});
 
 		test("merged PRs end an ask waiting on them and wake the lead, and flag a doing ask stale", async () => {

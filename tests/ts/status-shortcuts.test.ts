@@ -32,6 +32,7 @@ describe("status shortcuts", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
 	const bin = tempDir("status-bin");
 	fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\necho '${JSON.stringify({ source: "gh-pr o/r#1", condition: "timeout", fields: { state: "OPEN", merged: "false" } })}'\nexit 124\n`, { mode: 0o755 });
+	fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho ok\n", { mode: 0o755 });
 	useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 
 	test("status shows the work cap of the projects entry holding the cwd", async () => {

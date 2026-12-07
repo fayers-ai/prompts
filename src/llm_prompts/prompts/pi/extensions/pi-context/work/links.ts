@@ -8,6 +8,7 @@ export const LINK_REFRESH_MS = 300_000;
 const WATCH_TIMEOUT_MS = 120_000;
 const WATCH_TIMEOUT_EXIT = 124;
 const WATCH_MAX_BUFFER_BYTES = 4 * 1024 * 1024;
+const GH_TIMEOUT_MS = 30_000;
 const GITHUB_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(\d+)\b/;
 const SHORT_REF = /^([\w.-]+\/[\w.-]+)#(\d+)$/;
 const GITHUB_URLS = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+/g;
@@ -140,6 +141,27 @@ export function parseLink(ref: string, kind?: string): Link {
 	}
 	if (SHORT_REF.test(ref) && !kind) throw new Error(`say kind pr or issue for ${ref}`);
 	return { ref, kind: "link" };
+}
+
+/**
+ * Checks through `gh api`, run in `cwd`, that a GitHub PR or issue link exists and is of its kind. Throws where it is not, naming the item of the same number in the repo of `cwd` where one exists.
+ * Returns a note to show where GitHub could not be read, else "".
+ */
+export async function checkLink(link: Link, cwd: string): Promise<string> {
+	const [slug, number] = link.ref.split("#");
+	if (!GITHUB.some((source) => source.kind === link.kind)) return "";
+	const read = (repo: string) => execFileAsync("gh", ["api", `repos/${repo}/issues/${number}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => GITHUB_URL.exec(stdout.trim()));
+	let url: RegExpExecArray | null;
+	try {
+		url = await read(slug);
+	} catch (error) {
+		if (!/HTTP 404/.test(String((error as { stderr?: string }).stderr))) return " (unverified: GitHub could not be read)";
+		const real = await read("{owner}/{repo}").then((found) => found?.[1], () => undefined);
+		throw new Error(`${link.ref} does not exist or GitHub cannot read it${real && real !== slug ? `. Did you mean ${real}#${number}?` : ""}`);
+	}
+	const kind = url?.[2] === "pull" ? "pr" : url && "issue";
+	if (kind && kind !== link.kind) throw new Error(`${link.ref} is ${kind === "pr" ? "a PR" : "an issue"}, not ${kind === "pr" ? "an issue" : "a PR"}. Link it with kind ${kind}`);
+	return "";
 }
 
 /** The GitHub PR and issue URLs in a fork's ref. */
