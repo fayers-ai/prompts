@@ -13,7 +13,7 @@ import { expandHome } from "./pi-context/roles.ts";
 const CLASS_CHARS = 120;
 const VARIABLE_PART = /"[^"]*"|'[^']*'|`[^`]*`|\b(?:tier|tool|name) [^\s:]+|\d+/g;
 
-const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:grep|rg|test|\[)\s[^|]*$/;
+const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:grep|rg|test|\[|git(?:\s+-C\s+\S+)?\s+grep)\s[^|]*$/;
 const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g;
 const FORK_TOOLS = new Set(["fork", "fork_resume", "fork_steer"]);
 const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation)/;
@@ -55,7 +55,7 @@ const owns = (toolName: string, input: Record<string, unknown> | undefined) =>
 	FORK_TOOLS.has(toolName) || (toolName === "work" && OWNING_WORK_ACTIONS.has(String(input?.action)));
 
 /**
- * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, test or `[`, that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
+ * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, git grep, test or `[`, that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
  * A command list, pipefail (in the command or the shell prefix) or other output could mean an earlier failure, so it still counts.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
  */
