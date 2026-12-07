@@ -15,6 +15,8 @@ description: Check memory and known targets before guessing - ask the user rathe
   resolve it directly without asking. A task of 2+ units instead goes to {% if AGENT == "pi" %}parallel `fork`s, one per unit{% else %}a `coordinator`{% endif %}.
 - Memory has nothing and no known target fits: public web search is allowed. If no usable source is available, MUST ask the user where to look.
   MUST NOT guess with a broad local search (`find` across unrelated directories, grepping the whole filesystem, walking directories you have no reason to think relevant).
+- Where memory's paths metadata records a source checkout for an installed tool, MUST learn the tool from its `--help` or that checkout, never its installed copy under `.venv/site-packages`.
+  Where no checkout is recorded and `--help` does not answer, read the upstream source at the installed version.
 - MUST persist the resolved answer to memory per `memory.md`, so later sessions do not ask or search again.
 - Memory can be stale: treat it as a strong prior, not fact. `user-preferences/*` entities can be trusted as-is.
 - Where being wrong is costly (an action, a claim stated as fact), MUST verify the memory-recorded source before relying on it.
