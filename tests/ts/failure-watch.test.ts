@@ -196,6 +196,43 @@ describe("failure-watch", () => {
 		assert.match(text!, /read: ENOENT \(x1\), not acted on/);
 	});
 
+	test("skips a failure whose identical retry succeeded, and keeps its class new for a later failure", async () => {
+		const { ext, note } = await load(true);
+		const search = { toolName: "mcp__docs__search", input: { query: "a" } };
+		const script = { toolName: "codemode", input: { code: "await tools.x()" } };
+		for (const call of [search, script]) await ext.fire("tool_result", { ...failed(call.toolName, "MCP error -32001: Request timed out"), input: call.input });
+		await ext.fire("tool_result", ok(search.toolName, { query: "a" }));
+		await ext.fire("tool_result", ok(script.toolName, { code: "await tools.x()" }));
+		assert.equal(await note(), undefined);
+		await ext.fire("tool_result", { ...failed(search.toolName, "MCP error -32001: Request timed out"), input: search.input });
+		await ext.fire("tool_result", ok(search.toolName, { query: "b" }));
+		assert.match((await note())!, /NEW mcp__docs__search: MCP error -_: Request timed out \(x1\)/);
+	});
+
+	test("drops only the retried input of a class, and counts a noted class afresh", async () => {
+		const { ext, note } = await load(true);
+		const timeout = (query: string) => ({ ...failed("mcp__docs__search", "MCP error -32001: Request timed out"), input: { query } });
+		await ext.fire("tool_result", timeout("a"));
+		await ext.fire("tool_result", timeout("b"));
+		await ext.fire("tool_result", ok("mcp__docs__search", { query: "a" }));
+		assert.match((await note())!, /search: MCP error -_: Request timed out \(x1\)/);
+		await ext.fire("tool_result", timeout("c"));
+		assert.match((await note())!, /search: MCP error -_: Request timed out \(x1\), not acted on/);
+		await ext.fire("tool_result", timeout("d"));
+		await ext.fire("tool_result", ok("mcp__docs__search", { query: "d" }));
+		assert.equal(await note(), undefined);
+	});
+
+	test("drops every repeat of the retried input from the count", async () => {
+		const { ext, note } = await load(true);
+		const timeout = (query: string) => ({ ...failed("mcp__docs__search", "MCP error -32001: Request timed out"), input: { query } });
+		await ext.fire("tool_result", timeout("a"));
+		await ext.fire("tool_result", timeout("a"));
+		await ext.fire("tool_result", timeout("b"));
+		await ext.fire("tool_result", ok("mcp__docs__search", { query: "a" }));
+		assert.match((await note())!, /search: MCP error -_: Request timed out \(x1\)/);
+	});
+
 	test("keeps a failure the lead has not acted on for the next note, where an owner can cover it", async () => {
 		const { ext, note } = await load(true);
 		await ext.fire("tool_result", bash("gh api x", "bad\n\nCommand exited with code 1"));
