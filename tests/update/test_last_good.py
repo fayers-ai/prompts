@@ -331,3 +331,22 @@ def test_rewriting_the_recover_script_never_edits_the_file_in_place(
     assert recover.stat().st_ino != inode
     assert reader.read().startswith("#!/bin/sh")
     assert recover.stat().st_mode & 0o777 == 0o755
+
+
+def test_a_new_recover_script_is_executable_when_it_appears(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_dir, _ = _install(tmp_path)
+    modes: list[int] = []
+    path_class = type(tmp_path)
+    replace = path_class.replace
+
+    def spy(self: Path, target: Path) -> Path:
+        modes.append(self.stat().st_mode & 0o777)
+        return replace(self, target)
+
+    monkeypatch.setattr(path_class, "replace", spy)
+
+    last_good.write_recover_script(env_dir, tmp_path / "copy")
+
+    assert modes == [0o755]

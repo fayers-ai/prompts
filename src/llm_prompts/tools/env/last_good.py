@@ -115,8 +115,8 @@ def write_recover_script(env_dir: Path, snapshot: Path) -> None:
             python=shlex.join(python_argv(env_dir / "bin" / "python")),
             check=shlex.quote(STARTUP_CHECK),
         ),
+        mode=0o755,
     )
-    script.chmod(0o755)
 
 
 def in_use_path(snapshot: Path) -> Path:
