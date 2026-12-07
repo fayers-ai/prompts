@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { after, afterEach } from "node:test";
-import { tempDir, useEnv } from "./helpers.ts";
+import { eventually, tempDir, useEnv } from "./helpers.ts";
 import { isLive, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { registerFork, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
@@ -39,10 +39,7 @@ export function readLikePi(text: string, offset = 1, limit?: number): string {
 }
 export let deniedReads: string[] = [];
 
-export const eventually = async (done: () => boolean, ms?: number) => {
-	const deadline = ms === undefined ? undefined : Date.now() + ms;
-	for (let i = 0; !done() && (deadline === undefined ? i < 500 : Date.now() < deadline); i++) await new Promise((resolve) => setTimeout(resolve, 10));
-};
+export { eventually };
 
 /** Waits until the fork stub logs in the `modes` file that the child of run `id` started in fork `mode`, and fails if it never does. */
 export const childStarted = async (modes: string, id: string, mode = "warm") => {

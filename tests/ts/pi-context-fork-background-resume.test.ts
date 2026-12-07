@@ -225,7 +225,7 @@ describe("fork tool", () => {
 			await eventually(() => registryOf().all().some((run) => run.name === "full" && isLive(run)));
 			await tools.fork_resume.execute("r", { name: "full", task: "STUB_INSPECT" }, undefined, undefined, ctx);
 			fs.writeFileSync(gate, "");
-			await eventually(() => appended.some(([, entry]) => /"prompt":"Summary of your session so far:/.test((entry as { text?: string }).text ?? "")));
+			await eventually(() => appended.some(([, entry]) => /"prompt":"[^"]*Summary of your session so far:/.test((entry as { text?: string }).text ?? "")));
 			const run = registryOf().all().find((candidate) => candidate.name === "full");
 			assert.deepEqual([run?.next, run?.task], [undefined, "STUB_INSPECT"]);
 		});

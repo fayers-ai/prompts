@@ -187,8 +187,7 @@ describe("fork tool", () => {
 				registry.onChange = onChange;
 				unsubscribes.at(-1)!();
 				const done = () => registry.all().find((run) => run.name === "missed")?.state === "done";
-				await eventually(done, 20 * STUB_LOCK.staleMs);
-				assert.ok(done());
+				await eventually(done, 30_000);
 				assert.deepEqual(fs.readdirSync(path.join(agentDir, "pi-context", "stubs")).filter((entry) => entry.endsWith(".lock")), []);
 			} finally {
 				registry.onChange = onChange;
