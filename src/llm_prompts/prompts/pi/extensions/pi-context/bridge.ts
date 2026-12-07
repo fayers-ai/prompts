@@ -165,6 +165,12 @@ type Tool = { name?: string; input_schema?: unknown; toolSpec?: { name?: string;
 const toolsOf = ({ tools, toolConfig }: Prefix): Tool[] => (tools ?? toolConfig?.tools ?? []) as Tool[];
 const signaturesOf = (prefix: Prefix): string[] => toolsOf(prefix).map((tool) => JSON.stringify([tool.name ?? tool.toolSpec?.name, tool.input_schema ?? tool.toolSpec?.inputSchema]));
 const toolSignatures = (prefix: Prefix): string => JSON.stringify(signaturesOf(prefix).sort());
+type Schema = { properties?: Record<string, unknown>; required?: string[] };
+/** True when `own` takes each parameter `main` takes, unchanged, and requires none `main` does not, so a call made under `main` still fits `own`. */
+const extendsSchema = ({ properties: mainProperties = {}, required: mainRequired = [], ...main }: Schema = {}, { properties: ownProperties = {}, required: ownRequired = [], ...own }: Schema = {}): boolean =>
+	JSON.stringify(main) === JSON.stringify(own) &&
+	Object.entries(mainProperties).every(([key, schema]) => JSON.stringify(ownProperties[key]) === JSON.stringify(schema)) &&
+	ownRequired.every((key) => mainRequired.includes(key));
 
 let lastPrefix: Prefix | undefined;
 /** Remembers the system prompt and tools of main's latest provider request that declares tools, which a compaction summary does not. */
@@ -185,7 +191,7 @@ export function writeLeadPrefix(dir: string): void {
 export function useCacheKey(pi: ExtensionAPI, cacheKey: string): void {
 	pi.on("before_provider_request", ({ payload }) => ((payload as Prefix).prompt_cache_key === undefined ? undefined : { ...(payload as object), prompt_cache_key: cacheKey }));
 }
-/** In a warm fork: sends main's system prompt (cwd included), tools and prompt cache key verbatim in place of its own when main declares each of its tools, so its requests read main's prompt cache. The fork's own task carries any worktree line. A call to a tool of main's that the fork lacks or its role blocks fails at execution. */
+/** In a warm fork: sends main's system prompt (cwd included), tools and prompt cache key verbatim in place of its own when main declares each of its tools with parameters the fork's tools still accept, so its requests read main's prompt cache. The fork's own task carries any worktree line. A call to a tool of main's that the fork lacks or its role blocks fails at execution. */
 export function useLeadPrefix(pi: ExtensionAPI, handshakeFile: string): void {
 	let lead: Prefix;
 	try {
@@ -193,10 +199,14 @@ export function useLeadPrefix(pi: ExtensionAPI, handshakeFile: string): void {
 	} catch {
 		return;
 	}
-	const leads = new Set(signaturesOf(lead));
+	const leads = new Map(toolsOf(lead).map((tool) => [tool.name ?? tool.toolSpec?.name, (tool.input_schema ?? tool.toolSpec?.inputSchema) as Schema | undefined]));
 	pi.on("before_provider_request", ({ payload }) => {
 		const own = payload as Prefix;
-		if (!toolsOf(own).length || !signaturesOf(own).every((signature) => leads.has(signature))) return undefined;
+		const covered = (tool: Tool) => {
+			const name = tool.name ?? tool.toolSpec?.name;
+			return leads.has(name) && extendsSchema(leads.get(name), (tool.input_schema ?? tool.toolSpec?.inputSchema) as Schema | undefined);
+		};
+		if (!toolsOf(own).length || !toolsOf(own).every(covered)) return undefined;
 		const { system: _system, tools: _tools, toolConfig: _toolConfig, ...rest } = own as Record<string, unknown>;
 		const { prompt_cache_key, ...prefix } = lead;
 		return { ...rest, ...prefix, ...(own.prompt_cache_key !== undefined && prompt_cache_key !== undefined && { prompt_cache_key }) };
