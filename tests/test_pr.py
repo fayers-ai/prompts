@@ -31,6 +31,7 @@ def _view(fake: FakeSubprocess, state: str = "OPEN") -> None:
             {"state": state, "headRefName": "feat/x", "baseRefName": "main"}
         ),
     )
+    fake.on("branch", "--show-current", stdout="feat/x\n")
 
 
 def _run(
@@ -39,15 +40,17 @@ def _run(
     update_status: int = 0,
     clean: bool = True,
     stale: bool = False,
-    rebased: bool = False,
+    heads: tuple[str, ...] = ("aaa",),
     ci_status: int | None = 0,
     prefix: str = PREFIX,
     upstream: bool = False,
+    linked: bool = True,
+    at: Path | None = Path("/wt"),
 ) -> tuple[int, MagicMock, MagicMock]:
     with (
         patch(
             "llm_prompts.github.pr.checkouts",
-            return_value=[Checkout(Path("/wt"), "feat/x")],
+            return_value=[Checkout(Path("/wt"), "feat/x")] if linked else [],
         ),
         patch(
             "llm_prompts.github.pr.size_guard.check",
@@ -59,7 +62,7 @@ def _run(
             side_effect=lambda path, _number, _branch, base, _after: (
                 clean
                 and base == ("upstream/main" if upstream else "origin/main")
-                and path == (Path("/wt") if prefix else REPO)
+                and (path == at if at else path.name == "pr")
             ),
         ),
         patch("llm_prompts.github.pr.github_api.has_upstream", return_value=upstream),
@@ -68,9 +71,7 @@ def _run(
             return_value="aaa",
             side_effect=pr.StaleCheckout("stale") if stale else None,
         ),
-        patch(
-            "llm_prompts.github.pr._pr_head", return_value="bbb" if rebased else "aaa"
-        ),
+        patch("llm_prompts.github.pr._pr_head", side_effect=list(heads)),
         patch("llm_prompts.github.pr.run_update", return_value=update_status) as update,
         patch(
             "llm_prompts.github.pr.github_api.base_repo",
@@ -98,7 +99,10 @@ def test_a_pr_is_synced_then_marked_ready(
 ) -> None:
     _view(fake_subprocess)
 
-    status, update, ready = _run(prefix=prefix, upstream=upstream)
+    at = Path("/wt") if prefix else REPO
+    status, update, ready = _run(
+        prefix=prefix, upstream=upstream, linked=bool(prefix), at=at
+    )
 
     assert (status, fake_subprocess.verbs[-1]) == (
         0,
@@ -108,53 +112,53 @@ def test_a_pr_is_synced_then_marked_ready(
     ready.assert_called_once_with(REPO, 7, "agent")
 
 
-def test_a_failed_size_check_stops_before_sync_and_ready(
-    fake_subprocess: FakeSubprocess,
+@pytest.mark.parametrize(
+    "failure", [{"size_passed": False}, {"clean": False}, {"stale": True}]
+)
+def test_a_failed_size_check_review_or_head_check_stops_before_sync_and_ready(
+    fake_subprocess: FakeSubprocess, failure: dict[str, bool]
 ) -> None:
     _view(fake_subprocess)
 
-    status, update, ready = _run(size_passed=False)
+    status, update, ready = _run(**failure)  # type: ignore[arg-type]
 
     assert status == 1
     update.assert_not_called()
     ready.assert_not_called()
 
 
-def test_a_review_that_is_not_clean_stops_before_sync_and_ready(
-    fake_subprocess: FakeSubprocess,
+@pytest.mark.parametrize(("heads", "status"), [(("bbb", "aaa"), 0), (("bbb",) * 3, 1)])
+def test_a_rebase_that_moves_the_pr_head_resets_and_reviews_it_again_up_to_a_limit(
+    fake_subprocess: FakeSubprocess, heads: tuple[str, ...], status: int
 ) -> None:
     _view(fake_subprocess)
 
-    status, update, ready = _run(clean=False)
-
-    assert status == 1
-    update.assert_not_called()
-    ready.assert_not_called()
+    assert _run(heads=heads, upstream=True)[0] == status
+    assert fake_subprocess.verbs.count("reset --quiet --keep bbb") == heads.count("bbb")
+    assert "fetch --quiet origin feat/x" in fake_subprocess.verbs
 
 
-def test_a_checkout_that_left_the_pr_head_stops_before_sync_and_ready(
-    fake_subprocess: FakeSubprocess,
+@pytest.mark.parametrize("linked", [True, False])
+def test_a_repo_pr_off_the_current_branch_is_reviewed_in_another_worktree(
+    fake_subprocess: FakeSubprocess, linked: bool
 ) -> None:
     _view(fake_subprocess)
+    fake_subprocess.on("branch", "--show-current", stdout="main\n")
 
-    status, update, ready = _run(stale=True)
-
-    assert status == 1
-    update.assert_not_called()
-    ready.assert_not_called()
-
-
-def test_a_rebase_that_moves_the_pr_head_stops_before_ready(
-    fake_subprocess: FakeSubprocess, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _view(fake_subprocess)
-
-    status, update, ready = _run(rebased=True)
-
-    assert status == 1
-    update.assert_called_once()
-    ready.assert_not_called()
-    assert "Review it again" in capsys.readouterr().out
+    assert (
+        _run(
+            prefix="", linked=linked, upstream=True, at=Path("/wt") if linked else None
+        )[0]
+        == 0
+    )
+    assert any(v.startswith("worktree remove") for v in fake_subprocess.verbs) != linked
+    assert (
+        any(
+            v.startswith("worktree add") and v.endswith(" origin/feat/x")
+            for v in fake_subprocess.verbs
+        )
+        != linked
+    )
 
 
 def test_ci_that_does_not_finish_stops_before_ready(

@@ -148,18 +148,13 @@ def test_ready_wait_in_another_repo_reviews_the_pr_checked_out_there(
         "view",
         stdout='{"state": "OPEN", "headRefName": "feat/x", "baseRefName": "main"}',
     )
-    fake_subprocess.on(
-        "worktree",
-        "list",
-        "--porcelain",
-        stdout=f"worktree {tmp_path}\nbranch refs/heads/feat/x\n",
-    )
+    fake_subprocess.on("branch", "--show-current", stdout="feat/x\n")
     with (
         patch("llm_prompts.github.pr.require_judge"),
         patch("llm_prompts.github.pr.review_and_fix", return_value=False) as review,
     ):
         assert pr.run_pr(tmp_path, "", 7, "agent") == 1
-    assert review.call_args.args[0] == tmp_path.resolve()
+    assert review.call_args.args[0] == tmp_path
 
 
 def test_ready_without_tier_or_undo_is_refused(
