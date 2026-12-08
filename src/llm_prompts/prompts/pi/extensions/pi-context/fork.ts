@@ -14,6 +14,7 @@ import { replyText } from "./reply.ts";
 import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { PRIORITY_PARAM, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR, type Priority } from "./forks/slots.ts";
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
+import { awaitStub, lockStub, STUB_LOCK } from "./forks/cache/stub-lock.ts";
 import { createWorktree, dropIfClean, land, PUSH_REMOTE, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
 import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, mainCheckout, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
 import { findModel, tokens } from "./live-view.ts";
@@ -202,9 +203,6 @@ const stubTask = (shared: string) => `${shared}\n\n${STUB_SUFFIX}`;
 const COLD_STUB_TEXT = "You hold the system prompt, rules and context that the cold workers on your model share.";
 
 const STUBS = "stubs";
-/** How long a stub lock lasts without a refresh before another build may take it, and the most time between a build's refreshes, which run at least five times per stale time. */
-export const STUB_LOCK = { staleMs: 5 * 60_000, beatMs: 60_000 };
-const STUB_POLL_MS = 100;
 const stubsDir = () => path.join(getAgentDir(), "pi-context", STUBS);
 /** Names the published stub a child copies, which no `from` can name. */
 const STUB_SOURCE = Symbol("stubSource");
@@ -236,36 +234,6 @@ const stubRole = (role: Role): Role => (role.name === "team" ? role : ROLES.read
 /** The hash that names the stub for a cold worker: it changes with the model and effort, stub role, skills, main checkout of the directory and the prompt files loaded there, by path inside the directory, so a changed prompt builds a new stub. */
 const coldStubHash = (role: Role, model: string, dir: string, mcp: MainDescription): string =>
 	createHash("sha256").update(JSON.stringify([model, role.name, COLD_CARD, role.skills, mainCheckout(dir) ?? dir, promptInputs(role, dir).map(([file, text]) => [file.startsWith(dir + path.sep) ? path.relative(dir, file) : file, text]), skillPrompt(role, dir), mcp.tools.map(({ name }) => name), mcp.section])).digest("hex").slice(0, 16);
-
-/** Takes the lock file and returns the owner token written into it, or undefined while another build holds it. Shortcut: two processes that both find a stale lock may both build, and the atomic publish keeps one stub, upgrade when builds run long enough to matter. */
-function lockStub(lock: string): string | undefined {
-	fs.mkdirSync(path.dirname(lock), { recursive: true });
-	for (let attempt = 0; attempt < 2; attempt++) {
-		try {
-			const token = randomUUID();
-			const fd = fs.openSync(lock, "wx");
-			fs.writeSync(fd, token);
-			fs.closeSync(fd);
-			return token;
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-			const taken = fs.statSync(lock, { throwIfNoEntry: false });
-			if (taken && Date.now() - taken.mtimeMs <= STUB_LOCK.staleMs) return undefined;
-			fs.rmSync(lock, { force: true });
-		}
-	}
-	return undefined;
-}
-
-/** Waits until the stub is published, or false once its lock is gone or stale without it, checking the stub once more as the build may publish it just before it unlocks. */
-async function awaitStub(dir: string, lock: string): Promise<boolean> {
-	while (!fs.existsSync(dir)) {
-		const taken = fs.statSync(lock, { throwIfNoEntry: false });
-		if (!taken || Date.now() - taken.mtimeMs > STUB_LOCK.staleMs) return fs.existsSync(dir);
-		await new Promise((resolve) => setTimeout(resolve, STUB_POLL_MS));
-	}
-	return true;
-}
 
 /** The files that hold the system prompt and tools a copied session must keep sending. */
 const PREFIX_FILES = [LEAD_PREFIX_FILE, STUB_PREFIX_FILE];

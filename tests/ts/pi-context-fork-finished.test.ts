@@ -5,7 +5,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 import { childGuard, COLD_CARD, ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { isLive, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
-import { STUB_LOCK } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
+import { STUB_LOCK } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cache/stub-lock.ts";
 import { agentDir, limit, MAIN_TOOLS, eventually, start, fork, resetForks } from "./fork-harness.ts";
 
 describe("fork tool", () => {
