@@ -46,6 +46,16 @@ function firstErrorLine(content: Block[]): string | undefined {
 	return marker < 0 ? undefined : lines.slice(marker + 1).find((line) => line.trim() !== "")?.trim();
 }
 
+function missingToolHint(error: string, code: unknown, tools: ToolInfo[]): string[] {
+	if (!/^TypeError: .*not a function/.test(error) || typeof code !== "string") return [];
+	const names = new Set(tools.map((tool) => tool.name));
+	const missing = [...code.matchAll(/\btools\.(\w+)\s*\(/g)].map((match) => match[1]).find((name) => !names.has(name));
+	if (!missing) return [];
+	const scope = /^mcp__.+?__/.exec(missing)?.[0] ?? "";
+	const available = [...names].filter((name) => (scope ? name.startsWith(scope) : !name.startsWith("mcp__"))).sort();
+	return [`Hint: tools.${missing} does not exist. Available${scope ? ` ${scope}*` : ""}: ${available.join(", ") || "none"}`];
+}
+
 function hintsFor(error: string, code: unknown, tools: ToolInfo[]): string[] {
 	const name = /Validation failed for tool "([^"]+)"/.exec(error)?.[1];
 	const { properties = {}, required = [] } = tools.find((tool) => tool.name === name)?.parameters ?? {};
@@ -55,7 +65,7 @@ function hintsFor(error: string, code: unknown, tools: ToolInfo[]): string[] {
 		const found = typeof code === "string" ? codePattern?.exec(code) : undefined;
 		return pattern.test(error) && (!codePattern || found) ? [hint.replace("$1", found?.[1] ?? "")] : [];
 	});
-	return [...argsHint, ...new Set(hints)];
+	return [...argsHint, ...new Set(hints), ...missingToolHint(error, code, tools)];
 }
 
 export default function (pi: ExtensionAPI) {
