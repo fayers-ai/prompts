@@ -10,7 +10,7 @@ import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { useIssueNotes } from "./pi-context/work/issue-note.ts";
-import { deliveryOf } from "./pi-context/wake.ts";
+import { sendNote } from "./pi-context/wake.ts";
 import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, parseLink, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, useLinkSources } from "./pi-context/work/links.ts";
 import { active, askOf, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
@@ -192,7 +192,7 @@ export default function (pi: ExtensionAPI) {
 			const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
 			const content = [woke && `work: ${woke}.`, landed, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
 			const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(landed && nextLine(rows, ctx));
-			if (content) pi.sendMessage({ customType: LINKS_TYPE, content, display: false }, deliveryOf(wakes));
+			if (content) sendNote(pi, { customType: LINKS_TYPE, content, display: false }, wakes);
 		})().finally(() => (reading = undefined));
 		return reading;
 	}
@@ -221,7 +221,7 @@ export default function (pi: ExtensionAPI) {
 		if (!waited && !landed) return;
 		writeFile(file, rows);
 		refresh(ctx);
-		if (landed) pi.sendMessage({ customType: LINKS_TYPE, content: landed, display: false }, deliveryOf(Boolean(nextLine(rows, ctx))));
+		if (landed) sendNote(pi, { customType: LINKS_TYPE, content: landed, display: false }, Boolean(nextLine(rows, ctx)));
 	}
 
 	pi.on("session_start", (_event, ctx) => {

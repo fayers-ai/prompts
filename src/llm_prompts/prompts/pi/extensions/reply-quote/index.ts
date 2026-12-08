@@ -10,7 +10,7 @@ const FORK_TOOLS = ["fork", "fork_resume", "fork_steer"];
 const WAKE_TYPES = [LINKS_TYPE, NOTICE_TYPE];
 
 type Part = { type?: string; text?: string; name?: string; arguments?: { name?: unknown; code?: unknown } };
-type Entry = { type: string; id?: string; customType?: string; content?: unknown; details?: { forks?: { name?: string }[] }; message?: { role: string; content?: unknown } };
+type Entry = { type: string; id?: string; customType?: string; content?: unknown; details?: { forks?: { name?: string }[]; wakes?: boolean }; message?: { role: string; content?: unknown } };
 
 function text(content: unknown): string {
 	if (typeof content === "string") return content;
@@ -32,9 +32,9 @@ function oneLine(raw: string): string {
 	return line.length > MAX_QUOTE_CHARS ? `${line.slice(0, MAX_QUOTE_CHARS - 3).trimEnd()}...` : line;
 }
 
-/** A fork digest naming its forks, a work wake or an AFK notice, not a context note such as a steering acknowledgement. */
+/** A fork digest naming its forks, a work wake or an AFK notice that was not sent as context only, not a context note such as a steering acknowledgement. */
 const isWake = (entry: Entry) =>
-	entry.type === "custom_message" && (entry.customType === RESULTS_TYPE ? Boolean(entry.details?.forks?.length) : WAKE_TYPES.includes(entry.customType ?? ""));
+	entry.type === "custom_message" && entry.details?.wakes !== false && (entry.customType === RESULTS_TYPE ? Boolean(entry.details?.forks?.length) : WAKE_TYPES.includes(entry.customType ?? ""));
 
 /** The index of the entry that started the turn holding `entries[end]`: a user message, or a custom message sent after a finished run. Of several such messages, the last fork, work or AFK wake counts, else the last message. */
 function turnStart(entries: Entry[], end: number): number {
