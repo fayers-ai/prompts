@@ -57,7 +57,9 @@
 | src/llm\_prompts/common/exit\_reason.py                                  |        9 |        0 |    100% |           |
 | src/llm\_prompts/common/jsonfile.py                                      |       27 |        0 |    100% |           |
 | src/llm\_prompts/common/python\_argv.py                                  |        5 |        0 |    100% |           |
-| src/llm\_prompts/common/telemetry.py                                     |      202 |        2 |     99% |   506-507 |
+| src/llm\_prompts/common/session/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
+| src/llm\_prompts/common/session/speed.py                                 |       15 |        0 |    100% |           |
+| src/llm\_prompts/common/telemetry.py                                     |      203 |        2 |     99% |   508-509 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/claude/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/claude/env.py                                    |       24 |        3 |     88% |     25-27 |
@@ -89,11 +91,11 @@
 | src/llm\_prompts/github/unready.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/guards/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/artifact\_text.py                                |       85 |        0 |    100% |           |
-| src/llm\_prompts/guards/commit\_guard.py                                 |      546 |        8 |     99% |298, 402, 764, 845, 892, 998, 1048, 1060 |
+| src/llm\_prompts/guards/commit\_guard.py                                 |      539 |       20 |     96% |298, 402, 733, 740, 764, 814, 834, 842, 846, 873, 877, 882, 887, 889, 894, 995, 1045, 1057, 1094, 1099 |
 | src/llm\_prompts/guards/full\_read.py                                    |      163 |        6 |     96% |117-118, 177-178, 287, 306 |
 | src/llm\_prompts/guards/gate.py                                          |       37 |        2 |     95% |     32-33 |
 | src/llm\_prompts/guards/git\_directory.py                                |       78 |        3 |     96% |86, 116, 159 |
-| src/llm\_prompts/guards/options.py                                       |       37 |        1 |     97% |        37 |
+| src/llm\_prompts/guards/options.py                                       |       37 |        3 |     92% |34, 37, 41 |
 | src/llm\_prompts/guards/pr/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/pr/contribute.py                                 |       53 |        4 |     92% |     51-54 |
 | src/llm\_prompts/guards/pr/draft.py                                      |       27 |        2 |     93% |    37, 39 |
@@ -269,7 +271,7 @@
 | tests/test\_cli.py                                                       |     1202 |        1 |     99% |      1517 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
-| tests/test\_commit\_guard.py                                             |      753 |        7 |     99% |581-582, 599, 1339-1340, 1351-1352 |
+| tests/test\_commit\_guard.py                                             |      715 |        7 |     99% |492-493, 507, 1247-1248, 1259-1260 |
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       41 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
@@ -339,7 +341,7 @@
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
 | tests/test\_skill\_injection.py                                          |       36 |        0 |    100% |           |
 | tests/test\_squash\_subject.py                                           |        7 |        0 |    100% |           |
-| tests/test\_telemetry.py                                                 |      652 |        0 |    100% |           |
+| tests/test\_telemetry.py                                                 |      664 |        0 |    100% |           |
 | tests/test\_telemetry\_core.py                                           |      275 |        1 |     99% |       130 |
 | tests/test\_telemetry\_dedupe.py                                         |        8 |        0 |    100% |           |
 | tests/test\_todos\_script.py                                             |       88 |        0 |    100% |           |
@@ -364,7 +366,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **50967** |  **904** | **98%** |           |
+| **TOTAL**                                                                | **50950** |  **918** | **98%** |           |
 
 
 ## Setup coverage badge
