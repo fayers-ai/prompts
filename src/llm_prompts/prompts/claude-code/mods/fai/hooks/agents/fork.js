@@ -1,11 +1,16 @@
-// Adds the fork tool, which runs a task in a background agent. A writer works in its own git worktree, and its commits land on the main checkout when its turn ends.
+// Adds the fork and fork_resume tools. fork runs a task in a background agent. A writer works in its own git worktree, and its commits land on the main checkout when its turn ends.
 import { makeLanding } from '../../core/landing.js'
 
 const FORK_DESCRIPTION =
   'Run a task in a background agent. A reader works in this repository. A writer works in its own git worktree, and when its turn ends its commits land on this checkout by fast-forward, one landing at a time. The result arrives as a note.'
 
+const FORK_RESUME_DESCRIPTION =
+  "Send a new task to a running fork. A writer whose work landed gets its worktree back on its branch from this checkout's HEAD, and its next commits land too."
+
 /** The worktree of each writer agent whose work has not landed yet, by agentId. */
 const forks = new Map()
+/** The agentId of each fork, and its worktree when it is a writer, by name. */
+const agents = new Map()
 /** The last landing of each repository, so landings run one at a time. */
 const queues = new Map()
 
@@ -19,6 +24,18 @@ export async function registerTools($) {
         name: { type: 'string', description: 'Short name for the agent and its branch.', pattern: '^[a-z0-9-]{1,24}$' },
         task: { type: 'string', description: 'The self-contained task.' },
         role: { type: 'string', enum: ['reader', 'writer'], description: 'reader (default) or writer.' },
+      },
+      required: ['name', 'task'],
+    },
+  })
+  await $.tool.register({
+    name: 'fork_resume',
+    description: FORK_RESUME_DESCRIPTION,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Name of the running fork.' },
+        task: { type: 'string', description: 'The new task.' },
       },
       required: ['name', 'task'],
     },
@@ -57,6 +74,13 @@ async function addWorktree($, root, name) {
   return tree
 }
 
+/** The writer's worktree with a fresh snapshot, made again on its branch from the main checkout's HEAD when its work landed. */
+async function reopenWorktree($, tree) {
+  const steps = await landingFor($)
+  if (!(await $.fs.exists(tree.path))) await steps.gitOut(tree.repo, 'worktree', 'add', '-q', '-b', tree.branch, tree.path, 'HEAD')
+  return { ...tree, snapshot: await steps.mainSnapshot(tree.repo) }
+}
+
 async function privateNames($) {
   return (await $.config.list()).find((entry) => entry.key === 'fai.private_names')?.value
 }
@@ -82,8 +106,22 @@ export function register(on) {
       const root = await $.session.root()
       const tree = e.role === 'writer' ? await addWorktree($, root, e.name) : undefined
       const { agentId } = await $.agent.spawn({ prompt: e.task, cwd: tree?.path ?? root, background: true, description: e.name })
+      agents.set(e.name, { agentId, tree })
       if (tree) forks.set(agentId, { name: e.name, tree })
       return { result: `started ${e.name} (${agentId})${tree ? ` in ${tree.path} on ${tree.branch}` : ''}` }
+    } catch (error) {
+      return { result: error.message }
+    }
+  })
+  on('tool.call', { tool: 'mcp__fai__fork_resume' }, async ($, e) => {
+    try {
+      const agent = agents.get(e.name)
+      if (!agent) return { result: `no fork named ${e.name}` }
+      if (agent.tree) forks.set(agent.agentId, { name: e.name, tree: await reopenWorktree($, agent.tree) })
+      const { isDelivered } = await $.session.send({ to: { agentId: agent.agentId }, text: e.task })
+      if (isDelivered) return { result: `sent the task to ${e.name}` }
+      forks.delete(agent.agentId)
+      return { result: `${e.name} is not running: start a new fork` }
     } catch (error) {
       return { result: error.message }
     }
