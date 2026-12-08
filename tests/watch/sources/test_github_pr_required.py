@@ -57,3 +57,50 @@ def test_a_missing_required_check_keeps_ci_pending(github: FakeGithub) -> None:
     require(github, "test", "pr-template-check", "upgrade-smoke")
 
     assert GithubPrSource("o/r", 7, None).poll()["ci"] == "pending"
+
+
+@pytest.mark.parametrize(
+    ("pull", "reviews", "rules", "required"),
+    [
+        ({}, [], [], "false"),
+        ({"requested_reviewers": [{"login": "owner"}]}, [], [], "true"),
+        ({}, [{"user": {"login": "owner"}, "state": "CHANGES_REQUESTED"}], [], "true"),
+        (
+            {},
+            [],
+            [
+                {
+                    "type": "pull_request",
+                    "parameters": {"required_approving_review_count": 1},
+                }
+            ],
+            "true",
+        ),
+        (
+            {},
+            [{"id": 1, "user": {"login": "owner"}, "state": "APPROVED"}],
+            [
+                {
+                    "type": "pull_request",
+                    "parameters": {"required_approving_review_count": 1},
+                }
+            ],
+            "false",
+        ),
+    ],
+)
+def test_review_required_reads_github_review_state(
+    github: FakeGithub,
+    pull: dict[str, Any],
+    reviews: list[dict[str, Any]],
+    rules: list[dict[str, Any]],
+    required: str,
+) -> None:
+    body: Any = github.bodies["repos/o/r/pulls/7"]
+    body.update(pull)
+    github.bodies["repos/o/r/pulls/7/reviews?per_page=100"] = [
+        {"id": 1, **review} for review in reviews
+    ]
+    github.bodies[RULES] = rules
+
+    assert GithubPrSource("o/r", 7, None).poll()["review_required"] == required
