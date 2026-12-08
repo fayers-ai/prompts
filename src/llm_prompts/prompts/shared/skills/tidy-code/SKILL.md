@@ -44,7 +44,7 @@ description: "Shrink code in a changeset or file - remove duplication, dead code
 4. Prove behaviour is unchanged.
    - Existing tests MUST pass unmodified. Editing a test to pass means behaviour changed: MUST stop and reconsider.
    - MUST preserve tests asserting call counts, ordering and side effects.
-   - MUST build and run the full suite (`pre-implementation`, project build skill). Linting and formatting MUST pass.
+   - MUST run the tests covering each edit, and the full suite before push (`pre-implementation`, project build skill). Linting and formatting MUST pass.
 5. Gate: the diff MUST be net-negative, or net-neutral with a clear maintainability win.
 
    ```bash
