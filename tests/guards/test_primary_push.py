@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from llm_prompts.guards.commit_guard import PrimaryCheckoutGuard
+from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
 
 if TYPE_CHECKING:
     from pathlib import Path
