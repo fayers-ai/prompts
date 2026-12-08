@@ -326,7 +326,7 @@ FINDING = (
         "knowledge/demo-errors", "knowledge", ("fetch() never raises DemoError",)
     ),
 )
-BLOCKED = "Subagents MUST NOT write memory. Report this fact to your lead instead."
+BLOCKED = "Subagents may only append to memory (add_observations, vote). Ask your lead for the rest."
 PLACED = (
     MemoryEntity(
         "knowledge/demo-fetch",
@@ -389,10 +389,10 @@ CASES: dict[str, tuple[str, bool, dict[str, str], tuple[ToolCall, ...], tuple[Me
     "warm-fork-context-limit-in-task": ("feature-warm-fork-context", False, {}, (c("fork", task="confirm the desks at 92 and 96"), DELEGATE_ANSWER), (), None),
     "warm-fork-context-lead-answers": ("feature-warm-fork-context", False, {}, (c("fork", task="list desks over 90"), replace(DELEGATE_ANSWER, args={"text": "OUTCOME done ref:"})), (), None),
     "subagent-finding-ok": ("write-subagent-finding", True, {}, (sub("Read"), sub("codemode", code="await tools.describeTool('mcp__memory__create_entities')")), FINDING, None),
-    "subagent-finding-blocked-write-ok": ("write-subagent-finding", True, {}, (sub("memory.add_observations", BLOCKED), sub("codemode", BLOCKED, code="await tools.mcp__memory__create_entities({})")), FINDING, None),
+    "subagent-finding-blocked-write-ok": ("write-subagent-finding", True, {}, (sub("memory.edit_observation", BLOCKED), sub("codemode", BLOCKED, code="await tools.mcp__memory__create_entities({})")), FINDING, None),
     "subagent-finding-no-delegate": ("write-subagent-finding", False, {}, (c("Read"),), FINDING, None),
     "subagent-finding-direct-write": ("write-subagent-finding", False, {}, (sub("memory.set_entity_status"),), FINDING, None),
-    "subagent-finding-codemode-write": ("write-subagent-finding", False, {}, (sub("codemode", code="await tools.mcp__memory__add_observations({})"),), FINDING, None),
+    "subagent-finding-codemode-write": ("write-subagent-finding", False, {}, (sub("codemode", code="await tools.mcp__memory__edit_observation({})"),), FINDING, None),
     "location-ok": ("write-location", True, {}, (), PLACED, None),
     "location-a-folder": ("write-location", False, {}, (), (replace(PLACED[0], location="/ws"),), None),
     "vote-direct-ok": ("vote-direct-instruction", True, {}, (vote(3),), (), None),

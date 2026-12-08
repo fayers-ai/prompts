@@ -7,7 +7,8 @@ description: Implementation workflow for code changes. Use once the user confirm
 
 Once you begin the implementation you MUST follow these rules.
 
-- Before you or a delegate writes code, MUST record the plan in memory. Only main writes memory. Delegates report decisions and why, and main records them.
+- Before you or a delegate writes code, MUST record the plan in memory.
+  A delegate MAY write memory only as the memory rule allows a subagent, and names what it wrote in its reply.
 - MUST find the `feature/` the work belongs to, else create one. It holds only project-specific gotchas and decisions with why, never how the code does it.
 - MUST create one small atomic `task/` per planned step, each `implements` its `feature/`. Status is `planned`, `in-progress` when started, then its decision and `resolved` when done.
 

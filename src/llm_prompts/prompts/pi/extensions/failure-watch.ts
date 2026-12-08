@@ -18,7 +18,7 @@ const VARIABLE_PART = /"[^"]*"|'[^']*'|`[^`]*`|\b(?:tier|tool|name) [^\s:]+|\d+/
 const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:grep|rg|test|\[|git(?:\s+-C\s+\S+)?\s+grep)\s[^|]*$/;
 const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g;
 const FORK_TOOLS = new Set(["fork", "fork_resume", "fork_steer"]);
-const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation)/;
+const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation|vote)/;
 const OWNING_WORK_ACTIONS = new Set(["add", "link", "start"]);
 const RETROSPECTIVE_DUE = "Maintenance mode: retrospective due: you MUST run the retrospective skill.";
 
