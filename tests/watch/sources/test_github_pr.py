@@ -1173,6 +1173,7 @@ def suite(
     github: FakeGithub,
     conclusion: str | None,
     workflow_path: str | None = ".github/workflows/ci.yml",
+    **run: object,
 ) -> None:
     """Serve one check suite of workflow_path, whose run lookup fails when it is None."""
     github.bodies["repos/o/r/commits/abc123/check-suites?per_page=100"] = {
@@ -1180,7 +1181,7 @@ def suite(
     }
     if workflow_path:
         github.bodies["repos/o/r/actions/runs?check_suite_id=2"] = {
-            "workflow_runs": [{"path": workflow_path}]
+            "workflow_runs": [{"path": workflow_path, **run}]
         }
 
 
@@ -1220,6 +1221,29 @@ def test_gh_pr_ci_ignores_approval_on_the_project_automation_suite(
 ) -> None:
     github.pr([{"name": "test", "status": "completed", "conclusion": "success"}])
     suite(github, "action_required", workflow_path)
+
+    assert GithubPrSource("o/r", 7, None).poll()["ci"] == ci
+
+
+@pytest.mark.parametrize(
+    ("event", "login", "ci"),
+    [
+        ("pull_request_review", "Copilot", "pass"),
+        ("pull_request_review", "alice", "approval"),
+        ("pull_request", "Copilot", "approval"),
+    ],
+)
+def test_gh_pr_ci_ignores_approval_on_a_copilot_review_run(
+    github: FakeGithub, event: str, login: str, ci: str
+) -> None:
+    github.pr([{"name": "test", "status": "completed", "conclusion": "success"}])
+    suite(
+        github,
+        "action_required",
+        ".github/workflows/pr-review.yml",
+        event=event,
+        triggering_actor={"login": login},
+    )
 
     assert GithubPrSource("o/r", 7, None).poll()["ci"] == ci
 
