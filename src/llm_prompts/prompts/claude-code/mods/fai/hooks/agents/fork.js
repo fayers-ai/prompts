@@ -1,8 +1,8 @@
-// Adds the fork and fork_resume tools. fork runs a task in a background agent. A writer works in its own git worktree, and its commits land on the main checkout when its turn ends.
+// Adds the fork and fork_resume tools. fork runs a task in a background agent. A reader may not edit files, and a writer works in its own git worktree, and its commits land on the main checkout when its turn ends.
 import { makeLanding } from '../../core/landing.js'
 
 const FORK_DESCRIPTION =
-  'Run a task in a background agent. A reader works in this repository. A writer works in its own git worktree, and when its turn ends its commits land on this checkout by fast-forward, one landing at a time. The result arrives as a note.'
+  'Run a task in a background agent. A reader works in this repository and may not edit files. A writer works in its own git worktree, and when its turn ends its commits land on this checkout by fast-forward, one landing at a time. The result arrives as a note.'
 
 const FORK_RESUME_DESCRIPTION =
   "Send a new task to a running fork. A writer whose work landed gets its worktree back on its branch from this checkout's HEAD, and its next commits land too."
@@ -11,6 +11,11 @@ const FORK_RESUME_DESCRIPTION =
 const forks = new Map()
 /** The agentId of each fork, and its worktree when it is a writer, by name. */
 const agents = new Map()
+/** The agentId of each reader fork. */
+const readers = new Set()
+/** The tools a reader may not call, besides MCP tools with "write" in their name. */
+const READER_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Agent', 'Task', 'AskUserQuestion', 'mcp__fai__fork', 'mcp__fai__fork_resume']
+const UPGRADE_HINT = 'If the task needs this call, reply blocked so your lead can make it or start a writer fork.'
 /** The last landing of each repository, so landings run one at a time. */
 const queues = new Map()
 
@@ -100,7 +105,11 @@ export async function landTurn($, e) {
   await $.session.append({ message: { type: 'user', name: 'fai.fork', content: [text] } })
 }
 
+const readerMayNot = (tool) => READER_DENIED.includes(tool) || (tool.startsWith('mcp__') && /write/i.test(tool.split('__').slice(2).join('__')))
+
 export function register(on) {
+  on('tool.call', async ($, e, next) =>
+    readers.has(e.agentId) && readerMayNot(e.tool) ? { result: `role reader may not use ${e.tool}. ${UPGRADE_HINT}` } : next(e))
   on('tool.call', { tool: 'mcp__fai__fork' }, async ($, e) => {
     try {
       const root = await $.session.root()
@@ -108,6 +117,7 @@ export function register(on) {
       const { agentId } = await $.agent.spawn({ prompt: e.task, cwd: tree?.path ?? root, background: true, description: e.name })
       agents.set(e.name, { agentId, tree })
       if (tree) forks.set(agentId, { name: e.name, tree })
+      else readers.add(agentId)
       return { result: `started ${e.name} (${agentId})${tree ? ` in ${tree.path} on ${tree.branch}` : ''}` }
     } catch (error) {
       return { result: error.message }
