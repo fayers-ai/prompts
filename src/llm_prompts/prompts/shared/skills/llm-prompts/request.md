@@ -19,6 +19,4 @@ Bugs and annoyances: `{{SKILL_DIR}}/report-issue.md`.
 
 ## Open
 
-{% set ISSUE_TYPE = "Feature" %}
-{% set ISSUE_LABEL = "enhancement" %}
-{% include "shared/includes/issue-open.md" %}
+- MUST file it per the `file-issue` skill, as a feature.

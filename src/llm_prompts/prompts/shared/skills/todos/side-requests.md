@@ -17,7 +17,7 @@ NOTE: You are allowed to write to files in {{PLAN_MODE}} for this use case, but 
 ## Gaps in delivered work
 
 To track a gap: draft an issue to fix it in the project's tracker where one exists, or at minimum one to review it, plus its memory `task/`.
-MUST show every drafted issue to the user and open it only once they approve, unless the project's instructions allow opening it without asking. A note only in memory or a handoff doc is not tracking.
+MUST file each drafted issue per the `file-issue` skill. A note only in memory or a handoff doc is not tracking.
 
 ## Tracking completion in an existing TODO/task-list file
 
