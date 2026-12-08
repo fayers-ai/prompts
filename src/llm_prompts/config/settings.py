@@ -11,7 +11,12 @@ from cline_hooks.plugins.file_structure import MAX_FILE_LINES
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
-from ..pi.context_settings import PI_COUNTS, PI_SETTINGS, context_errors
+from ..pi.context_settings import (
+    PI_COUNTS,
+    PI_SETTINGS,
+    context_errors,
+    tuning_errors,
+)
 from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import (
     config_errors,
@@ -240,6 +245,7 @@ SECTIONS = {
     "Reviews and work": ("reviews", "forks", "work", "afk", "context", "benchmark"),
     "Code quality": ("quality",),
     "Agents": ("session", "pi", "claude"),
+    "Advanced": ("tuning",),
 }
 """The settings editor's sections, each with the config tables whose settings it shows."""
 
@@ -379,6 +385,7 @@ def config_problems(config: dict[str, Any]) -> list[str]:
         + _count_errors(config)
         + _afk_factor_errors(config)
         + context_errors(config)
+        + tuning_errors(config)
         + project_errors(config)
     )
 

@@ -74,6 +74,11 @@ def test_check_prints_values_with_defaults(
         "context.nudge_tokens = 25000 (default)\n"
         "context.pace_minutes = 15 5 (default)\n"
         "context.fold_shape = message (default)\n"
+        "tuning.warm_fork_max_tokens = 100000 (default)\n"
+        "tuning.resume_rewind_tokens = 80000 (default)\n"
+        "tuning.trim_step_tokens = 20000 (default)\n"
+        "tuning.max_load_per_core = 1.5 (default)\n"
+        "tuning.cache_miss_tokens = 20000 (default)\n"
         "maintenance.enabled = false (default)\n"
         "maintenance.dir =  (default)\n"
         "maintenance.watcher = false (default)\n"
@@ -274,13 +279,14 @@ def test_check_rejects_an_afk_factor_that_is_not_above_zero(
 @pytest.mark.parametrize(
     ("line", "error"),
     [
-        ('pace_minutes = "15 0"', "context.pace_minutes must be"),
-        ("pace_minutes = 15", "context.pace_minutes must be"),
-        ('fold_shape = "x"', "context.fold_shape must be one of"),
-        ("ceiling_tokens = 0", "context.ceiling_tokens must be at least 1"),
+        ('[context]\npace_minutes = "15 0"', "context.pace_minutes must be"),
+        ("[context]\npace_minutes = 15", "context.pace_minutes must be"),
+        ('[context]\nfold_shape = "x"', "context.fold_shape must be one of"),
+        ("[context]\nceiling_tokens = 0", "context.ceiling_tokens must be at least 1"),
+        ("[tuning]\nmax_load_per_core = 0", "tuning.max_load_per_core must be"),
     ],
 )
-def test_check_rejects_a_bad_context_setting(
+def test_check_rejects_a_bad_pi_setting(
     isolated_config_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -289,8 +295,7 @@ def test_check_rejects_a_bad_context_setting(
 ) -> None:
     _write_config(
         isolated_config_dir,
-        '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
-        f"[context]\n{line}\n",
+        f'[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n{line}\n',
     )
 
     assert _run(monkeypatch, "--check") == 1

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, test } from "node:test";
-import { tempDir, useEnv } from "./helpers.ts";
+import { forksAgentDir, tempDir, useEnv } from "./helpers.ts";
 import { MAX_LOAD_PER_CORE, SLOT_POLL, Slots } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 
 SLOT_POLL.ms = 100;
@@ -111,4 +111,10 @@ describe("Slots priority and load", () => {
 		fs.rmSync(path.join(dir, "0"));
 		await normal;
 	});
+});
+
+describe("with maxLoadPerCore in forks.json", () => {
+	useEnv(() => ({ PI_CODING_AGENT_DIR: forksAgentDir({ maxLoadPerCore: MAX_LOAD_PER_CORE + 2 }) }));
+
+	test("forks start while the load per core is under it", () => assert.equal(new Slots(() => 2, tempDir("slots"), () => MAX_LOAD_PER_CORE + 1).full(), false));
 });

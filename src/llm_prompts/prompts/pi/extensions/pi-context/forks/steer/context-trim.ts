@@ -1,5 +1,7 @@
 // Steers a fork when its context reaches a limit, and again each TRIM_STEP_TOKENS it grows after, to rewind its finished detours so a later fork_resume can start warm.
+// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `trimStepTokens` from `trim_step_tokens` under `[tuning]` in config.toml (default 20000)
 import type { Watchable } from "../../live-view.ts";
+import { installedOr } from "../../installed.ts";
 import { isLive, type Registry } from "../../registry.ts";
 
 export const TRIM_STEER =
@@ -19,7 +21,7 @@ export function watchContext(registry: Registry, runId: string, child: Watchable
 		void child
 			.steer(TRIM_STEER)
 			.then((refused) => {
-				if (refused === undefined) next = tokens + TRIM_STEP_TOKENS;
+				if (refused === undefined) next = tokens + installedOr("trimStepTokens", TRIM_STEP_TOKENS);
 			}, () => undefined)
 			.finally(() => {
 				steering = false;
