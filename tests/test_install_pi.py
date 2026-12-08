@@ -1848,6 +1848,8 @@ class TestPiAgents:
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
             "issueRepos": str(configured("work.issue_repos")).split(),
+            "compactTurns": 300,
+            "compactMinutes": 120,
         }
 
         (isolated_config_dir / "config.toml").write_text(
@@ -1864,6 +1866,8 @@ class TestPiAgents:
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
             "issueRepos": str(configured("work.issue_repos")).split(),
+            "compactTurns": 300,
+            "compactMinutes": 120,
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())
         assert str(limits_path) in recorded["agents"]["pi"]["files"]

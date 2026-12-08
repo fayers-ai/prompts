@@ -19,7 +19,8 @@ PROJECT_KEYS = {
 def fork_limits_json() -> str:
     """Return the settings pi-context reads as its JSON.
 
-    These are the ``[forks]`` and ``[work]`` limits, the file-length limits, the test-file pattern, the maintenance settings,
+    These are the ``[forks]`` and ``[work]`` limits, the ``[session]`` compaction thresholds,
+    the file-length limits, the test-file pattern, the maintenance settings,
     and each ``[projects]`` key's work and file-length values.
     """
     from cline_hooks.quality.file_length import TEST_PATH, grown_limit
@@ -49,6 +50,8 @@ def fork_limits_json() -> str:
         "afkFactor": afk_factor(),
         "maxLive": limit,
         "maxReaders": configured("forks.max_readers"),
+        "compactTurns": configured("session.compact_turns"),
+        "compactMinutes": configured("session.compact_minutes"),
         **{key: configured(name) for name, key in PROJECT_KEYS.items()},
         "testPath": TEST_PATH.pattern,
         "maxGrownFileLines": grown_limit(int(configured("quality.max_file_lines"))),
