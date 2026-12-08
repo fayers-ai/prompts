@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -109,6 +110,21 @@ class TestRenderedRuleCache:
         write_rendered_rules("acme", {"greeting.md": "hi"})
 
         assert read_rendered_rule("acme", "farewell.md") is None
+
+    def test_concurrent_replaces_leave_one_complete_set(
+        self, rendered_rules_dir: Path
+    ) -> None:
+        sets = [{f"rule-{n}.md": f"set {i}" for n in range(40)} for i in range(8)]
+
+        with ThreadPoolExecutor(len(sets)) as pool:
+            for future in [
+                pool.submit(write_rendered_rules, "acme", rules) for rules in sets * 10
+            ]:
+                future.result()
+
+        texts = {read_rendered_rule("acme", name) for name in sets[0]}
+        assert len(texts) == 1
+        assert sorted(p.name for p in rendered_rules_dir.iterdir()) == ["acme"]
 
     def test_deleting_one_agent_leaves_others_readable(
         self, rendered_rules_dir: Path
