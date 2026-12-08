@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -16,6 +17,7 @@ from typing import Any, NamedTuple
 from .. import home
 from ..common.jsonfile import write_json_atomic
 
+GIT = shutil.which("git") or "git"
 RECORD_ENV = "LLM_PROMPTS_CONTRIBUTE_RECORD"
 
 
@@ -186,3 +188,22 @@ def locked(path: Path) -> Iterator[None]:
         except BlockingIOError as error:
             raise LockHeld("another contribute run is in progress") from error
         yield
+
+
+def _git_paths(path: Path, *flags: str) -> list[Path] | None:
+    """Return the absolute paths ``git rev-parse`` prints for ``flags`` in ``path``, or None when ``path`` is no git checkout."""
+    done = subprocess.run(
+        [GIT, "-C", str(path), "rev-parse", "--path-format=absolute", *flags],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        return None
+    return [Path(line).resolve() for line in done.stdout.splitlines()]
+
+
+def belongs_to(repo: Path, path: Path) -> bool:
+    """Whether ``path`` is the top of a worktree of ``repo``."""
+    found = _git_paths(path, "--show-toplevel", "--git-common-dir")
+    return found == [path.resolve(), *(_git_paths(repo, "--git-common-dir") or [])]

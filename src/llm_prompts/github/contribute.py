@@ -1224,8 +1224,8 @@ def _repo_key(repo: Path) -> str:
     return str(repo.expanduser().resolve())
 
 
-def checkouts(repo: Path) -> list[Checkout]:
-    """List the branches checked out in ``repo``'s linked worktrees."""
+def checkouts(repo: Path, live: bool = True) -> list[Checkout]:
+    """List the branches checked out in ``repo``'s linked worktrees that still belong to it, or all of them without ``live``."""
     found: list[Checkout] = []
     path: Path | None = None
     for line in _git_cached(repo, "worktree", "list", "--porcelain").splitlines():
@@ -1233,7 +1233,11 @@ def checkouts(repo: Path) -> list[Checkout]:
             path = Path(line.removeprefix("worktree ")).resolve()
         elif line.startswith("branch refs/heads/") and path is not None:
             found.append(Checkout(path, line.removeprefix("branch refs/heads/")))
-    return [c for c in found if c.path != repo.resolve() and c.path.exists()]
+    return [
+        c
+        for c in found
+        if c.path != repo.resolve() and (not live or worktrees.belongs_to(repo, c.path))
+    ]
 
 
 def _record_branch(
@@ -2400,20 +2404,23 @@ class _RepoSync:
             return "the branch has commits the PR lacks"
         if _git("status", "--porcelain", repo=Path(entry.path)):
             return "the worktree has uncommitted changes"
-        own = set(_git("rev-list", f"{self.base}..{tip}", repo=self.repo).split())
         stashed_on = {
             line.split()[0]
             for line in _git(
                 "stash", "list", "--format=%P", repo=self.repo
             ).splitlines()
         }
-        if stashed_on & own:
+        if stashed_on & set(
+            _git("rev-list", f"{self.base}..{tip}", repo=self.repo).split()
+        ):
             return "a stash is based on the branch"
         return None
 
     def remove_merged(self) -> None:
         for entry in list(filter(self.chosen, self.entries)):
-            if not self.merged(entry) or not Path(entry.path).exists():
+            if not self.merged(entry) or not worktrees.belongs_to(
+                self.repo, Path(entry.path)
+            ):
                 continue
             if reason := self.blocker(entry, self.tip(entry)):
                 self.say(entry, f"merged, but {reason}; kept")
@@ -2475,10 +2482,14 @@ class _RepoSync:
             if entry.branch in checked_out:
                 self.update(entry, path=str(checked_out[entry.branch]))
                 continue
-            exists = _branch_exists(self.repo, entry.branch)
-            if (
+            if entry.branch in {c.branch for c in checkouts(self.repo, live=False)}:
+                self.say(
+                    entry,
+                    f"{entry.path} is no worktree of this repo, but git still registers it; forgotten, branch {entry.branch} kept",
+                )
+            elif (
                 self.merged(entry)
-                and exists
+                and _branch_exists(self.repo, entry.branch)
                 and self.tip(entry) == self.prs[entry.pr or 0].head_sha
             ):
                 message = "merged: worktree is gone; branch deleted"
