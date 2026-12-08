@@ -14,6 +14,7 @@ roles: lead
 - An idea YOU raised is a suggestion until the user says go - MUST NOT act on it, and MUST NOT create a tracking task for it either - this does not cover the steps of an approved plan.
   Immediate tracking applies only to work the user asked for.
 - A gap found in delivered work - an unverified check, a known caveat, a bug outside scope - is not an idea.
+  Nor is a bug you find in a repo the user opted in, per the `file-issue` skill.
   MUST track it in the same turn, per the `side-requests.md` part's "Gaps in delivered work".
 - When working through a list in an existing file (a `TODO.md`, a plan checklist, a persisted task list), MUST mark each entry done as soon as you finish it, per the `side-requests.md` part.
 - On starting work on a GitHub issue, MUST set its status to `In progress` per the `llm-prompts` skill's `issue-rules.md` part, unless it already is.
