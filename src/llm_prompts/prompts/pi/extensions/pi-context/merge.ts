@@ -118,7 +118,7 @@ async function removeProvided(dir: string): Promise<Ran> {
 }
 
 const steps = makeLanding({ git: (cwd, args, signal) => run("git", args, cwd, signal), exists: async (dir) => fs.existsSync(dir), homedir: os.homedir(), removeProvided });
-export const { gitOut, mainSnapshot, refusal, dropIfClean } = steps;
+export const { gitOut, mainSnapshot, refusal, dropIfClean, dropIfLanded } = steps;
 const { hasLocal, existing, unmerged, landNow } = steps;
 
 /** Makes the git worktree again on its branch, or on a new branch from its base, when it is gone. */
@@ -151,6 +151,35 @@ export async function resumeWorktree(tree: Worktree, root: string, name: string)
 		await gitOut(tree.repo, "branch", "-D", tree.branch);
 	}
 	return createWorktree(tree.repo, root, name);
+}
+
+/** The working directory of every process, from /proc, else from lsof, or undefined when neither lists them. */
+async function processDirs(): Promise<string[] | undefined> {
+	if (fs.existsSync("/proc/self/cwd")) return fs.readdirSync("/proc").filter((pid) => /^\d+$/.test(pid)).flatMap((pid) => { try { return [fs.readlinkSync(`/proc/${pid}/cwd`)]; } catch { return []; } });
+	const listed = await run("lsof", ["-d", "cwd", "-Fn"], os.homedir());
+	const dirs = listed.out.split("\n").filter((line) => line.startsWith("n/")).map((line) => line.slice(1));
+	return listed.code && !dirs.length ? undefined : dirs;
+}
+
+/** The real path of each entry in each directory under `root`. */
+const nestedDirs = (root: string) => fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).flatMap((entry) => fs.readdirSync(path.join(root, entry.name)).map((name) => fs.realpathSync(path.join(root, entry.name, name))));
+
+/** Removes each git worktree in a repository directory under `root` that `dropIfLanded` finds landed, with its branch, unless a process works inside it, and returns their paths. Fetches each repository once, and skips it when the fetch fails. */
+export async function pruneLanded(root: string): Promise<string[]> {
+	const busy = await processDirs();
+	if (!busy || !fs.existsSync(root)) return [];
+	const inside = (dir: string) => busy.some((cwd) => cwd === dir || cwd.startsWith(`${dir}${path.sep}`));
+	const fetched = new Map<string, boolean>();
+	const removed: string[] = [];
+	for (const dir of nestedDirs(root)) {
+		if (inside(dir) || (await git(dir, "rev-parse", "--show-toplevel")).out.trim() !== dir) continue;
+		const [common, branch] = [await git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir"), await git(dir, "symbolic-ref", "-q", "--short", "HEAD")];
+		if (common.code || branch.code) continue;
+		const repo = path.dirname(common.out.trim());
+		if (!fetched.has(repo)) fetched.set(repo, (await git(repo, "fetch", "-q", "--prune", PUSH_REMOTE)).code === 0);
+		if (fetched.get(repo) && (await dropIfLanded({ repo, path: dir, branch: branch.out.trim() }))) removed.push(dir);
+	}
+	return removed;
 }
 
 const queues = new Map<string, Promise<unknown>>();

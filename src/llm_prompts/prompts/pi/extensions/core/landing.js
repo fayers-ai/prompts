@@ -5,6 +5,7 @@ export const UPSTREAM = "origin/main";
 export const CANCELLED = "cancelled before landing";
 const CONTEXT_FILES = /^\?\? \.context(\/|$)/;
 const FOLD_PREFIX = /^(?:fixup|squash|amend)! /m;
+const SQUASH_SUFFIX = / \(#\d+\)$/;
 
 /** @typedef {{ code: number, out: string }} Ran */
 /** @typedef {{ type: "fork-done" } | { type: "fork-failed", reason: string } | { type: "fork-blocked", reason: string }} Event */
@@ -176,6 +177,35 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return (await cleanup(tree, committed)) === undefined;
 	}
 
+	/** A commit's subject without a squash merge's PR suffix, its commit time and the files it changes. @param {string} checkout @param {string} sha */
+	const commitOf = async (checkout, sha) => {
+		const [time, subject] = (await gitOut(checkout, "log", "-1", "--format=%ct %s", sha)).split(/ (.*)/s);
+		return { subject: subject.replace(SQUASH_SUFFIX, ""), time: Number(time), files: await filesOf(checkout, sha) };
+	};
+
+	/** Whether HEAD has own commits and `UPSTREAM` holds each one: by patch-id, or as a later squash merge with its subject and every file it changes, or one squash merge with the first or last own subject, made after every own commit, with every file they change. Reads the refs as they are, without a fetch. @param {string} checkout */
+	async function landedOnUpstream(checkout) {
+		if ((await gitOut(checkout, "rev-list", "--count", `${UPSTREAM}..HEAD`)) === "0") return false;
+		const cherry = await git(checkout, "cherry", UPSTREAM, "HEAD");
+		if (cherry.code) return false;
+		const own = await Promise.all(cherry.out.split("\n").filter((line) => line.startsWith("+ ")).map((line) => commitOf(checkout, line.slice(2))));
+		if (!own.length) return true;
+		const floor = await gitOut(checkout, "merge-base", UPSTREAM, "HEAD");
+		const merged = (await gitOut(checkout, "log", "--format=%H %s", `${floor}..${UPSTREAM}`)).split("\n").filter((row) => SQUASH_SUFFIX.test(row));
+		const squashes = await Promise.all(merged.map((row) => commitOf(checkout, row.split(" ")[0])));
+		const holds = (/** @type {{ files: string[], time: number }} */ squash, /** @type {typeof own} */ commits) => commits.every(({ time, files }) => squash.time >= time && files.every((file) => squash.files.includes(file)));
+		const ends = new Set([own[0].subject, own[own.length - 1].subject]);
+		return own.every((commit) => squashes.some((squash) => squash.subject === commit.subject && holds(squash, [commit]))) || squashes.some((squash) => ends.has(squash.subject) && holds(squash, own));
+	}
+
+	/** Removes a worktree and its branch when it is on that branch, has no changes besides untracked `.context` files, and `landedOnUpstream` holds. Fetch first: it reads the refs as they are. @param {Pick<Worktree, "repo" | "path" | "branch">} tree */
+	async function dropIfLanded(tree) {
+		const kept = { ...tree, base: UPSTREAM, snapshot: "" };
+		const status = await git(tree.path, "status", "--porcelain");
+		if (status.code || status.out.split("\n").some((line) => line && !CONTEXT_FILES.test(line)) || (await offBranch(kept)) || !(await landedOnUpstream(tree.path))) return false;
+		return (await cleanup(kept, true)) === undefined;
+	}
+
 	/** The commit the worktree's HEAD was at when it last switched to `head`, or undefined when it never switched to it. @param {string} checkout @param {string} head */
 	async function switchedAt(checkout, head) {
 		const short = head.replace(/^refs\/heads\//, "");
@@ -249,5 +279,5 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return { state: "landed", sha: await gitOut(tree.repo, "rev-parse", "HEAD"), note: await cleanup(tree) };
 	}
 
-	return { gitOut, mainSnapshot, checkoutOf, hasLocal, existing, unmerged, refusal, dropIfClean, landNow };
+	return { gitOut, mainSnapshot, checkoutOf, hasLocal, existing, unmerged, refusal, dropIfClean, dropIfLanded, landNow };
 }
