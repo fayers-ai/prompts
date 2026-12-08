@@ -406,7 +406,7 @@ export function mainCheckout(dir: string): string | undefined {
 	}
 }
 
-/** Puts the agent dir's `delegateRulesFile` in place of its AGENTS.md, and names each context file inside a linked worktree `cwd` by its path in the main checkout, as a worker there sends. */
+/** Puts the agent dir's `delegateRulesFile` in place of its AGENTS.md, and names each context file inside a linked worktree `cwd` by its path in the main checkout, as a worker there sends, telling the agent again where its latest note names other paths, such as one a copied stub carries, or none apply. */
 export function registerDelegateRules(pi: ExtensionAPI, role: Role["name"], agentDir = getAgentDir(), cwd = process.cwd()): void {
 	const checkout = mainCheckout(cwd);
 	const rules = path.resolve(agentDir, "AGENTS.md");
@@ -416,8 +416,9 @@ export function registerDelegateRules(pi: ExtensionAPI, role: Role["name"], agen
 		if (file && delegateRules) file.content = fs.readFileSync(delegateRules, "utf8");
 		const renamed = checkout ? contextFiles.filter((context) => inside(cwd, path.resolve(context.path))) : [];
 		if (checkout) for (const context of renamed) context.path = path.join(checkout, path.relative(cwd, path.resolve(context.path)));
-		const told = [...ctx.sessionManager.getBranch()].reverse().find((entry) => entry.type === "compaction" || (entry.type === "custom_message" && entry.customType === CHECKOUT_PATHS))?.type === "custom_message";
-		if (!renamed.length || told) return undefined;
-		return { message: { customType: CHECKOUT_PATHS, content: `Use each context file your system prompt names under ${checkout} at the same path under ${cwd}.`, display: false } };
+		const content = renamed.length ? `Use each context file your system prompt names under ${checkout} at the same path under ${cwd}.` : "Use each context file at the path your system prompt names.";
+		const latest = [...ctx.sessionManager.getBranch()].reverse().find((entry) => entry.type === "compaction" || (entry.type === "custom_message" && entry.customType === CHECKOUT_PATHS));
+		if (latest?.type === "custom_message" ? latest.content === content : !renamed.length) return undefined;
+		return { message: { customType: CHECKOUT_PATHS, content, display: false } };
 	});
 }

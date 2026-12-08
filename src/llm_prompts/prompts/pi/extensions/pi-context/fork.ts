@@ -15,7 +15,7 @@ import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { 
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
 import { createWorktree, dropIfClean, land, PUSH_REMOTE, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
-import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
+import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, mainCheckout, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
 import { findModel, tokens } from "./live-view.ts";
 import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thousands, claimStart, queueNote, FINISHED, isLive, mainToolsContext, MEMBERS_FILE, recordMainTools, registryOf, runsElsewhere, sessionFileOf, slotDeadline, type ForkMode, type Registry, type Run, type RunState } from "./registry.ts";
 import type { ForkLimits } from "./cap.ts";
@@ -233,9 +233,9 @@ const skillPrompt = (role: Role, dir: string): string => {
 /** The role a stub is built as: a team's own, else a reader's, so readers and writers share one stub. */
 const stubRole = (role: Role): Role => (role.name === "team" ? role : ROLES.reader);
 
-/** The hash that names the stub for a cold worker: it changes with the model and effort, stub role, skills, directory and the prompt files, so a changed prompt builds a new stub. */
+/** The hash that names the stub for a cold worker: it changes with the model and effort, stub role, skills, main checkout of the directory and the prompt files loaded there, by path inside the directory, so a changed prompt builds a new stub. */
 const coldStubHash = (role: Role, model: string, dir: string, mcp: MainDescription): string =>
-	createHash("sha256").update(JSON.stringify([model, role.name, COLD_CARD, role.skills, dir, promptInputs(role, dir), skillPrompt(role, dir), mcp.tools.map(({ name }) => name), mcp.section])).digest("hex").slice(0, 16);
+	createHash("sha256").update(JSON.stringify([model, role.name, COLD_CARD, role.skills, mainCheckout(dir) ?? dir, promptInputs(role, dir).map(([file, text]) => [file.startsWith(dir + path.sep) ? path.relative(dir, file) : file, text]), skillPrompt(role, dir), mcp.tools.map(({ name }) => name), mcp.section])).digest("hex").slice(0, 16);
 
 /** Takes the lock file and returns the owner token written into it, or undefined while another build holds it. Shortcut: two processes that both find a stale lock may both build, and the atomic publish keeps one stub, upgrade when builds run long enough to matter. */
 function lockStub(lock: string): string | undefined {
@@ -816,7 +816,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			return { content: [{ type: "text", text: [`${queued ? "queued" : "started"} ${cold ?? `fork ${name}`} (background)${queued ? `: starts when ${slotsOf(role, pool).overloaded && params.priority !== "urgent" ? "the machine load drops" : "a running fork finishes"}, at ${params.priority ?? "normal"} priority` : busy ? ": no slot is free now, so it may wait for one once its summary is built" : ""}`, hint].filter(Boolean).join("\n") }], details: { name, runId } };
 		},
 	});
-	/** Starts a cold worker as a copy of the stub shared by the cold workers of its model, effort, role, directory and prompt files. The first worker without one builds it under a lock file, and the others, in any session, wait for it to be published, except an urgent one, or one whose pool has a free slot while the build queues, which starts cold without it. */
+	/** Starts a cold worker as a copy of the stub shared by the cold workers of its model, effort, role, main checkout and prompt files, in main or a team. The first worker without one builds it under a lock file, and the others, in any session, wait for it to be published, except an urgent one, or one whose pool has a free slot while the build queues, which starts cold without it. */
 	const coldTool = {
 		...forkTool,
 		async execute(toolCallId: string, params: Static<typeof forkParams>, signal: AbortSignal | undefined, onUpdate: Parameters<typeof forkTool.execute>[3], ctx: Parameters<typeof forkTool.execute>[4]): Promise<AgentToolResult<unknown>> {
@@ -827,16 +827,16 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				const picked = resolveAgent(agent);
 				return coldTool.execute(toolCallId, { ...rest, model: picked.model, role: params.role ?? picked.role, [AGENT_TYPE]: picked.name } as Static<typeof forkParams>, signal, onUpdate, ctx);
 			}
-			if (process.env.PI_CONTEXT_CHILD || params.model === undefined || params.from !== undefined || params.mode !== undefined || params.branch !== undefined || params.base !== undefined) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
+			if ((process.env.PI_CONTEXT_CHILD && !isTeam()) || params.model === undefined || params.from !== undefined || params.mode !== undefined || params.branch !== undefined || params.base !== undefined) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
 			const model = resolveModel(params.model, undefined, ctx.modelRegistry.getAvailable());
 			const role = ROLES[params.role ?? "reader"];
-			const hash = coldStubHash(stubRole(role), model, path.resolve(ctx.cwd, expandHome(params.target ?? ".")), describeMain(pi, ctx, declaredRole(role)));
+			const hash = coldStubHash(stubRole(role), model, path.resolve(homeOf(ctx), expandHome(params.target ?? ".")), describeMain(pi, ctx, declaredRole(role)));
 			const stub = `stub-${hash}`;
 			const dir = path.join(stubsDir(), hash);
 			const lock = `${dir}.lock`;
 			const child = { name: params.name ?? `fork-${randomUUID().slice(0, 6)}`, task: params.task };
 			const common = { role: params.role, target: params.target, work: params.work, turns: params.turns, priority: params.priority };
-			const source: Run = { id: hash, name: stub, role: role.name, state: "done", task: "", model, files: dir, cwd: ctx.cwd, startedAt: 0 };
+			const source: Run = { id: hash, name: stub, role: role.name, state: "done", task: "", model, files: dir, cwd: homeOf(ctx), startedAt: 0 };
 			const startChild = (task: ForkTask) => forkTool.execute(toolCallId, { ...common, ...task, [STUB_SOURCE]: source, [AGENT_TYPE]: (params as { [AGENT_TYPE]?: string })[AGENT_TYPE] } as Static<typeof forkParams>, signal, onUpdate, ctx);
 			const labelled = (text: string, verb = text.startsWith("queued ") ? "queued" : "started") => ({ content: [{ type: "text" as const, text: text.replace(/^[^\n]*/, (line) => `${verb} ${coldLabel(child.name, params.model!, model)} (background)${verb === "queued" ? (line.split("(background)")[1] ?? "") : ""}`) }], details: { name: child.name } });
 			sweepFinished();

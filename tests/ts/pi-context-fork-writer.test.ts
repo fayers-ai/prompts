@@ -118,6 +118,27 @@ describe("fork tool", () => {
 				const { tools, ctx } = await start({ task: "STUB_INSPECT", name: "unused" }, root);
 				await assert.rejects(tools.fork_resume.execute("c", { name: "nested", task: "again" }, undefined, undefined, ctx), /A team cannot start a team/);
 			});
+
+			test("a team's cold member in its worktree starts from the stub main built in the main checkout", async () => {
+				const env = { PI_CONTEXT_CHILD: process.env.PI_CONTEXT_CHILD, PI_CONTEXT_ROLE: process.env.PI_CONTEXT_ROLE, PI_CONTEXT_WORKTREE: process.env.PI_CONTEXT_WORKTREE };
+				for (const key of Object.keys(env)) delete process.env[key];
+				try {
+					await start({ task: "STUB_REPORT", name: "coldmain", model: "prov/cheap" }, root);
+					await eventually(() => registryOf().all().find((run) => run.name === "coldmain")?.state === "done");
+				} finally {
+					Object.assign(process.env, env);
+				}
+				await start({ task: "STUB_REPORT", name: "coldmate", model: "prov/cheap" }, lead);
+				await eventually(() => registryOf().all().find((run) => run.name === "coldmate")?.state === "done");
+				assert.equal(registryOf().all().filter((run) => run.name.startsWith("stub-")).length, 1);
+			});
+
+			test("a team's cold writer started outside its worktree lands on the team's branch", async () => {
+				const before = git(lead, "rev-parse", "HEAD");
+				await start({ task: "STUB_WRITE", role: "writer", name: "coldwriter", model: "prov/cheap" }, root);
+				await eventually(() => registryOf().all().find((run) => run.name === "coldwriter")?.state === "done");
+				assert.equal(git(lead, "rev-list", "--count", `${before}..HEAD`), "1");
+			});
 		});
 
 		test("a team gets its own worktree and main's MCP bridge when the mcpProxy setting is false", async () => {
