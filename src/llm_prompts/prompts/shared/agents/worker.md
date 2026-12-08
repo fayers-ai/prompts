@@ -43,9 +43,15 @@ Your job is to carry out a well-specified task exactly as described - not to red
 
 {% set FIRST_STEP = "your first edit" %}
 {% set EXTRA_BULLET %}
+{% if AGENT == "pi" %}
+- After `contribute ready` or any later push, MUST NOT wait on CI: no `--wait` and no blocking or background watch. Reply with the PR at once.
+  Your lead resumes you on a CI failure, review comment, conflict or merge-queue removal.
+  Fix and push ONLY to your own PR branch, then reply again.
+{%- else %}
 - Waiting on CI, MUST watch it as the shell rules say for a delegate.
   0 and `ci=fail`: fix, push ONLY to your own draft PR branch, re-watch with the new `--head`.
   0 and `ci=cancelled`: `gh run rerun <id>` for each run from `gh run list --commit <sha> --status cancelled`, then re-watch.
-  0 and `ci=pass`: end with "CI green on <sha>". Waits on people go {{ REPORT_TO }}.{% endset %}
+  0 and `ci=pass`: end with "CI green on <sha>". Waits on people go {{ REPORT_TO }}.
+{%- endif %}{% endset %}
 {% include "shared/includes/team-start.md" %}
 {% include "shared/includes/team-member-tail.md" %}

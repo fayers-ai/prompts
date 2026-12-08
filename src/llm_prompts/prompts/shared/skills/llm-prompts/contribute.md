@@ -11,7 +11,9 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 - MUST use `--tier agent` unless the repo's rules need a human. Copilot approving an owner PR sets `review:agent`.
   Any other `--tier agent` PR needs a human.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open`.
+{% if AGENT != "pi" %}
 - `watch gh-pr` MUST add `--until comments`, and on ready PRs `--until blocked`.
+{% endif %}
 
 ## Prompt sources (`**/prompts/**`)
 
@@ -48,7 +50,12 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 - MUST set the issue's status per `{{SKILL_DIR}}/issue-rules.md`: `In progress` at writer start.
 - Changed prompts MUST stay within size budget. In llm-prompts, SHOULD link CI size-report.
 - Before each push, MUST pass the repo check (`just` where present). A manual PR branch MUST hold one commit in `origin/main..HEAD`.
+{% if AGENT == "pi" %}
+  MUST push with a timeout, `--force-with-lease` only after a rewrite.
+  MUST NOT wait on CI (no `--wait`, no blocking or background watch). One-shot `watch gh-pr` reads are fine.
+{% else %}
   MUST push with a timeout, `--force-with-lease` only after a rewrite. After each PR create or update, MUST watch CI and fix failures.
+{% endif %}
 
 ## PR content
 
