@@ -1,9 +1,13 @@
 ---
 name: refine-plan
-description: Evaluate and refine a plan before implementation. Use when ready to present a plan or design to the user.
+description: Plan, then evaluate and refine the plan before implementation. Use before planning, and when ready to present a plan or design to the user.
 ---
 
 # Refine Plan
+{% if AGENT in ["pi", "claude-code"] %}
+
+- `plan.md` - the steps before a plan exists, and multi-phase plans. MUST read it before planning.
+{% endif %}
 
 MUST score the plan objectively and with care across quality and confidence dimensions. MUST be brutally honest and MUST NOT sugarcoat.
 

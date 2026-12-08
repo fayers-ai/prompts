@@ -283,8 +283,11 @@ class TestReloadRuleIsPiOnly:
 class TestPlanningRuleLinesAreClaudeCodeOnly:
     SHARED = Path(__file__).parent.parent / "src/llm_prompts/prompts/shared"
     CLAUDE_CODE_LINES = (
-        "MUST NOT skip the agent phase and plan in your head.",
-        "MUST NOT assume a broad mandate from a narrow request.",
+        (
+            "skills/refine-plan/plan.md",
+            "MUST NOT skip the agent phase and plan in your head.",
+        ),
+        ("rules/planning.md", "MUST NOT assume a broad mandate from a narrow request."),
     )
 
     def _render(self, source: str, agent: str) -> str:
@@ -296,13 +299,13 @@ class TestPlanningRuleLinesAreClaudeCodeOnly:
             (self.SHARED / source).read_text(encoding="utf-8"), variables
         )
 
-    @pytest.mark.parametrize("line", CLAUDE_CODE_LINES)
-    def test_claude_code_planning_keeps_line(self, line: str) -> None:
-        assert line in self._render("rules/planning.md", "claude-code")
+    @pytest.mark.parametrize(("source", "line"), CLAUDE_CODE_LINES)
+    def test_claude_code_planning_keeps_line(self, source: str, line: str) -> None:
+        assert line in self._render(source, "claude-code")
 
-    @pytest.mark.parametrize("line", CLAUDE_CODE_LINES)
-    def test_pi_planning_drops_line(self, line: str) -> None:
-        assert line not in self._render("rules/planning.md", "pi")
+    @pytest.mark.parametrize(("source", "line"), CLAUDE_CODE_LINES)
+    def test_pi_planning_drops_line(self, source: str, line: str) -> None:
+        assert line not in self._render(source, "pi")
 
 
 class TestPendingAsksRestateRuleIsPiCut:
