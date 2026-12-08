@@ -1,0 +1,253 @@
+// The git steps that check a writer fork's commits and land them on the main checkout. Keep it free of pi, Claude Code and node: imports: every I/O goes through the deps given to makeLanding.
+
+export const PUSH_REMOTE = "origin";
+export const UPSTREAM = "origin/main";
+export const CANCELLED = "cancelled before landing";
+const CONTEXT_FILES = /^\?\? \.context(\/|$)/;
+const FOLD_PREFIX = /^(?:fixup|squash|amend)! /m;
+
+/** @typedef {{ code: number, out: string }} Ran */
+/** @typedef {{ type: "fork-done" } | { type: "fork-failed", reason: string } | { type: "fork-blocked", reason: string }} Event */
+/**
+ * @typedef {object} Worktree
+ * @property {string} repo
+ * @property {string} path
+ * @property {string} [checkout] The git checkout the fork commits in, when it is a directory inside `path`.
+ * @property {boolean} [provided] A worktree provider made the worktree, and removes it.
+ * @property {string} branch
+ * @property {string} base The branch the main checkout had when the worktree was made, and where the work lands.
+ * @property {string} snapshot The main checkout's state when the worktree was made.
+ * @property {boolean} [own] The writer's own branch, started from a base ref the caller named: its work lands only by being pushed.
+ * @property {string} [start] The commit the base branch was at when the worktree was made.
+ * @property {string} [pushedRef] The remote branch the writer's work was pushed to, when its name differs from the local branch.
+ * @property {string} [backup] The name the kept local branch was renamed to, because it held commits the start ref lacks.
+ */
+/**
+ * @typedef {object} Landing
+ * @property {"landed" | "escalated"} state
+ * @property {string} [sha]
+ * @property {string} [reason]
+ * @property {string} [note]
+ * @property {boolean} [removed] The fork left the worktree clean, so it and its branch were removed.
+ */
+/**
+ * @typedef {object} LandOptions
+ * @property {Worktree} tree
+ * @property {Event} first What the fork's reply amounts to.
+ * @property {string} [privateNames] Regex of private names, besides the home directory path, that must not land.
+ * @property {AbortSignal} [signal] Once aborted, nothing more lands.
+ * @property {boolean} [rebase] Rebases the fork's commits onto the base inside the landing queue when the base moved. A rebase that conflicts is undone.
+ */
+/**
+ * @typedef {object} LandingDeps
+ * @property {(cwd: string, args: string[], signal?: AbortSignal) => Promise<Ran>} git Runs git and never throws.
+ * @property {(path: string) => Promise<boolean>} exists
+ * @property {string} homedir
+ * @property {(dir: string) => Promise<Ran>} removeProvided Has the worktree provider remove a worktree it made.
+ */
+
+/** @param {string} text */
+const escapeRegExp = (text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The landing steps, bound to the I/O in `deps`.
+ * @param {LandingDeps} deps
+ */
+export function makeLanding({ git: run, exists, homedir, removeProvided }) {
+	/** @param {string} cwd @param {string[]} args */
+	const git = (cwd, ...args) => run(cwd, args);
+
+	/** @param {string} cwd @param {string[]} args */
+	async function gitOut(cwd, ...args) {
+		const { code, out } = await git(cwd, ...args);
+		if (code) throw new Error(`git ${args.join(" ")} failed: ${out.trim()}`);
+		return out.trim();
+	}
+
+	/** @param {string} [extra] */
+	const privateNames = (extra) => new RegExp([escapeRegExp(homedir), extra].filter(Boolean).join("|"));
+
+	/** The main checkout's branch and uncommitted changes. @param {string} repo */
+	const mainSnapshot = async (repo) => `${await gitOut(repo, "symbolic-ref", "--short", "HEAD")}\n${await gitOut(repo, "status", "--porcelain")}`;
+
+	/** The git checkout the fork commits in. @param {Worktree} tree */
+	const checkoutOf = (tree) => tree.checkout ?? tree.path;
+
+	/** @param {string} repo @param {string} branch */
+	const hasLocal = async (repo, branch) => (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`)).code === 0;
+
+	/** `ref` as a list, empty when it no longer resolves, as when a merge deleted the remote base branch. @param {string} cwd @param {string} ref @returns {Promise<string[]>} */
+	const existing = async (cwd, ref) => ((await git(cwd, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`)).code ? [] : [ref]);
+
+	/** Reports the worktree's HEAD when it is not the fork's branch. @param {Worktree} tree */
+	async function offBranch(tree) {
+		const head = (await git(checkoutOf(tree), "symbolic-ref", "-q", "HEAD")).out.trim();
+		return head === `refs/heads/${tree.branch}` ? undefined : `the worktree left ${tree.branch} for ${head || "a detached HEAD"}`;
+	}
+
+	/** @param {string} checkout @param {string} sha */
+	const subjectOf = (checkout, sha) => gitOut(checkout, "log", "-1", "--format=%s", sha);
+	/** The files a commit changes. @param {string} checkout @param {string} sha */
+	const filesOf = async (checkout, sha) => (await gitOut(checkout, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha)).split("\n").filter(Boolean);
+
+	/** Whether HEAD sits on the commit where the base left the upstream and holds every base commit the upstream lacks, none of them a merge: by patch-id, or as a fold, a fork commit with its subject that changes all its files. @param {string} checkout @param {string} base */
+	async function rebasedOntoUpstream(checkout, base) {
+		const forkPoint = await git(checkout, "merge-base", base, UPSTREAM);
+		if (forkPoint.code || (await git(checkout, "merge-base", "--is-ancestor", forkPoint.out.trim(), "HEAD")).code) return false;
+		if (await gitOut(checkout, "rev-list", "--merges", "-n1", base, "^HEAD", `^${UPSTREAM}`)) return false;
+		const cherry = await git(checkout, "cherry", "HEAD", base, UPSTREAM);
+		const missing = cherry.out.split("\n").filter((line) => line.startsWith("+ ")).map((line) => line.slice(2));
+		if (cherry.code || !missing.length) return cherry.code === 0;
+		const forkCommits = (await gitOut(checkout, "log", "--format=%H", `${UPSTREAM}..HEAD`)).split("\n").filter(Boolean);
+		const folds = await Promise.all(forkCommits.map(async (sha) => ({ subject: await subjectOf(checkout, sha), files: new Set(await filesOf(checkout, sha)) })));
+		for (const sha of missing) {
+			const [subject, files] = [await subjectOf(checkout, sha), await filesOf(checkout, sha)];
+			if (!folds.some((fold) => fold.subject === subject && files.every((file) => fold.files.has(file)))) return false;
+		}
+		return true;
+	}
+
+	/** The commit after which the fork's own commits start: its base, or the upstream when the fork rewrote the base's commits. @param {Worktree} tree */
+	async function landFrom(tree) {
+		const checkout = checkoutOf(tree);
+		if ((await git(checkout, "merge-base", "--is-ancestor", tree.base, "HEAD")).code === 0) return tree.base;
+		return (await rebasedOntoUpstream(checkout, tree.base)) ? UPSTREAM : undefined;
+	}
+
+	/** Returns why the fork's commits may not land on its base, or undefined when they may. @param {Worktree} tree @param {string} [extraNames] @returns {Promise<string | undefined>} */
+	async function refusal(tree, extraNames) {
+		const off = await offBranch(tree);
+		if (off) return off;
+		const checkout = checkoutOf(tree);
+		if ((await gitOut(checkout, "status", "--porcelain")) !== "") return "the worktree has uncommitted changes";
+		const from = await landFrom(tree);
+		if (!from) return `the commits do not sit on the current ${tree.base}; rebase them onto it`;
+		const range = `${from}..HEAD`;
+		if (FOLD_PREFIX.test(await gitOut(checkout, "log", "--format=%s", range))) return "a fixup!, squash! or amend! commit is left; autosquash it first";
+		const names = privateNames(extraNames);
+		if (names.test(await gitOut(checkout, "log", "-p", "--format=%B", range))) return `the commits name a private path or name matching ${names.source}`;
+		if ((await mainSnapshot(tree.repo)) !== tree.snapshot) return "the main checkout changed during the fork";
+		return undefined;
+	}
+
+	/** Whether `branch` holds commits that neither `onto`, when it resolves, nor a `PUSH_REMOTE` branch has, and whose patch `UPSTREAM` lacks. @param {string} repo @param {string} branch @param {string} onto */
+	async function unmerged(repo, branch, onto) {
+		if ((await gitOut(repo, "rev-list", "--count", `refs/heads/${branch}`, "--not", ...(await existing(repo, onto)), `--remotes=${PUSH_REMOTE}`)) === "0") return false;
+		const cherry = await git(repo, "cherry", UPSTREAM, `refs/heads/${branch}`);
+		return cherry.code !== 0 || /^\+ /m.test(cherry.out);
+	}
+
+	/** Removes the landed worktree and branch, and says what stayed. The branch is deleted without a merge check when `pushed`, or when the base or a remote branch holds all its commits. @param {Worktree} tree */
+	async function cleanup(tree, pushed = false) {
+		const removed = tree.provided ? await removeProvided(tree.path) : await git(tree.repo, "worktree", "remove", "--force", tree.path);
+		const deleted = (await hasLocal(tree.repo, tree.branch)) ? await git(tree.repo, "branch", pushed || !(await unmerged(tree.repo, tree.branch, tree.base)) ? "-D" : "-d", tree.branch) : { code: 0, out: "" };
+		const failed = [removed, deleted].filter(({ code }) => code).map(({ out }) => out.trim());
+		return failed.length ? `cleanup left files: ${failed.join("; ")}` : undefined;
+	}
+
+	/** Why the worktree must stay: files besides untracked `.context` ones that removing it would lose. @param {Worktree} tree */
+	async function keptFor(tree) {
+		const lines = (await git(checkoutOf(tree), "status", "--porcelain")).out.split("\n").filter((line) => line && !CONTEXT_FILES.test(line));
+		if (!lines.length) return undefined;
+		return `kept: ${lines.every((line) => line.startsWith("??")) ? "untracked files" : "uncommitted changes"}: worktree kept at ${tree.path} on branch ${tree.branch}`;
+	}
+
+	/** Whether every commit of the fork branch is on `PUSH_REMOTE`: on one of its branches, or with its patch in `UPSTREAM`. A failed fetch trusts none. @param {Worktree} tree */
+	async function onRemote(tree) {
+		const checkout = checkoutOf(tree);
+		if ((await offBranch(tree)) || (await git(checkout, "fetch", "-q", "--prune", PUSH_REMOTE)).code) return false;
+		const unpushed = await git(checkout, "rev-list", "--count", "HEAD", "--not", `--remotes=${PUSH_REMOTE}`);
+		if (unpushed.code === 0 && unpushed.out.trim() === "0") return true;
+		const cherry = await git(checkout, "cherry", UPSTREAM, "HEAD");
+		return cherry.code === 0 && !/^\+ /m.test(cherry.out);
+	}
+
+	/** Whether the base is the `PUSH_REMOTE` branch of the fork branch's name and a prune fetch finds it gone, or the fetch fails. @param {Worktree} tree */
+	const ownRemoteGone = async (tree) => tree.base === `${PUSH_REMOTE}/${tree.branch}` && ((await git(checkoutOf(tree), "fetch", "-q", "--prune", PUSH_REMOTE)).code !== 0 || !(await existing(checkoutOf(tree), tree.base)).length);
+
+	/** Removes the worktree and its branch when the fork left no changes besides untracked `.context` files, every commit in it is on the remote, and a base that is the fork branch's remote branch still exists. @param {Worktree} tree */
+	async function dropIfClean(tree) {
+		if (!(await exists(tree.path)) || (await ownRemoteGone(tree))) return false;
+		const status = await git(checkoutOf(tree), "status", "--porcelain");
+		const ahead = await git(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)));
+		if (status.code || ahead.code || status.out.split("\n").some((line) => line && !CONTEXT_FILES.test(line))) return false;
+		const committed = ahead.out.trim() !== "0";
+		if (committed && !(await onRemote(tree))) return false;
+		return (await cleanup(tree, committed)) === undefined;
+	}
+
+	/** The commit the worktree's HEAD was at when it last switched to `head`, or undefined when it never switched to it. @param {string} checkout @param {string} head */
+	async function switchedAt(checkout, head) {
+		const short = head.replace(/^refs\/heads\//, "");
+		const entries = (await git(checkout, "reflog", "--format=%H %gs", "HEAD")).out.split("\n");
+		return entries.find((entry) => entry.endsWith(` to ${short}`) && entry.includes(" checkout: moving from "))?.split(" ")[0];
+	}
+
+	/** Rebases the fork's clean worktree onto its base, and leaves it as it was when the base no longer descends from the commit the fork started at, or the rebase conflicts. @param {Worktree} tree */
+	async function rebaseOntoBase(tree) {
+		const checkout = checkoutOf(tree);
+		if (!tree.start || (await git(checkout, "merge-base", "--is-ancestor", tree.start, tree.base)).code || (await offBranch(tree)) || (await gitOut(checkout, "status", "--porcelain")) !== "" || (await landFrom(tree))) return;
+		if ((await git(checkout, "rebase", "-q", tree.base)).code) await git(checkout, "rebase", "--abort");
+	}
+
+	/** The remote branch other than the base that holds the tip of the branch the worktree is on, the fork branch or one the fork switched to and committed on, when the worktree is clean and has commits past the base. Only refs of `PUSH_REMOTE` count, and a failed fetch trusts none. @param {Worktree} tree */
+	async function pushedTo(tree) {
+		const checkout = checkoutOf(tree);
+		const head = (await git(checkout, "symbolic-ref", "-q", "HEAD")).out.trim();
+		if (!head || (await gitOut(checkout, "status", "--porcelain")) !== "" || (await gitOut(checkout, "rev-list", "--count", head, "--not", ...(await existing(checkout, tree.base)))) === "0") return undefined;
+		if (head !== `refs/heads/${tree.branch}` && (await switchedAt(checkout, head)) === (await gitOut(checkout, "rev-parse", head))) return undefined;
+		if ((await git(checkout, "fetch", "-q", "--prune", PUSH_REMOTE)).code) return undefined;
+		const contains = await git(checkout, "branch", "-r", "--list", `${PUSH_REMOTE}/*`, "--contains", head, "--format=%(refname:short)");
+		const remote = contains.out.split("\n").find((name) => name && !name.endsWith("/HEAD") && name !== tree.base && !name.endsWith(`/${tree.base}`));
+		return remote ? { remote, head } : undefined;
+	}
+
+	/** The remote branch the work was pushed to: the branch's upstream when it holds `head`. @param {Worktree} tree @param {string} head */
+	async function pushedRefOf(tree, head) {
+		const checkout = checkoutOf(tree);
+		const upstream = (await git(checkout, "rev-parse", "--abbrev-ref", `${tree.branch}@{upstream}`)).out.trim();
+		if (upstream.startsWith(`${PUSH_REMOTE}/`) && (await git(checkout, "merge-base", "--is-ancestor", head, upstream)).code === 0) return upstream;
+		return undefined;
+	}
+
+	/** The base, when the fork moved it from the commit it started at to its own clean HEAD by a push. A failed fetch trusts none. @param {Worktree} tree */
+	async function pushedToBase(tree) {
+		const checkout = checkoutOf(tree);
+		if (!tree.start || !tree.base.startsWith(`${PUSH_REMOTE}/`) || (await gitOut(checkout, "status", "--porcelain")) !== "" || (await git(checkout, "fetch", "-q", "--prune", PUSH_REMOTE)).code) return undefined;
+		const head = await gitOut(checkout, "rev-parse", "HEAD");
+		const base = (await existing(checkout, tree.base)).length ? await gitOut(checkout, "rev-parse", tree.base) : "";
+		return head === base && head !== tree.start ? { remote: tree.base, head } : undefined;
+	}
+
+	/** Lands the worktree's commits on its main checkout now, without a queue. Never pushes. @param {LandOptions} options @returns {Promise<Landing>} */
+	async function landNow({ tree, first, privateNames: extraNames, signal, rebase }) {
+		/** @param {string} reason @returns {Promise<Landing>} */
+		const escalate = async (reason) => ({ state: "escalated", reason, removed: await dropIfClean(tree) });
+		if (signal?.aborted) return escalate(CANCELLED);
+		if (first.type === "fork-failed") return escalate(`fork failed: ${first.reason}`);
+		if (first.type === "fork-blocked") return escalate(`fork is blocked: ${first.reason}`);
+		const pushed = (await pushedTo(tree)) ?? (await pushedToBase(tree));
+		if (signal?.aborted) return escalate(CANCELLED);
+		if (pushed && (await hasLocal(tree.repo, tree.branch)) && (await unmerged(tree.repo, tree.branch, tree.base))) return escalate(`pushed ${pushed.remote} but kept ${tree.branch} with unpushed commits`);
+		if (pushed) tree.pushedRef = await pushedRefOf(tree, pushed.head);
+		if (pushed) return { state: "landed", sha: await gitOut(checkoutOf(tree), "rev-parse", pushed.head), note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
+		if (tree.own) return !(await ownRemoteGone(tree)) && (await gitOut(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)))) === "0" ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);
+		if (rebase) await rebaseOntoBase(tree);
+		const reason = await refusal(tree, extraNames);
+		if (reason) return escalate(reason);
+		const checkout = checkoutOf(tree);
+		if ((await gitOut(checkout, "rev-list", "--count", `${tree.base}..HEAD`)) === "0") return { state: "landed", note: await cleanup(tree) };
+		if (signal?.aborted) return escalate(CANCELLED);
+		const fetched = await run(tree.repo, ["fetch", "-q", checkout, "HEAD"], signal);
+		if (fetched.code) return escalate(`could not fetch ${tree.branch} from ${checkout}: ${fetched.out.trim()}`);
+		const rebased = (await landFrom(tree)) !== tree.base;
+		if (signal?.aborted) return escalate(CANCELLED);
+		const merged = await git(tree.repo, ...(rebased ? ["reset", "-q", "--keep", "FETCH_HEAD"] : ["merge", "--ff-only", "-q", "FETCH_HEAD"]));
+		if (merged.code && (await git(tree.repo, "merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD")).code === 0)
+			return escalate(`uncommitted changes in the main checkout block landing ${tree.branch}: ${merged.out.trim()}`);
+		if (merged.code) return escalate(`${tree.base} moved during the fork; land ${tree.branch} by hand`);
+		return { state: "landed", sha: await gitOut(tree.repo, "rev-parse", "HEAD"), note: await cleanup(tree) };
+	}
+
+	return { gitOut, mainSnapshot, checkoutOf, hasLocal, existing, unmerged, refusal, dropIfClean, landNow };
+}
