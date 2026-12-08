@@ -1,4 +1,4 @@
-// Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind fails when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
+// Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. The fold keeps the text of replies already sent, marked as sent. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind fails when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
 // Also appends a short checkpoint reminder to a tool result each time another threshold of tool-result tokens builds up since the last checkpoint call, across user messages. Only the first reminder after a checkpoint call carries the advice.
 // Once per run it also names the mark or tool call to rewind to, when the run's tokens cost more to carry than a rewind costs.
 // Config: settings.json llmPrompts.checkpoint.shape (set to "result" to carry the fold in the rewind tool result instead of a separate message)
@@ -158,6 +158,16 @@ const foldRegion = (entries: Projected[], kept: number) =>
 		.filter((entry) => entry.messages.length > 0 && (entry.sourceEntry.type === "message" || entry.sourceEntry.type === "custom_message"))
 		.filter((entry) => entry.sourceEntry.type === "custom_message" || entry.sourceEntry.message?.role === "assistant" || entry.sourceEntry.message?.role === "toolResult");
 
+const SENT_MARKER = "[already sent to the user]";
+
+/** The text an assistant entry already showed the user, which a fold keeps so the reply is not given again. */
+const sentText = (entry: Projected): string => {
+	const [message] = entry.messages;
+	if (message?.role !== "assistant" || !Array.isArray(message.content)) return "";
+	const sent = message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? [block.text] : [])).join("\n");
+	return !sent || sent.startsWith(SENT_MARKER) ? sent : `${SENT_MARKER} ${sent}`;
+};
+
 type Settings = { shape?: string; nudgeTokens?: number; ceilingTokens?: number; paceMinutes?: number[] };
 const readSettings = (pi: ExtensionAPI): Settings | undefined => (pi.getSettings() as { llmPrompts?: { checkpoint?: Settings } }).llmPrompts?.checkpoint;
 
@@ -299,7 +309,7 @@ export default function (pi: ExtensionAPI) {
 		label: "Checkpoint",
 		executionMode: "sequential",
 		description:
-			"mark: remember this point and return its id (call alone, optional name). rewind (call alone): fold everything after `target` (a mark, default the latest, a tool call: `-N` for the Nth call back, `<tool>#<n>` for the nth call of that tool back, or a built-in: `user` for the last user message, `turn` for the previous exchange, `fork:<name>` for the start of a fork) into `summary` (mode summary) or the raw tool results (mode raw). User messages stay. Later marks and earlier folds inside that region are removed too. The summary must cover the marks and replaces earlier folds in the region, so it must keep their outcomes. The transcript tool still shows them. A raw fold keeps earlier folds' text. Rewinds in place on the same branch, unlike /tree.",
+			"mark: remember this point and return its id (call alone, optional name). rewind (call alone): fold everything after `target` (a mark, default the latest, a tool call: `-N` for the Nth call back, `<tool>#<n>` for the nth call of that tool back, or a built-in: `user` for the last user message, `turn` for the previous exchange, `fork:<name>` for the start of a fork) into `summary` (mode summary) or the raw tool results (mode raw). User messages and the text of replies already sent stay. Later marks and earlier folds inside that region are removed too. The summary must cover the marks and replaces earlier folds in the region, so it must keep their outcomes. The transcript tool still shows them. A raw fold keeps earlier folds' text. Rewinds in place on the same branch, unlike /tree.",
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("mark"), Type.Literal("rewind")]),
 			name: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_.-]{1,40}$" })),
@@ -373,7 +383,12 @@ export default function (pi: ExtensionAPI) {
 		return {
 			entries: [
 				...event.entries,
-				...regionIds.filter((id) => !keptIds.includes(id)).map((id) => edit(id, null)),
+				...region
+					.filter((entry) => !keptIds.includes(entry.sourceEntry.id))
+					.map((entry) => {
+						const sent = sentText(entry);
+						return edit(entry.sourceEntry.id, sent ? { content: [{ type: "text", text: sent }] } : null);
+					}),
 				inResult
 					? edit(resultEntryId, { content: [{ type: "text", text: foldText }] })
 					: { type: "custom_message" as const, customType: FOLD_TYPE, content: foldText, display: true },
