@@ -1,19 +1,19 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens. A merge alone does not start the lead's turn.
 // Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in one of these repos and has no linked issue gets a note naming the `work link` fix. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
-import fs from "node:fs";
-import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { openAsks } from "./pending-asks.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { maxWork } from "./pi-context/fork.ts";
 import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
-import { forkRegistry, pidAlive } from "./pi-context/registry.ts";
+import { forkRegistry } from "./pi-context/registry.ts";
+import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { deliveryOf } from "./pi-context/wake.ts";
 import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, parseLink, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, useLinkSources } from "./pi-context/work/links.ts";
-import { fileOf, readFile, repoDir, STATUSES, writeFile, type Status, type WorkFile, type WorkRow } from "./pi-context/work/store.ts";
+import { active, askOf, type Fork, keysOf, ownForks, workGroups } from "./pi-context/work/rows.ts";
+import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 
 export type { WorkRow };
 
@@ -26,45 +26,11 @@ type Session = Pick<ExtensionContext, "cwd" | "sessionManager">;
 /** The asks of this session, in the order they were added. */
 export const sessionWork = ({ cwd, sessionManager }: Session): WorkRow[] => readFile(fileOf(cwd, sessionManager.getSessionId())).rows;
 
-/** The open asks in the files of other sessions of the same repo that have ended (an earlier session of this process, or one whose process is gone), with their files. */
-function endedWork({ cwd, sessionManager }: Session): (WorkFile & { file: string })[] {
-	const own = fileOf(cwd, sessionManager.getSessionId());
-	const dir = repoDir(cwd);
-	let names: string[] = [];
-	try {
-		names = fs.readdirSync(dir).filter((name) => name.endsWith(".json"));
-	} catch {}
-	return names
-		.map((name) => path.join(dir, name))
-		.filter((file) => file !== own)
-		.map((file) => ({ file, ...readFile(file) }))
-		.filter(({ pid, rows }) => (pid === process.pid || !pidAlive(pid)) && rows.some((row) => row.status !== "done"));
-}
-
-type Fork = { name: string; task: string; work?: string; endedAt?: number };
-const mentions = (fork: Fork, key: string) => new RegExp(`(?<![\\w.-])${key.replace(/[.]/g, "\\.")}(?![\\w-]|\\.\\w)`).test(fork.task);
-
-/** The forks working an ask: one whose work names it. A fork without work counts when it is named after the ask, or its task names the ask while no ask bears the fork's name. */
-export const ownForks = <T extends Fork>(row: WorkRow, rows: WorkRow[], forks: T[]): T[] =>
-	forks.filter((fork) => (fork.work ? fork.work === row.key : fork.name === row.key || (!rows.some((other) => other.key === fork.name) && mentions(fork, row.key))));
-
-/** The one open ask a fork works, or undefined when it works none or several. */
-const askOf = (rows: WorkRow[], fork: Fork) => {
-	const keys = rows.filter((row) => row.status !== "done" && ownForks(row, rows, [fork]).length).map((row) => row.key);
-	return keys.length === 1 ? keys[0] : undefined;
-};
-
 /** The ask a finished fork staffs on its `next` task: the one ask that task names, else the fork's earlier work key, else the one ask its earlier task named. */
 export const resumedAsk = (ctx: Session, next: Fork, run: Fork) => {
 	const rows = sessionWork(ctx);
 	return askOf(rows, next) ?? run.work ?? askOf(rows, run);
 };
-
-const keysOf = (rows: WorkRow[], status: Status) => rows.filter((row) => row.status === status).map((row) => row.key);
-const active = (rows: WorkRow[]) => keysOf(rows, "doing").length;
-
-/** The asks grouped by status, leaving out empty groups. */
-const workGroups = (rows: WorkRow[]) => STATUSES.map((status) => [status, keysOf(rows, status)] as const).filter(([, keys]) => keys.length);
 
 const STATUS_COLOR = { doing: "accent", queued: "dim", waiting: "warning" } as const;
 
@@ -108,15 +74,6 @@ function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 			: undefined,
 	);
 	events?.emit(PANEL_SET_EVENT, undefined);
-}
-
-function pickup(ctx: Session): string | undefined {
-	const ended = endedWork(ctx).flatMap(({ rows }) => rows);
-	if (!ended.length) return undefined;
-	const doing = keysOf(ended, "doing");
-	const rest = ["queued", "waiting"].map((status) => [status, keysOf(ended, status as Status)] as const).filter(([, keys]) => keys.length);
-	const groups = [...(doing.length ? [`doing ${doing.join(", ")}`] : []), ...rest.map(([status, keys]) => `${status} ${keys.join(", ")}`)].join(" | ");
-	return `Open work of ended sessions: ${groups}. MUST adopt each with \`work start\` or end it with \`work done\` or \`work drop\`, then start queued asks while a slot is free.`;
 }
 
 const PROCESS_LIST_CHANNEL = "processes:request:list";

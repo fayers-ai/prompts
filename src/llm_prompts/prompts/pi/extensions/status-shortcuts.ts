@@ -3,7 +3,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { listAsks, openAsks } from "./pending-asks.ts";
 import { maxWork } from "./pi-context/fork.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
-import { ownForks, sessionWork, type WorkRow } from "./work.ts";
+import { ownForks } from "./pi-context/work/rows.ts";
+import { sessionWork, type WorkRow } from "./work.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { askRows, formatGit, GIT_STATUS_ARGS, group } from "./core/status.js";
 
