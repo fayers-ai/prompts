@@ -5,10 +5,13 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..common.exit_reason import ExitReason
 from . import api as github_api
+
+if TYPE_CHECKING:
+    from .contribute import BodyReport
 
 
 def repo_slug(value: str) -> str:
@@ -85,6 +88,40 @@ def checkout_of(slug: str) -> Path:
     return checkout
 
 
+_OPTIONAL_SECTIONS = ("Dependencies", "Issues")
+
+
+def _template(checkout: Path, base: str) -> str:
+    """Return the PR template on ``base``, or empty when it has none."""
+    from . import contribute
+
+    try:
+        return contribute.pr_template(checkout, base)
+    except contribute.PrBodyCheckError:
+        return ""
+
+
+def body_report(checkout: Path, base: str, template: str, body: str) -> BodyReport:
+    """Check ``body`` with the PR body checker on ``base``, else against every non-optional ``template`` section."""
+    from . import contribute
+
+    read = contribute._base_reader(checkout, base)
+    try:
+        read(contribute._PR_LIMITS_PATH)
+        read(contribute._PR_CHECKER_PATH)
+    except contribute.PrBodyCheckError:
+        filled = contribute._sections(body)
+        return contribute.BodyReport(
+            [
+                heading
+                for heading in contribute._sections(template)
+                if heading not in _OPTIONAL_SECTIONS and not filled.get(heading)
+            ],
+            "<!--" in body,
+        )
+    return contribute.check_pr_body(read, template, body)
+
+
 def run_open(slug: str, why: str, title: str | None) -> int:
     """Push the current branch of the ``slug`` checkout here and open its draft PR, unless a gate blocks it."""
     from . import contribute
@@ -108,11 +145,9 @@ def run_open(slug: str, why: str, title: str | None) -> int:
         print(f"open: {branch} has no commits over {base}.", file=sys.stderr)
         return 1
     try:
-        template = contribute.pr_template(checkout, base)
+        template = _template(checkout, base)
         body = contribute.pr_body(template, commits, why=why)
-        report = contribute.check_pr_body(
-            contribute._base_reader(checkout, base), template, body
-        )
+        report = body_report(checkout, base, template, body)
     except contribute.PrBodyCheckError as error:
         print(f"open: {error}", file=sys.stderr)
         return 1
@@ -136,7 +171,7 @@ def run_open(slug: str, why: str, title: str | None) -> int:
         "",
         title or contribute.pr_title(commits),
         commits,
-        why=why,
+        body=body,
     )
     print(f"#{number}: {'already open' if existed else 'opened as a draft'}")
     return 0

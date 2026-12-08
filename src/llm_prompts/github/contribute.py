@@ -2063,15 +2063,16 @@ def _open_pr(
     depends_on: Sequence[str] = (),
     why: str = "",
     draft: bool = True,
+    body: str = "",
 ) -> tuple[int, bool]:
-    """Open a PR for ``branch`` titled ``title``, a draft unless ``draft`` is false, and return its number, or that of the existing one and True."""
+    """Open a PR for ``branch`` titled ``title`` with ``body``, else the built body, a draft unless ``draft`` is false, and return its number, or that of the existing one and True."""
     try:
         url = open_pr(
             repo,
             base,
             f"{head_owner}{branch}",
             title,
-            pr_body(pr_template(repo, base), commits, depends_on, why),
+            body or pr_body(pr_template(repo, base), commits, depends_on, why),
             draft,
         )
     except subprocess.CalledProcessError as error:
