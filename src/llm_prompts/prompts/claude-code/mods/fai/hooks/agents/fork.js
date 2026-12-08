@@ -109,7 +109,7 @@ const readerMayNot = (tool) => READER_DENIED.includes(tool) || (tool.startsWith(
 
 export function register(on) {
   on('tool.call', async ($, e, next) =>
-    readers.has(e.agentId) && readerMayNot(e.tool) ? { result: `role reader may not use ${e.tool}. ${UPGRADE_HINT}` } : next(e))
+    readers.has(e.agentId) && readerMayNot(e.tool) ? { deny: `role reader may not use ${e.tool}. ${UPGRADE_HINT}` } : next(e))
   on('tool.call', { tool: 'mcp__fai__fork' }, async ($, e) => {
     try {
       const root = await $.session.root()

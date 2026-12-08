@@ -11,7 +11,7 @@ async function offered(surface: () => object | null, tools: string[]) {
 	return results;
 }
 
-const TOOLS = ["AskUserQuestion", "asks", "Bash"];
+const TOOLS = ["AskUserQuestion", "mcp__fai__asks", "Bash"];
 
 test("a session nothing draws is not offered the tools that wait on a user", async () => {
 	assert.deepEqual(await offered(() => null, TOOLS), [false, false, true]);
