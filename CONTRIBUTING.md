@@ -28,7 +28,10 @@ A human MUST review the change when:
 
 - It removes or weakens a MUST or MUST NOT. Strengthening one needs no review.
 - It changes what an agent may do without asking, such as push, delete or change shared state.
-- It changes the workflow for all users or frontends, such as a new rule file or mandatory skill.
+- It adds a new MUST or rewrites one in an always-loaded rule.
 - It changes rule precedence or which instructions an agent trusts.
+
+A fix, test, refactor, doc, CI change, config default or cross-repo copy is not a trigger on its own.
+CI swaps `review:human` for `review:agent` once Copilot approves an owner PR whose head has a `local-review` success.
 
 A change that greatly changes how agents work in every session MUST carry `review:maintainers`.
