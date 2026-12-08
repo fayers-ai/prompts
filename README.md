@@ -221,7 +221,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      301 |        1 |     99% |       541 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       62 |        0 |    100% |           |
-| tests/conftest.py                                                        |      543 |       26 |     95% |185, 327-328, 331, 334, 337, 348, 404, 487-498, 503-505, 523-524, 538, 615-619, 711, 946, 986, 996, 1182, 1209 |
+| tests/conftest.py                                                        |      545 |       26 |     95% |186, 339-340, 343, 346, 349, 360, 416, 499-510, 515-517, 535-536, 550, 619-623, 715, 950, 990, 1000, 1186, 1213 |
 | tests/contribute/test\_any\_repo.py                                      |       71 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_guard.py                                          |       19 |        0 |    100% |           |
@@ -258,6 +258,9 @@
 | tests/support/hooks/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | tests/support/hooks/data\_dir.py                                         |       13 |        0 |    100% |           |
 | tests/support/just\_stub.py                                              |       20 |        1 |     95% |        34 |
+| tests/support/run/\_\_init\_\_.py                                        |        0 |        0 |    100% |           |
+| tests/support/run/shard.py                                               |       15 |        1 |     93% |        18 |
+| tests/support/run/test\_shard.py                                         |       25 |        0 |    100% |           |
 | tests/support/skill\_commands.py                                         |        5 |        0 |    100% |           |
 | tests/support/temp\_root.py                                              |       19 |        3 |     84% |     20-22 |
 | tests/support/test\_fake\_just.py                                        |       14 |        0 |    100% |           |
@@ -278,7 +281,7 @@
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       41 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
-| tests/test\_conftest.py                                                  |      112 |        4 |     96% |196-198, 211 |
+| tests/test\_conftest.py                                                  |      113 |        4 |     96% |186-188, 201 |
 | tests/test\_contribute.py                                                |      508 |        0 |    100% |           |
 | tests/test\_contribute\_worktrees.py                                     |     2858 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
@@ -369,7 +372,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51170** |  **921** | **98%** |           |
+| **TOTAL**                                                                | **51213** |  **922** | **98%** |           |
 
 
 ## Setup coverage badge
