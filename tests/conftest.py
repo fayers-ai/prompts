@@ -1211,3 +1211,17 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def pytest_unconfigure(config: pytest.Config) -> None:
     release_run(RUN_DIR, os.getpid())
+
+
+PI_FORK_DEFAULTS = {
+    "ceilingTokens": 160_000,
+    "nudgeTokens": 25_000,
+    "paceMinutes": [15, 5],
+    "foldShape": "message",
+    "warmForkMaxTokens": 100_000,
+    "resumeRewindTokens": 80_000,
+    "trimStepTokens": 20_000,
+    "maxLoadPerCore": 1.5,
+    "cacheMissTokens": 20_000,
+}
+"""The ``forks.json`` values of the ``[context]`` and ``[tuning]`` defaults."""

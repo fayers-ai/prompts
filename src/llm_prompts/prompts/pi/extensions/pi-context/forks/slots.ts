@@ -1,10 +1,12 @@
 // Lets a capped number of forks run at once across a root session and its delegates, in order of priority and prompt cache deadline, and holds normal and low forks while the machine load is high.
+// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `maxLoadPerCore` from `max_load_per_core` under `[tuning]` in config.toml (the load per core over which only urgent jobs start, default 1.5)
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { installedOr } from "../installed.ts";
 
 /** How often a waiter polls the slot files. A process waits 1.5 polls before it refills a slot it freed, so other processes' waiters get it first. */
 export const SLOT_POLL = { ms: 1000 };
@@ -86,7 +88,7 @@ export class Slots {
 
 	/** Whether the load per core is over MAX_LOAD_PER_CORE, so only urgent jobs start. */
 	get overloaded(): boolean {
-		return this.load() > MAX_LOAD_PER_CORE;
+		return this.load() > installedOr("maxLoadPerCore", MAX_LOAD_PER_CORE);
 	}
 
 	/** Whether a job, or a `team` job, of `priority` started now would have to wait. */

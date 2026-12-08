@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from cline_hooks.quality.file_length import TEST_PATH
+from conftest import PI_FORK_DEFAULTS
 import pytest
 
 from llm_prompts.common.exit_reason import ExitReason
@@ -79,10 +80,7 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "issueRepos": ISSUE_REPOS,
         "compactTurns": 300,
         "compactMinutes": 120,
-        "ceilingTokens": 160000,
-        "nudgeTokens": 25000,
-        "paceMinutes": [15, 5],
-        "foldShape": "message",
+        **PI_FORK_DEFAULTS,
     }
 
 

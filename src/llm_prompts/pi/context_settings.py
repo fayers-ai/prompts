@@ -1,4 +1,4 @@
-"""The ``config.toml`` settings of pi's checkpoint extension, and their checks."""
+"""The ``config.toml`` settings of pi's extensions, and their checks."""
 
 from __future__ import annotations
 
@@ -42,13 +42,63 @@ PI_SETTINGS = (
             " message, result puts it in the rewind's tool result."
         ),
     ),
+    (
+        "tuning",
+        "warm_fork_max_tokens",
+        100_000,
+        (
+            "Context tokens over which a pi fork starts cold with a summary instead"
+            " of copying the session. A resumed fork whose prompt cache expired"
+            " starts cold past 40% of it."
+        ),
+    ),
+    (
+        "tuning",
+        "resume_rewind_tokens",
+        80_000,
+        (
+            "Context tokens at which a resumed pi fork is told to rewind its"
+            " finished detours first."
+        ),
+    ),
+    (
+        "tuning",
+        "trim_step_tokens",
+        20_000,
+        (
+            "Context tokens a pi fork grows after a trim steer before it is told to"
+            " rewind again."
+        ),
+    ),
+    (
+        "tuning",
+        "max_load_per_core",
+        1.5,
+        ("Load per core over which pi forks wait, except urgent ones."),
+    ),
+    (
+        "tuning",
+        "cache_miss_tokens",
+        20_000,
+        (
+            "Cache write and miss size in tokens at which a pi session gets a"
+            " prompt cache miss notice."
+        ),
+    ),
 )
 """The table, key, default and description of each setting.
 
 Installed prompts read them all.
 """
 
-PI_COUNTS = ("context.ceiling_tokens", "context.nudge_tokens")
+PI_COUNTS = (
+    "context.ceiling_tokens",
+    "context.nudge_tokens",
+    "tuning.warm_fork_max_tokens",
+    "tuning.resume_rewind_tokens",
+    "tuning.trim_step_tokens",
+    "tuning.cache_miss_tokens",
+)
 FOLD_SHAPES = ("message", "result")
 
 
@@ -83,3 +133,14 @@ def context_errors(config: dict[str, Any]) -> list[str]:
             f" got {table['fold_shape']!r}"
         )
     return errors
+
+
+def tuning_errors(config: dict[str, Any]) -> list[str]:
+    """Return the problem of ``tuning.max_load_per_core`` in a parsed config, if any."""
+    table = config.get("tuning")
+    if not isinstance(table, dict) or "max_load_per_core" not in table:
+        return []
+    load = table["max_load_per_core"]
+    if isinstance(load, bool) or not isinstance(load, (int, float)) or load <= 0:
+        return [f"tuning.max_load_per_core must be a number above 0, got {load}"]
+    return []

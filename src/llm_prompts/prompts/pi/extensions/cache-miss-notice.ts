@@ -1,8 +1,10 @@
 // Tells the model about a large prompt cache miss and its likely cause, by adding one line to the next tool result, or as a message at the next run start when the turn had no tool call.
+// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `cacheMissTokens` from `cache_miss_tokens` under `[tuning]` in config.toml (the cache write and miss size that gets a notice, default 20000)
 // Env: PI_CACHE_RETENTION (long means a one hour cache, otherwise five minutes), PI_CONTEXT_CHILD (a delegate's handshake, whose first request misses by design unless it resumes), PI_CONTEXT_FORK_MODE (resume for a delegate that continues its own session)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { changedPrefixParts } from "./prompt-cache-stabilizer.ts";
 import { branchOf } from "./pi-context/branch.ts";
+import { installedOr } from "./pi-context/installed.ts";
 
 /** The cache-write and missed tokens that count as a miss. */
 const MISS_TOKENS = 20_000;
@@ -61,7 +63,8 @@ function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = 
 	const prev = asRequest(entries[start])!;
 	const { usage } = current;
 	const missed = Math.min(prev.usage.input + prev.usage.cacheRead + prev.usage.cacheWrite, usage.input + usage.cacheRead + usage.cacheWrite) - usage.cacheRead;
-	if (usage.cacheWrite < MISS_TOKENS || missed < MISS_TOKENS) return;
+	const missTokens = installedOr("cacheMissTokens", MISS_TOKENS);
+	if (usage.cacheWrite < missTokens || missed < missTokens) return;
 	const gap = current.timestamp - prev.timestamp;
 	const cause =
 		entries.slice(start + 1).map(entryCause).filter(Boolean).at(-1) ??

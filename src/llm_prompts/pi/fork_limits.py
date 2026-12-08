@@ -81,6 +81,11 @@ def fork_limits_json() -> str:
         "nudgeTokens": configured("context.nudge_tokens"),
         "paceMinutes": pace_minutes(configured("context.pace_minutes")),
         "foldShape": configured("context.fold_shape"),
+        "warmForkMaxTokens": configured("tuning.warm_fork_max_tokens"),
+        "resumeRewindTokens": configured("tuning.resume_rewind_tokens"),
+        "trimStepTokens": configured("tuning.trim_step_tokens"),
+        "maxLoadPerCore": configured("tuning.max_load_per_core"),
+        "cacheMissTokens": configured("tuning.cache_miss_tokens"),
         "projects": projects or None,
     }
     return (

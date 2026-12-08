@@ -15,7 +15,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 from cline_hooks.quality.file_length import TEST_PATH
-from conftest import fake_mcp_server
+from conftest import PI_FORK_DEFAULTS, fake_mcp_server
 
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.config.settings import configured
@@ -1850,10 +1850,7 @@ class TestPiAgents:
             "issueRepos": str(configured("work.issue_repos")).split(),
             "compactTurns": 300,
             "compactMinutes": 120,
-            "ceilingTokens": 160_000,
-            "nudgeTokens": 25_000,
-            "paceMinutes": [15, 5],
-            "foldShape": "message",
+            **PI_FORK_DEFAULTS,
         }
 
         (isolated_config_dir / "config.toml").write_text(
@@ -1872,10 +1869,7 @@ class TestPiAgents:
             "issueRepos": str(configured("work.issue_repos")).split(),
             "compactTurns": 300,
             "compactMinutes": 120,
-            "ceilingTokens": 160_000,
-            "nudgeTokens": 25_000,
-            "paceMinutes": [15, 5],
-            "foldShape": "message",
+            **PI_FORK_DEFAULTS,
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())
         assert str(limits_path) in recorded["agents"]["pi"]["files"]

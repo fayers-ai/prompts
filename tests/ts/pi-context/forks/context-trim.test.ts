@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
+import { forksAgentDir, useEnv } from "../../helpers.ts";
 import { TRIM_STEER, TRIM_STEP_TOKENS, watchContext } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/steer/context-trim.ts";
 import { Registry } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
@@ -23,4 +24,15 @@ test("a reader is steered to trim its context at the limit, and again each step 
 	assert.deepEqual(steered, [TRIM_STEER]);
 	await turn(150 + TRIM_STEP_TOKENS);
 	assert.deepEqual(steered, [TRIM_STEER, TRIM_STEER]);
+});
+
+describe("with trimStepTokens in forks.json", () => {
+	useEnv(() => ({ PI_CODING_AGENT_DIR: forksAgentDir({ trimStepTokens: 5 }) }));
+
+	test("a fork is steered again once its context grows that many tokens", async () => {
+		const { steered, turn } = forkAs("reader");
+		await turn(150);
+		await turn(155);
+		assert.deepEqual(steered, [TRIM_STEER, TRIM_STEER]);
+	});
 });
