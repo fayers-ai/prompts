@@ -21,12 +21,19 @@ test("a session's AFK state file raises the fork limit by afkFactor and the work
 	writeAfkState(dir, "s1", true);
 	assert.equal(afkActive(dir), true);
 	assert.equal(maxLive(dir), 8);
-	assert.equal(maxWork(dir), 10);
+	assert.equal(maxWork(dir, undefined, "s1"), 10);
 	fs.writeFileSync(path.join(dir, "pi-context", "forks.json"), '{"maxLive":4,"maxWork":3,"maxWorkAfk":7,"afkFactor":2}');
-	assert.equal(maxWork(dir), 7);
+	assert.equal(maxWork(dir, undefined, "s1"), 7);
 	writeAfkState(dir, "s1", false);
 	assert.equal(maxLive(dir), 4);
-	assert.equal(maxWork(dir), 3);
+	assert.equal(maxWork(dir, undefined, "s1"), 3);
+});
+
+test("another session being AFK leaves the work limit of this session", () => {
+	const { dir } = setup();
+	writeAfkState(dir, "other", true);
+	assert.equal(maxWork(dir, undefined, "s1"), 3);
+	assert.equal(maxWork(dir, undefined, "other"), 10);
 });
 
 test("afkFactor below 1 lowers the fork limit, to at least 1", () => {

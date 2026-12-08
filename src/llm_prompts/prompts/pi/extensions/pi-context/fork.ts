@@ -158,8 +158,8 @@ const rawForkSettings = (pi: ExtensionAPI) => ((pi.getSettings?.() as { llmPromp
 /** The most writer and team forks, and the most forks of a role that does not write, that run at once, scaled by `afkFactor` of the installed `pi-context/forks.json` while a session is AFK: `maxLive` and `maxReaders` of that file when each is a positive integer, else the default. */
 export const maxLive = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxLive", DEFAULT_MAX_LIVE, agentDir), installedValue("afkFactor", agentDir), agentDir), maxReaders = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxReaders", DEFAULT_MAX_READERS, agentDir), installedValue("afkFactor", agentDir), agentDir);
 
-/** The most user asks in progress at once in one session in `cwd`: `maxWorkAfk` of the installed `pi-context/forks.json` while a session is AFK, else `maxWork`, for `cwd`, when it is a positive integer, else the default. */
-export const maxWork = (agentDir = getAgentDir(), cwd?: string) => afkActive(agentDir) ? installedLimit("maxWorkAfk", DEFAULT_MAX_WORK_AFK, agentDir, cwd) : installedLimit("maxWork", DEFAULT_MAX_WORK, agentDir, cwd);
+/** The most user asks in progress at once in session `sessionId` in `cwd`: `maxWorkAfk` of the installed `pi-context/forks.json` while that session is AFK, else `maxWork`, for `cwd`, when it is a positive integer, else the default. */
+export const maxWork = (agentDir = getAgentDir(), cwd?: string, sessionId?: string) => sessionId !== undefined && afkActive(agentDir, sessionId) ? installedLimit("maxWorkAfk", DEFAULT_MAX_WORK_AFK, agentDir, cwd) : installedLimit("maxWork", DEFAULT_MAX_WORK, agentDir, cwd);
 
 function installedLimit(key: string, fallback: number, agentDir: string, cwd?: string): number {
 	const limit = installedValue(key, agentDir, cwd);
