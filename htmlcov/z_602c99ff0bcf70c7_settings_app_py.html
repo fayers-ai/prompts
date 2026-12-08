@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_602c99ff0bcf70c7_tool_settings_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 15:29 +0000
+            created at 2026-12-08 15:47 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -743,7 +743,7 @@
     <p class="pln"><span class="n"><a id="t661" href="#t661">661</a></span><span class="t"><span class="str">        &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t662" href="#t662">662</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">scope</span> <span class="key">or</span> <span class="nam">scope</span> <span class="key">in</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_repos</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t663" href="#t663">663</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ValueError</span><span class="op">(</span><span class="str">&quot;Enter a repo that is not listed yet, as owner/repo&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t664" href="#t664">664</a></span><span class="t">        <span class="nam">limit</span> <span class="op">=</span> <span class="nam">next</span><span class="op">(</span><span class="nam">s</span> <span class="key">for</span> <span class="nam">s</span> <span class="key">in</span> <span class="nam">SETTINGS</span> <span class="key">if</span> <span class="nam">s</span><span class="op">.</span><span class="nam">table</span> <span class="op">==</span> <span class="str">&quot;reviews&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t664" href="#t664">664</a></span><span class="t">        <span class="nam">limit</span> <span class="op">=</span> <span class="nam">next</span><span class="op">(</span><span class="nam">s</span> <span class="key">for</span> <span class="nam">s</span> <span class="key">in</span> <span class="nam">SETTINGS</span> <span class="key">if</span> <span class="nam">s</span><span class="op">.</span><span class="nam">key</span> <span class="op">==</span> <span class="str">&quot;max_in_flight&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t665" href="#t665">665</a></span><span class="t">        <span class="nam">value</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_own</span><span class="op">[</span><span class="nam">limit</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t666" href="#t666">666</a></span><span class="t">        <span class="nam">self</span><span class="op">.</span><span class="nam">_repos</span><span class="op">[</span><span class="nam">scope</span><span class="op">]</span> <span class="op">=</span> <span class="nam">value</span> <span class="key">if</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">value</span><span class="op">,</span> <span class="nam">int</span><span class="op">)</span> <span class="key">else</span> <span class="nam">int</span><span class="op">(</span><span class="nam">limit</span><span class="op">.</span><span class="nam">default</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t667" href="#t667">667</a></span><span class="t">        <span class="nam">node</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_find</span><span class="op">(</span><span class="nam">repos</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -963,7 +963,7 @@
             <a class="nav" href="z_602c99ff0bcf70c7_tool_settings_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 15:29 +0000
+            created at 2026-12-08 15:47 +0000
         </p>
     </div>
 </footer>
