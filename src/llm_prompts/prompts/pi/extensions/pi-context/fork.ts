@@ -22,7 +22,7 @@ import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thous
 import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts";
-import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts"; import { cacheKeyOf, resumeKey, warmUp } from "./forks/cache/warmup.ts";
+import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { attachWork, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts"; import { cacheKeyOf, resumeKey, warmUp } from "./forks/cache/warmup.ts";
 import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedValue } from "./installed.ts";
 
@@ -930,10 +930,10 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		label: "Fork steer",
 		description: "Send a message to a live background fork. It reaches the fork after its current tool calls, before its next model call. A finished fork instead resumes in the background with the message as its new task, at priority when given. A fork whose last prompt ended before it replied queues the message as its next task.",
 		promptSnippet: "Steer a live background fork, or resume a finished one",
-		parameters: Type.Object({ name: Type.String({ description: "Name of the background fork" }), message: Type.String({ description: "What the fork should do differently or also do" }), turns: TURNS_PARAM, priority: PRIORITY_PARAM }),
+		parameters: Type.Object({ name: Type.String({ description: "Name of the background fork" }), message: Type.String({ description: "What the fork should do differently or also do" }), work: Type.Optional(Type.String({ description: "The key of the work ask a running fork staffs from now on, for a fork started without one" })), turns: TURNS_PARAM, priority: PRIORITY_PARAM }),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
-			assertMayFork();
+			assertMayFork(ctx, params.work); attachWork(registry, params.name, params.work);
 			return steerFork(ctx, params.name, params.message, toolCallId, true, params.turns, params.priority);
 		},
 	});

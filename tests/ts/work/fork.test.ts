@@ -33,3 +33,17 @@ test("fork_resume and fork_steer given a work ask key name the fork that staffs 
 	await assert.rejects(tools.fork_resume.execute("r", { name: "staffed-ask" }, undefined, undefined, ctx), hint);
 	await assert.rejects(tools.fork_resume.execute("r", { name: "staffed-ask", task: "t" }, undefined, undefined, ctx), hint);
 });
+
+test("fork_steer with a work key attaches a running fork with no work key to that ask", async () => {
+	const tools: Record<string, any> = {};
+	const pi = { on: () => {}, registerTool: (tool: any) => (tools[tool.name] = tool), getActiveTools: () => [], getAllTools: () => [] } as any;
+	const background = new Background(pi);
+	background.steer = async () => undefined;
+	registerFork(pi, [process.execPath], background);
+	const cwd = addAsks(agentDir, tempDir("fork-work-attach-repo"), ["attach-ask"]);
+	const ctx = { cwd, model: { provider: "prov", id: "mod" }, sessionManager: { getSessionId: () => "main-id", getBranch: () => [] } };
+	registryOf().start({ id: "loose1", name: "loose", role: "writer", state: "running", task: "t", startedAt: 1 });
+	await assert.rejects(tools.fork_steer.execute("s", { name: "loose", message: "m", work: "nope" }, undefined, undefined, ctx), /unknown ask "nope"/);
+	await tools.fork_steer.execute("s", { name: "loose", message: "m", work: "attach-ask" }, undefined, undefined, ctx);
+	assert.equal(registryOf().get("loose1")?.work, "attach-ask");
+});
