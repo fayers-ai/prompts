@@ -222,7 +222,7 @@
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
 | tests/guards/names/test\_publish.py                                      |       78 |        1 |     99% |        24 |
 | tests/guards/test\_draft\_pr.py                                          |       29 |        0 |    100% |           |
-| tests/guards/test\_fails\_closed.py                                      |       26 |        0 |    100% |           |
+| tests/guards/test\_fails\_closed.py                                      |       31 |        0 |    100% |           |
 | tests/guards/test\_leak\_names.py                                        |      155 |        0 |    100% |           |
 | tests/guards/test\_pi\_blocks.py                                         |       74 |        0 |    100% |           |
 | tests/guards/test\_primary\_push.py                                      |       68 |        0 |    100% |           |
@@ -356,7 +356,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **50633** |  **905** | **98%** |           |
+| **TOTAL**                                                                | **50638** |  **905** | **98%** |           |
 
 
 ## Setup coverage badge
