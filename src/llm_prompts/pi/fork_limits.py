@@ -59,6 +59,12 @@ def fork_limits_json() -> str:
         "maintenanceDir": str(Path(str(dir_)).expanduser())
         if (dir_ := configured("maintenance.dir"))
         else None,
+        "maintenanceWatcher": configured("maintenance.watcher") or None,
+        "watcherModel": configured("maintenance.watcher_model") or None,
+        "watcherMemories": memories
+        if (memories := configured("maintenance.watcher_memories")) != "off"
+        else None,
+        "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
         "issueRepos": str(configured("work.issue_repos")).split() or None,
         "projects": projects or None,
     }

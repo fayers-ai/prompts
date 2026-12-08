@@ -3,13 +3,16 @@
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
+// With the watcher on, sends the delta of each lead user turn to a cheap model in the background at its settle, and adds the findings over the confidence threshold to the next note. It never uses the main model.
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
+// Config: maintenanceWatcher, watcherModel (<provider>/<id>), watcherMemories (off or suggest) and watcherBudgetUsd (0: no cap) in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched)
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { maintenanceOn } from "./pi-context/installed.ts";
+import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { BUDGET_REACHED, MAX_OUTPUT_TOKENS, MISSING_MODEL, maxCallCost, WATCHER_PROMPT, deltaLine, findingLines, watcherNote } from "./core/watcher.js";
+import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
 import { expandHome } from "./pi-context/roles.ts";
 
 const CLASS_CHARS = 120;
@@ -136,6 +139,77 @@ function watchRetrospective(pi: ExtensionAPI) {
 	});
 }
 
+/** Asks the watcher model about one turn, and returns the call's cost, the note lines of its findings, and any failure. */
+async function askWatcher(ctx: ExtensionContext, model: NonNullable<ReturnType<ExtensionContext["modelRegistry"]["find"]>>, turn: string) {
+	const answer = await ctx.modelRegistry
+		.streamSimple(model, { systemPrompt: WATCHER_PROMPT, messages: [{ role: "user", content: turn, timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS })
+		.result();
+	const cost = answer.usage?.cost?.total ?? 0;
+	if (answer.stopReason === "error" || answer.stopReason === "aborted") return { cost, lines: [], failure: answer.errorMessage ?? answer.stopReason };
+	const text = answer.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+	return { cost, lines: findingLines(text, installedValue("watcherMemories") === "suggest"), failure: undefined };
+}
+
+/** Sends each lead user turn's delta to the watcher model in the background, and returns a function that takes the note text its replies gave. */
+function watchTurns(pi: ExtensionAPI) {
+	const delta: string[] = [];
+	let [userSpoke, settledSpoke, missingNoted, inFlight, exhausted, spent, settled] = [false, false, false, false, false, 0, 0];
+	const findings: string[] = [];
+	const notices: string[] = [];
+
+	pi.on("message_end", (event) => {
+		const message = event.message as { role: string };
+		if (message.role === "user") userSpoke = true;
+		const line = deltaLine(message);
+		if (line) delta.push(line);
+	});
+
+	/** The configured watcher model, or undefined with a one-time notice when it is unset or unknown. */
+	const watcherModel = (ctx: ExtensionContext) => {
+		const name = String(installedValue("watcherModel") ?? "");
+		const [provider, ...id] = name.split("/");
+		const model = provider && id.length ? ctx.modelRegistry.find(provider, id.join("/")) : undefined;
+		if (!(model || missingNoted)) notices.push(provider ? `Maintenance watcher: ${name} is not available, so the watcher is off.` : MISSING_MODEL);
+		missingNoted ||= !model;
+		return model;
+	};
+
+	const budget = () => Number(installedValue("watcherBudgetUsd") ?? 0);
+	const exhaust = () => {
+		exhausted ||= notices.push(BUDGET_REACHED) > 0;
+	};
+	const watching = (ctx: ExtensionContext) => maintenanceOn(ctx.cwd) && installedValue("maintenanceWatcher") === true && !exhausted;
+
+	/** Sends the delta up to the last settle when a user message came before it and no call is running, then checks again once that call ends. */
+	const check = (ctx: ExtensionContext) => {
+		if (inFlight) return;
+		const [turn, spoke] = [delta.splice(0, settled).join("\n"), settledSpoke];
+		[settled, settledSpoke] = [0, false];
+		const model = spoke && watching(ctx) ? watcherModel(ctx) : undefined;
+		if (!model) return;
+		if (budget() > 0 && spent + maxCallCost(model.cost, [WATCHER_PROMPT, turn]) > budget()) return exhaust();
+		inFlight = true;
+		void askWatcher(ctx, model, turn)
+			.then(({ cost, lines, failure }) => {
+				spent += cost;
+				if (budget() > 0 && spent >= budget()) exhaust();
+				if (failure) notices.push(`Maintenance watcher call failed: ${failure}`);
+				findings.push(...lines);
+			}, (error: unknown) => void notices.push(`Maintenance watcher call failed: ${error}`))
+			.finally(() => {
+				inFlight = false;
+				check(ctx);
+			});
+	};
+
+	pi.on("agent_before_settle", (_event, ctx) => {
+		[settled, settledSpoke, userSpoke] = [delta.length, settledSpoke || userSpoke, false];
+		check(ctx);
+	});
+
+	return () => [watcherNote(findings.splice(0)), ...notices.splice(0)].filter(Boolean).join("\n");
+}
+
 /** Failures by class, with how often each exact call, by hash, failed. */
 type Pending = Map<string, { count: number; isNew: boolean; call: string; exact: Map<string, number>; open: boolean; noted: boolean }>;
 
@@ -157,6 +231,7 @@ export default function (pi: ExtensionAPI) {
 	const known = new Set<string>();
 	const covered = new Set<string>();
 	watchRetrospective(pi);
+	const watched = watchTurns(pi);
 	let pending: Pending = new Map();
 
 	const actOn = (toolName: string, input: Record<string, unknown> | undefined) => {
@@ -196,10 +271,11 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", () => {
-		if (!pending.size) return undefined;
+		const turnNote = watched();
+		const message = (content: string) => ({ message: { customType: "failure-watch", content, display: false } });
+		if (!pending.size) return turnNote ? message(turnNote) : undefined;
 		const entries = [...pending].map(([failure, each]) => ({ failure, ...each, isNew: each.isNew && !covered.has(failure) }));
 		pending = new Map(entries.filter(({ open }) => open).map(({ failure, ...each }) => [failure, { ...each, isNew: false, noted: true }]));
-		const content = noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) })));
-		return { message: { customType: "failure-watch", content, display: false } };
+		return message([noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) }))), turnNote].filter(Boolean).join("\n\n"));
 	});
 }
