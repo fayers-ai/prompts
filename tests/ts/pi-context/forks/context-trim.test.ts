@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TRIM_STEER, watchContext } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/steer/context-trim.ts";
+import { TRIM_STEER, TRIM_STEP_TOKENS, watchContext } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/steer/context-trim.ts";
 import { Registry } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 /** Fork `a` of `role` watched against a 100-token limit, with `turn(tokens)` ending an assistant turn at that context size. */
@@ -14,14 +14,13 @@ function forkAs(role: string) {
 	return { steered, turn };
 }
 
-test("only a writer is steered, once, to trim its context when it crosses the limit", async () => {
-	const { steered, turn } = forkAs("writer");
+test("a reader is steered to trim its context at the limit, and again each step it grows past the last steer", async () => {
+	const { steered, turn } = forkAs("reader");
 	await turn(99);
 	assert.deepEqual(steered, []);
-	await turn(100);
 	await turn(150);
+	await turn(150 + TRIM_STEP_TOKENS - 1);
 	assert.deepEqual(steered, [TRIM_STEER]);
-	const reader = forkAs("reader");
-	await reader.turn(500);
-	assert.deepEqual(reader.steered, []);
+	await turn(150 + TRIM_STEP_TOKENS);
+	assert.deepEqual(steered, [TRIM_STEER, TRIM_STEER]);
 });
