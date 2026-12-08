@@ -371,7 +371,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		const readMcp = [...settings.readMcp, ...readOnlyMcp(withReadMcp(role, settings.readMcp), pi.getAllTools())];
 		const allowed = withReadMcp(role, readMcp);
 		bridge = mcp && (await serveBridge({ role: allowed, execute: mcp }));
-		const main = bridge && describeMain(pi, ctx, model ? (role.name === "team" ? allowed : declaredRole(role)) : undefined, readBridgeConfig(handshake)?.tools);
+		const main = bridge && ((started?.role.name === role.name && readBridgeConfig(handshake)) || describeMain(pi, ctx, model ? (role.name === "team" ? allowed : declaredRole(role)) : undefined, readBridgeConfig(handshake)?.tools));
 		const route = main && bridge ? { ...main, socket: bridge.socket } : forward && narrowBridge(forward, allowed);
 		fs.writeFileSync(handshake, JSON.stringify({ role: role.name, ...(stub && { stub }), worktree, repo, inherited, ...(!model && warm), ...(model && started && { billedFrom: started.billedFrom, cacheKey: started.cacheKey }), readMcp, bridge: route, section: started ? started.section : (main || describeMain(pi, ctx)).section }), { mode: 0o600 });
 		if (model) fs.writeFileSync(cardFile, COLD_CARD, { mode: 0o600 });

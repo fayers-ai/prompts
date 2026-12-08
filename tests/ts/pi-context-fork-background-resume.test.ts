@@ -80,6 +80,31 @@ describe("fork tool", () => {
 				}
 			});
 
+			test("keeps the bridge description of its first run when main's prompt changed", async () => {
+				const modes = path.join(agentDir, "bridged-modes.log");
+				try {
+					process.env.STUB_MODES = modes;
+					const { background, ctx, begin } = await start({ task: "STUB_HANG", name: "kept" });
+					const run = () => registryOf().all().find((candidate) => candidate.name === "kept")!;
+					const bridge = () => JSON.parse(fs.readFileSync(path.join(run().files!, "handshake.json"), "utf8")).bridge;
+					await childStarted(modes, run().id);
+					const { socket: _socket, ...first } = bridge();
+					assert.equal(first.section, "semble (codemode)");
+					await background.shutdown();
+					registryOf().update(run().id, { endedBy: "reload" });
+					ctx.getSystemPrompt = () => "no servers section yet";
+					reopen();
+					await begin({ reason: "reload" }, ctx);
+					await childStarted(modes, run().id, "resume");
+					const { socket, ...resumed } = bridge();
+					assert.deepEqual(resumed, first);
+					assert.ok(socket);
+					await background.shutdown();
+				} finally {
+					delete process.env.STUB_MODES;
+				}
+			});
+
 			test("reaches main's MCP tools once main has run a tool", async () => {
 				assert.match(await resumeQueued(true), /echo: ran mcp__semble__search/);
 			});
