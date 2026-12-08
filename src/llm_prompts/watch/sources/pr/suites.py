@@ -42,7 +42,7 @@ def settle_ci(
     concluded: Callable[[dict[str, Any], str], bool],
     missing: Callable[[], set[str]],
 ) -> str:
-    """Fail where a workflow failed to start, and hold a pass while a check is missing.
+    """Fail where a workflow failed to start, and hold ci while a check is missing.
 
     Returns:
         The ci field: `approval` where a workflow waits for a maintainer.
@@ -50,7 +50,7 @@ def settle_ci(
     suites = list(suites)
     if any(concluded(suite, "startup_failure") for suite in suites):
         return "fail"
-    if ci == "pass" and missing():
+    if ci in {"pass", "none"} and missing():
         ci = "pending"
     return (
         "approval"

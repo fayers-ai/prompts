@@ -24,6 +24,7 @@ def _next_actor(fields: Mapping[str, str]) -> str:
         (fields["conflicts"] == "true", "the author rebases it"),
         (fields["draft"] == "true", "the author marks it ready"),
         (fields["ci"] == "approval", "a reviewer approves the workflow run"),
+        (fields["ci"] == "stuck", "the author reruns the stuck job"),
         (fields["ci"] == "pending", "CI finishes"),
         (reviewable, "a reviewer approves it"),
         (fields["auto_merge"] == "true", "the merge queue merges it"),

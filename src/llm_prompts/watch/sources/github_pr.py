@@ -19,6 +19,7 @@ from .pr.blockers import (
     blocking_labels,
     merge_blockers,
 )
+from .pr.runs import current_runs
 from .pr.suites import copilot_review, required_checks, settle_ci
 from .github_triage import is_expected
 from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare, utc_time
@@ -33,58 +34,13 @@ ADVISORY_JOBS = {
 DEFAULT_IGNORED_STATUSES = ("codeowner-review",)
 UNBLOCKED_STATUS = "unblocked"
 STATUS_REPOST_SECONDS = 300
+STUCK_SECONDS = 3600
 REVIEW_CONFIG = ".github/review.json"
-
-
-def _job(run: dict[str, Any]) -> tuple[object, ...] | None:
-    """A check's identity across reruns, or None where GitHub gave no stable one."""
-    attempt_key: tuple[object, ...] | None = run.get("attempt_key")
-    if attempt_key:
-        return attempt_key
-    suite = (run.get("check_suite") or {}).get("id")
-    external_id = run.get("external_id")
-    return (run["name"], suite, external_id) if suite and external_id else None
 
 
 def _advisory_job(workflow_run: dict[str, Any]) -> str | None:
     """The name of the job that runs outside CI in workflow_run's workflow, if any."""
     return ADVISORY_JOBS.get(str(workflow_run.get("path", "")).split("@")[0])
-
-
-def _order(run: dict[str, Any]) -> tuple[int, int]:
-    return run.get("run_attempt", 0), run["id"]
-
-
-def _superseded(run: dict[str, Any], runs: list[dict[str, Any]]) -> bool:
-    """Whether run was cancelled and a newer run of its workflow has a run of its name."""
-    workflow = run.get("workflow")
-    return (
-        run["conclusion"] == "cancelled"
-        and workflow is not None
-        and any(
-            other["name"] == run["name"]
-            and other.get("workflow") == workflow
-            and other["workflow_run"] > run["workflow_run"]
-            for other in runs
-        )
-    )
-
-
-def _current(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each job's latest run, plus its earlier cancelled runs unless the latest succeeded, without superseded runs."""
-    runs = [run for run in runs if not _superseded(run, runs)]
-    latest: dict[tuple[object, ...], dict[str, Any]] = {}
-    for run in runs:
-        job = _job(run)
-        if job and (job not in latest or _order(run) > _order(latest[job])):
-            latest[job] = run
-    return [
-        run
-        for run in runs
-        if (job := _job(run)) is None
-        or run is latest[job]
-        or (run["conclusion"] == "cancelled" and latest[job]["conclusion"] != "success")
-    ]
 
 
 def _ignored_statuses() -> set[str]:
@@ -104,7 +60,7 @@ def _ci(
     labels: list[str],
     edited: str,
 ) -> str:
-    current = _current(runs)
+    current = current_runs(runs)
     failed = [item for item in statuses if item["state"] in {"failure", "error"}]
     if any(
         not (edited >= item["updated_at"] and edited >= rest.now(STATUS_REPOST_SECONDS))
@@ -116,6 +72,12 @@ def _ci(
         for item in failed
     ) or any(run["conclusion"] in FAILED_CONCLUSIONS for run in current):
         return "fail"
+    if any(
+        run["status"] != "completed"
+        and (run.get("started_at") or now()) < now(STUCK_SECONDS)
+        for run in current
+    ):
+        return "stuck"
     ignored = _ignored_statuses() | (
         {UNBLOCKED_STATUS}
         if DEPENDENCY_LABEL in labels
@@ -192,16 +154,19 @@ class GithubPrSource(CachedRest):
     default_interval: ClassVar[float] = 30.0
     aliases: ClassVar[Mapping[str, Sequence[str]]] = {
         "merged": ["merged=true"],
-        "ci": ["ci=pass", "ci=fail", "ci=cancelled", "ci=approval"],
+        "ci": ["ci=pass", "ci=fail", "ci=cancelled", "ci=approval", "ci=stuck"],
         "ci=failure": ["ci=fail"],
         "ready": ["ready=true"],
         "approval": ["ci=approval"],
+        "stuck": ["ci=stuck"],
         "update": ["changed:reviews"],
         "comments": ["changed:comments"],
         "conflicts": ["conflicts=true"],
         "blocked": ["blocked=true"],
         "merge_blocked": ["merge_blocked=true"],
         "stalled": ["stalled=true"],
+        "missing_checks": ["missing_checks=true"],
+        "unqueued": ["unqueued=true"],
         "dequeued": ["dequeued=true"],
     }
     terminal: ClassVar[Sequence[str]] = ["merged=true", "state=CLOSED"]
@@ -209,7 +174,7 @@ class GithubPrSource(CachedRest):
         "state": ["OPEN", "CLOSED"],
         "merged": BOOLEAN,
         "approved": BOOLEAN,
-        "ci": ["pass", "fail", "cancelled", "pending", "approval", "none"],
+        "ci": ["pass", "fail", "cancelled", "pending", "approval", "stuck", "none"],
         "conflicts": BOOLEAN,
         "draft": BOOLEAN,
         "auto_merge": [*BOOLEAN, "null"],
@@ -217,6 +182,8 @@ class GithubPrSource(CachedRest):
         "blocked": BOOLEAN,
         "merge_blocked": BOOLEAN,
         "stalled": BOOLEAN,
+        "missing_checks": BOOLEAN,
+        "unqueued": BOOLEAN,
         "dequeued": BOOLEAN,
     }
 
@@ -398,6 +365,64 @@ class GithubPrSource(CachedRest):
             for run in runs
         ]
 
+    def _ci_state(
+        self, pull: dict[str, Any], labels: list[str]
+    ) -> tuple[str, bool, bool]:
+        """Read the ci field, whether a required check is missing past STUCK_SECONDS, and whether CI passed that long ago."""
+        sha = pull["head"]["sha"]
+        if self._head and not sha.startswith(self._head):
+            return "pending", False, False
+        commit = f"repos/{self._repo}/commits/{sha}"
+        runs = self._with_attempts(
+            [
+                run
+                for run in self._get_all(
+                    f"{commit}/check-runs?filter=all&per_page=100", "check_runs"
+                )
+                if not self._is_advisory(run)
+            ]
+        )
+        statuses = self._get_all(f"{commit}/status{PAGE}", "statuses")
+        ci = _ci(runs, statuses, labels, pull.get("updated_at") or "")
+        if (ci == "cancelled" and self._rerun_may_follow(sha, runs)) or (
+            ci == "pass" and any(run.get("head_sha", sha) != sha for run in runs)
+        ):
+            ci = "pending"
+        missing = (
+            required_checks(
+                self._get(
+                    f"repos/{self._repo}/rules/branches/{pull['base']['ref']}",
+                    optional=True,
+                )[0]
+                if (pull.get("base") or {}).get("ref")
+                else None
+            )
+            - _ignored_statuses()
+            - {run["name"] for run in runs}
+            - {item["context"] for item in statuses}
+            if ci in {"pass", "none"}
+            else set()
+        )
+        ci = settle_ci(
+            ci,
+            self._get_all(f"{commit}/check-suites{PAGE}", "check_suites"),
+            self._concluded,
+            lambda: missing,
+        )
+
+        def idle() -> bool:
+            return max(
+                [run.get("completed_at") or "" for run in runs]
+                + [item["updated_at"] for item in statuses]
+                or [self._get(commit)[0]["commit"]["committer"]["date"]]
+            ) < now(STUCK_SECONDS)
+
+        return (
+            ci,
+            ci == "pending" and bool(missing) and idle(),
+            ci == "pass" and idle(),
+        )
+
     def poll(self) -> Fields:
         """Return the pull request's current fields."""
         pulls = f"repos/{self._repo}/pulls/{self._number}"
@@ -425,43 +450,7 @@ class GithubPrSource(CachedRest):
                 and (comment.get("user") or {}).get("login") == author
             )
         ]
-        if self._head and not sha.startswith(self._head):
-            ci = "pending"
-        else:
-            commit = f"repos/{self._repo}/commits/{sha}"
-            runs = self._with_attempts(
-                [
-                    run
-                    for run in self._get_all(
-                        f"{commit}/check-runs?filter=all&per_page=100", "check_runs"
-                    )
-                    if not self._is_advisory(run)
-                ]
-            )
-            statuses = self._get_all(f"{commit}/status{PAGE}", "statuses")
-            ci = _ci(runs, statuses, labels, pull.get("updated_at") or "")
-            if (ci == "cancelled" and self._rerun_may_follow(sha, runs)) or (
-                ci == "pass" and any(run.get("head_sha", sha) != sha for run in runs)
-            ):
-                ci = "pending"
-            ci = settle_ci(
-                ci,
-                self._get_all(f"{commit}/check-suites{PAGE}", "check_suites"),
-                self._concluded,
-                lambda: (
-                    required_checks(
-                        self._get(
-                            f"repos/{self._repo}/rules/branches/{pull['base']['ref']}",
-                            optional=True,
-                        )[0]
-                        if (pull.get("base") or {}).get("ref")
-                        else None
-                    )
-                    - _ignored_statuses()
-                    - {run["name"] for run in runs}
-                    - {item["context"] for item in statuses}
-                ),
-            )
+        ci, missing_checks, settled = self._ci_state(pull, labels)
         queued = (
             bool(
                 queue_events
@@ -509,6 +498,14 @@ class GithubPrSource(CachedRest):
             "dequeued": str(
                 self._dequeues(queue_events, lambda: self._get(pulls)[0]["merged"])
                 and not pull.get("draft")
+            ).lower(),
+            "missing_checks": str(missing_checks).lower(),
+            "unqueued": str(
+                settled
+                and pull.get("mergeable_state") == "clean"
+                and pull["state"] == "open"
+                and not pull.get("draft")
+                and pull.get("auto_merge") is not None
             ).lower(),
             "stalled": str(
                 pull["state"] == "open"
