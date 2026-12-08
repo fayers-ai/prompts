@@ -1,4 +1,4 @@
-// Spools one session's totals (model calls, cost, context, cache reads, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits) when the session ends, then runs `llm-prompts session-telemetry` to post them. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
+// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `llm-prompts session-telemetry` to post them. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
 // Config: telemetry-spool.json in the pi agent directory, written by llm-prompts install
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -9,7 +9,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { SAVED_EVENT } from "./context-dedupe.ts";
 
 type Clock = { inference?: number; tools: number; userTools: number; prompts: number; last: number; idleSince?: number; prCalls: Set<string> };
-type Totals = { model: string; calls: number; cost: number; context: number; peak: number; cacheRead: number; compactions: number; dedupeChars: number; inferenceMs: number; commandMs: number; userMs: number; startedAt: number; clock: Clock };
+type Totals = { model: string; calls: number; cost: number; context: number; peak: number; cacheRead: number; inputTokens: number; outputTokens: number; cacheWriteTokens: number; toolMs: Record<string, number>; shellMs: Record<string, number>; compactions: number; dedupeChars: number; inferenceMs: number; commandMs: number; userMs: number; startedAt: number; clock: Clock };
 
 const TOTALS = Symbol.for("llm-prompts.session-telemetry");
 const SESSION_START_ENV = "LLM_PROMPTS_SESSION_START_MS";
@@ -17,9 +17,12 @@ const USER_TOOLS = new Set(["ask_user"]);
 const USER_INPUT = new Set(["interactive", "rpc"]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/;
 const PR_URL = /\/pull\/\d+/;
+const running = new Map<string, { tool: string; binary?: string; at: number }>();
+/** Returns the program name a shell command starts, without its arguments or directory. */
+const binaryOf = (command: string) => path.basename(command.trim().split(/\s+/).find((word) => !/^\w+=/.test(word)) ?? "");
 const store = globalThis as { [TOTALS]?: Totals };
 const fresh = (now = Date.now()): Totals => ({
-	...{ model: "", calls: 0, cost: 0, context: 0, peak: 0, cacheRead: 0, compactions: 0, dedupeChars: 0, inferenceMs: 0, commandMs: 0, userMs: 0, startedAt: now },
+	...{ model: "", calls: 0, cost: 0, context: 0, peak: 0, cacheRead: 0, inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, toolMs: {}, shellMs: {}, compactions: 0, dedupeChars: 0, inferenceMs: 0, commandMs: 0, userMs: 0, startedAt: now },
 	clock: { tools: 0, userTools: 0, prompts: 0, last: now, idleSince: now, prCalls: new Set() },
 });
 const send = (stats?: object) =>
@@ -85,9 +88,9 @@ export default function (pi: ExtensionAPI) {
 		if (sums.clock.inference !== undefined) sums.inferenceMs += Date.now() - sums.clock.inference;
 		sums.clock.inference = undefined;
 		if (!message.usage) return;
-		const { input, cacheRead, cacheWrite, cost } = message.usage;
+		const { input, output, cacheRead, cacheWrite, cost } = message.usage;
 		const context = input + cacheRead + cacheWrite;
-		Object.assign(sums, { model: `${message.provider}/${message.model}`, calls: sums.calls + 1, cost: sums.cost + (cost?.total ?? 0), context: sums.context + context, peak: Math.max(sums.peak, context), cacheRead: sums.cacheRead + cacheRead });
+		Object.assign(sums, { model: `${message.provider}/${message.model}`, calls: sums.calls + 1, cost: sums.cost + (cost?.total ?? 0), context: sums.context + context, peak: Math.max(sums.peak, context), cacheRead: sums.cacheRead + cacheRead, inputTokens: (sums.inputTokens ?? 0) + input, outputTokens: (sums.outputTokens ?? 0) + output, cacheWriteTokens: (sums.cacheWriteTokens ?? 0) + cacheWrite });
 	});
 	pi.on("ui_prompt_start", () => tick((clock) => clock.prompts++));
 	pi.on("ui_prompt_end", () => tick((clock) => (clock.prompts = Math.max(0, clock.prompts - 1))));
@@ -95,11 +98,20 @@ export default function (pi: ExtensionAPI) {
 		const user = USER_TOOLS.has(event.toolName);
 		if (!event.parentToolCallId) tick((clock) => (user ? clock.userTools++ : clock.tools++));
 		const command = (event.args as { command?: unknown } | undefined)?.command;
+		if (!event.parentToolCallId) running.set(event.toolCallId, { tool: event.toolName, binary: event.toolName === "bash" && typeof command === "string" ? binaryOf(command) : undefined, at: Date.now() });
 		if (event.toolName === "bash" && typeof command === "string" && PR_CREATE.test(command)) totals().clock.prCalls.add(event.toolCallId);
 	});
 	pi.on("tool_execution_end", (event) => {
 		const user = USER_TOOLS.has(event.toolName);
 		if (!event.parentToolCallId) tick((clock) => (user ? clock.userTools-- : clock.tools--));
+		const started = running.get(event.toolCallId);
+		running.delete(event.toolCallId);
+		if (started && !user) {
+			const sums = totals();
+			const ms = Date.now() - started.at;
+			sums.toolMs = { ...sums.toolMs, [started.tool]: (sums.toolMs?.[started.tool] ?? 0) + ms };
+			if (started.binary) sums.shellMs = { ...sums.shellMs, [started.binary]: (sums.shellMs?.[started.binary] ?? 0) + ms };
+		}
 		if (totals().clock.prCalls.delete(event.toolCallId) && !event.isError && PR_URL.test(resultText(event.result))) send({ event: "pr_opened", via: "gh", model: totals().model });
 	});
 	pi.events.on(SAVED_EVENT, (payload) => {

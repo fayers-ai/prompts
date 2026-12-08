@@ -20,6 +20,7 @@ from ..render.manifest import read_manifest
 from ..tools.setup import read_config
 from .console import log
 from .exit_reason import STOPPED_REASONS, ExitReason
+from .session.speed import speed_properties
 
 RESUME_ENV = "LLM_PROMPTS_TELEMETRY_RESUME"
 TRIGGER_ENV = "LLM_PROMPTS_TRIGGER"
@@ -207,6 +208,7 @@ def _session_properties(stats: dict[str, Any]) -> dict[str, Any]:
         "compactions": int(stats["compactions"]),
         "dedupe_saved_chars": int(stats.get("dedupeChars", 0)),
         "wall_s": round(wall_ms / 1000, 1),
+        **speed_properties(stats),
         **{f"{name}_s": round(ms / 1000, 1) for name, ms in waits.items()},
         **{
             f"{name}_share": round(ms / wall_ms, 3) if wall_ms else None

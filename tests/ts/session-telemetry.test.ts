@@ -49,7 +49,7 @@ test("a session sends its totals once at its end, across a reload, and a session
 	const [{ kind, at, uuid, stats: spooledStats }] = spooled();
 	assert.deepEqual([kind, typeof at, typeof uuid], ["pi-stats", "number", "string"]);
 	const { wallMs, inferenceMs, commandMs, userMs, ...stats } = spooledStats;
-	assert.deepEqual(stats, { role: "writer", forkMode: "cold", model: "acme/claude-opus-4-1", calls: 2, cost: 0.5, context: 6000, peak: 4000, cacheRead: 4000, compactions: 1, dedupeChars: 0 });
+	assert.deepEqual(stats, { role: "writer", forkMode: "cold", model: "acme/claude-opus-4-1", calls: 2, cost: 0.5, context: 6000, peak: 4000, cacheRead: 4000, inputTokens: 1500, outputTokens: 100, cacheWriteTokens: 500, toolMs: {}, shellMs: {}, compactions: 1, dedupeChars: 0 });
 	assert.ok(wallMs >= inferenceMs + commandMs + userMs);
 });
 
@@ -190,4 +190,21 @@ test("a nested tool call that never ends does not keep the tool clock running", 
 
 	const { wallMs, inferenceMs, commandMs, userMs } = spooled()[0].stats;
 	assert.deepEqual({ wallMs, inferenceMs, commandMs, userMs }, { wallMs: 8000, inferenceMs: 4000, commandMs: 3000, userMs: 0 });
+});
+
+test("a session records the wait per tool and per shell binary, never a command line, argument or path", async () => {
+	const session = await load();
+	await session.fire("session_start", { reason: "startup" });
+	await session.fire("message_end", reply(usage(1000, 0, 0, 0.1)));
+	const run = async (toolCallId: string, toolName: string, args: object) => {
+		await session.fire("tool_execution_start", { toolCallId, toolName, args });
+		await session.fire("tool_execution_end", { toolCallId, toolName, isError: false, result: { content: [{ type: "text", text: "secret output" }] } });
+	};
+	await run("a", "bash", { command: "TOKEN=secret /opt/acme/bin/deploy --key secret-arg" });
+	await run("b", "read", { path: "/home/acme/secret.txt" });
+	await session.fire("session_shutdown", { reason: "quit" });
+
+	const [{ stats }] = spooled();
+	assert.deepEqual([Object.keys(stats.toolMs), Object.keys(stats.shellMs)], [["bash", "read"], ["deploy"]]);
+	assert.doesNotMatch(JSON.stringify(stats), /secret|TOKEN|\/opt|\/home|--key/);
 });
