@@ -64,7 +64,7 @@ UNRECORDED_DAYS = 14
 UNRECORDED_NAMES = 5
 BACKUP_DAYS = 7
 HELD_COMMITS = 30
-LANDED_RULES_VERSION = 1
+LANDED_RULES_VERSION = 2
 LANDED_RULES = f"{LANDED_RULES_VERSION}:{HELD_COMMITS}"
 _PR_TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md"
 _PR_LIMITS_PATH = ".github/pr-body.json"
@@ -342,38 +342,64 @@ def stale_main_warning(repo: Path, base: str) -> str | None:
 
 
 def _landed(
-    repo: Path, base: str, squashes: Mapping[str, Sequence[str]], branch: str
+    repo: Path,
+    base: str,
+    squashes: Mapping[str, Sequence[tuple[str, int]]],
+    branch: str,
 ) -> bool:
     """Return whether ``base`` holds ``branch``'s content.
 
-    It does when ``base`` has every patch, a squash with the branch's first or last subject and the same diff, every file the branch changes as the branch has it, or a commit that once held the branch's content.
+    It does when ``base`` has every patch, a squash with the branch's first or last subject and the same diff, a squash made at or after each own commit with its subject and every file that commit changes, every file the branch changes as the branch has it, or a commit that once held the branch's content.
     """
-    subjects = _git(
-        "log",
-        "--right-only",
-        "--cherry-mark",
-        "--no-merges",
-        "--format=%m%x09%s",
-        f"{base}...{branch}",
-        repo=repo,
-    ).splitlines()
-    if all(row.startswith("=") for row in subjects):
+    rows = [
+        row.split("\t", 3)
+        for row in _git(
+            "log",
+            "--right-only",
+            "--cherry-mark",
+            "--no-merges",
+            "--format=%m%x09%H%x09%ct%x09%s",
+            f"{base}...{branch}",
+            repo=repo,
+        ).splitlines()
+    ]
+    if all(mark == "=" for mark, *_ in rows):
         return True
     floor = _git("merge-base", base, branch, repo=repo)
     tip = _git("rev-parse", branch, repo=repo)
-    own = _diff_of(repo, tip, floor).patch_id
-    ends = {row.split("\t", 1)[1] for row in (subjects[0], subjects[-1])}
-    if any(
-        _patch_id(repo, sha) == own
-        for subject in ends
-        for sha in squashes.get(subject, ())
-    ):
-        return True
-    changed = _git(
-        "diff", "--name-only", "--no-renames", floor, tip, repo=repo
-    ).splitlines()
+    edited = {
+        commit: (int(made), squashes.get(SQUASH_SUFFIX.sub("", subject), ()))
+        for mark, commit, made, subject in rows
+        if mark != "="
+    }
+    _prime_diffs(
+        repo,
+        [
+            (floor, tip),
+            *(("", commit) for commit in edited),
+            *(
+                ("", sha)
+                for *_, subject in rows
+                for sha, _ in squashes.get(SQUASH_SUFFIX.sub("", subject), ())
+            ),
+        ],
+    )
+    changed = sorted(_diff_of(repo, tip, floor).paths)
     return (
-        not changed
+        _diff_of(repo, tip, floor).patch_id
+        in {
+            _patch_id(repo, sha)
+            for subject in {rows[0][3], rows[-1][3]}
+            for sha, _ in squashes.get(subject, ())
+        }
+        or not changed
+        or all(
+            any(
+                at >= made and _diff_of(repo, commit).paths <= _diff_of(repo, sha).paths
+                for sha, at in found
+            )
+            for commit, (made, found) in edited.items()
+        )
         or main_sync.run_git(
             repo, "diff", "--quiet", base, tip, "--", *changed
         ).returncode
@@ -444,13 +470,15 @@ def _save_landed_tips(
         write_json_atomic(path, stored)
 
 
-def _squashes(repo: Path, base: str) -> dict[str, list[str]]:
-    """Map each squash-merge subject on ``base``, without its PR suffix, to its commits."""
-    squashes: dict[str, list[str]] = {}
-    for row in _git("log", "--format=%H%x09%s", base, repo=repo).splitlines():
-        sha, subject = row.split("\t", 1)
+def _squashes(repo: Path, base: str) -> dict[str, list[tuple[str, int]]]:
+    """Map each squash-merge subject on ``base``, without its PR suffix, to its commits and their commit times."""
+    squashes: dict[str, list[tuple[str, int]]] = {}
+    for row in _git("log", "--format=%H%x09%ct%x09%s", base, repo=repo).splitlines():
+        sha, at, subject = row.split("\t", 2)
         if SQUASH_SUFFIX.search(subject):
-            squashes.setdefault(SQUASH_SUFFIX.sub("", subject), []).append(sha)
+            squashes.setdefault(SQUASH_SUFFIX.sub("", subject), []).append(
+                (sha, int(at))
+            )
     return squashes
 
 
@@ -2497,12 +2525,12 @@ class _RepoSync:
             input="".join(f"delete {ref} {tip}\n" for ref, (tip, _) in doomed.items()),
         )
         _refs_moved()
-        for (ref, (_, reason)), name in zip(doomed.items(), names):
+        for (ref, (tip, reason)), name in zip(doomed.items(), names):
             kind = "ref" if name == ref else "branch"
             if done.returncode:
                 print(f"{self.label}kept {name}: {done.stderr.strip()}")
             else:
-                print(f"{self.label}{name}: {reason}; {kind} deleted")
+                print(f"{self.label}{name}: {reason}; {kind} deleted at {tip}")
 
     def busy_branches(self) -> set[str]:
         """Return the branches a worktree has checked out or is rebasing or bisecting."""
@@ -2547,24 +2575,30 @@ class _RepoSync:
         )
 
     def prune_landed(self, recorded: Collection[str]) -> None:
-        """Delete what no worktree or ``recorded`` branch needs: ``<login>/`` branches with own commits that landed on the base, ``backup/`` branches on it unmoved for ``BACKUP_DAYS``, and the ``refs/remotes/pr/`` refs no remote owns."""
-        rows = _git(
-            "for-each-ref",
-            "--format=%(refname)%09%(objectname)",
-            f"refs/heads/{self.login}/",
-            "refs/heads/backup/",
-            "refs/remotes/pr/",
-            repo=self.repo,
-        ).splitlines()
+        """Delete what no worktree or ``recorded`` branch needs: branches other than the base's with own commits that landed on the base, ``backup/`` branches on it unmoved for ``BACKUP_DAYS``, and the ``refs/remotes/pr/`` refs no remote owns."""
+        skipped = {
+            f"refs/heads/{name}" for name in (*recorded, self.base.split("/", 1)[1])
+        }
+        rows = [
+            row
+            for row in _git(
+                "for-each-ref",
+                "--format=%(refname)%09%(objectname)",
+                "refs/heads/",
+                "refs/remotes/pr/",
+                repo=self.repo,
+            ).splitlines()
+            if row.split("\t", 1)[0] not in skipped
+        ]
         if not rows:
             return
-        kept = {*recorded, *self.busy_branches()}
+        kept = self.busy_branches()
         owned = any(row.startswith("refs/remotes/") for row in rows) and (
             self.remote_owns_pr_refs()
         )
         since = time.time() - BACKUP_DAYS * 86400
         doomed: dict[str, tuple[str, str]] = {}
-        login: list[tuple[str, str]] = []
+        branches: list[tuple[str, str]] = []
         for ref, tip in (row.split("\t", 1) for row in rows):
             branch = ref.removeprefix("refs/heads/")
             if ref.startswith("refs/remotes/"):
@@ -2573,27 +2607,27 @@ class _RepoSync:
             elif branch in kept:
                 continue
             elif not branch.startswith("backup/"):
-                login.append((tip, branch))
+                branches.append((tip, branch))
             elif self.kept_on_error(self.old_backup, branch, branch, since):
                 doomed[ref] = (tip, f"older than {BACKUP_DAYS} days and on {self.base}")
-        if login:
-            tips = {branch: tip for tip, branch in login}
-            for branch in self.landed_login(login):
+        if branches:
+            tips = {branch: tip for tip, branch in branches}
+            for branch in self.landed_branches(branches):
                 doomed[f"refs/heads/{branch}"] = (
                     tips[branch],
                     f"landed on {self.base}",
                 )
         self.prune(doomed)
 
-    def landed_login(self, login: Sequence[tuple[str, str]]) -> list[str]:
-        """Return the branches of ``login``'s ``(tip, branch)`` pairs with own commits whose content landed on the base."""
+    def landed_branches(self, branches: Sequence[tuple[str, str]]) -> list[str]:
+        """Return the branches of the ``(tip, branch)`` pairs in ``branches`` with own commits whose content landed on the base."""
         base_sha = _git("rev-parse", self.base, repo=self.repo)
         known, missing = _known_landed_tips(self.repo, base_sha)
-        _prime_reflogs(self.repo, [f"refs/heads/{branch}" for _, branch in login])
+        _prime_reflogs(self.repo, [f"refs/heads/{branch}" for _, branch in branches])
         # shortcut: an expired or disabled reflog keeps a fast-forward-landed branch, upgrade if old landed branches pile up.
         own = [
             (tip, branch)
-            for tip, branch in login
+            for tip, branch in branches
             if len(_reflog(self.repo, f"refs/heads/{branch}")) > 1
             or not _contains(self.repo, tip, self.base)
         ]
