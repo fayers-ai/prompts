@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { loadExtension, makeEvents, useEnv } from "../helpers.ts";
+import { forksAgentDir, loadExtension, makeEvents, useEnv } from "../helpers.ts";
 import { newPaceState, paceNote, trackRate, type PaceSample } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/pace/note.ts";
 
 const MINUTE = 60_000;
@@ -59,7 +59,7 @@ const ceilingLine = (out: any) => out?.content?.some((block: { text?: string }) 
 const paceLine = (out: any) => out?.content?.some((block: { text?: string }) => block.text?.startsWith("[pace]")) ?? false;
 async function paceRun(steps: { context: number; sample?: object }[]) {
 	const events = makeEvents();
-	const ext = await loadExtension("checkpoint", { pi: { getSettings: () => ({}), events } as any });
+	const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir(), pi: { getSettings: () => ({}), events } as any });
 	let tokens = 0;
 	const ctx = ext.makeCtx({ getContextUsage: () => ({ tokens }) } as any);
 	const outs = [];
@@ -75,10 +75,10 @@ describe("pace note", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
 
 	test("comes from the latest event and the ceiling reminder wins", async () => {
-		const outs = await paceRun([{ context: 60_000, sample: {} }, { context: 60_000 }, { context: 125_000, sample: {} }, { context: 126_000, sample: {} }]);
+		const outs = await paceRun([{ context: 80_000, sample: {} }, { context: 80_000 }, { context: 165_000, sample: {} }, { context: 166_000, sample: {} }]);
 		assert.deepEqual(outs.map(paceLine), [true, false, false, true]);
 		assert.equal(ceilingLine(outs[2]), true);
-		assert.match(outs[3].content.at(-1).text, /Context 126K, \+6K\/min: limit 120K in ~0 min/);
+		assert.match(outs[3].content.at(-1).text, /Context 166K, \+6K\/min: limit 160K in ~0 min/);
 	});
 });
 

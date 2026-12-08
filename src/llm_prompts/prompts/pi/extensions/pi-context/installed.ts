@@ -45,3 +45,9 @@ export function maintenanceOn(cwd: string, agentDir = getAgentDir()): boolean {
 	const dir = installedValue("maintenanceDir", agentDir);
 	return installedValue("maintenance", agentDir) === true && (typeof dir !== "string" || inside(cwd, dir));
 }
+
+/** One value of the installed `forks.json`, or `fallback` when it is missing or not of the same type. */
+export function installedOr<T>(key: string, fallback: T): T {
+	const value = installedValue(key);
+	return typeof value === typeof fallback ? (value as T) : fallback;
+}

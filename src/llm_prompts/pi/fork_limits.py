@@ -5,8 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ..common.console import log
+from ..common.exit_reason import ExitReason
 from ..tools.setup import read_config
 from .afk import afk_factor
+from .context_settings import pace_minutes
 
 PROJECT_KEYS = {
     "work.max_in_flight": "maxWork",
@@ -15,11 +18,19 @@ PROJECT_KEYS = {
 }
 """The per-project settings pi-context reads, by their ``forks.json`` key."""
 
+CHECKPOINT_KEYS = {
+    "ceilingTokens": "ceiling_tokens",
+    "nudgeTokens": "nudge_tokens",
+    "paceMinutes": "pace_minutes",
+    "shape": "fold_shape",
+}
+"""The ``[context]`` key of each pi ``settings.json`` ``llmPrompts.checkpoint`` value."""
+
 
 def fork_limits_json() -> str:
     """Return the settings pi-context reads as its JSON.
 
-    These are the ``[forks]`` and ``[work]`` limits, the ``[session]`` compaction thresholds,
+    These are the ``[forks]``, ``[work]`` and ``[context]`` limits, the ``[session]`` compaction thresholds,
     the file-length limits, the test-file pattern, the maintenance settings,
     and each ``[projects]`` key's work and file-length values.
     """
@@ -66,9 +77,72 @@ def fork_limits_json() -> str:
         else None,
         "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
         "issueRepos": str(configured("work.issue_repos")).split() or None,
+        "ceilingTokens": configured("context.ceiling_tokens"),
+        "nudgeTokens": configured("context.nudge_tokens"),
+        "paceMinutes": pace_minutes(configured("context.pace_minutes")),
+        "foldShape": configured("context.fold_shape"),
         "projects": projects or None,
     }
     return (
         json.dumps({key: value for key, value in values.items() if value is not None})
         + "\n"
     )
+
+
+def migrate_checkpoint_settings(settings_file: Path) -> list[str]:
+    """Copy each pi ``settings.json`` ``llmPrompts.checkpoint`` value into ``[context]`` of ``config.toml`` where that key is unset.
+
+    Args:
+        settings_file: The pi ``settings.json``. It is never written.
+
+    Returns:
+        A note for each value moved or ignored, or for a ``config.toml`` that changed while it was being written.
+    """
+    import tomlkit
+
+    from ..config.edit import load_doc, save_doc
+
+    try:
+        old = json.loads(settings_file.read_text(encoding="utf-8"))["llmPrompts"][
+            "checkpoint"
+        ]
+        values = {name: old[name] for name in CHECKPOINT_KEYS if name in old}
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    if not values:
+        return []
+    loaded = load_doc()
+    table = loaded.doc.setdefault("context", tomlkit.table())
+    notes = []
+    for name, value in values.items():
+        key = CHECKPOINT_KEYS[name]
+        text = " ".join(map(str, value)) if isinstance(value, list) else value
+        if key not in table:
+            table[key] = text
+            notes.append(f"Moved settings.json {name} to context.{key}.")
+        elif table[key] != text:
+            notes.append(
+                f"settings.json {name} ignored, config.toml context.{key} wins."
+            )
+    if not notes:
+        return []
+    try:
+        save_doc(loaded)
+    except ExitReason:
+        return [
+            "config.toml changed while the settings.json checkpoint values moved, so they did not move. Rerun install."
+        ]
+    return [
+        f"{note} Delete llmPrompts.checkpoint from settings.json." for note in notes
+    ]
+
+
+def migrated_fork_limits_json(settings_file: Path) -> str:
+    """Log each note of ``migrate_checkpoint_settings``.
+
+    Returns:
+        The ``fork_limits_json`` content.
+    """
+    for note in migrate_checkpoint_settings(settings_file):
+        log("warn", note)
+    return fork_limits_json()

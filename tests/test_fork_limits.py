@@ -6,7 +6,8 @@ from pathlib import Path
 from cline_hooks.quality.file_length import TEST_PATH
 import pytest
 
-from llm_prompts.pi.fork_limits import fork_limits_json
+from llm_prompts.common.exit_reason import ExitReason
+from llm_prompts.pi.fork_limits import fork_limits_json, migrate_checkpoint_settings
 from llm_prompts.tools.repos import OWNER, REPO_NAMES
 
 ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
@@ -78,7 +79,32 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "issueRepos": ISSUE_REPOS,
         "compactTurns": 300,
         "compactMinutes": 120,
+        "ceilingTokens": 160000,
+        "nudgeTokens": 25000,
+        "paceMinutes": [15, 5],
+        "foldShape": "message",
     }
+
+
+@pytest.mark.parametrize(
+    ("pace", "expected"), [('"20 10 2"', [20, 10, 2]), ('"5 0"', None)]
+)
+def test_fork_limits_hold_the_context_settings(
+    isolated_config_dir: Path, pace: str, expected: list[int] | None
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        "[context]\nceiling_tokens = 90000\nnudge_tokens = 5000\n"
+        f'pace_minutes = {pace}\nfold_shape = "result"\n',
+        encoding="utf-8",
+    )
+
+    limits = json.loads(fork_limits_json())
+    assert (
+        limits["ceilingTokens"],
+        limits["nudgeTokens"],
+        limits.get("paceMinutes"),
+        limits["foldShape"],
+    ) == (90000, 5000, expected, "result")
 
 
 @pytest.mark.parametrize(
@@ -111,3 +137,38 @@ def test_fork_limits_hold_each_project_keys_pi_limits(
             "maxGrownFileLines": 110,
         }
     }
+
+
+def test_install_moves_pi_checkpoint_settings_only_into_unset_context_keys(
+    isolated_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = isolated_config_dir / "config.toml"
+    config.write_text("[context]\nnudge_tokens = 9000\n", encoding="utf-8")
+    settings = tmp_path / "settings.json"
+    settings.write_text("{not json", encoding="utf-8")
+    assert migrate_checkpoint_settings(settings) == []
+
+    old = {"ceilingTokens": 140000, "nudgeTokens": 1000, "paceMinutes": [10, 2]}
+    settings.write_text(json.dumps({"llmPrompts": {"checkpoint": old}}), "utf-8")
+    original = settings.read_text(encoding="utf-8")
+
+    def changed(*_: object) -> None:
+        raise ExitReason("config_changed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("llm_prompts.config.edit.save_doc", changed)
+        assert "Rerun install" in migrate_checkpoint_settings(settings)[0]
+    notes = migrate_checkpoint_settings(settings)
+
+    assert [note.split(" Delete")[0] for note in notes] == [
+        "Moved settings.json ceilingTokens to context.ceiling_tokens.",
+        "settings.json nudgeTokens ignored, config.toml context.nudge_tokens wins.",
+        "Moved settings.json paceMinutes to context.pace_minutes.",
+    ]
+    limits = json.loads(fork_limits_json())
+    assert (limits["ceilingTokens"], limits["nudgeTokens"], limits["paceMinutes"]) == (
+        140000,
+        9000,
+        [10, 2],
+    )
+    assert settings.read_text(encoding="utf-8") == original
