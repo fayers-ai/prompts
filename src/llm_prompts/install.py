@@ -742,9 +742,13 @@ def _install_linked(
 
 @dataclass(frozen=True)
 class _AllExcept:
-    """Skip set holding every source except ``kept``."""
+    """Skip set holding every source except ``kept``.
+
+    ``over_limit`` names the skipped sources that failed the size guard.
+    """
 
     kept: frozenset[Path]
+    over_limit: frozenset[Path] = frozenset()
 
     def __contains__(self, item: object) -> bool:
         return item not in self.kept
@@ -1507,7 +1511,7 @@ def _install_content(
                 dest_dir / name,
                 f"{subdir}/{name}",
                 previous_manifest,
-                quiet=isinstance(skip_set, _AllExcept),
+                skip_set,
             ):
                 managed.add(name)
             continue
@@ -1894,7 +1898,7 @@ def _materialize_builtin_skill(
             dest,
             f"skill {dest.name}",
             previous_manifest,
-            quiet=isinstance(skip_set, _AllExcept),
+            skip_set,
         ):
             managed.add(dest.name)
         return
@@ -3488,7 +3492,7 @@ def _install_agents(
                             prev_path,
                             f"agent {prev_path.name}",
                             previous_manifest,
-                            quiet=isinstance(skip_set, _AllExcept),
+                            skip_set,
                         )
                     ):
                         keep(prev_path.name)
@@ -3497,7 +3501,7 @@ def _install_agents(
                 agents_dir / name,
                 f"agent {name}",
                 previous_manifest,
-                quiet=isinstance(skip_set, _AllExcept),
+                skip_set,
             ):
                 keep(name)
             continue
@@ -5200,28 +5204,36 @@ def _carry_forward(
     dest: Path,
     label: str,
     previous_manifest: "dict[str, AgentManifest]",
-    quiet: bool = False,
+    skip_set: Container[Path] = frozenset(),
 ) -> bool:
     """Decide whether a size-guard-skipped destination stays managed.
+
+    A symlinked ``dest`` points at the over-limit source itself, so it is removed
+    and reported as not installed.
 
     Args:
         agent_name: Agent the destination belongs to.
         dest: Destination path that was skipped.
         label: Human-readable label for the skipped prompt.
         previous_manifest: The manifest from the previous installation.
-        quiet: Whether to omit the size guard warnings.
+        skip_set: The skip set that skipped ``dest``. An ``--only`` skip set keeps
+            ``dest`` quietly, unless ``dest`` links to a source over its limit.
 
     Returns:
         Whether ``dest`` was installed last time and should stay managed.
     """
     previous_files = set(previous_manifest.get(agent_name, {}).get("files", []))
-    if quiet:
+    if isinstance(skip_set, _AllExcept) and dest.resolve() not in skip_set.over_limit:
         return str(dest) in previous_files
-    if str(dest) in previous_files:
-        log("warn", f"[{agent_name}] Kept previous {label}: size guard violation")
-        return True
-    log("warn", f"[{agent_name}] Not installed {label}: size guard violation")
-    return False
+    kept = str(dest) in previous_files and not dest.is_symlink()
+    if dest.is_symlink():
+        dest.unlink()
+    log(
+        "warn",
+        f"[{agent_name}] {'Kept previous' if kept else 'Not installed'} {label}: "
+        "size guard violation",
+    )
+    return kept
 
 
 def _cleanup_stale(
@@ -5740,8 +5752,12 @@ def main(
             for line in result.report.splitlines():
                 log("error", line)
             size_failed = True
-        skip = _AllExcept(frozenset() if size_failed else frozenset({only.resolve()}))
-        skip_by_agent = dict.fromkeys(AGENT_CLASSES, skip)
+        skip_by_agent = dict.fromkeys(
+            AGENT_CLASSES,
+            _AllExcept(frozenset(), frozenset({only.resolve()}))
+            if size_failed
+            else _AllExcept(frozenset({only.resolve()})),
+        )
     else:
         size_result = run_size_check([root_dir, *overlay_dirs])
         if size_result.declaration_errors:

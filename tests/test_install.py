@@ -25,6 +25,7 @@ from llm_prompts.install import (
     _GATING_FRONTMATTER_KEYS,
     AGENT_CLASSES,
     _Agent,
+    _AllExcept,
     _carry_forward,
     _cleanup_stale,
     _collect_content_srcs,
@@ -1895,8 +1896,57 @@ class TestCarryForward:
         assert set(tmp_path.iterdir()) == before
         assert not dest.exists()
 
+    def test_symlink_to_the_live_source_is_removed(self, tmp_path: Path) -> None:
+        src = tmp_path / "src.md"
+        src.write_text("over the limit\n", encoding="utf-8")
+        dest = tmp_path / "dest.md"
+        dest.symlink_to(src)
+        previous_manifest: dict[str, AgentManifest] = {
+            "test-agent": {"files": [str(dest)]}
+        }
+
+        with patch("llm_prompts.install.log") as mock_log:
+            kept = _carry_forward(
+                "test-agent", dest, "synthetic label", previous_manifest
+            )
+
+        assert kept is False
+        assert not os.path.lexists(dest)
+        assert src.exists()
+        mock_log.assert_any_call(
+            "warn",
+            "[test-agent] Not installed synthetic label: size guard violation",
+        )
+
 
 class TestInstallContentSkipSet:
+    def test_only_over_limit_linked_rule_is_removed(self, tmp_path: Path) -> None:
+        root = tmp_path / "prompts"
+        rule_src = _make_rule(root / "claude-code" / "rules", "a.md", "over the limit")
+        other_src = _make_rule(root / "claude-code" / "rules", "b.md", "fits")
+        dest_dir = tmp_path / "dest" / "rules"
+        dest_dir.mkdir(parents=True)
+        dest, other = dest_dir / "a.md", dest_dir / "b.md"
+        dest.symlink_to(rule_src)
+        other.symlink_to(other_src)
+        agent = _Agent(
+            name="claude-code", root_dir=root, dirs={"claude-code": {"rules": dest_dir}}
+        )
+
+        agent.install_rules(
+            root / "shared" / "rules",
+            [],
+            [],
+            skip_set=_AllExcept(
+                frozenset(), over_limit=frozenset({rule_src.resolve()})
+            ),
+            previous_manifest={"claude-code": {"files": [str(dest), str(other)]}},
+        )
+
+        assert not os.path.lexists(dest)
+        assert rule_src.exists()
+        assert other.is_symlink()
+
     def test_skipped_rule_left_unchanged(self, tmp_path: Path) -> None:
         root = tmp_path / "prompts"
         shared = root / "shared" / "rules"
