@@ -84,7 +84,7 @@
 | src/llm\_prompts/github/api.py                                           |      151 |        5 |     97% |87, 323-324, 331-335 |
 | src/llm\_prompts/github/contribute.py                                    |     1683 |       65 |     96% |143, 285-286, 548-549, 780, 965-967, 990, 1244, 1247, 1304, 1315, 1425-1426, 1482, 1586, 1632-1633, 1646, 2080, 2088, 2090, 2100-2101, 2143-2144, 2343-2344, 2365, 2381-2382, 2391-2392, 2411, 2422-2423, 2494, 2723-2728, 2732, 2770-2776, 2899, 2945-2946, 2980, 3036, 3120, 3179-3201, 3314, 3459 |
 | src/llm\_prompts/github/pr.py                                            |      184 |        9 |     95% |124-140, 167, 383-384 |
-| src/llm\_prompts/github/ready\_wait.py                                   |       43 |        0 |    100% |           |
+| src/llm\_prompts/github/ready\_wait.py                                   |       54 |        2 |     96% |   104-105 |
 | src/llm\_prompts/github/state/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/state/foreign.py                                 |       15 |        0 |    100% |           |
 | src/llm\_prompts/github/state/unrecorded.py                              |       11 |        1 |     91% |        23 |
@@ -226,7 +226,7 @@
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_guard.py                                          |       19 |        0 |    100% |           |
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
-| tests/contribute/test\_ready\_wait.py                                    |       83 |        0 |    100% |           |
+| tests/contribute/test\_ready\_wait.py                                    |       89 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       40 |        0 |    100% |           |
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
 | tests/guards/names/test\_publish.py                                      |       78 |        1 |     99% |        24 |
@@ -368,7 +368,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51075** |  **919** | **98%** |           |
+| **TOTAL**                                                                | **51092** |  **921** | **98%** |           |
 
 
 ## Setup coverage badge

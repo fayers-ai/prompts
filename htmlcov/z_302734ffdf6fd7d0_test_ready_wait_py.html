@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">83 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">83<span class="text"> run</span></button>
+            <span class="text">89 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">89<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_302734ffdf6fd7d0_test_unready_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 17:58 +0000
+            created at 2026-12-08 18:00 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -84,7 +84,7 @@
     <p class="pln"><span class="n"><a id="t2" href="#t2">2</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3" href="#t3">3</a></span><span class="t"><span class="key">import</span> <span class="nam">subprocess</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t4" href="#t4">4</a></span><span class="t"><span class="key">from</span> <span class="nam">typing</span> <span class="key">import</span> <span class="nam">TYPE_CHECKING</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t5" href="#t5">5</a></span><span class="t"><span class="key">from</span> <span class="nam">unittest</span><span class="op">.</span><span class="nam">mock</span> <span class="key">import</span> <span class="nam">patch</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5" href="#t5">5</a></span><span class="t"><span class="key">from</span> <span class="nam">unittest</span><span class="op">.</span><span class="nam">mock</span> <span class="key">import</span> <span class="nam">call</span><span class="op">,</span> <span class="nam">patch</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t6" href="#t6">6</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t7" href="#t7">7</a></span><span class="t"><span class="key">import</span> <span class="nam">pytest</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t8" href="#t8">8</a></span><span class="t"><span class="key">from</span> <span class="nam">support</span><span class="op">.</span><span class="nam">git_repo</span> <span class="key">import</span> <span class="nam">git</span><span class="op">,</span> <span class="nam">tagged_remote</span>&nbsp;</span><span class="r"></span></p>
@@ -208,7 +208,7 @@
     <p class="run"><span class="n"><a id="t126" href="#t126">126</a></span><span class="t">        <span class="nam">add_review</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="nam">review_key</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="nam">head</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t127" href="#t127">127</a></span><span class="t">        <span class="key">assert</span> <span class="nam">ready</span><span class="op">(</span><span class="op">)</span> <span class="op">==</span> <span class="num">0</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t128" href="#t128">128</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t129" href="#t129">129</a></span><span class="t">    <span class="nam">request</span><span class="op">.</span><span class="nam">assert_called_once_with</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t129" href="#t129">129</a></span><span class="t">    <span class="key">assert</span> <span class="nam">request</span><span class="op">.</span><span class="nam">call_args_list</span><span class="op">[</span><span class="num">0</span><span class="op">]</span> <span class="op">==</span> <span class="nam">call</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t130" href="#t130">130</a></span><span class="t">        <span class="str">&quot;POST&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t131" href="#t131">131</a></span><span class="t">        <span class="fst">f&quot;</span><span class="fst">/repos/octo/widgets/statuses/</span><span class="op">{</span><span class="nam">head</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t132" href="#t132">132</a></span><span class="t">        <span class="op">{</span>&nbsp;</span><span class="r"></span></p>
@@ -276,6 +276,32 @@
     <p class="run"><span class="n"><a id="t194" href="#t194">194</a></span><span class="t">        <span class="nam">run</span><span class="op">.</span><span class="nam">return_value</span><span class="op">.</span><span class="nam">stdout</span> <span class="op">=</span> <span class="str">&quot;abc1234def\n&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t195" href="#t195">195</a></span><span class="t">        <span class="key">assert</span> <span class="nam">ready_wait</span><span class="op">.</span><span class="nam">post_local_review</span><span class="op">(</span><span class="nam">tmp_path</span><span class="op">,</span> <span class="str">&quot;octo&quot;</span><span class="op">,</span> <span class="str">&quot;widgets&quot;</span><span class="op">,</span> <span class="num">7</span><span class="op">)</span> <span class="op">==</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t196" href="#t196">196</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;so a review:agent PR needs a human&quot;</span> <span class="key">in</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">err</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t197" href="#t197">197</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t198" href="#t198">198</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t199" href="#t199">199</a></span><span class="t"><span class="key">def</span> <span class="nam">test_a_new_local_review_status_reruns_the_prs_latest_pr_event_run</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t200" href="#t200">200</a></span><span class="t">    <span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t201" href="#t201">201</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t202" href="#t202">202</a></span><span class="t">    <span class="nam">runs</span> <span class="op">=</span> <span class="op">{</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t203" href="#t203">203</a></span><span class="t">        <span class="str">&quot;workflow_runs&quot;</span><span class="op">:</span> <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t204" href="#t204">204</a></span><span class="t">            <span class="op">{</span><span class="str">&quot;id&quot;</span><span class="op">:</span> <span class="num">3</span><span class="op">,</span> <span class="str">&quot;name&quot;</span><span class="op">:</span> <span class="str">&quot;CI&quot;</span><span class="op">,</span> <span class="str">&quot;display_title&quot;</span><span class="op">:</span> <span class="str">&quot;7&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t205" href="#t205">205</a></span><span class="t">            <span class="op">{</span><span class="str">&quot;id&quot;</span><span class="op">:</span> <span class="num">2</span><span class="op">,</span> <span class="str">&quot;name&quot;</span><span class="op">:</span> <span class="str">&quot;PR event&quot;</span><span class="op">,</span> <span class="str">&quot;display_title&quot;</span><span class="op">:</span> <span class="str">&quot;dequeued-7-2&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t206" href="#t206">206</a></span><span class="t">            <span class="op">{</span><span class="str">&quot;id&quot;</span><span class="op">:</span> <span class="num">1</span><span class="op">,</span> <span class="str">&quot;name&quot;</span><span class="op">:</span> <span class="str">&quot;PR event&quot;</span><span class="op">,</span> <span class="str">&quot;display_title&quot;</span><span class="op">:</span> <span class="str">&quot;7&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t207" href="#t207">207</a></span><span class="t">        <span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t208" href="#t208">208</a></span><span class="t">    <span class="op">}</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t209" href="#t209">209</a></span><span class="t">    <span class="key">with</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t210" href="#t210">210</a></span><span class="t">        <span class="nam">patch</span><span class="op">(</span><span class="str">&quot;llm_prompts.github.ready_wait.subprocess.run&quot;</span><span class="op">)</span> <span class="key">as</span> <span class="nam">run</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t211" href="#t211">211</a></span><span class="t">        <span class="nam">patch</span><span class="op">.</span><span class="nam">object</span><span class="op">(</span><span class="nam">ready_wait</span><span class="op">,</span> <span class="str">&quot;reviewed&quot;</span><span class="op">,</span> <span class="nam">return_value</span><span class="op">=</span><span class="key">True</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t212" href="#t212">212</a></span><span class="t">        <span class="nam">patch</span><span class="op">(</span><span class="str">&quot;llm_prompts.github.api.request&quot;</span><span class="op">,</span> <span class="nam">return_value</span><span class="op">=</span><span class="nam">runs</span><span class="op">)</span> <span class="key">as</span> <span class="nam">request</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t213" href="#t213">213</a></span><span class="t">    <span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t214" href="#t214">214</a></span><span class="t">        <span class="nam">run</span><span class="op">.</span><span class="nam">return_value</span><span class="op">.</span><span class="nam">stdout</span> <span class="op">=</span> <span class="str">&quot;abc123\n&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t215" href="#t215">215</a></span><span class="t">        <span class="key">assert</span> <span class="nam">ready_wait</span><span class="op">.</span><span class="nam">post_local_review</span><span class="op">(</span><span class="nam">tmp_path</span><span class="op">,</span> <span class="str">&quot;octo&quot;</span><span class="op">,</span> <span class="str">&quot;widgets&quot;</span><span class="op">,</span> <span class="num">7</span><span class="op">)</span> <span class="op">==</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t216" href="#t216">216</a></span><span class="t">    <span class="key">assert</span> <span class="nam">request</span><span class="op">.</span><span class="nam">call_args_list</span><span class="op">[</span><span class="num">1</span><span class="op">:</span><span class="op">]</span> <span class="op">==</span> <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t217" href="#t217">217</a></span><span class="t">        <span class="nam">call</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t218" href="#t218">218</a></span><span class="t">            <span class="str">&quot;GET&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t219" href="#t219">219</a></span><span class="t">            <span class="str">&quot;/repos/octo/widgets/actions/runs?head_sha=abc123&amp;event=pull_request&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t220" href="#t220">220</a></span><span class="t">        <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t221" href="#t221">221</a></span><span class="t">        <span class="nam">call</span><span class="op">(</span><span class="str">&quot;POST&quot;</span><span class="op">,</span> <span class="str">&quot;/repos/octo/widgets/actions/runs/1/rerun&quot;</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t222" href="#t222">222</a></span><span class="t">    <span class="op">]</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -285,7 +311,7 @@
             <a class="nav" href="z_302734ffdf6fd7d0_test_unready_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 17:58 +0000
+            created at 2026-12-08 18:00 +0000
         </p>
     </div>
 </footer>
