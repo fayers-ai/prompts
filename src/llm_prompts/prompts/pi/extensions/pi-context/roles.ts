@@ -134,6 +134,13 @@ const inside = (root: string, target: string) => target === root || target.start
 const realOr = (target: string) => {
 	try { return fs.realpathSync(target); } catch { return target; }
 };
+/** The path a write to `target` lands on: each existing symlink in it followed, dangling ones too. */
+const canonical = (target: string, depth = 0): string => {
+	if (fs.existsSync(target)) return realOr(target);
+	if (depth < 40 && fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) return canonical(path.resolve(path.dirname(target), fs.readlinkSync(target)), depth + 1);
+	const parent = path.dirname(target);
+	return parent === target ? target : path.join(canonical(parent, depth), path.basename(target));
+};
 const escapeRegExp = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
 
 /** Every absolute spelling of `target`: itself, its real path, and each of those through the home directory's real path or symlink. */
@@ -158,7 +165,7 @@ function namesMainCheckout(command: string, worktree: string, repo: string): boo
 	return [...command.matchAll(shellPathPattern([repo]))].some(({ index, 0: spelling }) => !inWorktree(index) && !isLinkTarget(command, index, spelling.length));
 }
 
-/** Returns a block when the role may not make this call. A role with `writes` may write only inside its worktree, and may not name its main checkout `repo` in a shell command. */
+/** Returns a block when the role may not make this call. A role with `writes` may write only inside its worktree and the temp dir, and may not name its main checkout `repo` in a shell command. */
 /** Whether `role` may use the tool at all, before any check of its input. A glob never grants a fork or ask tool, which a role must name. `readMcp` never grants a memory tool outside `MEMORY_MCP`. */
 export const mayUse = (role: Role, toolName: string): boolean => toolName.startsWith("mcp__") ? mayUseMcpByGlob(role, toolName) || (matches((role.readMcp ?? []).map(({ tool }) => tool), toolName) && (serverOf(toolName) !== serverOf(MEMORY_MCP[0]) || matches(MEMORY_MCP, toolName))) : role.tools.includes(toolName) || (matches(role.tools, toolName) && ![...FORK_TOOLS, ...ASK_TOOLS].includes(toolName));
 
@@ -224,19 +231,22 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	if (!(WRITE_TOOLS.includes(toolName) || startsProcess(toolName, input))) return undefined;
 	if (!worktree) return { block: true, reason: `role ${role.name} has no worktree to write in` };
 	const target = PATH_ARGS.map((key) => input[key]).find((value) => typeof value === "string");
-	return writeBlock(role, typeof target === "string" ? path.resolve(worktree, expandHome(target)) : undefined, worktree, repo, agentDir);
+	return writeBlock(role, typeof target === "string" ? path.resolve(worktree, expandHome(target)) : undefined, worktree, repo, agentDir, TEMP_ROOTS);
 }
 
+/** Directories a writer may write scratch files to besides the worktree. */
+const TEMP_ROOTS = [...new Set(["/tmp", os.tmpdir()])];
 /** Directories a shell command may write to besides the worktree: temp files and devices. */
-const SCRATCH_ROOTS = [...new Set(["/tmp", os.tmpdir(), "/dev"])];
+const SCRATCH_ROOTS = [...TEMP_ROOTS, "/dev"];
 
 /** The block for a write to `resolved`, which may land only inside `worktree` or one of `extraRoots`. */
-function writeBlock(role: Role, resolved: string | undefined, worktree: string, repo: string | undefined, agentDir: string, extraRoots: string[] = []): Block | undefined {
+function writeBlock(role: Role, lexical: string | undefined, worktree: string, repo: string | undefined, agentDir: string, extraRoots: string[] = []): Block | undefined {
+	const resolved = lexical && canonical(lexical);
 	if (resolved && [worktree, ...extraRoots].flatMap(aliasesOf).some((root) => inside(root, resolved))) return undefined;
 	const main = resolved && repo ? aliasesOf(repo).find((root) => inside(root, resolved)) : undefined;
 	if (main !== undefined && resolved) return { block: true, reason: `role ${role.name} may not change the main checkout ${repo}. Use ${worktree + resolved.slice(main.length)} in your worktree instead` };
 	if (resolved && aliasesOf(agentDir).some((root) => inside(root, resolved))) return { block: true, reason: installedReason(role, agentDir, worktree) };
-	return { block: true, reason: `role ${role.name} may write only inside ${worktree}` };
+	return { block: true, reason: `role ${role.name} may write only inside ${worktree} or the temp dir` };
 }
 
 const installedReason = (role: Role, agentDir: string, worktree: string) => `role ${role.name} may not change installed prompt files under ${agentDir}. Edit the source in ${worktree}/src/llm_prompts/prompts/ instead`;
