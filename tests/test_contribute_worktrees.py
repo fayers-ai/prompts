@@ -2392,6 +2392,18 @@ def test_a_reviewed_sync_opens_its_pr_ready_for_review(
     )
 
 
+def test_an_unreviewed_sync_names_the_command_that_readies_its_draft(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _ready_worktree(project)
+
+    assert project.run(apply=True) == 0
+
+    out = capsys.readouterr().out
+    assert "feat/a: pushed, opened draft PR #100" in out
+    assert "llm-prompts contribute ready 100 --tool " in out
+
+
 @pytest.mark.parametrize("is_draft", [True, False])
 def test_a_reviewed_sync_labels_an_adopted_pr_and_readies_only_a_draft(
     project: Project, is_draft: bool
