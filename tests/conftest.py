@@ -1078,6 +1078,7 @@ _KEPT_CORE = {
         "delegation.md",
         "git.md",
         "no-yap.md",
+        "test-runs.md",
     ),
 }
 

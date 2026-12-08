@@ -210,7 +210,7 @@ class TestPiInstallLayout:
 
         assert "# Asking the user" in main
         assert "# Asking the user" not in delegate
-        assert "# Coding guidelines" in delegate
+        assert "# Testing guidelines" in delegate
 
     @pytest.mark.usefixtures("core_tree")
     @pytest.mark.parametrize(
@@ -2850,8 +2850,14 @@ class TestPiLoadWhenRules:
         assert "zz_core.md" in references
         assert "zz_scoped.md" not in references
         assert "zz_paths.md" in references
-        listed = (herdsman_home / "conditional-rules.json").read_text(encoding="utf-8")
-        assert json.loads(listed) == {
+        listed = json.loads(
+            (herdsman_home / "conditional-rules.json").read_text(encoding="utf-8")
+        )
+        assert {
+            key: names
+            for key, rules in listed.items()
+            if (names := [name for name in rules if name.startswith("zz_")])
+        } == {
             "env:LOAD_WHEN_FLAG": ["zz_scoped.md"],
             "audience:main": ["zz_scoped.md"],
             "custom-kind": ["zz_custom.md"],

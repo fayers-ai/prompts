@@ -1,0 +1,33 @@
+---
+name: spawn-prompt
+description: What a delegate's spawn prompt or task must carry. Use before writing the task for any delegate you start or steer.
+targets: claude-code, pi
+---
+
+# Spawn prompt contract
+
+State the change concisely.
+State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `SendMessage` follows this plus
+`anti-yap.md`: ask/answer only.{% endif +%}
+
+- MUST NOT ask a read-only role to write files - artifacts go to a `{% if AGENT == "pi" %}writer{% else %}worker{% endif %}`, scratch notes to the report unless asked.
+- MUST state a code comment's policy/convention, not draft prose.
+- A design/planning prompt MUST send full output to implementers, and only change, gain, risk to main.
+
+{% if AGENT == "pi" %}A warm fork inherits the session: its task SHOULD be one line, ideally the user's words, and MUST add the list items its role changes (scope boundary, own paths).
+{% endif %}Every {% if AGENT == "pi" %}cold worker's {% endif %}spawn prompt MUST specify:
+
+{% if AGENT == "pi" %}
+- the memory/MCP facts it needs.
+{% endif %}
+- source order - memory, local checkout, internal/official docs, public web last - report back if unanswered, never widen.
+- for a tracked task (memory `task/`, plan slice, ticket): its recorded decisions, and that new ones go to the report, never memory.
+- the scope boundary it MUST NOT cross - remote/live systems: read-only, naming disallowed mutations and whether it may push.
+- where others edit the same files: its own paths, and that it MUST NOT touch or repair theirs, even half-written.
+- lint/format/test conventions: package config outranks memory/global preferences - MUST match the file edited.
+- where the prompt pins a shape (signature, return type, format) and says match a sibling, MUST reconcile them.
+- for code/prose, the output-size limit - minimal diff, no unrequested comments/refactors/reformatting, terse report.
+- for a UI/visual change: test-runs.md's rendered check, reported as seen - MUST NOT accept "done" from a test pass or "folded into another slice".
+- for a shell-restricted delegate: name {% if AGENT == "pi" %}`read`/`grep`/`find`{% else %}Read/Grep/Glob{% endif %} to investigate and the exact command it MAY run,
+  never implicit {% if AGENT == "pi" %}`bash`{% else %}Bash{% endif %}.
+- a delegate asked a question MUST report the answer, not raw output/file text (except failure, error or named value). A drafted edit returns new wording only.
