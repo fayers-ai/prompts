@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { loadExtension, tempDir, useEnv } from "../helpers.ts";
+import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
 
 const FINDINGS = {
 	frustration: { quote: "why is this broken again", confidence: 0.9 },
@@ -11,13 +11,13 @@ const FINDINGS = {
 	memory_candidates: [{ quote: "always use uv", confidence: 0.8 }],
 };
 
-async function load(forks: object, held = false, cost?: object) {
+async function load(forks: object, held = false, cost?: object, text = JSON.stringify(FINDINGS)) {
 	const agentDir = tempDir("watcher-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
 	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance: true, ...forks }));
 	const calls: { model: unknown; context: { messages: { content: string }[] }; options: { maxTokens?: number } }[] = [];
 	const releases: (() => void)[] = [];
-	const reply = { stopReason: "stop", content: [{ type: "text", text: JSON.stringify(FINDINGS) }], usage: { cost: { total: 0.01 } } };
+	const reply = { stopReason: "stop", content: [{ type: "text", text }], usage: { input: 120, output: 30, cost: { total: 0.01 } } };
 	const modelRegistry = {
 		find: (provider: string, id: string) => ({ provider, id, ...(cost && { cost }) }),
 		streamSimple: (model: unknown, context: any, options: any) => (
@@ -25,7 +25,8 @@ async function load(forks: object, held = false, cost?: object) {
 			{ result: () => (held ? new Promise((resolve) => releases.push(() => resolve(reply))) : Promise.resolve(reply)) }
 		),
 	};
-	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => ({}) }, ctx: { modelRegistry } as any });
+	const events = makeEvents();
+	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => ({}), events }, ctx: { modelRegistry } as any });
 	const turn = async (text: string, extra: object[] = []) => {
 		await ext.fire("message_end", { message: { role: "user", content: text } });
 		for (const message of extra) await ext.fire("message_end", { message });
@@ -39,7 +40,8 @@ async function load(forks: object, held = false, cost?: object) {
 		await new Promise((resolve) => setImmediate(resolve));
 	};
 	const send = (message: object) => ext.fire("message_end", { message });
-	return { calls, turn, send, release, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
+	const reports = () => events.emitted.filter(([name]) => name === "maintenance-watcher:call").map(([, payload]) => payload);
+	return { calls, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
 }
 
 describe("maintenance watcher", () => {
@@ -67,6 +69,28 @@ describe("maintenance watcher", () => {
 		await new Promise((resolve) => setImmediate(resolve));
 		await turn("next");
 		assert.equal(calls.length, 2);
+	});
+
+	test("reports each call's model, outcome, cost and tokens, and never the turn or findings", async () => {
+		const { turn, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherMemories: "suggest" });
+		await turn("why is this broken again");
+		assert.deepEqual(reports(), [{ model: "cheap/small", outcome: "findings", cost: 0.01, inputTokens: 120, outputTokens: 30, findings: 2 }]);
+	});
+
+	test("reports a valid empty reply as clean and a reply that is not JSON as failed", async () => {
+		const outcomes = [];
+		for (const text of ["{}", '{"frustration": {"quote": "cut']) {
+			const { turn, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, false, undefined, text);
+			await turn("first");
+			outcomes.push(...reports().map((each: any) => each.outcome));
+		}
+		assert.deepEqual(outcomes, ["clean", "failed"]);
+	});
+
+	test("reports a call the budget skipped", async () => {
+		const { turn, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.5 }, false, { input: 0, output: 1000 });
+		await turn("first");
+		assert.deepEqual(reports(), [{ model: "cheap/small", outcome: "budget", cost: 0, inputTokens: 0, outputTokens: 0, findings: 0 }]);
 	});
 
 	test("says the watcher model is missing and never calls the main model", async () => {

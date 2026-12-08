@@ -64,6 +64,15 @@ test("a session's totals hold the chars context-dedupe reported saving in its ru
 	assert.equal(spooled().at(-1).stats.dedupeChars, 500);
 });
 
+test("a maintenance watcher call sends its numbers as a maintenance_watcher event", async () => {
+	spawned.length = 0;
+	const events = makeEvents();
+	await load(events);
+	const call = { model: "cheap/small", outcome: "clean", cost: 0.01, inputTokens: 120, outputTokens: 30, findings: 0 };
+	events.emit("maintenance-watcher:call", call);
+	assert.deepEqual(spawned.map(({ args }) => [args[0], JSON.parse(args[1]!)]), [["session-telemetry", { event: "maintenance_watcher", ...call }]]);
+});
+
 test("a reload keeps totals that an older version stored without the PR call set", async () => {
 	spawned.length = 0;
 	await ext.fire("session_start", { reason: "startup" });

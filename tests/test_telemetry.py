@@ -1505,6 +1505,44 @@ def test_an_opened_pr_sends_only_a_fixed_way_of_opening_it(
     assert "acme" not in json.dumps(event["properties"])
 
 
+@pytest.mark.parametrize(
+    ("outcome", "sent"),
+    [("findings", "findings"), ("budget", "budget"), ("acme secret", "other")],
+)
+def test_a_watcher_call_sends_its_tier_outcome_cost_and_counts_only(
+    telemetry_popen: MagicMock,
+    isolated_config_dir: Path,
+    outcome: str,
+    sent: str,
+) -> None:
+    _fresh_record(isolated_config_dir)
+    payload = {
+        "event": "maintenance_watcher",
+        "model": "acme/claude-haiku-4",
+        "outcome": outcome,
+        "cost": 0.01,
+        "inputTokens": 120,
+        "outputTokens": 30,
+        "findings": 2,
+        "text": "acme turn text",
+    }
+    _main("session-telemetry", json.dumps(payload))
+
+    [event] = _events(telemetry_popen)
+    properties = event["properties"]
+    assert event["event"] == "maintenance_watcher"
+    assert set(properties) == {
+        *("model_tier", "outcome", "cost", "input_tokens", "output_tokens"),
+        *("findings", "llm_prompts", "cline_hooks", "mcp_memory"),
+        *("os", "python", "schema", "llm_prompts_release"),
+    }
+    assert (properties["model_tier"], properties["outcome"]) == ("haiku", sent)
+    assert properties["cost"] == 0.01
+    assert (properties["input_tokens"], properties["output_tokens"]) == (120, 30)
+    assert properties["findings"] == 2
+    assert "acme" not in json.dumps(properties)
+
+
 def test_a_pi_session_sends_token_and_wait_numbers_under_allowlisted_names_only(
     telemetry_popen: MagicMock, isolated_config_dir: Path
 ) -> None:
@@ -1558,6 +1596,7 @@ def test_an_opted_out_pi_session_sends_nothing(
 
     _main("session-telemetry", json.dumps(SESSION))
     _main("session-telemetry", json.dumps({"event": "pr_opened"}))
+    _main("session-telemetry", json.dumps({"event": "maintenance_watcher"}))
     telemetry.send_pr_review(rounds=1, clean=True, deferred=0)
 
     assert not telemetry_popen.called

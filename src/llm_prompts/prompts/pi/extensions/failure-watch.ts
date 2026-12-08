@@ -3,7 +3,7 @@
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
-// With the watcher on, sends the delta of each lead user turn to a cheap model in the background at its settle, and adds the findings over the confidence threshold to the next note. It never uses the main model.
+// With the watcher on, sends the delta of each lead user turn to a cheap model in the background at its settle, and adds the findings over the confidence threshold to the next note. It never uses the main model. Emits each call's model, outcome code, cost, token counts and findings count on the `maintenance-watcher:call` event, for session-telemetry.
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>), watcherMemories (off or suggest) and watcherBudgetUsd (0: no cap) in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { BUDGET_REACHED, MAX_OUTPUT_TOKENS, MISSING_MODEL, maxCallCost, WATCHER_PROMPT, deltaLine, findingLines, watcherNote } from "./core/watcher.js";
+import { BUDGET_REACHED, MAX_OUTPUT_TOKENS, MISSING_MODEL, maxCallCost, WATCHER_EVENT, WATCHER_PROMPT, deltaLine, findingLines, watcherNote } from "./core/watcher.js";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
 import { expandHome } from "./pi-context/roles.ts";
 
@@ -139,15 +139,33 @@ function watchRetrospective(pi: ExtensionAPI) {
 	});
 }
 
-/** Asks the watcher model about one turn, and returns the call's cost, the note lines of its findings, and any failure. */
-async function askWatcher(ctx: ExtensionContext, model: NonNullable<ReturnType<ExtensionContext["modelRegistry"]["find"]>>, turn: string) {
+/** One watcher call's cost, token counts, finding note lines and any failure. */
+type WatcherCall = { cost: number; inputTokens: number; outputTokens: number; lines: string[]; failure: string | undefined };
+
+/** Asks the watcher model about one turn, and returns the call's cost, token counts, the note lines of its findings, and any failure. */
+async function askWatcher(ctx: ExtensionContext, model: NonNullable<ReturnType<ExtensionContext["modelRegistry"]["find"]>>, turn: string): Promise<WatcherCall> {
 	const answer = await ctx.modelRegistry
 		.streamSimple(model, { systemPrompt: WATCHER_PROMPT, messages: [{ role: "user", content: turn, timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS })
 		.result();
-	const cost = answer.usage?.cost?.total ?? 0;
-	if (answer.stopReason === "error" || answer.stopReason === "aborted") return { cost, lines: [], failure: answer.errorMessage ?? answer.stopReason };
+	const usage = { cost: answer.usage?.cost?.total ?? 0, inputTokens: answer.usage?.input ?? 0, outputTokens: answer.usage?.output ?? 0 };
+	if (answer.stopReason === "error" || answer.stopReason === "aborted") return { ...usage, lines: [], failure: answer.errorMessage ?? answer.stopReason };
 	const text = answer.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
-	return { cost, lines: findingLines(text, installedValue("watcherMemories") === "suggest"), failure: undefined };
+	const lines = findingLines(text, installedValue("watcherMemories") === "suggest");
+	return { ...usage, lines: lines ?? [], failure: lines ? undefined : "the reply is not valid JSON" };
+}
+
+/** Asks the watcher model about one turn like askWatcher, returns a rejected call as a failure with no cost, and reports the call. */
+async function askAndReport(pi: ExtensionAPI, ...args: Parameters<typeof askWatcher>) {
+	const call = await askWatcher(...args).catch((error: unknown): WatcherCall => ({ cost: 0, inputTokens: 0, outputTokens: 0, lines: [], failure: String(error) }));
+	reportCall(pi, args[1], call);
+	return call;
+}
+
+/** Emits one watcher call's model, outcome code, cost and counts, never its turn or finding text. No call means the budget skipped it. */
+function reportCall(pi: ExtensionAPI, model: { provider: string; id: string }, call?: WatcherCall) {
+	const { cost = 0, inputTokens = 0, outputTokens = 0, lines = [], failure = undefined } = call ?? {};
+	const outcome = !call ? "budget" : failure ? "failed" : lines.length ? "findings" : "clean";
+	pi.events.emit(WATCHER_EVENT, { model: `${model.provider}/${model.id}`, outcome, cost, inputTokens, outputTokens, findings: lines.length });
 }
 
 /** Sends each lead user turn's delta to the watcher model in the background, and returns a function that takes the note text its replies gave. */
@@ -175,7 +193,8 @@ function watchTurns(pi: ExtensionAPI) {
 	};
 
 	const budget = () => Number(installedValue("watcherBudgetUsd") ?? 0);
-	const exhaust = () => {
+	const exhaust = (skipped?: { provider: string; id: string }) => {
+		if (skipped) reportCall(pi, skipped);
 		exhausted ||= notices.push(BUDGET_REACHED) > 0;
 	};
 	const watching = (ctx: ExtensionContext) => maintenanceOn(ctx.cwd) && installedValue("maintenanceWatcher") === true && !exhausted;
@@ -187,15 +206,15 @@ function watchTurns(pi: ExtensionAPI) {
 		[settled, settledSpoke] = [0, false];
 		const model = spoke && watching(ctx) ? watcherModel(ctx) : undefined;
 		if (!model) return;
-		if (budget() > 0 && spent + maxCallCost(model.cost, [WATCHER_PROMPT, turn]) > budget()) return exhaust();
+		if (budget() > 0 && spent + maxCallCost(model.cost, [WATCHER_PROMPT, turn]) > budget()) return exhaust(model);
 		inFlight = true;
-		void askWatcher(ctx, model, turn)
-			.then(({ cost, lines, failure }) => {
-				spent += cost;
+		void askAndReport(pi, ctx, model, turn)
+			.then((call) => {
+				spent += call.cost;
 				if (budget() > 0 && spent >= budget()) exhaust();
-				if (failure) notices.push(`Maintenance watcher call failed: ${failure}`);
-				findings.push(...lines);
-			}, (error: unknown) => void notices.push(`Maintenance watcher call failed: ${error}`))
+				if (call.failure) notices.push(`Maintenance watcher call failed: ${call.failure}`);
+				findings.push(...call.lines);
+			})
 			.finally(() => {
 				inFlight = false;
 				check(ctx);

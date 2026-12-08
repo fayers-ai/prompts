@@ -5,6 +5,7 @@ export const MIN_CONFIDENCE = 0.7;
 export const MAX_OUTPUT_TOKENS = 1000;
 export const BUDGET_REACHED = "Maintenance watcher: maintenance.watcher_budget_usd is spent, so the watcher is off for this session.";
 export const FRAMING_TOKENS = 100;
+export const WATCHER_EVENT = "maintenance-watcher:call";
 /**
  * The most a watcher call can cost in USD: one input token per UTF-8 byte of the request plus FRAMING_TOKENS, and the full output, at the model's per-million-token rates. Zero without rates.
  * @param {{ input?: number, output?: number } | undefined} cost
@@ -48,16 +49,17 @@ export function deltaLine(message) {
 }
 
 /**
- * The note lines for the findings over the confidence threshold, memory candidates only when suggested.
+ * The note lines for the findings over the confidence threshold, memory candidates only when suggested, or undefined when the reply holds no valid JSON object.
  * @param {string} reply the model's reply text
  * @param {boolean} suggestMemories
+ * @returns {string[] | undefined}
  */
 export function findingLines(reply, suggestMemories) {
 	let findings;
 	try {
 		findings = JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "");
 	} catch {
-		return [];
+		return undefined;
 	}
 	/** @param {any} finding */
 	const strong = (finding) => finding && typeof finding.quote === "string" && Number(finding.confidence) >= MIN_CONFIDENCE;
