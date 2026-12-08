@@ -8,7 +8,8 @@ import { registerAfkState } from "./afk-state.ts";
 import { registerAutoApprove } from "./permission/auto-approve.ts";
 import { afkOn, Background, registerBackgroundHooks, renderResults, RESULTS_TYPE } from "./background.ts";
 import { readBridgeConfig, registerChildBridge, trackPrefix, useCacheKey, useLeadPrefix, useServersSection, useStubPrefix } from "./bridge.ts";
-import { maxLive, maxReaders, registerFork, sweepFinished } from "./fork.ts";
+import { maxLive, maxReaders, registerFork, sweepFinished, worktreesRoot } from "./fork.ts";
+import { pruneLanded } from "./merge.ts";
 import { registerForkList } from "./forks/list.ts";
 import { registerGhostCommand } from "./ghost/command.ts";
 import { Recorder, registerRecorder } from "./ghost/recorder.ts";
@@ -60,6 +61,7 @@ export default function (pi: ExtensionAPI) {
 			session = ctx;
 			sweepFinished();
 			pruneKept(getAgentDir());
+			pruneLanded(worktreesRoot()).catch(() => undefined);
 		});
 	}
 	registerGhostRun(pi);

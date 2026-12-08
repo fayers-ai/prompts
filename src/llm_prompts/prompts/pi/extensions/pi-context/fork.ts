@@ -394,7 +394,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 	}
 }
 
-const WORKTREES = "worktrees";
+export const worktreesRoot = () => path.join(getAgentDir(), "pi-context", "worktrees");
 
 /** Throws when a delegate starts a team, so a team's members cannot fork, or when the cap leaves a team no slot for a member. */
 function assertMayStart(role: Role) {
@@ -716,7 +716,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				if (cancelled?.aborted) return false;
 				const files = path.join(getAgentDir(), "pi-context", randomUUID());
 				if (source) copySession(source.files, files, Boolean(source.model));
-				const tree = role.writes && checkout ? await createWorktree(home, path.join(getAgentDir(), "pi-context", WORKTREES), name, params).catch((error: unknown) => {
+				const tree = role.writes && checkout ? await createWorktree(home, worktreesRoot(), name, params).catch((error: unknown) => {
 					fs.rmSync(files, { recursive: true, force: true });
 					throw error;
 				}) : undefined;
@@ -848,7 +848,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		assertMayStart(role);
 		const summary = cold && (await summaryOf(ctx, sessionEntriesOf(run.files, Boolean(run.model)), (usage) => fs.writeFileSync(path.join(run.files, SUMMARY_USAGE_FILE), JSON.stringify(usage), { mode: 0o600 })));
 		registry.update(run.id, { state: "running", queuedAt: undefined });
-		const root = path.join(getAgentDir(), "pi-context", WORKTREES);
+		const root = worktreesRoot();
 		const dir = upgrade ? path.resolve(homeOf(ctx), run.target ?? run.cwd ?? ".") : undefined;
 		let home: string | undefined;
 		const tree = await (async () => {
