@@ -113,7 +113,7 @@ def test_open_pushes_the_branch_and_opens_its_draft_only_past_the_gates(
             "fix(ci): keep the label",
         )
         assert [commit.subject for commit in commits] == [title]
-        assert open_pr.call_args.kwargs == {"why": "Stalls."}
+        assert "## Why\n\nStalls." in open_pr.call_args.kwargs["body"]
 
 
 def cli_status(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int | str | None:
@@ -133,3 +133,56 @@ def test_update_with_repo_updates_the_checkout_here(
     ):
         assert _run(monkeypatch, "update", "--repo", "o/ci", "--pr", "4") == 0
     assert update.call_args.args[0] == [("o/ci", tmp_path, "")]
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize(("why", "opened"), [("Stalls.", True), ("", False)])
+def test_open_checks_the_body_against_the_template_when_the_base_has_no_body_checker(
+    checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    why: str,
+    opened: bool,
+) -> None:
+    _git(checkout, "switch", "-q", "main")
+    _git(checkout, "rm", "-rq", ".github/pr-body.json", ".github/scripts")
+    _git(checkout, "commit", "-qm", "drop the body checker")
+    _git(checkout, "push", "-q", "origin", "main")
+    _git(checkout, "switch", "-q", "fix")
+    _git(checkout, "rebase", "-q", "main")
+    with (
+        patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
+        patch.object(contribute, "_review_block", return_value=None),
+        patch.object(contribute, "_review_limit_block", return_value=None),
+        patch.object(contribute, "_open_pr", return_value=(7, False)) as open_pr,
+    ):
+        status = cli_status(monkeypatch, "open", "--repo", "o/ci", "--why", why)
+    assert (status == 0, open_pr.called) == (opened, opened)
+    if not opened:
+        assert "open: section Why is empty" in capsys.readouterr().err
+
+
+@pytest.mark.real_io
+def test_open_uses_the_built_body_when_the_base_has_no_pr_template(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _git(checkout, "switch", "-q", "main")
+    _git(checkout, "rm", "-rq", ".github")
+    _git(checkout, "commit", "-qm", "drop the PR files")
+    _git(checkout, "push", "-q", "origin", "main")
+    _git(checkout, "switch", "-q", "fix")
+    _git(checkout, "rebase", "-q", "main")
+    with (
+        patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
+        patch.object(contribute, "_review_block", return_value=None),
+        patch.object(contribute, "_review_limit_block", return_value=None),
+        patch.object(
+            contribute, "open_pr", return_value="https://github.com/o/ci/pull/7"
+        ) as open_pr,
+    ):
+        assert (
+            cli_status(monkeypatch, "open", "--repo", "o/ci", "--why", "Stalls.") == 0
+        )
+    body = open_pr.call_args.args[4]
+    assert "- fix(ci): keep the label" in body
+    assert "## Why\n\nStalls." in body
