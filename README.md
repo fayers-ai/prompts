@@ -171,7 +171,7 @@
 | src/llm\_prompts/watch/core/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/core/condition.py                                 |       50 |        3 |     94% | 61, 88-89 |
 | src/llm\_prompts/watch/core/registry.py                                  |       14 |        0 |    100% |           |
-| src/llm\_prompts/watch/core/runner.py                                    |      108 |        1 |     99% |       134 |
+| src/llm\_prompts/watch/core/runner.py                                    |      115 |        1 |     99% |       152 |
 | src/llm\_prompts/watch/core/source.py                                    |       29 |        0 |    100% |           |
 | src/llm\_prompts/watch/core/store.py                                     |       61 |        1 |     98% |        43 |
 | src/llm\_prompts/watch/sources/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -363,10 +363,10 @@
 | tests/watch/sources/test\_github\_pr\_required.py                        |       33 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_stuck.py                           |       37 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_triage.py                              |      148 |        1 |     99% |        97 |
-| tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
+| tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **50950** |  **918** | **98%** |           |
+| **TOTAL**                                                                | **50977** |  **918** | **98%** |           |
 
 
 ## Setup coverage badge
