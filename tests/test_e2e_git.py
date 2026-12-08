@@ -241,7 +241,7 @@ class TestPullLocalSourceE2E:
         warning = (
             f"[core] warning: main holds 1 commit(s) on no open PR"
             f" ({git(clone, 'rev-parse', '--short', 'HEAD')}); drop them with:"
-            f" cd {clone} && git rebase -i {main_sync.UPSTREAM} main"
+            f" cd {clone} && git reset --keep {main_sync.UPSTREAM}"
         )
         moved = ["[core] rebased local commits onto 1 new commit(s)"]
         assert messages == [
