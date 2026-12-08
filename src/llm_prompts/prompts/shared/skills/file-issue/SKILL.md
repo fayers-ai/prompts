@@ -5,6 +5,7 @@ description: File an issue in a repo's tracker, with or without the user's appro
 
 # Filing an issue
 
+- An issue body MUST paraphrase the user's goal. It MUST NOT quote the user's chat messages.
 - Before filing, MUST search the tracker's open issues for a duplicate or a parent. A duplicate gets no new issue.
 - A tracking issue for work you do in a repo the user opted in MUST be filed without asking, then reported.
   A repo is opted in only where memory's `user-preferences/tracking-issue-opt-in` entity names it or its owner.
