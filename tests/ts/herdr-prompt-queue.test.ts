@@ -147,11 +147,22 @@ test("in a herdr-core terminal an hc send, whose Enter comes 200ms after the pas
 	delete process.env.HERDR_ENV;
 	process.env.HC_TERMINAL_ID = "t1";
 	await start();
-	key(paste("from hc"));
+	const message = '<hc from="t1 lead" reach="hc send t1 when done or stuck">from hc</hc>';
+	key(paste(message));
 	mock.timers.tick(200);
 	assert.equal(key("\r"), true);
-	assert.deepEqual(ext.pi.sent, [["from hc", { deliverAs: "followUp" }]]);
+	assert.deepEqual(ext.pi.sent, [[message, { deliverAs: "followUp" }]]);
 	assert.equal(editor, "draft");
+});
+
+test("in a herdr-core terminal a user paste without the hc tag stays in the draft", async () => {
+	delete process.env.HERDR_ENV;
+	process.env.HC_TERMINAL_ID = "t1";
+	await start();
+	key(paste(" pasted"));
+	assert.equal(key("\r"), false);
+	assert.deepEqual(ext.pi.sent, []);
+	assert.equal(editor, "draft pasted");
 });
 
 test("a queued prompt shows a status line until it is sent", async () => {

@@ -1,4 +1,4 @@
-// Queues a Herdr agent prompt or herdr-core `hc send` that arrives while the user has a draft, so it does not join and submit the draft. On shutdown, unsent prompts go back into the editor and into a notice, which a fork or quit can still discard.
+// Queues a Herdr agent prompt or herdr-core `hc send` (a paste in its `<hc from=...>` tag) that arrives while the user has a draft, so it does not join and submit the draft. On shutdown, unsent prompts go back into the editor and into a notice, which a fork or quit can still discard.
 // Env: HERDR_ENV (1 when running inside Herdr), HC_TERMINAL_ID (set in a herdr-core terminal)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
@@ -7,6 +7,7 @@ export const PASTE_WINDOW_MS = 50;
 const HC_PASTE_WINDOW_MS = 500;
 const STATUS_KEY = "herdr-prompt-queue";
 const PASTE = /^\x1b\[200~([\s\S]*)\x1b\[201~$/;
+const HC_MESSAGE = /^<hc from="[^"]*"[^>]*>[\s\S]*<\/hc>\s*$/;
 const ENTER = /^(?:\r|\x1b\[13(?:;1(?::1)?)?u)$/;
 
 export default function (pi: ExtensionAPI) {
@@ -29,7 +30,8 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		unsubscribe?.();
 		unsubscribe = undefined;
-		const window = process.env.HERDR_ENV === "1" ? PASTE_WINDOW_MS : process.env.HC_TERMINAL_ID ? HC_PASTE_WINDOW_MS : undefined;
+		const herdr = process.env.HERDR_ENV === "1";
+		const window = herdr ? PASTE_WINDOW_MS : process.env.HC_TERMINAL_ID ? HC_PASTE_WINDOW_MS : undefined;
 		if (ctx.mode !== "tui" || window === undefined) return;
 		unsubscribe = ctx.ui.onTerminalInput((data) => {
 			const paste = held;
@@ -47,7 +49,7 @@ export default function (pi: ExtensionAPI) {
 			}
 			const text = PASTE.exec(data)?.[1];
 			const draft = ctx.ui.getEditorText();
-			if (text !== undefined && draft !== "") held = { text, draft, at: Date.now() };
+			if (text !== undefined && draft !== "" && (herdr || HC_MESSAGE.test(text))) held = { text, draft, at: Date.now() };
 			else if (queued.length > 0 && !ENTER.test(data))
 				setImmediate(() => {
 					if (unsubscribe && queued.length > 0 && !compacting && ctx.isIdle() && ctx.ui.getEditorText() === "") send(ctx);
