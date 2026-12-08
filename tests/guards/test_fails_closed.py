@@ -36,3 +36,12 @@ def test_a_guard_import_error_skips_the_guard_only_while_an_update_runs() -> Non
         during = collect_hook_results([_HalfInstalled()], "PreShell", command="ls")
     after = collect_hook_results([_HalfInstalled()], "PreShell", command="ls")
     assert (bool(during.block), bool(after.block)) == (False, True)
+
+
+@pytest.mark.parametrize("guard", [CommitGuard, PrimaryCheckoutGuard, ArtifactText])
+def test_a_guard_checks_a_case_inside_a_loop_without_raising(
+    guard: type[HooksPlugin],
+) -> None:
+    line = """while read f; do case "$f" in *'*'*) ;; esac; done"""
+    result = collect_hook_results([guard()], "PreShell", command=line)
+    assert (result.block, result.notes) == (None, [])
