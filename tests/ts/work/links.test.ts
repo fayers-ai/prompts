@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { LINK_SOURCES_CHANNEL, linkReason } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
+import { applyStates, LINK_SOURCES_CHANNEL, linkReason } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { tempDir, useEnv, waitForEntry } from "../helpers.ts";
 import { load } from "./helpers.ts";
 
@@ -132,6 +132,17 @@ describe("work link wakes", () => {
 		assert.match((await wakes(1))[0].content, /work: done a, its PRs merged/);
 	});
 
+	test("a link source's review findings wake the lead and flag its waiting ask stale", async () => {
+		let findings: string[] = [];
+		const review = { kind: "review", change: true, match: (ref: string) => (/^REVIEW-\d+$/.test(ref) ? ref : undefined), read: async (refs: string[]) => new Map(refs.map((ref) => [ref, {}])), state: () => "open", events: () => ["open", ...findings] };
+		const events = { on: () => () => {}, emit: (channel: string, data: { reply: (source: object) => void }) => channel === LINK_SOURCES_CHANNEL && data.reply(review) };
+		const { work, wakes } = await lead({ events });
+		await work({ action: "add", key: "a", text: "fix a", ref: "REVIEW-42" });
+		await work({ action: "wait", key: "a", on: "pr" });
+		findings = ["findings 2"];
+		assert.match((await wakes(1))[0].content, /a: REVIEW-42 has unresolved review findings[^]*a \(its PR has unresolved review findings/);
+	});
+
 	test("a PR read again counts merge queue removals since the last read", async () => {
 		const { work, wakes } = await lead();
 		pr({});
@@ -242,5 +253,12 @@ describe("work link stale reasons", () => {
 		assert.equal(waiting(["open", "conflicts"]), "its PR has a merge conflict: rebase it onto its base and push");
 		assert.equal(waiting(["open", "dequeued"]), "its PR left the merge queue: fix the cause and mark it ready again");
 		assert.equal(waiting(["open"]), undefined);
+	});
+
+	test("review findings cleared to zero neither wake the lead nor flag a waiting ask stale", () => {
+		const link = { ref: "acme/widgets#5", kind: "pr", events: ["open", "findings 2"] };
+		const { woke, urgent } = applyStates([link], new Map([["pr acme/widgets#5", { state: "open", events: ["open", "findings 0"], readAt: "2026-01-01T00:00:00Z" }]]));
+		assert.deepEqual({ woke, urgent }, { woke: [], urgent: false });
+		assert.equal(waiting(["open", "findings 0"]), undefined);
 	});
 });
