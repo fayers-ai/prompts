@@ -1,3 +1,4 @@
+import { awaitsApproval } from "./links.ts";
 import { STATUSES, type Status, type WorkRow } from "./store.ts";
 
 export type Fork = { name: string; task: string; work?: string; endedAt?: number };
@@ -16,5 +17,9 @@ export const askOf = (rows: WorkRow[], fork: Fork) => {
 export const keysOf = (rows: WorkRow[], status: Status) => rows.filter((row) => row.status === status).map((row) => row.key);
 export const active = (rows: WorkRow[]) => keysOf(rows, "doing").length;
 
-/** The asks grouped by status, leaving out empty groups. */
-export const workGroups = (rows: WorkRow[]) => STATUSES.map((status) => [status, keysOf(rows, status)] as const).filter(([, keys]) => keys.length);
+/** The status an ask shows: `approval` for one waiting on PRs of which one waits on the user's approval, else its status. */
+export const shownStatus = (row: WorkRow) => (row.status === "waiting" && row.on === "pr" && awaitsApproval(row.links) ? "approval" : row.status);
+
+/** The asks grouped by the status they show, leaving out empty groups. */
+export const workGroups = (rows: WorkRow[]) =>
+	[...STATUSES, "approval" as const].map((status) => [status, rows.filter((row) => shownStatus(row) === status).map((row) => row.key)] as const).filter(([, keys]) => keys.length);

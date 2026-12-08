@@ -19,6 +19,7 @@ from .pr.blockers import (
     blocking_labels,
     merge_blockers,
 )
+from .pr.reviews import approved, review_required
 from .pr.runs import current_runs
 from .pr.suites import copilot_review, required_checks, settle_ci
 from .github_triage import is_expected
@@ -100,15 +101,6 @@ def _ci(
     )
 
 
-def _approved(reviews: list[dict[str, Any]]) -> bool:
-    latest = {
-        review["user"]["login"]: review["state"]
-        for review in reviews
-        if review["state"] in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
-    }
-    return "APPROVED" in latest.values() and "CHANGES_REQUESTED" not in latest.values()
-
-
 class GithubPrDiscovery(CachedRest):
     """Lists the open pull requests an author has in each repo, and those closed since the last call, through conditional REST requests."""
 
@@ -174,6 +166,7 @@ class GithubPrSource(CachedRest):
         "state": ["OPEN", "CLOSED"],
         "merged": BOOLEAN,
         "approved": BOOLEAN,
+        "review_required": BOOLEAN,
         "ci": ["pass", "fail", "cancelled", "pending", "approval", "stuck", "none"],
         "conflicts": BOOLEAN,
         "draft": BOOLEAN,
@@ -365,6 +358,17 @@ class GithubPrSource(CachedRest):
             for run in runs
         ]
 
+    def _rules(self, pull: dict[str, Any]) -> list[dict[str, Any]] | None:
+        """The rules of the PR's base branch, or None where it has none."""
+        return (
+            self._get(
+                f"repos/{self._repo}/rules/branches/{pull['base']['ref']}",
+                optional=True,
+            )[0]
+            if (pull.get("base") or {}).get("ref")
+            else None
+        )
+
     def _ci_state(
         self, pull: dict[str, Any], labels: list[str]
     ) -> tuple[str, bool, bool]:
@@ -389,14 +393,7 @@ class GithubPrSource(CachedRest):
         ):
             ci = "pending"
         missing = (
-            required_checks(
-                self._get(
-                    f"repos/{self._repo}/rules/branches/{pull['base']['ref']}",
-                    optional=True,
-                )[0]
-                if (pull.get("base") or {}).get("ref")
-                else None
-            )
+            required_checks(self._rules(pull))
             - _ignored_statuses()
             - {run["name"] for run in runs}
             - {item["context"] for item in statuses}
@@ -475,7 +472,10 @@ class GithubPrSource(CachedRest):
             ).lower(),
             "base": base.get("ref", ""),
             "head": sha,
-            "approved": str(_approved(reviews)).lower(),
+            "approved": str(approved(reviews)).lower(),
+            "review_required": str(
+                review_required(pull, reviews, lambda: self._rules(pull))
+            ).lower(),
             "reviews": ",".join(sorted(f"{r['id']}:{r['state']}" for r in reviews)),
             "comments": ",".join(sorted(comments)),
             "ci": ci,

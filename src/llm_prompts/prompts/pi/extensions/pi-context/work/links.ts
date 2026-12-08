@@ -47,6 +47,7 @@ const WAKE_TEXT: Record<string, (detail: string) => string> = {
 	"ci-failed": () => "failed CI",
 	"ci-cancelled": () => "had CI cancelled",
 	approval: () => "waits on CI approval",
+	"user-approval": (head) => `waits on the user's approval at head ${head}: pin an ask for it`,
 	blocked: () => "is blocked",
 	conflicts: () => "has a merge conflict: rebase it onto its base and push",
 	dequeued: () => "left the merge queue: fix the cause and mark it ready again",
@@ -57,12 +58,23 @@ const WAKE_TEXT: Record<string, (detail: string) => string> = {
 	merged: () => "merged",
 };
 
+const APPROVAL_LABEL = "pending:approval";
+const HEAD_LENGTH = 7;
+
+/** Whether an open PR out of draft waits on a review GitHub requires, or, where GitHub requires none, carries the label that says it waits on the user's approval. */
+const awaitsUser = (f: Fields) => f.state === "OPEN" && f.draft !== "true" && (f.review_required === "true" || (f.labels ?? "").split(",").includes(APPROVAL_LABEL));
+const ciState = (ci: string): [string, (fields: Fields) => boolean] => [`ci-${ci}`, (f) => f.ci === ci];
+
 const PR_STATES: [string, (fields: Fields) => boolean][] = [
 	["merged", (f) => f.merged === "true"],
 	["closed", (f) => f.state === "CLOSED"],
 	["draft", (f) => f.draft === "true"],
 	["conflicts", (f) => f.conflicts === "true"],
-	...["fail", "cancelled", "approval", "pending"].map((ci): [string, (fields: Fields) => boolean] => [`ci-${ci}`, (f) => f.ci === ci]),
+	ciState("fail"),
+	ciState("cancelled"),
+	["approval", awaitsUser],
+	ciState("approval"),
+	ciState("pending"),
 	["approved", (f) => f.ci === "pass" && f.approved === "true"],
 	["ci-pass", (f) => f.ci === "pass"],
 ];
@@ -121,7 +133,7 @@ const github = (kind: string, path: string, source: string, args: (since?: strin
 });
 
 const GITHUB: LinkSource[] = [
-	{ ...github("pr", "pull", "gh-pr", (since) => ["--until", "merged", ...(since ? ["--since", since] : [])]), change: true, state: (f) => PR_STATES.find(([, test]) => test(f))?.[0] ?? "open", events: (f) => [...PR_EVENTS.filter(([, test]) => test(f)).map(([name]) => name), ...listed("comment", f.comments)] },
+	{ ...github("pr", "pull", "gh-pr", (since) => ["--until", "merged", ...(since ? ["--since", since] : [])]), change: true, state: (f) => PR_STATES.find(([, test]) => test(f))?.[0] ?? "open", events: (f) => [...PR_EVENTS.filter(([, test]) => test(f)).map(([name]) => name), ...(awaitsUser(f) ? [`user-approval ${(f.head ?? "").slice(0, HEAD_LENGTH)}`] : []), ...listed("comment", f.comments)] },
 	{ ...github("issue", "issues", "gh-issue", () => ["--until", "closed"]), state: (f) => (f.closed === "true" ? "closed" : "open"), events: (f) => [f.closed === "true" ? "closed" : "open", ...listed("comment", f.comments), ...listed("pr", f.prs)] },
 ];
 
@@ -235,6 +247,9 @@ const UNREADY = new Set(["draft", "conflicts", "ci-approval"]);
 
 /** Whether a finished fork can leave an ask to its PRs: each read merged, or open out of draft, conflicts and CI approval, with no comments since its `seen` baseline and nothing to act on. */
 export const prsReady = (links: Link[] = []) => prsWaitable(links) && changes(links).every((link) => !UNREADY.has(link.state ?? "") && link.comments === link.seen) && !waitingReason(links);
+
+/** Whether one of an ask's PRs waits on the user's approval. */
+export const awaitsApproval = (links: Link[] = []) => changes(links).some((link) => link.state === "approval");
 
 /** Whether an ask links a PR not read yet. */
 export const prsUnread = (links: Link[] = []) => changes(links).some((link) => link.events === undefined);

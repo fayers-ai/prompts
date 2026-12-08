@@ -1,4 +1,4 @@
-// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens. A merge alone does not start the lead's turn.
+// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead to pin an ask for the user's approval. A merge alone does not start the lead's turn.
 // Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in one of these repos and has no linked issue gets a note naming the `work link` fix. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -12,7 +12,7 @@ import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { deliveryOf } from "./pi-context/wake.ts";
 import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, parseLink, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, useLinkSources } from "./pi-context/work/links.ts";
-import { active, askOf, type Fork, keysOf, ownForks, workGroups } from "./pi-context/work/rows.ts";
+import { active, askOf, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 
 export type { WorkRow };
@@ -32,7 +32,7 @@ export const resumedAsk = (ctx: Session, next: Fork, run: Fork) => {
 	return askOf(rows, next) ?? run.work ?? askOf(rows, run);
 };
 
-const STATUS_COLOR = { doing: "accent", queued: "dim", waiting: "warning" } as const;
+const STATUS_COLOR = { doing: "accent", queued: "dim", waiting: "warning", approval: "error" } as const;
 
 const capLine = (rows: WorkRow[], key: string) =>
 	`We're already working on ${active(rows)} things: ${keysOf(rows, "doing").join(", ")}. I've queued ${key} and will start it when one finishes.`;
@@ -256,7 +256,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "work",
 		label: "Work",
-		description: `Track the user's asks of this session, at most the installed cap (maxWork) in progress. add <key> <text> [task] starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. start, done and drop also act on an ask an ended session left. done <key> ends an ask and names the next queued one. wait <key> [on] marks an ask as blocked on the user while a pinned ask is open (pin it with the asks tool, action add, before calling wait), or with on pr as waiting only on its linked PRs' CI, review or merge once its fork ended and each PR read open or merged, and ends it once its linked PRs merge. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, whose state it tracks and which must exist, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
+		description: `Track the user's asks of this session, at most the installed cap (maxWork) in progress. add <key> <text> [task] starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. start, done and drop also act on an ask an ended session left. done <key> ends an ask and names the next queued one. wait <key> [on] marks an ask as blocked on the user while a pinned ask is open (pin it with the asks tool, action add, before calling wait), or with on pr as waiting only on its linked PRs' CI, review or merge once its fork ended and each PR read open or merged, and ends it once its linked PRs merge, shown as approval while a PR waits on a review GitHub requires or has the pending:approval label. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, whose state it tracks and which must exist, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("add"), Type.Literal("start"), Type.Literal("done"), Type.Literal("wait"), Type.Literal("drop"), Type.Literal("move"), Type.Literal("list"), Type.Literal("link"), Type.Literal("unlink")]),
 			key: Type.Optional(Type.String({ description: "Short slug, such as fix-login. Required except for list" })),
@@ -276,7 +276,7 @@ export default function (pi: ExtensionAPI) {
 				const stale = staleLine("reply", staleAsks(ctx));
 				return { content: [{ type: "text" as const, text: stale ? `${text}\n${stale}` : text }], details: {} };
 			};
-			if (params.action === "list") return reply(rows.map((row) => [`${row.status} ${row.key}: ${row.text}`, ...(row.links ?? []).map((link) => `  ${link.ref}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
+			if (params.action === "list") return reply(rows.map((row) => [`${shownStatus(row)} ${row.key}: ${row.text}`, ...(row.links ?? []).map((link) => `  ${link.ref}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
 			const key = params.key ?? "";
 			if (!KEY_PATTERN.test(key)) throw new Error(`key must match ${KEY_PATTERN}`);
 			let row = rows.find((candidate) => candidate.key === key);
@@ -378,7 +378,7 @@ export default function (pi: ExtensionAPI) {
 			const landed = params.action === "wait" ? landAsks(rows, ctx) : "";
 			save();
 			if (params.action === "start") return reply(`started ${key} (${active(rows)}/${cap})`);
-			return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx)}`);
+			return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx)}`);
 		},
 	});
 }
