@@ -78,12 +78,15 @@ def test_ready_with_a_stale_conflicts_label_marks_the_pr_ready(
 
 
 @pytest.mark.real_io
+@pytest.mark.parametrize("pi_env", ["CLINE_HOOKS_FRONTEND", "PI_CODING_AGENT"])
 def test_a_pi_session_readies_only_a_reviewed_pr_head_and_posts_local_review(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    pi_env: str,
 ) -> None:
-    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
+    monkeypatch.delenv("CLINE_HOOKS_FRONTEND", raising=False)
+    monkeypatch.setenv(pi_env, "pi")
     remote = tagged_remote(tmp_path)
     git(remote, "checkout", "-q", "-b", "feat")
     (remote / "feat.txt").write_text("feat\n")
@@ -154,3 +157,40 @@ def test_a_forbidden_local_review_post_warns_and_skips_only_on_403(
         else:
             assert ready_wait.post_local_review(tmp_path, "octo", "widgets", 7) == []
             assert "#7: skipped the local-review status" in capsys.readouterr().err
+
+
+def test_outside_pi_an_unreviewed_head_warns_that_it_needs_a_human(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("CLINE_HOOKS_FRONTEND", raising=False)
+    with (
+        patch("llm_prompts.github.ready_wait.subprocess.run") as run,
+        patch.object(ready_wait, "reviewed", return_value=False),
+        patch("llm_prompts.github.api.request") as request,
+    ):
+        run.return_value.stdout = "abc1234def\n"
+        assert ready_wait.post_local_review(tmp_path, "octo", "widgets", 7) == []
+    request.assert_not_called()
+    assert (
+        "#7: no clean pr-review covers head abc1234, so a review:agent PR needs a human"
+        in capsys.readouterr().err
+    )
+
+
+def test_a_pi_session_with_require_local_review_off_warns_and_goes_on(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    isolated_config_dir: Path,
+) -> None:
+    monkeypatch.setenv("PI_CODING_AGENT", "true")
+    (isolated_config_dir / "config.toml").write_text(
+        "[reviews]\nrequire_local_review = false\n"
+    )
+    with (
+        patch("llm_prompts.github.ready_wait.subprocess.run") as run,
+        patch.object(ready_wait, "reviewed", return_value=False),
+    ):
+        run.return_value.stdout = "abc1234def\n"
+        assert ready_wait.post_local_review(tmp_path, "octo", "widgets", 7) == []
+    assert "so a review:agent PR needs a human" in capsys.readouterr().err

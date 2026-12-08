@@ -15,8 +15,9 @@ if TYPE_CHECKING:
 
 
 def guards_active() -> bool:
-    """Report whether the guards run: the pi frontend."""
-    return os.environ.get(FRONTEND_ENV_KEY) == "pi"
+    """Report whether the guards run: the pi frontend, or a shell that pi started."""
+    in_pi = "pi" if os.environ.get("PI_CODING_AGENT") else ""
+    return (os.environ.get(FRONTEND_ENV_KEY) or in_pi) == "pi"
 
 
 def _update_running() -> bool:
