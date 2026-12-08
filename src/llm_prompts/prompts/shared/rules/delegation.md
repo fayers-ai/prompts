@@ -8,7 +8,7 @@ targets: claude-code, pi
 - MUST delegate complex thought to {% if AGENT == "pi" %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
 - Main MUST run work (research, builds, side lookups: API reads, diffs, memory) in background agents, except a known-target read its step needs.
 {% if AGENT == "pi" %}
-- SHOULD run mechanical or review work as a cold worker (`fork` + its tier's `agent`, else `model`), judgment and side lookups as a warm fork.
+- SHOULD run mechanical or review work, writers included, as a cold worker (`fork` + its tier's `agent`, else `model`), judgment and side lookups as a warm fork.
 {% else %}
 - SHOULD match {{TOOL_AGENT}}'s `model` to the work. Name one only for expected follow-up, e.g. a foreseeable-blocker stop (size/lint gate, permission denial, build slot).
 {% endif %}
@@ -59,8 +59,8 @@ targets: claude-code, pi
 {% if AGENT == "pi" %}
 ## Reuse a warm fork
 
-- SHOULD give a finished warm low-context fork its next task via `fork_resume`.
-- MUST start cold only if no warm fork holds the context or it costs more.
+- SHOULD give a finished warm low-context fork its next judgment task via `fork_resume`.
+- For judgment work, MUST start cold only if no warm fork holds the context or it costs more.
 - SHOULD use `from` mainly for many forks on one base.
 
 {% endif %}
