@@ -9,6 +9,7 @@ const assistant = (id: string, text: string | string[], stopReason = "stop") => 
 	message: { role: "assistant", stopReason, content: [text].flat().map((part) => ({ type: "text", text: part })) },
 });
 const wake = (id: string, content = "[fork a done]", details?: unknown) => ({ type: "custom_message", id, customType: "pi-context-results", content, details });
+const note = (id: string, customType: string, content = "note") => ({ type: "custom_message", id, customType, content });
 const toolCall = (id: string, name: string, args: Record<string, unknown>) => ({
 	type: "message",
 	id,
@@ -133,6 +134,30 @@ describe("reply-quote", () => {
 		await ext.fire("message_end", { message: assistant("a3", "Review done.").message }, ctx);
 		assert.equal(render("Review done."), "Review done.");
 	});
+
+	for (const restored of [false, true]) {
+		const how = restored ? "a restored" : "a live";
+		const shown = async (branch: unknown[]) => {
+			const reply = assistant("a9", "Review done.");
+			if (restored) return (await setup([...branch, reply])).render("Review done.", { messageId: "a9" });
+			const { ext, ctx, render } = await setup(branch);
+			await ext.fire("message_end", { message: reply.message }, ctx);
+			return render("Review done.");
+		};
+		const forked = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "")];
+
+		test(`${how} reply to a fork wake keeps its quote when a context note follows the wake`, async () => {
+			assert.equal(await shown([...forked, wake("w1", "[fork rev done]", { forks: [{ name: "rev" }] }), note("n1", "load-when")]), "> review the PR\n\nReview done.");
+		});
+
+		test(`${how} reply to a work wake gets no fork quote from an idle fork note before it`, async () => {
+			assert.equal(await shown([...forked, wake("w1", "[fork rev done]", { forks: [{ name: "rev" }] }), note("w2", "work-links", "work: rev merged.")]), "Review done.");
+		});
+
+		test(`${how} reply to a fork wake keeps its quote when work pickup and a steering note follow it`, async () => {
+			assert.equal(await shown([...forked, wake("w1", "[fork rev done]", { forks: [{ name: "rev" }] }), note("n1", "work-pickup"), wake("n2", "the user sent fork rev: \"stop\". sent")]), "> review the PR\n\nReview done.");
+		});
+	}
 
 	test("a streamed reply quotes only its first text block", async () => {
 		const { ext, ctx, render } = await setup([user("u1", "fix the build")]);

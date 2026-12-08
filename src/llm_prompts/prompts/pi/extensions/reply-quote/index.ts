@@ -1,12 +1,16 @@
 // Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote picks the latest user message containing its first line instead. Display only: the session and model context are unchanged.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { RESULTS_TYPE } from "../pi-context/background.ts";
+import { NOTICE_TYPE } from "../pi-context/afk-state.ts";
+import { LINKS_TYPE } from "../work.ts";
 
 const MAX_QUOTE_CHARS = 80;
 const MAX_WAKE_DEPTH = 5;
 const FORK_TOOLS = ["fork", "fork_resume", "fork_steer"];
+const WAKE_TYPES = [LINKS_TYPE, NOTICE_TYPE];
 
 type Part = { type?: string; text?: string; name?: string; arguments?: { name?: unknown; code?: unknown } };
-type Entry = { type: string; id?: string; content?: unknown; details?: { forks?: { name?: string }[] }; message?: { role: string; content?: unknown } };
+type Entry = { type: string; id?: string; customType?: string; content?: unknown; details?: { forks?: { name?: string }[] }; message?: { role: string; content?: unknown } };
 
 function text(content: unknown): string {
 	if (typeof content === "string") return content;
@@ -28,13 +32,19 @@ function oneLine(raw: string): string {
 	return line.length > MAX_QUOTE_CHARS ? `${line.slice(0, MAX_QUOTE_CHARS - 3).trimEnd()}...` : line;
 }
 
-/** The index of the entry that started the turn holding `entries[end]`: a user message, or a custom message sent after a finished run. */
+/** A fork digest naming its forks, a work wake or an AFK notice, not a context note such as a steering acknowledgement. */
+const isWake = (entry: Entry) =>
+	entry.type === "custom_message" && (entry.customType === RESULTS_TYPE ? Boolean(entry.details?.forks?.length) : WAKE_TYPES.includes(entry.customType ?? ""));
+
+/** The index of the entry that started the turn holding `entries[end]`: a user message, or a custom message sent after a finished run. Of several such messages, the last fork, work or AFK wake counts, else the last message. */
 function turnStart(entries: Entry[], end: number): number {
 	for (let i = end; i >= 0; i--) {
 		if (role(entries[i]) === "user") return i;
 		if (entries[i].type !== "custom_message") continue;
 		const previous = lastIndex(entries, (entry) => entry.type === "message", i);
-		if (previous < 0 || role(entries[previous]) === "assistant") return i;
+		if (previous >= 0 && role(entries[previous]) !== "assistant") continue;
+		const wake = lastIndex(entries, isWake, i + 1);
+		return wake > previous ? wake : i;
 	}
 	return -1;
 }
