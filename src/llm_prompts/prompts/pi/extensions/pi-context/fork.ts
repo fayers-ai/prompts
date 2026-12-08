@@ -14,7 +14,7 @@ import { replyText } from "./reply.ts";
 import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { PRIORITY_PARAM, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR, type Priority } from "./forks/slots.ts";
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
-import { awaitStub, lockStub, STUB_LOCK } from "./forks/cache/stub-lock.ts";
+import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-lock.ts";
 import { createWorktree, dropIfClean, land, PUSH_REMOTE, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
 import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, mainCheckout, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
 import { findModel, tokens } from "./live-view.ts";
@@ -780,7 +780,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (!token && (params.priority === "urgent" || (registry.live().some((run) => run.name === stub && run.queued) && !slotsOf(role).full(role.name === "team", params.priority)))) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
 			if (token) {
 				if (fs.existsSync(dir)) {
-					fs.rmSync(lock, { force: true });
+					unlockStub(lock, token);
 					return labelled(textOf(await startChild(child)));
 				}
 				let stubId: string | undefined;
@@ -788,7 +788,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				const unlock = () => {
 					clearInterval(beat);
 					stopWatching();
-					if (readText(lock) === token) fs.rmSync(lock, { force: true });
+					unlockStub(lock, token);
 				};
 				/** Publishes the stub and unlocks once its run has ended, once only. */
 				const settle = (run: Run | undefined) => {

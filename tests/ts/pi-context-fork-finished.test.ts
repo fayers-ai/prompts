@@ -109,12 +109,16 @@ describe("fork tool", () => {
 		test("a cold worker whose stub build waits for a slot past the lock's stale time starts once a slot frees", async () => {
 			limit(1);
 			const staleMs = STUB_LOCK.staleMs;
-			STUB_LOCK.staleMs = 300;
 			try {
 				const gate = path.join(agentDir, "gate-stub-queue");
 				const { sent, launch } = await start({ task: `STUB_GATE:${gate}`, name: "holder" });
 				await launch({ task: "STUB_REPORT", name: "waiter", model: "prov/cheap" });
-				await new Promise((resolve) => setTimeout(resolve, 3 * STUB_LOCK.staleMs));
+				STUB_LOCK.staleMs = 300;
+				const stubs = path.join(agentDir, "pi-context", "stubs");
+				const lock = path.join(stubs, fs.readdirSync(stubs).find((entry) => entry.endsWith(".lock"))!);
+				const stale = new Date(Date.now() - 3 * STUB_LOCK.staleMs);
+				fs.utimesSync(lock, stale, stale);
+				await new Promise((resolve) => setTimeout(resolve, STUB_LOCK.staleMs));
 				fs.writeFileSync(gate, "");
 				await eventually(() => registryOf().all().find((run) => run.name === "waiter")?.state === "done");
 				assert.equal(registryOf().all().find((run) => run.name === "waiter")?.state, "done");
