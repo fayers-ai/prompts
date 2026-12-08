@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { tempDir, useEnv } from "./helpers.ts";
+import { MAX_LOAD_PER_CORE } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 import { isLive, MEMBERS_FILE, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { WARM_FORK_MAX_TOKENS, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import { agentDir, state, forkDirs, eventually, withLongRetention, settle, reopen, start, fork, resetForks } from "./fork-harness.ts";
@@ -58,6 +60,13 @@ describe("fork tool", () => {
 				const outside = await start({ task: "STUB_INSPECT", role: "writer", name: "stray", target: root }, root);
 				assert.match(outside.tool.message, /outside the team's worktree .* only with branch/);
 				assert.equal(git(root, "branch", "--list", "fork/stray"), "");
+			});
+
+			test("a writer member starts while the machine load is over the limit, as its team already holds a slot", async (t) => {
+				t.mock.method(os, "loadavg", () => [(MAX_LOAD_PER_CORE + 1) * os.availableParallelism(), 0, 0]);
+				const { tool, appended, sent } = await start({ task: "STUB_WRITE", role: "writer", name: "loaded" }, root);
+				assert.match(tool.content[0].text, /^started fork loaded/);
+				await settle(tool, appended, sent);
 			});
 
 			test("writers forked together from one commit each land on the team's branch, even though the first landing moved it", async () => {
