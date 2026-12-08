@@ -46,6 +46,7 @@ from .settings import SECTIONS, SETTINGS, Setting, parse_value
 from .tool_settings import (
     Tool,
     ToolSetting,
+    put_value,
     shown,
     shown_values,
     toml_text,
@@ -808,17 +809,17 @@ class SettingsApp(App[bool]):
                     value = setting.parse(text) if text else None
                 except ValueError as error:
                     raise ValueError(f"{tool.name}: {error}") from None
+                changed = put_value(tool, setting, doc, value)
                 changes.append(
                     f"{tool.name} {setting.name} "
                     + (
                         "is not changed: this edit leaves the file as it is"
-                        if setting.found(doc.unwrap()) == value
+                        if not changed
                         else "= " + shown(value)
                         if value is not None
                         else f"= {shown(setting.default)} (default)"
                     )
                 )
-                setting.put(doc, value)
             if doc != loaded.doc:
                 saves.append((tool.config_file, LoadedConfig(doc, loaded.text)))
         return changes, saves
