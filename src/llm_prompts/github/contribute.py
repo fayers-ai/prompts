@@ -2998,7 +2998,7 @@ class _RepoSync:
                 )
                 opened = f"PR #{number} ready for review"
                 if not self.opens_ready(entry):
-                    opened = f"draft PR #{number}"
+                    opened = f"draft PR #{number}. After pr-review, ready it with `llm-prompts contribute ready {number} --tool {self.tool} --tier <agent|human>`"
                 self.say(entry, f"pushed, opened {opened}")
                 if adopted:
                     pr = pr_states(self.repo, [number]).get(number)
