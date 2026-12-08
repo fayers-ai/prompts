@@ -145,3 +145,8 @@ def test_blocks_a_push_from_a_branch_that_is_not_the_primary_branch(
     _fast_forward(path, tmp_path / "w")
     assert _blocks(path, "git push origin HEAD:dev")
     assert _blocks(path, "git push")
+
+
+def test_allows_a_commit_in_a_repo_with_no_remote(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q", "-b", "main")
+    assert not _blocks(tmp_path, "git commit -m x")

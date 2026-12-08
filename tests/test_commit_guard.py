@@ -1281,6 +1281,9 @@ class TestPrimaryCheckoutGuard:
     def primary(self, repo: Path, monkeypatch: pytest.MonkeyPatch) -> RunHook:
         """Return a hook runner for the primary checkout guard, with no frontend set."""
         monkeypatch.delenv("CLINE_HOOKS_FRONTEND", raising=False)
+        subprocess.run(
+            ["git", "-C", str(repo), "remote", "add", "origin", "."], check=True
+        )
 
         def run(command: str, root: Path = repo) -> HookResult | None:
             return PrimaryCheckoutGuard().on_hook(
