@@ -32,7 +32,7 @@ export type LinkSource = {
 	read(refs: string[], signal?: AbortSignal, since?: string): Promise<Map<string, Fields>>;
 	/** The short state shown next to the ask. */
 	state(fields: Fields): string;
-	/** The events the fields show, each `<name>` or `<name> <detail>`. The names are `merged`, `closed` (unmerged), `open` and those in `WAKE_TEXT`. */
+	/** The events the fields show, each `<name>` or `<name> <detail>`. The names are `merged`, `closed` (unmerged), `open` and those in `WAKE_TEXT`. `findings <count>` means unresolved review findings that need action, with bot-only notes left out. */
 	events(fields: Fields): string[];
 };
 
@@ -42,8 +42,8 @@ export const LINK_SOURCES_CHANNEL = "work:link-sources";
 /** The events a link newly shows that the lead is told of without starting its turn. */
 const QUIET_EVENTS = new Set(["merged"]);
 
-/** The text of each event the lead is told of when a link newly shows it. */
-const WAKE_TEXT: Record<string, (detail: string) => string> = {
+/** The text of each event the lead is told of when a link newly shows it, or undefined where its detail needs no action. */
+const WAKE_TEXT: Record<string, (detail: string) => string | undefined> = {
 	"ci-failed": () => "failed CI",
 	"ci-cancelled": () => "had CI cancelled",
 	approval: () => "waits on CI approval",
@@ -54,6 +54,7 @@ const WAKE_TEXT: Record<string, (detail: string) => string> = {
 	closed: () => "closed",
 	open: () => "reopened",
 	comment: () => "has new comments",
+	findings: (count) => (Number(count) > 0 ? "has unresolved review findings: fix or resolve them" : undefined),
 	pr: (detail) => `has fixing PR ${detail}`,
 	merged: () => "merged",
 };
@@ -258,7 +259,7 @@ export const prsUnread = (links: Link[] = []) => changes(links).some((link) => l
 function waitingReason(links: Link[]): string | undefined {
 	const blocked = changes(links)
 		.flatMap((link) => link.events ?? [])
-		.find((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked"].includes(event));
+		.find((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked", "findings"].includes(event.split(" ")[0]) && wakeText(event));
 	if (blocked) return `its PR ${wakeText(blocked)}`;
 	if (changes(links).some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
 	return undefined;
