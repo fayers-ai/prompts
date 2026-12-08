@@ -79,7 +79,34 @@ def post_local_review(repo: Path, owner: str, name: str, number: int) -> list[st
             " A review:agent PR then needs a human.",
             file=sys.stderr,
         )
+        return []
+    _rerun_pr_event(owner, name, number, sha)
     return []
+
+
+def _rerun_pr_event(owner: str, name: str, number: int, sha: str) -> None:
+    """Rerun PR ``number``'s latest ``PR event`` run.
+
+    Project automation then reads its new ``local-review`` status.
+    """
+    runs = f"/repos/{owner}/{name}/actions/runs"
+    try:
+        run = next(
+            run
+            for run in github_api.request(
+                "GET", f"{runs}?head_sha={sha}&event=pull_request"
+            )["workflow_runs"]
+            if run["name"] == "PR event" and run["display_title"] == str(number)
+        )
+        github_api.request("POST", f"{runs}/{run['id']}/rerun")
+    except StopIteration:
+        pass
+    except subprocess.CalledProcessError as error:
+        print(
+            f"#{number}: could not rerun its PR event run ({stderr_text(error)})."
+            " Its codeowner-review may wait for the next PR event.",
+            file=sys.stderr,
+        )
 
 
 def not_ready(number: int, blocked: list[str], ci: str) -> str:
