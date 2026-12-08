@@ -1,4 +1,5 @@
 {
+	"submissions": ["git push", "gh pr create"],
 	"gates": [
 		{ "any": ["justfile", "Justfile", ".justfile"], "command": "just" },
 		{ "any": ["Makefile", "makefile", "GNUmakefile"], "match": { "pattern": "^test\\s*::?(?![:=])" }, "command": "make test" },

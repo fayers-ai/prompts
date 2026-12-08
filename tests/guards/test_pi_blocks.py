@@ -120,13 +120,13 @@ def test_artifact_text_blocks_a_shared_temp_file(tmp_path: Path) -> None:
     assert_blocked(pi_call("bash", {"command": command}, tmp_path), "shared temp dir")
 
 
-def test_commit_guard_blocks_a_commit_without_a_test_run(worktree: Path) -> None:
+def test_commit_guard_blocks_a_push_without_a_test_run(worktree: Path) -> None:
     (worktree / "a.txt").write_text("c\n")
-    git(worktree, "add", "a.txt")
+    git(worktree, "commit", "-qam", "change")
     assert_blocked(
         pi_call(
             "bash",
-            {"command": "git commit -m change"},
+            {"command": "git push"},
             worktree,
             {"PI_CONTEXT_TEST_CMD": "just"},
         ),

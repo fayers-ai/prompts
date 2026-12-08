@@ -155,7 +155,7 @@ def reviewed(toplevel: Path, rev: str = "HEAD") -> bool:
 
 def push_order(gate: str) -> str:
     """Return the fixed commit and push order, starting with the repo's test gate."""
-    return f"Order: {gate}, git commit, pr-review receipts, git push."
+    return f"Order: git commit, {gate}, pr-review receipts, git push."
 
 
 def review_block(action: str, gate: str) -> str:

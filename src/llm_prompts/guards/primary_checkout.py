@@ -8,9 +8,10 @@ from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import ParsedCommand, is_read_only_git
 
-from .commit_guard import asks_help, opens_pr, parse_line
+from .commit_guard import opens_pr, parse_line
 from .gate import GatePlugin
 from .git_directory import git_directory, is_primary, pushes_fast_forwarded_head
+from .push.submission import asks_help
 
 if TYPE_CHECKING:
     import logging
