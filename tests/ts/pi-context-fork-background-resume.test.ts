@@ -210,7 +210,7 @@ describe("fork tool", () => {
 			assert.equal(seen.prompt, "Your context is ~90K tokens. Before this task, checkpoint rewind the finished work of earlier tasks into a summary.\nTask: STUB_INSPECT");
 		});
 
-		for (const [name, model, tokens, why] of [["huge", "prov/cheap", 160_000, "it holds ~160K tokens, over 150K"], ["hugewarm", undefined, 160_000, "it holds ~160K tokens, over 150K"], ["idle", undefined, 90_000, "its cache expired and it holds ~90K tokens, over 60K"]] as const) test(`fork_resume with a task resumes a ${model ? "cold" : "warm"} fork over ${why.split(" ").at(-1)} cold on a summary of its own session`, async () => {
+		for (const [name, model, tokens, why] of [["huge", "prov/cheap", 160_000, "it holds ~160K tokens, over 100K"], ["hugewarm", undefined, 160_000, "it holds ~160K tokens, over 100K"], ["idle", undefined, 90_000, "its cache expired and it holds ~90K tokens, over 40K"]] as const) test(`fork_resume with a task resumes a ${model ? "cold" : "warm"} fork over ${why.split(" ").at(-1)} cold on a summary of its own session`, async () => {
 			const { tools, sent, appended, ctx } = await fork({ task: "STUB_REPORT", name, ...(model && { model }) });
 			assert.equal(holding(name, tokens, name === "idle" ? Date.now() - 6 * 60_000 : undefined) && (sent.length = 0, await tools.fork_resume.execute("r", { name, task: "STUB_INSPECT" }, undefined, undefined, ctx)).content[0].text, `continued fork ${name} cold with a summary: ${why} (background)`);
 			await eventually(() => sent.length > 0);

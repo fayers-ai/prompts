@@ -109,7 +109,7 @@ export function resolveAgent(agent: string, agentDir = getAgentDir()): { name: s
 }
 
 /** A warm fork copies the session, so one over this many tokens of context starts cold with a summary instead. A resumed fork whose prompt cache expired does so past `IDLE_RESUME_MAX_TOKENS`, since a warm resume would write its whole context to the cache again. */
-export const WARM_FORK_MAX_TOKENS = 150_000;
+export const WARM_FORK_MAX_TOKENS = 100_000;
 const IDLE_RESUME_MAX_TOKENS = WARM_FORK_MAX_TOKENS * 0.4, TRIM_CONTEXT_TOKENS = WARM_FORK_MAX_TOKENS * 0.8;
 /** A fork given a new task past this many tokens of context is asked to rewind its earlier tasks first. */
 const RESUME_REWIND_TOKENS = 80_000;
