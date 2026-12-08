@@ -5,9 +5,9 @@ from __future__ import annotations
 import contextlib
 import os
 from pathlib import Path
-import re
 import shlex
 import shutil
+import subprocess
 import tomllib
 from typing import TYPE_CHECKING
 
@@ -65,8 +65,6 @@ fi
 }}
 echo "Restored $env"
 """
-
-_ENTRYPOINTS = re.compile(r"^entrypoints = \[\n.*?^\]\n", re.DOTALL | re.MULTILINE)
 
 
 def entrypoint_paths(env_dir: Path) -> list[Path]:
@@ -240,25 +238,29 @@ def relink_entrypoints(env_dir: Path) -> None:
 
 
 @contextlib.contextmanager
-def scripts_left_to_force(env_dir: Path) -> Generator[None]:
-    """Hide the scripts from the env's receipt while uv reinstalls the env.
+def scripts_kept_in_place(env_dir: Path) -> Generator[None]:
+    """Point the env's receipt at unused script paths while uv rebuilds the env.
 
-    uv deletes the scripts a receipt lists before it rebuilds the env, and
-    ``--force`` replaces them once it is done. A receipt uv did not rewrite
-    gets its scripts back, and a script the new receipt drops is deleted.
+    uv deletes the scripts a receipt lists before it rebuilds the env, then
+    replaces the scripts in place. A receipt uv did not rewrite gets its
+    scripts back, and a script the new receipt drops is deleted.
     """
     receipt = env_dir / "uv-receipt.toml"
     old = entrypoint_paths(env_dir)
+    unused = {path: path.with_name(f".{path.name}.updating") for path in old}
     try:
-        text = receipt.read_text(encoding="utf-8")
-        receipt.write_text(_ENTRYPOINTS.sub("", text, count=1), encoding="utf-8")
+        text = moved = receipt.read_text(encoding="utf-8")
+        for path, aside in unused.items():
+            moved = moved.replace(f'"{path}"', f'"{aside}"')
+        receipt.write_text(moved, encoding="utf-8")
     except OSError:
         yield
         return
     try:
         yield
     finally:
-        if not (new := entrypoint_paths(env_dir)) and env_dir.is_dir():
+        new = entrypoint_paths(env_dir)
+        if set(unused.values()) & set(new) and env_dir.is_dir():
             with contextlib.suppress(OSError):
                 receipt.write_text(text, encoding="utf-8")
         elif new:
@@ -267,3 +269,11 @@ def scripts_left_to_force(env_dir: Path) -> Generator[None]:
                     path.is_symlink() and path.readlink().is_relative_to(env_dir)
                 ):
                     path.unlink(missing_ok=True)
+
+
+def run_keeping_scripts(
+    env_dir: Path, cmd: list[str]
+) -> subprocess.CompletedProcess[str]:
+    """Return the result of a uv command run with the env's scripts kept in place."""
+    with scripts_kept_in_place(env_dir):
+        return subprocess.run(cmd, check=False, capture_output=True, text=True)

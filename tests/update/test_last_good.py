@@ -105,7 +105,7 @@ def test_the_recover_script_leaves_the_env_to_a_running_update(tmp_path: Path) -
 
 
 @pytest.mark.real_io
-def test_scripts_run_the_saved_copy_while_a_full_install_rebuilds_the_env(
+def test_scripts_run_the_saved_copy_while_uv_rebuilds_the_env(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     env_dir, entrypoint = _install(tmp_path)
@@ -115,15 +115,15 @@ def test_scripts_run_the_saved_copy_while_a_full_install_rebuilds_the_env(
         "import pathlib, subprocess, tomllib\n"
         f"receipt = pathlib.Path({str(receipt)!r})\n"
         "for e in tomllib.loads(receipt.read_text())['tool'].get('entrypoints', []):\n"
-        "    pathlib.Path(e['install-path']).unlink()\n"
-        f"run = subprocess.run([{str(entrypoint)!r}], capture_output=True, text=True)\n"
-        f"pathlib.Path({str(during)!r}).write_text(run.stdout)\n"
+        "    pathlib.Path(e['install-path']).unlink(missing_ok=True)\n"
+        f"run = subprocess.run(['sh', '-c', {str(entrypoint)!r}],"
+        " capture_output=True)\n"
+        f"pathlib.Path({str(during)!r}).write_bytes(run.stdout or run.stderr)\n"
         f"receipt.write_text({receipt.read_text()!r})\n"
     )
-    env = _ENV._replace(install_cmd=[sys.executable, "-c", uv])
     monkeypatch.setattr(setup, "_uv_tools_dir", lambda: env_dir.parent)
-    with setup._last_good(env, dry_run=False):
-        setup._run_install(env)
+    with setup._last_good(_ENV, dry_run=False):
+        last_good.run_keeping_scripts(env_dir, [sys.executable, "-c", uv])
 
     assert during.read_text() == "old\n"
     assert entrypoint.resolve() == (env_dir / "bin" / "core").resolve()
