@@ -1,7 +1,8 @@
-// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork. A model-written quote picks the latest user message containing its first line instead. Display only: the session and model context are unchanged.
+// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. A model-written quote picks the latest user message containing its first line instead. Display only: the session and model context are unchanged.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const MAX_QUOTE_CHARS = 80;
+const MAX_WAKE_DEPTH = 5;
 const FORK_TOOLS = ["fork", "fork_resume", "fork_steer"];
 
 type Part = { type?: string; text?: string; name?: string; arguments?: { name?: unknown; code?: unknown } };
@@ -41,17 +42,18 @@ function turnStart(entries: Entry[], end: number): number {
 const startsFork = (part: Part, name: string) =>
 	FORK_TOOLS.includes(part.name ?? "")
 		? part.arguments?.name === name
-		: part.name === "codemode" && new RegExp(`\\bname["']?\\s*:\\s*["']${name}["']`).test(String(part.arguments?.code ?? ""));
+		: part.name === "codemode" && new RegExp(`\\btools\\.(?:${FORK_TOOLS.join("|")})\\s*\\(\\s*\\{[^}]*?\\bname["']?\\s*:\\s*["']${name}["']`).test(String(part.arguments?.code ?? ""));
 
 /** The quote of the user message whose turn started a fork that the wake at `entries[wake]` reports. */
-function forkAsker(entries: Entry[], wake: number): string | undefined {
+function forkAsker(entries: Entry[], wake: number, depth = 0): string | undefined {
 	const { details, content } = entries[wake];
 	const names = details?.forks?.length ? details.forks.map((fork) => fork.name ?? "") : [...text(content).matchAll(/\[fork ([a-z0-9-]+)/g)].map((match) => match[1]);
 	for (let i = wake - 1; i >= 0; i--) {
 		const parts = role(entries[i]) === "assistant" ? entries[i].message?.content : undefined;
 		if (!Array.isArray(parts) || !parts.some((part: Part) => part?.type === "toolCall" && names.some((name) => name && startsFork(part, name)))) continue;
 		const origin = turnStart(entries, i);
-		return role(entries[origin]) === "user" ? quoteOf(entries[origin]) : undefined;
+		if (role(entries[origin]) === "user") return quoteOf(entries[origin]);
+		return origin >= 0 && depth < MAX_WAKE_DEPTH ? forkAsker(entries, origin, depth + 1) : undefined;
 	}
 	return undefined;
 }
@@ -81,7 +83,13 @@ type Head = { first?: string; quote?: string };
 export default function (pi: ExtensionAPI) {
 	let session: ExtensionContext["sessionManager"] | undefined;
 	const branch = () => (session?.getBranch() ?? []) as Entry[];
-	let streaming: Entry[] | undefined;
+	let streaming: { entries: Entry[]; quotes: Map<string, string | undefined> } | undefined;
+	const streamedQuote = (markdown: string) => {
+		if (!streaming) return undefined;
+		const key = /^\s*>.*/.exec(markdown)?.[0] ?? "";
+		if (!streaming.quotes.has(key)) streaming.quotes.set(key, quoteFor(streaming.entries, key));
+		return streaming.quotes.get(key);
+	};
 	const byText = new Map<string, string | undefined>();
 	const byId = new Map<string, Head>();
 
@@ -91,7 +99,9 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => remember(ctx));
 	pi.on("message_start", (event, ctx) => {
 		remember(ctx);
-		if (event.message.role === "assistant") streaming = branch();
+		if (event.message.role !== "assistant") return;
+		const entries = branch();
+		streaming = { entries, quotes: new Map([["", quoteFor(entries)]]) };
 	});
 	pi.on("message_end", (event, ctx) => {
 		remember(ctx);
@@ -116,7 +126,7 @@ export default function (pi: ExtensionAPI) {
 			const { first, quote } = headFor(messageId);
 			return { isFirst: first === markdown.trim(), quote };
 		}
-		if (isStreaming) return { isFirst: true, quote: streaming && quoteFor(streaming, markdown) };
+		if (isStreaming) return { isFirst: true, quote: streamedQuote(markdown) };
 		return { isFirst: byText.has(markdown.trim()), quote: byText.get(markdown.trim()) };
 	};
 
