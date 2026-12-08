@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">2858 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">2858<span class="text"> run</span></button>
+            <span class="text">2873 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">2873<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_e2e_git_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 22:37 +0000
+            created at 2026-12-08 22:39 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -5119,6 +5119,39 @@
     <p class="pln"><span class="n"><a id="t5037" href="#t5037">5037</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t5038" href="#t5038">5038</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;tester/c&quot;</span> <span class="key">in</span> <span class="nam">_local_branches</span><span class="op">(</span><span class="nam">project</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t5039" href="#t5039">5039</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;kept tester/c:&quot;</span> <span class="key">in</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">out</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5040" href="#t5040">5040</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5041" href="#t5041">5041</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5042" href="#t5042">5042</a></span><span class="t"><span class="key">def</span> <span class="nam">test_an_entry_whose_worktree_lost_its_git_file_is_forgotten</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5043" href="#t5043">5043</a></span><span class="t">    <span class="nam">project</span><span class="op">:</span> <span class="nam">Project</span><span class="op">,</span> <span class="nam">pushed</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">capsys</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">CaptureFixture</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5044" href="#t5044">5044</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5045" href="#t5045">5045</a></span><span class="t">    <span class="nam">_merge</span><span class="op">(</span><span class="nam">project</span><span class="op">,</span> <span class="num">100</span><span class="op">,</span> <span class="nam">git</span><span class="op">(</span><span class="nam">pushed</span><span class="op">,</span> <span class="str">&quot;rev-parse&quot;</span><span class="op">,</span> <span class="str">&quot;HEAD&quot;</span><span class="op">)</span><span class="op">,</span> <span class="nam">land</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5046" href="#t5046">5046</a></span><span class="t">    <span class="op">(</span><span class="nam">pushed</span> <span class="op">/</span> <span class="str">&quot;.git&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">unlink</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5047" href="#t5047">5047</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5048" href="#t5048">5048</a></span><span class="t">    <span class="key">assert</span> <span class="nam">project</span><span class="op">.</span><span class="nam">run</span><span class="op">(</span><span class="nam">apply</span><span class="op">=</span><span class="key">True</span><span class="op">)</span> <span class="op">==</span> <span class="num">0</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5049" href="#t5049">5049</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5050" href="#t5050">5050</a></span><span class="t">    <span class="key">assert</span> <span class="nam">project</span><span class="op">.</span><span class="nam">entries</span><span class="op">(</span><span class="op">)</span> <span class="op">==</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5051" href="#t5051">5051</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;feat/a&quot;</span> <span class="key">in</span> <span class="nam">_local_branches</span><span class="op">(</span><span class="nam">project</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5052" href="#t5052">5052</a></span><span class="t">    <span class="key">assert</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5053" href="#t5053">5053</a></span><span class="t">        <span class="str">&quot;but git still registers it; forgotten, branch feat/a kept&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5054" href="#t5054">5054</a></span><span class="t">        <span class="key">in</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">out</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5055" href="#t5055">5055</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5056" href="#t5056">5056</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5057" href="#t5057">5057</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5058" href="#t5058">5058</a></span><span class="t"><span class="key">def</span> <span class="nam">test_an_entry_whose_worktree_holds_another_repo_is_forgotten</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5059" href="#t5059">5059</a></span><span class="t">    <span class="nam">project</span><span class="op">:</span> <span class="nam">Project</span><span class="op">,</span> <span class="nam">pushed</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">capsys</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">CaptureFixture</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5060" href="#t5060">5060</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5061" href="#t5061">5061</a></span><span class="t">    <span class="nam">_merge</span><span class="op">(</span><span class="nam">project</span><span class="op">,</span> <span class="num">100</span><span class="op">,</span> <span class="nam">git</span><span class="op">(</span><span class="nam">pushed</span><span class="op">,</span> <span class="str">&quot;rev-parse&quot;</span><span class="op">,</span> <span class="str">&quot;HEAD&quot;</span><span class="op">)</span><span class="op">,</span> <span class="nam">land</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5062" href="#t5062">5062</a></span><span class="t">    <span class="op">(</span><span class="nam">pushed</span> <span class="op">/</span> <span class="str">&quot;.git&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">unlink</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5063" href="#t5063">5063</a></span><span class="t">    <span class="nam">git</span><span class="op">(</span><span class="nam">pushed</span><span class="op">,</span> <span class="str">&quot;init&quot;</span><span class="op">,</span> <span class="str">&quot;-q&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5064" href="#t5064">5064</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5065" href="#t5065">5065</a></span><span class="t">    <span class="key">assert</span> <span class="nam">project</span><span class="op">.</span><span class="nam">run</span><span class="op">(</span><span class="nam">apply</span><span class="op">=</span><span class="key">True</span><span class="op">)</span> <span class="op">==</span> <span class="num">0</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5066" href="#t5066">5066</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5067" href="#t5067">5067</a></span><span class="t">    <span class="key">assert</span> <span class="nam">project</span><span class="op">.</span><span class="nam">entries</span><span class="op">(</span><span class="op">)</span> <span class="op">==</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5068" href="#t5068">5068</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;feat/a&quot;</span> <span class="key">in</span> <span class="nam">_local_branches</span><span class="op">(</span><span class="nam">project</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5069" href="#t5069">5069</a></span><span class="t">    <span class="key">assert</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5070" href="#t5070">5070</a></span><span class="t">        <span class="str">&quot;but git still registers it; forgotten, branch feat/a kept&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5071" href="#t5071">5071</a></span><span class="t">        <span class="key">in</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">out</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5072" href="#t5072">5072</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -5128,7 +5161,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_e2e_git_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 22:37 +0000
+            created at 2026-12-08 22:39 +0000
         </p>
     </div>
 </footer>
