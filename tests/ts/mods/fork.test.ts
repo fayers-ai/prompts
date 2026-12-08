@@ -80,8 +80,8 @@ test("a resumed writer gets the new task and its worktree back, and its next com
 test("a reader fork may not edit files, while the main session and its other tools may", async () => {
 	const { use, fork } = await load(newRepo());
 	await fork({ name: "look", task: "Read it." });
-	assert.match((await use({ tool: "Write", file_path: "x", agentId: "agent1" })).result, /role reader may not use Write/);
-	assert.match((await use({ tool: "mcp__memory__write_note", agentId: "agent1" })).result, /role reader may not use/);
+	assert.match((await use({ tool: "Write", file_path: "x", agentId: "agent1" })).deny, /role reader may not use Write/);
+	assert.match((await use({ tool: "mcp__memory__write_note", agentId: "agent1" })).deny, /role reader may not use/);
 	assert.equal((await use({ tool: "Read", file_path: "x", agentId: "agent1" })).result, "unhandled");
 	assert.equal((await use({ tool: "Write", file_path: "x" })).result, "unhandled");
 });
