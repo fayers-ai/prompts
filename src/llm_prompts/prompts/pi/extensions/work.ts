@@ -19,7 +19,7 @@ export type { WorkRow };
 
 const WIDGET_KEY = "work";
 const PICKUP_TYPE = "work-pickup";
-const LINKS_TYPE = "work-links";
+export const LINKS_TYPE = "work-links";
 const KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 type Session = Pick<ExtensionContext, "cwd" | "sessionManager">;
 

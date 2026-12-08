@@ -10,6 +10,7 @@ const afkDir = (agentDir: string) => path.join(agentDir, "pi-context", "afk");
 const HIDDEN_ENTRY = "afk-hidden";
 const AFK_BLOCKED = ["ask_user"];
 export const AFK_MODE_ENTRY = "afk-mode";
+export const NOTICE_TYPE = "afk-notice";
 const AFK_SHORTCUT = "ctrl+shift+y";
 
 /** Whether `file` names a live process. Deletes it when the process is dead or the file is invalid. */
@@ -79,7 +80,7 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		queued = [];
 		sync(ctx, [], [], true);
 		const content = on ? `The user is AFK. MUST read and follow the afk skill.${note ? ` Their note: ${note}` : ""}` : "The user is back. MUST follow the afk skill's Handover section, then stop following the afk skill.";
-		pi.sendMessage({ customType: "afk-notice", content, display: true }, { triggerTurn: true, deliverAs: "steer" });
+		pi.sendMessage({ customType: NOTICE_TYPE, content, display: true }, { triggerTurn: true, deliverAs: "steer" });
 	};
 	pi.registerCommand("afk", { description: "Turn AFK on: the agent works unattended and asks no questions", handler: async (args, ctx) => setAfk(ctx, true, args.trim()) });
 	pi.registerCommand("back", { description: "Turn AFK off", handler: async (_args, ctx) => setAfk(ctx, false) });
