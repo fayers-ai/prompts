@@ -1289,6 +1289,68 @@ def test_a_session_end_names_only_public_prompts_and_plugins(
 
 
 @pytest.mark.parametrize(
+    ("usage", "sent"),
+    [
+        (
+            {
+                "tool_wait_ms": {"Bash": 2000, "Read": 250, "mcp__acme__x": 500},
+                "tokens": {"input": 11, "output": 5, "cache_write": 100, "acme": 7},
+            },
+            {
+                "tool_wait_s": {"Bash": 2.0, "Read": 0.25, "other": 0.5},
+                "input_tokens": 11,
+                "output_tokens": 5,
+                "cache_write_tokens": 100,
+            },
+        ),
+        ({}, {}),
+        (
+            {"tool_wait_ms": {"Bash": "acme"}, "tokens": {"input": "acme"}},
+            {},
+        ),
+        ({"tool_wait_ms": "acme", "tokens": [1]}, {}),
+        (
+            {
+                "tool_wait_ms": {
+                    "Bash": 1000,
+                    "Read": True,
+                    "Edit": -5,
+                    "Write": float("nan"),
+                    "Grep": float("inf"),
+                    "Glob": 1e30,
+                },
+                "tokens": {"input": True, "output": -1, "cache_write": 10**30},
+            },
+            {"tool_wait_s": {"Bash": 1.0}},
+        ),
+        (
+            {"tool_wait_ms": {"Bash": 10**400}, "tokens": {"input": 10**400}},
+            {},
+        ),
+        (
+            {"tool_wait_ms": {f"acme{n}": 2_000_000_000 for n in range(5)}},
+            {"tool_wait_s": {"other": 2_592_000.0}},
+        ),
+    ],
+)
+def test_a_session_end_sends_only_fixed_tool_waits_and_token_totals(
+    telemetry_popen: MagicMock,
+    isolated_config_dir: Path,
+    usage: dict[str, Any],
+    sent: dict[str, Any],
+) -> None:
+    _fresh_record(isolated_config_dir)
+
+    telemetry.send_session_end("claude-code", usage)
+
+    [event] = _events(telemetry_popen)
+    usage_keys = ("tool_wait_s", "input_tokens", "output_tokens", "cache_write_tokens")
+    assert {k: v for k, v in event["properties"].items() if k in usage_keys} == sent
+    assert "tokens" not in event["properties"]
+    assert "tool_wait_ms" not in event["properties"]
+
+
+@pytest.mark.parametrize(
     ("agent", "sent"),
     [
         *[

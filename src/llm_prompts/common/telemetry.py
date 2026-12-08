@@ -20,7 +20,7 @@ from ..render.manifest import read_manifest
 from ..tools.setup import read_config
 from .console import log
 from .exit_reason import STOPPED_REASONS, ExitReason
-from .session.speed import speed_properties
+from .session.speed import speed_properties, usage_properties
 
 RESUME_ENV = "LLM_PROMPTS_TELEMETRY_RESUME"
 TRIGGER_ENV = "LLM_PROMPTS_TRIGGER"
@@ -329,7 +329,7 @@ def send_session_end(frontend: str, counts: dict[str, dict[str, int]]) -> None:
 
     Args:
         frontend: The running agent frontend's name.
-        counts: A count map per kind in `COUNT_KINDS`, as cline-hooks' `session_counts` returns it.
+        counts: A count map per kind in `COUNT_KINDS` and the usage maps, as cline-hooks' `session_counts` returns it.
     """
     if telemetry_core.active_install_id() is None:
         return
@@ -350,7 +350,7 @@ def send_session_end(frontend: str, counts: dict[str, dict[str, int]]) -> None:
             key = public_key(kind, name)
             sent[key] = sent.get(key, 0) + n
         properties[kind] = sent
-    _send_workflow("session_end", properties)
+    _send_workflow("session_end", properties | usage_properties(counts))
 
 
 def _exception_event(
