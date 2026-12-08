@@ -21,6 +21,7 @@ from ..tools.setup import read_config
 from .console import log
 from .exit_reason import STOPPED_REASONS, ExitReason
 from .session.speed import speed_properties, usage_properties
+from .session.watcher import model_tier, watcher_properties
 
 RESUME_ENV = "LLM_PROMPTS_TELEMETRY_RESUME"
 TRIGGER_ENV = "LLM_PROMPTS_TRIGGER"
@@ -56,8 +57,6 @@ _PUBLIC_PI_PACKAGES = (
     "pi-zentui",
 )
 _SESSION_ROLES = ("main", "reader", "writer", "team")
-_MODEL_TIERS = ("opus", "sonnet", "haiku")
-_GPT_TIER = re.compile(r"gpt-[\d.]+-(luna|terra|sol|astra)$")
 _PR_OPENED_VIA = ("contribute", "gh")
 _FORK_MODES = ("main", "warm", "cold", "from", "resume")
 _ROLES = "|".join((*(r for r in _SESSION_ROLES if r != "main"), "other"))
@@ -159,10 +158,7 @@ def _role_and_tier(role: str, model: str) -> dict[str, str]:
     """Return the fixed role and model tier codes for a session's role and model."""
     return {
         "role": role if role in _SESSION_ROLES else "other",
-        "model_tier": next(
-            (t for t in _MODEL_TIERS if t in model),
-            m.group(1) if (m := _GPT_TIER.search(model)) else "other",
-        ),
+        "model_tier": model_tier(model),
     }
 
 
@@ -170,12 +166,15 @@ def send_session(stats: dict[str, Any] | None = None) -> None:
     """Send one pi session's numbers or its opened PR unless telemetry is off, or flush the spool.
 
     Args:
-        stats: The session's role, model and totals, ``{"event": "pr_opened", "model": ...}``, or None to only flush.
+        stats: The session's role, model and totals, ``{"event": "pr_opened", "model": ...}``,
+            ``{"event": "maintenance_watcher", ...}``, or None to only flush.
     """
     if stats is None:
         telemetry_core.flush()
     elif stats.get("event") == "pr_opened":
         send_pr_opened(str(stats.get("via")), str(stats.get("model") or ""))
+    elif stats.get("event") == "maintenance_watcher":
+        _send_workflow("maintenance_watcher", watcher_properties(stats))
     else:
         _send_workflow("pi_session", _session_properties(stats))
 

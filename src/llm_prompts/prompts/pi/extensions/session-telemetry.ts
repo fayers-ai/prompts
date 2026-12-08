@@ -1,4 +1,4 @@
-// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `llm-prompts session-telemetry` to post them. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
+// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `llm-prompts session-telemetry` to post them. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and a `maintenance_watcher` event for each maintenance watcher call. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
 // Config: telemetry-spool.json in the pi agent directory, written by llm-prompts install
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -7,6 +7,7 @@ import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { SAVED_EVENT } from "./context-dedupe.ts";
+import { WATCHER_EVENT } from "./core/watcher.js";
 
 type Clock = { inference?: number; tools: number; userTools: number; prompts: number; last: number; idleSince?: number; prCalls: Set<string> };
 type Totals = { model: string; calls: number; cost: number; context: number; peak: number; cacheRead: number; inputTokens: number; outputTokens: number; cacheWriteTokens: number; toolMs: Record<string, number>; shellMs: Record<string, number>; compactions: number; dedupeChars: number; inferenceMs: number; commandMs: number; userMs: number; startedAt: number; clock: Clock };
@@ -118,6 +119,7 @@ export default function (pi: ExtensionAPI) {
 		const sums = totals();
 		sums.dedupeChars = (sums.dedupeChars ?? 0) + (payload as { chars: number }).chars;
 	});
+	pi.events.on(WATCHER_EVENT, (payload) => send({ event: "maintenance_watcher", ...(payload as object) }));
 	pi.on("session_compact", () => {
 		const sums = totals();
 		sums.compactions++;
