@@ -65,6 +65,37 @@ describe("reply-quote", () => {
 		assert.equal(render("Review done."), "> review the PR\n\nReview done.");
 	});
 
+	test("a streamed reply works out its quote once, not on every render", async () => {
+		let reads = 0;
+		const asked = user("u1", "fix the build");
+		const counted = { type: "message", id: "u1", get message() {
+			reads++;
+			return asked.message;
+		} };
+		const { ext, ctx, render } = await setup([counted]);
+		await ext.fire("message_start", { message: assistant("a1", "").message }, ctx);
+		assert.equal(render("Fix", { isStreaming: true }), "> fix the build\n\nFix");
+		const once = reads;
+		for (const partial of ["Fixe", "Fixed", "Fixed."]) assert.equal(render(partial, { isStreaming: true }), `> fix the build\n\n${partial}`);
+		assert.equal(reads, once);
+	});
+
+	test("a codemode call that only names a fork does not count as starting it", async () => {
+		const started = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "Started.")];
+		const cancelled = [user("u2", "stop it"), toolCall("a3", "codemode", { code: 'await tools.fork_cancel({ name: "rev" }); log("fork({ name: \'rev\' })")' }), toolResult("t2"), assistant("a4", "Stopped.")];
+		const { ext, ctx, render } = await setup([...started, ...cancelled, wake("w1", "[fork rev done]")]);
+		await ext.fire("message_end", { message: assistant("a5", "Review done.").message }, ctx);
+		assert.equal(render("Review done."), "> review the PR\n\nReview done.");
+	});
+
+	test("a fork started in a wake turn quotes the user message that started the first fork", async () => {
+		const first = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "Started.")];
+		const second = [wake("w1", "[fork rev done]"), toolCall("a3", "fork", { name: "fix", task: "fix" }), toolResult("t2"), assistant("a4", "Fixing.")];
+		const { ext, ctx, render } = await setup([...first, ...second, wake("w2", "[fork fix done]")]);
+		await ext.fire("message_end", { message: assistant("a5", "Fixed.").message }, ctx);
+		assert.equal(render("Fixed."), "> review the PR\n\nFixed.");
+	});
+
 	test("a quote the model wrote picks the user message it names, and an unknown one shows no quote", async () => {
 		const branch = [user("u1", "Fix   the BUILD please"), assistant("a1", "Fixed."), user("u2", "now the docs"), assistant("a2", "Done.")];
 		const { ext, ctx, render } = await setup(branch);
