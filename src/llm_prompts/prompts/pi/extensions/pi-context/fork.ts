@@ -601,7 +601,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		summaries.set(key, running);
 		return running;
 	}
-	const pools: Record<Pool, Slots> = { writer: new Slots(maxLive), reader: new Slots(maxReaders, path.join(sharedSlotsDir(), "readers"), () => 0) }, poolOf = (role: Role): Pool => (role.writes ? "writer" : "reader"), slotsOf = (role: Role, pool = poolOf(role)) => pools[pool];
+	const memberLoad = isTeam() ? () => 0 : undefined, pools: Record<Pool, Slots> = { writer: new Slots(maxLive, undefined, memberLoad), reader: new Slots(maxReaders, path.join(sharedSlotsDir(), "readers"), () => 0) }, poolOf = (role: Role): Pool => (role.writes ? "writer" : "reader"), slotsOf = (role: Role, pool = poolOf(role)) => pools[pool];
 	if (background.capacity) background.capacity.live = (pool) => pools[pool].live;
 
 	/** Starts the delegate of a registered run in the background, which reports its end to `background`. */
