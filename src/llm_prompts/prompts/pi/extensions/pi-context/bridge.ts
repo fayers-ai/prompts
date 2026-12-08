@@ -181,6 +181,8 @@ export function trackPrefix(pi: ExtensionAPI): void {
 }
 
 export const LEAD_PREFIX_FILE = "lead-prefix.json";
+/** The custom entry a warm fork appends, once per reason, when it sends its own prefix instead of main's. */
+export const LEAD_PREFIX_MISS = "lead-prefix-miss";
 
 /** Writes the system prompt and tools of the forking session's latest provider request into a warm fork's run directory. */
 export function writeLeadPrefix(dir: string): void {
@@ -193,11 +195,16 @@ export function useCacheKey(pi: ExtensionAPI, cacheKey: string): void {
 }
 /** In a warm fork: sends the forking session's system prompt (cwd included), tools and prompt cache key verbatim in place of its own when that session declares each of its tools with parameters the fork's tools still accept, so its requests read that session's prompt cache. The fork's own task carries any worktree line. A call to a tool of that session's that the fork lacks or its role blocks fails at execution. */
 export function useLeadPrefix(pi: ExtensionAPI, handshakeFile: string): void {
+	const missed = new Set<string>();
+	const miss = (reason: string) => {
+		if (!missed.has(reason)) pi.appendEntry(LEAD_PREFIX_MISS, { reason });
+		missed.add(reason);
+	};
 	let lead: Prefix;
 	try {
 		lead = JSON.parse(fs.readFileSync(path.join(path.dirname(handshakeFile), LEAD_PREFIX_FILE), "utf8")) as Prefix;
 	} catch {
-		return;
+		return void pi.on("before_provider_request", ({ payload }) => void (toolsOf(payload as Prefix).length && miss(`no ${LEAD_PREFIX_FILE}`)));
 	}
 	const leads = new Map(toolsOf(lead).map((tool) => [tool.name ?? tool.toolSpec?.name, (tool.input_schema ?? tool.toolSpec?.inputSchema) as Schema | undefined]));
 	pi.on("before_provider_request", ({ payload }) => {
@@ -206,7 +213,9 @@ export function useLeadPrefix(pi: ExtensionAPI, handshakeFile: string): void {
 			const name = tool.name ?? tool.toolSpec?.name;
 			return leads.has(name) && extendsSchema(leads.get(name), (tool.input_schema ?? tool.toolSpec?.inputSchema) as Schema | undefined);
 		};
-		if (!toolsOf(own).length || !toolsOf(own).every(covered)) return undefined;
+		if (!toolsOf(own).length) return undefined;
+		const uncovered = toolsOf(own).find((tool) => !covered(tool));
+		if (uncovered) return void miss(`main's prefix does not cover tool ${uncovered.name ?? uncovered.toolSpec?.name}`);
 		const { system: _system, tools: _tools, toolConfig: _toolConfig, ...rest } = own as Record<string, unknown>;
 		const { prompt_cache_key, ...prefix } = lead;
 		return { ...rest, ...prefix, ...(own.prompt_cache_key !== undefined && prompt_cache_key !== undefined && { prompt_cache_key }) };

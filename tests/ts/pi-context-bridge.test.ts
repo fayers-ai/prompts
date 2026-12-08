@@ -5,7 +5,7 @@ import path from "node:path";
 import net from "node:net";
 import { after, describe, mock, test } from "node:test";
 import { loadExtension, useEnv } from "./helpers.ts";
-import { makeSocketDir, connectBridge, describeMain, serveBridge, trackPrefix, writeLeadPrefix } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
+import { makeSocketDir, connectBridge, describeMain, LEAD_PREFIX_MISS, serveBridge, trackPrefix, writeLeadPrefix } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 import { ROLES, withReadMcp } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-bridge-"));
@@ -226,10 +226,25 @@ describe("a warm fork's first request", () => {
 		assert.deepEqual([sent.system, sent.tools], [lead.system, lead.tools]);
 	});
 
-	test("without main's prefix file, sends its own payload unchanged", async () => {
+	test("without main's prefix file, sends its own payload unchanged and records why once", async () => {
 		fs.rmSync(path.join(scratch, "lead-prefix.json"), { force: true });
 		fs.writeFileSync(handshake, JSON.stringify({ role: "reader", inherited: "r1" }));
-		assert.equal(await (await loadExtension("pi-context/index")).fire("before_provider_request", { payload: reinstalled }), undefined);
+		const ext = await loadExtension("pi-context/index");
+		assert.equal(await ext.fire("before_provider_request", { payload: reinstalled }), undefined);
+		await ext.fire("before_provider_request", { payload: reinstalled });
+		assert.deepEqual(ext.pi.appended, [[LEAD_PREFIX_MISS, { reason: "no lead-prefix.json" }]]);
+	});
+
+	test("records the first tool main's prefix does not cover when it keeps its own prefix", async () => {
+		let track: any;
+		trackPrefix({ on: (_event: string, listener: unknown) => (track = listener) } as any);
+		track({ payload: lead });
+		fs.rmSync(path.join(scratch, "lead-prefix.json"), { force: true });
+		writeLeadPrefix(scratch);
+		fs.writeFileSync(handshake, JSON.stringify({ role: "reader", inherited: "r1" }));
+		const ext = await loadExtension("pi-context/index");
+		await ext.fire("before_provider_request", { payload: { system: "s", tools: [{ name: "read" }, { name: "reply" }], messages: [] } });
+		assert.deepEqual(ext.pi.appended, [[LEAD_PREFIX_MISS, { reason: "main's prefix does not cover tool reply" }]]);
 	});
 });
 
