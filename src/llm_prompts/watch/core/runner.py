@@ -13,6 +13,7 @@ from .source import Fields, Source, Stateful, WatchError
 from .store import Persisted
 
 EXIT_TIMEOUT = 124
+MAX_CONSECUTIVE_FAILURES = 5
 
 
 def _timeout_text(fields: Fields) -> str:
@@ -43,13 +44,29 @@ def _report(
     print(text, flush=True)
 
 
-def _poll(source: Source, failures: list[Exception]) -> Fields | None:
-    """Return the source's fields, or None after adding its error to failures."""
+def _poll(
+    source: Source,
+    failures: list[Exception],
+    streaks: dict[int, int],
+    index: int,
+    follow: bool,
+) -> Fields | None:
+    """Return the source's fields, or None after a failure.
+
+    The error goes to failures, except in follow mode while the source's consecutive
+    failures stay under the limit: then it is logged and retried on the next poll.
+    """
     try:
-        return source.poll()
+        fields = source.poll()
     except Exception as error:
-        failures.append(error)
+        streaks[index] = streaks.get(index, 0) + 1
+        if follow and streaks[index] < MAX_CONSECUTIVE_FAILURES:
+            print(f"watch: {error} Retrying.", file=sys.stderr)
+        else:
+            failures.append(error)
         return None
+    streaks[index] = 0
+    return fields
 
 
 def _fresh(
@@ -115,6 +132,7 @@ def _poll_until_done(
     start = time.time()
     stop = None if timeout is None else start + timeout
     baselines: dict[int, Fields] = {}
+    streaks: dict[int, int] = {}
     reported: dict[int, set[Condition]] = {}
     while True:
         currents: dict[int, Fields] = {}
@@ -123,7 +141,7 @@ def _poll_until_done(
             watched = {sources[index].describe() for index in waiting}
             waiting += add([s for s in discover() if s.describe() not in watched])
         for index in waiting[:]:
-            current = _poll(sources[index], failures)
+            current = _poll(sources[index], failures, streaks, index, follow)
             if current is None:
                 continue
             currents[index] = current
