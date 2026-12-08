@@ -70,6 +70,10 @@ def test_check_prints_values_with_defaults(
         "work.afk_max_in_flight = 10 (default)\n"
         f"work.issue_repos = {configured('work.issue_repos')} (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
+        "context.ceiling_tokens = 160000 (default)\n"
+        "context.nudge_tokens = 25000 (default)\n"
+        "context.pace_minutes = 15 5 (default)\n"
+        "context.fold_shape = message (default)\n"
         "maintenance.enabled = false (default)\n"
         "maintenance.dir =  (default)\n"
         "session.compact_turns = 300 (default)\n"
@@ -261,6 +265,33 @@ def test_check_rejects_an_afk_factor_that_is_not_above_zero(
     assert _run(monkeypatch, "--check") == 1
 
     assert "afk.limit_factor must be a number above 0" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("line", "error"),
+    [
+        ('pace_minutes = "15 0"', "context.pace_minutes must be"),
+        ("pace_minutes = 15", "context.pace_minutes must be"),
+        ('fold_shape = "x"', "context.fold_shape must be one of"),
+        ("ceiling_tokens = 0", "context.ceiling_tokens must be at least 1"),
+    ],
+)
+def test_check_rejects_a_bad_context_setting(
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    line: str,
+    error: str,
+) -> None:
+    _write_config(
+        isolated_config_dir,
+        '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
+        f"[context]\n{line}\n",
+    )
+
+    assert _run(monkeypatch, "--check") == 1
+
+    assert error in capsys.readouterr().err
 
 
 def test_in_a_terminal_it_opens_the_editor(

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { renderFold } from "../../src/llm_prompts/prompts/pi/extensions/checkpoint.ts";
-import { loadExtension, useEnv } from "./helpers.ts";
+import { forksAgentDir, loadExtension, useEnv } from "./helpers.ts";
 
 type Details = Record<string, unknown>;
 const entry = (id: string, message: object) => ({ id, type: "message", message });
@@ -16,7 +16,7 @@ const rewindResult = (id: string, callId: string, target: string, mode = "summar
 const fold = (id: string, text: string) => ({ id, type: "custom_message", message: { role: "custom", customType: "checkpoint-fold", content: text } });
 
 async function load(entries: any[], omitted: string[] = [], shape?: string) {
-	const ext = await loadExtension("checkpoint", { pi: { getSettings: () => ({ llmPrompts: { checkpoint: { shape } } }) } });
+	const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir(shape ? { foldShape: shape } : {}), pi: { getSettings: () => ({}) } });
 	const sessionManager = {
 		getBranch: () => entries,
 		buildSessionProjection: () => ({ entries: entries.map((e) => ({ sourceEntry: e, messages: omitted.includes(e.id) ? [] : [e.message] })) }),
@@ -329,7 +329,7 @@ describe("checkpoint nudge", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined, PI_HERDSMAN_MAILBOX: undefined });
 
 	test("nudges each time another threshold of result tokens builds up since the last checkpoint call once enough calls ran, keeps the result, gives the advice only in the first nudge, and keeps counting across user messages", async () => {
-		const ext = await loadExtension("checkpoint", { pi: { getSettings: () => ({ llmPrompts: { checkpoint: { nudgeTokens: 1000 } } }) } });
+		const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir({ nudgeTokens: 1000 }), pi: { getSettings: () => ({}) } });
 		await ext.fire("agent_start");
 		const outs = [];
 		for (let i = 0; i < 10; i++) outs.push(await ext.fire("tool_result", sized(200)));
@@ -351,7 +351,7 @@ describe("checkpoint nudge", () => {
 });
 
 const nudgedOnce = async () => {
-	const ext = await loadExtension("checkpoint", { pi: { getSettings: () => ({ llmPrompts: { checkpoint: { nudgeTokens: 1000 } } }) } });
+	const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir({ nudgeTokens: 1000 }), pi: { getSettings: () => ({}) } });
 	await ext.fire("agent_start");
 	for (let i = 0; i < 4; i++) await ext.fire("tool_result", sized(0));
 	return nudged(await ext.fire("tool_result", sized(1000)));
@@ -377,7 +377,7 @@ describe("checkpoint nudge switched off in the main session", () => {
 
 const ceilingLine = (out: any) => out?.content?.some((block: { text?: string }) => block.text?.includes("compact_now")) ?? false;
 async function ceilingRun(usages: number[]) {
-	const ext = await loadExtension("checkpoint", { pi: { getSettings: () => ({}) } });
+	const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir({ ceilingTokens: 120_000 }), pi: { getSettings: () => ({}) } });
 	let tokens = 0;
 	const ctx = ext.makeCtx({ getContextUsage: () => ({ tokens }) } as any);
 	const outs = [];
@@ -426,7 +426,7 @@ describe("checkpoint rewind nudge", () => {
 			}
 		}
 		let visibleEntries = entries;
-		const ext = await loadExtension("checkpoint", { pi: { getSettings: () => ({}) } });
+		const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir({ ceilingTokens: 120_000 }), pi: { getSettings: () => ({}) } });
 		const ctx = ext.makeCtx({
 			model: activeModel as any,
 			modelRegistry: { getApiKeyAndHeaders: async () => ({ ok: true, env: providerEnv }) } as any,
@@ -544,7 +544,7 @@ test("loading reads no settings, because pi refuses action calls during load", a
 	const getSettings = () => {
 		throw new Error("Extension runtime not initialized");
 	};
-	await loadExtension("checkpoint", { pi: { getSettings } });
+	await loadExtension("checkpoint", { agentDir: forksAgentDir(), pi: { getSettings } });
 });
 
 describe("renderFold", () => {

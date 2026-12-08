@@ -1850,6 +1850,10 @@ class TestPiAgents:
             "issueRepos": str(configured("work.issue_repos")).split(),
             "compactTurns": 300,
             "compactMinutes": 120,
+            "ceilingTokens": 160_000,
+            "nudgeTokens": 25_000,
+            "paceMinutes": [15, 5],
+            "foldShape": "message",
         }
 
         (isolated_config_dir / "config.toml").write_text(
@@ -1868,6 +1872,10 @@ class TestPiAgents:
             "issueRepos": str(configured("work.issue_repos")).split(),
             "compactTurns": 300,
             "compactMinutes": 120,
+            "ceilingTokens": 160_000,
+            "nudgeTokens": 25_000,
+            "paceMinutes": [15, 5],
+            "foldShape": "message",
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())
         assert str(limits_path) in recorded["agents"]["pi"]["files"]

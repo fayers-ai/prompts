@@ -45,7 +45,7 @@ from .common.jsonfile import write_text_atomic
 from .config.claude.env import try_set_claude_code_env
 from .home import account_home, is_rooted, set_root, tilde, user_home
 from .pi import models as pi_models
-from .pi.fork_limits import fork_limits_json
+from .pi.fork_limits import migrated_fork_limits_json
 from .pi.permission_seed import fix_permission_config
 from .render import agent_levels, skill_owner
 from .render.mcp import (
@@ -3276,7 +3276,9 @@ def _write_pi_fork_tiers(path: Path, root_dir: Path, overlay_dirs: list[Path]) -
 
 
 def _write_pi_fork_limits(agents_dest: Path) -> Path:
-    """Write the ``[forks]`` and ``[work]`` limits and the maintenance setting of ``config.toml`` for pi-context.
+    """Write the ``[forks]``, ``[work]`` and ``[context]`` limits and the maintenance setting of ``config.toml`` for pi-context.
+
+    It first moves pi's ``settings.json`` checkpoint values into ``[context]``.
 
     Args:
         agents_dest: The pi agents directory, whose sibling ``pi-context`` holds ``forks.json``.
@@ -3285,7 +3287,12 @@ def _write_pi_fork_limits(agents_dest: Path) -> Path:
         The written ``forks.json`` path.
     """
     path = agents_dest.parent / "pi-context" / "forks.json"
-    _write_if_changed(path, fork_limits_json(), path.name, "agents")
+    _write_if_changed(
+        path,
+        migrated_fork_limits_json(agents_dest.parent / "settings.json"),
+        path.name,
+        "agents",
+    )
     return path
 
 

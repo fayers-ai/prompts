@@ -22,6 +22,14 @@ export function tempDir(prefix: string): string {
 	return dir;
 }
 
+/** A temp agent directory whose `pi-context/forks.json` holds `forks`. */
+export function forksAgentDir(forks: object = {}): string {
+	const dir = tempDir("agent");
+	fs.mkdirSync(join(dir, "pi-context"));
+	fs.writeFileSync(join(dir, "pi-context", "forks.json"), JSON.stringify(forks));
+	return dir;
+}
+
 export type Handler = (event: any, ctx: any) => unknown;
 export type Tool = { name: string; execute: (id: string, params: any, signal?: AbortSignal, onUpdate?: unknown, ctx?: any) => Promise<any> } & Record<string, any>;
 export type Command = { handler: (args: string, ctx: any) => Promise<void> | void } & Record<string, any>;

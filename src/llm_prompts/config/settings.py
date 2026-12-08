@@ -11,6 +11,7 @@ from cline_hooks.plugins.file_structure import MAX_FILE_LINES
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
+from ..pi.context_settings import PI_COUNTS, PI_SETTINGS, context_errors
 from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import (
     config_errors,
@@ -159,6 +160,10 @@ SETTINGS = (
         "Number to multiply the fork and review limits by while a pi session is AFK, rounded down to at least 1. Above 1 raises the limits and below 1 lowers them.",
         rendered=True,
     ),
+    *(
+        Setting(table, key, default, text, rendered=True)
+        for table, key, default, text in PI_SETTINGS
+    ),
     Setting(
         "maintenance",
         "enabled",
@@ -204,7 +209,7 @@ SETTINGS = (
 
 SECTIONS = {
     "General": ("update", "telemetry", "output", "maintenance"),
-    "Reviews and work": ("reviews", "forks", "work", "afk", "benchmark"),
+    "Reviews and work": ("reviews", "forks", "work", "afk", "context", "benchmark"),
     "Code quality": ("quality",),
     "Agents": ("session", "pi", "claude"),
 }
@@ -308,6 +313,7 @@ COUNTS = (
     "work.afk_max_in_flight",
     "session.compact_turns",
     "session.compact_minutes",
+    *PI_COUNTS,
 )
 
 
@@ -344,6 +350,7 @@ def config_problems(config: dict[str, Any]) -> list[str]:
         config_errors(config)
         + _count_errors(config)
         + _afk_factor_errors(config)
+        + context_errors(config)
         + project_errors(config)
     )
 

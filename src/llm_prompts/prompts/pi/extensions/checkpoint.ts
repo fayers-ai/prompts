@@ -1,10 +1,10 @@
 // Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. The fold keeps the text of replies already sent, marked as sent. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind fails when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
 // Also appends a short checkpoint reminder to a tool result each time another threshold of tool-result tokens builds up since the last checkpoint call, across user messages. Only the first reminder after a checkpoint call carries the advice.
 // Once per run it also names the mark or tool call to rewind to, when the run's tokens cost more to carry than a rewind costs.
-// Config: settings.json llmPrompts.checkpoint.shape (set to "result" to carry the fold in the rewind tool result instead of a separate message)
-// Config: settings.json llmPrompts.checkpoint.nudgeTokens (tool-result tokens per nudge, default 25000, after at least MIN_RUN_CALLS calls)
-// Config: settings.json llmPrompts.checkpoint.ceilingTokens (context tokens at which a main session is told once to rewind, then compact, default 120000)
-// Config: settings.json llmPrompts.checkpoint.paceMinutes (minutes left before the context limit at which a main session gets a pace note, default [15, 5]. The limit is the lower of ceilingTokens and the window minus compaction.reserveTokens)
+// Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
+// Config: config.toml [context] nudge_tokens (tool-result tokens per nudge, default 25000, after at least MIN_RUN_CALLS calls)
+// Config: config.toml [context] ceiling_tokens (context tokens at which a main session is told once to rewind, then compact, default 160000)
+// Config: config.toml [context] pace_minutes (minutes left before the context limit at which a main session gets a pace note, default "15 5". The limit is the lower of ceiling_tokens and the window minus compaction.reserveTokens)
 // A pace note also reports a 50% or larger change of the session tree's token rate, at most once per 10 minutes. Its numbers come from context-total's "llm-prompts:pace" event, and the ceiling reminder replaces it in the same result.
 // Env: PI_CONTEXT_CHECKPOINT_NUDGE (off stops the reminders in delegates, which PI_CONTEXT_CHILD marks), PI_CACHE_RETENTION (long prices cache writes at the one hour rate), AWS_BEDROCK_FORCE_CACHE (1 gives Bedrock models with no Claude name cache points)
 import { calculateCost, type Api, type Model, type Usage } from "@earendil-works/pi-ai";
@@ -12,6 +12,7 @@ import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-
 import { Box, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { newPaceState, PACE_EVENT, paceNote, DEFAULT_PACE_MINUTES, type PaceSample } from "./pi-context/pace/note.ts";
+import { installedOr } from "./pi-context/installed.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
 import { clickToOpen, forgetClick } from "./pi-context/click-open.ts";
@@ -143,7 +144,7 @@ function rawResults(messages: Message[]): string {
 export const DEFAULT_NUDGE_TOKENS = 25_000;
 export const SUMMARY_SLACK_TOKENS = 500;
 const DEFAULT_RESERVE_TOKENS = 16384;
-export const DEFAULT_CEILING_TOKENS = 120_000;
+export const DEFAULT_CEILING_TOKENS = 160_000;
 
 const contentChars = (content: Message["content"]): number =>
 	typeof content === "string"
@@ -168,8 +169,7 @@ const sentText = (entry: Projected): string => {
 	return !sent || sent.startsWith(SENT_MARKER) ? sent : `${SENT_MARKER} ${sent}`;
 };
 
-type Settings = { shape?: string; nudgeTokens?: number; ceilingTokens?: number; paceMinutes?: number[] };
-const readSettings = (pi: ExtensionAPI): Settings | undefined => (pi.getSettings() as { llmPrompts?: { checkpoint?: Settings } }).llmPrompts?.checkpoint;
+const readLimits = () => ({ nudge: installedOr("nudgeTokens", DEFAULT_NUDGE_TOKENS), ceiling: installedOr("ceilingTokens", DEFAULT_CEILING_TOKENS), pace: installedOr("paceMinutes", DEFAULT_PACE_MINUTES), shape: installedOr("foldShape", "message") });
 
 /**
  * Cost invariant, at the active model's effective prices: a rewind pays once the run's tokens beyond the summary, read from cache by each expected later request,
@@ -232,6 +232,7 @@ function nudge(pi: ExtensionAPI) {
 	let calls = 0;
 	let tokens = 0;
 	let nudgedAt = 0;
+	let limits = readLimits();
 	let ceilingNudged = false;
 	let pace: PaceSample | undefined;
 	const paceState = newPaceState();
@@ -239,7 +240,7 @@ function nudge(pi: ExtensionAPI) {
 	let markName: string | undefined;
 	let suggested = false;
 	let results = new Map<string, number>();
-	const resetRun = () => void ((markName = undefined), (suggested = false), (results = new Map()));
+	const resetRun = () => void ((markName = undefined), (suggested = false), (results = new Map()), (limits = readLimits()));
 	const resetCounts = () => void ((calls = tokens = nudgedAt = 0), (pace = undefined), resetRun());
 	pi.on("session_compact", resetCounts);
 	pi.on("session_tree", resetCounts);
@@ -256,7 +257,7 @@ function nudge(pi: ExtensionAPI) {
 		tokens += resultTokens;
 		results.set(event.toolCallId, resultTokens);
 		const lines: string[] = [];
-		if (calls >= MIN_RUN_CALLS && tokens - nudgedAt >= (readSettings(pi)?.nudgeTokens || DEFAULT_NUDGE_TOKENS)) {
+		if (calls >= MIN_RUN_CALLS && tokens - nudgedAt >= limits.nudge) {
 			const advice = nudgedAt === 0 ? " If a detour is finished, checkpoint rewind to the call before it, or to `user`, `turn` or `fork:<name>`, with a summary before replying." : "";
 			nudgedAt = tokens;
 			lines.push(`[checkpoint] ${calls} calls, ~${Math.round(tokens / 1000)}K tokens since the last checkpoint.${advice}`);
@@ -271,7 +272,7 @@ function nudge(pi: ExtensionAPI) {
 			suggested = true;
 			lines.push(`[checkpoint] rewind to ${JSON.stringify(plan.target)}: ${plan.calls} calls, ~${Math.round(plan.tokens / 1000)}K tokens that every later request would carry. checkpoint rewind with a summary costs less.`);
 		}
-		const ceiling = readSettings(pi)?.ceilingTokens || DEFAULT_CEILING_TOKENS;
+		const { ceiling } = limits;
 		let ceilingLine = false;
 		if (contextTokens < ceiling) ceilingNudged = false;
 		else if (!ceilingNudged && !rewindNudge && !process.env.PI_CONTEXT_CHILD) {
@@ -281,7 +282,7 @@ function nudge(pi: ExtensionAPI) {
 		if (pace && !ceilingLine && !process.env.PI_CONTEXT_CHILD) {
 			const reserve = (pi.getSettings() as { compaction?: { reserveTokens?: number } }).compaction?.reserveTokens ?? DEFAULT_RESERVE_TOKENS;
 			const limit = Math.min(ceiling, pace.contextWindow ? pace.contextWindow - reserve : ceiling);
-			const note = paceNote(paceState, pace, limit, pace.at, readSettings(pi)?.paceMinutes ?? DEFAULT_PACE_MINUTES);
+			const note = paceNote(paceState, pace, limit, pace.at, limits.pace);
 			if (note) lines.push(note);
 		}
 		if (lines.length) return { content: [...event.content, ...lines.map((text) => ({ type: "text" as const, text }))], structuredContent: event.structuredContent };
@@ -373,7 +374,7 @@ export default function (pi: ExtensionAPI) {
 		const regionIds = region.map((entry) => entry.sourceEntry.id);
 		const removed = visibleMarks(entries).filter((mark) => regionIds.includes(mark.resultEntryId)).map((mark) => mark.name);
 		const turnIds = [event.messageEntryId, ...event.toolResultEntryIds];
-		const inResult = readSettings(pi)?.shape === "result";
+		const inResult = readLimits().shape === "result";
 		const folded = region.filter((entry) => !(inResult ? turnIds : [resultEntryId]).includes(entry.sourceEntry.id)).flatMap((entry) => entry.messages);
 		const content = mode === "raw" ? rawResults(folded) : (summary ?? "");
 		const removedMarks = removed.length ? `\n\nMarks removed with them: ${removed.join(", ")}.` : "";
