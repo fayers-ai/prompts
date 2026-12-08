@@ -204,6 +204,7 @@ class Tool(NamedTuple):
     config_file: Path
     settings: tuple[ToolSetting, ...]
     values: dict[str, Any] | None = None
+    flat_keys: dict[str, str] | None = None
 
 
 def _resolved(schema: dict[str, Any], prop: dict[str, Any]) -> dict[str, Any]:
@@ -311,6 +312,7 @@ def load_tools() -> list[Tool | str]:
                     config_file,
                     scalar_settings(export["schema"]),
                     export.get("values"),
+                    export.get("flat_keys"),
                 )
             )
         except KeyboardInterrupt:
@@ -341,6 +343,26 @@ def read_values(tool: Tool) -> dict[str, Any]:
 def shown_values(tool: Tool, loaded: LoadedConfig) -> dict[str, Any]:
     """Return the values the tool exports, else the values in its ``loaded`` file."""
     return tool.values if tool.values is not None else loaded.doc.unwrap()
+
+
+def put_value(
+    tool: Tool, setting: ToolSetting, doc: dict[str, Any], value: Any
+) -> bool:
+    """Set ``setting`` to ``value`` in ``doc``, dropping the old flat keys that held it.
+
+    Returns:
+        Whether ``doc`` changed.
+    """
+    flat = [
+        key
+        for key, name in (tool.flat_keys or {}).items()
+        if name == setting.name and key in doc and not isinstance(doc[key], dict)
+    ]
+    changed = bool(flat) or setting.found(doc) != value
+    for key in flat:
+        del doc[key]
+    setting.put(doc, value)
+    return changed
 
 
 def shown(value: Any) -> str:

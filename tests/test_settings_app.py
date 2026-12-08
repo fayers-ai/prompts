@@ -682,6 +682,42 @@ def test_a_reset_that_leaves_the_tool_file_unchanged_is_not_saved(
     assert tool_file.read_text(encoding="utf-8") == "old_enabled = true\n"
 
 
+def _flat_tool(tool_file: Path) -> Tool:
+    """Return the test tool with ``old_max = 5`` in its file, exported as max_memory_mb."""
+    tool_file.write_text("old_max = 5\nenabled = true\n", encoding="utf-8")
+    return _tool(tool_file)._replace(
+        values={"max_memory_mb": 5, "enabled": True},
+        flat_keys={"old_max": "max_memory_mb"},
+    )
+
+
+def test_a_reset_removes_the_old_flat_key_that_holds_the_setting(
+    isolated_config_dir: Path, tmp_path: Path
+) -> None:
+    _write_config(isolated_config_dir, _TOOL)
+    tool_file = tmp_path / "config.toml"
+
+    review, _ = _run(
+        ("cline-hooks", "max_memory_mb", "d"), tools=[_flat_tool(tool_file)]
+    )
+
+    assert "cline-hooks max_memory_mb = 640 (default)" in " ".join(review.split())
+    assert tool_file.read_text(encoding="utf-8") == "enabled = true\n"
+
+
+def test_an_edit_replaces_the_old_flat_key_that_holds_the_setting(
+    isolated_config_dir: Path, tmp_path: Path
+) -> None:
+    _write_config(isolated_config_dir, _TOOL)
+    tool_file = tmp_path / "config.toml"
+
+    _run(("cline-hooks", "max_memory_mb", "=9"), tools=[_flat_tool(tool_file)])
+
+    assert (
+        tool_file.read_text(encoding="utf-8") == "enabled = true\nmax_memory_mb = 9\n"
+    )
+
+
 def test_a_setting_it_cannot_edit_is_shown_read_only(
     isolated_config_dir: Path, tmp_path: Path
 ) -> None:
