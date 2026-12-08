@@ -37,7 +37,7 @@ from .env.last_good import (
     relink_entrypoints,
     run_scripts_from,
     saved_env_problem,
-    scripts_left_to_force,
+    run_keeping_scripts,
     trash_path,
     write_recover_script,
 )
@@ -819,11 +819,8 @@ def _repair_unstartable(env: SharedEnv) -> bool:
     if problem is None:
         return False
     print(f"[{env.name}] Upgraded env cannot start ({problem}), refreshing it...")
-    subprocess.run(
-        ["uv", "tool", "upgrade", env.name, "--reinstall"],
-        check=False,
-        capture_output=True,
-        text=True,
+    run_keeping_scripts(
+        _uv_tools_dir() / env.name, ["uv", "tool", "upgrade", env.name, "--reinstall"]
     )
     problem = _startup_problem(env)
     if problem is not None:
@@ -1124,10 +1121,7 @@ def _run_install(env: SharedEnv, held: dict[str, Reason] | None = None) -> bool:
         True if the install ran, False if it failed and the old env was kept.
     """
     env_dir = _uv_tools_dir() / env.name
-    with scripts_left_to_force(env_dir):
-        result = subprocess.run(
-            env.install_cmd, check=False, capture_output=True, text=True
-        )
+    result = run_keeping_scripts(env_dir, env.install_cmd)
     if result.returncode == 0:
         return True
     print(result.stderr, end="")
@@ -1248,9 +1242,7 @@ def run_setup(
             if dry_run:
                 print(f"[{name}] (fallback) {' '.join(env.install_cmd)}")
                 return False
-            result = subprocess.run(
-                env.upgrade_cmd, check=False, capture_output=True, text=True
-            )
+            result = run_keeping_scripts(_uv_tools_dir() / name, env.upgrade_cmd)
             if result.returncode == 0:
                 if changed_local or "Nothing to upgrade" not in result.stderr:
                     print(result.stdout, end="")
