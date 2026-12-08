@@ -408,7 +408,10 @@ def test_start_lifts_the_hook_cpu_limit_for_the_detached_runner(
     monkeypatch.setattr(auto_update, "blocker", lambda fingerprint: None)
     auto_update.start("v1")
     soft, hard = resource.getrlimit(resource.RLIMIT_CPU)
-    resource.setrlimit(resource.RLIMIT_CPU, (1, hard))
+    used = resource.getrusage(resource.RUSAGE_SELF)
+    resource.setrlimit(
+        resource.RLIMIT_CPU, (int(used.ru_utime + used.ru_stime) + 60, hard)
+    )
     try:
         cast("Callable[[], None]", spawned[0]["preexec_fn"])()
         assert resource.getrlimit(resource.RLIMIT_CPU)[0] == hard
