@@ -175,10 +175,11 @@
 | src/llm\_prompts/watch/sources/command.py                                |       36 |        1 |     97% |        55 |
 | src/llm\_prompts/watch/sources/dequeues.py                               |       10 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/github\_issue.py                          |       91 |        3 |     97% |36, 140, 142 |
-| src/llm\_prompts/watch/sources/github\_pr.py                             |      169 |        4 |     98% |53, 122, 235, 237 |
+| src/llm\_prompts/watch/sources/github\_pr.py                             |      169 |        4 |     98% |54, 114, 228, 230 |
 | src/llm\_prompts/watch/sources/github\_triage.py                         |      147 |        8 |     95% |147, 181, 237-238, 307, 335-336, 338 |
 | src/llm\_prompts/watch/sources/pr/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/blockers.py                            |        9 |        0 |    100% |           |
+| src/llm\_prompts/watch/sources/pr/reviews.py                             |       10 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/runs.py                                |       22 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/suites.py                              |       14 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/rest.py                                   |       97 |        5 |     95% |30-31, 70-71, 93 |
@@ -356,13 +357,13 @@
 | tests/watch/sources/test\_github\_pr.py                                  |      430 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_checks\_label.py                   |       40 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_dequeued.py                        |       32 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_pr\_required.py                        |       26 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_pr\_required.py                        |       33 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_stuck.py                           |       37 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_triage.py                              |      148 |        1 |     99% |        97 |
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **50873** |  **903** | **98%** |           |
+| **TOTAL**                                                                | **50890** |  **903** | **98%** |           |
 
 
 ## Setup coverage badge
