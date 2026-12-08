@@ -4760,7 +4760,7 @@ def _local_branches(project: Project) -> list[str]:
     ).splitlines()
 
 
-def test_sync_prunes_landed_login_branches_that_no_worktree_has(
+def test_sync_prunes_landed_branches_that_no_worktree_has(
     project: Project, capsys: pytest.CaptureFixture[str]
 ) -> None:
     landed = project.worktree("tester/c")
@@ -4774,13 +4774,39 @@ def test_sync_prunes_landed_login_branches_that_no_worktree_has(
 
     assert project.run(apply=True) == 0
 
-    assert sorted(_local_branches(project)) == [
-        "main",
-        "other/c",
-        "tester/d",
-        "tester/e",
-    ]
+    assert sorted(_local_branches(project)) == ["main", "tester/d", "tester/e"]
     assert "tester/c: landed on origin/main; branch deleted" in (
+        capsys.readouterr().out
+    )
+
+
+def test_sync_prunes_a_branch_of_any_prefix_whose_edited_squash_landed(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tips = {}
+    for branch, subject in (
+        ("fork/x", "feat: x"),
+        ("fork/y", "feat: y"),
+        ("fork/z", "feat: z"),
+    ):
+        tree = project.worktree(branch)
+        if branch == "fork/z":
+            (tree / "z2.txt").write_text("draft\n", encoding="utf-8")
+            git(tree, "add", "z2.txt")
+        tips[branch] = project.commit(tree, f"{branch[5:]}.txt", "draft\n", subject)
+        git(project.repo, "worktree", "remove", str(tree))
+    other = project.root / "upstream-clone"
+    subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
+    project.commit(other, "x.txt", "reviewed\n", "feat: x (#9)")
+    project.commit(other, "y.txt", "reviewed\n", "feat: y")
+    project.commit(other, "z.txt", "reviewed\n", "feat: z (#10)")
+    git(other, "push", "-q", "origin", "main")
+    git(project.repo, "pull", "-q", "--ff-only")
+
+    assert project.run(apply=True) == 0
+
+    assert sorted(_local_branches(project)) == ["fork/y", "fork/z", "main"]
+    assert f"fork/x: landed on origin/main; branch deleted at {tips['fork/x']}" in (
         capsys.readouterr().out
     )
 
@@ -4991,14 +5017,14 @@ def test_sync_keeps_a_branch_that_moved_after_the_prune_read_it(
 ) -> None:
     git(project.repo, "worktree", "remove", str(_login_branch(project, "tester/c")))
     _land_upstream(project, "c.txt")
-    landed_login = contribute._RepoSync.landed_login
+    landed_branches = contribute._RepoSync.landed_branches
 
     def moving(sync: contribute._RepoSync, login: Any) -> list[str]:
-        found = landed_login(sync, login)
+        found = landed_branches(sync, login)
         git(project.repo, "branch", "-f", "tester/c", "main~1")
         return found
 
-    monkeypatch.setattr(contribute._RepoSync, "landed_login", moving)
+    monkeypatch.setattr(contribute._RepoSync, "landed_branches", moving)
 
     assert project.run(apply=True) == 0
 
