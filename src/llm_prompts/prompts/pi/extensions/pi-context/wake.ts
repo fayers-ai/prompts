@@ -50,8 +50,8 @@ function digestParts(reply: string | Reply): { lines: { line: string; whole: boo
 	return { lines, cut: projected.cut };
 }
 
-/** The forks a digest message reports and its running and queued counts, which its renderer shows collapsed. */
-export type DigestDetails = { forks: Pick<Run, "name" | "outcome" | "state" | "ref">[]; footer?: string };
+/** The forks a digest message reports, with the work ask each staffs, and its running and queued counts, which its renderer shows collapsed. */
+export type DigestDetails = { forks: Pick<Run, "name" | "outcome" | "state" | "ref" | "work" | "replyRef">[]; footer?: string };
 
 type Paint = (color: ThemeColor, text: string) => string;
 

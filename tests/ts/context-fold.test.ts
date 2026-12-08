@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, mock, test } from "node:test";
-import { loadExtension, useEnv } from "./helpers.ts";
+import fs from "node:fs";
+import path from "node:path";
+import { loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { receipt as readReceipt } from "../../src/llm_prompts/prompts/pi/extensions/already-seen.ts";
+import { fileOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/store.ts";
 
 type Raw = { id: string; type: string; message?: any; customType?: string; data?: any };
 const entry = (id: string, message: object): Raw => ({ id, type: "message", message });
@@ -19,11 +22,11 @@ const BIG = "x".repeat(4000);
 const project = (entries: Raw[], edits: Record<string, object[] | null> = {}) =>
 	entries.map((sourceEntry) => ({ sourceEntry, messages: edits[sourceEntry.id] === null ? [] : [{ ...sourceEntry.message, ...(edits[sourceEntry.id] ? { content: edits[sourceEntry.id] } : {}) }] }));
 
-useEnv({ CONTEXT_FOLD: "run-end", CONTEXT_FOLD_PENDING_TOKENS: "100", CONTEXT_FOLD_KEEP_TOKENS: "1500", PI_CONTEXT_CHILD: undefined, CONTEXT_FOLD_IDLE: undefined, CONTEXT_FOLD_IDLE_MIN_TOKENS: "100", PI_CACHE_RETENTION: undefined });
+useEnv({ CONTEXT_FOLD: "run-end", CONTEXT_FOLD_PENDING_TOKENS: "100", CONTEXT_FOLD_KEEP_TOKENS: "1500", PI_CONTEXT_CHILD: undefined, CONTEXT_FOLD_IDLE: undefined, CONTEXT_FOLD_IDLE_MIN_TOKENS: "100", PI_CACHE_RETENTION: undefined, PI_CODING_AGENT_DIR: undefined });
 
 async function settle(entries: Raw[], { edits = {}, outcome = "completed", branch = entries, proposed = [] as object[], errorMessage = "", loaded = undefined as Awaited<ReturnType<typeof loadExtension>> | undefined } = {}) {
 	const ext = loaded ?? (await loadExtension("context-fold"));
-	const ctx = ext.makeCtx({ sessionManager: { getBranch: () => branch } as any });
+	const ctx = ext.makeCtx({ sessionManager: { getSessionId: () => "s1", getBranch: () => branch } as any });
 	const contextMessages = errorMessage ? [{ role: "assistant", stopReason: "error", errorMessage }] : [];
 	const out = await ext.fire("agent_before_settle", { outcome, entries: proposed, continue: false, context: { contextEntries: project(entries, edits), contextMessages } }, ctx);
 	return { ext, ctx, out, added: (out?.entries ?? []).slice(proposed.length) as any[] };
@@ -297,7 +300,7 @@ describe("fork report fold", () => {
 
 	async function fold(entries: Raw[], { edits = {}, event = "turn_end", loaded = undefined as Awaited<ReturnType<typeof loadExtension>> | undefined, branch = [{ id: "s0", type: "custom", customType: "result-cap", data: { ref: REF, text: REPORT } }] as Raw[] } = {}) {
 		const ext = loaded ?? (await loadExtension("context-fold"));
-		const ctx = ext.makeCtx({ sessionManager: { getBranch: () => branch } as any });
+		const ctx = ext.makeCtx({ sessionManager: { getSessionId: () => "s1", getBranch: () => branch } as any });
 		const out = await ext.fire(event, { outcome: "completed", entries: [], continue: false, context: { contextEntries: project(entries, edits), contextMessages: [] } }, ctx);
 		return { ext, added: (out?.entries ?? []) as any[] };
 	}
@@ -334,5 +337,41 @@ describe("fork report fold", () => {
 		process.env.CONTEXT_FOLD = "off";
 		assert.deepEqual((await fold(answered())).added, []);
 		assert.deepEqual((await fold(answered(), { event: "agent_before_settle" })).added, []);
+	});
+});
+
+describe("done work ask fold", () => {
+	const DIGEST = "[fork fixer done] opened the PR\n> a long body\n> more body ref rc-fork-fixer-1\n[fork scout found-it] the answer ref rc-fork-scout-2\n1 fork still running.";
+	const forks = [
+		{ name: "fixer", outcome: "done", state: "done", ref: "rc-fork-fixer-1", work: "fix", replyRef: "https://github.com/o/r/pull/7" },
+		{ name: "scout", outcome: "found-it", state: "found-it", ref: "rc-fork-scout-2", work: "look" },
+	];
+	const message = { role: "custom", customType: "pi-context-results", content: DIGEST, display: false, details: { forks, footer: "1 running" }, timestamp: 1 };
+	const results = { id: "m1", type: "custom_message", customType: message.customType, content: DIGEST, details: message.details };
+	const contextEntries = [{ sourceEntry: user("u0"), messages: [user("u0").message] }, { sourceEntry: results, messages: [message] }];
+
+	async function settleWith(statuses: Record<string, string>, event = "agent_before_settle") {
+		const agentDir = tempDir("fold-agent");
+		const cwd = tempDir("fold-repo");
+		const ext = await loadExtension("context-fold", { agentDir });
+		const file = fileOf(cwd, "s1");
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, JSON.stringify({ pid: 0, rows: Object.entries(statuses).map(([key, status]) => ({ key, text: key, status, at: Date.now() })) }));
+		const ctx = ext.makeCtx({ cwd, sessionManager: { getSessionId: () => "s1", getBranch: () => [] } as any });
+		const out = await ext.fire(event, { outcome: "completed", entries: [], continue: false, context: { contextEntries, contextMessages: [] } }, ctx);
+		return (out?.entries ?? []) as any[];
+	}
+
+	test("at run end a results entry of a fork whose work ask is done folds to its OUTCOME line and result_fetch ref", async () => {
+		const folded = '[fork fixer: OUTCOME done ref:https://github.com/o/r/pull/7; result_fetch({ref:"rc-fork-fixer-1"}) resends it]\n[fork scout found-it] the answer ref rc-fork-scout-2\n1 fork still running.';
+		assert.deepEqual(await settleWith({ fix: "done", look: "doing" }), [
+			{ type: "context_edit", targetId: "m1", replacement: { content: [text(folded)] } },
+			{ type: "custom", customType: "context-fold", data: { trigger: "report", mode: "run-end", targets: ["m1"] } },
+		]);
+	});
+
+	test("a results entry stays while its work ask is open, and mid-run", async () => {
+		assert.deepEqual(await settleWith({ fix: "waiting", look: "doing" }), []);
+		assert.deepEqual(await settleWith({ fix: "done" }, "turn_end"), []);
 	});
 });
