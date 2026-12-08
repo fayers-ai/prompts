@@ -6,6 +6,7 @@ When the user asks for something **not directly related** to the current task, d
 1. **Acknowledge** the ask explicitly.
 2. **Explain** that you are focused on something else and will do it afterwards.
 3. **Add it as a TODO in memory.** Find its `feature/`, else create one. Then create a `planned` `task/` that `implements` it.
+   Where the ask is work in a repo the user opted in, also file a tracking issue for it per the `file-issue` skill.
 4. **Add it to the end of the current {{TASK_PROGRESS}} checklist.**
 5. **Continue** the current task{% if AGENT == "pi" %}. Start the side request only in a free work slot, per the TODOs rule's "Work cap"{% else %} to completion before the side request{% endif %}.
 
