@@ -10,7 +10,12 @@ from cline_hooks.handlers.commands import ParsedCommand, is_read_only_git
 
 from .commit_guard import opens_pr, parse_line
 from .gate import GatePlugin
-from .git_directory import git_directory, is_primary, pushes_fast_forwarded_head
+from .git_directory import (
+    git_directory,
+    is_primary,
+    pushes_fast_forwarded_head,
+    resets_to_landed_upstream,
+)
 from .push.submission import asks_help
 
 if TYPE_CHECKING:
@@ -39,6 +44,7 @@ _PRIMARY_MESSAGE = (
     " Where this checkout has uncommitted changes, wrap the merge in one shell line:"
     " `git stash push -u && git merge --ff-only <branch> && git stash pop`."
     " In llm-prompts, cline-hooks and mcp-memory, land with `llm-prompts contribute sync`."
+    " To drop unpushed commits whose patches already landed upstream, run `git reset --hard @{u}` from a clean tree."
     " MUST NOT retry this command: it stays blocked."
     " A fork or delegate works only in its own worktree."
     " A user who means to change this checkout runs the command from their own terminal,"
@@ -104,6 +110,19 @@ def _reapply_commands(toplevel: Path) -> set[tuple[str, ...]]:
     return commands
 
 
+def _safe_change(
+    verb: str, commands: list[ParsedCommand], index: int, roots: list[str]
+) -> bool:
+    """Whether a stash, push or reset in a primary checkout keeps its committed work."""
+    directory = git_directory(commands, index, roots)
+    words = commands[index].words
+    if verb == "stash":
+        return _stashed_earlier(commands, index, roots)
+    if verb == "push":
+        return pushes_fast_forwarded_head(words, directory)
+    return verb == "reset" and resets_to_landed_upstream(words, directory)
+
+
 class PrimaryCheckoutGuard(GatePlugin):
     """Blocks agent changes to a repo's primary checkout, so work happens in worktrees."""
 
@@ -124,9 +143,7 @@ class PrimaryCheckoutGuard(GatePlugin):
                 toplevel
             ):
                 continue
-            if (verb == "stash" and _stashed_earlier(commands, index, roots)) or (
-                verb == "push" and pushes_fast_forwarded_head(cmd.words, directory)
-            ):
+            if _safe_change(verb, commands, index, roots):
                 continue
             return HookResult(block=_PRIMARY_MESSAGE)
         return None
