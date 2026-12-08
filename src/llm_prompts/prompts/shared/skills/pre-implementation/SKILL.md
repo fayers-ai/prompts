@@ -30,7 +30,7 @@ MUST do these steps in order after each change. A failed gate sends you back to 
    Each open follow-up becomes its own `planned` `task/`.
 
 - Tests are NOT required where the workspace has none, or the change is a small script.
-- MUST commit after each atomic change, and MUST have all tests passing before any commit.
+- MUST commit after each atomic change, with the tests that cover it passing, and MUST have all tests passing before any push.
 - MUST record any other issue, or a request outside the original plan, as a TODO: a `task/` entity implementing its `feature/`, or a line in an existing `TODO.md`.
 - MUST NOT {{TOOL_COMPLETE}} until all focus chain steps are done, ALL tests pass, memory is updated if needed, instruction suggestions are made and everything is committed.
 

@@ -14,7 +14,7 @@ After each change, perform the following steps in order:
 
 _NOTE: If tests do not exist in the current workspace, or if the change is the creation/adjustment of a small script, then tests are NOT required._
 
-After each "atomic change", make a commit. Always ensure that all tests pass _before_ making any commits.
+After each "atomic change", make a commit. Always ensure the tests covering a change pass _before_ you commit it, and all tests pass before any push.
 
 If you encounter any other issues as you go, or the user asks you to do something else, add those tasks as TODOs per `todos.md`.
 
