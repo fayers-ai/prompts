@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import subprocess
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
 from support.git_repo import git, tagged_remote
 
-from llm_prompts.github import contribute
+from llm_prompts.github import contribute, ready_wait
 from llm_prompts.guards.receipts import add_review, review_key
 from llm_prompts.watch.sources.pr.blockers import merge_blockers
 
@@ -131,3 +132,25 @@ def test_a_pi_session_readies_only_a_reviewed_pr_head_and_posts_local_review(
             "description": "A clean pr-review covers this head's diff",
         },
     )
+
+
+@pytest.mark.parametrize(
+    ("stderr", "raises"),
+    [("HTTP 403: Resource not accessible", False), ("HTTP 422: x", True)],
+)
+def test_a_forbidden_local_review_post_warns_and_skips_only_on_403(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], stderr: str, raises: bool
+) -> None:
+    error = subprocess.CalledProcessError(1, ["POST"], stderr=stderr)
+    with (
+        patch("llm_prompts.github.ready_wait.subprocess.run") as run,
+        patch.object(ready_wait, "reviewed", return_value=True),
+        patch("llm_prompts.github.api.request", side_effect=error),
+    ):
+        run.return_value.stdout = "abc123\n"
+        if raises:
+            with pytest.raises(subprocess.CalledProcessError):
+                ready_wait.post_local_review(tmp_path, "octo", "widgets", 7)
+        else:
+            assert ready_wait.post_local_review(tmp_path, "octo", "widgets", 7) == []
+            assert "#7: skipped the local-review status" in capsys.readouterr().err

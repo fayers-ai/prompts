@@ -8,7 +8,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from llm_prompts.git.network import with_retries
+from llm_prompts.git.network import stderr_text, with_retries
 from llm_prompts.guards.gate import guards_active
 from llm_prompts.guards.receipts import gate_label, review_block, reviewed
 
@@ -32,6 +32,9 @@ def post_local_review(repo: Path, owner: str, name: str, number: int) -> list[st
 
     Returns:
         Why a pi session may not ready the PR, if it may not.
+
+    Raises:
+        CalledProcessError: The status post failed other than with HTTP 403.
     """
     url = f"https://github.com/{owner}/{name}.git"
     try:
@@ -50,7 +53,9 @@ def post_local_review(repo: Path, owner: str, name: str, number: int) -> list[st
     if not reviewed(repo, sha or "refs/pull/unfetched"):
         unreviewed = review_block("readying the PR", gate_label(repo))
         return [unreviewed] * guards_active()
-    if sha:
+    if not sha:
+        return []
+    try:
         with_retries(
             partial(
                 github_api.request,
@@ -58,6 +63,14 @@ def post_local_review(repo: Path, owner: str, name: str, number: int) -> list[st
                 f"/repos/{owner}/{name}/statuses/{sha}",
                 LOCAL_REVIEW,
             )
+        )
+    except subprocess.CalledProcessError as error:
+        if not stderr_text(error).startswith("HTTP 403"):
+            raise
+        print(
+            f"#{number}: skipped the local-review status ({stderr_text(error)})."
+            " A review:agent PR then needs a human.",
+            file=sys.stderr,
         )
     return []
 
