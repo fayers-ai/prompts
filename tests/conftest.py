@@ -26,6 +26,7 @@ from support.hooks.data_dir import (
 from support.just_stub import just_on_path  # ruff: ignore[unused-import]
 from support.claude.binary import no_claude_binary  # ruff: ignore[unused-import]
 from support.skill_commands import no_detected_skill_commands  # ruff: ignore[unused-import]
+from support.run.shard import pytest_collection_modifyitems  # ruff: ignore[unused-import]
 from support.temp_root import isolate_temp_root
 from worker_share import (
     RUN_DIR,
@@ -278,6 +279,17 @@ def run_capturing_exit(func: Callable[[], int | None]) -> int | str | None:
 
 
 _DEFAULT_AUTHORED_DATE = "2024-01-01T00:00:00+00:00"
+OPEN_PR_LIST_ARGV = (
+    "gh",
+    "pr",
+    "list",
+    "--state",
+    "open",
+    "--author",
+    "@me",
+    "--json",
+    "number,state,url,headRefName,isDraft,reviewDecision,body,headRefOid,baseRefName,title,autoMergeRequest",
+)
 
 
 def _log_predicate(
@@ -580,15 +592,7 @@ class ContributeRemote:
             return subprocess.CompletedProcess(argv, 0, json.dumps(items), "")
 
         self.fake.on(
-            "gh",
-            "pr",
-            "list",
-            "--state",
-            "open",
-            "--author",
-            "@me",
-            "--json",
-            "number,state,url,headRefName,isDraft,reviewDecision,body,headRefOid,baseRefName,title,autoMergeRequest",
+            *OPEN_PR_LIST_ARGV,
             side_effect=side_effect,
         )
 

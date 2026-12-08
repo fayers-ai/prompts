@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import ContributeRemote, FakeSubprocess
+from conftest import OPEN_PR_LIST_ARGV, ContributeRemote, FakeSubprocess
 
 from llm_prompts import install
 
@@ -126,17 +126,7 @@ def test_repo_route_still_matches_the_dash_c_form(
 
 def _open_pr_items(contribute_remote: ContributeRemote) -> list[dict[str, Any]]:
     result = subprocess.run(
-        [
-            "gh",
-            "pr",
-            "list",
-            "--state",
-            "open",
-            "--author",
-            "@me",
-            "--json",
-            "number,state,url,headRefName,isDraft,reviewDecision,body,headRefOid,baseRefName,title,autoMergeRequest",
-        ],
+        OPEN_PR_LIST_ARGV,
         text=True,
         check=True,
         capture_output=True,
@@ -215,6 +205,7 @@ def test_inner_session_fixture_resolves_its_own_repo(session_git_dir: Path) -> N
 def test_session_fixtures_ignore_an_inherited_git_dir(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     env = {**os.environ, "GIT_DIR": str(tmp_path / ".git"), _INNER_RUN: "1"}
+    env.pop("TEST_SHARD", None)
     result = subprocess.run(
         [
             sys.executable,
