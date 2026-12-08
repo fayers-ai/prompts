@@ -101,12 +101,6 @@
     },
     {
       "includes": [
-        "src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts"
-      ],
-      "linter": { "rules": { "correctness": { "noEmptyCharacterClassInRegex": "off" } } }
-    },
-    {
-      "includes": [
         "src/llm_prompts/prompts/pi/extensions/work.ts"
       ],
       "linter": { "rules": { "correctness": { "noVoidTypeReturn": "off" } } }
