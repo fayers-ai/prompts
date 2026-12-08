@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import subprocess
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 from support.git_repo import git, tagged_remote
@@ -126,7 +126,7 @@ def test_a_pi_session_readies_only_a_reviewed_pr_head_and_posts_local_review(
         add_review(repo, review_key(repo, head))
         assert ready() == 0
 
-    request.assert_called_once_with(
+    assert request.call_args_list[0] == call(
         "POST",
         f"/repos/octo/widgets/statuses/{head}",
         {
@@ -194,3 +194,29 @@ def test_a_pi_session_with_require_local_review_off_warns_and_goes_on(
         run.return_value.stdout = "abc1234def\n"
         assert ready_wait.post_local_review(tmp_path, "octo", "widgets", 7) == []
     assert "so a review:agent PR needs a human" in capsys.readouterr().err
+
+
+def test_a_new_local_review_status_reruns_the_prs_latest_pr_event_run(
+    tmp_path: Path,
+) -> None:
+    runs = {
+        "workflow_runs": [
+            {"id": 3, "name": "CI", "display_title": "7"},
+            {"id": 2, "name": "PR event", "display_title": "dequeued-7-2"},
+            {"id": 1, "name": "PR event", "display_title": "7"},
+        ]
+    }
+    with (
+        patch("llm_prompts.github.ready_wait.subprocess.run") as run,
+        patch.object(ready_wait, "reviewed", return_value=True),
+        patch("llm_prompts.github.api.request", return_value=runs) as request,
+    ):
+        run.return_value.stdout = "abc123\n"
+        assert ready_wait.post_local_review(tmp_path, "octo", "widgets", 7) == []
+    assert request.call_args_list[1:] == [
+        call(
+            "GET",
+            "/repos/octo/widgets/actions/runs?head_sha=abc123&event=pull_request",
+        ),
+        call("POST", "/repos/octo/widgets/actions/runs/1/rerun"),
+    ]

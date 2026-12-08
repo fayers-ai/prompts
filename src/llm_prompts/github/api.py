@@ -117,7 +117,7 @@ def request(method: str, path: str, payload: Any = None) -> Any:
     )
     try:
         with urlopen(api_request, timeout=_REQUEST_TIMEOUT_SECONDS) as response:
-            return json.loads(response.read())
+            return json.loads(response.read() or b"null")
     except HTTPError as error:
         body = json.loads(error.read() or b"{}")
         details = [e["message"] for e in body.get("errors", []) if "message" in e]
