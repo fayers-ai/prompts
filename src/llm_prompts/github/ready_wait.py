@@ -62,6 +62,20 @@ def post_local_review(repo: Path, owner: str, name: str, number: int) -> list[st
     return []
 
 
+def not_ready(number: int, blocked: list[str], ci: str) -> str:
+    """Say why PR ``number`` is not marked ready.
+
+    Returns:
+        Its ``blocked`` reasons, else its ``ci`` state, as one message.
+    """
+    why = f"blocked by {', '.join(blocked)}" if blocked else f"CI is {ci}"
+    hint = (
+        "\nGitHub runs no CI or PR events (body edits, reruns) while the PR"
+        " conflicts. Rebase it on main first."
+    ) * ("a merge conflict" in blocked)
+    return f"#{number}: not marked ready ({why}){hint}"
+
+
 def note_pending(ci: str, slug: str, number: int) -> None:
     """Print to stderr the command that waits for a pending CI."""
     if ci == "pending":

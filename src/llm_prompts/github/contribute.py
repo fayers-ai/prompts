@@ -49,7 +49,7 @@ from ..watch.sources.pr.blockers import merge_blockers
 from ..watch.sources.github_pr import GithubPrSource
 from .state.foreign import foreign_pr_report
 from . import api as github_api
-from .ready_wait import note_pending, post_local_review
+from .ready_wait import not_ready, note_pending, post_local_review
 
 _DEPENDS_PREFIX = "Depends on "
 WHAT_MARK = " [](#sync)"
@@ -922,7 +922,8 @@ def edit_pr(repo: Path, number: int, title: str, body: str) -> None:
 
 
 def mark_ready_labelled(repo: Path, number: int, tier: str, is_draft: bool) -> None:
-    """Add PR ``number``'s ``review:<tier>`` label, then mark it ready if it is a draft, so the label is on it when it becomes ready."""
+    """Post PR ``number``'s ``local-review`` status and add its ``review:<tier>`` label, then mark it ready if it is a draft, so both are on it when it becomes ready."""
+    post_local_review(repo, *github_api.base_repo(repo), number)
     label = f"{REVIEW_LABEL_PREFIX}{tier}"
     if _gh_installed():
         _run_with_retries(["gh", "pr", "edit", str(number), "--add-label", label], repo)
@@ -1064,14 +1065,7 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
         not (failed := fields["ci"] in {"fail", "cancelled"}),
     ) + post_local_review(repo, owner, name, number)
     if blocked or failed:
-        hint = (
-            "\nGitHub runs no CI or PR events (body edits, reruns) while the PR conflicts. Rebase it on main first."
-            if "a merge conflict" in blocked
-            else ""
-        )
-        print(
-            f"#{number}: not marked ready ({f'blocked by {", ".join(blocked)}' if blocked else f'CI is {fields["ci"]}'}){hint}"
-        )
+        print(not_ready(number, blocked, fields["ci"]))
         return 1
 
     def pr_command(verb: str, *flags: str) -> list[str]:
