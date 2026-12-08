@@ -174,6 +174,20 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "session",
+        "compact_turns",
+        300,
+        "Turns a pi main session runs after its start or last compaction before a note tells it to compact and push more work to forks.",
+        rendered=True,
+    ),
+    Setting(
+        "session",
+        "compact_minutes",
+        120,
+        "Minutes a pi main session runs after its start or last compaction before a note tells it to compact and push more work to forks.",
+        rendered=True,
+    ),
+    Setting(
         "pi",
         "claude_plugin_skills",
         True,
@@ -192,7 +206,7 @@ SECTIONS = {
     "General": ("update", "telemetry", "output", "maintenance"),
     "Reviews and work": ("reviews", "forks", "work", "afk", "benchmark"),
     "Code quality": ("quality",),
-    "Agents": ("pi", "claude"),
+    "Agents": ("session", "pi", "claude"),
 }
 """The settings editor's sections, each with the config tables whose settings it shows."""
 
@@ -292,6 +306,8 @@ COUNTS = (
     "forks.max_readers",
     "work.max_in_flight",
     "work.afk_max_in_flight",
+    "session.compact_turns",
+    "session.compact_minutes",
 )
 
 

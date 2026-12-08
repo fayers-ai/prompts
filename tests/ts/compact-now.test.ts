@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { describe, test } from "node:test";
 import { CONTINUE_MESSAGE as CD_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/cd.ts";
 import { COMPACT_FAILED, continueMessage } from "../../src/llm_prompts/prompts/pi/extensions/compact-now.ts";
 import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/reload-now.ts";
 import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/restart.ts";
-import { loadExtension, useEnv } from "./helpers.ts";
+import { loadExtension, tempDir, useEnv } from "./helpers.ts";
 
 const entry = (id: string, type = "message", role = "user") => ({ id, type, message: { role } });
 const turnEnd = { toolResults: [{ toolName: "compact_now" }], toolResultEntryIds: ["result"] };
@@ -157,6 +159,49 @@ describe("compact_now", () => {
 		process.env.PI_CONTEXT_CHILD = "1";
 		try {
 			assert.equal(await refused([user, said("")]), false);
+		} finally {
+			process.env.PI_CONTEXT_CHILD = "";
+		}
+	});
+});
+
+const HOUR = 3_600_000;
+const now = Date.now();
+const stamped = (type: string, at = now) => ({ type, timestamp: new Date(at).toISOString(), message: { role: "assistant", content: [] } });
+const turns = (count: number, at = now) => Array.from({ length: count }, () => stamped("message", at));
+
+async function rotationNudges(branches: object[][]) {
+	const agentDir = tempDir("compact-now-agent");
+	fs.mkdirSync(path.join(agentDir, "pi-context"));
+	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ compactTurns: 3, compactMinutes: 120 }));
+	const ext = await loadExtension("compact-now", { agentDir });
+	let branch: object[] = [];
+	const ctx = ext.makeCtx({ sessionManager: { getBranch: () => branch } as any });
+	const outs = [];
+	for (const next of branches) {
+		branch = next;
+		const out: any = await ext.fire("tool_result", { toolName: "bash", content: [{ type: "text", text: "ok" }] }, ctx);
+		outs.push(out?.content?.some((block: { text?: string }) => block.text?.includes("compact_now")) ?? false);
+	}
+	return outs;
+}
+
+describe("long session nudge", () => {
+	const noted = [...turns(3), { type: "message", timestamp: new Date(now).toISOString(), message: { role: "toolResult", content: [{ type: "text", text: "[session] This session has run 3 turns. compact_now" }] } }, ...turns(1)];
+	const compacted = (after: number) => [...noted, stamped("compaction"), ...turns(after)];
+
+	test("fires once past the turn limit and again only after a compaction", async () => {
+		assert.deepEqual(await rotationNudges([turns(2), turns(3), noted, compacted(1), compacted(3)]), [false, true, false, false, true]);
+	});
+
+	test("fires past the time limit", async () => {
+		assert.deepEqual(await rotationNudges([[stamped("message", now - HOUR)], [stamped("message", now - 3 * HOUR)]]), [false, true]);
+	});
+
+	test("never fires in a delegate", async () => {
+		process.env.PI_CONTEXT_CHILD = "/handshake.json";
+		try {
+			assert.deepEqual(await rotationNudges([turns(5)]), [false]);
 		} finally {
 			process.env.PI_CONTEXT_CHILD = "";
 		}

@@ -60,6 +60,8 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "testPath": TEST_PATH.pattern,
         "maxGrownFileLines": 440,
         "issueRepos": ISSUE_REPOS,
+        "compactTurns": 300,
+        "compactMinutes": 120,
     }
 
 
