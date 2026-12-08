@@ -69,6 +69,22 @@ describe("compact_now", () => {
 		assert.equal(ext.pi.sent.length, 2);
 	});
 
+	for (const outcome of ["onComplete", "onError"] as const) {
+		test(`does not touch the stale context when ${outcome} runs after a reload`, async () => {
+			let options: any;
+			const ext = await loadExtension("compact-now", { ctx: { compact: (given: any) => void (options = given) } });
+			await ext.callTool("compact_now", { instructions: "summary" });
+			await ext.fire("turn_end", turnEnd);
+			await ext.fire("session_shutdown", { reason: "reload" });
+			const stale = () => {
+				throw new Error("This extension ctx is stale after session replacement or reload.");
+			};
+			Object.defineProperty(ext.ctx, "hasUI", { get: stale });
+			ext.pi.sendUserMessage = stale;
+			assert.doesNotThrow(() => options[outcome](new Error("Operation aborted")));
+		});
+	}
+
 	test("ignores a turn that did not call it", async () => {
 		const { ext, compacts } = await compactRequest();
 		await ext.fire("turn_end", { toolResults: [{ toolName: "bash" }], toolResultEntryIds: ["other"] });
