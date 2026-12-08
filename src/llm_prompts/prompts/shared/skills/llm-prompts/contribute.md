@@ -8,7 +8,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 - MUST get different-model review and fix notes until re-review has none, then MUST run `contribute ready --tool NAME N --tier TIER`
   without waiting for CI, marking it ready with squash auto-merge and `review:<tier>`. It refuses failed CI and `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
-- MUST use `--tier agent` unless the repo's rules need a human. Copilot approving an owner PR sets `review:agent`.
+- MUST use `--tier agent` unless the repo needs a human. Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless another human tier is on it.
   Any other `--tier agent` PR needs a human.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open`.
 {% if AGENT != "pi" %}
@@ -20,10 +20,10 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a PR:
 
 - MUST work in a `git worktree` on your own branch from `origin/main`.
-  `list` shows each worktree's state offline, flagging diffs over the PR line guideline.
-- A change needing an unmerged same-repo change MUST go in that change's worktree and PR, not stacked.
+  `list` shows worktree states offline, flagging oversized diffs.
+- A change needing an unmerged same-repo change MUST go in that change's worktree and PR.
   `sync` skips a branch holding another worktree's or local `main` commits.
-- `sync --tool NAME --branch B` records the worktree locally: `sync` squashes it into local `main` and pulls, never pushing.
+- `sync --tool NAME --branch B` records the worktree: `sync` squashes it into local `main` and pulls, never pushing.
 - `sync --tool NAME --why B "TEXT"` records B's PR Why, local only, and MUST precede `--ready`. `sync` skips a PR with an empty required section.
 - `sync --tool NAME --ready B` lets `sync --apply` push B as `<login>/contribute/B` and open its PR (ready with `--reviewed B`) per the template,
   then refresh its What, and its title only if sync wrote it. `--local B` reverses it. `--forget B` drops it.
@@ -42,7 +42,7 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 - Shared CI logic MUST live in {{ ci_repo }}. Other repos MUST import it.
 - Check push access: `gh repo view --json viewerPermission`. Without `WRITE`/`MAINTAIN`/`ADMIN`, push to a fork from `gh repo fork --remote`, else `git push -u origin <branch>`.
   Then `gh pr create --draft --fill` (`--head <user>:<branch>` for a fork).
-- To change your own PR, MUST fold each change into its commit with `git commit --fixup=<sha>` and an autosquash rebase, push with `--force-with-lease`
+- To change your own PR, MUST fold each change into its commit with `--fixup` commits and an autosquash rebase, push with `--force-with-lease`
   and edit the PR in place. MUST close only a dropped PR.
 
 ## Before opening
@@ -52,7 +52,7 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 - Before each push, MUST pass the repo check (`just` where present). A manual PR branch MUST hold one commit in `origin/main..HEAD`.
 {% if AGENT == "pi" %}
   MUST push with a timeout, `--force-with-lease` only after a rewrite.
-  MUST NOT wait on CI (no `--wait`, no blocking or background watch). One-shot `watch gh-pr` reads are fine.
+  MUST NOT wait on CI (no `--wait` or ongoing watch). One-shot `watch gh-pr` reads are fine.
 {% else %}
   MUST push with a timeout, `--force-with-lease` only after a rewrite. After each PR create or update, MUST watch CI and fix failures.
 {% endif %}
@@ -66,4 +66,4 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 - Description: at most 3 short full-sentence WHAT/WHY bullets per section, no HOW, process notes or restated title/diff.
 - MUST post an eagle-vision plan dir you used or the user names once as a PR comment:
   `uv run --script "{{SKILL_DIR}}/../eagle-vision/focus.py" comment <dir> | gh pr comment <pr> --body-file -`. MUST NOT put it in the description.
-- A PR comment on a PR's state MUST first re-read it: `watch gh-pr <n> --until ci`.
+- A comment on a PR's state MUST first re-read it: `watch gh-pr <n> --until ci`.
