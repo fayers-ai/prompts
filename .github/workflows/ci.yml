@@ -14,43 +14,60 @@ concurrency:
 
 jobs:
   tested-tree:
-    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       same: ${{ steps.compare.outputs.same }}
+      tree: ${{ steps.compare.outputs.tree }}
     steps:
       - id: compare
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          GROUP_REF: ${{ github.event.merge_group.head_ref }}
-          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-        run: |
-          tree() { gh api "repos/$REPO/commits/$1" --jq .commit.tree.sha; }
-          pr="$(printf '%s' "$GROUP_REF" | sed -n 's|.*/pr-\([0-9][0-9]*\)-[0-9a-f]*$|\1|p')"
-          if [ -n "$pr" ] && [ "$(tree "$HEAD_SHA")" = "$(tree "$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)")" ]; then
-            echo "same=true" >> "$GITHUB_OUTPUT"
-          fi
+        uses: fayers-ai/ci/.github/actions/tested-tree@main
 
   test:
     needs: tested-tree
-    if: always() && github.head_ref != 'release-please--branches--main' && needs.tested-tree.outputs.same != 'true'
+    if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
+      actions: read
       pull-requests: write
       contents: write
+    env:
+      COVERAGE_ARTIFACT: coverage-${{ needs.tested-tree.outputs.tree }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: fayers-ai/ci/.github/actions/setup@main
-      - run: just ci
-      - uses: fayers-ai/ci/.github/actions/repo-refs@main
+      - id: tested-coverage
+        if: github.event_name == 'push' && needs.tested-tree.outputs.same == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$COVERAGE_ARTIFACT" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')"
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+      - if: steps.tested-coverage.outputs.run-id != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.COVERAGE_ARTIFACT }}
+          run-id: ${{ steps.tested-coverage.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - if: steps.tested-coverage.outputs.run-id == ''
+        uses: fayers-ai/ci/.github/actions/setup@main
+      - if: steps.tested-coverage.outputs.run-id == ''
+        run: just ci
+      - if: steps.tested-coverage.outputs.run-id == '' && needs.tested-tree.outputs.tree != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.COVERAGE_ARTIFACT }}
+          path: .coverage
+          include-hidden-files: true
+          if-no-files-found: error
+      - if: steps.tested-coverage.outputs.run-id == ''
+        uses: fayers-ai/ci/.github/actions/repo-refs@main
       - id: pi-pins
         if: github.event_name != 'push'
         run: |
