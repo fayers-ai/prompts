@@ -4,14 +4,17 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+from support.git_repo import git, tagged_remote
 
 from llm_prompts.github import contribute
+from llm_prompts.guards.receipts import add_review, review_key
 from llm_prompts.watch.sources.pr.blockers import merge_blockers
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
+@pytest.mark.real_io
 @pytest.mark.parametrize("ci", ["pending", "approval", "none"])
 def test_unfinished_ci_still_marks_the_pr_ready_and_names_the_watch_when_pending(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, ci: str
@@ -51,6 +54,7 @@ def test_a_checks_label_is_stale_once_ci_passes() -> None:
     assert merge_blockers(["blocked:checks", "blocked:x"], False, True) == ["blocked:x"]
 
 
+@pytest.mark.real_io
 def test_ready_with_a_stale_conflicts_label_marks_the_pr_ready(
     tmp_path: Path,
 ) -> None:
@@ -70,3 +74,60 @@ def test_ready_with_a_stale_conflicts_label_marks_the_pr_ready(
     ):
         source.return_value.poll.return_value = fields
         assert contribute.run_ready(tmp_path, 7, "agent", "octo/widgets") == 0
+
+
+@pytest.mark.real_io
+def test_a_pi_session_readies_only_a_reviewed_pr_head_and_posts_local_review(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
+    remote = tagged_remote(tmp_path)
+    git(remote, "checkout", "-q", "-b", "feat")
+    (remote / "feat.txt").write_text("feat\n")
+    git(remote, "add", "feat.txt")
+    git(remote, "commit", "-q", "-m", "feat")
+    head = git(remote, "rev-parse", "HEAD")
+    git(remote, "update-ref", "refs/pull/7/head", head)
+    git(remote, "checkout", "-q", "main")
+    repo = tmp_path / "repo"
+    git(tmp_path, "clone", "-q", str(remote), str(repo))
+    git(
+        repo, "config", f"url.{remote}.insteadOf", "https://github.com/octo/widgets.git"
+    )
+
+    def ready() -> int:
+        with (
+            patch("llm_prompts.github.contribute.GithubPrSource") as source,
+            patch("llm_prompts.github.api.merge_state", return_value="auto-merge on"),
+            patch(
+                "llm_prompts.github.contribute._run_with_retries",
+                side_effect=["review:agent", "", "", ""],
+            ),
+        ):
+            source.return_value.poll.return_value = {
+                "ci": "pass",
+                "labels": "",
+                "conflicts": "false",
+                "auto_merge": "false",
+            }
+            return contribute.run_ready(repo, 7, "agent", "octo/widgets")
+
+    with patch("llm_prompts.github.api.request") as request:
+        assert ready() == 1
+        assert "MUST run the pr-review skill" in capsys.readouterr().out
+        request.assert_not_called()
+
+        add_review(repo, review_key(repo, head))
+        assert ready() == 0
+
+    request.assert_called_once_with(
+        "POST",
+        f"/repos/octo/widgets/statuses/{head}",
+        {
+            "state": "success",
+            "context": "local-review",
+            "description": "A clean pr-review covers this head's diff",
+        },
+    )
