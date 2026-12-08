@@ -49,7 +49,7 @@ from ..watch.sources.pr.blockers import merge_blockers
 from ..watch.sources.github_pr import GithubPrSource
 from .state.foreign import foreign_pr_report
 from . import api as github_api
-from .ready_wait import note_pending
+from .ready_wait import note_pending, post_local_review
 
 _DEPENDS_PREFIX = "Depends on "
 WHAT_MARK = " [](#sync)"
@@ -1051,7 +1051,7 @@ REVIEW_LABEL_PREFIX = "review:"
 
 
 def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
-    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, and its CI has not failed."""
+    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
     try:
         fields = GithubPrSource(f"{owner}/{name}", number, None).poll()
@@ -1062,7 +1062,7 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
         fields["labels"].split(","),
         fields["conflicts"] == "true",
         not (failed := fields["ci"] in {"fail", "cancelled"}),
-    )
+    ) + post_local_review(repo, owner, name, number)
     if blocked or failed:
         hint = (
             "\nGitHub runs no CI or PR events (body edits, reruns) while the PR conflicts. Rebase it on main first."

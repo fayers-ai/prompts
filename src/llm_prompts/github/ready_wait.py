@@ -1,11 +1,65 @@
-"""The CI wait of `contribute ready --wait`, and the note shown without it."""
+"""The checks of `contribute ready`: its local-review status and its CI wait."""
 
 from __future__ import annotations
 
+from functools import partial
+import shutil
+import subprocess
 import sys
+from typing import TYPE_CHECKING
+
+from llm_prompts.git.network import with_retries
+from llm_prompts.guards.gate import guards_active
+from llm_prompts.guards.receipts import gate_label, review_block, reviewed
+
+from . import api as github_api
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 CI_TIMEOUT_S = 1800
 READY_UNTILS = ["ci", "ci=none", "merge_blocked"]
+GIT = shutil.which("git") or "git"
+LOCAL_REVIEW = {
+    "state": "success",
+    "context": "local-review",
+    "description": "A clean pr-review covers this head's diff",
+}
+
+
+def post_local_review(repo: Path, owner: str, name: str, number: int) -> list[str]:
+    """Post ``local-review`` on PR ``number``'s head if a clean review covers it.
+
+    Returns:
+        Why a pi session may not ready the PR, if it may not.
+    """
+    url = f"https://github.com/{owner}/{name}.git"
+    try:
+        for args in (
+            ["fetch", "-q", url, f"refs/pull/{number}/head"],
+            ["rev-parse", "FETCH_HEAD"],
+        ):
+            sha = subprocess.run(
+                [GIT, "-C", str(repo), *args],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+    except subprocess.CalledProcessError:
+        sha = ""
+    if not reviewed(repo, sha or "refs/pull/unfetched"):
+        unreviewed = review_block("readying the PR", gate_label(repo))
+        return [unreviewed] * guards_active()
+    if sha:
+        with_retries(
+            partial(
+                github_api.request,
+                "POST",
+                f"/repos/{owner}/{name}/statuses/{sha}",
+                LOCAL_REVIEW,
+            )
+        )
+    return []
 
 
 def note_pending(ci: str, slug: str, number: int) -> None:
