@@ -220,7 +220,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      301 |        1 |     99% |       541 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       62 |        0 |    100% |           |
-| tests/conftest.py                                                        |      543 |       26 |     95% |185, 327-328, 331, 334, 337, 348, 404, 487-498, 503-505, 523-524, 538, 615-619, 711, 946, 986, 996, 1181, 1208 |
+| tests/conftest.py                                                        |      543 |       26 |     95% |185, 327-328, 331, 334, 337, 348, 404, 487-498, 503-505, 523-524, 538, 615-619, 711, 946, 986, 996, 1182, 1209 |
 | tests/contribute/test\_any\_repo.py                                      |       71 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_guard.py                                          |       19 |        0 |    100% |           |
@@ -298,7 +298,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
 | tests/test\_install\_codex.py                                            |      273 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     2028 |        1 |     99% |      2924 |
+| tests/test\_install\_pi.py                                               |     2028 |        1 |     99% |      2930 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       54 |        3 |     94% |26, 57, 96 |
