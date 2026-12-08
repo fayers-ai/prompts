@@ -153,12 +153,12 @@
 | src/llm\_prompts/tools/auto\_update.py                                   |      200 |        5 |     98% |45, 177-180 |
 | src/llm\_prompts/tools/clones.py                                         |      248 |       11 |     96% |75, 93-94, 167, 169, 200-201, 211, 316-318 |
 | src/llm\_prompts/tools/env/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
-| src/llm\_prompts/tools/env/last\_good.py                                 |      105 |        6 |     94% |152-153, 191-192, 266-269 |
+| src/llm\_prompts/tools/env/last\_good.py                                 |      111 |        6 |     95% |150-151, 189-190, 268-271 |
 | src/llm\_prompts/tools/env/plugin\_load.py                               |       16 |        1 |     94% |        30 |
 | src/llm\_prompts/tools/plugins.py                                        |      198 |       14 |     93% |48, 135-136, 140-141, 165-169, 185, 215, 244, 304, 314, 422, 478 |
 | src/llm\_prompts/tools/repos.py                                          |       18 |        0 |    100% |           |
 | src/llm\_prompts/tools/services.py                                       |       29 |        1 |     97% |        55 |
-| src/llm\_prompts/tools/setup.py                                          |      555 |       20 |     96% |216, 341, 344, 365-366, 412-413, 657-658, 802-803, 876-877, 1109-1112, 1164-1165, 1169 |
+| src/llm\_prompts/tools/setup.py                                          |      554 |       20 |     96% |216, 341, 344, 365-366, 412-413, 657-658, 802-803, 873-874, 1106-1109, 1158-1159, 1163 |
 | src/llm\_prompts/tools/skills/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/commands.py                                |       61 |        2 |     97% |     75-76 |
 | src/llm\_prompts/watch/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
@@ -343,7 +343,7 @@
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/update/test\_auto\_update\_record.py                               |        5 |        0 |    100% |           |
 | tests/update/test\_fetch\_auth.py                                        |       40 |        0 |    100% |           |
-| tests/update/test\_last\_good.py                                         |      219 |        0 |    100% |           |
+| tests/update/test\_last\_good.py                                         |      218 |        0 |    100% |           |
 | tests/update/test\_lock\_wait.py                                         |       48 |        0 |    100% |           |
 | tests/update/test\_old\_layout.py                                        |      156 |        2 |     99% |  155, 159 |
 | tests/update/test\_plugin\_load.py                                       |       13 |        0 |    100% |           |
@@ -356,7 +356,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **50708** |  **904** | **98%** |           |
+| **TOTAL**                                                                | **50712** |  **904** | **98%** |           |
 
 
 ## Setup coverage badge
