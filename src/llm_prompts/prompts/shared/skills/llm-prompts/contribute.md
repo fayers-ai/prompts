@@ -8,7 +8,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 - MUST get different-model review and fix notes until re-review has none, then MUST run `contribute ready --tool NAME N --tier TIER`
   without waiting for CI, marking it ready with squash auto-merge and `review:<tier>`. It refuses failed CI and `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
-- MUST use `--tier agent` unless the repo needs a human. Copilot approving an owner PR sets `review:agent`.
+- MUST use `--tier agent` unless the repo needs a human. Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless another human tier is on it.
   Any other `--tier agent` PR needs a human.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open`.
 {% if AGENT != "pi" %}
