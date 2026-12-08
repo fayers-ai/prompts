@@ -1,4 +1,4 @@
-// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. A model-written quote picks the latest user message containing its first line instead. Display only: the session and model context are unchanged.
+// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote picks the latest user message containing its first line instead. Display only: the session and model context are unchanged.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const MAX_QUOTE_CHARS = 80;
@@ -18,9 +18,9 @@ const normal = (raw: string) => raw.replace(/\s+/g, " ").trim();
 const role = (entry?: Entry) => (entry?.type === "message" ? entry.message?.role : undefined);
 const quoteOf = (entry: Entry) => oneLine(text(entry.message?.content)) || undefined;
 
-function last(entries: Entry[], matches: (entry: Entry) => boolean): Entry | undefined {
-	for (let i = entries.length - 1; i >= 0; i--) if (matches(entries[i])) return entries[i];
-	return undefined;
+function lastIndex(entries: Entry[], matches: (entry: Entry) => boolean, end = entries.length): number {
+	for (let i = end - 1; i >= 0; i--) if (matches(entries[i])) return i;
+	return -1;
 }
 
 function oneLine(raw: string): string {
@@ -33,8 +33,8 @@ function turnStart(entries: Entry[], end: number): number {
 	for (let i = end; i >= 0; i--) {
 		if (role(entries[i]) === "user") return i;
 		if (entries[i].type !== "custom_message") continue;
-		const previous = last(entries.slice(0, i), (entry) => entry.type === "message");
-		if (!previous || role(previous) === "assistant") return i;
+		const previous = lastIndex(entries, (entry) => entry.type === "message", i);
+		if (previous < 0 || role(entries[previous]) === "assistant") return i;
 	}
 	return -1;
 }
@@ -44,31 +44,40 @@ const startsFork = (part: Part, name: string) =>
 		? part.arguments?.name === name
 		: part.name === "codemode" && new RegExp(`\\btools\\.(?:${FORK_TOOLS.join("|")})\\s*\\(\\s*\\{[^}]*?\\bname["']?\\s*:\\s*["']${name}["']`).test(String(part.arguments?.code ?? ""));
 
-/** The quote of the user message whose turn started a fork that the wake at `entries[wake]` reports. */
-function forkAsker(entries: Entry[], wake: number, depth = 0): string | undefined {
+/** The index of the user message whose turn started a fork that the wake at `entries[wake]` reports, or -1. */
+function forkAsker(entries: Entry[], wake: number, depth = 0): number {
 	const { details, content } = entries[wake];
 	const names = details?.forks?.length ? details.forks.map((fork) => fork.name ?? "") : [...text(content).matchAll(/\[fork ([a-z0-9-]+)/g)].map((match) => match[1]);
 	for (let i = wake - 1; i >= 0; i--) {
 		const parts = role(entries[i]) === "assistant" ? entries[i].message?.content : undefined;
 		if (!Array.isArray(parts) || !parts.some((part: Part) => part?.type === "toolCall" && names.some((name) => name && startsFork(part, name)))) continue;
 		const origin = turnStart(entries, i);
-		if (role(entries[origin]) === "user") return quoteOf(entries[origin]);
-		return origin >= 0 && depth < MAX_WAKE_DEPTH ? forkAsker(entries, origin, depth + 1) : undefined;
+		if (role(entries[origin]) === "user") return origin;
+		return origin >= 0 && depth < MAX_WAKE_DEPTH ? forkAsker(entries, origin, depth + 1) : -1;
 	}
-	return undefined;
+	return -1;
 }
 
-/** The quote for a reply that follows `entries` and starts with `first`. */
-export function quoteFor(entries: Entry[], first = ""): string | undefined {
+const hasText = (entry: Entry) => role(entry) === "assistant" && text(entry.message?.content).trim() !== "";
+
+/** The index of the user message a reply at `entries[end]` that starts with `first` answers, or -1. A default quote counts only on a turn's first text reply. */
+function target(entries: Entry[], end: number, first: string): number {
 	const chosen = /^\s*>(.*)/.exec(first)?.[1];
 	if (chosen !== undefined) {
 		const needle = normal(chosen).replace(/\.\.\.$/, "").trimEnd().toLowerCase();
-		const match = needle ? last(entries, (entry) => role(entry) === "user" && normal(text(entry.message?.content)).toLowerCase().includes(needle)) : undefined;
-		return match && quoteOf(match);
+		return needle ? lastIndex(entries, (entry) => role(entry) === "user" && normal(text(entry.message?.content)).toLowerCase().includes(needle), end) : -1;
 	}
-	const start = turnStart(entries, entries.length - 1);
-	if (start < 0 || entries.slice(start + 1).some((entry) => role(entry) === "assistant" && text(entry.message?.content).trim())) return undefined;
-	return role(entries[start]) === "user" ? quoteOf(entries[start]) : forkAsker(entries, start);
+	const start = turnStart(entries, end - 1);
+	if (start < 0 || entries.slice(start + 1, end).some(hasText)) return -1;
+	return role(entries[start]) === "user" ? start : forkAsker(entries, start);
+}
+
+/** The quote for a reply that follows `entries` and starts with `first`. A default quote skips a user message an earlier reply already quoted. */
+export function quoteFor(entries: Entry[], first = ""): string | undefined {
+	const asked = target(entries, entries.length, first);
+	if (asked < 0) return undefined;
+	const quoted = !first.trimStart().startsWith(">") && entries.some((entry, i) => i > asked && hasText(entry) && target(entries, i, firstText(entry.message?.content) ?? "") === asked);
+	return quoted ? undefined : quoteOf(entries[asked]);
 }
 
 function firstText(content: unknown): string | undefined {
@@ -83,7 +92,7 @@ type Head = { first?: string; quote?: string };
 export default function (pi: ExtensionAPI) {
 	let session: ExtensionContext["sessionManager"] | undefined;
 	const branch = () => (session?.getBranch() ?? []) as Entry[];
-	let streaming: { entries: Entry[]; quotes: Map<string, string | undefined> } | undefined;
+	let streaming: { entries: Entry[]; quotes: Map<string, string | undefined>; first?: string } | undefined;
 	const streamedQuote = (markdown: string) => {
 		if (!streaming) return undefined;
 		const key = /^\s*>.*/.exec(markdown)?.[0] ?? "";
@@ -100,8 +109,10 @@ export default function (pi: ExtensionAPI) {
 	pi.on("message_start", (event, ctx) => {
 		remember(ctx);
 		if (event.message.role !== "assistant") return;
-		const entries = branch();
-		streaming = { entries, quotes: new Map([["", quoteFor(entries)]]) };
+		streaming = { entries: branch(), quotes: new Map() };
+	});
+	pi.on("message_update", (event) => {
+		if (streaming && event.message.role === "assistant") streaming.first = firstText(event.message.content);
 	});
 	pi.on("message_end", (event, ctx) => {
 		remember(ctx);
@@ -126,7 +137,7 @@ export default function (pi: ExtensionAPI) {
 			const { first, quote } = headFor(messageId);
 			return { isFirst: first === markdown.trim(), quote };
 		}
-		if (isStreaming) return { isFirst: true, quote: streamedQuote(markdown) };
+		if (isStreaming) return { isFirst: !streaming?.first || streaming.first === markdown.trim(), quote: streamedQuote(markdown) };
 		return { isFirst: byText.has(markdown.trim()), quote: byText.get(markdown.trim()) };
 	};
 

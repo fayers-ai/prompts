@@ -51,7 +51,7 @@ describe("reply-quote", () => {
 	});
 
 	test("a reply woken by a fork result quotes the user message whose turn started that fork", async () => {
-		const forked = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "Started.")];
+		const forked = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "")];
 		const later = [user("u2", "unrelated"), assistant("a3", "Ok.")];
 		const { ext, ctx, render } = await setup([...forked, ...later, wake("w1", "results", { forks: [{ name: "rev" }] })]);
 		await ext.fire("message_end", { message: assistant("a4", "Review done.").message }, ctx);
@@ -60,7 +60,7 @@ describe("reply-quote", () => {
 
 	test("a fork started from codemode is found by the name in the wake text", async () => {
 		const code = 'await tools.fork({ name: "rev", task: "review" })';
-		const { ext, ctx, render } = await setup([user("u1", "review the PR"), toolCall("a1", "codemode", { code }), toolResult("t1"), assistant("a2", "Started."), wake("w1", "[fork rev done]")]);
+		const { ext, ctx, render } = await setup([user("u1", "review the PR"), toolCall("a1", "codemode", { code }), toolResult("t1"), assistant("a2", ""), wake("w1", "[fork rev done]")]);
 		await ext.fire("message_end", { message: assistant("a3", "Review done.").message }, ctx);
 		assert.equal(render("Review done."), "> review the PR\n\nReview done.");
 	});
@@ -81,7 +81,7 @@ describe("reply-quote", () => {
 	});
 
 	test("a codemode call that only names a fork does not count as starting it", async () => {
-		const started = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "Started.")];
+		const started = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "")];
 		const cancelled = [user("u2", "stop it"), toolCall("a3", "codemode", { code: 'await tools.fork_cancel({ name: "rev" }); log("fork({ name: \'rev\' })")' }), toolResult("t2"), assistant("a4", "Stopped.")];
 		const { ext, ctx, render } = await setup([...started, ...cancelled, wake("w1", "[fork rev done]")]);
 		await ext.fire("message_end", { message: assistant("a5", "Review done.").message }, ctx);
@@ -89,8 +89,8 @@ describe("reply-quote", () => {
 	});
 
 	test("a fork started in a wake turn quotes the user message that started the first fork", async () => {
-		const first = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "Started.")];
-		const second = [wake("w1", "[fork rev done]"), toolCall("a3", "fork", { name: "fix", task: "fix" }), toolResult("t2"), assistant("a4", "Fixing.")];
+		const first = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "")];
+		const second = [wake("w1", "[fork rev done]"), toolCall("a3", "fork", { name: "fix", task: "fix" }), toolResult("t2"), assistant("a4", "")];
 		const { ext, ctx, render } = await setup([...first, ...second, wake("w2", "[fork fix done]")]);
 		await ext.fire("message_end", { message: assistant("a5", "Fixed.").message }, ctx);
 		assert.equal(render("Fixed."), "> review the PR\n\nFixed.");
@@ -105,6 +105,41 @@ describe("reply-quote", () => {
 		const unknown = "> something else\n\nHm.";
 		await ext.fire("message_end", { message: assistant("a4", unknown).message }, ctx);
 		assert.equal(render(unknown), "Hm.");
+	});
+
+	test("a user message is quoted once: a later reply on it shows no quote unless the model names it", async () => {
+		const forked = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "Started.")];
+		const { ext, ctx, render } = await setup([...forked, wake("w1", "[fork rev done]")]);
+		await ext.fire("message_end", { message: assistant("a3", "Review done.").message }, ctx);
+		assert.equal(render("Review done."), "Review done.");
+		const named = "> review the PR\n\nReview done.";
+		await ext.fire("message_end", { message: assistant("a3", named).message }, ctx);
+		assert.equal(render(named), "> review the PR\n\nReview done.");
+	});
+
+	test("a fork wake quotes its asker only once across several wakes", async () => {
+		const forked = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "")];
+		const first = [wake("w1", "[fork rev done]"), assistant("a3", "Review done.")];
+		const branch = [...forked, ...first, wake("w2", "[fork rev done]")];
+		const { render } = await setup(branch);
+		assert.equal(render("Review done.", { messageId: "a3" }), "> review the PR\n\nReview done.");
+		branch.push(assistant("a4", "Again."));
+		assert.equal(render("Again.", { messageId: "a4" }), "Again.");
+	});
+
+	test("a model-written quote in its own first block counts as quoting that user message", async () => {
+		const forked = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", ["> review the PR", "On it."])];
+		const { ext, ctx, render } = await setup([...forked, wake("w1", "[fork rev done]")]);
+		await ext.fire("message_end", { message: assistant("a3", "Review done.").message }, ctx);
+		assert.equal(render("Review done."), "Review done.");
+	});
+
+	test("a streamed reply quotes only its first text block", async () => {
+		const { ext, ctx, render } = await setup([user("u1", "fix the build")]);
+		await ext.fire("message_start", { message: assistant("a1", "").message }, ctx);
+		await ext.fire("message_update", { message: assistant("a1", ["Checking.", "Fix"]).message }, ctx);
+		assert.equal(render("Checking.", { isStreaming: true }), "> fix the build\n\nChecking.");
+		assert.equal(render("Fix", { isStreaming: true }), "Fix");
 	});
 
 	test("the quote is shortened to one line", async () => {
