@@ -119,6 +119,55 @@ test("a cold writer in a linked worktree names its context files by their main c
 	assert.ok(JSON.stringify(requests[1].messages).includes(`Use each context file your system prompt names under ${repo} at the same path under ${worktree}.`));
 });
 
+test("a cold member continuing a stub a team built in its own worktree is told its own checkout paths", { timeout: 120_000 }, async () => {
+	requests.length = 0;
+	const { work, run } = coldHarness();
+	const repo = path.join(work, "repo");
+	const [team, member] = ["team", "member"].map((name) => path.join(work, name));
+	for (const dir of [repo, team, member]) fs.mkdirSync(dir);
+	for (const [dir, name] of [[team, "t"], [member, "m"]]) {
+		fs.mkdirSync(path.join(repo, ".git", "worktrees", name), { recursive: true });
+		fs.writeFileSync(path.join(repo, ".git", "worktrees", name, "commondir"), "../..\n");
+		fs.writeFileSync(path.join(dir, ".git"), `gitdir: ${path.join(repo, ".git", "worktrees", name)}\n`);
+		fs.writeFileSync(path.join(dir, "AGENTS.md"), "repo rules");
+	}
+	const stubFiles = path.join(work, "stub");
+	await run(stubFiles, undefined, "shared text", team);
+	const childFiles = path.join(work, "child");
+	copySession(stubFiles, childFiles, true);
+	const session = sessionFileOf(childFiles, true)!;
+	rehomeSession(session, member);
+	await run(childFiles, session, "Task: go", member);
+
+	assert.equal(requests.length, 2);
+	const told = JSON.stringify(requests[1].messages).match(/at the same path under [^.]*\./g);
+	assert.equal(told?.at(-1), `at the same path under ${member}.`);
+});
+
+test("a cold member in the main checkout continuing a stub built in a linked worktree is told to use its context files where its system prompt names them", { timeout: 120_000 }, async () => {
+	requests.length = 0;
+	const { work, run } = coldHarness();
+	const [repo, worktree] = ["repo", "worktree"].map((name) => path.join(work, name));
+	for (const dir of [repo, worktree]) {
+		fs.mkdirSync(dir);
+		fs.writeFileSync(path.join(dir, "AGENTS.md"), "repo rules");
+	}
+	fs.mkdirSync(path.join(repo, ".git", "worktrees", "w"), { recursive: true });
+	fs.writeFileSync(path.join(repo, ".git", "worktrees", "w", "commondir"), "../..\n");
+	fs.writeFileSync(path.join(worktree, ".git"), `gitdir: ${path.join(repo, ".git", "worktrees", "w")}\n`);
+	const stubFiles = path.join(work, "stub");
+	await run(stubFiles, undefined, "shared text", worktree);
+	const childFiles = path.join(work, "child");
+	copySession(stubFiles, childFiles, true);
+	const session = sessionFileOf(childFiles, true)!;
+	rehomeSession(session, repo);
+	await run(childFiles, session, "Task: go", repo);
+
+	assert.equal(requests.length, 2);
+	const sent = JSON.stringify(requests[1].messages);
+	assert.ok(sent.lastIndexOf("Use each context file at the path your system prompt names.") > sent.lastIndexOf("at the same path under"));
+});
+
 test("a cold reader and a cold writer copied from one stub send the same system prompt and tools", { timeout: 120_000 }, async () => {
 	requests.length = 0;
 	const { work, run } = coldHarness();
