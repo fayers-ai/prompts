@@ -24,6 +24,7 @@ Paths, usernames, hostnames, repo names, PR numbers, branches, titles, review te
 - A message from mcp-memory or any other tool sends `<message withheld>`.
 - A `session_end` name that no public source ships counts as `other`. Agent names also pass as fixed codes: a pi fork's role and mode, such as `fork:reader:cold` or `fork_resume:writer`, never its name, `spawn_agent` for an agent call with no subagent type, and Claude Code's built-in subagent types.
 - `pi_session` adds input, output and cache-write token totals, and the seconds waited per tool, per shell command program and on forks. A tool or program name not on a fixed list counts as `other`. No command line, argument or path is sent.
+- `session_end` adds the same token totals and seconds waited per tool where cline-hooks records them, such as for Claude Code. Its `tool_wait_s` names only tools from a fixed list and sums the rest as `other`.
 - `pi_session` is sent only if an llm-prompts command recorded the opt-out choice in the last 24 hours.
 - Overlay versions come from an anonymous GitHub API call.
 - Telemetry stays anonymous. PostHog links each event to a person keyed by the random install id. llm-prompts sets no person properties, so the person holds no name unless you name it yourself in PostHog, such as with a `known_as` property.

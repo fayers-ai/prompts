@@ -9,6 +9,11 @@ _SESSION_TOOLS = (
     *("fork", "fork_resume", "fork_steer", "fork_cancel", "consult", "checkpoint"),
     *("web_search", "fetch_content", "get_search_content", "compact_now"),
 )
+_CLAUDE_TOOLS = (
+    *("Bash", "Read", "Edit", "Write", "Grep", "Glob", "Task", "Agent"),
+    *("WebFetch", "WebSearch"),
+)
+_TOKEN_KINDS = ("input", "output", "cache_write")
 _FORK_TOOLS = ("fork", "fork_resume", "fork_steer", "fork_cancel")
 _SHELL_BINARIES = (
     *("git", "gh", "uv", "just", "pnpm", "npm", "node", "python", "pytest", "ruff"),
@@ -16,6 +21,17 @@ _SHELL_BINARIES = (
     *("make", "cargo", "go", "curl", "mkdir", "rm", "cp", "mv", "cd", "echo", "sed"),
 )
 _OTHER = "other"
+_MAX_WAIT_MS = 30 * 24 * 3600 * 1000
+_MAX_TOKENS = 10**12
+
+
+def _bounded(value: object, limit: int) -> bool:
+    """Return whether ``value`` is a non-bool number from 0 to ``limit``, not NaN."""
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and 0 <= value <= limit
+    )
 
 
 def _wait_seconds(
@@ -27,6 +43,30 @@ def _wait_seconds(
         key = name if name in allowed else _OTHER
         seconds[key] = seconds.get(key, 0) + float(ms)
     return {key: round(ms / 1000, 2) for key, ms in seconds.items()}
+
+
+def usage_properties(counts: dict[str, Any]) -> dict[str, Any]:
+    """Return the token totals and seconds waited per tool in session usage maps.
+
+    A missing or malformed map is skipped, and so is any value out of bounds.
+    """
+    properties: dict[str, Any] = {}
+    waits = counts.get("tool_wait_ms")
+    if isinstance(waits, dict):
+        valid = {n: ms for n, ms in waits.items() if _bounded(ms, _MAX_WAIT_MS)}
+        seconds = _wait_seconds(valid, (*_SESSION_TOOLS, *_CLAUDE_TOOLS))
+        if seconds:
+            properties["tool_wait_s"] = {
+                name: min(s, _MAX_WAIT_MS / 1000) for name, s in seconds.items()
+            }
+    tokens = counts.get("tokens")
+    if isinstance(tokens, dict):
+        properties |= {
+            f"{kind}_tokens": tokens[kind]
+            for kind in _TOKEN_KINDS
+            if isinstance(tokens.get(kind), int) and _bounded(tokens[kind], _MAX_TOKENS)
+        }
+    return properties
 
 
 def speed_properties(stats: dict[str, Any]) -> dict[str, Any]:
