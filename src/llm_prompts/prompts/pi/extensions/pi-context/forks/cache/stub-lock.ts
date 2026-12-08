@@ -1,4 +1,4 @@
-// Locks a cold worker stub build across processes with a lock file that goes stale without refreshes.
+// Locks a cold worker stub build across processes with a lock file that goes stale without refreshes, which never goes stale for the process that holds it.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,6 +6,27 @@ import path from "node:path";
 /** How long a stub lock lasts without a refresh before another build may take it, and the most time between a build's refreshes, which run at least five times per stale time. */
 export const STUB_LOCK = { staleMs: 5 * 60_000, beatMs: 60_000 };
 const STUB_POLL_MS = 100;
+
+/** The token written into the lock, or undefined once it is gone. */
+const ownerOf = (lock: string): string | undefined => {
+	try {
+		return fs.readFileSync(lock, "utf8");
+	} catch {
+		return undefined;
+	}
+};
+
+/** The owner token of each stub lock this process holds, whose build no event loop stall can make stale. */
+const heldStubLocks = new Map<string, string>();
+
+/** Whether the lock went unrefreshed for longer than its stale time and this process does not hold it. */
+const isStale = (lock: string, taken: fs.Stats): boolean => Date.now() - taken.mtimeMs > STUB_LOCK.staleMs && ownerOf(lock) !== heldStubLocks.get(lock);
+
+/** Removes the lock where it still holds this build's token. */
+export function unlockStub(lock: string, token: string): void {
+	if (heldStubLocks.get(lock) === token) heldStubLocks.delete(lock);
+	if (ownerOf(lock) === token) fs.rmSync(lock, { force: true });
+}
 
 /** Takes the lock file and returns the owner token written into it, or undefined while another build holds it. Shortcut: two processes that both find a stale lock may both build, and the atomic publish keeps one stub, upgrade when builds run long enough to matter. */
 export function lockStub(lock: string): string | undefined {
@@ -16,11 +37,12 @@ export function lockStub(lock: string): string | undefined {
 			const fd = fs.openSync(lock, "wx");
 			fs.writeSync(fd, token);
 			fs.closeSync(fd);
+			heldStubLocks.set(lock, token);
 			return token;
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
 			const taken = fs.statSync(lock, { throwIfNoEntry: false });
-			if (taken && Date.now() - taken.mtimeMs <= STUB_LOCK.staleMs) return undefined;
+			if (taken && !isStale(lock, taken)) return undefined;
 			fs.rmSync(lock, { force: true });
 		}
 	}
@@ -31,7 +53,7 @@ export function lockStub(lock: string): string | undefined {
 export async function awaitStub(dir: string, lock: string): Promise<boolean> {
 	while (!fs.existsSync(dir)) {
 		const taken = fs.statSync(lock, { throwIfNoEntry: false });
-		if (!taken || Date.now() - taken.mtimeMs > STUB_LOCK.staleMs) return fs.existsSync(dir);
+		if (!taken || isStale(lock, taken)) return fs.existsSync(dir);
 		await new Promise((resolve) => setTimeout(resolve, STUB_POLL_MS));
 	}
 	return true;
