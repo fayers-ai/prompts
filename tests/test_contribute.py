@@ -11,7 +11,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from conftest import ContributeRemote, FakeGitHub, FakeSubprocess
+from conftest import OPEN_PR_LIST_ARGV, ContributeRemote, FakeGitHub, FakeSubprocess
 
 from llm_prompts.github import api as github_api
 from llm_prompts.github import contribute
@@ -55,15 +55,7 @@ def _gh_installed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _on_open_pr_list(fake: FakeSubprocess, items: list[dict[str, Any]]) -> None:
     fake.on(
-        "gh",
-        "pr",
-        "list",
-        "--state",
-        "open",
-        "--author",
-        "@me",
-        "--json",
-        "number,state,url,headRefName,isDraft,reviewDecision,body,headRefOid,baseRefName,title,autoMergeRequest",
+        *OPEN_PR_LIST_ARGV,
         stdout=json.dumps(items),
     )
 
