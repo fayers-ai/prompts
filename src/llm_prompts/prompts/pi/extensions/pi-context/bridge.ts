@@ -154,13 +154,41 @@ export function readBridgeConfig(handshakeFile: string): BridgeConfig | undefine
 	}
 }
 
-type Prefix = { system?: unknown; tools?: unknown; toolConfig?: { tools?: unknown[] }; prompt_cache_key?: unknown };
-const prefixOf = ({ system, tools, toolConfig, prompt_cache_key }: Prefix): Prefix => ({
+type Prefix = { system?: unknown; tools?: unknown; toolConfig?: { tools?: unknown[] }; prompt_cache_key?: unknown; messages?: unknown[] };
+const prefixOf = ({ system, tools, toolConfig, prompt_cache_key, messages }: Prefix): Prefix => ({
 	system,
 	...(tools !== undefined && { tools }),
 	...(toolConfig !== undefined && { toolConfig }),
 	...(prompt_cache_key !== undefined && { prompt_cache_key }),
+	...(messages !== undefined && { messages }),
 });
+type Marked = Record<string, unknown> & { content?: unknown };
+const isObject = (value: unknown): value is Marked => Boolean(value && typeof value === "object" && !Array.isArray(value));
+const withoutCacheControl = (value: unknown) => {
+	if (!isObject(value)) return value;
+	const copy = { ...value };
+	delete copy.cache_control;
+	return copy;
+};
+/** `message` without the provider's cache markers: its own and its content blocks' `cache_control`, and its `cachePoint` content blocks. Key order stays. */
+const withoutMarkers = (message: unknown) => {
+	const copy = withoutCacheControl(message);
+	if (isObject(copy) && Array.isArray(copy.content)) copy.content = copy.content.filter((block) => !(isObject(block) && "cachePoint" in block)).map(withoutCacheControl);
+	return copy;
+};
+/** `message` as JSON without cache markers, with string content as one text block, as pi sends the newest message to mark it. */
+const unmarked = (message: unknown) => {
+	const copy = withoutMarkers(message);
+	if (isObject(copy) && typeof copy.content === "string") copy.content = [{ type: "text", text: copy.content }];
+	return JSON.stringify(copy);
+};
+/** `own` with the messages up to and including main's last one replaced by `lead`, the messages main sent, without their cache markers so `own`'s stay within the provider's limit. A thinking block then keeps the bytes main sent it with. Undefined unless `own` starts with main's first message, as it stops doing after its compaction, and holds main's last message exactly once. */
+function withLeadMessages(lead: unknown[] | undefined, own: unknown[] | undefined): unknown[] | undefined {
+	if (!lead?.length || !own?.length || unmarked(own[0]) !== unmarked(lead[0])) return undefined;
+	const last = unmarked(lead.at(-1));
+	const at = own.map(unmarked).flatMap((message, index) => (message === last ? [index] : []));
+	return at.length === 1 ? [...lead.map(withoutMarkers), ...own.slice(at[0] + 1)] : undefined;
+}
 type Tool = { name?: string; input_schema?: unknown; toolSpec?: { name?: string; inputSchema?: unknown } };
 const toolsOf = ({ tools, toolConfig }: Prefix): Tool[] => (tools ?? toolConfig?.tools ?? []) as Tool[];
 const signaturesOf = (prefix: Prefix): string[] => toolsOf(prefix).map((tool) => JSON.stringify([tool.name ?? tool.toolSpec?.name, tool.input_schema ?? tool.toolSpec?.inputSchema]));
@@ -173,7 +201,7 @@ const extendsSchema = ({ properties: mainProperties = {}, required: mainRequired
 	ownRequired.every((key) => mainRequired.includes(key));
 
 let lastPrefix: Prefix | undefined;
-/** Remembers the system prompt and tools, as sent, of the latest provider request of main or a team that declares tools, which a compaction summary does not. */
+/** Remembers the system prompt, tools and messages, as sent, of the latest provider request of main or a team that declares tools, which a compaction summary does not. */
 export function trackPrefix(pi: ExtensionAPI): void {
 	pi.on("before_provider_request", ({ payload }) => {
 		if (toolsOf(payload as Prefix).length) lastPrefix = prefixOf(payload as Prefix);
@@ -184,7 +212,7 @@ export const LEAD_PREFIX_FILE = "lead-prefix.json";
 /** The custom entry a warm fork appends, once per reason, when it sends its own prefix instead of main's. */
 export const LEAD_PREFIX_MISS = "lead-prefix-miss";
 
-/** Writes the system prompt and tools of the forking session's latest provider request into a warm fork's run directory. */
+/** Writes the system prompt, tools and messages of the forking session's latest provider request into a warm fork's run directory. */
 export function writeLeadPrefix(dir: string): void {
 	if (lastPrefix) fs.writeFileSync(path.join(dir, LEAD_PREFIX_FILE), JSON.stringify(lastPrefix), { mode: 0o600 });
 }
@@ -193,7 +221,7 @@ export function writeLeadPrefix(dir: string): void {
 export function useCacheKey(pi: ExtensionAPI, cacheKey: string): void {
 	pi.on("before_provider_request", ({ payload }) => ((payload as Prefix).prompt_cache_key === undefined ? undefined : { ...(payload as object), prompt_cache_key: cacheKey }));
 }
-/** In a warm fork: sends the forking session's system prompt (cwd included), tools and prompt cache key verbatim in place of its own when that session declares each of its tools with parameters the fork's tools still accept, so its requests read that session's prompt cache. The fork's own task carries any worktree line. A call to a tool of that session's that the fork lacks or its role blocks fails at execution. */
+/** In a warm fork: sends the forking session's system prompt (cwd included), tools, prompt cache key and messages verbatim in place of its own, followed by the messages the fork added, when that session declares each of its tools with parameters the fork's tools still accept, so its requests read that session's prompt cache. The fork's own task carries any worktree line. A call to a tool of that session's that the fork lacks or its role blocks fails at execution. */
 export function useLeadPrefix(pi: ExtensionAPI, handshakeFile: string): void {
 	const missed = new Set<string>();
 	const miss = (reason: string) => {
@@ -217,8 +245,10 @@ export function useLeadPrefix(pi: ExtensionAPI, handshakeFile: string): void {
 		const uncovered = toolsOf(own).find((tool) => !covered(tool));
 		if (uncovered) return void miss(`main's prefix does not cover tool ${uncovered.name ?? uncovered.toolSpec?.name}`);
 		const { system: _system, tools: _tools, toolConfig: _toolConfig, ...rest } = own as Record<string, unknown>;
-		const { prompt_cache_key, ...prefix } = lead;
-		return { ...rest, ...prefix, ...(own.prompt_cache_key !== undefined && prompt_cache_key !== undefined && { prompt_cache_key }) };
+		const { prompt_cache_key, messages: leadMessages, ...prefix } = lead;
+		const messages = withLeadMessages(leadMessages, own.messages);
+		if (leadMessages?.length && !messages) miss("main's last message is not in its messages exactly once");
+		return { ...rest, ...prefix, ...(messages && { messages }), ...(own.prompt_cache_key !== undefined && prompt_cache_key !== undefined && { prompt_cache_key }) };
 	});
 }
 
