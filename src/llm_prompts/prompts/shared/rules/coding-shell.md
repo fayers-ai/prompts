@@ -22,7 +22,13 @@ roles: lead, reasoner, worker, surveyor, reviewer
 - MUST NOT run a fixed `sleep` or poll in a loop{% if AGENT == "pi" %}, except a short-backoff retry loop of an MCP call inside one codemode
   script{% else %}, except the one background delegate timer `delegation.md` requires{% endif %}.{% if AGENT == "claude-code" and
   env_set("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE") %} MAY run a short-backoff retry loop of an MCP call inside one `REPL` script.{% endif +%}
+{% if AGENT == "pi" %}
+  Run a long command through `process` per the rule below, else in the foreground with an explicit `timeout`.
+{% elif AGENT == "claude-code" %}
+  Run a long command with Bash `run_in_background` where other work remains, else in the foreground with an explicit `timeout`.
+{% else %}
   Run long commands in the foreground with an explicit `timeout`.
+{% endif %}
 - To wait for an external event (PR or command output), MUST run `llm-prompts watch <source> <target> --until <alias|field=value|changed:field|label=glob>`, not a `sleep` poll.
   The root session runs it {% if AGENT == "pi" %}with `process start`{% elif AGENT == "claude-code" %}with Bash `run_in_background`{% else %}in the foreground with
   `timeout`{% endif %}{% if AGENT in ["pi", "claude-code"] %} and ends the turn{% endif %}. Exit codes: 0 matched, 124 timeout, 1 error.
