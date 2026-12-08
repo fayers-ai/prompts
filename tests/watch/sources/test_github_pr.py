@@ -15,6 +15,7 @@ from llm_prompts.github import contribute
 from llm_prompts.home import live_dir
 from llm_prompts.watch.core.runner import watch
 from llm_prompts.watch.core.store import Persisted
+from llm_prompts.watch.sources import github_pr
 from llm_prompts.watch.sources.github_pr import GithubPrDiscovery, GithubPrSource
 from llm_prompts.watch.sources.rest import now
 
@@ -526,8 +527,13 @@ def test_gh_pr_ci_drops_a_cancelled_run_a_newer_run_of_its_workflow_replaced(
     ],
 )
 def test_gh_pr_ci_fails_when_a_commit_status_fails_unless_a_later_run_may_redo_it(
-    github: FakeGithub, run: dict[str, Any], ci: str, edited: str
+    github: FakeGithub,
+    monkeypatch: pytest.MonkeyPatch,
+    run: dict[str, Any],
+    ci: str,
+    edited: str,
 ) -> None:
+    monkeypatch.setattr(github_pr, "STUCK_SECONDS", 10**9)
     github.pr(
         [run], updated_at={"now": (stamp := now()), "same": stamp}.get(edited, edited)
     )
