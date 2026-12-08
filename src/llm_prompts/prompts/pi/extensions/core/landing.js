@@ -21,6 +21,7 @@ const SQUASH_SUFFIX = / \(#\d+\)$/;
  * @property {boolean} [own] The writer's own branch, started from a base ref the caller named: its work lands only by being pushed.
  * @property {string} [start] The commit the base branch was at when the worktree was made.
  * @property {string} [pushedRef] The remote branch the writer's work was pushed to, when its name differs from the local branch.
+ * @property {string} [pushedTip] The commit the fork branch was at when its work landed by a push to the `PUSH_REMOTE` branch of the same name.
  * @property {string} [backup] The name the kept local branch was renamed to, because it held commits the start ref lacks.
  */
 /**
@@ -220,6 +221,15 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if ((await git(checkout, "rebase", "-q", tree.base)).code) await git(checkout, "rebase", "--abort");
 	}
 
+	/** The tip of the `PUSH_REMOTE` branch named `branch` when it holds `sha` or has its tree, as a landing by push accepts it. @param {string} checkout @param {string} branch @param {string} sha */
+	async function acceptedTip(checkout, branch, sha) {
+		const remote = `refs/remotes/${PUSH_REMOTE}/${branch}`;
+		const tip = (await git(checkout, "rev-parse", "--verify", "--quiet", `${remote}^{commit}`)).out.trim();
+		if (!tip) return undefined;
+		if ((await git(checkout, "merge-base", "--is-ancestor", sha, tip)).code === 0) return tip;
+		return (await gitOut(checkout, "rev-parse", `${tip}^{tree}`)) === (await gitOut(checkout, "rev-parse", `${sha}^{tree}`)) ? tip : undefined;
+	}
+
 	/** The remote branch other than the base that holds the tip, or else its tree by `treeOnRemote`, of the branch the worktree is on, the fork branch or one the fork switched to and committed on, when the worktree is clean and has commits past the base. Only refs of `PUSH_REMOTE` count, and a failed fetch trusts none. @param {Worktree} tree */
 	async function pushedTo(tree, /** @type {AbortSignal | undefined} */ signal) {
 		const checkout = checkoutOf(tree);
@@ -270,7 +280,9 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if (signal?.aborted) return escalate(CANCELLED);
 		if (pushed && pushed.head !== `refs/heads/${tree.branch}` && (await hasLocal(tree.repo, tree.branch)) && (await unmerged(tree.repo, tree.branch, tree.base))) return escalate(`pushed ${pushed.remote} but kept ${tree.branch} with unpushed commits`);
 		if (pushed) tree.pushedRef = await pushedRefOf(tree, pushed);
-		if (pushed) return { state: "landed", sha: await gitOut(checkoutOf(tree), "rev-parse", pushed.head), note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
+		const sha = pushed && (await gitOut(checkoutOf(tree), "rev-parse", pushed.head));
+		if (pushed) tree.pushedTip = pushed.head === `refs/heads/${tree.branch}` ? await acceptedTip(checkoutOf(tree), tree.branch, /** @type {string} */ (sha)) : undefined;
+		if (pushed) return { state: "landed", sha, note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
 		if (tree.own) return !(await ownRemoteGone(tree)) && (await gitOut(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)))) === "0" ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);
 		if (rebase) await rebaseOntoBase(tree);
 		const reason = await refusal(tree, extraNames);

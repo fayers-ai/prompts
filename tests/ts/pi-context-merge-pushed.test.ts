@@ -212,6 +212,82 @@ describe("landing", () => {
 			assert.equal(git(resumed.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "main"));
 		});
 
+		async function landedOwnPush(name: string) {
+			const fork = await pushedFork(name);
+			git(fork.tree.path, "push", "-q", "origin", `HEAD:${fork.tree.branch}`);
+			const tip = git(fork.tree.path, "rev-parse", "HEAD");
+			assert.equal((await land({ tree: fork.tree, first: done })).state, "landed");
+			assert.ok(!fs.existsSync(fork.tree.path));
+			return { ...fork, tip, resume: () => resumeWorktree(fork.tree, path.join(scratch, "worktrees"), name) };
+		}
+
+		test("lands by a push of its own fork branch, and a resume continues from that pushed branch", async () => {
+			const { tip, resume } = await landedOwnPush("own-push");
+			assert.equal(git((await resume()).path, "rev-parse", "HEAD"), tip);
+		});
+
+		test("a second resume keeps the unpushed work of the first", async () => {
+			const { resume } = await landedOwnPush("own-twice");
+			const first = await resume();
+			commit(first.path, "n.txt", "1", "unpushed work");
+			const again = await resumeWorktree(first, path.join(scratch, "worktrees"), "own-twice");
+			assert.equal(git(again.path, "rev-parse", "HEAD"), git(first.path, "rev-parse", "HEAD"));
+		});
+
+		test("a resume continues from the recorded pushed tip when the fetch fails", async () => {
+			const { repo, tip, resume } = await landedOwnPush("own-offline");
+			git(repo, "remote", "set-url", "origin", path.join(scratch, "missing.git"));
+			assert.equal(git((await resume()).path, "rev-parse", "HEAD"), tip);
+		});
+
+		test("a resume ignores a same-name push remote branch from an earlier run", async () => {
+			const { repo, tree, tip, resume } = await landedOwnPush("own-reused");
+			git(repo, "push", "-q", "-f", "origin", `main:${tree.branch}`);
+			assert.equal(git((await resume()).path, "rev-parse", "HEAD"), tip);
+		});
+
+		test("a resume starts afresh when the pushed work was squash merged", async () => {
+			const { repo, remote, tip, resume } = await landedOwnPush("own-squashed");
+			const clone = path.join(scratch, "squash-clone");
+			git(scratch, "clone", "-q", "-b", "main", remote, clone);
+			git(clone, "merge", "-q", "--squash", tip);
+			git(clone, "commit", "-q", "-m", `${git(repo, "log", "-1", "--format=%s", tip)} (#1)`);
+			git(clone, "push", "-q", "origin", "main");
+			assert.equal(git((await resume()).path, "rev-parse", "HEAD"), git(repo, "rev-parse", "main"));
+		});
+
+		test("a resume starts afresh when the pushed work was fast-forward merged", async () => {
+			const { repo, tip, resume } = await landedOwnPush("own-ff");
+			git(repo, "push", "-q", "origin", `${tip}:refs/heads/main`);
+			assert.equal(git((await resume()).path, "rev-parse", "HEAD"), git(repo, "rev-parse", "main"));
+		});
+
+		test("records the pushed remote tip when it moved past the fork's work", async () => {
+			const { remote, tree } = await pushedFork("own-ahead");
+			git(tree.path, "push", "-q", "origin", `HEAD:${tree.branch}`);
+			const clone = path.join(scratch, "ahead-clone");
+			git(scratch, "clone", "-q", "-b", tree.branch, remote, clone);
+			commit(clone, "r.txt", "1", "remote work");
+			git(clone, "push", "-q", "origin", tree.branch);
+			assert.equal((await land({ tree, first: done })).state, "landed");
+			assert.equal(tree.pushedTip, git(clone, "rev-parse", "HEAD"));
+		});
+
+		test("a resume after its work merged leaves a new writer on the same name alone", async () => {
+			const { repo, tree, tip, resume } = await landedOwnPush("own-merged");
+			git(repo, "merge", "-q", "--no-edit", tip);
+			git(repo, "push", "-q", "origin", "main");
+			const next = await writer(repo, "own-merged");
+			assert.equal(next.path, tree.path);
+			assert.notEqual((await resume()).path, next.path);
+		});
+
+		test("a resume fails when the recorded pushed tip is gone", async () => {
+			const { tree, resume } = await landedOwnPush("own-gone");
+			tree.pushedTip = "0".repeat(40);
+			await assert.rejects(resume(), /pushed work of fork\/own-gone at 0+ is gone/);
+		});
+
 		test("escalates when it switched to an already pushed branch and pushed nothing new", async () => {
 			const { repo, tree } = await pushedFork("switched-idle");
 			git(repo, "switch", "-q", "-c", "existing");
