@@ -37,8 +37,10 @@ const STATUS_COLOR = { doing: "accent", queued: "dim", waiting: "warning" } as c
 const capLine = (rows: WorkRow[], key: string) =>
 	`We're already working on ${active(rows)} things: ${keysOf(rows, "doing").join(", ")}. I've queued ${key} and will start it when one finishes.`;
 
+/** The work cap of the session of `ctx`. */
+export const workCap = (ctx: Session) => maxWork(undefined, ctx.cwd, ctx.sessionManager.getSessionId());
 /** Whether this session's doing asks fill the work cap. */
-export const workFull = (ctx: Session) => active(sessionWork(ctx)) >= maxWork(undefined, ctx.cwd);
+export const workFull = (ctx: Session) => active(sessionWork(ctx)) >= workCap(ctx);
 
 let staleSeen = new Set<string>();
 
@@ -47,7 +49,7 @@ export function workWakes(ctx: Session): boolean {
 	const stale = staleAsks(ctx, true).map(({ key, reason }) => `${key} ${reason}`);
 	const fresh = stale.some((line) => !staleSeen.has(line));
 	staleSeen = new Set(stale);
-	return fresh || Boolean(nextLine(sessionWork(ctx), ctx.cwd));
+	return fresh || Boolean(nextLine(sessionWork(ctx), ctx));
 }
 
 /** `[work: A/N | queued: c]` for the asks of this session, or "" when none is open. */
@@ -56,7 +58,7 @@ export function workNote(ctx: Session): string {
 	if (!rows.some((row) => row.status !== "done")) return "";
 	const queued = keysOf(rows, "queued");
 	const stale = staleNote(ctx, true);
-	return `[work: ${active(rows)}/${maxWork(undefined, ctx.cwd)}${queued.length ? ` | queued: ${queued.join(", ")}` : ""}${stale ? ` | stale: ${stale}` : ""}]`;
+	return `[work: ${active(rows)}/${workCap(ctx)}${queued.length ? ` | queued: ${queued.join(", ")}` : ""}${stale ? ` | stale: ${stale}` : ""}]`;
 }
 
 function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
@@ -68,7 +70,7 @@ function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 		groups.length
 			? panel((theme) => ({
 					title: "Work",
-					meta: `${active(rows)}/${maxWork(undefined, ctx.cwd)}`,
+					meta: `${active(rows)}/${workCap(ctx)}`,
 					rows: groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => `${key}${linkBadge(rows.find((row) => row.key === key)?.links)}`) })),
 				}))
 			: undefined,
@@ -111,8 +113,8 @@ function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: stri
 const staleText = (stale: { key: string; reason: string }[]) => stale.map(({ key, reason }) => `${key} (${reason})`).join(", ");
 const staleNote = (ctx: Session, unstaffed = false) => staleText(staleAsks(ctx, unstaffed));
 const STALE_LEAD = "Stale asks, MUST update each with `work wait`, `work done`, `work drop` or a new fork: ";
-const nextLine = (rows: WorkRow[], cwd: string) => {
-	const next = active(rows) < maxWork(undefined, cwd) ? keysOf(rows, "queued")[0] : undefined;
+const nextLine = (rows: WorkRow[], ctx: Session) => {
+	const next = active(rows) < workCap(ctx) ? keysOf(rows, "queued")[0] : undefined;
 	return next ? ` Next queued: ${next}. Start it now.` : "";
 };
 const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "done").flatMap((row) => row.links ?? []).filter((link) => link.kind !== "link" && !link.events?.includes("merged"));
@@ -126,13 +128,13 @@ function waitAsks(rows: WorkRow[]): boolean {
 }
 
 /** Ends each ask waiting on PRs that all merged, and returns the line that says so, or "". */
-function landAsks(rows: WorkRow[], cwd: string): string {
+function landAsks(rows: WorkRow[], ctx: Session): string {
 	const landed = rows.filter((row) => row.status === "waiting" && row.on === "pr" && prsLanded(row.links));
 	for (const row of landed) {
 		Object.assign(row, { status: "done", at: Date.now() });
 		delete row.on;
 	}
-	return landed.length ? `work: done ${landed.map((row) => row.key).join(", ")}, its PRs merged.${nextLine(rows, cwd)}` : "";
+	return landed.length ? `work: done ${landed.map((row) => row.key).join(", ")}, its PRs merged.${nextLine(rows, ctx)}` : "";
 }
 
 export default function (pi: ExtensionAPI) {
@@ -183,13 +185,13 @@ export default function (pi: ExtensionAPI) {
 			const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${link.ref}`)) : [];
 			const woke = [...applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)), ...missed].join(", ");
 			const waited = waitAsks(rows);
-			const landed = landAsks(rows, ctx.cwd);
+			const landed = landAsks(rows, ctx);
 			if (!changed && !landed && !waited && !missed.length) return;
 			writeFile(file, rows);
 			refresh(ctx);
 			const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
 			const content = [woke && `work: ${woke}.`, landed, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
-			const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(landed && nextLine(rows, ctx.cwd));
+			const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(landed && nextLine(rows, ctx));
 			if (content) pi.sendMessage({ customType: LINKS_TYPE, content, display: false }, deliveryOf(wakes));
 		})().finally(() => (reading = undefined));
 		return reading;
@@ -215,11 +217,11 @@ export default function (pi: ExtensionAPI) {
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 		const rows = readFile(file).rows;
 		const waited = waitAsks(rows);
-		const landed = landAsks(rows, ctx.cwd);
+		const landed = landAsks(rows, ctx);
 		if (!waited && !landed) return;
 		writeFile(file, rows);
 		refresh(ctx);
-		if (landed) pi.sendMessage({ customType: LINKS_TYPE, content: landed, display: false }, deliveryOf(Boolean(nextLine(rows, ctx.cwd))));
+		if (landed) pi.sendMessage({ customType: LINKS_TYPE, content: landed, display: false }, deliveryOf(Boolean(nextLine(rows, ctx))));
 	}
 
 	pi.on("session_start", (_event, ctx) => {
@@ -268,7 +270,7 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 			const rows = readFile(file).rows;
-			const cap = maxWork(undefined, ctx.cwd);
+			const cap = workCap(ctx);
 			const reply = (text: string) => {
 				refresh(ctx);
 				const stale = staleLine("reply", staleAsks(ctx));
@@ -324,7 +326,7 @@ export default function (pi: ExtensionAPI) {
 				const added = others.length === (row.links?.length ?? 0);
 				row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;
 				if (!row.links.length) delete row.links;
-				const landed = landAsks(rows, ctx.cwd);
+				const landed = landAsks(rows, ctx);
 				save();
 				const note = params.action === "link" ? await verify(link, added) : "";
 				if (params.action === "link") await refreshLinks(ctx, { force: true, wake: false });
@@ -373,10 +375,10 @@ export default function (pi: ExtensionAPI) {
 			else delete row.on;
 			if (params.action === "wait") for (const link of row.links ?? []) link.seen = link.comments;
 			row.at = Date.now();
-			const landed = params.action === "wait" ? landAsks(rows, ctx.cwd) : "";
+			const landed = params.action === "wait" ? landAsks(rows, ctx) : "";
 			save();
 			if (params.action === "start") return reply(`started ${key} (${active(rows)}/${cap})`);
-			return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx.cwd)}`);
+			return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx)}`);
 		},
 	});
 }

@@ -1,4 +1,4 @@
-// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one, and blocks ask_user calls in a session and shows AFK in its footer while it is AFK.
+// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one. A session's own file raises only that session's work limit. It blocks ask_user calls in a session and shows AFK in its footer while it is AFK.
 // Commands: /afk [note] (turn AFK on), /back (turn AFK off), ctrl+shift+y (toggle AFK)
 import fs from "node:fs";
 import path from "node:path";
@@ -48,10 +48,10 @@ export function writeAfkState(agentDir: string, sessionId: string, on: boolean):
 	} catch {}
 }
 
-/** Whether a live process has an AFK state file. */
-export function afkActive(agentDir: string): boolean {
+/** Whether a live process has an AFK state file, or the one of `sessionId` when given. */
+export function afkActive(agentDir: string, sessionId?: string): boolean {
 	try {
-		return fs.readdirSync(afkDir(agentDir)).filter((name) => name.endsWith(".pid")).map((name) => live(path.join(afkDir(agentDir), name))).includes(true);
+		return fs.readdirSync(afkDir(agentDir)).filter((name) => (sessionId === undefined ? name.endsWith(".pid") : name === `${sessionId}.pid`)).map((name) => live(path.join(afkDir(agentDir), name))).includes(true);
 	} catch {
 		return false;
 	}
