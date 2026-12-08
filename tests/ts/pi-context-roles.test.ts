@@ -166,6 +166,19 @@ describe("decide", () => {
 		assert.match(decide(ROLES.writer, "edit", { path: "/wt/ab/x.ts" }, wt)?.reason ?? "", /only inside/);
 	});
 
+	test("a writer may write scratch files in the temp dir but not devices", () => {
+		for (const target of ["/tmp/body.md", path.join(os.tmpdir(), "x.md")]) assert.equal(decide(ROLES.writer, "write", { path: target }, "/wt/a"), undefined);
+		assert.match(decide(ROLES.writer, "write", { path: "/dev/sda" }, "/wt/a")?.reason ?? "", /only inside/);
+	});
+
+	test("a writer may not write outside the temp dir through a symlink in it", () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "roles-link-"));
+		fs.symlinkSync("/usr", path.join(dir, "dir-link"));
+		fs.symlinkSync("/nonexistent-outside/x", path.join(dir, "dangling"));
+		for (const target of ["dir-link/x", "dangling"]) assert.match(decide(ROLES.writer, "write", { path: path.join(dir, target) }, "/wt/a")?.reason ?? "", /only inside/);
+		fs.rmSync(dir, { recursive: true });
+	});
+
 	test("a writer may not reach outside its worktree through ~", () => {
 		for (const target of ["~/x.ts", "~", "~/../x.ts"]) {
 			assert.match(decide(ROLES.writer, "edit", { path: target }, "/wt/a")?.reason ?? "", /only inside/);
@@ -266,7 +279,7 @@ describe("child mode", () => {
 		const input = { command: "ls /main" };
 		assert.equal((await call(file, "bash", input)).result, undefined);
 		assert.equal(input.command, "cd '/wt/a' && ls /wt/a");
-		assert.deepEqual((await call(file, "edit", { path: "/other/x" })).result, { block: true, reason: "role writer may write only inside /wt/a" });
+		assert.deepEqual((await call(file, "edit", { path: "/other/x" })).result, { block: true, reason: "role writer may write only inside /wt/a or the temp dir" });
 		assert.match(String(((await call(file, "fork", {})).result as any).reason), /may not use fork/);
 		assert.match(String(((await call(handshake({ role: "writer" }), "write", { path: "x" })).result as any).reason), /no worktree/);
 	});
