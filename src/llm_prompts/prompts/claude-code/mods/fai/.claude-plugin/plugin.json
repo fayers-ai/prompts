@@ -1,7 +1,15 @@
 {
   "name": "fai",
   "version": "0.1.0",
-  "description": "llm-prompts mods for Claude Code: context, cache and pending asks in the status line.",
+  "description": "llm-prompts mods for Claude Code: context, cache and pending asks in the status line, and the consult and fork tools.",
   "author": { "name": "llm-prompts" },
-  "license": "MIT"
+  "license": "MIT",
+  "userConfig": {
+    "private_names": {
+      "type": "string",
+      "title": "Private names",
+      "description": "Regex of private names, besides the home directory path, that a fork's commits must not contain to land.",
+      "required": false
+    }
+  }
 }
