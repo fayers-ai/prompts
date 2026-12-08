@@ -220,23 +220,33 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if ((await git(checkout, "rebase", "-q", tree.base)).code) await git(checkout, "rebase", "--abort");
 	}
 
-	/** The remote branch other than the base that holds the tip of the branch the worktree is on, the fork branch or one the fork switched to and committed on, when the worktree is clean and has commits past the base. Only refs of `PUSH_REMOTE` count, and a failed fetch trusts none. @param {Worktree} tree */
-	async function pushedTo(tree) {
+	/** The remote branch other than the base that holds the tip, or else its tree by `treeOnRemote`, of the branch the worktree is on, the fork branch or one the fork switched to and committed on, when the worktree is clean and has commits past the base. Only refs of `PUSH_REMOTE` count, and a failed fetch trusts none. @param {Worktree} tree */
+	async function pushedTo(tree, /** @type {AbortSignal | undefined} */ signal) {
 		const checkout = checkoutOf(tree);
 		const head = (await git(checkout, "symbolic-ref", "-q", "HEAD")).out.trim();
 		if (!head || (await gitOut(checkout, "status", "--porcelain")) !== "" || (await gitOut(checkout, "rev-list", "--count", head, "--not", ...(await existing(checkout, tree.base)))) === "0") return undefined;
 		if (head !== `refs/heads/${tree.branch}` && (await switchedAt(checkout, head)) === (await gitOut(checkout, "rev-parse", head))) return undefined;
-		if ((await git(checkout, "fetch", "-q", "--prune", PUSH_REMOTE)).code) return undefined;
-		const contains = await git(checkout, "branch", "-r", "--list", `${PUSH_REMOTE}/*`, "--contains", head, "--format=%(refname:short)");
-		const remote = contains.out.split("\n").find((name) => name && !name.endsWith("/HEAD") && name !== tree.base && !name.endsWith(`/${tree.base}`));
+		if ((await run(checkout, ["fetch", "-q", "--prune", PUSH_REMOTE], signal)).code) return undefined;
+		const contains = await run(checkout, ["branch", "-r", "--list", `${PUSH_REMOTE}/*`, "--contains", head, "--format=%(refname:short)"], signal);
+		const candidates = (/** @type {string[]} */ names) => names.filter((name) => name && !name.endsWith("/HEAD") && name !== tree.base && !name.endsWith(`/${tree.base}`));
+		const remote = candidates(contains.out.split("\n"))[0] ?? (await treeOnRemote(checkout, head, tree.base, candidates, signal));
 		return remote ? { remote, head } : undefined;
 	}
 
-	/** The remote branch the work was pushed to: the branch's upstream when it holds `head`. @param {Worktree} tree @param {string} head */
-	async function pushedRefOf(tree, head) {
+	/** The first `PUSH_REMOTE` branch, the upstream of `head`, then `PUSH_REMOTE/<head>`, then the rest by newest commit, whose tip's tree is the tree of `head`, when that tree differs from the tree of `base`. @param {string} checkout @param {string} head @param {string} base @param {(names: string[]) => string[]} candidates @param {AbortSignal | undefined} signal */
+	async function treeOnRemote(checkout, head, base, candidates, signal) {
+		const branch = head.replace("refs/heads/", "");
+		const [tree, upstream, refs] = await Promise.all([run(checkout, ["rev-parse", `${head}^{tree}`], signal), run(checkout, ["rev-parse", "--abbrev-ref", `${branch}@{upstream}`], signal), run(checkout, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short) %(tree)", `refs/remotes/${PUSH_REMOTE}`], signal)]);
+		if (!tree.out.trim() || (await run(checkout, ["rev-parse", `${base}^{tree}`], signal)).out.trim() === tree.out.trim()) return undefined;
+		const tips = new Map(refs.out.split("\n").filter(Boolean).map((row) => /** @type {[string, string]} */ (row.split(" "))));
+		return candidates([upstream.out.trim(), `${PUSH_REMOTE}/${branch}`, ...tips.keys()]).find((name) => !signal?.aborted && tips.get(name) === tree.out.trim());
+	}
+
+	/** The remote branch the work was pushed to: the branch's upstream when it is `remote` or holds `head`. @param {Worktree} tree @param {{ remote: string, head: string }} pushed */
+	async function pushedRefOf(tree, { remote, head }) {
 		const checkout = checkoutOf(tree);
 		const upstream = (await git(checkout, "rev-parse", "--abbrev-ref", `${tree.branch}@{upstream}`)).out.trim();
-		if (upstream.startsWith(`${PUSH_REMOTE}/`) && (await git(checkout, "merge-base", "--is-ancestor", head, upstream)).code === 0) return upstream;
+		if (upstream.startsWith(`${PUSH_REMOTE}/`) && (upstream === remote || (await git(checkout, "merge-base", "--is-ancestor", head, upstream)).code === 0)) return upstream;
 		return undefined;
 	}
 
@@ -256,10 +266,10 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if (signal?.aborted) return escalate(CANCELLED);
 		if (first.type === "fork-failed") return escalate(`fork failed: ${first.reason}`);
 		if (first.type === "fork-blocked") return escalate(`fork is blocked: ${first.reason}`);
-		const pushed = (await pushedTo(tree)) ?? (await pushedToBase(tree));
+		const pushed = (await pushedTo(tree, signal)) ?? (await pushedToBase(tree));
 		if (signal?.aborted) return escalate(CANCELLED);
-		if (pushed && (await hasLocal(tree.repo, tree.branch)) && (await unmerged(tree.repo, tree.branch, tree.base))) return escalate(`pushed ${pushed.remote} but kept ${tree.branch} with unpushed commits`);
-		if (pushed) tree.pushedRef = await pushedRefOf(tree, pushed.head);
+		if (pushed && pushed.head !== `refs/heads/${tree.branch}` && (await hasLocal(tree.repo, tree.branch)) && (await unmerged(tree.repo, tree.branch, tree.base))) return escalate(`pushed ${pushed.remote} but kept ${tree.branch} with unpushed commits`);
+		if (pushed) tree.pushedRef = await pushedRefOf(tree, pushed);
 		if (pushed) return { state: "landed", sha: await gitOut(checkoutOf(tree), "rev-parse", pushed.head), note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
 		if (tree.own) return !(await ownRemoteGone(tree)) && (await gitOut(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)))) === "0" ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);
 		if (rebase) await rebaseOntoBase(tree);
