@@ -31,11 +31,12 @@ async function load(repo: string) {
 		},
 	};
 	await Promise.all(mod.fire("session.start", $, {}));
-	const call = async (tool: string, input: object) => (await Promise.all(mod.fire("tool.call", $, { tool: `mcp__fai__${tool}`, ...input }, async () => ({ result: "unhandled" }))))[0];
+	const use = async (event: object) => (await Promise.all(mod.fire("tool.call", $, event, async () => ({ result: "unhandled" }))))[0];
+	const call = (tool: string, input: object) => use({ tool: `mcp__fai__${tool}`, ...input });
 	const fork = (input: object) => call("fork", input);
 	const resume = (input: object) => call("fork_resume", input);
 	const finish = (agentId: string) => Promise.all(mod.fire("turn.complete", $, { agentId, isAborted: false, reason: "answer" }));
-	return { spawned, appended, sent, fork, resume, finish };
+	return { spawned, appended, sent, use, fork, resume, finish };
 }
 
 test("a writer fork works in its own worktree and its commits land on the main checkout when its turn ends", async () => {
@@ -74,4 +75,13 @@ test("a resumed writer gets the new task and its worktree back, and its next com
 	await finish("agent1");
 	assert.deepEqual(subjects(repo, "-2"), ["fix more", "fix the thing"]);
 	assert.match(appended[1], /fork fix landed/);
+});
+
+test("a reader fork may not edit files, while the main session and its other tools may", async () => {
+	const { use, fork } = await load(newRepo());
+	await fork({ name: "look", task: "Read it." });
+	assert.match((await use({ tool: "Write", file_path: "x", agentId: "agent1" })).result, /role reader may not use Write/);
+	assert.match((await use({ tool: "mcp__memory__write_note", agentId: "agent1" })).result, /role reader may not use/);
+	assert.equal((await use({ tool: "Read", file_path: "x", agentId: "agent1" })).result, "unhandled");
+	assert.equal((await use({ tool: "Write", file_path: "x" })).result, "unhandled");
 });
