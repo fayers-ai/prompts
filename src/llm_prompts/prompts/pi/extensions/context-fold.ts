@@ -1,14 +1,18 @@
-// Folds old tool results and aborted turns into short stubs at the end of a run, and a fork report read with result_fetch to its OUTCOME line once a later user message follows it or the run ends, keeping their full text fetchable with result_fetch.
+// Folds old tool results and aborted turns into short stubs at the end of a run, a fork report read with result_fetch to its OUTCOME line once a later user message follows it or the run ends, and at run end each fork results entry whose work ask is done to its OUTCOME line and result_fetch ref, keeping their full text fetchable with result_fetch.
 // Env: CONTEXT_FOLD (on to fold old results only after the prompt cache expired, run-end to also fold them when a run ends, dry to only record what a run-end or report fold would fold, or off to fold nothing; on and run-end fold reports; default on), CONTEXT_FOLD_PENDING_TOKENS (tokens a fold must save, default 30000), CONTEXT_FOLD_KEEP_TOKENS (newest tokens never folded, default 40000), CONTEXT_FOLD_IDLE (on or off; default on), CONTEXT_FOLD_IDLE_MIN_TOKENS (tokens an idle fold must save, default 5000), PI_CACHE_RETENTION (long means a one hour cache, otherwise five minutes)
 import type { ContextEditableContent, ExtensionAPI, SessionBoundaryDraft } from "@earendil-works/pi-coding-agent";
 import { receiptEntryId } from "./already-seen.ts";
 import { parseOutcome } from "./pi-context/outcome.ts";
 import { HANDOFF_LINE } from "./result-cap.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
+import { RESULTS_TYPE } from "./pi-context/background.ts";
+import type { DigestDetails } from "./pi-context/wake.ts";
+import { foldDoneReports } from "./pi-context/work/report-fold.ts";
+import { fileOf, readFile } from "./pi-context/work/store.ts";
 
 type Block = { type: string; id?: string; name?: string; text?: string; thinking?: string; arguments?: unknown };
-type Message = { role: string; timestamp?: number; stopReason?: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean };
-type Entry = { id: string; type: string; message?: Message; customType?: string; data?: { ref: string; text: string } };
+type Message = { role: string; customType?: string; details?: DigestDetails; timestamp?: number; stopReason?: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean };
+type Entry = { id: string; type: string; message?: Message; content?: unknown; customType?: string; data?: { ref: string; text: string } };
 type Projected = { sourceEntry: Entry; messages: Message[] };
 type FoldPlan = { drafts: SessionBoundaryDraft[]; targets: string[]; savedTokens: number; argChars: number };
 
@@ -43,7 +47,7 @@ const charsOf = (content: unknown): number => JSON.stringify(content ?? "", (key
 const sizeOf = ({ messages }: Projected): number => tokens(messages.reduce((sum, message) => sum + charsOf(message.content), 0));
 
 const unedited = ({ sourceEntry, messages }: Projected): Message | undefined =>
-	messages.length === 1 && JSON.stringify(messages[0].content) === JSON.stringify(sourceEntry.message?.content) ? messages[0] : undefined;
+	messages.length === 1 && JSON.stringify(messages[0].content) === JSON.stringify(sourceEntry.message?.content ?? sourceEntry.content) ? messages[0] : undefined;
 
 function foldable(entry: Projected): Message | undefined {
 	const message = unedited(entry);
@@ -151,6 +155,15 @@ function foldReports(entries: Projected[], branch: Entry[], runEnd: boolean): Se
 	});
 }
 
+/** Cuts, in each unedited fork results message, the entries of the forks whose work ask is in `done`. */
+function foldDoneAsks(entries: Projected[], done: ReadonlySet<string>): SessionBoundaryDraft[] {
+	return entries.flatMap((entry) => {
+		const message = unedited(entry);
+		const folded = done.size && message?.customType === RESULTS_TYPE && typeof message.content === "string" && message.details ? foldDoneReports(message.content, message.details, done) : undefined;
+		return folded ? [edit(entry.sourceEntry.id, folded)] : [];
+	});
+}
+
 function restoreDrafts(entries: Projected[], ids: string[]): SessionBoundaryDraft[] {
 	return entries.flatMap(({ sourceEntry }) =>
 		ids.includes(sourceEntry.id) && sourceEntry.message?.content ? [{ type: "context_edit" as const, targetId: sourceEntry.id, replacement: { content: sourceEntry.message.content as ContextEditableContent } }] : [],
@@ -165,10 +178,12 @@ export default function (pi: ExtensionAPI) {
 	let lastRequestAt: number | undefined;
 	let idle: FoldPlan | undefined;
 	const recorded = new Set<string>();
-	const reportDrafts = (entries: Projected[], ctx: { sessionManager: Parameters<typeof branchOf>[0] }, runEnd: boolean): SessionBoundaryDraft[] => {
+	const doneAsks = ({ cwd, sessionManager }: { cwd: string; sessionManager: { getSessionId(): string } }): Set<string> =>
+		new Set(readFile(fileOf(cwd, sessionManager.getSessionId())).rows.flatMap((row) => (row.status === "done" ? [row.key] : [])));
+	const reportDrafts = (entries: Projected[], ctx: { cwd: string; sessionManager: Parameters<typeof branchOf>[0] & { getSessionId(): string } }, runEnd: boolean): SessionBoundaryDraft[] => {
 		const mode = process.env.CONTEXT_FOLD ?? DEFAULT_MODE;
 		if (mode === "off") return [];
-		const drafts = foldReports(entries, branchOf(ctx.sessionManager) as Entry[], runEnd).filter((draft) => draft.type !== "context_edit" || !recorded.has(draft.targetId));
+		const drafts = [...foldReports(entries, branchOf(ctx.sessionManager) as Entry[], runEnd), ...(runEnd ? foldDoneAsks(entries, doneAsks(ctx)) : [])].filter((draft) => draft.type !== "context_edit" || !recorded.has(draft.targetId));
 		const targets = drafts.flatMap((draft) => (draft.type === "context_edit" ? [draft.targetId] : []));
 		for (const id of targets) recorded.add(id);
 		return targets.length ? [...(mode === "dry" ? [] : drafts), { type: "custom", customType: "context-fold", data: { trigger: "report", mode, targets } }] : [];

@@ -15,7 +15,7 @@ import { RUN_TYPE, RunSaves, savedRuns, savedRunsIn } from "./run-saves.ts";
 
 export const RESULTS_TYPE = "pi-context-results";
 
-const digestFork = ({ name, outcome, state, ref }: Run): DigestDetails["forks"][number] => ({ name, outcome, state, ref });
+const digestFork = ({ name, outcome, state, ref, work, replyRef }: Run): DigestDetails["forks"][number] => ({ name, outcome, state, ref, ...(work && { work }), ...(replyRef && { replyRef }) });
 
 /**
  * Shows a results message collapsed to a header line per fork that is not done, then its ASK and DENIED lines, then one line with the done forks, the running and queued counts and an expand hint, on the default custom message background.

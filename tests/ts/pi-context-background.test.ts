@@ -37,7 +37,7 @@ describe("Background", () => {
 	test("a digest message carries the forks and footer its collapsed view shows, next to the full text", () => {
 		background.finish(ctx(), "a", done(), "OUTCOME done ref:rc\nbody");
 		assert.equal(sent[0][0].content, "[fork a done] body ref rc\n1 fork still running.");
-		assert.deepEqual((sent[0][0] as any).details, { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" });
+		assert.deepEqual((sent[0][0] as any).details, { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc", replyRef: "rc" }], footer: "1 running" });
 	});
 
 	test("a finished run records the ref its reply names, apart from its result ref", () => {
@@ -62,7 +62,7 @@ describe("Background", () => {
 	test("a done result of a fork that staffs an ask and links a PR to it reaches an idle main without starting a turn", () => {
 		registry.update("a", { work: "fix" });
 		background.finish(ctx(), "a", done(), PR_DONE);
-		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } }, { deliverAs: "steer" }]]);
+		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc", replyRef: "https://github.com/o/r/pull/7", work: "fix" }], footer: "1 running" } }, { deliverAs: "steer" }]]);
 	});
 
 	test("a done result wakes an idle main when its fork staffs no ask, links no PR, has an ASK line, an ask newly went stale or AFK is on", () => {
@@ -255,7 +255,7 @@ describe("hooks", () => {
 
 	test("the next run starts with the digest of results that did not wake main, once", () => {
 		finishHeld(ctx(), "a", done(), "OUTCOME done ref:rc");
-		assert.deepEqual(handlers.before_agent_start({}, ctx()), { message: { customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } } });
+		assert.deepEqual(handlers.before_agent_start({}, ctx()), { message: { customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc", replyRef: "rc" }], footer: "1 running" } } });
 		assert.equal(handlers.before_agent_start({}, ctx()), undefined);
 	});
 
@@ -264,7 +264,7 @@ describe("hooks", () => {
 		background.finish(ctx(false), "a", done(), PR_DONE);
 		background.finish(ctx(false), "b", done(), PR_DONE);
 		handlers.turn_end({ message: { role: "assistant", stopReason: "toolUse" } }, ctx(false));
-		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n[fork b done] ref rc\n0 forks still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }, { name: "b", outcome: "done", state: "done", ref: "rc" }], footer: "0 running" } }, { deliverAs: "steer" }]]);
+		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n[fork b done] ref rc\n0 forks still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc", replyRef: "https://github.com/o/r/pull/7", work: "fix" }, { name: "b", outcome: "done", state: "done", ref: "rc", replyRef: "https://github.com/o/r/pull/7", work: "fix" }], footer: "0 running" } }, { deliverAs: "steer" }]]);
 		handlers.turn_end({ message: { role: "assistant", stopReason: "toolUse" } }, ctx(false));
 		assert.equal(sent.length, 1);
 	});
@@ -286,7 +286,7 @@ describe("hooks", () => {
 		background.finish(main, "a", done(), PR_DONE);
 		handlers.agent_end({ messages: [{ role: "assistant", stopReason: "stop" }] }, main);
 		handlers.agent_settled({ aborted: false }, main);
-		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } }, { deliverAs: "steer" }]]);
+		assert.deepEqual(sent, [[{ customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc", replyRef: "https://github.com/o/r/pull/7", work: "fix" }], footer: "1 running" } }, { deliverAs: "steer" }]]);
 		handlers.agent_settled({ aborted: false }, main);
 		assert.equal(sent.length, 1);
 	});
@@ -304,7 +304,7 @@ describe("hooks", () => {
 		registry.update("a", { work: "fix" });
 		finishHeld(ctx(), "a", done(), PR_DONE);
 		const settled = await handlers.agent_before_settle({ entries: [] }, { ...ctx(), hasUI: true });
-		assert.deepEqual(settled, { entries: [{ type: "custom_message", customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc" }], footer: "1 running" } }], continue: false });
+		assert.deepEqual(settled, { entries: [{ type: "custom_message", customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc", replyRef: "https://github.com/o/r/pull/7", work: "fix" }], footer: "1 running" } }], continue: false });
 		assert.equal(await handlers.agent_before_settle({ entries: [] }, { ...ctx(), hasUI: true }), undefined);
 	});
 
