@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_ceed0a453879bca2_env_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 20:11 +0000
+            created at 2026-12-08 20:27 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -102,7 +102,7 @@
     <p class="run"><span class="n"><a id="t20" href="#t20">20</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="op">.</span><span class="nam">tools</span><span class="op">.</span><span class="nam">setup</span> <span class="key">import</span> <span class="nam">read_config</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t21" href="#t21">21</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">console</span> <span class="key">import</span> <span class="nam">log</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t22" href="#t22">22</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">exit_reason</span> <span class="key">import</span> <span class="nam">STOPPED_REASONS</span><span class="op">,</span> <span class="nam">ExitReason</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t23" href="#t23">23</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">session</span><span class="op">.</span><span class="nam">speed</span> <span class="key">import</span> <span class="nam">speed_properties</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t23" href="#t23">23</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">session</span><span class="op">.</span><span class="nam">speed</span> <span class="key">import</span> <span class="nam">speed_properties</span><span class="op">,</span> <span class="nam">usage_properties</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t24" href="#t24">24</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t"><span class="nam">RESUME_ENV</span> <span class="op">=</span> <span class="str">&quot;LLM_PROMPTS_TELEMETRY_RESUME&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t"><span class="nam">TRIGGER_ENV</span> <span class="op">=</span> <span class="str">&quot;LLM_PROMPTS_TRIGGER&quot;</span>&nbsp;</span><span class="r"></span></p>
@@ -411,7 +411,7 @@
     <p class="pln"><span class="n"><a id="t329" href="#t329">329</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t330" href="#t330">330</a></span><span class="t"><span class="str">    Args:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t331" href="#t331">331</a></span><span class="t"><span class="str">        frontend: The running agent frontend&#x27;s name.</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t332" href="#t332">332</a></span><span class="t"><span class="str">        counts: A count map per kind in `COUNT_KINDS`, as cline-hooks&#x27; `session_counts` returns it.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t332" href="#t332">332</a></span><span class="t"><span class="str">        counts: A count map per kind in `COUNT_KINDS` and the usage maps, as cline-hooks&#x27; `session_counts` returns it.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t333" href="#t333">333</a></span><span class="t"><span class="str">    &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t334" href="#t334">334</a></span><span class="t">    <span class="key">if</span> <span class="nam">telemetry_core</span><span class="op">.</span><span class="nam">active_install_id</span><span class="op">(</span><span class="op">)</span> <span class="key">is</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t335" href="#t335">335</a></span><span class="t">        <span class="key">return</span>&nbsp;</span><span class="r"></span></p>
@@ -432,7 +432,7 @@
     <p class="run"><span class="n"><a id="t350" href="#t350">350</a></span><span class="t">            <span class="nam">key</span> <span class="op">=</span> <span class="nam">public_key</span><span class="op">(</span><span class="nam">kind</span><span class="op">,</span> <span class="nam">name</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t351" href="#t351">351</a></span><span class="t">            <span class="nam">sent</span><span class="op">[</span><span class="nam">key</span><span class="op">]</span> <span class="op">=</span> <span class="nam">sent</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="nam">key</span><span class="op">,</span> <span class="num">0</span><span class="op">)</span> <span class="op">+</span> <span class="nam">n</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t352" href="#t352">352</a></span><span class="t">        <span class="nam">properties</span><span class="op">[</span><span class="nam">kind</span><span class="op">]</span> <span class="op">=</span> <span class="nam">sent</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t353" href="#t353">353</a></span><span class="t">    <span class="nam">_send_workflow</span><span class="op">(</span><span class="str">&quot;session_end&quot;</span><span class="op">,</span> <span class="nam">properties</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t353" href="#t353">353</a></span><span class="t">    <span class="nam">_send_workflow</span><span class="op">(</span><span class="str">&quot;session_end&quot;</span><span class="op">,</span> <span class="nam">properties</span> <span class="op">|</span> <span class="nam">usage_properties</span><span class="op">(</span><span class="nam">counts</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t354" href="#t354">354</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t355" href="#t355">355</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t356" href="#t356">356</a></span><span class="t"><span class="key">def</span> <span class="nam">_exception_event</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -648,7 +648,7 @@
             <a class="nav" href="z_ceed0a453879bca2_env_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 20:11 +0000
+            created at 2026-12-08 20:27 +0000
         </p>
     </div>
 </footer>
