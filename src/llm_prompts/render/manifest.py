@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import shutil
+import tempfile
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NotRequired, TypedDict
@@ -268,12 +271,23 @@ def write_rendered_rules(agent_name: str, rules: dict[str, str]) -> None:
     Args:
         agent_name: Agent to cache rendered rules for.
         rules: Mapping of rule destination name to rendered text.
+
+    Raises:
+        OSError: The staged set cannot be moved into place.
     """
-    delete_rendered_rules(agent_name)
-    agent_dir = rendered_rules_dir() / agent_name
-    agent_dir.mkdir(parents=True, exist_ok=True)
+    rendered_rules_dir().mkdir(parents=True, exist_ok=True)
+    staged = Path(tempfile.mkdtemp(prefix=f".{agent_name}.", dir=rendered_rules_dir()))
     for name, text in rules.items():
-        (agent_dir / name).write_text(text, encoding="utf-8")
+        (staged / name).write_text(text, encoding="utf-8")
+    while True:
+        delete_rendered_rules(agent_name)
+        try:
+            staged.rename(rendered_rules_dir() / agent_name)
+        except OSError as error:
+            if error.errno not in {errno.EEXIST, errno.ENOTEMPTY}:
+                raise
+        else:
+            return
 
 
 def delete_rendered_rules(agent_name: str) -> None:
@@ -282,6 +296,9 @@ def delete_rendered_rules(agent_name: str) -> None:
     Args:
         agent_name: Agent whose cached rules to delete.
     """
-    agent_dir = rendered_rules_dir() / agent_name
-    if agent_dir.exists():
-        shutil.rmtree(agent_dir)
+    discarded = rendered_rules_dir() / f".{agent_name}.{uuid.uuid4().hex}.old"
+    try:
+        (rendered_rules_dir() / agent_name).rename(discarded)
+    except FileNotFoundError:
+        return
+    shutil.rmtree(discarded)
