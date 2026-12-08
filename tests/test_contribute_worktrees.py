@@ -91,6 +91,16 @@ class Project:
             github_api, "base_repo", lambda repo: ("o", Path(repo).name)
         )
         monkeypatch.setattr(contribute, "_gh_installed", lambda: True)
+        monkeypatch.setattr(contribute, "post_local_review", self.post_local_review)
+
+    def post_local_review(
+        self, repo: Path, owner: str, name: str, number: int
+    ) -> list[str]:
+        """Record a ``local-review`` post among the gh calls."""
+        self.state = self.load_state()
+        self.state["calls"].append(["local-review", f"{owner}/{name}", str(number)])
+        self.save_state()
+        return []
 
     @property
     def targets(self) -> list[contribute.Target]:
@@ -2387,6 +2397,7 @@ def test_a_reviewed_sync_opens_its_pr_ready_for_review(
     calls = project.load_state()["calls"]
     label = calls.index(["pr", "edit", "100", "--add-label", "review:agent"])
     assert calls.index(["pr", "ready", "100"]) > label
+    assert calls.index(["local-review", "o/repo", "100"]) < label
     assert "feat/a: pushed, opened PR #100 ready for review" in (
         capsys.readouterr().out
     )
@@ -2419,6 +2430,7 @@ def test_a_reviewed_sync_labels_an_adopted_pr_and_readies_only_a_draft(
 
     calls = project.load_state()["calls"]
     assert ["pr", "edit", "7", "--add-label", "review:agent"] in calls
+    assert ["local-review", "o/repo", "7"] in calls
     assert (["pr", "ready", "7"] in calls) == is_draft
 
 
