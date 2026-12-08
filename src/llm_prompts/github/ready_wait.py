@@ -8,6 +8,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+from llm_prompts.config.settings import configured
 from llm_prompts.git.network import stderr_text, with_retries
 from llm_prompts.guards.gate import guards_active
 from llm_prompts.guards.receipts import gate_label, review_block, reviewed
@@ -51,8 +52,14 @@ def post_local_review(repo: Path, owner: str, name: str, number: int) -> list[st
     except subprocess.CalledProcessError:
         sha = ""
     if not reviewed(repo, sha or "refs/pull/unfetched"):
-        unreviewed = review_block("readying the PR", gate_label(repo))
-        return [unreviewed] * guards_active()
+        if guards_active() and configured("reviews.require_local_review"):
+            return [review_block("readying the PR", gate_label(repo))]
+        print(
+            f"#{number}: no clean pr-review covers head {sha[:7] or 'unfetched'},"
+            " so a review:agent PR needs a human",
+            file=sys.stderr,
+        )
+        return []
     if not sha:
         return []
     try:

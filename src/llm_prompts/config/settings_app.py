@@ -661,7 +661,7 @@ class SettingsApp(App[bool]):
         """
         if not scope or scope in self._repos:
             raise ValueError("Enter a repo that is not listed yet, as owner/repo")
-        limit = next(s for s in SETTINGS if s.table == "reviews")
+        limit = next(s for s in SETTINGS if s.key == "max_in_flight")
         value = self._own[limit]
         self._repos[scope] = value if isinstance(value, int) else int(limit.default)
         node = self._find(repos)

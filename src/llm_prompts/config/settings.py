@@ -59,6 +59,12 @@ SETTINGS = (
         "Block gh pr create once you have this many open PRs in a repo.",
         per_project=True,
     ),
+    Setting(
+        "reviews",
+        "require_local_review",
+        True,
+        "In pi, refuse contribute ready while no clean pr-review covers the PR head.",
+    ),
     Setting("benchmark", "jobs", DEFAULT_JOBS, "Benchmark cells to run in parallel."),
     Setting(
         "output",
