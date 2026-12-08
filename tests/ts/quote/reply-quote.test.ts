@@ -154,6 +154,11 @@ describe("reply-quote", () => {
 			assert.equal(await shown([...forked, wake("w1", "[fork rev done]", { forks: [{ name: "rev" }] }), note("w2", "work-links", "work: rev merged.")]), "Review done.");
 		});
 
+		test(`${how} reply to a fork wake keeps its quote when a work note that wakes nothing follows the wake`, async () => {
+			const idle = { ...note("w2", "work-links", "work: rev merged."), details: { wakes: false } };
+			assert.equal(await shown([...forked, wake("w1", "[fork rev done]", { forks: [{ name: "rev" }], wakes: true }), idle]), "> review the PR\n\nReview done.");
+		});
+
 		test(`${how} reply to a fork wake keeps its quote when work pickup and a steering note follow it`, async () => {
 			assert.equal(await shown([...forked, wake("w1", "[fork rev done]", { forks: [{ name: "rev" }] }), note("n1", "work-pickup"), wake("n2", "the user sent fork rev: \"stop\". sent")]), "> review the PR\n\nReview done.");
 		});

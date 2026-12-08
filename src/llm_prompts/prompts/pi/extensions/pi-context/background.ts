@@ -8,7 +8,7 @@ import { budgetTurns } from "./forks/budget.ts";
 import type { LiveView, Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
 import { isTeam, ROLES } from "./roles.ts";
-import { afterSent, askLines, capDigest, collapseDigest, deliveryOf, digestLine, needsLead, replyRef, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
+import { afterSent, askLines, capDigest, collapseDigest, digestLine, needsLead, replyRef, sendNote, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
 import { RUN_TYPE, RunSaves, savedRuns, savedRunsIn } from "./run-saves.ts";
@@ -326,7 +326,7 @@ export class Background {
 	wake() {
 		const wakes = this.digestWakes();
 		const message = this.digestMessage();
-		if (message) this.pi.sendMessage(message, deliveryOf(wakes));
+		if (message) sendNote(this.pi, message, wakes);
 	}
 }
 
@@ -367,7 +367,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 			}
 			save(run);
 			if (autoResumes(run, event.reason)) continue;
-			pi.sendMessage({ customType: RESULTS_TYPE, content: digestLine(run, lostNote(run)), display: true, details: { forks: [digestFork(run)] } }, { deliverAs: "nextTurn" });
+			pi.sendMessage({ customType: RESULTS_TYPE, content: digestLine(run, lostNote(run)), display: true, details: { forks: [digestFork(run)], wakes: false } }, { deliverAs: "nextTurn" });
 		}
 		stopSaving = registry.onChange(save);
 	});
@@ -383,7 +383,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 	pi.on("before_agent_start", (event) => {
 		if (event?.messageType === "user") background.userWrote();
 		const message = background.digestMessage();
-		return message ? { message } : undefined;
+		return message ? { message: { ...message, details: { ...message.details, wakes: false } } } : undefined;
 	});
 
 	pi.on("tool_result", (event) => {
