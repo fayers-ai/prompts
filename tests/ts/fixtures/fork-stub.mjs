@@ -1,4 +1,4 @@
-// Stands in for `pi --mode rpc` as a fork child: the task text picks the reply, STUB_STEER waits for a steer command and exits slowly once its input closes, a resumed fork replies slowly, STUB_INSPECT reports how the child was started, STUB_CACHE_READ:<n> sets the cache read of the last reply, STUB_LOG names a file that logs each prompt and its slow first reply, STUB_MODES names a file that logs each child's run id and fork mode at start, STUB_LIFE:<file> logs the prompt and the child's exit to that file, and STUB_COMPLY or a cold stub's prompt calls reply with the arguments its prompt asks for (without calling it when STUB_BAD_STUB is set), STUB_REPLY:<json> calls reply with those arguments, a cold child continuing a session exits 1 when the cwd in its session header is gone, a new cold session records its cwd in the header, and a cold worker, or a fork told STUB_TURN, writes one assistant entry per prompt into its session.
+// Stands in for `pi --mode rpc` as a fork child: the task text picks the reply, STUB_STEER waits for a steer command and exits slowly once its input closes, a resumed fork replies slowly, STUB_INSPECT reports how the child was started, STUB_CACHE_READ:<n> sets the cache read of the last reply and of a later steer's reply, STUB_LOG names a file that logs each prompt and its slow first reply, STUB_MODES names a file that logs each child's run id and fork mode at start, STUB_LIFE:<file> logs the prompt and the child's exit to that file, and STUB_COMPLY or a cold stub's prompt calls reply with the arguments its prompt asks for (without calling it when STUB_BAD_STUB is set), STUB_REPLY:<json> calls reply with those arguments, a cold child continuing a session exits 1 when the cwd in its session header is gone, a new cold session records its cwd in the header, and a cold worker, or a fork told STUB_TURN, writes one assistant entry per prompt into its session.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -6,7 +6,11 @@ import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 
 const out = (record) => process.stdout.write(`${JSON.stringify(record)}\n`);
-const usage = (cacheRead) => ({ input: 10, output: 5, cacheRead, cacheWrite: 1 });
+let lastCacheRead = 100;
+const usage = (cacheRead) => {
+	lastCacheRead = cacheRead;
+	return { input: 10, output: 5, cacheRead, cacheWrite: 1 };
+};
 const flag = (name) => process.argv[process.argv.indexOf(name) + 1];
 const seed = process.argv.includes("--session") ? flag("--session") : undefined;
 const card = process.argv.includes("--append-system-prompt") ? flag("--append-system-prompt") : undefined;
@@ -97,7 +101,7 @@ for await (const line of createInterface({ input: process.stdin })) {
 	} else if (command.type === "steer") {
 		respond({ disposition: "queued" });
 		reply = `OUTCOME done ref:rc-fork-s\nsteered: ${command.message}`;
-		out({ type: "message_end", message: { role: "assistant", usage: usage(100) } });
+		out({ type: "message_end", message: { role: "assistant", usage: usage(lastCacheRead) } });
 		out({ type: "agent_settled", aborted: false });
 	} else if (command.type === "prompt") {
 		reply = await replyTo(command.message);
