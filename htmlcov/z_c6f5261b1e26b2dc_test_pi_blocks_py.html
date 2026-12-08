@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_c6f5261b1e26b2dc_test_primary_push_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 15:57 +0000
+            created at 2026-12-08 15:59 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -202,13 +202,13 @@
     <p class="run"><span class="n"><a id="t120" href="#t120">120</a></span><span class="t">    <span class="nam">assert_blocked</span><span class="op">(</span><span class="nam">pi_call</span><span class="op">(</span><span class="str">&quot;bash&quot;</span><span class="op">,</span> <span class="op">{</span><span class="str">&quot;command&quot;</span><span class="op">:</span> <span class="nam">command</span><span class="op">}</span><span class="op">,</span> <span class="nam">tmp_path</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;shared temp dir&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t121" href="#t121">121</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t122" href="#t122">122</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t123" href="#t123">123</a></span><span class="t"><span class="key">def</span> <span class="nam">test_commit_guard_blocks_a_commit_without_a_test_run</span><span class="op">(</span><span class="nam">worktree</span><span class="op">:</span> <span class="nam">Path</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t123" href="#t123">123</a></span><span class="t"><span class="key">def</span> <span class="nam">test_commit_guard_blocks_a_push_without_a_test_run</span><span class="op">(</span><span class="nam">worktree</span><span class="op">:</span> <span class="nam">Path</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t124" href="#t124">124</a></span><span class="t">    <span class="op">(</span><span class="nam">worktree</span> <span class="op">/</span> <span class="str">&quot;a.txt&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="str">&quot;c\n&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t125" href="#t125">125</a></span><span class="t">    <span class="nam">git</span><span class="op">(</span><span class="nam">worktree</span><span class="op">,</span> <span class="str">&quot;add&quot;</span><span class="op">,</span> <span class="str">&quot;a.txt&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t125" href="#t125">125</a></span><span class="t">    <span class="nam">git</span><span class="op">(</span><span class="nam">worktree</span><span class="op">,</span> <span class="str">&quot;commit&quot;</span><span class="op">,</span> <span class="str">&quot;-qam&quot;</span><span class="op">,</span> <span class="str">&quot;change&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t126" href="#t126">126</a></span><span class="t">    <span class="nam">assert_blocked</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t127" href="#t127">127</a></span><span class="t">        <span class="nam">pi_call</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t128" href="#t128">128</a></span><span class="t">            <span class="str">&quot;bash&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t129" href="#t129">129</a></span><span class="t">            <span class="op">{</span><span class="str">&quot;command&quot;</span><span class="op">:</span> <span class="str">&quot;git commit -m change&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t129" href="#t129">129</a></span><span class="t">            <span class="op">{</span><span class="str">&quot;command&quot;</span><span class="op">:</span> <span class="str">&quot;git push&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t130" href="#t130">130</a></span><span class="t">            <span class="nam">worktree</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t131" href="#t131">131</a></span><span class="t">            <span class="op">{</span><span class="str">&quot;PI_CONTEXT_TEST_CMD&quot;</span><span class="op">:</span> <span class="str">&quot;just&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t132" href="#t132">132</a></span><span class="t">        <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -273,7 +273,7 @@
             <a class="nav" href="z_c6f5261b1e26b2dc_test_primary_push_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 15:57 +0000
+            created at 2026-12-08 15:59 +0000
         </p>
     </div>
 </footer>

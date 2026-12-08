@@ -89,7 +89,7 @@
 | src/llm\_prompts/github/unready.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/guards/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/artifact\_text.py                                |       85 |        0 |    100% |           |
-| src/llm\_prompts/guards/commit\_guard.py                                 |      549 |        7 |     99% |299, 403, 846, 893, 999, 1049, 1061 |
+| src/llm\_prompts/guards/commit\_guard.py                                 |      546 |        8 |     99% |298, 402, 764, 845, 892, 998, 1048, 1060 |
 | src/llm\_prompts/guards/full\_read.py                                    |      163 |        6 |     96% |117-118, 177-178, 287, 306 |
 | src/llm\_prompts/guards/gate.py                                          |       37 |        2 |     95% |     32-33 |
 | src/llm\_prompts/guards/git\_directory.py                                |       78 |        3 |     96% |86, 116, 159 |
@@ -97,11 +97,12 @@
 | src/llm\_prompts/guards/pr/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/pr/contribute.py                                 |       53 |        4 |     92% |     51-54 |
 | src/llm\_prompts/guards/pr/draft.py                                      |       27 |        2 |     93% |    37, 39 |
-| src/llm\_prompts/guards/primary\_checkout.py                             |       55 |        1 |     98% |       114 |
+| src/llm\_prompts/guards/primary\_checkout.py                             |       56 |        1 |     98% |       115 |
 | src/llm\_prompts/guards/push/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/push/leak\_names.py                              |      108 |        3 |     97% |71, 176-177 |
 | src/llm\_prompts/guards/push/names.py                                    |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/push/publish.py                                  |       96 |        2 |     98% |     30-31 |
+| src/llm\_prompts/guards/push/submission.py                               |       23 |        0 |    100% |           |
 | src/llm\_prompts/guards/quality\_eslint.py                               |       26 |        2 |     92% |     41-42 |
 | src/llm\_prompts/guards/quality\_files.py                                |       51 |        1 |     98% |        29 |
 | src/llm\_prompts/guards/quality\_gate.py                                 |       22 |        1 |     95% |        41 |
@@ -141,7 +142,7 @@
 | src/llm\_prompts/render/agent\_levels.py                                 |        6 |        0 |    100% |           |
 | src/llm\_prompts/render/manifest.py                                      |      130 |        2 |     98% |   88, 288 |
 | src/llm\_prompts/render/mcp.py                                           |       94 |        2 |     98% |   92, 165 |
-| src/llm\_prompts/render/overlay.py                                       |      128 |       11 |     91% |74, 112, 135, 143-149, 151, 155, 203, 206 |
+| src/llm\_prompts/render/overlay.py                                       |      132 |       11 |     92% |88, 126, 149, 157-163, 165, 169, 217, 220 |
 | src/llm\_prompts/render/skill\_owner.py                                  |       24 |        0 |    100% |           |
 | src/llm\_prompts/render/template.py                                      |      207 |       14 |     93% |153, 515-516, 525-542, 554-558, 562 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
@@ -231,7 +232,7 @@
 | tests/guards/test\_leak\_names.py                                        |      155 |        0 |    100% |           |
 | tests/guards/test\_pi\_blocks.py                                         |       74 |        0 |    100% |           |
 | tests/guards/test\_primary\_push.py                                      |       68 |        0 |    100% |           |
-| tests/guards/test\_push\_order.py                                        |       33 |        0 |    100% |           |
+| tests/guards/test\_push\_order.py                                        |       38 |        0 |    100% |           |
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
 | tests/handoff/test\_install\_hc.py                                       |       46 |        0 |    100% |           |
 | tests/install/test\_agent\_specific\_rules.py                            |       18 |        0 |    100% |           |
@@ -268,7 +269,7 @@
 | tests/test\_cli.py                                                       |     1202 |        1 |     99% |      1517 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
-| tests/test\_commit\_guard.py                                             |      726 |        7 |     99% |561-562, 579, 1273-1274, 1285-1286 |
+| tests/test\_commit\_guard.py                                             |      753 |        7 |     99% |581-582, 599, 1339-1340, 1351-1352 |
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       41 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
@@ -363,7 +364,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **50910** |  **903** | **98%** |           |
+| **TOTAL**                                                                | **50967** |  **904** | **98%** |           |
 
 
 ## Setup coverage badge
