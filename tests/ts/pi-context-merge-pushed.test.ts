@@ -8,7 +8,7 @@ import { commit, done, git, newRepo, scratch, writer } from "./merge-helpers.ts"
 describe("landing", () => {
 	describe("a fork whose commits were pushed to another remote branch", () => {
 		let remoteCount = 0;
-		async function pushedFork(name: string) {
+		async function pushedFork(name: string, moveMain = true) {
 			const repo = newRepo();
 			const remote = path.join(scratch, `remote${remoteCount++}.git`);
 			git(scratch, "init", "-q", "--bare", remote);
@@ -17,7 +17,7 @@ describe("landing", () => {
 			const tree = await writer(repo, name);
 			commit(tree.path, "a.txt", "1", "pushed work");
 			git(tree.path, "push", "-q", "origin", "HEAD:pr-branch");
-			commit(repo, "b.txt", "main moved");
+			if (moveMain) commit(repo, "b.txt", "main moved");
 			return { repo, remote, tree };
 		}
 
@@ -30,6 +30,88 @@ describe("landing", () => {
 			assert.equal(git(repo, "rev-parse", "HEAD"), before);
 			assert.ok(!fs.existsSync(tree.path));
 			assert.equal(git(repo, "branch", "--list", tree.branch), "");
+		});
+
+		for (const date of ["2000-01-01T00:00:00", "2090-01-01T00:00:00"]) {
+			test(`lands there, leaving its base alone for the next writer, when the fork re-committed the pushed patches dated ${date}`, async () => {
+				const name = `recommitted-${date.slice(0, 4)}`;
+				const { repo, tree } = await pushedFork(name, false);
+				git(tree.path, "commit", "-q", "--amend", "--no-edit", "--date", date);
+				const before = git(repo, "rev-parse", "HEAD");
+				const landing = await land({ tree, first: done });
+				assert.equal(landing.state, "landed");
+				assert.match(landing.note ?? "", /landed on origin\/pr-branch by push/);
+				assert.equal(git(repo, "rev-parse", "HEAD"), before);
+				assert.equal(git(repo, "branch", "--list", tree.branch), "");
+				const next = await writer(repo, `${name}-next`);
+				assert.ok(!fs.existsSync(path.join(next.path, "a.txt")));
+			});
+		}
+
+		test("lands on its base, not by push, when a re-committed patch differs in whitespace or adds a merge", async () => {
+			const spaced = await pushedFork("respaced", false);
+			commit(spaced.tree.path, "a.txt", "1 ", "pushed work");
+			git(spaced.tree.path, "reset", "-q", "--soft", "HEAD~2");
+			git(spaced.tree.path, "commit", "-q", "-m", "pushed work");
+			const merged = await pushedFork("merged", false);
+			git(merged.tree.path, "commit", "-q", "--amend", "--no-edit", "--date", "2000-01-01T00:00:00");
+			fs.writeFileSync(path.join(merged.tree.path, "c.txt"), "resolution");
+			git(merged.tree.path, "add", "c.txt");
+			const merge = git(merged.tree.path, "commit-tree", git(merged.tree.path, "write-tree"), "-p", "HEAD", "-p", "HEAD~1", "-m", "merge");
+			git(merged.tree.path, "update-ref", "HEAD", merge);
+			for (const { repo, tree } of [spaced, merged]) {
+				const landing = await land({ tree, first: done });
+				assert.equal(landing.state, "landed", tree.branch);
+				assert.doesNotMatch(landing.note ?? "", /by push/, tree.branch);
+				assert.equal(git(repo, "log", "-1", "--format=%s"), tree.branch === spaced.tree.branch ? "pushed work" : "merge", tree.branch);
+			}
+		});
+
+		test("lands there when the fork amended its last commit after a push that shares its first commit", async () => {
+			const { repo, tree } = await pushedFork("amended-last", false);
+			commit(tree.path, "c.txt", "2", "second");
+			git(tree.path, "push", "-q", "-f", "origin", "HEAD:pr-branch");
+			git(tree.path, "commit", "-q", "--amend", "--no-edit", "--date", "2090-01-01T00:00:00");
+			const before = git(repo, "rev-parse", "HEAD");
+			const landing = await land({ tree, first: done });
+			assert.match(landing.note ?? "", /landed on origin\/pr-branch by push/);
+			assert.equal(git(repo, "rev-parse", "HEAD"), before);
+		});
+
+		test("lands on its upstream when a newer remote branch has the same tree", async () => {
+			const { repo, tree } = await pushedFork("competing", false);
+			git(tree.path, "branch", "-q", "--set-upstream-to=origin/pr-branch");
+			git(tree.path, "commit", "-q", "--amend", "--no-edit", "--date", "2090-01-01T00:00:00");
+			git(tree.path, "push", "-q", "origin", "HEAD:aa-newer");
+			git(tree.path, "commit", "-q", "--amend", "--no-edit", "--date", "2091-01-01T00:00:00");
+			const before = git(repo, "rev-parse", "HEAD");
+			const landing = await land({ tree, first: done });
+			assert.match(landing.note ?? "", /landed on origin\/pr-branch by push/);
+			assert.equal(git(repo, "rev-parse", "HEAD"), before);
+		});
+
+		test("lands on its base when the remote tip reverted the pushed work the fork reapplied", async () => {
+			const { repo, tree } = await pushedFork("reverted", false);
+			git(tree.path, "revert", "--no-edit", "HEAD");
+			git(tree.path, "push", "-q", "origin", "HEAD:pr-branch");
+			git(tree.path, "reset", "-q", "--hard", "HEAD~1");
+			git(tree.path, "commit", "-q", "--amend", "--no-edit", "--date", "2090-01-01T00:00:00");
+			const landing = await land({ tree, first: done });
+			assert.doesNotMatch(landing.note ?? "", /by push/);
+			assert.equal(git(repo, "log", "-1", "--format=%s"), "pushed work");
+		});
+
+		test("lands on its base when its tree is the base tree and an unrelated remote branch has that tree", async () => {
+			const repo = newRepo();
+			const remote = path.join(scratch, `remote${remoteCount++}.git`);
+			git(scratch, "init", "-q", "--bare", remote);
+			git(repo, "remote", "add", "origin", remote);
+			git(repo, "push", "-q", "origin", "main", "main:unrelated");
+			const tree = await writer(repo, "empty");
+			git(tree.path, "commit", "-q", "--allow-empty", "-m", "empty");
+			const landing = await land({ tree, first: done });
+			assert.doesNotMatch(landing.note ?? "", /by push/);
+			assert.equal(git(repo, "log", "-1", "--format=%s"), "empty");
 		});
 
 		test("escalates when the remote branch is gone or the fetch fails, and keeps the work", async () => {
