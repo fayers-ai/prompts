@@ -136,12 +136,13 @@ export async function restoreWorktree(tree: Worktree): Promise<void> {
 	if (fromRemote && pushedRef) await gitOut(tree.repo, "config", `branch.${tree.branch}.merge`, `refs/heads/${pushedRef.slice(PUSH_REMOTE.length + 1)}`);
 }
 
-/** The worktree a continued run works in: the kept one, or a new one when it is gone. */
+/** The worktree a continued run works in: the kept one, or a new one when it is gone. A fork that landed by a push continues from `resumeFromTip`. */
 export async function resumeWorktree(tree: Worktree, root: string, name: string): Promise<Worktree> {
 	if (tree.own) {
 		await restoreWorktree(tree);
 		return { ...tree, snapshot: await mainSnapshot(tree.repo) };
 	}
+	if (tree.pushedTip) return resumeFromTip(tree, tree.pushedTip, root, name);
 	if (fs.existsSync(tree.path)) return { ...tree, snapshot: await mainSnapshot(tree.repo) };
 	if (await hasLocal(tree.repo, tree.branch)) {
 		if (await unmerged(tree.repo, tree.branch, "HEAD")) {
@@ -151,6 +152,19 @@ export async function resumeWorktree(tree: Worktree, root: string, name: string)
 		await gitOut(tree.repo, "branch", "-D", tree.branch);
 	}
 	return createWorktree(tree.repo, root, name);
+}
+
+/** Continues a fork that landed by a push from `tip`, the push remote tip its landing accepted, or afresh once the upstream holds that work. Its landing removed its worktree and branch, so a path or branch of its name belongs to another fork, and it gets a new name then. */
+async function resumeFromTip(tree: Worktree, tip: string, root: string, name: string): Promise<Worktree> {
+	await git(tree.repo, "fetch", "-q", "--prune", PUSH_REMOTE);
+	if ((await git(tree.repo, "cat-file", "-e", `${tip}^{commit}`)).code) throw new Error(`the pushed work of ${tree.branch} at ${tip} is gone from ${PUSH_REMOTE} and this repository`);
+	if ((await git(tree.repo, "merge-base", "--is-ancestor", tip, UPSTREAM)).code === 0) return createWorktree(tree.repo, root, name);
+	const free = !fs.existsSync(tree.path) && !(await hasLocal(tree.repo, tree.branch));
+	const resumed = free ? tree : await createWorktree(tree.repo, root, name);
+	if (free) await addBranchWorktree(tree.repo, tree.path, tree.branch, tip, false);
+	else await gitOut(resumed.path, "reset", "-q", "--hard", tip);
+	if (await dropIfLanded(resumed)) return createWorktree(tree.repo, root, name);
+	return { ...resumed, pushedTip: undefined, snapshot: await mainSnapshot(tree.repo) };
 }
 
 /** The working directory of every process, from /proc, else from lsof, or undefined when neither lists them. */
