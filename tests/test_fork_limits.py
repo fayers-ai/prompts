@@ -27,6 +27,22 @@ ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
             },
         ),
         (
+            (
+                '[maintenance]\nwatcher = true\nwatcher_model = "cheap/small"\n'
+                'watcher_memories = "suggest"\nwatcher_budget_usd = 2.5\n'
+            ),
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "maintenanceWatcher": True,
+                "watcherModel": "cheap/small",
+                "watcherMemories": "suggest",
+                "watcherBudgetUsd": 2.5,
+            },
+        ),
+        (
             '[maintenance]\ndir = "~/maint"\n',
             {
                 "maxReaders": 10,

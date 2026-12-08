@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, test } from "node:test";
+import { loadExtension, tempDir, useEnv } from "../helpers.ts";
+
+const FINDINGS = {
+	frustration: { quote: "why is this broken again", confidence: 0.9 },
+	ignored_issue: null,
+	setup_problem: { quote: "hook server closed the connection", confidence: 0.4 },
+	memory_candidates: [{ quote: "always use uv", confidence: 0.8 }],
+};
+
+async function load(forks: object, held = false, cost?: object) {
+	const agentDir = tempDir("watcher-agent");
+	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
+	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance: true, ...forks }));
+	const calls: { model: unknown; context: { messages: { content: string }[] }; options: { maxTokens?: number } }[] = [];
+	const releases: (() => void)[] = [];
+	const reply = { stopReason: "stop", content: [{ type: "text", text: JSON.stringify(FINDINGS) }], usage: { cost: { total: 0.01 } } };
+	const modelRegistry = {
+		find: (provider: string, id: string) => ({ provider, id, ...(cost && { cost }) }),
+		streamSimple: (model: unknown, context: any, options: any) => (
+			calls.push({ model, context, options }),
+			{ result: () => (held ? new Promise((resolve) => releases.push(() => resolve(reply))) : Promise.resolve(reply)) }
+		),
+	};
+	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => ({}) }, ctx: { modelRegistry } as any });
+	const turn = async (text: string, extra: object[] = []) => {
+		await ext.fire("message_end", { message: { role: "user", content: text } });
+		for (const message of extra) await ext.fire("message_end", { message });
+		await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "thinking", thinking: "secret" }, { type: "text", text: "On it." }, { type: "toolCall", name: "bash", arguments: { command: "ls" } }] } });
+		await ext.fire("message_end", { message: { role: "toolResult", toolName: "bash", content: [{ type: "text", text: "a.txt" }] } });
+		await ext.fire("agent_before_settle", { entries: [] }, ext.ctx);
+		await new Promise((resolve) => setImmediate(resolve));
+	};
+	const release = async () => {
+		for (const each of releases.splice(0)) each();
+		await new Promise((resolve) => setImmediate(resolve));
+	};
+	const send = (message: object) => ext.fire("message_end", { message });
+	return { calls, turn, send, release, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
+}
+
+describe("maintenance watcher", () => {
+	useEnv({ PI_CONTEXT_CHILD: undefined });
+
+	test("makes no model call when the watcher is off", async () => {
+		const { calls, turn, note } = await load({ watcherModel: "cheap/small" });
+		await turn("why is this broken again");
+		assert.equal(calls.length, 0);
+		assert.equal(await note(), undefined);
+	});
+
+	test("makes one call per lead user turn and notes the findings over the threshold", async () => {
+		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherMemories: "suggest" });
+		await turn("why is this broken again");
+		assert.equal(calls.length, 1);
+		assert.deepEqual(calls[0]!.model, { provider: "cheap", id: "small" });
+		const sent = calls[0]!.context.messages[0]!.content;
+		assert.match(sent, /why is this broken again[\s\S]*On it\.[\s\S]*bash[\s\S]*a\.txt/);
+		assert.doesNotMatch(sent, /secret/);
+		const shown = await note();
+		assert.match(shown!, /frustration: "why is this broken again"/);
+		assert.match(shown!, /memory candidate: "always use uv"/);
+		assert.doesNotMatch(shown!, /hook server/);
+		await new Promise((resolve) => setImmediate(resolve));
+		await turn("next");
+		assert.equal(calls.length, 2);
+	});
+
+	test("says the watcher model is missing and never calls the main model", async () => {
+		const { calls, turn, note } = await load({ maintenanceWatcher: true });
+		await turn("hello");
+		assert.equal(calls.length, 0);
+		assert.match((await note())!, /watcher_model is not set/);
+	});
+
+	test("sends only user, assistant and tool result messages, each tool result capped as a whole", async () => {
+		const { calls, turn } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
+		const blocks = [1, 2, 3].map(() => ({ type: "text", text: "x".repeat(1500) }));
+		await turn("hi", [{ role: "custom", customType: "failure-watch", content: "injected note" }, { role: "toolResult", toolName: "read", content: blocks }]);
+		const sent = calls[0]!.context.messages[0]!.content;
+		assert.doesNotMatch(sent, /injected note/);
+		assert.ok(sent.split("x").length - 1 < 2000, "tool result is capped as a whole");
+		assert.ok(calls[0]!.options.maxTokens);
+	});
+
+	test("runs one call at a time and sends the delta that settled during it once the call ends", async () => {
+		const { calls, turn, release } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, true);
+		await turn("first");
+		await turn("second");
+		assert.equal(calls.length, 1);
+		await release();
+		assert.equal(calls.length, 2);
+		assert.match(calls[1]!.context.messages[0]!.content, /second/);
+		assert.doesNotMatch(calls[1]!.context.messages[0]!.content, /first/);
+	});
+
+	test("sends a call ending during an active turn only the delta up to the last settle", async () => {
+		const { calls, turn, send, release } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, true);
+		await turn("first");
+		await turn("second");
+		await send({ role: "user", content: "third" });
+		await release();
+		assert.equal(calls.length, 2);
+		assert.match(calls[1]!.context.messages[0]!.content, /second/);
+		assert.doesNotMatch(calls[1]!.context.messages[0]!.content, /third/);
+		await release();
+		await turn("fourth");
+		assert.equal(calls.length, 3);
+		assert.match(calls[2]!.context.messages[0]!.content, /third[\s\S]*fourth/);
+	});
+
+	test("counts each UTF-8 byte of the request as a token against the budget", async () => {
+		const heavy = Array.from({ length: 10 }, () => ({ role: "assistant", content: "\u5b57".repeat(2000) }));
+		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.03 }, false, { input: 1, output: 0 });
+		await turn("first", heavy);
+		assert.equal(calls.length, 0);
+		assert.match((await note())!, /watcher_budget_usd is spent/);
+	});
+
+	test("skips a call whose most cost would overrun the budget", async () => {
+		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.5 }, false, { input: 0, output: 1000 });
+		await turn("first");
+		assert.equal(calls.length, 0);
+		assert.match((await note())!, /watcher_budget_usd is spent/);
+	});
+
+	test("stops and says so once the budget is spent", async () => {
+		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.01 });
+		await turn("first");
+		assert.match((await note())!, /watcher_budget_usd is spent/);
+		await turn("second");
+		assert.equal(calls.length, 1);
+		assert.doesNotMatch((await note()) ?? "", /budget/);
+	});
+});
