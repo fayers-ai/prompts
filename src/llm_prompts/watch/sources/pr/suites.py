@@ -4,8 +4,22 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from llm_prompts.watch.sources.github_triage import COPILOT_LOGIN
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
+
+
+def copilot_review(workflow_run: dict[str, Any]) -> bool:
+    """Tell whether a Copilot review started workflow_run.
+
+    Returns:
+        True where the run is not the PR's CI.
+    """
+    return (
+        workflow_run.get("event") == "pull_request_review"
+        and (workflow_run.get("triggering_actor") or {}).get("login") == COPILOT_LOGIN
+    )
 
 
 def required_checks(rules: list[dict[str, Any]] | None) -> set[str]:

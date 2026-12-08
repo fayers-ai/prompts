@@ -19,7 +19,7 @@ from .pr.blockers import (
     blocking_labels,
     merge_blockers,
 )
-from .pr.suites import required_checks, settle_ci
+from .pr.suites import copilot_review, required_checks, settle_ci
 from .github_triage import is_expected
 from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare, utc_time
 
@@ -321,7 +321,7 @@ class GithubPrSource(CachedRest):
         return data if isinstance(data, dict) else None
 
     def _concluded(self, suite: dict[str, Any], conclusion: str) -> bool:
-        """Whether suite ended with conclusion, outside the project automation and PR event workflows."""
+        """Whether suite ended with conclusion, outside the project automation and PR event workflows and Copilot review runs."""
         if suite.get("conclusion") != conclusion:
             return False
         try:
@@ -330,7 +330,10 @@ class GithubPrSource(CachedRest):
             )
         except WatchError:
             return True
-        return not any(map(_advisory_job, data.get("workflow_runs", [])))
+        return not any(
+            _advisory_job(run) or copilot_review(run)
+            for run in data.get("workflow_runs", [])
+        )
 
     def _with_attempt(self, run: dict[str, Any]) -> dict[str, Any]:
         """Tag run with its workflow run and attempt when each attempt has one job of its name."""
