@@ -6,9 +6,9 @@ targets: claude-code, pi
 # Delegation
 
 - MUST delegate complex thought to {% if AGENT == "pi" %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
-- Main MUST run work (research, builds) in background agents, except a known-target read.
+- Main MUST run work (research, builds, side lookups: API reads, diffs, memory) in background agents, except a known-target read its step needs.
 {% if AGENT == "pi" %}
-- SHOULD run mechanical, lookup or review work as a cold worker (`fork` + its tier's `agent`, else `model`), judgment as a warm fork.
+- SHOULD run mechanical or review work as a cold worker (`fork` + its tier's `agent`, else `model`), judgment and side lookups as a warm fork.
 {% else %}
 - SHOULD match {{TOOL_AGENT}}'s `model` to the work. Name one only for expected follow-up, e.g. a foreseeable-blocker stop (size/lint gate, permission denial, build slot).
 {% endif %}
@@ -79,6 +79,9 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 ## Parallelise by default
 
 - SHOULD parallelise decomposable work, design/research too, unless a step needs prior output.
+{% if AGENT == "pi" %}
+- Main MUST fork a new ask under the work cap in the batch ending its step, not after bookkeeping (memory writes, retries).
+{% endif %}
 - On open design questions, SHOULD send {% if AGENT == "pi" %}judgment{% else %}Opus{% endif %} delegates on a few angles and synthesize.
 
 {% if AGENT == "pi" %}
