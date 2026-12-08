@@ -51,10 +51,20 @@ export default function (pi: ExtensionAPI) {
 	let pendingSummary: string | undefined;
 	let requested: string | undefined;
 	let callResultEntryId: string | undefined;
+	let shutDown = false;
 
 	const notify = (ctx: ExtensionContext, message: string, level: "info" | "error" = "info") => {
 		if (ctx.hasUI) ctx.ui.notify(message, level);
 	};
+
+	/** Runs a compaction callback only before session_shutdown, since a reload or session replacement then leaves its ctx and pi stale, and they throw on use. */
+	const whileLive = (callback: () => void) => {
+		if (!shutDown) callback();
+	};
+
+	pi.on("session_shutdown", () => {
+		shutDown = true;
+	});
 
 	pi.on("tool_result", (event, ctx) => {
 		const maxTurns = installedValue("compactTurns");
@@ -101,14 +111,17 @@ export default function (pi: ExtensionAPI) {
 		notify(ctx, "Compaction started");
 		ctx.compact({
 			customInstructions: instructions,
-			onComplete: () => {
-				notify(ctx, "Compaction completed");
-				pi.sendUserMessage(continueMessage(), { deliverAs: "followUp" });
-			},
+			onComplete: () =>
+				whileLive(() => {
+					notify(ctx, "Compaction completed");
+					pi.sendUserMessage(continueMessage(), { deliverAs: "followUp" });
+				}),
 			onError: (error) => {
 				pendingSummary = undefined;
-				notify(ctx, `Compaction failed: ${error.message}`, "error");
-				pi.sendUserMessage(`${COMPACT_FAILED}${error.message}. Continue the task.`, { deliverAs: "followUp" });
+				whileLive(() => {
+					notify(ctx, `Compaction failed: ${error.message}`, "error");
+					pi.sendUserMessage(`${COMPACT_FAILED}${error.message}. Continue the task.`, { deliverAs: "followUp" });
+				});
 			},
 		});
 	});
