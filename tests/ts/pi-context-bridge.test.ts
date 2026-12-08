@@ -184,6 +184,39 @@ describe("a warm fork's first request", () => {
 		assert.deepEqual(sent.messages, [1, 2]);
 	});
 
+	test("sends main's messages as main sent them, without cache markers, followed by the messages it added since", async () => {
+		const main = { ...lead, messages: [{ role: "user", content: "task" }, { role: "assistant", content: [{ type: "thinking", signature: "main" }] }, { role: "user", content: [{ type: "tool_result", content: "ok", cache_control: { type: "ephemeral" } }] }] };
+		const rebuilt = [{ role: "user", content: "task" }, { role: "user", content: "hint" }, { role: "assistant", content: [{ type: "thinking", signature: "rebuilt" }] }, { role: "user", content: [{ type: "tool_result", content: "ok" }] }];
+		const added = [{ role: "user", content: [{ type: "text", text: "fork task", cache_control: { type: "ephemeral" } }] }];
+		const sent = await forkRequest({ ...reinstalled, messages: [...rebuilt, ...added] }, main);
+		assert.deepEqual(sent.messages, [...main.messages.slice(0, 2), { role: "user", content: [{ type: "tool_result", content: "ok" }] }, ...added]);
+	});
+
+	test("sends its own messages when main's last message appears in them more than once", async () => {
+		const sent = await forkRequest({ ...reinstalled, messages: [1, "fork task", 1] });
+		assert.deepEqual(sent.messages, [1, "fork task", 1]);
+	});
+
+	test("strips only the provider's cache markers, so tool data of the same names stays and tells messages apart", async () => {
+		const result = (content: unknown) => ({ role: "user", content: [{ type: "tool_result", content, cache_control: { type: "ephemeral" } }] });
+		const call = { role: "assistant", content: [{ type: "tool_use", input: { cache_control: "keep", items: [{ cachePoint: 1 }] } }] };
+		const main = { ...lead, messages: [call, result("ok")] };
+		const replayed = await forkRequest({ ...reinstalled, messages: [call, { role: "user", content: [{ type: "tool_result", content: "ok" }] }, "fork task"] }, main);
+		assert.deepEqual(replayed.messages, [call, { role: "user", content: [{ type: "tool_result", content: "ok" }] }, "fork task"]);
+		const own = [result([{ type: "text", text: "ok" }]), "fork task"];
+		assert.deepEqual((await forkRequest({ ...reinstalled, messages: own }, main)).messages, own);
+	});
+
+	test("sends its own messages when they start with another message than main's, as after its compaction", async () => {
+		const sent = await forkRequest({ ...reinstalled, messages: ["summary", 1, "fork task"] }, { ...lead, messages: [0, 1] });
+		assert.deepEqual(sent.messages, ["summary", 1, "fork task"]);
+	});
+
+	test("sends its own messages when they lack main's last message, as after its compaction", async () => {
+		const sent = await forkRequest({ ...reinstalled, messages: [3] });
+		assert.deepEqual([sent.system, sent.messages], [lead.system, [3]]);
+	});
+
 	test("adds no prompt cache key to a request without one", async () => {
 		assert.equal("prompt_cache_key" in (await forkRequest(reinstalled)), false);
 	});
@@ -261,7 +294,7 @@ describe("a team's warm member", () => {
 		fs.writeFileSync(path.join(team, "handshake.json"), JSON.stringify({ role: "team", inherited: "r1" }));
 		await (await loadExtension("pi-context/index")).fire("before_provider_request", { payload: { system: "team's own", tools: [{ name: "read" }], messages: [1] } });
 		writeLeadPrefix(member);
-		assert.deepEqual(JSON.parse(fs.readFileSync(path.join(member, "lead-prefix.json"), "utf8")), main);
+		assert.deepEqual(JSON.parse(fs.readFileSync(path.join(member, "lead-prefix.json"), "utf8")), { ...main, messages: [1] });
 	});
 });
 
