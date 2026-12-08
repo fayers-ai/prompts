@@ -234,6 +234,16 @@ describe("landing", () => {
 			assert.equal(git(again.path, "rev-parse", "HEAD"), git(first.path, "rev-parse", "HEAD"));
 		});
 
+		test("a resume after a resumed run failed and its clean worktree was removed continues from the pushed branch", async () => {
+			const { tip, resume } = await landedOwnPush("own-failed");
+			const first = await resume();
+			const landing = await land({ tree: first, first: { type: "fork-failed", reason: "turn budget" } });
+			assert.equal(landing.state, "escalated");
+			assert.equal(landing.removed, true);
+			const again = await resumeWorktree(first, path.join(scratch, "worktrees"), "own-failed");
+			assert.equal(git(again.path, "rev-parse", "HEAD"), tip);
+		});
+
 		test("a resume continues from the recorded pushed tip when the fetch fails", async () => {
 			const { repo, tip, resume } = await landedOwnPush("own-offline");
 			git(repo, "remote", "set-url", "origin", path.join(scratch, "missing.git"));
