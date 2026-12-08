@@ -692,7 +692,7 @@ def _pull_one_local_source(
     warning = (
         f"[{name}] warning: main holds {len(shas)} commit(s) on no open PR"
         f" ({', '.join(shas)}); drop them with:"
-        f" cd {shlex.quote(str(repo))} && git rebase -i {UPSTREAM} main"
+        f" cd {shlex.quote(str(repo))} && git reset --keep {UPSTREAM}"
     )
     return outcome._replace(messages=[*outcome.messages, warning])
 
