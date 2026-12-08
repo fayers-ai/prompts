@@ -9,7 +9,7 @@ import pytest
 
 from llm_prompts.watch.core import runner
 from llm_prompts.watch.core.runner import watch
-from llm_prompts.watch.core.source import Fields
+from llm_prompts.watch.core.source import Fields, WatchError
 
 
 @pytest.fixture
@@ -294,8 +294,39 @@ def test_watch_prints_the_polled_sources_at_a_passed_timeout_before_failing(
 ) -> None:
     sources = [StubSource("a", "x"), FailingSource("b"), StubSource("c", "y")]
 
-    assert watch(sources, ["state=done"], interval=0, timeout=0, follow=True) == 1
+    assert watch(sources, ["state=done"], interval=0, timeout=0) == 1
     assert capsys.readouterr().out.splitlines() == [
         "a: timeout (state=x)",
         "c: timeout (state=y)",
     ]
+
+
+class FlakySource(StubSource):
+    def __init__(self, label: str, *states: str | None) -> None:
+        super().__init__(label)
+        self.script = iter(states)
+
+    def poll(self) -> Fields:
+        state = next(self.script, "x")
+        if state is None:
+            raise WatchError("GitHub request failed.")
+        return {"state": state}
+
+
+@pytest.mark.usefixtures("loop_clock")
+def test_watch_follow_retries_a_failed_poll_on_the_next_poll(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = FlakySource("a", "x", None, None, "done")
+
+    assert watch([source], ["state=done"], interval=0, timeout=10, follow=True) == 124
+    captured = capsys.readouterr()
+    assert "a: state=done" in captured.out
+    assert captured.err.count("GitHub request failed.") == 2
+
+
+@pytest.mark.usefixtures("loop_clock")
+def test_watch_follow_fails_after_repeated_consecutive_poll_failures() -> None:
+    source = FlakySource("a", "x", *[None] * runner.MAX_CONSECUTIVE_FAILURES)
+
+    assert watch([source], ["state=done"], interval=0, timeout=50, follow=True) == 1
