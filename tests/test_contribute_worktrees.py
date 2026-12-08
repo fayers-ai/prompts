@@ -4708,6 +4708,13 @@ def test_unrecorded_check_rechecks_landed_tips_when_the_base_is_rewritten(
     assert "feat/c" in (contribute.unrecorded_warning(project.repo, []) or "")
 
 
+def test_unrecorded_check_skips_a_branch_with_an_open_pr(project: Project) -> None:
+    project.worktree("feat/a", "feat: a")
+    project.add_pr(5, "feat/a")
+
+    assert contribute.unrecorded_warning(project.repo, []) is None
+
+
 def test_unrecorded_check_follows_the_remote_default_branch(project: Project) -> None:
     git(project.repo, "update-ref", "refs/remotes/origin/mainline", "origin/main")
     git(project.repo, "update-ref", "-d", "refs/remotes/origin/main")

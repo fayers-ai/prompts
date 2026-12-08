@@ -48,6 +48,7 @@ from ..watch.core.source import WatchError
 from ..watch.sources.pr.blockers import merge_blockers
 from ..watch.sources.github_pr import GithubPrSource
 from .state.foreign import foreign_pr_report
+from .state.unrecorded import without_open_prs
 from . import api as github_api
 from .ready_wait import not_ready, note_pending, post_local_review
 
@@ -485,7 +486,7 @@ def _squashes(repo: Path, base: str) -> dict[str, list[tuple[str, int]]]:
 def unrecorded_warning(repo: Path, entries: Sequence[WorktreeEntry]) -> str | None:
     """Warn about the unrecorded local branches whose content has not landed on the base, newest first.
 
-    Only a branch checked out in a worktree or with a commit in the last ``UNRECORDED_DAYS`` days counts, and ``backup/`` branches never do.
+    Only a branch checked out in a worktree or with a commit in the last ``UNRECORDED_DAYS`` days counts, and ``backup/`` branches and branches with an open PR never do.
     """
     base = base_ref(repo)
     rows = _git(
@@ -526,7 +527,10 @@ def unrecorded_warning(repo: Path, entries: Sequence[WorktreeEntry]) -> str | No
         {tip for tip, _ in candidates if tip in known} | found,
         missing,
     )
-    branches = [branch for tip, branch in candidates if tip in missing]
+    branches = without_open_prs(
+        [branch for tip, branch in candidates if tip in missing],
+        partial(_pr_list, repo, "open", "headRefName"),
+    )
     if not branches:
         return None
     names = ", ".join(branches[:UNRECORDED_NAMES])
