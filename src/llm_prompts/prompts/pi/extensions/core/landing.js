@@ -167,7 +167,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 	/** Whether the base is the `PUSH_REMOTE` branch of the fork branch's name and a prune fetch finds it gone, or the fetch fails. @param {Worktree} tree */
 	const ownRemoteGone = async (tree) => tree.base === `${PUSH_REMOTE}/${tree.branch}` && ((await git(checkoutOf(tree), "fetch", "-q", "--prune", PUSH_REMOTE)).code !== 0 || !(await existing(checkoutOf(tree), tree.base)).length);
 
-	/** Removes the worktree and its branch when the fork left no changes besides untracked `.context` files, every commit in it is on the remote, and a base that is the fork branch's remote branch still exists. @param {Worktree} tree */
+	/** Removes the worktree and its branch when the fork left no changes besides untracked `.context` files, every commit in it is on the remote, and a base that is the fork branch's remote branch still exists. Records the accepted tip of the fork branch's `PUSH_REMOTE` branch as `pushedTip`, so a resume continues from it. @param {Worktree} tree */
 	async function dropIfClean(tree) {
 		if (!(await exists(tree.path)) || (await ownRemoteGone(tree))) return false;
 		const status = await git(checkoutOf(tree), "status", "--porcelain");
@@ -175,7 +175,10 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if (status.code || ahead.code || status.out.split("\n").some((line) => line && !CONTEXT_FILES.test(line))) return false;
 		const committed = ahead.out.trim() !== "0";
 		if (committed && !(await onRemote(tree))) return false;
-		return (await cleanup(tree, committed)) === undefined;
+		const tip = committed && !tree.own ? await acceptedTip(checkoutOf(tree), tree.branch, await gitOut(checkoutOf(tree), "rev-parse", "HEAD")) : undefined;
+		if ((await cleanup(tree, committed)) !== undefined) return false;
+		if (tip) tree.pushedTip = tip;
+		return true;
 	}
 
 	/** A commit's subject without a squash merge's PR suffix, its commit time and the files it changes. @param {string} checkout @param {string} sha */
