@@ -80,14 +80,17 @@ def checkout(directory: str) -> tuple[Path, Path, Path] | None:
 
 
 def is_primary(directory: str) -> Path | None:
-    """Return the top level of the repo holding the directory where it is the primary checkout, else None."""
+    """Return the top level of the repo holding the directory where it is the primary checkout, else None.
+
+    A repo with no remote has no shared main to protect, so it has no primary checkout.
+    """
     checkout_dirs = checkout(directory)
     if checkout_dirs is None:
         return None
     toplevel, git_dir, common = checkout_dirs
     if git_dir != common or any((git_dir / marker).exists() for marker in IN_PROGRESS):
         return None
-    return toplevel
+    return toplevel if _git_lines(directory, "remote") else None
 
 
 def is_linked_worktree(directory: str) -> bool:

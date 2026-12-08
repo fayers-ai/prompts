@@ -73,6 +73,7 @@ def repo(tmp_path: Path) -> Path:
     path = tmp_path / "repo"
     path.mkdir()
     git(path, "init", "-q", "-b", "main")
+    git(path, "remote", "add", "origin", ".")
     (path / "a.txt").write_text("a\n")
     git(path, "add", "a.txt")
     git(path, "commit", "-q", "-m", "base")
