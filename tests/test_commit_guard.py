@@ -11,7 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -24,10 +24,19 @@ from llm_prompts.git.main_sync import KEPT_STASH, saved_conflicts
 from llm_prompts.guards import commit_guard
 from llm_prompts.guards.commit_guard import CommitGuard
 from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
+from llm_prompts.guards.push.submission import submissions
 from llm_prompts.guards.receipts import ReceiptStore, tree_fingerprint
 
 LOGGER = logging.getLogger("test")
 RunHook = Callable[..., HookResult | None]
+
+
+@pytest.fixture
+def fresh_submissions() -> Iterator[None]:
+    """Read the submission commands again, before and after the test."""
+    submissions.cache_clear()
+    yield
+    submissions.cache_clear()
 
 
 @pytest.fixture
@@ -58,6 +67,22 @@ def hook(repo: Path) -> RunHook:
         )
 
     return run
+
+
+Tested = Callable[..., HookResult | None]
+
+
+@pytest.fixture
+def tested(hook: RunHook, repo: Path) -> Tested:
+    """Return a function that commits every change and asks the guard whether a push line, `git push` by default, may run, which only the test gate decides in a repo without a remote."""
+
+    def push(command: str = "git push") -> HookResult | None:
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-qm", "x", "--allow-empty"], check=True)
+        return hook("PreShell", command=command)
+
+    return push
 
 
 def ran(
@@ -112,34 +137,32 @@ def _reviewed(repo: Path, *receipts: str) -> None:
 @pytest.mark.real_io
 @pytest.mark.usefixtures("guards_on")
 class TestCommitGuard:
-    def test_commit_needs_a_test_run_on_the_same_files(
-        self, hook: RunHook, repo: Path
+    def test_push_needs_a_test_run_on_the_same_files(
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None and "redirected to a file" in (blocked.block or "")
 
         ran(hook, "just")
-        assert hook("PreShell", command="git commit -m x") is None
-        subprocess.run(["git", "-C", str(repo), "add", "a.txt"], check=True)
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
         (repo / "a.txt").write_text("two", encoding="utf-8")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
     def test_a_mode_change_after_the_test_run_needs_a_new_run(
-        self, hook: RunHook, repo: Path
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
         ran(hook, "just")
         (repo / "a.txt").chmod(0o755)
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
         ran(hook, "just")
         (repo / "a.txt").unlink()
         (repo / "a.txt").symlink_to("justfile")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
     def test_a_submodule_moved_after_the_test_run_needs_a_new_run(
-        self, hook: RunHook, repo: Path
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
         sub = repo / "sub"
         sub.mkdir()
@@ -153,16 +176,16 @@ class TestCommitGuard:
             ["git", "-C", str(repo), "add", "sub"], check=True, capture_output=True
         )
         ran(hook, "just")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
         subprocess.run(
             [*git, "-C", str(sub), "commit", "-q", "--allow-empty", "-m", "two"],
             check=True,
         )
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
     def test_only_a_passing_run_of_the_test_command_by_itself_counts(
-        self, hook: RunHook, repo: Path
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
         ran(hook, "just", success=False)
         ran(hook, "just | cat")
@@ -173,13 +196,13 @@ class TestCommitGuard:
             parameters={"command": "just", "action": "start"},
             success=True,
         )
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
         ran(hook, f"cd {repo} && timeout 600 just", parent_tool_call_id="outer")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_just_run_with_a_uv_run_override_counts(
-        self, hook: RunHook, monkeypatch: pytest.MonkeyPatch
+        self, tested: Tested, hook: RunHook, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         ran(hook, "just --set uv_run 'uv run' lint")
         ran(hook, "just --set uv_run")
@@ -189,29 +212,29 @@ class TestCommitGuard:
         ran(hook, "just --set uv_run 'uv run -q;#'")
         ran(hook, "just --set other x")
         ran(hook, "just --set uv_run 'uv run' --set other x")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
         monkeypatch.setenv("PI_CONTEXT_TEST_CMD", "just test")
         ran(hook, "just --set uv_run 'uv run' test")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
         monkeypatch.delenv("PI_CONTEXT_TEST_CMD")
         ran(hook, "just --set uv_run 'uv run --frozen' > j.log 2>&1")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_locked_uv_run_of_the_test_command_counts(
-        self, hook: RunHook, monkeypatch: pytest.MonkeyPatch
+        self, tested: Tested, hook: RunHook, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("PI_CONTEXT_TEST_CMD", "uv run pytest")
         ran(hook, "uv run --locked --help pytest")
         ran(hook, "uv run pytest --locked")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
         ran(hook, "uv run --locked --no-sync pytest")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_test_run_in_a_line_that_does_not_parse_says_it_was_not_counted(
-        self, hook: RunHook, repo: Path
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
         noted = hook(
             "PostToolUse",
@@ -222,20 +245,19 @@ class TestCommitGuard:
         assert noted is not None and noted.notes == [
             "The test run was not counted: the shell line did not parse (for example, an unclosed parenthesis). Run the test command alone."
         ]
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None and blocked.block is not None
         assert "did not parse" in blocked.block
 
         ran(hook, "just")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_test_run_after_a_quoted_heredoc_counts(
-        self, hook: RunHook, repo: Path
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
         ran(hook, f"cd {repo} && python3 - <<'EOF'\nx\nEOF\njust")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
-    @pytest.mark.parametrize("git", ["git commit -m x", "git push"])
     @pytest.mark.parametrize(
         ("before", "after"),
         [
@@ -250,13 +272,10 @@ class TestCommitGuard:
         ],
     )
     def test_a_quoted_delimiter_outside_a_heredoc_hides_no_command(
-        self, hook: RunHook, repo: Path, before: str, after: str, git: str
+        self, tested: Tested, before: str, after: str
     ) -> None:
-        line = f"{before}\n{git}\n{after}EOF"
-        assert (
-            commit_guard._parse(line) is None
-            or hook("PreShell", command=line) is not None
-        )
+        line = f"{before}\ngit push\n{after}EOF"
+        assert commit_guard._parse(line) is None or tested(line) is not None
         assert commit_guard._parse(f"{line}\ncat <<'X'\ny\nX") is None
 
     @pytest.mark.parametrize("after", ["", "\ncat <<'X'\ny\nX"])
@@ -275,6 +294,7 @@ class TestCommitGuard:
     )
     def test_an_unparsed_line_without_the_test_command_outside_a_heredoc_gets_no_note(
         self,
+        tested: Tested,
         hook: RunHook,
         monkeypatch: pytest.MonkeyPatch,
         gate: str,
@@ -289,13 +309,13 @@ class TestCommitGuard:
             success=True,
         )
         assert noted is None
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None and blocked.block is not None
         assert "did not parse" not in blocked.block
 
     @pytest.mark.parametrize("command", ["just > /tmp/j.log", "just > j.log 2>&1"])
     def test_a_redirected_run_counts_only_when_it_passes_alone(
-        self, hook: RunHook, command: str
+        self, tested: Tested, hook: RunHook, command: str
     ) -> None:
         ran(hook, command, success=False)
         ran(hook, f"{command}; echo rc=$?")
@@ -309,36 +329,36 @@ class TestCommitGuard:
         ran(hook, f"echo 'a;b' && {command}; echo rc=$?", tool_result="rc=0\n")
         ran(hook, f"! {command}; echo rc=$?", tool_result="rc=0\n")
         ran(hook, "just; echo exit=$?", tool_result="exit=0\n")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
         ran(hook, f"{command} && echo ok")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize(
         ("before", "name"),
         [("cd . && ", "rc"), ("cd . && ", "exit"), ("cd . && true; ", "rc")],
     )
     def test_a_redirected_run_counts_when_its_echoed_exit_code_is_zero(
-        self, hook: RunHook, before: str, name: str
+        self, tested: Tested, hook: RunHook, before: str, name: str
     ) -> None:
         ran(
             hook,
             f"{before}just > j.log 2>&1; echo {name}=$?",
             tool_result=f"{name}=0\n\n[output truncated]\n",
         )
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_run_chained_before_a_command_that_may_change_files_does_not_count(
-        self, hook: RunHook, repo: Path
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
         ran(hook, "just && rm a.txt")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
         ran(hook, "just && echo x > a.txt")
         ran(hook, "just && echo x >> a.txt")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
         ran(hook, "just && echo done > /dev/null")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize(
         ("command", "tool_result"),
@@ -583,25 +603,27 @@ class TestCommitGuard:
             hook("PreShell", command="cd . && ls && cat x && wc -l y && rg z") is None
         )
 
-    def test_a_run_whose_start_was_not_seen_does_not_count(self, hook: RunHook) -> None:
+    def test_a_run_whose_start_was_not_seen_does_not_count(
+        self, tested: Tested, hook: RunHook
+    ) -> None:
         hook(
             "PostToolUse",
             tool_name="execute_command",
             parameters={"command": "just"},
             success=True,
         )
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None and "did not see it start" in (blocked.block or "")
 
     def test_a_redirected_or_chained_run_counts_when_its_result_decides_the_call(
-        self, hook: RunHook
+        self, tested: Tested, hook: RunHook
     ) -> None:
         ran(hook, "just; ls")
         ran(hook, "just || true")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
         ran(hook, "ls -la; just > /tmp/just.log 2>&1")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize(
         ("files", "command"),
@@ -628,6 +650,7 @@ class TestCommitGuard:
     )
     def test_the_gate_is_detected_from_the_repo_files(
         self,
+        tested: Tested,
         hook: RunHook,
         repo: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -638,13 +661,13 @@ class TestCommitGuard:
         (repo / "justfile").unlink()
         for name, text in files.items():
             (repo / name).write_text(text, encoding="utf-8")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
         ran(hook, f"{command} && echo done")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_gradle_wrapper_run_satisfies_the_gradlew_gate(
-        self, hook: RunHook, repo: Path, monkeypatch: pytest.MonkeyPatch
+        self, tested: Tested, hook: RunHook, repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         which = shutil.which
         monkeypatch.setattr(
@@ -653,14 +676,14 @@ class TestCommitGuard:
         (repo / "justfile").unlink()
         (repo / "gradlew").write_text("", encoding="utf-8")
         (repo / "gradlew").chmod(0o755)
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None and "`./gradlew test`" in (blocked.block or "")
 
         ran(hook, "./gradlew test && echo done")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_gate_whose_path_program_is_not_executable_is_skipped(
-        self, hook: RunHook, repo: Path, monkeypatch: pytest.MonkeyPatch
+        self, tested: Tested, hook: RunHook, repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         which = shutil.which
         monkeypatch.setattr(
@@ -668,19 +691,19 @@ class TestCommitGuard:
         )
         (repo / "justfile").unlink()
         (repo / "gradlew").write_text("", encoding="utf-8")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize(
         "command", ["/usr/bin/just", "/usr/bin/timeout 600 just", ".venv/bin/just"]
     )
     def test_a_run_typed_with_a_path_still_satisfies_the_gate(
-        self, hook: RunHook, command: str
+        self, tested: Tested, hook: RunHook, command: str
     ) -> None:
         ran(hook, command)
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_gate_whose_tool_is_missing_gives_way_to_the_next(
-        self, hook: RunHook, repo: Path, monkeypatch: pytest.MonkeyPatch
+        self, tested: Tested, hook: RunHook, repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
             shutil, "which", lambda name: None if name == "just" else f"/bin/{name}"
@@ -688,20 +711,21 @@ class TestCommitGuard:
         (repo / "package.json").write_text(
             '{"scripts": {"test": "x"}}', encoding="utf-8"
         )
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None and "`npm test`" in (blocked.block or "")
 
     def test_a_repo_whose_only_gate_tool_is_missing_has_no_gate(
-        self, hook: RunHook, monkeypatch: pytest.MonkeyPatch
+        self, tested: Tested, hook: RunHook, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(shutil, "which", lambda name: None)
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize(
         "makefile", ["build:\n\ttrue\n", "test := x\n", "test = x\n", "test ::= x\n"]
     )
     def test_a_makefile_without_a_test_target_picks_no_make_gate(
         self,
+        tested: Tested,
         hook: RunHook,
         repo: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -710,10 +734,10 @@ class TestCommitGuard:
         monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
         (repo / "justfile").unlink()
         (repo / "Makefile").write_text(makefile, encoding="utf-8")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_passing_gate_counts_whatever_its_output_shows(
-        self, hook: RunHook, repo: Path
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
         (repo / "justfile").unlink()
         (repo / "package.json").write_text(
@@ -724,7 +748,7 @@ class TestCommitGuard:
             "npm test",
             result="[capped: 51291 chars, ref rc-1; result_fetch({ref})]",
         )
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_test_run_on_files_that_already_passed_is_skipped(
         self, hook: RunHook, repo: Path
@@ -763,18 +787,19 @@ class TestCommitGuard:
         return version
 
     def test_a_new_lockfile_tool_version_needs_a_new_run(
-        self, hook: RunHook, fake_uv: Path
+        self, tested: Tested, hook: RunHook, fake_uv: Path
     ) -> None:
         ran(hook, "just")
         assert hook("PreShell", command="just") is not None
 
         fake_uv.write_text("2", encoding="utf-8")
         assert hook("PreShell", command="just") is None
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize("probe", ["exit 1", "sleep 30"])
-    def test_a_failed_tool_probe_never_skips_a_run_nor_delays_a_commit(
+    def test_a_failed_tool_probe_never_skips_a_run_nor_delays_a_push(
         self,
+        tested: Tested,
         hook: RunHook,
         fake_uv: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -786,10 +811,10 @@ class TestCommitGuard:
         assert hook("PreShell", command="just") is None
         ran(hook, "just")
         assert hook("PreShell", command="just") is None
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_run_in_another_directory_is_not_skipped(
-        self, hook: RunHook, repo: Path
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
         sub = repo / "sub"
         sub.mkdir()
@@ -809,7 +834,7 @@ class TestCommitGuard:
         )
         assert at(sub, "PreShell", command="just") is not None
         assert at(repo, "PreShell", command="just") is None
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_run_with_other_arguments_is_not_skipped(
         self, hook: RunHook, repo: Path, monkeypatch: pytest.MonkeyPatch
@@ -1030,10 +1055,10 @@ class TestCommitGuard:
         assert index.stat().st_mtime_ns == before
 
     def test_a_repo_without_a_test_command_is_left_alone(
-        self, hook: RunHook, repo: Path
+        self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:
         (repo / "justfile").unlink()
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_an_orphan_branch_whose_index_holds_no_justfile_is_left_alone(
         self, hook: RunHook, repo: Path
@@ -1067,36 +1092,40 @@ class TestCommitGuard:
     @pytest.mark.parametrize(
         "command",
         [
-            "git rm -nrq . && git commit -m x",
-            "git rm -rq * && git commit -m x",
-            "git rm -q justfile ; git commit -m x",
-            "git rm -q justfile || git commit -m x",
-            "! git rm -q justfile && git commit -m x",
-            "git rm -q --cached justfile && git commit -m x",
-            "git rm -q justfile && git restore -s HEAD -- justfile && git commit -m x",
+            "git rm -nrq . && git push",
+            "git rm -rq * && git push",
+            "git rm -q justfile ; git push",
+            "git rm -q justfile || git push",
+            "! git rm -q justfile && git push",
+            "git rm -q --cached justfile && git push",
+            "git rm -q justfile && git restore -s HEAD -- justfile && git push",
             "git rm -q justfile && git push",
         ],
     )
     def test_a_git_rm_of_the_justfile_that_may_leave_it_still_needs_the_tests(
         self, hook: RunHook, repo: Path, command: str
     ) -> None:
-        _with_remote(repo)
+        git = _with_remote(repo)
         (repo / "a.txt").write_text("two", encoding="utf-8")
+        subprocess.run([*git, "commit", "-qam", "work"], check=True)
+        _reviewed(repo)
         assert hook("PreShell", command=command) is not None
 
     def test_does_nothing_with_the_gate_off(
         self,
+        tested: Tested,
         hook: RunHook,
         monkeypatch: pytest.MonkeyPatch,
         isolated_config_dir: Path,
     ) -> None:
         monkeypatch.delenv("CLINE_HOOKS_FRONTEND")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
         ran(hook, "just")
         assert not (isolated_config_dir / "receipts.json").exists()
 
     def test_an_overlay_gate_wins_over_the_built_in_gate(
         self,
+        tested: Tested,
         hook: RunHook,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -1111,8 +1140,34 @@ class TestCommitGuard:
             "llm_prompts.install._discover_overlay_paths",
             lambda quiet: [tmp_path / "overlay"],
         )
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None and "make check" in (blocked.block or "")
+
+    @pytest.mark.usefixtures("fresh_submissions")
+    def test_an_overlay_submission_command_needs_a_test_run(
+        self,
+        tested: Tested,
+        hook: RunHook,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        gates = tmp_path / "overlay/shared/test-gates.json"
+        gates.parent.mkdir(parents=True)
+        gates.write_text(
+            json.dumps({"submissions": ["submit-change send"]}), encoding="utf-8"
+        )
+        monkeypatch.setattr(
+            "llm_prompts.install._discover_overlay_paths",
+            lambda quiet: [tmp_path / "overlay"],
+        )
+        blocked = tested("submit-change send --now")
+        assert blocked is not None
+        assert "before submit-change send." in (blocked.block or "")
+        assert tested("submit-change send --help") is None
+        assert tested("submit-change list") is None
+
+        ran(hook, "just")
+        assert tested("submit-change send --now") is None
 
     @pytest.mark.parametrize(
         ("config", "gate"),
@@ -1120,6 +1175,7 @@ class TestCommitGuard:
     )
     def test_an_overlay_gate_is_skipped_where_its_unless_file_matches(
         self,
+        tested: Tested,
         hook: RunHook,
         repo: Path,
         tmp_path: Path,
@@ -1145,7 +1201,7 @@ class TestCommitGuard:
             "llm_prompts.install._discover_overlay_paths",
             lambda quiet: [tmp_path / "overlay"],
         )
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None and gate in (blocked.block or "")
 
     @pytest.mark.parametrize(
@@ -1158,6 +1214,7 @@ class TestCommitGuard:
     )
     def test_a_run_matching_the_gate_pattern_counts(
         self,
+        tested: Tested,
         hook: RunHook,
         repo: Path,
         tmp_path: Path,
@@ -1183,7 +1240,7 @@ class TestCommitGuard:
             "llm_prompts.install._discover_overlay_paths",
             lambda quiet: [tmp_path / "overlay"],
         )
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None
         assert all(regex in (blocked.block or "") for regex in pattern)
 
@@ -1192,9 +1249,9 @@ class TestCommitGuard:
         ran(hook, "wrap build -- tool release && touch a.txt")
         ran(hook, "wrap build --other -- tool release")
         ran(hook, "wrap build '--flag -- tool' release")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
         ran(hook, run)
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize(
         ("pattern", "run"),
@@ -1205,6 +1262,7 @@ class TestCommitGuard:
     )
     def test_a_uv_run_matching_the_gate_pattern_with_or_without_its_options_counts(
         self,
+        tested: Tested,
         hook: RunHook,
         repo: Path,
         tmp_path: Path,
@@ -1224,12 +1282,16 @@ class TestCommitGuard:
             "llm_prompts.install._discover_overlay_paths",
             lambda quiet: [tmp_path / "overlay"],
         )
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
         ran(hook, run)
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     def test_a_gate_with_a_bad_pattern_blocks_with_its_file(
-        self, hook: RunHook, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self,
+        tested: Tested,
+        hook: RunHook,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         gates = tmp_path / "overlay/shared/test-gates.json"
         gates.parent.mkdir(parents=True)
@@ -1242,13 +1304,17 @@ class TestCommitGuard:
             lambda quiet: [tmp_path / "overlay"],
         )
         ran(hook, "tool test")
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None
         assert str(gates) in (blocked.block or "")
         assert "`tool (`" in (blocked.block or "")
 
     def test_a_gate_without_a_command_or_pattern_is_skipped(
-        self, hook: RunHook, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self,
+        tested: Tested,
+        hook: RunHook,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         gates = tmp_path / "overlay/shared/test-gates.json"
         gates.parent.mkdir(parents=True)
@@ -1257,7 +1323,7 @@ class TestCommitGuard:
             "llm_prompts.install._discover_overlay_paths",
             lambda quiet: [tmp_path / "overlay"],
         )
-        blocked = hook("PreShell", command="git commit -m x")
+        blocked = tested()
         assert blocked is not None and "`just`" in (blocked.block or "")
 
 

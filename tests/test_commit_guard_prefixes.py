@@ -1,11 +1,11 @@
-"""Tests for the commit receipt guard's detection of test runs and commits behind env prefixes, echoed exit codes and syntax bashlex cannot parse, and its blocks of chained commands."""
+"""Tests for the commit receipt guard's detection of test runs and pushes behind env prefixes, echoed exit codes and syntax bashlex cannot parse, and its blocks of chained pushes."""
 
 from __future__ import annotations
 
 import pytest
-from test_commit_guard import RunHook, guards_on, hook, ran, repo
+from test_commit_guard import RunHook, Tested, guards_on, hook, ran, repo, tested
 
-__all__ = ["guards_on", "hook", "repo"]
+__all__ = ["guards_on", "hook", "repo", "tested"]
 
 
 @pytest.mark.real_io
@@ -26,29 +26,31 @@ class TestPrefixedTestRuns:
         ],
     )
     def test_a_run_counts_behind_an_env_prefix(
-        self, hook: RunHook, command: str
+        self, tested: Tested, hook: RunHook, command: str
     ) -> None:
         ran(hook, command, tool_result="exit 0\n")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize(
         "command",
         [
-            "n=$((n+1)); git commit -m x",
-            "time git commit -m x",
-            "{ s=0; git commit -m x > b.log || s=$?; (exit $((s ? s : 0))); }",
+            "n=$((n+1)); git push",
+            "time git push",
+            "{ s=0; git push > b.log || s=$?; (exit $((s ? s : 0))); }",
         ],
     )
-    def test_a_commit_bashlex_cannot_parse_still_needs_a_test_run(
-        self, hook: RunHook, command: str
+    def test_a_push_bashlex_cannot_parse_still_needs_a_test_run(
+        self, tested: Tested, command: str
     ) -> None:
-        blocked = hook("PreShell", command=command)
+        blocked = tested(command)
         assert blocked is not None and "redirected to a file" in (blocked.block or "")
 
     @pytest.mark.parametrize("command", ["unset A && just", "unset A B; just"])
-    def test_a_run_counts_after_unset(self, hook: RunHook, command: str) -> None:
+    def test_a_run_counts_after_unset(
+        self, tested: Tested, hook: RunHook, command: str
+    ) -> None:
         ran(hook, command)
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize(
         ("command", "tool_result"),
@@ -73,10 +75,10 @@ class TestPrefixedTestRuns:
         ],
     )
     def test_a_prefixed_run_that_is_not_the_test_run_does_not_count(
-        self, hook: RunHook, command: str, tool_result: str | None
+        self, tested: Tested, hook: RunHook, command: str, tool_result: str | None
     ) -> None:
         ran(hook, command, tool_result=tool_result)
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
     @pytest.mark.parametrize(
         ("echo", "printed"),
@@ -90,24 +92,26 @@ class TestPrefixedTestRuns:
         ],
     )
     def test_a_redirected_run_counts_with_any_echo_of_its_exit_status(
-        self, hook: RunHook, echo: str, printed: str
+        self, tested: Tested, hook: RunHook, echo: str, printed: str
     ) -> None:
         command = f"just > j.log 2>&1{echo}"
         ran(hook, command, tool_result=f"{printed.replace('0', '1')}\n")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
         ran(hook, command, tool_result=f"{printed}\n")
-        assert hook("PreShell", command="git commit -m x") is None
+        assert tested() is None
 
     @pytest.mark.parametrize("echo", ["; rc=$?; echo rc=$other", '; echo "rc=$? $?"'])
     def test_an_echo_that_does_not_print_the_exit_status_once_does_not_count(
-        self, hook: RunHook, echo: str
+        self, tested: Tested, hook: RunHook, echo: str
     ) -> None:
         ran(hook, f"just > j.log 2>&1{echo}", tool_result="rc=0\n")
-        assert hook("PreShell", command="git commit -m x") is not None
+        assert tested() is not None
 
-    def test_a_block_of_a_chained_commit_says_no_step_ran(self, hook: RunHook) -> None:
-        chained = hook("PreShell", command="sed -i s/a/b/ f && git commit -m x")
-        alone = hook("PreShell", command="git commit -m x")
+    def test_a_block_of_a_chained_push_says_no_step_ran(
+        self, tested: Tested, hook: RunHook
+    ) -> None:
+        alone = tested()
+        chained = tested("sed -i s/a/b/ f && git push")
         assert chained is not None and chained.block is not None
         assert alone is not None and alone.block is not None
         assert "No part of this shell call ran" in chained.block

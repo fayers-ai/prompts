@@ -1,4 +1,4 @@
-"""Cline-hooks plugin that blocks a commit or push until the tests passed on the same files."""
+"""Cline-hooks plugin that blocks a submission command, such as git push, until the tests passed on the same files."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ from .git_directory import (
 from .options import COMMIT_OPTIONS, OptionSpec
 from .pr.draft import ready_block
 from .push import leak_names, publish
+from .push.submission import asks_help, prompt_roots, submission
 from .receipts import (
     ReceiptStore,
     gate_label,
@@ -49,7 +50,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 TEST_COMMAND_ENV = "PI_CONTEXT_TEST_CMD"
-_PROMPTS = Path(__file__).parent.parent / "prompts"
 _UNCHAINED = re.compile(r";|\||\n|(?<![&<>])&(?![&>])")
 _EXIT_SEPARATOR = re.compile(r"[;\n]\s*(?:(\w+)=\$\?\s*[;\n]\s*)?$")
 _READ_ONLY_AFTER_TEST = frozenset({"echo", "printf", "true", "pwd", "ls", "cat"})
@@ -224,14 +224,13 @@ def _removed(path: Path, toplevel: Path, removed: set[str]) -> bool:
 
 def _detected_gate(toplevel: Path, removed: set[str]) -> _TestRun | None:
     """Return the test run of the gate overlay, then core, test-gates.json detects without the ``removed`` paths, or None."""
-    from ..install import _discover_overlay_paths
     from ..render.overlay import TEST_GATES, merged_test_gates
 
     present = _gate_files(toplevel, removed)
 
     gates = [
         (cast("_Gate", gate), root / TEST_GATES)
-        for root in [*_discover_overlay_paths(quiet=True), _PROMPTS]
+        for root in prompt_roots()
         for gate in merged_test_gates([root])
     ]
     for gate, source in gates:
@@ -1027,7 +1026,7 @@ class CommitGuard(GatePlugin):
         )
 
     def _check(self, command: str, workspace_roots: list[str]) -> HookResult | None:
-        """Return a block for a gh call sending a listed name, or a git commit or push in a repo whose tests have not passed on its current files."""
+        """Return a block for a gh call sending a listed name, or a git commit or submission command in a repo whose tests have not passed on its current files."""
         commands, root = _parse(command, split=True), _root(workspace_roots)
         for index, cmd in enumerate(commands or []):
             if named := publish.publish_block(command, commands or [], index, root):
@@ -1040,8 +1039,8 @@ class CommitGuard(GatePlugin):
                     and review_block("gh pr create", gate_label(repo[0]))
                 ):
                     return HookResult(block=block)
-            verb = _git_verb(cmd)
-            if verb is None or commands is None:
+            verb, submits = _git_verb(cmd), submission(cmd)
+            if (verb is None and not submits) or commands is None:
                 continue
             directory = git_directory(commands, index, workspace_roots)
             repo = _repo(directory)
@@ -1067,9 +1066,9 @@ class CommitGuard(GatePlugin):
             )
             if not gate or in_progress:
                 continue
-            if verb == "push" and _dirty(repo[0]):
+            if submits and _dirty(repo[0]):
                 return HookResult(
-                    block="MUST commit or stash all changes before git push."
+                    block=f"MUST commit or stash all changes before {submits}."
                 )
             if gate.error:
                 return HookResult(block=gate.error)
@@ -1096,7 +1095,7 @@ class CommitGuard(GatePlugin):
                     )
                     if unstaged:
                         return HookResult(
-                            block=f"MUST stage the fixes the test run made to {_named(unstaged)} before git {verb}."
+                            block=f"MUST stage the fixes the test run made to {_named(unstaged)} before {submits or 'git commit'}."
                             + (
                                 (
                                     f" Put `{prefix}` right before the git commit in the same shell call: tool calls sent together run at the same time."
@@ -1118,7 +1117,7 @@ class CommitGuard(GatePlugin):
                     _UNSTAGED_FIXES,
                     partial(_change_paths, set(), unadded),
                 )
-            if not receipts.fresh(repo[0], fingerprint):
+            if submits and not receipts.fresh(repo[0], fingerprint):
                 unparsed = (
                     " A test run on these files was not counted: its shell line did not parse."
                     if receipts.fresh(repo[0], fingerprint, _UNPARSED_RUN)
@@ -1127,7 +1126,7 @@ class CommitGuard(GatePlugin):
                     else ""
                 )
                 return HookResult(
-                    block=f"MUST run {gate.label} and see it pass on the current files before git {verb}. Run it alone in its own shell call, then run git {verb} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir` or `touch` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
+                    block=f"MUST run {gate.label} and see it pass on the current files before {submits}. Run it alone in its own shell call, then run {submits} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir` or `touch` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
                 )
         return None
 
@@ -1149,8 +1148,3 @@ def creates_pr(command: str) -> bool:
 def parse_line(command: str) -> list[ParsedCommand]:
     """Return the commands of a shell line, split on its operators where it does not parse."""
     return _parse(command, split=True) or []
-
-
-def asks_help(words: list[str], position: int) -> bool:
-    """Whether the word at the position, right after the verb, asks for help."""
-    return words[position : position + 1] in (["--help"], ["-h"])
