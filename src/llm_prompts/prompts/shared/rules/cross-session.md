@@ -31,6 +31,8 @@ targets: claude-code, pi
   A peer is live where `ListAgents` shows it running.
 {% endif %}
   It owns a repo where its working directory is that repo or inside it.
+  A `Peer sessions` startup block lists the live peers at session start and after compaction. MUST read them from it then, not run a list command.
+  Later, MUST rerun the list command before relying on a peer.
 {% if setting("maintenance.enabled") and setting("maintenance.dir") %}
 - Where your working directory is not inside `{{ setting("maintenance.dir") }}`, MUST send maintenance work, such as agent setup problems and retrospectives,
   to the live session whose working directory is that folder or inside it.
