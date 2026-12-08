@@ -42,6 +42,7 @@ from .common.colors import paint
 from .common.console import LogLevel, log
 from .common.exit_reason import ExitReason
 from .common.jsonfile import write_text_atomic
+from .config.claude.env import try_set_claude_code_env
 from .home import account_home, is_rooted, set_root, tilde, user_home
 from .pi import models as pi_models
 from .pi.fork_limits import fork_limits_json
@@ -4965,30 +4966,6 @@ def try_allow_update_claude_code() -> None:
         log("success", "Added Bash(llm-prompts update *) to Claude Code permissions.")
 
 
-_TASK_TOOLS_ENV = "CLAUDE_CODE_ENABLE_TODO_TOOLS"
-
-
-def try_enable_task_tools_claude_code() -> None:
-    """Set CLAUDE_CODE_ENABLE_TODO_TOOLS=1 in Claude Code settings unless already set."""
-    settings_path = user_home() / ".claude" / "settings.json"
-    try:
-        settings = (
-            json.loads(_read_text(settings_path)) if settings_path.exists() else {}
-        )
-    except json.JSONDecodeError:
-        log("warn", "Could not parse Claude settings, skipping task tools env.")
-        return
-    env: dict[str, str] = settings.setdefault("env", {})
-    if _TASK_TOOLS_ENV not in env:
-        env[_TASK_TOOLS_ENV] = "1"
-        try:
-            write_text_atomic(settings_path, json.dumps(settings, indent=2) + "\n")
-        except OSError as error:
-            log("warn", f"Could not set {_TASK_TOOLS_ENV} in {settings_path}: {error}")
-            return
-        log("success", f"Set {_TASK_TOOLS_ENV}=1 in Claude Code settings.")
-
-
 _PERMISSION_LISTS = ("deny", "ask", "allow")
 
 
@@ -5796,6 +5773,8 @@ def main(
     for name in frozen_agents & set(targets):
         installed_files[name] = list(previous_manifest.get(name, {}).get("files", []))
     active_targets = [name for name in targets if name not in frozen_agents]
+    if "claude-code" in active_targets:
+        try_set_claude_code_env()
     failed_tools: set[str] = set()
     isolated = partial(
         _isolated, active_targets=active_targets, failed_tools=failed_tools

@@ -1929,7 +1929,6 @@ def _run_command(
         if "claude-code" in agent_names:
             from .install import (
                 try_allow_update_claude_code,
-                try_enable_task_tools_claude_code,
                 try_install_hooks_claude_code,
                 try_install_memory_claude_code,
             )
@@ -1938,7 +1937,6 @@ def _run_command(
                 try_install_hooks_claude_code()
                 try_install_memory_claude_code()
             try_allow_update_claude_code()
-            try_enable_task_tools_claude_code()
 
         if "codex" in agent_names and not args.root:
             from .install import try_install_memory_codex
@@ -2127,10 +2125,6 @@ def _run_command(
         with run.stage("finish"):
             if changed_sources:
                 _reconfigure_agents(manifest, memory_changed=memory_changed)
-            if "claude-code" in manifest:
-                from .install import try_enable_task_tools_claude_code
-
-                try_enable_task_tools_claude_code()
             if (
                 (source := old_memory_source()) or memory_changed
             ) and not serves_another_home():
