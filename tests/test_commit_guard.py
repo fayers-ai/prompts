@@ -1115,6 +1115,40 @@ class TestCommitGuard:
         assert blocked is not None and "make check" in (blocked.block or "")
 
     @pytest.mark.parametrize(
+        ("config", "gate"),
+        [("build = no-op\n", "`just`"), ("build = real\n", "`wrap build`")],
+    )
+    def test_an_overlay_gate_is_skipped_where_its_unless_file_matches(
+        self,
+        hook: RunHook,
+        repo: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        config: str,
+        gate: str,
+    ) -> None:
+        (repo / "Config").write_text(config, encoding="utf-8")
+        gates = tmp_path / "overlay/shared/test-gates.json"
+        gates.parent.mkdir(parents=True)
+        unless = {"file": "Config", "pattern": r"^build = no-op"}
+        gates.write_text(
+            json.dumps(
+                {
+                    "gates": [
+                        {"all": ["Config"], "unless": unless, "pattern": "wrap build"}
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "llm_prompts.install._discover_overlay_paths",
+            lambda quiet: [tmp_path / "overlay"],
+        )
+        blocked = hook("PreShell", command="git commit -m x")
+        assert blocked is not None and gate in (blocked.block or "")
+
+    @pytest.mark.parametrize(
         "run",
         [
             "wrap build --jobs 4 --flag -- tool release > /tmp/out.log 2>&1",
