@@ -1213,6 +1213,8 @@ def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
         *("inference_share", "command_wait_share", "user_wait_share"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
         *("os", "python", "schema", "llm_prompts_release", "dedupe_saved_chars"),
+        *("input_tokens", "output_tokens", "cache_write_tokens"),
+        *("tool_wait_s", "shell_wait_s", "fork_wait_s"),
     }
     assert properties["role"] == (role if role != "acme-team-role" else "other")
     assert properties["model_tier"] == tier
@@ -1439,6 +1441,43 @@ def test_an_opened_pr_sends_only_a_fixed_way_of_opening_it(
     [event] = _events(telemetry_popen)
     assert event["properties"]["via"] == sent
     assert "acme" not in json.dumps(event["properties"])
+
+
+def test_a_pi_session_sends_token_and_wait_numbers_under_allowlisted_names_only(
+    telemetry_popen: MagicMock, isolated_config_dir: Path
+) -> None:
+    _fresh_record(isolated_config_dir)
+    stats = {
+        **SESSION,
+        "inputTokens": 1000,
+        "outputTokens": 200,
+        "cacheWriteTokens": 300,
+        "toolMs": {
+            "read": 1500,
+            "bash": 2500,
+            "fork": 4000,
+            "fork_resume": 1000,
+            "mcp__acme__secret-tool": 700,
+            "/home/acme/tool": 300,
+        },
+        "shellMs": {"git": 2000, "uv": 500, "./acme/deploy.sh": 30, "acme-cli": 20},
+    }
+    _main("session-telemetry", json.dumps(stats))
+
+    [event] = _events(telemetry_popen)
+    properties = event["properties"]
+    assert (properties["input_tokens"], properties["output_tokens"]) == (1000, 200)
+    assert properties["cache_write_tokens"] == 300
+    assert properties["tool_wait_s"] == {
+        "read": 1.5,
+        "bash": 2.5,
+        "fork": 4.0,
+        "fork_resume": 1.0,
+        "other": 1.0,
+    }
+    assert properties["shell_wait_s"] == {"git": 2.0, "uv": 0.5, "other": 0.05}
+    assert properties["fork_wait_s"] == 5.0
+    assert "acme" not in json.dumps(properties)
 
 
 @pytest.mark.parametrize("opt_out", ["DO_NOT_TRACK", "stale"])
