@@ -5037,3 +5037,36 @@ def test_sync_keeps_a_branch_that_moved_after_the_prune_read_it(
 
     assert "tester/c" in _local_branches(project)
     assert "kept tester/c:" in capsys.readouterr().out
+
+
+def test_an_entry_whose_worktree_lost_its_git_file_is_forgotten(
+    project: Project, pushed: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge(project, 100, git(pushed, "rev-parse", "HEAD"), land=True)
+    (pushed / ".git").unlink()
+
+    assert project.run(apply=True) == 0
+
+    assert project.entries() == []
+    assert "feat/a" in _local_branches(project)
+    assert (
+        "but git still registers it; forgotten, branch feat/a kept"
+        in capsys.readouterr().out
+    )
+
+
+def test_an_entry_whose_worktree_holds_another_repo_is_forgotten(
+    project: Project, pushed: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _merge(project, 100, git(pushed, "rev-parse", "HEAD"), land=True)
+    (pushed / ".git").unlink()
+    git(pushed, "init", "-q")
+
+    assert project.run(apply=True) == 0
+
+    assert project.entries() == []
+    assert "feat/a" in _local_branches(project)
+    assert (
+        "but git still registers it; forgotten, branch feat/a kept"
+        in capsys.readouterr().out
+    )
