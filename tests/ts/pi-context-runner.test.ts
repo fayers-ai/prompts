@@ -15,6 +15,13 @@ function start(options: Partial<Parameters<typeof RpcChild.start>[0]> = {}) {
 	return child;
 }
 
+const realSetTimeout = globalThis.setTimeout;
+/** Keeps a stopped child off the CPU for well past both grace periods while the event loop runs, as a loaded machine does, then resumes it. */
+async function unscheduled(child: RpcChild) {
+	await new Promise((resolve) => realSetTimeout(resolve, 300));
+	try { process.kill(child.pid!, "SIGCONT"); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
+}
+
 afterEach(() => {
 	for (const child of children.splice(0)) child.kill();
 });
@@ -126,21 +133,25 @@ describe("RpcChild shutdown", { timeout: 10_000 }, () => {
 		assert.equal((await child.exited).code, 0);
 	});
 
-	test("close terminates a child that ignores the closed input after the grace period", async () => {
+	test("close terminates a child that ignores the closed input after the grace period", async (t) => {
 		const child = start({ env: { ...process.env, STUB_IGNORE_EOF: "1" } });
 		await child.prompt("hello");
+		t.mock.timers.enable({ apis: ["setTimeout"] });
+		process.kill(child.pid!, "SIGSTOP");
 		child.close(50);
+		t.mock.timers.tick(50);
+		await unscheduled(child);
 		assert.equal((await child.exited).signal, "SIGTERM");
 	});
 
-	test("close gives a terminated child the second grace period even when the parent stalls past both", async () => {
+	test("close gives a terminated child the second grace period even when the parent stalls past both", async (t) => {
 		const child = start({ env: { ...process.env, STUB_IGNORE_EOF: "1" } });
+		t.mock.timers.enable({ apis: ["setTimeout"] });
 		process.kill(child.pid!, "SIGSTOP");
 		child.close(50);
-		for (const stalledUntil = Date.now() + 150; Date.now() < stalledUntil; );
-		setImmediate(() => {
-			try { process.kill(child.pid!, "SIGCONT"); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
-		});
+		t.mock.timers.setTime(150);
+		t.mock.timers.tick(0);
+		await unscheduled(child);
 		assert.equal((await child.exited).signal, "SIGTERM");
 	});
 
