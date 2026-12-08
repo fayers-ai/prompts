@@ -22,7 +22,8 @@ from conftest import run_capturing_exit
 from llm_prompts import cli
 from llm_prompts.git.main_sync import KEPT_STASH, saved_conflicts
 from llm_prompts.guards import commit_guard
-from llm_prompts.guards.commit_guard import CommitGuard, PrimaryCheckoutGuard
+from llm_prompts.guards.commit_guard import CommitGuard
+from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
 from llm_prompts.guards.receipts import ReceiptStore, tree_fingerprint
 
 LOGGER = logging.getLogger("test")
@@ -1337,6 +1338,26 @@ class TestPrimaryCheckoutGuard:
     def test_blocks_gh_pr_create_and_stash_pop(self, primary: RunHook) -> None:
         assert primary("gh pr create --draft") is not None
         assert primary("git stash pop") is not None
+        assert primary("git stash pop && git stash push -u") is not None
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "git stash push -u -m x && git merge --ff-only b && git stash pop",
+            "git stash && git merge --ff-only b; git stash apply",
+        ],
+    )
+    def test_allows_popping_a_stash_the_same_line_pushed(
+        self, primary: RunHook, command: str
+    ) -> None:
+        assert primary(command) is None
+
+    def test_blocks_popping_a_stash_pushed_in_another_checkout(
+        self, primary: RunHook, tmp_path: Path
+    ) -> None:
+        other = tmp_path / "other"
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        assert primary(f"git -C {other} stash && git stash pop") is not None
 
     def test_allows_help_calls(self, primary: RunHook) -> None:
         for command in ["gh pr create --help", "gh pr create -h", "git commit --help"]:

@@ -385,6 +385,8 @@ async function landNow({ tree, first, privateNames: extraNames, signal, rebase }
 	const rebased = (await landFrom(tree)) !== tree.base;
 	if (signal?.aborted) return escalate(CANCELLED);
 	const merged = await git(tree.repo, ...(rebased ? ["reset", "-q", "--keep", "FETCH_HEAD"] : ["merge", "--ff-only", "-q", "FETCH_HEAD"]));
+	if (merged.code && (await git(tree.repo, "merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD")).code === 0)
+		return escalate(`uncommitted changes in the main checkout block landing ${tree.branch}: ${merged.out.trim()}`);
 	if (merged.code) return escalate(`${tree.base} moved during the fork; land ${tree.branch} by hand`);
 	return { state: "landed", sha: await gitOut(tree.repo, "rev-parse", "HEAD"), note: await cleanup(tree) };
 }

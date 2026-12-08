@@ -4,8 +4,9 @@ from cline_hooks.core.plugin import HookResult, HooksPlugin, collect_hook_result
 import pytest
 
 from llm_prompts.guards.artifact_text import ArtifactText
-from llm_prompts.guards.commit_guard import CommitGuard, PrimaryCheckoutGuard
+from llm_prompts.guards.commit_guard import CommitGuard
 from llm_prompts.guards.gate import GatePlugin
+from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
 from llm_prompts.tools import auto_update
 
 

@@ -29,8 +29,6 @@ from .gate import GatePlugin, guards_active
 from .git_directory import (
     IN_PROGRESS,
     git_directory,
-    is_primary,
-    pushes_fast_forwarded_head,
     subcommand_at,
 )
 from .options import COMMIT_OPTIONS, OptionSpec
@@ -1032,7 +1030,7 @@ class CommitGuard(GatePlugin):
         for index, cmd in enumerate(commands or []):
             if named := publish.publish_block(command, commands or [], index, root):
                 return HookResult(block=named)
-            if commands and _primary_verb(cmd) == "pr create":
+            if commands and opens_pr(cmd):
                 repo = _repo(effective_cwd(commands, index, root))
                 if block := ready_block(cmd.words[2:], repo and repo[0]) or (
                     repo
@@ -1132,115 +1130,25 @@ class CommitGuard(GatePlugin):
         return None
 
 
-_PRIMARY_BLOCKED = {
-    "commit",
-    "reset",
-    "cherry-pick",
-    "rebase",
-    "revert",
-    "am",
-    "merge",
-    "pull",
-    "stash",
-    "push",
-}
-_FF_ONLY = {"merge", "pull"}
-_STASH_ALLOWED = {"list", "show", "push", "save"}
-_PRIMARY_MESSAGE = (
-    "MUST NOT change the primary checkout. Work in a worktree:"
-    " `git worktree add -b <login>/<slug> ../<repo>-worktrees/<slug> origin/main`."
-    " To land it, rebase it onto main there, then run `git merge --ff-only <branch>` here,"
-    " then `git worktree remove <path> && git branch -d <branch>`."
-    " In llm-prompts, cline-hooks and mcp-memory, land with `llm-prompts contribute sync`."
-    " MUST NOT retry this command: it stays blocked."
-    " A fork or delegate works only in its own worktree."
-    " A user who means to change this checkout runs the command from their own terminal,"
-    " or runs `cline-hook plugins --disable PrimaryCheckoutGuard`."
-)
+def opens_pr(cmd: ParsedCommand) -> bool:
+    """Whether the call is `gh pr create`, not a help call."""
+    return (
+        cmd.name == "gh"
+        and cmd.words[:2] == ["pr", "create"]
+        and not asks_help(cmd.words, 2)
+    )
 
 
 def creates_pr(command: str) -> bool:
     """Report whether a shell line runs `gh pr create`."""
-    return any(
-        _primary_verb(cmd) == "pr create" for cmd in _parse(command, split=True) or []
-    )
+    return any(opens_pr(cmd) for cmd in parse_line(command))
 
 
-def _primary_verb(cmd: ParsedCommand) -> str | None:
-    """Return the verb of a git or gh call that changes a checkout's branch, else None."""
-    if cmd.name == "gh":
-        creates = cmd.words[:2] == ["pr", "create"] and not _asks_help(cmd.words, 2)
-        return "pr create" if creates else None
-    if cmd.name != "git" or is_read_only_git(cmd):
-        return None
-    verb = next((word for word in cmd.words if word in _PRIMARY_BLOCKED), None)
-    if verb is not None and _asks_help(cmd.words, cmd.words.index(verb) + 1):
-        return None
-    if verb in _FF_ONLY and "--ff-only" in cmd.words:
-        return None
-    if verb == "stash" and not {"pop", "apply"} & set(cmd.words):
-        return None
-    if verb is None and cmd.words[:1] == ["branch"] and _forces(cmd.words[1:]):
-        return "branch --force"
-    return verb
+def parse_line(command: str) -> list[ParsedCommand]:
+    """Return the commands of a shell line, split on its operators where it does not parse."""
+    return _parse(command, split=True) or []
 
 
-def _asks_help(words: list[str], position: int) -> bool:
+def asks_help(words: list[str], position: int) -> bool:
     """Whether the word at the position, right after the verb, asks for help."""
     return words[position : position + 1] in (["--help"], ["-h"])
-
-
-def _forces(words: list[str]) -> bool:
-    """Whether the options force a branch move: ``--force`` or a short-option group holding ``f``."""
-    return any(
-        word == "--force" or (word[:1] == "-" and word[1:2] != "-" and "f" in word)
-        for word in words
-    )
-
-
-def _reapply_commands(toplevel: Path) -> set[tuple[str, ...]]:
-    """Return the git calls of each command llm-prompts printed to reapply what a sync set aside in the checkout."""
-    from ..git.main_sync import saved_conflicts  # ruff: ignore[import-outside-top-level]
-
-    commands = {
-        (cmd.name, *words)
-        for line in saved_conflicts(toplevel)
-        for cmd in _parse(line.partition("reapply them with: ")[2], split=True) or []
-        for words in (cmd.words, [word for word in cmd.words if word != "--index"])
-    }
-    if any(command[:2] == ("git", "rebase") for command in commands):
-        commands |= {
-            ("git", "rebase", f"--{step}") for step in ("continue", "skip", "abort")
-        }
-    return commands
-
-
-class PrimaryCheckoutGuard(GatePlugin):
-    """Blocks agent changes to a repo's primary checkout, so work happens in worktrees."""
-
-    def on_hook(
-        self, hook_name: str, *, logger: logging.Logger, **kwargs: object
-    ) -> HookResult | None:
-        """Block a branch-changing git or gh call in a primary checkout."""
-        if hook_name != PluginScope.PRE_SHELL:
-            return None
-        command = cast("str", kwargs.get("command") or "")
-        roots = cast("list[str]", kwargs.get("workspace_roots") or [])
-        commands = _parse(command, split=True) or []
-        for index, cmd in enumerate(commands):
-            if _primary_verb(cmd) is None:
-                continue
-            toplevel = is_primary(git_directory(commands, index, roots))
-            if (
-                toplevel is None
-                or (cmd.name, *cmd.words) in _reapply_commands(toplevel)
-                or (
-                    _primary_verb(cmd) == "push"
-                    and pushes_fast_forwarded_head(
-                        cmd.words, git_directory(commands, index, roots)
-                    )
-                )
-            ):
-                continue
-            return HookResult(block=_PRIMARY_MESSAGE)
-        return None

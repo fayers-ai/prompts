@@ -200,6 +200,18 @@ describe("landing", () => {
 		}
 	});
 
+	test("a fork that changes a file left uncommitted in the main checkout escalates with git's reason, not a moved base", async () => {
+		const repo = newRepo();
+		commit(repo, "shared.txt", "base", "add shared.txt");
+		fs.writeFileSync(path.join(repo, "shared.txt"), "local edit");
+		const tree = await writer(repo, "overlap");
+		commit(tree.path, "shared.txt", "fork edit");
+		const landing = await land({ tree, first: done });
+		assert.equal(landing.state, "escalated");
+		assert.match(landing.reason ?? "", /uncommitted changes in the main checkout block landing fork\/overlap: .*shared\.txt/s);
+		assert.doesNotMatch(landing.reason ?? "", /moved during the fork/);
+	});
+
 	test("a failed fork escalates", async () => {
 		const repo = newRepo();
 		const tree = await writer(repo, "failed");
