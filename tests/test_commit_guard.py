@@ -7,7 +7,6 @@ import json
 import logging
 import multiprocessing
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -102,6 +101,16 @@ def ran(
         success=success,
         **extra,
     )
+
+
+def _unstaged_names(repo: Path) -> set[str]:
+    out = subprocess.run(
+        ["git", "-C", str(repo), "diff", "--name-only"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return set(out.split())
 
 
 def _with_remote(repo: Path) -> list[str]:
@@ -364,7 +373,7 @@ class TestCommitGuard:
         ("command", "tool_result"),
         [("cd . && just", None), ("just > j.log 2>&1; echo rc=$?", "rc=0\n")],
     )
-    def test_a_commit_waits_until_the_fixes_of_a_run_are_staged(
+    def test_a_commit_stages_the_fixes_of_a_run(
         self, hook: RunHook, repo: Path, command: str, tool_result: str | None
     ) -> None:
         (repo / "a.txt").write_text("edited", encoding="utf-8")
@@ -380,15 +389,12 @@ class TestCommitGuard:
             changes=lambda: (repo / "a.txt").write_text("fixed", encoding="utf-8"),
             tool_result=tool_result,
         )
-        blocked = hook("PreShell", command="git commit -m x")
-        assert blocked is not None and "stage" in (blocked.block or "")
+        assert hook("PreShell", command="git commit -m x") is None
+        assert _unstaged_names(repo) == set()
         ran(hook, "timeout 600 just")
-        assert hook("PreShell", command="git commit -m x") is not None
-
-        subprocess.run(["git", "-C", str(repo), "add", "a.txt"], check=True)
         assert hook("PreShell", command="git commit -m x") is None
 
-    def test_a_commit_names_only_the_fixes_still_unstaged(
+    def test_a_commit_stages_only_the_fixes_still_unstaged(
         self, hook: RunHook, repo: Path
     ) -> None:
         def fix_files() -> None:
@@ -402,11 +408,8 @@ class TestCommitGuard:
         ran(hook, "just", changes=fix_files)
         subprocess.run([*git, "add", "a.txt"], check=True)
         subprocess.run([*git, "checkout", "--", "b.txt"], check=True)
-        blocked = hook("PreShell", command="git commit -m x")
-        assert blocked is not None
-        assert "c.txt" in (blocked.block or "")
-        assert "a.txt" not in (blocked.block or "")
-        assert "b.txt" not in (blocked.block or "")
+        assert hook("PreShell", command="git commit -m x") is None
+        assert _unstaged_names(repo) == set()
 
     @pytest.mark.parametrize(
         "command",
@@ -446,110 +449,18 @@ class TestCommitGuard:
         (repo / "run.sh").write_text("", encoding="utf-8")
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
         ran(hook, "just", changes=touch_justfile_and_fix_a)
-        blocked = hook("PreShell", command="git commit -m x")
-        assert blocked is not None and "a.txt" in (blocked.block or "")
-        assert "run.sh" in (blocked.block or "")
-        assert "justfile" not in (blocked.block or "")
+        assert hook("PreShell", command="git commit -m x") is None
+        assert _unstaged_names(repo) == set()
 
-    def test_a_commit_names_a_fix_that_only_changed_the_mode(
+    def test_a_commit_stages_a_fix_that_only_changed_the_mode(
         self, hook: RunHook, repo: Path
     ) -> None:
         (repo / "run.sh").write_text("", encoding="utf-8")
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
         (repo / "run.sh").write_text("edited", encoding="utf-8")
         ran(hook, "just", changes=lambda: (repo / "run.sh").chmod(0o755))
-        blocked = hook("PreShell", command="git commit -m x")
-        assert blocked is not None and "run.sh" in (blocked.block or "")
-
-    @pytest.mark.parametrize(
-        "lines",
-        [
-            ["git add a.txt || git commit -m x"],
-            ["false && git add a.txt; git commit -m x"],
-            ["git add a.txt | git commit -m x"],
-            ["git add a.txt & git commit -m x"],
-            ["(git add a.txt) && git commit -m x"],
-            ["git add a.txt && git reset a.txt && git commit -m x"],
-            ["git commit -m x && git add a.txt"],
-            *(
-                [f"git add {options} a.txt && git commit -m x"]
-                for options in ["-vp", "-nA", "--patc", "--dry", "--intent"]
-            ),
-            ["git add --refresh a.txt && git commit -m x"],
-            ["GIT_INDEX_FILE=/tmp/idx git add a.txt && git commit -m x"],
-            ["git add a.txt && git add -i && git commit -m x"],
-            ["git add a.txt && git add -e && git commit -m x"],
-            ["git add a.txt && git commit -m x b.txt"],
-            ['git add a.txt && git commit -m "$(git reset a.txt)"'],
-            ["git commit -F - <<'EOF'\nfix: x\nEOF"],
-            [
-                'git add a.txt && git commit -m "$(cat <<EOF\n$(git reset a.txt)\nEOF\n)"'
-            ],
-            ["git add a.txt && x=$(git reset a.txt) git commit -m x"],
-            [
-                "git add a.txt && git add justfile $(git reset -q a.txt) && git commit -m x"
-            ],
-            ["git add a.txt", "git commit -m x b.txt"],
-            ["git add a.txt", "git commit -om x -- b.txt"],
-            ["git add a.txt && git commit -m x && git push", "git commit -m x"],
-        ],
-    )
-    def test_a_commit_waits_for_fixes_an_earlier_step_may_not_stage(
-        self, hook: RunHook, repo: Path, lines: list[str]
-    ) -> None:
-        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-        ran(
-            hook,
-            "just",
-            changes=lambda: (repo / "a.txt").write_text("fixed", encoding="utf-8"),
-        )
-        for line in lines[:-1]:
-            if hook("PreShell", command=line) is None:
-                subprocess.run(line, shell=True, cwd=repo, check=True)
-        blocked = hook("PreShell", command=lines[-1])
-        assert blocked is not None and "`a.txt`" in (blocked.block or "")
-
-    def test_a_commit_sent_with_a_sibling_add_says_to_chain_them(
-        self, hook: RunHook, repo: Path
-    ) -> None:
-        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-        ran(
-            hook,
-            "just",
-            changes=lambda: (repo / "a.txt").write_text("fixed", encoding="utf-8"),
-        )
-        assert hook("PreShell", command="git add a.txt") is None
-        toplevel = subprocess.run(
-            ["git", "-C", str(repo), "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-        prefix = f"git -C {shlex.quote(toplevel)} add -- ':(literal)a.txt' &&"
-        (repo / "sub").mkdir()
-        for commit in (
-            "git commit -m x",
-            "git -C sub commit -m x",
-            f"cd .. && git -C {repo.name} commit -m x",
-        ):
-            blocked = hook("PreShell", command=commit)
-            assert blocked is not None
-            assert f"`{prefix}`" in (blocked.block or "")
-            cd, _, git = commit.rpartition("git ")
-            assert hook("PreShell", command=f"{cd}{prefix} git {git}") is None
-        blocked = hook("PreShell", command='git commit -m "$(printf x)"')
-        assert blocked is not None
-        assert "shell call of its own" in (blocked.block or "")
-        assert prefix not in (blocked.block or "")
-
-    def test_the_add_prefix_is_left_out_for_a_name_it_cannot_show(self) -> None:
-        name = os.fsdecode(b"bad\xff.txt")
-        assert commit_guard._add_prefix(Path("/r"), {name}) is None
-        assert commit_guard._add_prefix(Path("/r"), {"a`b.txt"}) is None
-        assert (
-            commit_guard._add_prefix(Path("/r"), {"a b.txt"})
-            == "git -C /r add -- ':(literal)a b.txt' &&"
-        )
+        assert hook("PreShell", command="git commit -m x") is None
+        assert _unstaged_names(repo) == set()
 
     def test_a_run_and_commit_after_cd_count_in_the_cd_directory(
         self, repo: Path, tmp_path: Path
@@ -572,7 +483,7 @@ class TestCommitGuard:
             is None
         )
 
-    def test_a_commit_waits_for_the_fixes_of_a_run_to_a_file_with_a_non_utf8_name(
+    def test_a_commit_stages_the_fixes_of_a_run_to_a_file_with_a_non_utf8_name(
         self, hook: RunHook, repo: Path
     ) -> None:
         name = os.fsdecode(b"caf\xe9.txt")
@@ -586,11 +497,8 @@ class TestCommitGuard:
             "just",
             changes=lambda: (repo / name).write_text("fixed", encoding="utf-8"),
         )
-        blocked = hook("PreShell", command="git commit -m x")
-        assert blocked is not None and "`caf\\xe9.txt`" in (blocked.block or "")
-
-        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
         assert hook("PreShell", command="git commit -m x") is None
+        assert _unstaged_names(repo) == set()
 
     def test_a_line_without_a_test_run_leaves_the_gate_undetected(
         self, hook: RunHook, monkeypatch: pytest.MonkeyPatch

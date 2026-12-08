@@ -817,17 +817,14 @@ def _named(names: set[str]) -> str:
     )
 
 
-def _add_prefix(toplevel: Path, names: set[str]) -> str | None:
-    """Return a `git -C <toplevel> add -- <names> &&` prefix that stages the names before a `git commit` in the same shell call, or None where a name cannot sit in a code span or is not valid UTF-8."""
-    try:
-        for name in names:
-            name.encode()
-    except UnicodeEncodeError:
-        return None
-    if any("\n" in name or "`" in name for name in names):
-        return None
+def _stage(toplevel: Path, names: set[str]) -> bool:
+    """Stage the names in the repo and report whether git accepted them."""
     pathspecs = [f":(literal){name}" for name in sorted(names)]
-    return f"{shlex.join(['git', '-C', str(toplevel), 'add', '--', *pathspecs])} &&"
+    return not subprocess.run(
+        ["git", "-C", str(toplevel), "add", "--", *pathspecs],
+        capture_output=True,
+        check=False,
+    ).returncode
 
 
 def _chained_steps(command: str, index: int) -> list[Any] | None:
@@ -1093,19 +1090,9 @@ class CommitGuard(GatePlugin):
                         if diff.returncode
                         else {n for n in os.fsdecode(diff.stdout).split("\0") if n}
                     )
-                    if unstaged:
+                    if unstaged and not _stage(repo[0], unstaged):
                         return HookResult(
                             block=f"MUST stage the fixes the test run made to {_named(unstaged)} before {submits or 'git commit'}."
-                            + (
-                                (
-                                    f" Put `{prefix}` right before the git commit in the same shell call: tool calls sent together run at the same time."
-                                    if _chained_steps(command, index)
-                                    and (prefix := _add_prefix(repo[0], unstaged))
-                                    else " Stage them in a shell call of its own, and wait for its result before the commit."
-                                )
-                                if verb == "commit"
-                                else ""
-                            )
                         )
                 left_out = verb == "commit" and _left_out(directory, words, set(fixes))
                 if left_out:

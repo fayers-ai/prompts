@@ -78,6 +78,14 @@ for (const [label, output, code, hint, tools = []] of [
 	});
 }
 
+test("a call to a missing tool names it and lists the tools of its server", async () => {
+	ext.pi.allTools = [{ name: "mcp__memory__search_nodes" }, { name: "mcp__memory__create_entities" }, { name: "mcp__slack__search" }] as typeof ext.pi.allTools;
+	const input = { code: "await tools.mcp__memory__find({})" };
+	const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
+	const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
+	assert.ok(hints.includes("Hint: tools.mcp__memory__find does not exist. Available mcp__memory__*: mcp__memory__create_entities, mcp__memory__search_nodes"));
+});
+
 const MCP_HINT = "Hint: an MCP result is an object, not a string: read its fields, or JSON.stringify it first";
 for (const [label, code, item] of [
 	["arrow callback", "const n = ALL_TOOLS.filter(n => n.startsWith('mcp__memory__'));", "n"],
@@ -85,7 +93,7 @@ for (const [label, code, item] of [
 	["for-of loop", "for (const tool of ALL_TOOLS) { if (tool.includes('memory')) out.push(tool); }", "tool"],
 ]) {
 	test(`a string method on an ALL_TOOLS item gets the ALL_TOOLS hint first: ${label}`, async () => {
-		ext.pi.allTools = [];
+		ext.pi.allTools = [{ name: "mcp__memory__search_nodes" }] as typeof ext.pi.allTools;
 		const input = { code: `${code}\nawait tools.mcp__memory__search_nodes({})` };
 		const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
 		const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
