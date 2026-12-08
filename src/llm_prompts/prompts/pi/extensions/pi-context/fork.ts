@@ -21,7 +21,7 @@ import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thous
 import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts";
-import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts";
+import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts"; import { cacheKeyOf, resumeKey, warmUp } from "./forks/cache/warmup.ts";
 import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedValue } from "./installed.ts";
 
@@ -284,33 +284,6 @@ function publishStub(files: string, dir: string): void {
 	}
 }
 
-const WARMUP_MS = 60_000;
-const warming = new Map<string, Promise<void>>();
-
-/** Waits up to `WARMUP_MS` for the cold worker with the same prompt prefix `key` that is still on its first request, so this one reads its cache. Without one, this worker leads: the returned function ends its first request. */
-export async function warmUp(key: string, onWait?: (waiting: boolean) => void, signal?: AbortSignal): Promise<() => void> {
-	const leader = warming.get(key);
-	if (!leader) {
-		let release!: () => void;
-		const first = new Promise<void>((resolve) => (release = resolve));
-		warming.set(key, first);
-		return () => {
-			if (warming.get(key) === first) warming.delete(key);
-			release();
-		};
-	}
-	onWait?.(true);
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	await Promise.race([leader, new Promise<void>((resolve) => {
-		timer = setTimeout(resolve, WARMUP_MS);
-		signal?.addEventListener("abort", () => resolve(), { once: true });
-	})]);
-	clearTimeout(timer);
-	if (warming.get(key) === leader) warming.delete(key);
-	onWait?.(false);
-	return () => undefined;
-}
-
 const jsonl = (records: unknown[]) => records.map((record) => `${JSON.stringify(record)}\n`).join("");
 
 function relayDialog(name: string, ctx: ExtensionContext) {
@@ -356,6 +329,8 @@ export type DelegateOptions = {
 	files?: string;
 	/** Continue the session already in `files` instead of seeding a new one. */
 	resume?: boolean;
+	/** With `resume`: wait for another fork resuming on the same prompt prefix to end its first request, as the prefix's cache expired. */
+	stagger?: boolean;
 	/** Starts without naming the role: a stub that cold workers of every role copy. */
 	stub?: boolean;
 	/** Keeps the run's files when the delegate ends, so a lost run can resume. */
@@ -371,7 +346,7 @@ export type DelegateOptions = {
 };
 
 /** Runs the role's session on a copy of the given entries with main's model, thinking level and directory, or as a cold worker with `model`, and returns its first turn. */
-export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, { role, mode, name, entries = [], message, signal, command, runId = newRunId(), model, mcp, forward, worktree, repo, cwd, files = path.join(getAgentDir(), "pi-context", randomUUID()), resume, stub, keep, continuable, onChild, onWarmup, onTurn }: DelegateOptions): Promise<Turn & Pick<Run, "lastRequestAt" | "context">> {
+export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, { role, mode, name, entries = [], message, signal, command, runId = newRunId(), model, mcp, forward, worktree, repo, cwd, files = path.join(getAgentDir(), "pi-context", randomUUID()), resume, stagger, stub, keep, continuable, onChild, onWarmup, onTurn }: DelegateOptions): Promise<Turn & Pick<Run, "lastRequestAt" | "context">> {
 	if (!ctx.model) throw new Error("Cannot start a delegate without a model.");
 	const session = resume && model ? sessionFileOf(files, true) : undefined;
 	if (resume && model && !session) throw new Error("The cold worker's session is gone.");
@@ -425,7 +400,8 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 			Object.assign(last, { lastRequestAt: Date.now(), context: input + output + cacheRead + cacheWrite });
 			warmed?.();
 		});
-		if (model && !session) warmed = await warmUp(JSON.stringify([model, stubRole(role).name, stubRole(role).skills, childCwd, main ?? route]), onWarmup, signal);
+		const prefix = resume ? stagger && resumeKey(files, Boolean(model)) : model && JSON.stringify([model, stubRole(role).name, stubRole(role).skills, childCwd, main ?? route]);
+		if (prefix) warmed = await warmUp(prefix, onWarmup, signal);
 		const roleChanged = started !== undefined && !started.stub && started.role.name !== role.name;
 		const announced = mode === "cold" || roleChanged;
 		const roleChange = roleChanged ? `Your role is now ${role.name}. Earlier role instructions no longer apply.` : "";
@@ -572,15 +548,6 @@ function cachedHint(runs: Run[], role: string, dir: string, priceOfRun: (run: Ru
 	return [...lines, "fork_resume({name, task}) is cheaper than a fresh fork"].join("\n");
 }
 
-/** The prompt cache key the session in run directory `files` sends: a cold worker's own, else main's from its lead prefix. */
-const cacheKeyOf = (files: string): string | undefined => {
-	const key = (name: string, field: string): string | undefined => {
-		const text = readText(path.join(files, name));
-		return text ? JSON.parse(text)[field] : undefined;
-	};
-	return key("handshake.json", "cacheKey") ?? key(LEAD_PREFIX_FILE, "prompt_cache_key");
-};
-
 const readText = (file: string) => {
 	try {
 		return fs.readFileSync(file, "utf8");
@@ -670,7 +637,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	if (background.capacity) background.capacity.live = (pool) => pools[pool].live;
 
 	/** Starts the delegate of a registered run in the background, which reports its end to `background`. */
-	function startRun(ctx: ExtensionToolContext, run: { id: string; name: string; ref: string; role: Role; tree?: Worktree; target?: string; model?: string; files: string; reloaded?: boolean; mode: ForkMode; pool?: Pool }, delegate: Pick<DelegateOptions, "entries" | "message" | "resume" | "stub">) {
+	function startRun(ctx: ExtensionToolContext, run: { id: string; name: string; ref: string; role: Role; tree?: Worktree; target?: string; model?: string; files: string; reloaded?: boolean; mode: ForkMode; pool?: Pool }, delegate: Pick<DelegateOptions, "entries" | "message" | "resume" | "stagger" | "stub">) {
 		const { id: runId, name, ref, tree } = run;
 		const merged: { landing?: Landing; waited?: string } = {};
 		const runSignal = background.track(runId);
@@ -898,7 +865,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		const { queued } = run;
 		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, startedAt: Date.now(), endedAt: undefined, endedBy: undefined, queued: undefined, ...(!queued && { queuedAt: undefined }), ...(turns && { turnLimit: budgetTurns(registry, run.id, turns) }), ...(priority && { priority }) });
 		const message = queued?.message ?? `${worktreeLine(run.tree)}Your session stopped before you finished. Continue the task from where you left off, and end by calling reply.`;
-		const delegate = queued ? { entries: JSON.parse(readText(path.join(run.files, QUEUED_ENTRIES)) ?? "[]") as SessionEntry[], message, resume: queued.resume } : { message, resume: true };
+		const delegate = queued ? { entries: JSON.parse(readText(path.join(run.files, QUEUED_ENTRIES)) ?? "[]") as SessionEntry[], message, resume: queued.resume, stagger: reloaded } : { message, resume: true, stagger: reloaded };
 		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${callId}`, role: ROLES[run.role as keyof typeof ROLES], tree: run.tree, target: run.target, model: queued?.model ?? run.model, files: run.files, reloaded, mode: queued?.mode ?? "resume" }, delegate);
 	}
 
@@ -930,7 +897,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, role: role.name, ...(upgrade && { agent: undefined }), task, work: work ?? background.capacity?.resumedAsk?.({ name: run.name, task }, run) ?? run.work, turnLimit: startTurns(role.name, turns), priority, turnsUsed: undefined, tree, worktree: tree?.path, branch: tree?.branch, ...(home && { target: sameDir(home, ctx.cwd) ? undefined : home }), startedAt: Date.now(), endedAt: undefined, endedBy: undefined, outcome: undefined, notify: undefined, next: undefined, nextWork: undefined, nextTurns: undefined, nextPriority: undefined });
 		const rewind = context > RESUME_REWIND_TOKENS ? `Your context is ~${thousands(context)} tokens. Before this task, checkpoint rewind the finished work of earlier tasks into a summary.\n` : "";
 		const message = `${upgrade ? "You are now a writer, so you may edit, commit and make the writes your task needs.\n" : ""}${worktreeLine(tree, home, task)}${summary === false ? rewind : `Summary of your session so far:\n${summary}\n\n`}Task: ${withNamedRefs(branchOf(ctx.sessionManager), task)}`;
-		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${toolCallId}`, role, tree, target: run.target ?? run.cwd, model: cold ? (run.model ?? (ctx.model && `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}`)) : run.model, files: run.files, mode: cold ? "cold" : "resume" }, { message, resume: !cold });
+		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${toolCallId}`, role, tree, target: run.target ?? run.cwd, model: cold ? (run.model ?? (ctx.model && `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}`)) : run.model, files: run.files, mode: cold ? "cold" : "resume" }, { message, resume: !cold, stagger: cacheLeftMs(run) === 0 });
 		return { content: [{ type: "text" as const, text: `continued fork ${run.name}${cold ? ` cold with a summary: ${context <= WARM_FORK_MAX_TOKENS ? `its cache expired and it holds ~${thousands(context)} tokens, over ${thousands(IDLE_RESUME_MAX_TOKENS)}` : `it holds ~${thousands(context)} tokens, over ${thousands(WARM_FORK_MAX_TOKENS)}`}` : ""} (background)${upgrade ? " as a writer" : ""}` }], details: { name: run.name, runId: run.id } };
 	}
 
