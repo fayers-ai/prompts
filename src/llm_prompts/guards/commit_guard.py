@@ -103,6 +103,7 @@ class _Gate(TypedDict):
     all: NotRequired[list[str]]
     any: NotRequired[list[str]]
     match: NotRequired[_Match]
+    unless: NotRequired[_Match]
 
 
 def _parse(command: str, split: bool = False) -> list[ParsedCommand] | None:
@@ -240,23 +241,24 @@ def _detected_gate(toplevel: Path, removed: set[str]) -> _TestRun | None:
             continue
         every = gate.get("all", [])
         some = gate.get("any")
-        match = gate.get("match")
         if not all(map(present, every)):
             continue
         if some is not None and not any(map(present, some)):
             continue
-        file = match and (
-            match.get("file")
-            or next((n for n in [*every, *(some or [])] if present(n)), None)
-        )
-        if match and not (
-            file
-            and present(file)
-            and re.search(
-                match["pattern"],
-                (toplevel / file).read_text(encoding="utf-8", errors="replace"),
-                re.MULTILINE,
+        found = next((n for n in [*every, *(some or [])] if present(n)), None)
+        if any(
+            rule
+            and wanted
+            != bool(
+                (file := rule.get("file") or found)
+                and present(file)
+                and re.search(
+                    rule["pattern"],
+                    (toplevel / file).read_text(encoding="utf-8", errors="replace"),
+                    re.MULTILINE,
+                )
             )
+            for rule, wanted in ((gate.get("match"), True), (gate.get("unless"), False))
         ):
             continue
         return _from_gate(gate, source)
