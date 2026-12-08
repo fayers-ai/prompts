@@ -130,6 +130,28 @@ def _primary_branch(directory: str, remote: str) -> str | None:
     )
 
 
+def resets_to_landed_upstream(words: list[str], directory: str) -> bool:
+    """Report whether a hard or keep reset to the upstream from a clean tree drops only commits the upstream holds by patch id."""
+    args = words[subcommand_at(words) + 1 :]
+    options = {word for word in args if word.startswith("-")}
+    positional = [word for word in args if not word.startswith("-")]
+    if options not in ({"--hard"}, {"--keep"}) or len(positional) != 1:
+        return False
+    target = _git_lines(
+        directory, "rev-parse", "-q", "--verify", f"{positional[0]}^{{commit}}"
+    )
+    upstreams = [
+        _git_lines(directory, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}")
+        for ref in ("@{u}", "refs/llm-prompts/upstream")
+    ]
+    if not target or target not in upstreams:
+        return False
+    if _git_lines(directory, "status", "--porcelain", "--untracked-files=all") != []:
+        return False
+    cherry = _git_lines(directory, "cherry", target[0], "HEAD")
+    return cherry is not None and all(line.startswith("- ") for line in cherry)
+
+
 def pushes_fast_forwarded_head(words: list[str], directory: str) -> bool:
     """Report whether a plain push of the primary branch from a clean tree sends only commits a fast-forward merge or pull brought in."""
     args = words[subcommand_at(words) + 1 :]
