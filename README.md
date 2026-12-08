@@ -268,7 +268,7 @@
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
 | tests/test\_conftest.py                                                  |      112 |        4 |     96% |196-198, 211 |
 | tests/test\_contribute.py                                                |      508 |        0 |    100% |           |
-| tests/test\_contribute\_worktrees.py                                     |     2821 |        0 |    100% |           |
+| tests/test\_contribute\_worktrees.py                                     |     2827 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |       95 |        0 |    100% |           |
@@ -356,7 +356,7 @@
 | tests/watch/test\_runner.py                                              |      127 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **50605** |  **904** | **98%** |           |
+| **TOTAL**                                                                | **50611** |  **904** | **98%** |           |
 
 
 ## Setup coverage badge
