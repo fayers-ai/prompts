@@ -1,6 +1,7 @@
 # Context Window Management
 
 ## Efficient Tools
+- Where code (a script, hook or injected context) can do a step, MUST do it in code, deterministically, not with a model call
 - SHOULD use dedicated read/search/edit/write tools over shell commands for file operations - a dedicated tool returns only the relevant content
 - MUST NOT read or filter a whole file's contents via shell commands (e.g. `cat`, `grep`, `head`, `tail`) when a dedicated read/search tool is available
 - MUST NOT read an entire large file at once. MUST search it with a targeted query/pattern, or read it in bounded chunks.
