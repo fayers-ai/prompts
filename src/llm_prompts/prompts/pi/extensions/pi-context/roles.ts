@@ -6,7 +6,7 @@ import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEve
 import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
-import { onlyRuns, pathWords, QUOTED } from "./guard/inline.ts";
+import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./guard/inline.ts";
 import { DEFAULT_GROWTH_TOKENS, growthTracker, type Entry } from "./pace/growth.ts";
 
 export type Role = {
@@ -340,20 +340,23 @@ const resetsInlineWork = ({ message }: Entry) =>
  * In a top-level session with the fork tool active, blocks a work call once context grew by `llmPrompts.inlineGuard.tokens` tokens since the last fork, fork_resume, fork_steer or ask_user result or successful checkpoint rewind, across user messages and reloads.
  * The results of a codemode script's calls count as they land. A delegate's MCP call that main runs for it is not blocked.
  * Exempt: shell commands of `commands`, with file writes before them, MCP tools of `mcp`, a result_fetch of a fork report, and a read of a file that a user message or tool result named by path since then, or that `mayReadDoc` allows.
+ * Also exempt since then: a non-shell call whose input strings, other than `action`, a user message or an earlier allowed call named, and a result_fetch or result_query of a ref a tool result named.
  */
 export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()): void {
 	const mayRead = docReader(pi, agentDir);
 	const growth = growthTracker(pi, resetsInlineWork);
 	const named = new Set<string>();
+	const targets = new Set<string>();
 	let anchor: string | undefined;
 	let warned = false;
-	const learn = (text: string) => {
+	const learn = (text: string, names: string[] = []) => {
 		for (const word of pathWords(text)) named.add(word);
+		for (const name of names) targets.add(name);
 	};
-	pi.on("input", ({ text, source }) => void (source !== "extension" && learn(text)));
+	pi.on("input", ({ text, source }) => void (source !== "extension" && learn(text, words(text))));
 	const scripts = new Set<string>();
 	pi.on("tool_result", ({ toolName, toolCallId, parentToolCallId, content }) => {
-		for (const part of content ?? []) if (part.type === "text") learn(part.text);
+		for (const part of content ?? []) if (part.type === "text") learn(part.text, resultRefs(part.text));
 		if (toolName === "codemode" && parentToolCallId === undefined) scripts.delete(toolCallId);
 	});
 	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId, input }, ctx) => {
@@ -362,7 +365,7 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		if (toolName === "codemode") return void scripts.add(toolCallId);
 		if (pi.getFlag("orchestrate") === true || !matches(INLINE_WORK_TOOLS, toolName) || !pi.getActiveTools().includes("fork")) return undefined;
 		const measure = growth(ctx);
-		if (measure.anchor !== anchor) named.clear();
+		if (measure.anchor !== anchor) for (const set of [named, targets]) set.clear();
 		anchor = measure.anchor;
 		const settings = ((pi.getSettings?.() as { llmPrompts?: { inlineGuard?: InlineGuardSettings } } | undefined)?.llmPrompts?.inlineGuard ?? {}) as InlineGuardSettings;
 		if (settings.limit !== undefined && !warned) {
@@ -372,10 +375,13 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		if (toolName === "bash" && typeof input.command === "string" && onlyRuns(input.command, stringsOr(settings.commands, INLINE_EXEMPT_COMMANDS))) return undefined;
 		if (toolName.startsWith("mcp__") && matches(stringsOr(settings.mcp, INLINE_EXEMPT_MCP), toolName)) return undefined;
 		if (toolName === "result_fetch" && /^rc-fork-/.test(String(input.ref))) return undefined;
+		const values = toolName === "bash" ? [] : inputStrings(input);
+		if (values.length && values.every((value) => targets.has(value))) return undefined;
 		const target = (input as { path?: unknown }).path;
 		if (toolName === "read" && typeof target === "string" && target && (mayRead(target, ctx.cwd) || [...named].some((word) => samePath(word, target, ctx.cwd)))) return undefined;
 		const tokens = typeof settings.tokens === "number" ? settings.tokens : DEFAULT_GROWTH_TOKENS;
 		if (measure.tokens >= tokens) return { block: true, reason: `~${Math.round(measure.tokens / 1000)}K tokens of context grew inline since the last fork or checkpoint rewind. Nothing in this call ran. checkpoint rewind the finished work, or fork one reader for the next lookup. A mark does not reset this.` };
+		for (const value of values) targets.add(value);
 		return undefined;
 	});
 }

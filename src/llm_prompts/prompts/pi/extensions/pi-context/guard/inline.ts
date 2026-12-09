@@ -12,9 +12,15 @@ export function onlyRuns(command: string, prefixes: string[]): boolean {
 	return /\S/.test(command) && parts.every((part, index) => runs[index] || (index < last && FILE_WRITE.test(part)));
 }
 
-/** The words of `text` that may name a file, stripped of quotes, trailing punctuation and a grep-style `:<line>:` suffix. */
-export const pathWords = (text: string): string[] =>
-	text.split(/\s+/).flatMap((word) => {
-		const named = word.replace(/^[`'"(<[@]+|[`'")>\],.:;!?]+$/g, "");
-		return /[./]/.test(named) ? [named, named.split(":")[0]] : [];
-	});
+/** The words of `text`, stripped of quotes and trailing punctuation. */
+export const words = (text: string): string[] => text.split(/\s+/).map((word) => word.replace(/^[`'"(<[@]+|[`'")>\],.:;!?]+$/g, ""));
+
+/** The words of `text` that may name a file, also without a grep-style `:<line>:` suffix. */
+export const pathWords = (text: string): string[] => words(text).flatMap((named) => (/[./]/.test(named) ? [named, named.split(":")[0]] : []));
+
+/** The result refs that `text` names. */
+export const resultRefs = (text: string): string[] => [...text.matchAll(/\brc-[\w./-]*\w/g)].map(([ref]) => ref);
+
+/** The string values in `value`, except those of an `action` key. */
+export const inputStrings = (value: unknown, key = ""): string[] =>
+	typeof value === "string" ? (key === "action" ? [] : [value]) : Array.isArray(value) ? value.flatMap((item) => inputStrings(item, key)) : value && typeof value === "object" ? Object.entries(value).flatMap(([name, item]) => inputStrings(item, name)) : [];
