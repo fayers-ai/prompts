@@ -112,7 +112,7 @@ export async function start(params: Record<string, unknown>, cwd = process.cwd()
 		model: { provider: "prov", id: state.leadModel, cost: MODEL_COSTS[state.leadModel] },
 		modelRegistry: { find: (_provider: string, id: string) => ({ contextWindow: 200_000, cost: MODEL_COSTS[id] }), getAvailable: () => ["claude-sonnet-4-6", "claude-sonnet-5-5", "claude-opus-4-1", "gpt-5"].map((id) => ({ provider: "prov", id })) },
 		getContextUsage: () => ({ tokens: contextTokens ?? state.mainContext, contextWindow: 200_000, percent: 0 }),
-		sessionManager: { getBranch: () => branch, getHeader: () => ({ type: "session", version: 3, id: "main-id", timestamp: "t", cwd }), getSessionId: () => "main-id" },
+		sessionManager: { getBranch: () => branch, getHeader: () => ({ type: "session", version: 3, id: "main-id", timestamp: "t", cwd }), getSessionId: () => "main-id", getEntries: () => appended.map(([customType, data]) => ({ type: "custom", customType, data })) },
 	};
 	const execute = tools.fork.execute;
 	tools.fork = { ...tools.fork, execute: async (...args: unknown[]) => settle(await execute(...args), appended, sent) };

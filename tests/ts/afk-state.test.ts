@@ -98,6 +98,25 @@ test("registerAfkState writes the file at turn end, keeps the answer, and remove
 	assert.equal(fs.existsSync(file("s1.pid")), false);
 });
 
+test("a reload keeps the AFK state file and answer, and a quit removes them", () => {
+	const { dir, file } = setup();
+	const { pi, fire } = fakePi([]);
+	registerAfkState(pi as any, dir, () => true);
+	fire("turn_end");
+	fire("session_shutdown", { reason: "reload" });
+	assert.equal(afkActive(dir), true);
+	assert.equal(fs.existsSync(file("s1.pid")), true);
+	const reloaded = fakePi([]);
+	const afkAfterReload = registerAfkState(reloaded.pi as any, dir, () => true);
+	reloaded.fire("session_start", { reason: "reload" });
+	assert.equal(afkAfterReload(), true);
+	assert.equal(afkActive(dir), true);
+	assert.equal(fs.existsSync(file("s1.pid")), true);
+	reloaded.fire("session_shutdown", { reason: "quit" });
+	assert.equal(afkAfterReload(), false);
+	assert.equal(fs.existsSync(file("s1.pid")), false);
+});
+
 const askUser = { toolName: "ask_user" };
 
 test("going AFK and coming back leave the tool list unchanged, and ask_user calls are blocked only while AFK", () => {

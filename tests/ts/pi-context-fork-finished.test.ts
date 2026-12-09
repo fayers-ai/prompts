@@ -128,6 +128,22 @@ describe("fork tool", () => {
 			}
 		});
 
+		test("a cold worker that waits on a stub build when the session reloads starts again in the next session", async () => {
+			limit(1);
+			const gate = path.join(agentDir, "gate-stub-reload");
+			const { sent, ctx, background, handlers, begin, launch } = await start({ task: `STUB_GATE:${gate}`, name: "holder" });
+			await launch({ task: "STUB_REPORT", name: "waiter", model: "prov/cheap" });
+			background.shutdown();
+			await handlers.session_shutdown({ reason: "reload" });
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			await begin({ reason: "reload" }, ctx);
+			fs.writeFileSync(gate, "");
+			await eventually(() => registryOf().all().find((run) => run.name === "waiter")?.state === "done");
+			assert.equal(registryOf().all().find((run) => run.name === "waiter")?.state, "done");
+			assert.ok(sent.some(([message]) => /resumed forks: waiter/.test(message.content)));
+			assert.ok(!sent.some(([message]) => /waiter failed|was not published/.test(message.content)));
+		});
+
 		test("a stub build neither refreshes nor removes a lock that another build took over", async () => {
 			limit(1);
 			const staleMs = STUB_LOCK.staleMs;

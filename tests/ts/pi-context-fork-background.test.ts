@@ -272,6 +272,28 @@ describe("fork tool", () => {
 			}
 		});
 
+		test("a reload resumes the forks it ended on the next turn of a run that began before the session started", async () => {
+			const modes = path.join(agentDir, "early-run-modes.log");
+			try {
+				process.env.STUB_MODES = modes;
+				const { background, ctx, handlers, sent } = await start({ task: "STUB_HANG", name: "cut" });
+				const run = () => registryOf().all().find((candidate) => candidate.name === "cut")!;
+				await childStarted(modes, run().id);
+				await background.shutdown();
+				registryOf().update(run().id, { endedBy: "reload" });
+				reopen();
+				assert.equal(await handlers.before_agent_start({ messageType: "custom", message: { customType: "pi-context-results", content: "digest" } }, ctx), undefined);
+				await handlers.session_start({ reason: "reload" }, ctx);
+				await handlers.turn_start({ type: "turn_start", turnIndex: 1, timestamp: Date.now() }, ctx);
+				await childStarted(modes, run().id, "resume");
+				assert.ok(sent.some(([message]) => message.content === "resumed forks: cut"));
+				assert.equal(run().state, "running");
+				await background.shutdown();
+			} finally {
+				delete process.env.STUB_MODES;
+			}
+		});
+
 		test("a queued fork resumes across reloads without counting toward the automatic resume limit", async () => {
 			const modes = path.join(agentDir, "queued-modes.log");
 			try {

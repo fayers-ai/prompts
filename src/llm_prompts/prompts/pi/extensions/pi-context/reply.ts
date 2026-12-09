@@ -77,7 +77,7 @@ export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 	pi.on("agent_before_settle", (event) => {
 		if (replied || outcomeInText || nudged || event.outcome !== "completed" || registryOf().live().length) return;
 		nudged = true;
-		return { entries: [...event.entries, { type: "custom_message", customType: "reply-nudge", content: "If your task is finished, call reply. If you are waiting on forks or processes you started, end your turn and keep waiting.", display: false }], continue: true };
+		return { entries: [...event.entries, { type: "custom_message", customType: "reply-nudge", content: "If your task is finished, call reply. If you are waiting on forks you started, end your turn and keep waiting.", display: false }], continue: true };
 	});
 	pi.on("input", () => {
 		replied = false;

@@ -40,6 +40,14 @@ describe("Background", () => {
 		assert.deepEqual((sent[0][0] as any).details, { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc", replyRef: "rc" }], footer: "1 running", wakes: true });
 	});
 
+	test("a run that fails while the session shuts down does not start a turn", async () => {
+		const closing = background.shutdown();
+		registry.start(run("c"));
+		background.finish(ctx(), "c", { state: "failed" }, "boom");
+		await closing;
+		assert.deepEqual(sent.filter(([, options]) => options?.triggerTurn), []);
+	});
+
 	test("a finished run records the ref its reply names, apart from its result ref", () => {
 		background.finish(ctx(), "a", done(), "OUTCOME done ref:https://github.com/o/r/pull/7");
 		assert.deepEqual([registry.get("a")?.ref, registry.get("a")?.replyRef], ["rc", "https://github.com/o/r/pull/7"]);

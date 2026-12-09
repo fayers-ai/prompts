@@ -10,7 +10,7 @@ useEnv({ PI_CONTEXT_CHILD: "" });
 
 type Loaded = Awaited<ReturnType<typeof loadExtension>>;
 
-async function runCommand(ext: Loaded, idle: boolean, loadNew = true) {
+async function runCommand(ext: Loaded, idle: boolean, loadNew = true, busyAfter = false) {
 	const copies: Loaded[] = [];
 	let reloads = 0;
 	const reload = async () => {
@@ -18,6 +18,8 @@ async function runCommand(ext: Loaded, idle: boolean, loadNew = true) {
 		if (!loadNew) return;
 		const copy = await loadExtension("reload-now");
 		copies.push(copy);
+		const send = copy.pi.sendUserMessage;
+		if (busyAfter) copy.pi.sendUserMessage = async (...args: Parameters<typeof send>) => (args[1]?.deliverAs ? send(...args) : Promise.reject(new Error("Agent is already processing.")));
 		await copy.fire("session_start", { reason: "reload" }, copy.ctx);
 	};
 	await ext.runCommand("reload-now", "", ext.makeCtx({ isIdle: () => idle, reload }));
@@ -64,7 +66,13 @@ describe("reload_now", () => {
 	test("the command reloads, then the new copy continues the task", async () => {
 		const ext = await loadExtension("reload-now");
 		const { copies: [copy] } = await runCommand(ext, true);
-		assert.deepEqual(copy.pi.sent, [[CONTINUE]]);
+		assert.deepEqual(copy.pi.sent, [[CONTINUE, { deliverAs: "followUp" }]]);
 		assert.deepEqual(ext.pi.sent, []);
+	});
+
+	test("the new copy continues the task when a run already started after the reload", async () => {
+		const ext = await loadExtension("reload-now");
+		const { copies: [copy] } = await runCommand(ext, true, true, true);
+		assert.deepEqual(copy.pi.sent, [[CONTINUE, { deliverAs: "followUp" }]]);
 	});
 });

@@ -16,7 +16,7 @@ export default function (pi: ExtensionAPI) {
 	let warnedForks = "";
 
 	pi.on("session_start", (event, ctx) => {
-		if (event.reason === "reload") resumes.set(ctx.sessionManager.getSessionId(), () => pi.sendUserMessage(CONTINUE_MESSAGE));
+		if (event.reason === "reload") resumes.set(ctx.sessionManager.getSessionId(), () => pi.sendUserMessage(CONTINUE_MESSAGE, { deliverAs: "followUp" }));
 	});
 
 	pi.on("agent_settled", (event) => {
