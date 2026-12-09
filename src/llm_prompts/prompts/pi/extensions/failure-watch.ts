@@ -172,7 +172,7 @@ const registry = () => watcherRegistry((key) => installedValue(key));
 /** Asks the watcher model about one turn for these watchers, records the call's usage for the session totals, and returns the call's cost, token counts, the note lines of each watcher's findings, and any failure. */
 async function askWatcher(pi: ExtensionAPI, ctx: ExtensionContext, model: Model, watchers: Watcher[], turn: string): Promise<WatcherCall> {
 	const answer = await ctx.modelRegistry
-		.streamSimple(model, { systemPrompt: watcherPrompt(watchers), messages: [{ role: "user", content: turn, timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS })
+		.streamSimple(model, { systemPrompt: watcherPrompt(watchers), messages: [{ role: "user", content: turn, timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS, cacheRetention: "none" })
 		.result();
 	if (answer.usage) pi.appendUsage({ kind: "watcher", provider: model.provider, model: model.id, usage: answer.usage, note: watchers.map(({ name }) => name).join(", ") });
 	const usage = { cost: answer.usage?.cost?.total ?? 0, inputTokens: answer.usage?.input ?? 0, outputTokens: answer.usage?.output ?? 0 };
