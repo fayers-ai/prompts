@@ -116,6 +116,14 @@ describe("reply-quote", () => {
 		for (const [text, source] of [["note", "extension"], ["task", "rpc"], ["/tpl x", "interactive"]]) assert.equal(await ext.fire("input", { text, source }, ctx), undefined);
 	});
 
+	test("the user message display hides its id tag", async () => {
+		const { ext } = await setup([]);
+		const show = (markdown: string) => ext.pi.markdownTransformer(markdown, { messageType: "user", isStreaming: false }) as string;
+		assert.equal(show("fix the build\n\n[#u3]"), "fix the build");
+		assert.equal(show("see [#u3] above"), "see [#u3] above");
+		assert.deepEqual(ext.pi.markdownTransformerOptions, { messageTypes: ["assistant", "user"] });
+	});
+
 	test("a quote naming a message id picks that user message, and the id stays out of the quote", async () => {
 		const branch = [user("u1", "fix the build\n\n[#u1]"), assistant("a1", "Fixed."), user("u2", "now the docs\n\n[#u2]"), assistant("a2", "Done.")];
 		const { ext, ctx, render } = await setup(branch);
