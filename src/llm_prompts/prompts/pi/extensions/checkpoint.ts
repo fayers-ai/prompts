@@ -1,8 +1,8 @@
 // Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. The fold keeps the text of replies already sent, and its message says they were sent. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind folds raw instead when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
-// Also appends a short checkpoint reminder to a tool result each time another threshold of tool-result tokens builds up since the last checkpoint call, across user messages. Only the first reminder after a checkpoint call carries the advice.
-// Once per run it also names the mark or tool call to rewind to, when the run's tokens cost more to carry than a rewind costs.
+// Also appends a short checkpoint reminder to a tool result each time another threshold of context growth builds up since the last checkpoint call or compaction, across user messages and reloads. Only the first reminder after a checkpoint call carries the advice.
+// It also names the mark or tool call to rewind to, when that growth costs more to carry than a rewind costs, again after each further threshold.
 // Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
-// Config: config.toml [context] nudge_tokens (tool-result tokens per nudge, default 25000, after at least MIN_RUN_CALLS calls)
+// Config: config.toml [context] nudge_tokens (tokens of context growth per nudge, default 25000)
 // Config: config.toml [context] ceiling_tokens (context tokens at which a main session is told once to rewind, then compact, default 160000)
 // Config: config.toml [context] pace_minutes (minutes left before the context limit at which a main session gets a pace note, default "15 5". The limit is the lower of ceiling_tokens and the window minus compaction.reserveTokens)
 // A pace note also reports a 50% or larger change of the session tree's token rate, at most once per 10 minutes. Its numbers come from context-total's "llm-prompts:pace" event, and the ceiling reminder replaces it in the same result.
@@ -16,17 +16,14 @@ import { installedOr } from "./pi-context/installed.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
 import { clickToOpen, forgetClick } from "./pi-context/click-open.ts";
+import { DEFAULT_GROWTH_TOKENS, foldRegion, growthTracker, sentText, textTokens, type Block, type Details, type Entry, type Message, type Projected } from "./pi-context/pace/growth.ts";
 
-type Block = { type: string; id?: string; name?: string; text?: string; arguments?: unknown };
-type Details = { action?: "mark" | "rewind"; name?: string; target?: string; mode?: "summary" | "raw"; summary?: string };
-type Message = { role: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean; details?: Details; customType?: string };
-type Entry = { id: string; type: string; message?: Message };
-type Projected = { sourceEntry: Entry; messages: Message[] };
 type Mark = { name: string; resultEntryId: string; callId: string };
 type Call = { name: string; callId: string; args: unknown };
 
 const RECENT_CALLS = 5;
-const KEEP_USING_CHECKPOINTS = "Keep using checkpoints: rewind after each detour.";
+const KEEP_USING_CHECKPOINTS = "Keep using checkpoints: rewind each finished task or detour, not just the last few calls.";
+const LEGACY_KEEP_USING = "Keep using checkpoints: rewind after each detour.";
 const RESERVED_NAMES = ["user", "turn"];
 const STARTED_FORK = /(?:^|[\s"'[,])(?:started|queued|waiting) (?:fork|cold worker) ([a-z0-9-]{1,24})(?=[\s("']|$)/g;
 const FOLD_HEADER = /^\[checkpoint (?:summary|raw) to "[^"]*"\]/;
@@ -46,7 +43,8 @@ const isFold = (message: Message): boolean => message.customType === FOLD_TYPE |
 /** A fold's text without its trailing checkpoint reminder, which the new fold adds once. */
 const foldOutcome = (message: Message): string => {
 	const fold = text(message.content);
-	return fold.endsWith(`\n\n${KEEP_USING_CHECKPOINTS}`) ? fold.slice(0, -KEEP_USING_CHECKPOINTS.length - 2) : fold;
+	const suffix = [KEEP_USING_CHECKPOINTS, LEGACY_KEEP_USING].find((line) => fold.endsWith(`\n\n${line}`));
+	return suffix ? fold.slice(0, -suffix.length - 2) : fold;
 };
 
 function visibleMarks(entries: Projected[]): Mark[] {
@@ -141,36 +139,11 @@ function rawResults(messages: Message[]): string {
 		.join("\n\n");
 }
 
-export const DEFAULT_NUDGE_TOKENS = 25_000;
 export const SUMMARY_SLACK_TOKENS = 500;
 const DEFAULT_RESERVE_TOKENS = 16384;
 export const DEFAULT_CEILING_TOKENS = 160_000;
 
-const contentChars = (content: Message["content"]): number =>
-	typeof content === "string"
-		? content.length
-		: (content ?? []).reduce((sum, block) => sum + (block.type === "text" ? (block.text?.length ?? 0) : block.type === "toolCall" ? JSON.stringify(block.arguments ?? {}).length : 0), 0);
-const textTokens = (...contents: Message["content"][]) => Math.ceil(contents.reduce((sum, content) => sum + contentChars(content), 0) / 4);
-
-/** The entries a rewind to the entry at `kept` folds: the visible assistant turns, tool results and custom messages after it. */
-const foldRegion = (entries: Projected[], kept: number) =>
-	entries
-		.slice(kept + 1)
-		.filter((entry) => entry.messages.length > 0 && (entry.sourceEntry.type === "message" || entry.sourceEntry.type === "custom_message"))
-		.filter((entry) => entry.sourceEntry.type === "custom_message" || entry.sourceEntry.message?.role === "assistant" || entry.sourceEntry.message?.role === "toolResult");
-
-/** The marker earlier folds put before kept replies, which the model then copied into new replies. */
-const SENT_MARKER = "[already sent to the user] ";
-
-/** The text an assistant entry already showed the user, which a fold keeps unmarked, as the fold message says it was sent. */
-const sentText = (entry: Projected): string => {
-	const [message] = entry.messages;
-	if (message?.role !== "assistant" || !Array.isArray(message.content)) return "";
-	const sent = message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? [block.text] : [])).join("\n");
-	return sent.startsWith(SENT_MARKER) ? sent.slice(SENT_MARKER.length) : sent;
-};
-
-const readLimits = () => ({ nudge: installedOr("nudgeTokens", DEFAULT_NUDGE_TOKENS), ceiling: installedOr("ceilingTokens", DEFAULT_CEILING_TOKENS), pace: installedOr("paceMinutes", DEFAULT_PACE_MINUTES), shape: installedOr("foldShape", "message") });
+const readLimits = () => ({ nudge: installedOr("nudgeTokens", DEFAULT_GROWTH_TOKENS), ceiling: installedOr("ceilingTokens", DEFAULT_CEILING_TOKENS), pace: installedOr("paceMinutes", DEFAULT_PACE_MINUTES), shape: installedOr("foldShape", "message") });
 
 /**
  * Cost invariant, at the active model's effective prices: a rewind pays once the run's tokens beyond the summary, read from cache by each expected later request,
@@ -216,61 +189,53 @@ function rewindPays(model: Model<Api>, runTokens: number, contextTokens: number,
 	return carryCost > price(model, { ...rest, ...summaryUsage(model, longRetention, forceCache) }) - price(model, rest);
 }
 
-/** The rewind target for the run, found by call id: the mark that opened it, else the call before its first call, else that first call. Results of the target's own batch stay, so they are not counted as removed. */
-function rewindPlan(entries: Projected[], markName: string | undefined, results: Map<string, number>) {
+/** The rewind target for the work since the anchor at `index`: a visible mark there, else the call before the first call after it, else that first call. Calls of the target's own batch stay, so they are not counted as removed. */
+function rewindPlan(entries: Projected[], index: number, tokens: number) {
 	const calls = recentCalls(entries);
-	const first = [...calls].reverse().find((call) => results.has(call.callId));
-	const mark = markName ? visibleMarks(entries).find((candidate) => candidate.name === markName) : undefined;
-	const before = first && (calls[calls.indexOf(first) + 1] ?? first);
-	const anchor = mark ? { target: mark.name, callId: mark.callId } : before && { target: `-${calls.indexOf(before) + 1}`, callId: before.callId };
-	if (!anchor) return;
-	const kept = callIds(entries.find((entry) => callIds(entry.sourceEntry.message).includes(anchor.callId))?.sourceEntry.message);
-	const removed = [...results].filter(([id]) => !kept.includes(id)).map(([, tokens]) => tokens);
-	return { target: anchor.target, calls: removed.length, tokens: removed.reduce((sum, tokens) => sum + tokens, 0) };
+	const after = recentCalls(entries.slice(index + 1));
+	const first = after.at(-1);
+	const anchor = entries[index]?.sourceEntry.message;
+	const mark = isCheckpointResult(anchor, "mark") && entries[index].messages.length > 0 ? { target: anchor?.details?.name ?? "", callId: anchor?.toolCallId ?? "" } : undefined;
+	const at = first ? calls.findIndex((call) => call.callId === first.callId) : -1;
+	const before = at < 0 ? undefined : (calls[at + 1] ?? calls[at]);
+	const target = mark ?? (before && { target: `-${calls.indexOf(before) + 1}`, callId: before.callId });
+	if (!target) return;
+	const kept = callIds(entries.find((entry) => callIds(entry.sourceEntry.message).includes(target.callId))?.sourceEntry.message);
+	return { target: target.target, calls: after.filter((call) => !kept.includes(call.callId)).length, tokens };
 }
 
 function nudge(pi: ExtensionAPI) {
-	let calls = 0;
-	let tokens = 0;
-	let nudgedAt = 0;
 	let limits = readLimits();
 	let ceilingNudged = false;
 	let pace: PaceSample | undefined;
 	const paceState = newPaceState();
 	pi.events.on(PACE_EVENT, (sample) => void (pace = sample as PaceSample));
-	let markName: string | undefined;
-	let suggested = false;
-	let results = new Map<string, number>();
-	const resetRun = () => void ((markName = undefined), (suggested = false), (results = new Map()), (limits = readLimits()));
-	const resetCounts = () => void ((calls = tokens = nudgedAt = 0), (pace = undefined), resetRun());
-	pi.on("session_compact", resetCounts);
-	pi.on("session_tree", resetCounts);
-	pi.on("agent_start", resetRun);
-	pi.on("input", resetRun);
+	const growth = growthTracker(pi, (entry) => entry.type === "compaction" || (entry.message?.role === "toolResult" && entry.message.toolName === "checkpoint"));
+	let run = { anchor: undefined as string | undefined, nudgedAt: 0, suggestedAt: undefined as number | undefined };
+	const resetPace = () => void (pace = undefined);
+	pi.on("session_compact", resetPace);
+	pi.on("session_tree", resetPace);
+	pi.on("agent_start", () => void (limits = readLimits()));
 	pi.on("tool_result", async (event, ctx) => {
-		if (event.parentToolCallId) return;
-		if (event.toolName === "checkpoint") {
-			resetCounts();
-			return void (markName = (event.details as Details | undefined)?.action === "mark" ? (event.details as Details).name : undefined);
-		}
-		calls++;
-		const resultTokens = textTokens(event.content);
-		tokens += resultTokens;
-		results.set(event.toolCallId, resultTokens);
+		if (event.parentToolCallId || event.toolName === "checkpoint") return;
+		const measure = growth(ctx);
+		if (run.anchor !== measure.anchor) run = { anchor: measure.anchor, nudgedAt: 0, suggestedAt: undefined };
+		const tokens = measure.tokens + textTokens(event.content);
 		const lines: string[] = [];
-		if (calls >= MIN_RUN_CALLS && tokens - nudgedAt >= limits.nudge) {
-			const advice = nudgedAt === 0 ? " If a detour is finished, checkpoint rewind to the call before it, or to `user`, `turn` or `fork:<name>`, with a summary before replying." : "";
-			nudgedAt = tokens;
-			lines.push(`[checkpoint] ${calls} calls, ~${Math.round(tokens / 1000)}K tokens since the last checkpoint.${advice}`);
+		if (tokens - run.nudgedAt >= limits.nudge) {
+			const advice = run.nudgedAt === 0 ? " If the work since then is finished, checkpoint rewind to its start (`user`, `fork:<name>` or the call before it), not just the last few calls, with a summary before replying." : "";
+			run.nudgedAt = tokens;
+			lines.push(`[checkpoint] ~${Math.round(tokens / 1000)}K tokens of context since the last checkpoint.${advice}`);
 		}
 		const model = ctx.model as Model<Api> | undefined;
-		const plan = !suggested && model && results.size >= MIN_RUN_CALLS ? rewindPlan(projectedOf(ctx.sessionManager) as unknown as Projected[], markName, results) : undefined;
+		const due = run.suggestedAt === undefined || tokens - run.suggestedAt >= limits.nudge;
+		const plan = due && model ? rewindPlan(measure.entries, measure.index, tokens) : undefined;
 		const longRetention = process.env.PI_CACHE_RETENTION === "long";
 		const forceCache = model && plan && plan.calls >= MIN_RUN_CALLS && longRetention && model.api === "bedrock-converse-stream" && (await bedrockForcesCache(ctx, model));
 		const contextTokens = ctx.getContextUsage?.()?.tokens ?? 0;
 		const rewindNudge = model && plan && plan.calls >= MIN_RUN_CALLS && rewindPays(model, plan.tokens, contextTokens, longRetention, forceCache === true);
 		if (rewindNudge) {
-			suggested = true;
+			run.suggestedAt = tokens;
 			lines.push(`[checkpoint] rewind to ${JSON.stringify(plan.target)}: ${plan.calls} calls, ~${Math.round(plan.tokens / 1000)}K tokens that every later request would carry. checkpoint rewind with a summary costs less.`);
 		}
 		const { ceiling } = limits;

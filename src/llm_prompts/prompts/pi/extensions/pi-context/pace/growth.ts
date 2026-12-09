@@ -1,0 +1,60 @@
+// Measures context growth since an anchor entry on the session branch: the text a checkpoint rewind folds after it, less the sent replies a fold keeps, plus the results of calls whose entries have not landed yet.
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { projectedOf } from "../branch.ts";
+
+export type Block = { type: string; id?: string; name?: string; text?: string; arguments?: unknown };
+export type Details = { action?: "mark" | "rewind"; name?: string; target?: string; mode?: "summary" | "raw"; summary?: string };
+export type Message = { role: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean; details?: Details; customType?: string; nestedCalls?: { name: string; status?: string }[] };
+export type Entry = { id: string; type: string; message?: Message };
+export type Projected = { sourceEntry: Entry; messages: Message[] };
+
+export const DEFAULT_GROWTH_TOKENS = 25_000;
+
+const contentChars = (content: Message["content"]): number =>
+	typeof content === "string"
+		? content.length
+		: (content ?? []).reduce((sum, block) => sum + (block.type === "text" ? (block.text?.length ?? 0) : block.type === "toolCall" ? JSON.stringify(block.arguments ?? {}).length : 0), 0);
+export const textTokens = (...contents: Message["content"][]) => Math.ceil(contents.reduce((sum, content) => sum + contentChars(content), 0) / 4);
+
+/** The entries a rewind to the entry at `kept` folds: the visible assistant turns, tool results and custom messages after it. */
+export const foldRegion = (entries: Projected[], kept: number) =>
+	entries
+		.slice(kept + 1)
+		.filter((entry) => entry.messages.length > 0 && (entry.sourceEntry.type === "message" || entry.sourceEntry.type === "custom_message"))
+		.filter((entry) => entry.sourceEntry.type === "custom_message" || ["assistant", "toolResult"].includes(entry.sourceEntry.message?.role ?? ""));
+
+/** The marker earlier folds put before kept replies, which the model then copied into new replies. */
+const SENT_MARKER = "[already sent to the user] ";
+
+/** The text an assistant entry already showed the user, which a fold keeps unmarked, as the fold message says it was sent. */
+export const sentText = (entry: Projected): string => {
+	const [message] = entry.messages;
+	if (message?.role !== "assistant" || !Array.isArray(message.content)) return "";
+	const sent = message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? [block.text] : [])).join("\n");
+	return sent.startsWith(SENT_MARKER) ? sent.slice(SENT_MARKER.length) : sent;
+};
+
+/** Measures growth since the last branch entry `isAnchor` matches, else since the leaf at session start or tree navigation. Results of calls still running, and of a codemode script's calls until its own result lands, count as they end. */
+export function growthTracker(pi: ExtensionAPI, isAnchor: (entry: Entry) => boolean) {
+	let start: string | null | undefined;
+	const inFlight = new Map<string, number>();
+	const begin = (_event: unknown, ctx: ExtensionContext) => {
+		start = ctx.sessionManager.getLeafId?.();
+		inFlight.clear();
+	};
+	pi.on("session_start", begin);
+	pi.on("session_tree", begin);
+	pi.on("tool_execution_end", ({ toolCallId, parentToolCallId, result }) => {
+		const key = parentToolCallId ?? toolCallId;
+		inFlight.set(key, (inFlight.get(key) ?? 0) + textTokens((result as { content?: Message["content"] } | undefined)?.content));
+	});
+	pi.on("message_end", ({ message }) => void (message.role === "toolResult" && inFlight.delete(message.toolCallId)));
+	return (ctx: ExtensionContext) => {
+		const entries = projectedOf(ctx.sessionManager) as unknown as Projected[];
+		const found = entries.reduce((last, entry, index) => (isAnchor(entry.sourceEntry) ? index : last), -1);
+		const index = found >= 0 ? found : entries.findIndex((entry) => entry.sourceEntry.id === start);
+		const region = foldRegion(entries, index);
+		const tokens = textTokens(...region.flatMap((entry) => entry.messages.map((message) => message.content))) - textTokens(...region.map(sentText)) + [...inFlight.values()].reduce((sum, value) => sum + value, 0);
+		return { entries, index, anchor: entries[index]?.sourceEntry.id, tokens };
+	};
+}

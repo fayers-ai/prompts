@@ -11,7 +11,7 @@ const user = (at: number, text = "hi"): Message => ({ role: "user", content: tex
 const NOW = Date.now();
 const reply = (at: number): Message => ({ role: "assistant", content: [{ type: "text", text: "ok" }], timestamp: NOW + at });
 const result = (at: number, text: string, toolName = "mcp__memory__search_nodes", ...more: string[]): Message => ({ role: "toolResult", toolCallId: `c${at}`, toolName, content: [text, ...more].map((part) => ({ type: "text", text: part })), timestamp: at });
-const nudge = (calls: number) => `[checkpoint] ${calls} calls, ~${calls}K tokens since the last checkpoint.`;
+const nudge = (calls: number) => `[checkpoint] ~${calls}K tokens of context since the last checkpoint.`;
 const texts = (message: Message) => message.content.map((block: Message) => block.text);
 const receipt = (id: string) => `unchanged since entry ${id}, still in context above. If that entry is gone, run the call again`;
 const noteReceipt = (id: string) => `[same note as entry ${id}, still in context above]`;
