@@ -65,7 +65,7 @@ export function afkScaled(base: number, factor: unknown, agentDir: string): numb
 	return typeof factor === "number" && factor > 0 && afkActive(agentDir) ? Math.max(1, Math.floor(base * factor)) : base;
 }
 
-/** Keeps the state file of the session in step with `isAfk` before each run, given the run's prompt, when a message is queued during a run, given the messages queued since the last /afk, /back or AFK key, and at each turn end, session start and tree move, calling `onSwitch` with whether the user switched it and the context when AFK switches there and at each /afk, /back and AFK key, removes it at shutdown, blocks ask_user calls and shows AFK in the footer while the session is AFK, switches AFK with /afk, /back and the AFK key, and returns whether the session was AFK at the last of those. */
+/** Keeps the state file of the session in step with `isAfk` before each run, given the run's prompt, when a message is queued during a run, given the messages queued since the last /afk, /back or AFK key, and at each turn end, session start and tree move, calling `onSwitch` with whether the user switched it and the context when AFK switches there and at each /afk, /back and AFK key, removes it at shutdown except a reload, blocks ask_user calls and shows AFK in the footer while the session is AFK, switches AFK with /afk, /back and the AFK key, and returns whether the session was AFK at the last of those. */
 export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx: ExtensionContext, prompts: string[]) => boolean, onSwitch: (afk: boolean, byUser: boolean, ctx: ExtensionContext) => void = () => {}): () => boolean {
 	let afk = false;
 	let queued: string[] = [];
@@ -116,7 +116,8 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 	});
 	pi.on("turn_end", (_event, ctx) => sync(ctx));
 	pi.on("session_tree", (_event, ctx) => sync(ctx));
-	pi.on("session_shutdown", (_event, ctx) => {
+	pi.on("session_shutdown", (event, ctx) => {
+		if (event.reason === "reload") return;
 		afk = false;
 		writeAfkState(agentDir, ctx.sessionManager.getSessionId(), false);
 	});
