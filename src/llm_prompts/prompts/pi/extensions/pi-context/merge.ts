@@ -97,29 +97,28 @@ async function freeForkName(repo: string, dirs: string, name: string): Promise<s
 /** The trailer `llm-prompts contribute sync` puts on each copy of a worktree branch it adds to main. */
 const COPY_TRAILER = "Contribute-Copy";
 
-/** Where a plain writer on `base` starts when `base` holds commits `UPSTREAM` lacks that `COPY_TRAILER` marks: `floor`, the commit where `base` left `UPSTREAM`, and `from`, its other commits replayed on `floor` in order, leaving out those that end up empty. Undefined when there is no such copy or no `UPSTREAM`. Fails when one of those commits is a merge, or a replay conflicts. */
-async function withoutCopies(repo: string, base: string): Promise<{ floor: string; from: string } | undefined> {
+/** Where a plain writer on `base` starts when `base` holds commits `UPSTREAM` lacks that `COPY_TRAILER` marks: `floor`, the commit where `base` left `UPSTREAM`, and `from`, its other commits replayed on `floor` in order, leaving out those that end up empty. Undefined when there is no such copy or no `UPSTREAM`. `held`, why the copies stay, when one of those commits is a merge, or a replay conflicts or fails. */
+async function withoutCopies(repo: string, base: string): Promise<{ floor: string; from: string } | { held: string } | undefined> {
 	const listed = await git(repo, "log", "--reverse", `--format=%H %P%x09%(trailers:key=${COPY_TRAILER},valueonly,separator=%x2C)`, `${UPSTREAM}..${base}`);
 	const rows = listed.code ? [] : listed.out.split("\n").filter(Boolean).map((row) => ({ ids: row.split("\t")[0].split(" ").filter(Boolean), copy: Boolean(row.split("\t")[1]) }));
 	if (!rows.some(({ copy }) => copy)) return undefined;
-	const fix = `drop the copies from ${base} with \`llm-prompts contribute sync\`, or rebase ${base} by hand`;
-	if (rows.some(({ ids }) => ids.length > 2)) throw new Error(`${base} holds a merge commit that ${UPSTREAM} lacks, so a writer cannot leave out its contribute copies: ${fix}`);
+	if (rows.some(({ ids }) => ids.length > 2)) return { held: `${base} holds a merge commit that ${UPSTREAM} lacks` };
 	const floor = await gitOut(repo, "merge-base", base, UPSTREAM);
 	let from = floor;
 	for (const [sha] of rows.filter(({ copy }) => !copy).map(({ ids }) => ids)) {
 		const merged = await git(repo, "merge-tree", "--write-tree", `--merge-base=${sha}^`, from, sha);
-		if (merged.code) throw new Error(`commit ${sha.slice(0, 12)} on ${base} conflicts once its contribute copies are left out: ${fix}`);
+		if (merged.code) return { held: `commit ${sha.slice(0, 12)} on ${base} conflicts once the copies are left out` };
 		const tree = merged.out.split("\n")[0];
 		if (tree === (await gitOut(repo, "rev-parse", `${from}^{tree}`))) continue;
 		const [name, email, date, message] = (await gitOut(repo, "log", "-1", "--format=%an%x00%ae%x00%aI%x00%B", sha)).split("\0");
 		const made = await run("git", ["commit-tree", tree, "-p", from, "-m", message.trimEnd()], repo, undefined, { ...process.env, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date });
-		if (made.code) throw new Error(`could not replay commit ${sha.slice(0, 12)}: ${made.out.trim()}`);
+		if (made.code) return { held: `could not replay commit ${sha.slice(0, 12)}: ${made.out.trim()}` };
 		from = made.out.trim();
 	}
 	return { floor, from };
 }
 
-/** Makes a worktree on a free `fork/<name>` branch from the branch of the repository at `cwd`: the worktree provider's, or else a git worktree under `root`. With `own`, the worktree is on the branch `own.branch` from the ref `own.base`, or on a kept local branch that `own.base` contains, else after `backUp` renames the kept branch, and lands only by a push of that branch. A taken directory gives `<name>-2`. An `own.base` equal to `own.branch` continues the kept local branch from its tip, and its commits land only once on the push remote, which a failed fetch leaves untrusted. Without `own.base`, a branch that exists on the push remote starts from its remote tip. Without `own`, the worktree leaves out the contribute copies on the branch, by `withoutCopies`. */
+/** Makes a worktree on a free `fork/<name>` branch from the branch of the repository at `cwd`: the worktree provider's, or else a git worktree under `root`. With `own`, the worktree is on the branch `own.branch` from the ref `own.base`, or on a kept local branch that `own.base` contains, else after `backUp` renames the kept branch, and lands only by a push of that branch. A taken directory gives `<name>-2`. An `own.base` equal to `own.branch` continues the kept local branch from its tip, and its commits land only once on the push remote, which a failed fetch leaves untrusted. Without `own.base`, a branch that exists on the push remote starts from its remote tip. Without `own`, the worktree leaves out the contribute copies on the branch, by `withoutCopies`, or else holds them and says why in `held`. */
 export async function createWorktree(cwd: string, root: string, name: string, own?: { base?: string; branch?: string }): Promise<Worktree> {
 	if (own?.base && !own.branch) throw new Error("base needs a branch name for the new branch");
 	const repo = await gitOut(cwd, "rev-parse", "--show-toplevel");
@@ -140,9 +139,10 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 	if (local === "") throw new Error(`base ${branch} names no local branch ${branch}${fetchedTip ? `: leave out base to continue ${fetchedTip}` : ""}`);
 	const base = local ? (fetchedTip ?? UPSTREAM) : (own?.base ?? remoteTip ?? (await gitOut(repo, "symbolic-ref", "--short", "HEAD")));
 	const snapshot = await mainSnapshot(repo);
-	const left = own?.branch ? undefined : await withoutCopies(repo, base);
+	const copies = own?.branch ? undefined : await withoutCopies(repo, base);
+	const left = copies && "from" in copies ? copies : undefined;
 	const start = left?.floor ?? (local && !(await existing(repo, base)).length ? undefined : await gitOut(repo, "rev-parse", base));
-	const kept = { ...(own?.branch && { own: true }), start, ...(left && { replayed: left.from }) };
+	const kept = { ...(own?.branch && { own: true }), start, ...(left && { replayed: left.from }), ...(copies && "held" in copies && { held: copies.held }) };
 	const provided = await provider()?.create(repo, branch, local ?? left?.from ?? base);
 	if (provided) return { repo, path: provided.path, checkout: await gitOut(provided.gitDir ?? provided.path, "rev-parse", "--show-toplevel"), provided: true, branch, base, snapshot, ...kept };
 	const dir = freeDir(dirs, free);

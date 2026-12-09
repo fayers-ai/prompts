@@ -257,6 +257,30 @@ describe("landing", () => {
 		assert.equal((await land({ tree, first: done })).state, "landed");
 		assert.deepEqual(subjects(repo, "origin/main..main"), ["writer work", "local after", "feat: copy", "local only"]);
 	});
+
+	test("a writer that left out the copies and cannot rebase onto main above them is refused, and main keeps the copies", async () => {
+		const repo = originRepo("copy-subject");
+		commit(repo, "copy.txt", "1", "feat: copy\n\nContribute-Copy: 0123abc");
+		const tree = await writer(repo, "same-subject");
+		commit(tree.path, "copy.txt", "2", "feat: copy");
+		const landed = await land({ tree, first: done });
+		assert.equal(landed.state, "escalated");
+		assert.match(landed.reason ?? "", /left out the contribute copies on main/);
+		assert.deepEqual(subjects(repo, "origin/main..main"), ["feat: copy", "local only"]);
+	});
+
+	test("a writer starts from main with its copies, and says why, when main holds a merge commit", async () => {
+		const repo = originRepo("copy-merge");
+		git(repo, "switch", "-q", "-c", "side");
+		commit(repo, "side.txt", "1", "side");
+		git(repo, "switch", "-q", "main");
+		git(repo, "merge", "-q", "--no-ff", "-m", "merge side", "side");
+		commit(repo, "copy.txt", "1", "feat: copy\n\nContribute-Copy: 0123abc");
+		const tree = await writer(repo, "held");
+		assert.match(tree.held ?? "", /merge commit/);
+		assert.equal(tree.replayed, undefined);
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "main"));
+	});
 });
 
 describe("worktree provider", () => {
