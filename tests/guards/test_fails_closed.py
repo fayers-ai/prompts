@@ -1,4 +1,5 @@
 import fcntl
+import sys
 
 from cline_hooks.core.plugin import HookResult, HooksPlugin, collect_hook_results
 import pytest
@@ -36,6 +37,17 @@ def test_a_guard_import_error_skips_the_guard_only_while_an_update_runs() -> Non
         during = collect_hook_results([_HalfInstalled()], "PreShell", command="ls")
     after = collect_hook_results([_HalfInstalled()], "PreShell", command="ls")
     assert (bool(during.block), bool(after.block)) == (False, True)
+
+
+def test_a_guard_import_error_skips_while_an_update_removed_the_update_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auto_update.state_dir().mkdir(parents=True, exist_ok=True)
+    with auto_update.lock_path().open("a") as lock_file:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        monkeypatch.setitem(sys.modules, "llm_prompts.tools.auto_update", None)
+        result = collect_hook_results([_HalfInstalled()], "PreShell", command="ls")
+    assert result.block is None
 
 
 @pytest.mark.parametrize("guard", [CommitGuard, PrimaryCheckoutGuard, ArtifactText])

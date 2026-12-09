@@ -681,6 +681,9 @@ def isolated_auto_update_state(
     """Keep the automatic-update lock, log and failure record out of the user's data dir."""
     state_dir = tmp_path_factory.mktemp("auto-update")
     monkeypatch.setattr("llm_prompts.tools.auto_update.state_dir", lambda: state_dir)
+    monkeypatch.setattr(
+        "llm_prompts.home.update_lock_path", lambda: state_dir / "auto-update.lock"
+    )
 
 
 @pytest.fixture(autouse=True)

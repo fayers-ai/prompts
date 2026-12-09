@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.plugin import HookResult, HooksPlugin
 
+from llm_prompts import home
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -21,11 +23,12 @@ def guards_active() -> bool:
 
 
 def _update_running() -> bool:
-    """Report whether another process holds the update lock, as an update does."""
-    from llm_prompts.tools.auto_update import lock_path
+    """Report whether another process holds the update lock, as an update does.
 
+    It imports nothing, since the update may have removed the module it would import.
+    """
     try:
-        with lock_path().open("rb") as lock_file:
+        with home.update_lock_path().open("rb") as lock_file:
             fcntl.flock(lock_file, fcntl.LOCK_SH | fcntl.LOCK_NB)
     except BlockingIOError:
         return True
