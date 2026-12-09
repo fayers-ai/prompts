@@ -73,6 +73,32 @@ def test_mods_setting_installs_the_fai_plugin_by_default_and_removes_it_when_off
     assert not plugin.exists()
 
 
+def test_mods_install_writes_the_watcher_config_with_claude_models(
+    tmp_path: Path, isolated_config_dir: Path
+) -> None:
+    home = tmp_path / "home"
+    watchers = home / ".claude" / "skills" / "fai" / "watchers.json"
+    (isolated_config_dir / "config.toml").write_text(
+        '[memory]\nwatcher = true\nwatcher_model = "p/cheap"\nwatcher_budget_usd = 1\n'
+        '[[watchers]]\nname = "forgetting"\nmodel = "p/cheap"\n'
+        '[watchers.flags]\nforgot = "a forgotten instruction."\n'
+        '[[watchers]]\nname = "tools"\nclaude_model = "claude-sonnet-5"\n'
+        '[watchers.flags]\nslow = "a slow tool."\n'
+    )
+
+    _install(home, tmp_path / "installed.json")
+
+    values = json.loads(watchers.read_text())
+    assert values["memoryWatcher"] is True
+    assert values["memoryWatcherModel"] == "claude-haiku-4-5"
+    assert values["memoryWatcherBudgetUsd"] == 1
+    assert [(each["name"], each["model"]) for each in values["watchers"]] == [
+        ("forgetting", "claude-haiku-4-5"),
+        ("tools", "claude-sonnet-5"),
+    ]
+    assert "maintenanceWatcher" not in values
+
+
 def test_mods_install_leaves_a_skill_of_the_same_name_alone(tmp_path: Path) -> None:
     skills = tmp_path / "skills"
     skill = skills / "fai" / "SKILL.md"
