@@ -4,6 +4,7 @@
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `cline-hook retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
 // With the maintenance watcher (maintenance mode only) or the memory watcher (any lead session) on, sends the delta of each lead user turn to a cheap model in the background at its settle, one call per model with its cost split evenly between the watchers it serves, and adds the findings over the confidence threshold to the next note. It never uses the main model. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals.
+// Commands: /watcher (each watcher's state, spend and recent findings)
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
@@ -197,15 +198,46 @@ function reportCall(pi: ExtensionAPI, watcher: WatcherName, model: { provider: s
 	pi.events.emit(WATCHER_EVENT, { watcher, model: `${model.provider}/${model.id}`, outcome, cost: shareOf(cost, index, count), inputTokens: split(inputTokens), outputTokens: split(outputTokens), findings });
 }
 
+type WatcherState = { spent: number; calls: number; recent: string[]; exhausted: boolean; missingNoted: boolean };
+const RECENT_FINDINGS = 10;
+
+/** Registers `/watcher`, which shows each watcher's state, spend, budget, call count and recent findings. */
+function watcherCommand(pi: ExtensionAPI, { state, budget, watching }: ReturnType<typeof watcherBudgets>) {
+	const summary = (ctx: ExtensionContext, name: WatcherName) => {
+		const { spent, calls, recent, exhausted } = state[name];
+		const problem = modelProblem(ctx, name);
+		const status = exhausted ? "budget spent" : !watching(ctx, name) ? "off" : problem ? `blocked, ${problem}` : "on";
+		const cap = budget(name) > 0 ? ` of $${budget(name).toFixed(2)}` : ", no cap,";
+		const lines = recent.length ? recent : ["- no findings"];
+		return [`${WATCHERS[name].label}: ${status}, $${spent.toFixed(4)} spent${cap} over ${calls} call${calls === 1 ? "" : "s"}`, ...lines].join("\n");
+	};
+	pi.registerCommand("watcher", {
+		description: "Show each watcher's spend and recent findings",
+		handler: async (_args, ctx) => ctx.ui.notify(NAMES.map((name) => summary(ctx, name)).join("\n\n"), "info"),
+	});
+}
+
+/** The watcher's configured model and its name, the model undefined when it is unset or unknown. */
+function resolveModel(ctx: ExtensionContext, name: WatcherName) {
+	const configured = String(installedValue(CONFIG[name].model) ?? "");
+	const [provider, ...id] = configured.split("/");
+	return { configured, model: provider && id.length ? ctx.modelRegistry.find(provider, id.join("/")) : undefined };
+}
+
+/** Why the watcher has no model, naming its model setting, or undefined when it has one. */
+function modelProblem(ctx: ExtensionContext, name: WatcherName) {
+	const { configured, model } = resolveModel(ctx, name);
+	const setting = `${WATCHERS[name].table}.watcher_model`;
+	return model ? undefined : configured ? `${setting} ${configured} is not available` : `${setting} is not set`;
+}
+
 /** Each watcher's spend, model and budget, pushing a one-time note to `notices` when its model is missing or its budget is spent. */
 function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
-	const state = Object.fromEntries(NAMES.map((name) => [name, { spent: 0, exhausted: false, missingNoted: false }])) as Record<WatcherName, { spent: number; exhausted: boolean; missingNoted: boolean }>;
+	const state = Object.fromEntries(NAMES.map((name) => [name, { spent: 0, calls: 0, recent: [] as string[], exhausted: false, missingNoted: false }])) as Record<WatcherName, WatcherState>;
 	/** The watcher's configured model, or undefined with a one-time notice when it is unset or unknown. */
 	const watcherModel = (ctx: ExtensionContext, name: WatcherName) => {
-		const configured = String(installedValue(CONFIG[name].model) ?? "");
-		const [provider, ...id] = configured.split("/");
-		const model = provider && id.length ? ctx.modelRegistry.find(provider, id.join("/")) : undefined;
-		if (!(model || state[name].missingNoted)) notices.push(provider ? `${WATCHERS[name].label}: ${configured} is not available, so the watcher is off.` : missingModel(name));
+		const { configured, model } = resolveModel(ctx, name);
+		if (!(model || state[name].missingNoted)) notices.push(configured ? `${WATCHERS[name].label}: ${configured} is not available, so the watcher is off.` : missingModel(name));
 		state[name].missingNoted ||= !model;
 		return model;
 	};
@@ -239,7 +271,17 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 		return [...byModel.values()].map(({ model, names }) => ({ model, names: affordable(model, names, turn) })).filter(({ names }) => names.length);
 	};
 
-	return { state, budget, exhaust, callsFor };
+	/** Adds the `index`th of `count` shares of the call to the watcher's spend and calls, stopping it at its budget, and returns its finding lines. */
+	const charge = (name: WatcherName, call: WatcherCall, index: number, count: number) => {
+		const lines = call.lines[name] ?? [];
+		state[name].spent += shareOf(call.cost, index, count);
+		state[name].calls++;
+		state[name].recent = [...state[name].recent, ...lines].slice(-RECENT_FINDINGS);
+		if (budget(name) > 0 && state[name].spent >= budget(name)) exhaust(name);
+		return lines;
+	};
+
+	return { state, budget, charge, callsFor, watching };
 }
 
 /** Sends each lead user turn's delta in the background to each watcher that is on, one call per model, and returns a function that takes the note text their replies gave. */
@@ -248,7 +290,9 @@ function watchTurns(pi: ExtensionAPI) {
 	let [userSpoke, settledSpoke, inFlight, settled] = [false, false, false, 0];
 	const findings: string[] = [];
 	const notices: string[] = [];
-	const { state, budget, exhaust, callsFor } = watcherBudgets(pi, notices);
+	const budgets = watcherBudgets(pi, notices);
+	const { charge, callsFor } = budgets;
+	watcherCommand(pi, budgets);
 
 	pi.on("message_end", (event) => {
 		const message = event.message as { role: string };
@@ -267,11 +311,7 @@ function watchTurns(pi: ExtensionAPI) {
 		inFlight = true;
 		const ask = ({ model, names }: (typeof calls)[number]) =>
 			askAndReport(pi, ctx, model, names, turn).then((call) => {
-				for (const name of names) {
-					state[name].spent += call.cost / names.length;
-					if (budget(name) > 0 && state[name].spent >= budget(name)) exhaust(name);
-					findings.push(...(call.lines[name] ?? []));
-				}
+				for (const [index, name] of names.entries()) findings.push(...charge(name, call, index, names.length));
 				if (call.failure) notices.push(`${names.map((name) => WATCHERS[name].label).join(" and ")} call failed: ${call.failure}`);
 			});
 		detach(() =>

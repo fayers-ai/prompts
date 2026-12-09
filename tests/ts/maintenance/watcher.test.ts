@@ -42,7 +42,8 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 	};
 	const send = (message: object) => ext.fire("message_end", { message });
 	const reports = () => events.emitted.filter(([name]) => name === "maintenance-watcher:call").map(([, payload]) => payload);
-	return { calls, events, usages, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
+	const shown = async () => (await ext.runCommand("watcher"), (ext.ctx as any).notices.at(-1)?.[0] as string);
+	return { calls, events, usages, shown, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
 }
 
 describe("maintenance watcher", () => {
@@ -232,5 +233,19 @@ describe("memory watcher", () => {
 		assert.equal(calls.length, 3);
 		assert.deepEqual(calls[2]!.model, { provider: "cheap", id: "small" });
 		assert.doesNotMatch((await note()) ?? "", /budget/);
+	});
+
+	test("/watcher lists each watcher's spend and recent findings", async () => {
+		const { turn, note, shown } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 2, memoryWatcher: true, memoryWatcherModel: "cheap/small" });
+		await turn("why is this broken again");
+		await note();
+		const text = await shown();
+		assert.match(text, /Maintenance watcher: on, \$0\.0050 spent of \$2\.00 over 1 call\n- frustration: "why is this broken again"/);
+		assert.match(text, /Memory watcher: on, \$0\.0050 spent, no cap, over 1 call\n- memory candidate: "always use uv"/);
+	});
+
+	test("/watcher shows a watcher with no model as blocked, naming the setting", async () => {
+		const { shown } = await load({ maintenance: false, memoryWatcher: true });
+		assert.match(await shown(), /Memory watcher: blocked, memory\.watcher_model is not set, /);
 	});
 });

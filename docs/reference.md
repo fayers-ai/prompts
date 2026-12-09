@@ -204,6 +204,8 @@ watcher_model = "<provider>/<id>"
 watcher_budget_usd = 1
 ```
 
+In pi, `/watcher` shows each watcher's state, spend and recent findings.
+
 ### Claude Code plugin skills in pi
 
 Pi loads the skills of every Claude Code plugin enabled in `~/.claude/settings.json` (default on). Turn it off when a pi extension adds those skills only in the repos where they apply:
