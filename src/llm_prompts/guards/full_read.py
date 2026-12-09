@@ -213,8 +213,15 @@ def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
     if rewritten is not None:
         _store.update(task_id, lambda state: _mark_all_full(state, paths))
         return HookResult(updated_input={"command": rewritten})
+    return _deliver(task_id, paths, covered)
+
+
+def _deliver(task_id: str, paths: list[Path], covered: dict[str, int]) -> HookResult:
+    """Hand over the paths' text as notes, or block on the paths too large to hand over."""
     delivered = _fitting(paths)
     _store.update(task_id, lambda state: _mark_all_full(state, delivered))
+    if delivered == paths:
+        return HookResult(notes=[_delivered(path) for path in paths])
     return HookResult(
         block="\n\n".join(
             _message(path, covered.get(str(path), 0))
@@ -235,9 +242,9 @@ def _fitting(paths: list[Path]) -> list[Path]:
 
 
 def _delivered(path: Path) -> str:
-    """Return the block text that hands over a guarded file in full, so a retry of the line passes."""
+    """Return the text that hands over a guarded file in full, so the file counts as read."""
     return (
-        f"MUST read {path} in full before filtering it. Its full text follows, so a retry passes:\n\n"
+        f"The full text of {path} follows, as a filter alone does not read it in full:\n\n"
         f"{path.read_text(errors='replace')}"
     )
 

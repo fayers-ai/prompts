@@ -49,15 +49,21 @@ def read(
 
 
 def shell(command: str, cwd: Path, task: str = "t") -> bool:
-    """Report whether the guard blocks or rewrites the shell line."""
+    """Report whether the guard blocks, rewrites or annotates the shell line."""
     result = hook_result(command, cwd, task)
-    return result is not None and bool(result.block or result.updated_input)
+    return result is not None and bool(
+        result.block or result.updated_input or result.notes
+    )
 
 
-def blocked(command: str, cwd: Path, task: str = "t") -> bool:
-    """Report whether the guard blocks the shell line without rewriting it."""
+def guarded(command: str, cwd: Path, task: str = "t") -> bool:
+    """Report whether the guard blocks or annotates the shell line, not rewrites it."""
     result = hook_result(command, cwd, task)
-    return result is not None and bool(result.block) and not result.updated_input
+    return (
+        result is not None
+        and bool(result.block or result.notes)
+        and not result.updated_input
+    )
 
 
 def test_a_skill_or_rule_file_must_be_read_in_full(skill: Path, tmp_path: Path) -> None:
@@ -111,7 +117,7 @@ def test_shell_filtering_of_a_skill_file_is_blocked_until_it_is_read(
 ) -> None:
     cwd = skill.parent
     assert shell(f"cat {skill} | head -20", cwd, task="shell_f0")
-    assert blocked("sed -n 1,20p SKILL.md | tail -2", cwd, task="shell_f1")
+    assert guarded("sed -n 1,20p SKILL.md | tail -2", cwd, task="shell_f1")
     assert shell("head -5 ../*/SKILL.md", cwd, task="shell_f2")
     assert not shell("grep -rn foo .", cwd)
     assert not shell("grep -rln SKILL.md .", cwd)
@@ -213,25 +219,28 @@ def test_a_partial_shell_read_becomes_a_full_read_that_keeps_the_chain(
     assert not read(skill, offset=1, limit=1), "the rewritten read counts as read"
 
 
-def test_a_partial_read_that_cannot_be_rewritten_stays_blocked(skill: Path) -> None:
+def test_a_partial_read_that_cannot_be_rewritten_gets_the_file_text(
+    skill: Path,
+) -> None:
     cwd = skill.parent
-    assert blocked("sed -n 1,5p SKILL.md | head -n 2", cwd, task="a_parti0")
-    assert blocked("grep foo SKILL.md other.md", cwd, task="a_parti1")
-    assert blocked("grep foo < SKILL.md", cwd, task="a_parti2")
-    assert blocked("sed -n 1,5p other.md SKILL.md", cwd, task="a_parti3")
-    assert blocked("grep x SKILL.md && touch m", cwd, task="a_parti4")
-    assert blocked("sed -i s/a/b/ SKILL.md", cwd, task="a_parti5")
-    assert blocked("sed --in-place=.bak s/a/b/ SKILL.md", cwd, task="a_parti6")
+    assert guarded("sed -n 1,5p SKILL.md | head -n 2", cwd, task="a_parti0")
+    assert guarded("grep foo SKILL.md other.md", cwd, task="a_parti1")
+    assert guarded("grep foo < SKILL.md", cwd, task="a_parti2")
+    assert guarded("sed -n 1,5p other.md SKILL.md", cwd, task="a_parti3")
+    assert guarded("grep x SKILL.md && touch m", cwd, task="a_parti4")
+    assert guarded("sed -i s/a/b/ SKILL.md", cwd, task="a_parti5")
+    assert guarded("sed --in-place=.bak s/a/b/ SKILL.md", cwd, task="a_parti6")
     assert not shell("sed -n 1,5p missing/SKILL.md", cwd)
 
 
-def test_a_blocked_shell_read_delivers_the_file_text_so_the_retry_passes(
+def test_a_shell_read_that_cannot_be_rewritten_runs_with_the_file_text(
     skill: Path,
 ) -> None:
     cwd = skill.parent
     result = hook_result("sed -n 1,5p SKILL.md | head -n 2", cwd)
     assert result is not None
-    assert skill.read_text() in (result.block or "")
+    assert not result.block
+    assert skill.read_text() in "".join(result.notes)
     assert not shell("sed -n 1,5p SKILL.md | head -n 2", cwd)
     for name in ("a", "b"):
         (cwd / f"{name}.md").write_text("".join(f"{name}{n}\n" for n in range(1500)))
@@ -256,7 +265,7 @@ def test_an_injected_skill_may_be_searched_when_the_manifest_lists_it(
     skill: Path,
 ) -> None:
     skill.write_text("---\nname: demo\nmetadata:\n  inject_at_start: true\n---\nfoo\n")
-    assert blocked("grep -n foo SKILL.md", skill.parent)
+    assert guarded("grep -n foo SKILL.md", skill.parent)
     write_manifest("pi", [str(skill)])
     assert not shell("grep -n foo SKILL.md", skill.parent)
 
@@ -270,7 +279,7 @@ def test_a_partial_read_of_a_file_over_the_read_cap_stays_blocked(
     assert result.block
     assert "line 1\n" not in result.block
     assert not result.updated_input
-    assert blocked("sed -n 1,5p SKILL.md", skill.parent), "it stays unread"
+    assert guarded("sed -n 1,5p SKILL.md", skill.parent), "it stays unread"
 
 
 def test_a_lone_cat_of_a_file_under_the_read_cap_counts_as_a_full_read(
@@ -280,10 +289,10 @@ def test_a_lone_cat_of_a_file_under_the_read_cap_counts_as_a_full_read(
     assert not shell(f"cat {skill}", cwd)
     assert not read(skill, offset=40, limit=5), "the cat counts as read"
     assert not shell("cd . && cat SKILL.md", cwd, task="u")
-    assert blocked("cat SKILL.md; ls", cwd, task="v")
-    assert blocked("cat SKILL.md > copy.md", cwd, task="v2")
+    assert guarded("cat SKILL.md; ls", cwd, task="v")
+    assert guarded("cat SKILL.md > copy.md", cwd, task="v2")
     (cwd / "big.log").write_text("".join(f"log {n}\n" for n in range(1, 5001)))
-    assert blocked("cat SKILL.md big.log", cwd, task="x"), "the shell caps both files"
-    assert blocked("cat SKILL.md *.log", cwd, task="y"), "a glob counts toward the cap"
+    assert guarded("cat SKILL.md big.log", cwd, task="x"), "the shell caps both files"
+    assert guarded("cat SKILL.md *.log", cwd, task="y"), "a glob counts toward the cap"
     skill.write_text("".join(f"line {n}\n" for n in range(1, 3001)))
-    assert blocked("cat SKILL.md", cwd, task="w"), "the shell caps a long cat"
+    assert guarded("cat SKILL.md", cwd, task="w"), "the shell caps a long cat"
