@@ -165,6 +165,24 @@ describe("compact_now", () => {
 		assert.equal(await refused([user, said(""), toolResult, custom("load-when"), said("")]), true);
 	});
 
+	const note = (text: string) => ({ type: "message", message: { role: "toolResult", content: [{ type: "text", text: "ok" }, { type: "text", text }] } });
+
+	test("lets a compaction note after the user's last message lift the refusal, but not a result that only mentions compact_now", async () => {
+		assert.equal(await refused([user, said(""), note("[pace] Context 107K. Rewind finished detours now, or compact_now at the next task boundary."), said("")]), false);
+		assert.equal(await refused([user, said(""), custom("stale-extensions"), said("")]), true);
+		assert.equal(await refused([note("[pace] compact_now now."), said("", false), user, said("")]), true);
+		assert.equal(await refused([user, said(""), note("src/compact-now.ts:26: compact_now refuses [x] compact_now"), said("")]), true);
+	});
+
+	test("has the continue message quote the user's message that a compaction note let go unanswered", async () => {
+		const branch = [user, said(""), note("[checkpoint] The context is past its ceiling. compact_now at the next task boundary."), said("")];
+		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: any) => options.onComplete() } });
+		await ext.callTool("compact_now", { instructions: "summary" });
+		await ext.fire("turn_end", turnEnd);
+		assert.match(String(ext.pi.sent[0][0]), /The user's last message has no reply yet\. Reply to it: "why\?"$/);
+		assert.equal(await refused([{ type: "message", message: { role: "user", content: String(ext.pi.sent[0][0]) } }, said("")]), true);
+	});
+
 	test("treats the continue messages that extensions send as the user as non-user turn starts", async () => {
 		const sent = (content: string) => ({ type: "message", message: { role: "user", content: [{ type: "text", text: content }] } });
 		for (const text of [continueMessage(), `${COMPACT_FAILED}timeout. Continue the task.`, RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE])
