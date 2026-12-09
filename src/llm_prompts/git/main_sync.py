@@ -748,7 +748,9 @@ def _same_change(repo: Path, commit: LocalCommit, chain: tuple[str, ...]) -> boo
     return False
 
 
-def _commit_as(repo: Path, tree: str, parent: str, source: str) -> str:
+def _commit_as(
+    repo: Path, tree: str, parent: str, source: str, copy_of: str = ""
+) -> str:
     name, email, date, message = _read(
         repo, "log", "-1", "--format=%an%x00%ae%x00%aI%x00%B", source
     ).split("\x00", 3)
@@ -761,7 +763,17 @@ def _commit_as(repo: Path, tree: str, parent: str, source: str) -> str:
         parent,
         "-F",
         "-",
-        input=message.rstrip("\n") + "\n",
+        input=_read(
+            repo,
+            "interpret-trailers",
+            "--if-exists",
+            "replace",
+            "--trailer",
+            f"Contribute-Copy: {copy_of}",
+            input=message,
+        )
+        if copy_of
+        else message.rstrip("\n") + "\n",
         env=env,
     ).strip()
 
@@ -987,7 +999,13 @@ def _replay(
     ).split()
     if tree == tip_tree and floor_tree != changes_tree:
         return tip
-    return _commit_as(repo, tree, tip, squash.first if squash else commit.sha)
+    return _commit_as(
+        repo,
+        tree,
+        tip,
+        squash.first if squash else commit.sha,
+        squash.tip if squash else "",
+    )
 
 
 def _replay_or_open_pr_version(
