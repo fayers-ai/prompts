@@ -2,6 +2,8 @@
 
 Installs one shared set of rules, skills, workflows and agents into several LLM coding assistants: Kiro, Claude Code, Codex, Antigravity, OpenCode and Pi.
 
+See [Features](docs/features.md) for what it can do that you might not find on your own.
+
 ## Install
 
 ```bash
@@ -29,6 +31,7 @@ Telemetry is anonymous. Turn it off with `DO_NOT_TRACK=1` or `LLM_PROMPTS_NO_TEL
 
 ## Docs
 
+- [Features](docs/features.md): notable features, in short.
 - [Reference](docs/reference.md): commands, config, plugins, overlays, Kiro.
 - [Pi](docs/pi.md): extensions and settings.
 - [Telemetry](docs/telemetry.md): what is sent.
