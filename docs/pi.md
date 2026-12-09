@@ -29,6 +29,7 @@ Each extension file starts with a header that says what it does and lists its co
 - `pi --mode json "<prompt>"` runs the prompts, writes JSONL events to stdout, then exits. `ctx.hasUI` is false, so `ask_user` and other dialogs cannot reach a user.
 - `pi --mode rpc` reads JSONL commands from stdin until shutdown. Send prompts with the `prompt` command. `ctx.hasUI` is true: each dialog emits an `extension_ui_request` and blocks until the client sends an `extension_ui_response` with the same `id`.
 - A headless rpc client, which no user watches, sets `PI_CONTEXT_HEADLESS=1`. pi-context then treats the session as one with no UI: it waits for running forks before the run ends, and AFK turns on at the first prompt.
+- Pi does not expand env vars in an `mcp.json` server `url`. To point runs that share one agent directory at their own memory server, remove `memory` from that directory's `mcp.json` and set `MCP_MEMORY_URL` per process. The `mcp-url-env` extension then registers `memory` at that URL.
 - In a session with no UI, or with `PI_CONTEXT_HEADLESS=1`, the `headless.md` rule loads. It picks a safe default for a question and continues, and its final reply carries the full result.
 
 ## Forks
