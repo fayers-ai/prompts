@@ -475,6 +475,30 @@ def test_copying_restores_a_recorded_branch_that_is_gone_only_while_its_pr_is_op
     assert project.main_subjects() == ["feat: a"]
 
 
+def test_copying_restores_a_recorded_branch_deleted_while_its_pr_state_is_read(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = project.ready_worktree("feat/a", "feat: a")
+    tip = git(project.repo, "rev-parse", "feat/a")
+    project.add_pr(7, "feat/a", headRefOid=tip)
+    worktrees.save_entries(
+        project.record, [e._replace(pr=7) for e in project.entries()]
+    )
+    read_states = contribute.pr_states
+
+    def delete_then_read(*args: Any) -> Any:
+        git(project.repo, "worktree", "remove", "--force", str(path))
+        git(project.repo, "branch", "-D", "feat/a")
+        return read_states(*args)
+
+    with patch.object(contribute, "pr_states", delete_then_read):
+        assert copy_recorded(project) == 0
+
+    assert git(project.repo, "rev-parse", "feat/a") == tip
+    assert "the branch was gone, so it was recreated" in capsys.readouterr().out
+    assert project.main_subjects() == ["feat: a"]
+
+
 @pytest.mark.parametrize("descends", [True, False])
 def test_copying_restores_a_gone_branch_at_its_pr_head_when_the_head_descends_from_the_copied_tip(
     project: Project, descends: bool
