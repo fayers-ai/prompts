@@ -99,6 +99,7 @@ ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
             (
                 '[[watchers]]\nname = "forgetting"\nlabel = "Forgetting watcher"\n'
                 'model = "cheap/small"\nbudget_usd = 0.5\nscope = "maintenance"\n'
+                'session_entry = "forgetting-findings"\n'
                 '[watchers.flags]\nforgot_instruction = "ignored an instruction."\n'
             ),
             {
@@ -115,6 +116,7 @@ ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
                         "budgetUsd": 0.5,
                         "scope": "maintenance",
                         "enabled": True,
+                        "sessionEntry": "forgetting-findings",
                     }
                 ],
             },
@@ -252,7 +254,7 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
     config = {
         "watchers": [
             {"flags": {"a": "b"}},
-            {"name": "x", "flags": {}, "scope": "everywhere"},
+            {"name": "x", "flags": {}, "scope": "everywhere", "session_entry": ""},
             {"name": "ok", "flags": {"a": "b"}},
             {"name": "ok", "flags": {"a": "b"}},
         ]
@@ -261,5 +263,6 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
         "[[watchers]] entry 1 needs a name",
         "[[watchers]] entry 2 needs a flags table of reply keys to what each flags",
         "[[watchers]] entry 2 scope must be one of lead, maintenance",
+        "[[watchers]] entry 2 session_entry must be a non-empty string",
         "[[watchers]] entry 4 name ok is already taken",
     ]

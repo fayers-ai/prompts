@@ -1,5 +1,5 @@
 // Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
-import { RECENT_FINDINGS, deltaLine, findingLines, freshState, missingModel, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
+import { RECENT_FINDINGS, deltaLine, findingLine, freshState, missingModel, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
 
 const WATCHERS_FILE = new URL('../../watchers.json', import.meta.url).pathname
 
@@ -22,14 +22,14 @@ const turnLines = (messages) =>
 /** Asks one model about the turn for these watchers, and keeps their findings for the next prompt. */
 async function ask($, model, group, turn) {
   const answer = await $.model.complete({ model, system: watcherPrompt(group), prompt: turn }).catch((error) => ({ isAnswered: false, reason: String(error) }))
-  const lines = answer.isAnswered ? findingLines(answer.text ?? '', group) : undefined
-  if (!lines) notices.push(`${group.map(({ label }) => label).join(' and ')} call failed: ${answer.reason ?? 'the reply is not valid JSON'}`)
+  const found = answer.isAnswered ? watcherFindings(answer.text ?? '', group) : undefined
+  if (!found) notices.push(`${group.map(({ label }) => label).join(' and ')} call failed: ${answer.reason ?? 'the reply is not valid JSON'}`)
   for (const watcher of group) {
     const state = states.get(watcher.name)
-    const found = lines?.[watcher.name] ?? []
+    const lines = (found?.[watcher.name] ?? []).map(findingLine(watcher))
     state.calls++
-    state.recent = [...state.recent, ...found].slice(-RECENT_FINDINGS)
-    findings.push(...found)
+    state.recent = [...state.recent, ...lines].slice(-RECENT_FINDINGS)
+    findings.push(...lines)
   }
   $.ui.invalidate('ui.render')
 }

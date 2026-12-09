@@ -16,8 +16,8 @@ export const maxCallCost = (cost, request) => {
 };
 const WATCHED_ROLES = new Set(["user", "assistant", "toolResult"]);
 /**
- * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string } }} Watcher
- * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, and its model and budget setting names.
+ * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string }} Watcher
+ * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, its model and budget setting names, and the custom type of the session entry that saves its findings, if any.
  */
 /** The built-in watchers, each with its pi-context/forks.json on, model and budget keys and its config.toml table. */
 const BUILT_IN = [
@@ -42,19 +42,21 @@ const BUILT_IN = [
 		flags: { memory_candidates: "a lasting user preference or fact a later session should remember." },
 		lists: ["memory_candidates"],
 		labels: { memory_candidates: "memory candidate" },
+		sessionEntry: "memory-candidates",
 	},
 ];
 
 /**
  * A watcher entry from its flags, each flag key a reply key whose note label is the key with spaces, unless `labels` names one, and whose reply is a list where `lists` names it.
- * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string> }} spec
+ * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string }} spec
  * @param {{ on: boolean, model: string, budget: number, settings: { model: string, budget: string } }} config
  * @returns {Watcher}
  */
-const watcherOf = ({ name, label, scope, flags, lists = [], labels = {} }, config) => ({
+const watcherOf = ({ name, label, scope, flags, lists = [], labels = {}, sessionEntry }, config) => ({
 	name,
 	label,
 	scope,
+	sessionEntry,
 	...config,
 	kinds: Object.keys(flags).map((key) => [key, labels[key] ?? key.replaceAll("_", " ")]),
 	keys: Object.keys(flags)
@@ -82,7 +84,7 @@ export function watcherRegistry(read) {
 		if (!valid) return [];
 		names.add(entry.name);
 		const settings = { model: `watchers.${entry.name}.model`, budget: `watchers.${entry.name}.budget_usd` };
-		const spec = { name: entry.name, label: String(entry.label ?? `${entry.name} watcher`), scope: entry.scope === "maintenance" ? "maintenance" : "lead", flags: entry.flags };
+		const spec = { name: entry.name, label: String(entry.label ?? `${entry.name} watcher`), scope: entry.scope === "maintenance" ? "maintenance" : "lead", flags: entry.flags, sessionEntry: entry.sessionEntry || undefined };
 		return [watcherOf(/** @type {any} */ (spec), { on: entry.enabled !== false, model: String(entry.model ?? ""), budget: Number(entry.budgetUsd ?? 0), settings })];
 	});
 	return [...builtIn, ...custom];
@@ -121,12 +123,16 @@ export function deltaLine(message) {
 }
 
 /**
- * The note lines of each named watcher for the findings over the confidence threshold, or undefined when the reply holds no valid JSON object.
+ * @typedef {{ kind: string, quote: string }} Finding
+ * A finding: its reply key and the quote from the turn.
+ */
+/**
+ * The findings of each named watcher over the confidence threshold, or undefined when the reply holds no valid JSON object.
  * @param {string} reply the model's reply text
  * @param {Watcher[]} watchers
- * @returns {Record<string, string[]> | undefined}
+ * @returns {Record<string, Finding[]> | undefined}
  */
-export function findingLines(reply, watchers) {
+export function watcherFindings(reply, watchers) {
 	let findings;
 	try {
 		findings = JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "");
@@ -138,9 +144,15 @@ export function findingLines(reply, watchers) {
 	/** @param {string} key */
 	const listed = (key) => [findings?.[key]].flat().filter(strong);
 	return Object.fromEntries(
-		watchers.map(({ name, kinds }) => [name, kinds.flatMap(([key, label]) => listed(key).map((/** @type {{ quote: string }} */ each) => `- ${label}: ${JSON.stringify(each.quote)}`))]),
+		watchers.map(({ name, kinds }) => [name, kinds.flatMap(([kind]) => listed(kind).map((/** @type {{ quote: string }} */ each) => ({ kind, quote: each.quote })))]),
 	);
 }
+
+/**
+ * The note line formatter for a watcher's findings.
+ * @param {Watcher} watcher
+ */
+export const findingLine = (watcher) => (/** @type {Finding} */ { kind, quote }) => `- ${new Map(watcher.kinds).get(kind)}: ${JSON.stringify(quote)}`;
 
 /**
  * The note text for the watchers' lines, or undefined with none.
