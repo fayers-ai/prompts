@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">155 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">155<span class="text"> run</span></button>
+            <span class="text">164 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">164<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_git_snapshot_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 15:31 +0000
+            created at 2026-12-09 15:49 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -333,6 +333,19 @@
     <p class="run"><span class="n"><a id="t251" href="#t251">251</a></span><span class="t">    <span class="key">assert</span> <span class="nam">result</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t252" href="#t252">252</a></span><span class="t">    <span class="key">assert</span> <span class="nam">result</span><span class="op">.</span><span class="nam">block</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t253" href="#t253">253</a></span><span class="t">    <span class="key">assert</span> <span class="key">not</span> <span class="nam">result</span><span class="op">.</span><span class="nam">updated_input</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t254" href="#t254">254</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t255" href="#t255">255</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t256" href="#t256">256</a></span><span class="t"><span class="key">def</span> <span class="nam">test_a_lone_cat_of_a_file_under_the_read_cap_counts_as_a_full_read</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t257" href="#t257">257</a></span><span class="t">    <span class="nam">skill</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t258" href="#t258">258</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t259" href="#t259">259</a></span><span class="t">    <span class="nam">cwd</span> <span class="op">=</span> <span class="nam">skill</span><span class="op">.</span><span class="nam">parent</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t260" href="#t260">260</a></span><span class="t">    <span class="key">assert</span> <span class="key">not</span> <span class="nam">shell</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">cat </span><span class="op">{</span><span class="nam">skill</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">,</span> <span class="nam">cwd</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t261" href="#t261">261</a></span><span class="t">    <span class="key">assert</span> <span class="key">not</span> <span class="nam">read</span><span class="op">(</span><span class="nam">skill</span><span class="op">,</span> <span class="nam">offset</span><span class="op">=</span><span class="num">40</span><span class="op">,</span> <span class="nam">limit</span><span class="op">=</span><span class="num">5</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;the cat counts as read&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t262" href="#t262">262</a></span><span class="t">    <span class="key">assert</span> <span class="key">not</span> <span class="nam">shell</span><span class="op">(</span><span class="str">&quot;cd . &amp;&amp; cat SKILL.md&quot;</span><span class="op">,</span> <span class="nam">cwd</span><span class="op">,</span> <span class="nam">task</span><span class="op">=</span><span class="str">&quot;u&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t263" href="#t263">263</a></span><span class="t">    <span class="key">assert</span> <span class="nam">blocked</span><span class="op">(</span><span class="str">&quot;cat SKILL.md; ls&quot;</span><span class="op">,</span> <span class="nam">cwd</span><span class="op">,</span> <span class="nam">task</span><span class="op">=</span><span class="str">&quot;v&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t264" href="#t264">264</a></span><span class="t">    <span class="key">assert</span> <span class="nam">blocked</span><span class="op">(</span><span class="str">&quot;cat SKILL.md &gt; copy.md&quot;</span><span class="op">,</span> <span class="nam">cwd</span><span class="op">,</span> <span class="nam">task</span><span class="op">=</span><span class="str">&quot;v&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t265" href="#t265">265</a></span><span class="t">    <span class="nam">skill</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="str">&quot;&quot;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">line </span><span class="op">{</span><span class="nam">n</span><span class="op">}</span><span class="fst">\n</span><span class="fst">&quot;</span> <span class="key">for</span> <span class="nam">n</span> <span class="key">in</span> <span class="nam">range</span><span class="op">(</span><span class="num">1</span><span class="op">,</span> <span class="num">3001</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t266" href="#t266">266</a></span><span class="t">    <span class="key">assert</span> <span class="nam">blocked</span><span class="op">(</span><span class="str">&quot;cat SKILL.md&quot;</span><span class="op">,</span> <span class="nam">cwd</span><span class="op">,</span> <span class="nam">task</span><span class="op">=</span><span class="str">&quot;w&quot;</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;the shell caps a long cat&quot;</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -342,7 +355,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_git_snapshot_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 15:31 +0000
+            created at 2026-12-09 15:49 +0000
         </p>
     </div>
 </footer>
