@@ -9,7 +9,7 @@ import path from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
 import { buildSessionContext, defineTool, formatSkillsForPrompt, generateSummaryWithUsage, getAgentDir, loadProjectContextFiles, loadSkills, type AgentToolResult, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
-import { parseOutcome, projectResult } from "./outcome.ts";
+import { detach } from "../core/detached.js"; import { parseOutcome, projectResult } from "./outcome.ts";
 import { replyText } from "./reply.ts";
 import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { PRIORITY_PARAM, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR, type Priority } from "./forks/slots.ts";
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
@@ -650,7 +650,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const removed = tree && (await dropIfClean(tree));
 			background.finish(ctx, runId, { state: "failed", queued: undefined }, error instanceof Error ? error.message : String(error), removed ? "[merge: worktree removed: clean]" : undefined);
 		};
-		void running.then(onEnd, onFail).catch((error) => report(ctx, error));
+		detach(() => running.then(onEnd, onFail).catch((error) => report(ctx, error)))();
 	}
 
 	type ForkTask = { name: string; task: string };
@@ -746,7 +746,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				signal?.addEventListener("abort", cancelOnAbort, { once: true });
 				const onFail = (error: unknown) => !cancelled.aborted && background.finish(ctx, runId, { state: "failed" }, error instanceof Error ? error.message : String(error));
 				let summaryUsage: Usage | undefined;
-				void summaryOf(ctx, entries, (usage) => (summaryUsage = usage)).then((summary) => launch(summary, cancelled, summaryUsage)).catch(onFail).finally(() => signal?.removeEventListener("abort", cancelOnAbort));
+				detach(() => summaryOf(ctx, entries, (usage) => (summaryUsage = usage)).then((summary) => launch(summary, cancelled, summaryUsage)).catch(onFail).finally(() => signal?.removeEventListener("abort", cancelOnAbort)))();
 			} else queued = await launch();
 			return { content: [{ type: "text", text: [`${queued ? "queued" : "started"} ${cold ?? `fork ${name}`} (background)${queued ? `: starts when ${slotsOf(role, pool).overloaded && params.priority !== "urgent" ? "the machine load drops" : "a running fork finishes"}, at ${params.priority ?? "normal"} priority` : busy ? ": no slot is free now, so it may wait for one once its summary is built" : ""}`, hint].filter(Boolean).join("\n") }], details: { name, runId } };
 		},
@@ -803,13 +803,13 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 					}
 				};
 				/** Keeps this build's lock fresh while it waits for a slot or runs, and settles a build whose end event was missed. */
-				const beat = setInterval(() => {
+				const beat = setInterval(detach(() => {
 					if (stubId !== undefined) settle(registry.get(stubId));
 					try {
 						if (readText(lock) === token) return fs.utimesSync(lock, new Date(), new Date());
 					} catch {}
 					clearInterval(beat);
-				}, Math.min(STUB_LOCK.beatMs, STUB_LOCK.staleMs / 5)).unref();
+				}), Math.min(STUB_LOCK.beatMs, STUB_LOCK.staleMs / 5)).unref();
 				try {
 					const result = await forkTool.execute(toolCallId, { ...common, role: stubRole(role).name, name: stub, model: params.model, task: stubTask(COLD_STUB_TEXT), [STUB_BUILD]: poolOf(role) } as Static<typeof forkParams>, signal, onUpdate, ctx);
 					stubId = (result.details as { runId: string }).runId;
@@ -821,7 +821,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 					throw error;
 				}
 			}
-			void awaitStub(dir, lock).then((ready) => (ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))).catch((error) => failTask(ctx, params.role, child, error));
+			detach(() => awaitStub(dir, lock).then((ready) => (ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))).catch((error) => failTask(ctx, params.role, child, error)))();
 			return labelled(`${started}\n${child.name} starts when ${stub} finishes${started.startsWith("queued ") ? ", and the stub waits for a free slot" : ""}`, "waiting");
 		},
 	};

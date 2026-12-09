@@ -7,6 +7,7 @@ import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { coldSessionFilesOf, forkRegistry, isLive, type Run } from "./pi-context/registry.ts";
+import { detach } from "./core/detached.js";
 import { entriesOf } from "./pi-context/branch.ts";
 import { membersOf } from "./pi-context/live-view.ts";
 import { PACE_EVENT, trackGrowth, type PaceSample } from "./pi-context/pace/note.ts";
@@ -399,9 +400,8 @@ export default function (pi: ExtensionAPI, { now = Date.now }: { now?: () => num
 				sampling = false;
 			}
 		};
-		timer = setInterval(tick, readConfig(configPath).intervalSeconds * MS_PER_SECOND);
-		timer.unref();
-		void tick();
+		timer = setInterval(detach(tick), readConfig(configPath).intervalSeconds * MS_PER_SECOND).unref();
+		detach(tick)();
 	}
 
 	async function setFooter(ctx: ExtensionCommandContext, value: string): Promise<void> {

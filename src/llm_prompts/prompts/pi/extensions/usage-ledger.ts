@@ -2,6 +2,7 @@
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import { detach } from "./core/detached.js";
 
 const SKILL_FILE = "/SKILL.md";
 
@@ -20,14 +21,13 @@ export function ledgerRecord(event: ToolCallEvent, ctx: Pick<ExtensionContext, "
 export default function (pi: ExtensionAPI) {
 	let warned = false;
 	pi.on("tool_call", (event, ctx) => {
-		void appendFile(join(getAgentDir(), "usage-ledger.jsonl"), `${JSON.stringify(ledgerRecord(event, ctx))}\n`).catch((error) => {
-			if (warned) return;
-			warned = true;
-			try {
+		const line = `${JSON.stringify(ledgerRecord(event, ctx))}\n`;
+		void appendFile(join(getAgentDir(), "usage-ledger.jsonl"), line).catch(
+			detach((error: unknown) => {
+				if (warned) return;
+				warned = true;
 				if (ctx.hasUI) ctx.ui.notify(`usage-ledger: cannot write (${error instanceof Error ? error.message : error})`, "warning");
-			} catch {
-				return;
-			}
-		});
+			}),
+		);
 	});
 }

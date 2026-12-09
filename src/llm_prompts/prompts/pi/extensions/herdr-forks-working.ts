@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { detach } from "./core/detached.js";
 import { registryOf } from "./pi-context/registry.ts";
 
 const INTEGRATION = "extensions/herdr-agent-state.ts";
@@ -62,7 +63,7 @@ export default async function (pi: ExtensionAPI) {
 		if (!main?.isIdle() || forksRun() === shownWorking) return;
 		const event = forksRun() ? "agent_start" : "agent_settled";
 		const handler = handlers.get(event);
-		if (handler) void dispatch(event, handler, { type: event }, main);
+		if (handler) detach(dispatch)(event, handler, { type: event }, main);
 	};
 	let stop: (() => void) | undefined;
 	let recheck: ReturnType<typeof setTimeout> | undefined;
@@ -71,7 +72,7 @@ export default async function (pi: ExtensionAPI) {
 		stop?.();
 		stop = registry.onChange(report);
 		// pi-context marks runs from before a reload lost in its own session_start, without telling listeners.
-		recheck = setTimeout(report, 0);
+		recheck = setTimeout(detach(report), 0);
 	});
 	pi.on("session_shutdown", () => {
 		stop?.();
