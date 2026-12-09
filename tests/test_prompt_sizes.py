@@ -46,6 +46,7 @@ from llm_prompts.size.limits import (
     ON_DEMAND_ROLE_RULE_BYTES,
     ON_DEMAND_SKILL_BODY_BYTES,
     ON_DEMAND_WORKFLOW_BYTES,
+    OVERLAY_SHARE_CAP,
     PI_ROLE_PROMPT_BYTES,
     PROMPT_LINT,
     RULE_BYTES,
@@ -1362,6 +1363,20 @@ class TestOverlayCollectionCredit:
 
         assert [v.metric for v in result.violations] == [COLLECTION_SHARE_BYTES]
         assert resolve_skip_set(result.violations) == ({}, frozenset())
+
+    def test_an_undeclared_overlay_is_checked_against_the_overlay_cap(
+        self, tmp_path: Path
+    ) -> None:
+        own, overlay = tmp_path / "own", tmp_path / "overlay"
+        self._cap_own_collection(own)
+        _write(overlay / "shared" / "rules" / "big.md", "x" * OVERLAY_SHARE_CAP)
+
+        result = self._check(own, overlay)
+
+        (violation,) = (
+            v for v in result.violations if v.metric == COLLECTION_SHARE_BYTES
+        )
+        assert violation.threshold == OVERLAY_SHARE_CAP
 
     def test_core_over_its_ceiling_still_freezes_the_target(
         self, tmp_path: Path

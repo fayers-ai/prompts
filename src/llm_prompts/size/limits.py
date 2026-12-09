@@ -23,9 +23,10 @@ AGENT_DESCRIPTION_CHARS = "agent_description_chars"
 COLLECTION_BYTES = "collection_bytes"
 PI_ROLE_PROMPT_BYTES = "pi_role_prompt_bytes"
 # The bytes one overlay adds to a target's worst-case session, checked against
-# the budget that overlay declares for the target, else the active collection
-# step. It never counts towards the core `collection_bytes`.
+# the budget that overlay declares for the target, else `OVERLAY_SHARE_CAP`.
+# It never counts towards the core `collection_bytes`.
 COLLECTION_SHARE_BYTES = "collection_share_bytes"
+OVERLAY_SHARE_CAP = 300_000
 # Report-only parts of `collection_bytes`: what a session loads up front versus
 # what it loads on demand. No ceilings. `start_bytes` is the up-front parts
 # summed. `collection_bytes` is the worst case for one session: start plus
