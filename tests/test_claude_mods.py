@@ -90,10 +90,10 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
 
     values = json.loads(watchers.read_text())
     assert values["memoryWatcher"] is True
-    assert values["memoryWatcherModel"] == "claude-haiku-4-5"
+    assert values["memoryWatcherModel"] == "haiku"
     assert values["memoryWatcherBudgetUsd"] == 1
     assert [(each["name"], each["model"]) for each in values["watchers"]] == [
-        ("forgetting", "claude-haiku-4-5"),
+        ("forgetting", "haiku"),
         ("tools", "claude-sonnet-5"),
     ]
     assert "maintenanceWatcher" not in values

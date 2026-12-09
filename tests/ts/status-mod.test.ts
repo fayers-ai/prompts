@@ -16,7 +16,7 @@ test("the asks command lists the pinned asks", async () => {
 	const mod = await loadMod("index.js");
 	const { $, registered } = fakeSession();
 	await Promise.all(mod.fire("session.start", $, {}));
-	assert.deepEqual(registered, ["asks", "state"]);
+	assert.deepEqual(registered, ["asks", "state", "watcher"]);
 	const run = async () => (await Promise.all(mod.fire("command.run", $, { command: "asks", args: "" })))[0].text;
 	assert.equal(await run(), "no pending asks");
 	await Promise.all(mod.fire("tool.call", $, { action: "add", text: "ok to push?" }));

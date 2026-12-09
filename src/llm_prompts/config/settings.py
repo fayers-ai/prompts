@@ -221,7 +221,7 @@ SETTINGS = (
     Setting(
         "memory",
         "watcher_claude_model",
-        "claude-haiku-4-5",
+        "haiku",
         "The Claude Code model the memory watcher calls in the `fai` mods plugin, and the default `claude_model` of each `[[watchers]]` entry.",
         rendered=True,
     ),
