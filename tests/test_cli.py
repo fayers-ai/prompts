@@ -291,6 +291,7 @@ class TestPullLocalSources:
         fake_subprocess.on("merge", "--ff-only", returncode=1)
         fake_subprocess.on("diff", "--quiet", returncode=1)
         fake_subprocess.on("rebase", "--quiet", returncode=0)
+        fake_subprocess.on("remote", stdout="origin\n")
 
         config = [{"name": "core", "source": str(clone)}]
         with patch("llm_prompts.tools.setup.config_path") as mock_config:

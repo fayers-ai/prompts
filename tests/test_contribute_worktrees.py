@@ -4861,6 +4861,13 @@ def test_unrecorded_check_ignores_a_differently_named_tracked_branch(
     assert "not on origin/main" in warning
 
 
+def test_unrecorded_check_skips_a_repo_without_a_remote(project: Project) -> None:
+    project.worktree("feat/a", "feat: a")
+    git(project.repo, "remote", "remove", "origin")
+
+    assert contribute.unrecorded_warning(project.repo, []) is None
+
+
 def _local_branches(project: Project) -> list[str]:
     return git(
         project.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads"
