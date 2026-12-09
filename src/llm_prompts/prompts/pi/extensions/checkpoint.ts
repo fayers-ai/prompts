@@ -122,7 +122,7 @@ const builtIns = (entries: Projected[]): string[] => {
 };
 
 const since = (entries: Projected[], target: string): string => {
-	if (target === "user" || (target === "turn" && start(entries, "turn") === lastVisible(entries, ["user"]))) return "the last user message";
+	if (target === "user" || (target === "turn" && lastVisible(entries, ["user"], lastVisible(entries, ["user"]) - 1) < 0)) return "the last user message";
 	if (target === "turn") return "the previous user message";
 	if (visibleMarks(entries).some((mark) => mark.name === target)) return `mark "${target}"`;
 	return target.startsWith("fork:") ? `fork "${target.slice(5)}" started` : `call "${target}"`;
