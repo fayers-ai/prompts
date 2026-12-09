@@ -21,14 +21,12 @@ REPO = Path("/repo")
 PREFIX = "src/pkg/prompts/"
 
 
-def _view(fake: FakeSubprocess, state: str = "OPEN") -> None:
+def _view(fake: FakeSubprocess, state: str = "OPEN", head: str = "feat/x") -> None:
     fake.on(
         "gh",
         "pr",
         "view",
-        stdout=json.dumps(
-            {"state": state, "headRefName": "feat/x", "baseRefName": "main"}
-        ),
+        stdout=json.dumps({"state": state, "headRefName": head, "baseRefName": "main"}),
     )
     fake.on("branch", "--show-current", stdout="feat/x\n")
 
@@ -94,6 +92,17 @@ def test_a_pr_is_synced_then_marked_ready(
         f"fetch --quiet {'upstream' if upstream else 'origin'} main",
     )
     update.assert_called_once_with(REPO, True, (7,))
+    ready.assert_called_once_with(REPO, 7, "agent")
+
+
+def test_a_pr_pushed_under_the_contribute_name_uses_its_worktree(
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    _view(fake_subprocess, head="alice/contribute/feat/x")
+
+    status, _, ready = _run()
+
+    assert status == 0
     ready.assert_called_once_with(REPO, 7, "agent")
 
 
