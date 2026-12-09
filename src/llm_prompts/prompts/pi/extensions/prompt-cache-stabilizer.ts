@@ -99,10 +99,17 @@ function foldsSystemMessages(model: { api?: string; compat?: object } | undefine
 	);
 }
 
-type Prefix = { system?: unknown; tools?: unknown; toolConfig?: { tools?: unknown } };
+type Prefix = { system?: unknown; tools?: unknown; toolConfig?: { tools?: unknown }; instructions?: unknown; input?: unknown };
+
+// openai-responses carries the prefix in `instructions` and in the system or developer items that open `input`
+function leadingInstructions(input: unknown): unknown {
+	if (!Array.isArray(input)) return undefined;
+	const head = input.findIndex((item) => !["system", "developer"].includes((item as { role?: string } | null)?.role ?? ""));
+	return head === 0 ? undefined : input.slice(0, head < 0 ? input.length : head);
+}
 
 export function changedPrefixParts(previous: Record<string, string>, payload: Prefix): { current: Record<string, string>; changed: string[] } {
-	const parts = { system: payload.system, tools: payload.toolConfig?.tools ?? payload.tools };
+	const parts = { system: payload.system, tools: payload.toolConfig?.tools ?? payload.tools, instructions: payload.instructions, input: leadingInstructions(payload.input) };
 	const current = Object.fromEntries(Object.entries(parts).flatMap(([name, value]) => (value === undefined ? [] : [[name, JSON.stringify(value)]])));
 	const names = Object.keys(previous).length === 0 ? [] : [...new Set([...Object.keys(previous), ...Object.keys(current)])];
 	return { current, changed: names.filter((name) => previous[name] !== current[name]) };
