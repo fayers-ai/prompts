@@ -136,7 +136,7 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       46 |        3 |     93% |34, 39, 60 |
 | src/llm\_prompts/install.py                                              |     2541 |      116 |     95% |224, 601, 722, 736, 740-741, 1137, 1302-1304, 1356, 1359-1361, 1376, 1402, 1404, 1639, 1648-1650, 1724, 1736, 1748, 1918-1920, 2031, 2046-2047, 2175, 2418-2419, 2487-2489, 2531, 2618-2620, 2922, 3059, 3118, 3484-3486, 3570, 3573, 3723-3738, 3748-3752, 3771-3778, 3831, 3928, 3941, 3956, 3966, 4106-4107, 4109-4110, 4162, 4166, 4303, 4546, 4585-4586, 4783, 4812, 4966-4979, 5174, 5179, 5332-5334, 5366, 5517, 5579, 5588, 5608-5609, 5818, 5890, 5892, 6330, 6334, 6350 |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
-| src/llm\_prompts/pi/afk.py                                               |       35 |        7 |     80% |21, 29-30, 41-42, 44-45 |
+| src/llm\_prompts/pi/afk.py                                               |       36 |        7 |     81% |21, 29-30, 41-42, 44-45 |
 | src/llm\_prompts/pi/cleanup/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/cleanup/herdsman.py                                  |       19 |        0 |    100% |           |
 | src/llm\_prompts/pi/context\_settings.py                                 |       30 |        1 |     97% |       146 |
@@ -278,7 +278,7 @@
 | tests/support/temp\_root.py                                              |       19 |        3 |     84% |     20-22 |
 | tests/support/test\_fake\_just.py                                        |       14 |        0 |    100% |           |
 | tests/telemetry/test\_release.py                                         |       15 |        0 |    100% |           |
-| tests/test\_afk.py                                                       |       17 |        0 |    100% |           |
+| tests/test\_afk.py                                                       |       23 |        0 |    100% |           |
 | tests/test\_agent\_levels.py                                             |       16 |        0 |    100% |           |
 | tests/test\_artifact\_text.py                                            |       43 |        0 |    100% |           |
 | tests/test\_auto\_update.py                                              |      364 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52158** |  **938** | **98%** |           |
+| **TOTAL**                                                                | **52165** |  **938** | **98%** |           |
 
 
 ## Setup coverage badge
