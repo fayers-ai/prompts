@@ -258,6 +258,21 @@ describe("landing", () => {
 		assert.deepEqual(subjects(repo, "origin/main..main"), ["writer work", "local after", "feat: copy", "local only"]);
 	});
 
+	test("a writer leaves out a copy on main that has no trailer when the contribute record holds its author time and subject", async () => {
+		const repo = originRepo("recorded");
+		commit(repo, "copy.txt", "1", "feat: old copy");
+		const record = path.join(scratch, "recorded-worktrees.json");
+		const copied = git(repo, "log", "-1", "--format=%at%x09%s");
+		fs.writeFileSync(record, JSON.stringify({ entries: [{ repo: fs.realpathSync(repo), branch: "feat/old", copied }, { repo: "/elsewhere", branch: "feat/other", copied: "1\tlocal only" }] }));
+		process.env.LLM_PROMPTS_CONTRIBUTE_RECORD = record;
+		try {
+			const tree = await writer(repo, "recorded");
+			assert.deepEqual(subjects(tree.path, "origin/main..HEAD"), ["local only"]);
+		} finally {
+			delete process.env.LLM_PROMPTS_CONTRIBUTE_RECORD;
+		}
+	});
+
 	test("a writer that left out the copies and cannot rebase onto main above them is refused, and main keeps the copies", async () => {
 		const repo = originRepo("copy-subject");
 		commit(repo, "copy.txt", "1", "feat: copy\n\nContribute-Copy: 0123abc");

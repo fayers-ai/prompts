@@ -1,5 +1,6 @@
 // Creates a git worktree for a writer delegate, or takes one from a worktree provider another extension registers, and lands its commits on the main checkout, one landing at a time: check the commits, then fast-forward.
 // Config: llmPrompts.forks.privateNames in pi settings (regex of private names that must not land, besides the home directory path)
+// Env: LLM_PROMPTS_CONTRIBUTE_RECORD (the contribute record file, else contribute-worktrees.json in llm-prompts' data folder under LLM_PROMPTS_HOME or XDG_DATA_HOME)
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -97,10 +98,30 @@ async function freeForkName(repo: string, dirs: string, name: string): Promise<s
 /** The trailer `llm-prompts contribute sync` puts on each copy of a worktree branch it adds to main. */
 const COPY_TRAILER = "Contribute-Copy";
 
-/** Where a plain writer on `base` starts when `base` holds commits `UPSTREAM` lacks that `COPY_TRAILER` marks: `floor`, the commit where `base` left `UPSTREAM`, and `from`, its other commits replayed on `floor` in order, leaving out those that end up empty. Undefined when there is no such copy or no `UPSTREAM`. `held`, why the copies stay, when one of those commits is a merge, or a replay conflicts or fails. */
+/** The file where `llm-prompts contribute` records its worktree branches. */
+const contributeRecord = () =>
+	process.env.LLM_PROMPTS_CONTRIBUTE_RECORD ||
+	path.join(process.env.LLM_PROMPTS_HOME ? path.join(process.env.LLM_PROMPTS_HOME, "llm-prompts", "data") : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "llm-prompts"), "contribute-worktrees.json");
+
+/** The author time and subject of the first commit of each branch the contribute record says it copied into `repo`'s main. None when the record cannot be read. */
+function recordedCopies(repo: string): Set<string> {
+	try {
+		const root = fs.realpathSync(repo);
+		const { entries } = JSON.parse(fs.readFileSync(contributeRecord(), "utf8")) as { entries: { repo?: string; copied?: string | null }[] };
+		return new Set(entries.filter((entry) => entry.copied && entry.repo === root).map((entry) => entry.copied as string));
+	} catch {
+		return new Set();
+	}
+}
+
+/** Where a plain writer on `base` starts when `base` holds commits `UPSTREAM` lacks that `COPY_TRAILER` marks, or whose author time and subject the contribute record holds as a copy: `floor`, the commit where `base` left `UPSTREAM`, and `from`, its other commits replayed on `floor` in order, leaving out those that end up empty. Undefined when there is no such copy or no `UPSTREAM`. `held`, why the copies stay, when one of those commits is a merge, or a replay conflicts or fails. */
 async function withoutCopies(repo: string, base: string): Promise<{ floor: string; from: string } | { held: string } | undefined> {
-	const listed = await git(repo, "log", "--reverse", `--format=%H %P%x09%(trailers:key=${COPY_TRAILER},valueonly,separator=%x2C)`, `${UPSTREAM}..${base}`);
-	const rows = listed.code ? [] : listed.out.split("\n").filter(Boolean).map((row) => ({ ids: row.split("\t")[0].split(" ").filter(Boolean), copy: Boolean(row.split("\t")[1]) }));
+	const listed = await git(repo, "log", "--reverse", `--format=%H %P%x09%(trailers:key=${COPY_TRAILER},valueonly,separator=%x2C)%x09%at%x09%s`, `${UPSTREAM}..${base}`);
+	const recorded = recordedCopies(repo);
+	const rows = (listed.code ? [] : listed.out.split("\n").filter(Boolean)).map((row) => {
+		const [ids, trailer, ...identity] = row.split("\t");
+		return { ids: ids.split(" ").filter(Boolean), copy: Boolean(trailer) || recorded.has(identity.join("\t")) };
+	});
 	if (!rows.some(({ copy }) => copy)) return undefined;
 	if (rows.some(({ ids }) => ids.length > 2)) return { held: `${base} holds a merge commit that ${UPSTREAM} lacks` };
 	const floor = await gitOut(repo, "merge-base", base, UPSTREAM);
