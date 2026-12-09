@@ -1,4 +1,4 @@
-// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote picks the latest user message containing its first line instead. Display only: the session and model context are unchanged.
+// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. Each typed user message ends with its id, such as `[#u7]`, which the quote leaves out. Apart from that id, this is display only: the session and model context are unchanged.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { RESULTS_TYPE } from "../pi-context/background.ts";
 import { NOTICE_TYPE } from "../pi-context/afk-state.ts";
@@ -18,9 +18,11 @@ function text(content: unknown): string {
 	return content.map((part) => (part?.type === "text" ? part.text : "")).join(" ");
 }
 
+const ID_TAG = /\s*\[#u(\d+)\]\s*$/;
 const normal = (raw: string) => raw.replace(/\s+/g, " ").trim();
+const idOf = (entry: Entry) => (role(entry) === "user" ? ID_TAG.exec(text(entry.message?.content))?.[1] : undefined);
 const role = (entry?: Entry) => (entry?.type === "message" ? entry.message?.role : undefined);
-const quoteOf = (entry: Entry) => oneLine(text(entry.message?.content)) || undefined;
+const quoteOf = (entry: Entry) => oneLine(text(entry.message?.content).replace(ID_TAG, "")) || undefined;
 
 function lastIndex(entries: Entry[], matches: (entry: Entry) => boolean, end = entries.length): number {
 	for (let i = end - 1; i >= 0; i--) if (matches(entries[i])) return i;
@@ -74,6 +76,8 @@ const hasText = (entry: Entry) => role(entry) === "assistant" && text(entry.mess
 function target(entries: Entry[], end: number, first: string): number {
 	const chosen = /^\s*>(.*)/.exec(first)?.[1];
 	if (chosen !== undefined) {
+		const id = /^\s*#u(\d+)\b/.exec(chosen)?.[1];
+		if (id) return lastIndex(entries, (entry) => idOf(entry) === id, end);
 		const needle = normal(chosen).replace(/\.\.\.$/, "").trimEnd().toLowerCase();
 		return needle ? lastIndex(entries, (entry) => role(entry) === "user" && normal(text(entry.message?.content)).toLowerCase().includes(needle), end) : -1;
 	}
@@ -99,7 +103,26 @@ const withoutLeadingQuote = (markdown: string) => markdown.replace(/^\s*(?:>.*(?
 
 type Head = { first?: string; quote?: string };
 
+/** Ends each typed user message with the next id, such as `[#u7]`. A prompt template command gets no id. */
+function tagMessages(pi: ExtensionAPI) {
+	let lastId = 0;
+	pi.on("session_start", () => {
+		lastId = 0;
+	});
+	pi.on("input", (event, ctx) => {
+		if (event.source !== "interactive" || /^\/(?!skill:)/.test(event.text)) return;
+		const entries = (ctx.sessionManager?.getBranch() ?? []) as Entry[];
+		lastId = Math.max(lastId, ...entries.map((entry) => Number(idOf(entry) ?? 0))) + 1;
+		return { action: "transform", text: `${event.text}\n\n[#u${lastId}]` };
+	});
+}
+
 export default function (pi: ExtensionAPI) {
+	tagMessages(pi);
+	showQuotes(pi);
+}
+
+function showQuotes(pi: ExtensionAPI) {
 	let session: ExtensionContext["sessionManager"] | undefined;
 	const branch = () => (session?.getBranch() ?? []) as Entry[];
 	let streaming: { entries: Entry[]; quotes: Map<string, string | undefined>; first?: string } | undefined;
