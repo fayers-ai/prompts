@@ -263,6 +263,13 @@ The mod needs Claude Code 2.1.287 or newer, and `update` skips it with a warning
 mods = false
 ```
 
+`update` sets `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in `~/.claude/settings.json` unless it is already set. Turn on Claude Code's experimental Code Mode the same way with:
+
+```toml
+[claude]
+code_mode = true
+```
+
 Run `llm-prompts update` after editing the file by hand. `llm-prompts settings` runs it for you.
 
 ### Plugins

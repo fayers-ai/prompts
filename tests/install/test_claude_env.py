@@ -6,14 +6,17 @@ from unittest.mock import patch
 
 from llm_prompts.config.claude.env import try_set_claude_code_env
 from llm_prompts.install import main as install_main
+from llm_prompts.tools.setup import config_path
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-_ENV_ON = {
-    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
-    "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1",
-}
+_ENV_ON = {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}
+
+
+def _opt_in_to_code_mode() -> None:
+    config_path().parent.mkdir(parents=True, exist_ok=True)
+    config_path().write_text("[claude]\ncode_mode = true\n", "utf-8")
 
 
 class TestSetClaudeCodeEnv:
@@ -92,15 +95,25 @@ class TestSetClaudeCodeEnv:
         try_set_claude_code_env()
 
         assert json.loads(path.read_text("utf-8"))["env"] == {
-            "CLAUDE_CODE_ENABLE_TODO_TOOLS": "0",
-            "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1",
+            "CLAUDE_CODE_ENABLE_TODO_TOOLS": "0"
         }
+
+    def test_sets_code_mode_only_when_the_config_opts_in(
+        self, isolated_home: Path
+    ) -> None:
+        _opt_in_to_code_mode()
+
+        try_set_claude_code_env()
+
+        data = json.loads(self._settings_path(isolated_home).read_text("utf-8"))
+        assert data["env"] == {**_ENV_ON, "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"}
 
 
 class TestInstallRendersWithTheClaudeCodeEnv:
     def test_first_install_renders_rules_gated_on_the_env_it_sets(
         self, isolated_home: Path, tmp_path: Path
     ) -> None:
+        _opt_in_to_code_mode()
         overlay = tmp_path / "overlay"
         rule = overlay / "claude-code" / "rules" / "gated.md"
         rule.parent.mkdir(parents=True)

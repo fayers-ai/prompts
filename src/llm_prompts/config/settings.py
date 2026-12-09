@@ -266,6 +266,13 @@ SETTINGS = (
         "Install the fai mods plugin into Claude Code. Needs Claude Code 2.1.287 or newer.",
         rendered=True,
     ),
+    Setting(
+        "claude",
+        "code_mode",
+        False,
+        "Turn on Claude Code's experimental Code Mode on install. Turning it off later does not remove it.",
+        rendered=True,
+    ),
 )
 
 SECTIONS = {
