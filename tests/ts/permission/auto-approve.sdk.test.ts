@@ -53,7 +53,7 @@ async function harness() {
 	return { faux, open };
 }
 
-test("/afk turns auto-approve on across a restart, /back turns it off, and a manual grant is not kept", async () => {
+test("/afk turns auto-approve on across a restart and /back turns it off", async () => {
 	const pi = await harness();
 	pi.faux.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage([fauxText("ok")])));
 	const first = await pi.open();
@@ -62,8 +62,20 @@ test("/afk turns auto-approve on across a restart, /back turns it off, and a man
 	const restarted = await pi.open();
 	assert.equal(await restarted.status(), "auto-approve: own (command), forwarded (command)");
 	await restarted.run("/back");
-	await restarted.run("/permission-system:auto-approve on own");
 	assert.equal(await (await pi.open()).status(), "auto-approve: off");
+});
+
+test("a manual grant outside AFK survives a reload and a restart", async () => {
+	const pi = await harness();
+	pi.faux.setResponses([fauxAssistantMessage([fauxText("ok")])]);
+	const first = await pi.open();
+	await first.run("/back");
+	await first.session.waitForIdle();
+	await first.run("/permission-system:auto-approve on own");
+	await first.run("/permission-system:auto-approve on agent reviewer");
+	await first.session.reload();
+	assert.equal(await first.status(), "auto-approve: own (command), agent reviewer (command)");
+	assert.equal(await (await pi.open()).status(), "auto-approve: own (command), agent reviewer (command)");
 });
 
 test("/back keeps auto-approve on when it was on before /afk, also across a restart", async () => {

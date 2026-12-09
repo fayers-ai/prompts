@@ -1,10 +1,14 @@
-// Turns the permission system's auto-approve on when the user switches AFK on and off when the user switches AFK off unless it was on before AFK, keeping it on for forwarded asks after /back until the forks live then finish, records each switch in the session, and sets it from the branch's AFK state and recorded grant when a session starts or moves to another branch.
+// Turns the permission system's auto-approve on when the user switches AFK on and off when the user switches AFK off unless it was on before AFK, keeping it on for forwarded asks after /back until the forks live then finish, records each switch and each change to its scopes in the session, sets it from the branch's AFK state and recorded grant when a session starts or moves to another branch, and turns the branch's recorded scopes back on when a session starts, so a manual grant survives a reload or restart.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { branchOf } from "../branch.ts";
 
 export const AUTO_APPROVE_ENTRY = "auto-approve";
 const COMMAND = "/permission-system:auto-approve";
 const STATUS_KEY = "pi-permission-system";
+/** The entry that records which scopes are on after each change, as command arguments such as `own` or `agent reviewer`. */
+export const SCOPES_ENTRY = "auto-approve-scopes";
+/** The start of the note the permission system shows after each auto-approve command, followed by its scopes. */
+const NOTE = "auto-approve: ";
 
 /** Whether the last switch this extension recorded turned auto-approve on for AFK, and whether it was already on. */
 type AfkGrant = { afk: boolean; kept?: boolean };
@@ -33,6 +37,19 @@ export function registerAutoApprove(pi: ExtensionAPI, liveForks: () => string[] 
 			if (key === STATUS_KEY) active = text !== undefined;
 			setStatus(key, text);
 		};
+		const recorded = () => branchOf(ctx.sessionManager).flatMap((entry) => (entry.type === "custom" && entry.customType === SCOPES_ENTRY ? [(entry.data as { scopes: string[] }).scopes] : [])).pop() ?? [];
+		const restore = recorded();
+		let restoring = restore.length;
+		const notify = ctx.ui.notify.bind(ctx.ui);
+		ctx.ui.notify = (text, type) => {
+			if (text.startsWith(NOTE) && restoring > 0) restoring--;
+			else if (text.startsWith(NOTE)) {
+				const scopes = scopesOf(text.slice(NOTE.length));
+				if (scopes.join() !== recorded().join()) pi.appendEntry(SCOPES_ENTRY, { scopes });
+			}
+			notify(text, type);
+		};
+		for (const scope of restore) send(`on ${scope}`);
 	});
 	return (afk, byUser, ctx) => {
 		const last = branchOf(ctx.sessionManager).flatMap((entry) => (entry.type === "custom" && entry.customType === AUTO_APPROVE_ENTRY ? [entry.data as AfkGrant] : [])).pop();
@@ -42,4 +59,9 @@ export function registerAutoApprove(pi: ExtensionAPI, liveForks: () => string[] 
 		const on = afk && (byUser || granted);
 		if (on || (byUser ? granted : !afk)) send(argsFor(on || kept, byUser, afk));
 	};
+}
+
+/** The scopes a status note lists, such as `own (command), agent reviewer (command)`, as command arguments. */
+function scopesOf(described: string): string[] {
+	return described === "off" ? [] : described.split(", ").map((scope) => scope.replace(/ \([^)]*\)$/, ""));
 }
