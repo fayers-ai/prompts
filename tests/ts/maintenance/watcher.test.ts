@@ -43,7 +43,9 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 	const send = (message: object) => ext.fire("message_end", { message });
 	const reports = () => events.emitted.filter(([name]) => name === "maintenance-watcher:call").map(([, payload]) => payload);
 	const shown = async () => (await ext.runCommand("watcher"), (ext.ctx as any).notices.at(-1)?.[0] as string);
-	return { ext, calls, events, usages, shown, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
+	const sent = () => ext.pi.sentMessages.splice(0) as [{ content: string }, { triggerTurn?: boolean }][];
+	const note = async () => sent().map(([message]) => message.content).join("\n") || undefined;
+	return { ext, calls, events, usages, shown, turn, send, release, reports, sent, note };
 }
 
 describe("maintenance watcher", () => {
@@ -71,6 +73,25 @@ describe("maintenance watcher", () => {
 		await new Promise((resolve) => setImmediate(resolve));
 		await turn("next");
 		assert.equal(calls.length, 2);
+	});
+
+	test("sends a finding at once as a saved message that wakes an idle lead", async () => {
+		const { ext, turn, sent } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
+		await turn("why is this broken again");
+		const [[message, options], ...rest] = sent();
+		assert.equal(rest.length, 0);
+		assert.match(message.content, /frustration: "why is this broken again"/);
+		assert.equal(options.triggerTurn, true);
+		assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx), undefined);
+	});
+
+	test("sends a memory candidate without waking the lead", async () => {
+		const { turn, sent } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small" });
+		await turn("always use uv");
+		const [[message, options], ...rest] = sent();
+		assert.equal(rest.length, 0);
+		assert.match(message.content, /memory candidate: "always use uv"/);
+		assert.equal(options.triggerTurn, false);
 	});
 
 	test("reports each call's model, outcome, cost and tokens, and never the turn or findings", async () => {

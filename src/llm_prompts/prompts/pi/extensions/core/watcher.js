@@ -16,8 +16,8 @@ export const maxCallCost = (cost, request) => {
 };
 const WATCHED_ROLES = new Set(["user", "assistant", "toolResult"]);
 /**
- * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string }} Watcher
- * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, its model and budget setting names, and the custom type of the session entry that saves its findings, if any.
+ * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean }} Watcher
+ * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, its model and budget setting names, the custom type of the session entry that saves its findings, if any, and whether its findings wake an idle lead.
  */
 /** The built-in watchers, each with its pi-context/forks.json on, model and budget keys and its config.toml table. */
 const BUILT_IN = [
@@ -43,20 +43,22 @@ const BUILT_IN = [
 		lists: ["memory_candidates"],
 		labels: { memory_candidates: "memory candidate" },
 		sessionEntry: "memory-candidates",
+		wakes: false,
 	},
 ];
 
 /**
  * A watcher entry from its flags, each flag key a reply key whose note label is the key with spaces, unless `labels` names one, and whose reply is a list where `lists` names it.
- * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string }} spec
+ * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean }} spec
  * @param {{ on: boolean, model: string, budget: number, settings: { model: string, budget: string } }} config
  * @returns {Watcher}
  */
-const watcherOf = ({ name, label, scope, flags, lists = [], labels = {}, sessionEntry }, config) => ({
+const watcherOf = ({ name, label, scope, flags, lists = [], labels = {}, sessionEntry, wakes = true }, config) => ({
 	name,
 	label,
 	scope,
 	sessionEntry,
+	wakes,
 	...config,
 	kinds: Object.keys(flags).map((key) => [key, labels[key] ?? key.replaceAll("_", " ")]),
 	keys: Object.keys(flags)
