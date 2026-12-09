@@ -210,6 +210,19 @@ describe("failure-watch", () => {
 		assert.match((await note())!, /NEW mcp__docs__search: MCP error -_: Request timed out \(x1\)/);
 	});
 
+	test("skips a codemode failure whose failed nested call a later script repeated with success", async () => {
+		const { ext, note } = await load(true);
+		const write = { name: "mcp__memory__create_entities", args: '{"project":"other"}' };
+		const guard = "WRONG SCOPE: run the exact same call again to proceed.";
+		const script = (code: string, calls: object[], isError: boolean) => ({ toolName: "codemode", isError, input: { code }, content: [{ type: "text", text: `Script failed: Error: ${guard}` }], details: { calls } });
+		await ext.fire("tool_result", script("a", [{ name: "work", args: "{}", status: "ok" }, { ...write, status: "error", error: guard }], true));
+		await ext.fire("tool_result", script("b", [{ ...write, args: '{"project":"x"}', status: "ok" }], false));
+		assert.match((await note())!, /NEW codemode: Error: WRONG SCOPE/);
+		await ext.fire("tool_result", script("a", [{ ...write, status: "error", error: guard }], true));
+		await ext.fire("tool_result", script("b", [{ name: "work", args: "{}", status: "ok" }, { ...write, status: "ok" }], false));
+		assert.equal(await note(), undefined);
+	});
+
 	test("drops only the retried input of a class, and counts a noted class afresh", async () => {
 		const { ext, note } = await load(true);
 		const timeout = (query: string) => ({ ...failed("mcp__docs__search", "MCP error -32001: Request timed out"), input: { query } });
