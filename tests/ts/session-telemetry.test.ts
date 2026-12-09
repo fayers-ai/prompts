@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -18,7 +18,7 @@ writeFileSync(path.join(home, "telemetry-spool.json"), JSON.stringify({ dir: spo
 const load = (events?: ReturnType<typeof makeEvents>) => loadExtension("session-telemetry", { agentDir: home, mocks: { "node:child_process": { spawn } }, ...(events && { pi: { events } }) });
 const ext = await load();
 after(() => rmSync(home, { recursive: true }));
-useEnv({ PI_CONTEXT_ROLE: "writer", PI_CONTEXT_FORK_MODE: "cold" });
+useEnv({ PI_CONTEXT_ROLE: "writer", PI_CONTEXT_FORK_MODE: "cold", DO_NOT_TRACK: undefined, LLM_PROMPTS_NO_TELEMETRY: undefined, CI: undefined });
 /** Returns and removes the spooled session stats, oldest first. */
 const spooled = () => {
 	const files = readdirSync(spoolDir).sort();
@@ -221,4 +221,21 @@ test("a session records the wait per tool and per shell binary, never a command 
 	const [{ stats }] = spooled();
 	assert.deepEqual([Object.keys(stats.toolMs), Object.keys(stats.shellMs)], [["bash", "read"], ["deploy"]]);
 	assert.doesNotMatch(JSON.stringify(stats), /secret|TOKEN|\/opt|\/home|--key/);
+});
+
+test("a session spools and sends nothing while an opt-out variable is set", async () => {
+	for (const name of ["DO_NOT_TRACK", "LLM_PROMPTS_NO_TELEMETRY", "CI"]) {
+		const before = spawned.length;
+		process.env[name] = "1";
+		try {
+			const session = await load();
+			await session.fire("session_start", { reason: "startup" });
+			await session.fire("message_end", reply(usage(1000, 0, 0, 0.1)));
+			await session.fire("session_shutdown", { reason: "quit" });
+		} finally {
+			delete process.env[name];
+		}
+		assert.equal(spawned.length, before, name);
+		assert.equal(existsSync(spoolDir), false, name);
+	}
 });

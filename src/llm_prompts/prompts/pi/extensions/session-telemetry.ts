@@ -26,7 +26,11 @@ const fresh = (now = Date.now()): Totals => ({
 	...{ model: "", calls: 0, cost: 0, context: 0, peak: 0, cacheRead: 0, inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, toolMs: {}, shellMs: {}, compactions: 0, dedupeChars: 0, inferenceMs: 0, commandMs: 0, userMs: 0, startedAt: now },
 	clock: { tools: 0, userTools: 0, prompts: 0, last: now, idleSince: now, prCalls: new Set() },
 });
+const OPT_OUT_ENV = ["DO_NOT_TRACK", "LLM_PROMPTS_NO_TELEMETRY", "CI"];
+/** Returns whether an opt-out variable is set to something other than empty or 0, as `llm-prompts` itself checks. */
+const optedOut = () => OPT_OUT_ENV.some((name) => !["", "0", undefined].includes(process.env[name]));
 const send = (stats?: object) =>
+	optedOut() ||
 	spawn("llm-prompts", ["session-telemetry", ...(stats ? [JSON.stringify(stats)] : [])], { detached: true, stdio: "ignore" })
 		.on("error", () => {})
 		.unref();
@@ -41,7 +45,7 @@ const spoolDir = (): string => {
 /** Writes a session's stats to the spool under a name that starts with the time in nanoseconds, through a hidden scratch file. */
 const spool = (stats: object) => {
 	const [at, uuid, folder] = [Date.now(), randomUUID(), spoolDir()];
-	if (!folder) return;
+	if (!folder || optedOut()) return;
 	const name = `${at}000000-${uuid}.json`;
 	try {
 		mkdirSync(folder, { recursive: true });
