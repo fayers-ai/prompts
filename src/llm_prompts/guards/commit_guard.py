@@ -149,7 +149,8 @@ class _TestRun:
         stripped = _without_uv_run_options(words)
         if self.command is not None:
             return stripped == _without_uv_run_options(self.command) or (
-                self.command == ["just"] and _just_with_uv_run(words)
+                self.command == ["just"]
+                and (_just_with_uv_run(words) or stripped == ["uv", "run", "just"])
             )
         return any(
             regex.fullmatch(shlex.join(candidate))

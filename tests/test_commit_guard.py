@@ -231,6 +231,16 @@ class TestCommitGuard:
         ran(hook, "just --set uv_run 'uv run --frozen' > j.log 2>&1")
         assert tested() is None
 
+    def test_a_uv_run_of_the_just_gate_counts(
+        self, tested: Tested, hook: RunHook
+    ) -> None:
+        ran(hook, "uv run just lint")
+        ran(hook, "uv run --help just")
+        assert tested() is not None
+
+        ran(hook, "uv run --frozen just > j.log 2>&1")
+        assert tested() is None
+
     def test_a_locked_uv_run_of_the_test_command_counts(
         self, tested: Tested, hook: RunHook, monkeypatch: pytest.MonkeyPatch
     ) -> None:
