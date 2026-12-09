@@ -357,8 +357,9 @@ export default function (pi: ExtensionAPI) {
 				}
 			}
 			if (params.action === "wait" && params.on === "pr" && row.links?.some((link) => !link.events) && (await refreshLinks(ctx, { force: true, wake: false }).then(() => rows.splice(0, rows.length, ...readFile(file).rows)))) row = rows.find((candidate) => candidate.key === key)!;
-			const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && `${key} needs linked PRs that all read open or merged. \`work link ${key} <ref>\`, then \`work wait\`, or unlink a closed PR, first` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait`);
-			if (refusal) throw new Error(`${refusal}, keep the ask doing with a fork on it, or \`work drop\` it.`);
+			const keep = "keep the ask doing with a fork on it, or `work drop` it.";
+			const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && `${key} needs linked PRs or other change links that all read open or merged. \`work link ${key} <ref>\`, then \`work wait ${key} on pr\`, or unlink a closed one, first. Where another ask's change carries its fix, \`work drop\` it and give its goal to that ask's fork. Else ${keep}` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait, ${keep}`);
+			if (refusal) throw new Error(refusal);
 			if (params.action === "drop") rows.splice(rows.indexOf(row), 1);
 			else if (params.action === "start") {
 				if (row.status !== "doing" && active(rows) >= cap) {
