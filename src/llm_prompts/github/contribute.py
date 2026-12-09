@@ -32,6 +32,7 @@ from ..common import telemetry
 from ..common.exit_reason import ExitReason
 from ..common.jsonfile import write_json_atomic
 from ..git import main_sync, worktrees
+from ..git.conflict.base import base_conflict
 from ..git.network import run_with_retries, with_pr_create_retries, with_retries
 from ..git.snapshot import (
     Diff,
@@ -2993,7 +2994,8 @@ class _RepoSync:
             from .unready import run_unready
 
             if action and (
-                failure := check_tip(self.repo, tip, self.base)
+                failure := (approved and base_conflict(self.repo, self.base, tip))
+                or check_tip(self.repo, tip, self.base)
                 or (
                     action == "push"
                     and pr
@@ -3050,8 +3052,12 @@ class _RepoSync:
                     mark_ready_labelled(
                         self.repo, number, "agent", pr is None or pr.is_draft
                     )
-            elif action:
-                self.say(entry, "pushed")
+            elif message := (
+                "pushed"
+                if action
+                else approved and base_conflict(self.repo, self.base, tip)
+            ):
+                self.say(entry, message)
             if pr is not None:
                 self.settle_body(
                     entry, pr._replace(is_draft=pr.is_draft or action == "push"), tip
