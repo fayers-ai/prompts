@@ -62,10 +62,10 @@
         <p class="text">
             <a id="prevFileLink" class="nav" href="z_5c110fec30e90358_prompt_lint_py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a id="indexLink" class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
-            <a id="nextFileLink" class="nav" href="z_e0ac35ffd7a69d64_telemetry_core_py.html">&#xbb; next</a>
+            <a id="nextFileLink" class="nav" href="z_5c110fec30e90358_roles_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 16:24 +0000
+            created at 2026-12-09 16:30 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -101,12 +101,12 @@
     <p class="run run2"><span class="n"><a id="t19" href="#t19">19</a></span><span class="t">    <span class="nam">ALWAYS_SKILL_FRONTMATTER_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t20" href="#t20">20</a></span><span class="t">    <span class="nam">BYTES_PER_TOKEN</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t21" href="#t21">21</a></span><span class="t">    <span class="nam">COLLECTION_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t22" href="#t22">22</a></span><span class="t">    <span class="nam">COLLECTION_SHARE_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t23" href="#t23">23</a></span><span class="t">    <span class="nam">LINE_METRICS</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t24" href="#t24">24</a></span><span class="t">    <span class="nam">ON_DEMAND_AGENT_BODY_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t">    <span class="nam">ON_DEMAND_ROLE_RULE_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t">    <span class="nam">ON_DEMAND_SKILL_BODY_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t27" href="#t27">27</a></span><span class="t">    <span class="nam">ON_DEMAND_WORKFLOW_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t22" href="#t22">22</a></span><span class="t">    <span class="nam">LINE_METRICS</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t23" href="#t23">23</a></span><span class="t">    <span class="nam">ON_DEMAND_AGENT_BODY_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t24" href="#t24">24</a></span><span class="t">    <span class="nam">ON_DEMAND_ROLE_RULE_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t25" href="#t25">25</a></span><span class="t">    <span class="nam">ON_DEMAND_SKILL_BODY_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t26" href="#t26">26</a></span><span class="t">    <span class="nam">ON_DEMAND_WORKFLOW_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t27" href="#t27">27</a></span><span class="t">    <span class="nam">OVERLAY_SHARE_METRICS</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t28" href="#t28">28</a></span><span class="t">    <span class="nam">PI_ROLE_PROMPT_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t29" href="#t29">29</a></span><span class="t">    <span class="nam">START_BYTES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t30" href="#t30">30</a></span><span class="t"><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -495,7 +495,7 @@
     <p class="run run2"><span class="n"><a id="t413" href="#t413">413</a></span><span class="t">            <span class="nam">r</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t414" href="#t414">414</a></span><span class="t">            <span class="key">for</span> <span class="nam">r</span> <span class="key">in</span> <span class="nam">rows</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t415" href="#t415">415</a></span><span class="t">            <span class="key">if</span> <span class="nam">r</span><span class="op">.</span><span class="nam">metric</span> <span class="key">not</span> <span class="key">in</span> <span class="nam">_COLUMN_OF</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t416" href="#t416">416</a></span><span class="t">            <span class="key">and</span> <span class="nam">r</span><span class="op">.</span><span class="nam">metric</span> <span class="op">!=</span> <span class="nam">COLLECTION_SHARE_BYTES</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t416" href="#t416">416</a></span><span class="t">            <span class="key">and</span> <span class="nam">r</span><span class="op">.</span><span class="nam">metric</span> <span class="key">not</span> <span class="key">in</span> <span class="nam">OVERLAY_SHARE_METRICS</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t417" href="#t417">417</a></span><span class="t">            <span class="key">and</span> <span class="nam">r</span><span class="op">.</span><span class="nam">delta</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t418" href="#t418">418</a></span><span class="t">        <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t419" href="#t419">419</a></span><span class="t">        <span class="nam">key</span><span class="op">=</span><span class="key">lambda</span> <span class="nam">r</span><span class="op">:</span> <span class="op">-</span><span class="nam">abs</span><span class="op">(</span><span class="nam">r</span><span class="op">.</span><span class="nam">delta</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -626,10 +626,10 @@
         <p>
             <a class="nav" href="z_5c110fec30e90358_prompt_lint_py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
-            <a class="nav" href="z_e0ac35ffd7a69d64_telemetry_core_py.html">&#xbb; next</a>
+            <a class="nav" href="z_5c110fec30e90358_roles_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 16:24 +0000
+            created at 2026-12-09 16:30 +0000
         </p>
     </div>
 </footer>
