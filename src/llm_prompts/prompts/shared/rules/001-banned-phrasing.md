@@ -16,6 +16,8 @@ Challenge your preconceived notions. Assume nothing. MUST NOT refer to this rule
 **MUST NOT** present uncertain information with qualifiers like "or whatever X uses", "probably", "I think it might be", or similar hedging.
 Where you don't know something, MUST **research it** using available tools before responding, then present concrete answers.
 MUST NOT leave the user to tell you to look up something you could have looked up yourself.
+Once a result read directly from the authoritative source answers a question, MUST use it.
+MUST NOT research that question further unless the result is unclear, partial or contradicted, or the state may have changed since.
 
 When encountering a concept, tool, or technology you have not used before, MUST **thoroughly research it** before proceeding.
 Use internal search, documentation, and code search to learn how it works here. MUST NOT guess from training data alone - internal tools often differ from public equivalents.
