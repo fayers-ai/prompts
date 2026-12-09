@@ -47,7 +47,7 @@ export async function guardSession(settings: object = { llmPrompts: { inlineGuar
 			await ext.fire("tool_result", { toolName, toolCallId: nestedId, parentToolCallId: toolCallId, input, content: text(block ? 0 : tokens), isError: block });
 			await ext.fire("tool_execution_end", { toolName, toolCallId: nestedId, parentToolCallId: toolCallId, result: { content: text(block ? 0 : tokens) }, isError: block });
 		}
-		await land("codemode", toolCallId, {}, text(0), false, { nestedCalls: calls.map(([name], index) => ({ id: `${toolCallId}/${index}`, name, status: blocks[index] ? "error" : "done" })) });
+		await land("codemode", toolCallId, {}, text(0), false, { nestedCalls: { calls: calls.map(([name], index) => ({ id: `${toolCallId}/${index}`, name, status: blocks[index] ? "error" : "done" })), complete: true } });
 		return blocks;
 	};
 	const work = async (count: number, tokens = 400) => {
