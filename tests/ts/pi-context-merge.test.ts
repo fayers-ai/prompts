@@ -257,6 +257,45 @@ describe("landing", () => {
 		assert.equal((await land({ tree, first: done })).state, "landed");
 		assert.deepEqual(subjects(repo, "origin/main..main"), ["writer work", "local after", "feat: copy", "local only"]);
 	});
+
+	test("a writer leaves out a copy on main that has no trailer when the contribute record holds its author time and subject", async () => {
+		const repo = originRepo("recorded");
+		commit(repo, "copy.txt", "1", "feat: old copy");
+		const record = path.join(scratch, "recorded-worktrees.json");
+		const copied = git(repo, "log", "-1", "--format=%at%x09%s");
+		fs.writeFileSync(record, JSON.stringify({ entries: [{ repo: fs.realpathSync(repo), branch: "feat/old", copied }, { repo: "/elsewhere", branch: "feat/other", copied: "1\tlocal only" }] }));
+		process.env.LLM_PROMPTS_CONTRIBUTE_RECORD = record;
+		try {
+			const tree = await writer(repo, "recorded");
+			assert.deepEqual(subjects(tree.path, "origin/main..HEAD"), ["local only"]);
+		} finally {
+			delete process.env.LLM_PROMPTS_CONTRIBUTE_RECORD;
+		}
+	});
+
+	test("a writer that left out the copies and cannot rebase onto main above them is refused, and main keeps the copies", async () => {
+		const repo = originRepo("copy-subject");
+		commit(repo, "copy.txt", "1", "feat: copy\n\nContribute-Copy: 0123abc");
+		const tree = await writer(repo, "same-subject");
+		commit(tree.path, "copy.txt", "2", "feat: copy");
+		const landed = await land({ tree, first: done });
+		assert.equal(landed.state, "escalated");
+		assert.match(landed.reason ?? "", /left out the contribute copies on main/);
+		assert.deepEqual(subjects(repo, "origin/main..main"), ["feat: copy", "local only"]);
+	});
+
+	test("a writer starts from main with its copies, and says why, when main holds a merge commit", async () => {
+		const repo = originRepo("copy-merge");
+		git(repo, "switch", "-q", "-c", "side");
+		commit(repo, "side.txt", "1", "side");
+		git(repo, "switch", "-q", "main");
+		git(repo, "merge", "-q", "--no-ff", "-m", "merge side", "side");
+		commit(repo, "copy.txt", "1", "feat: copy\n\nContribute-Copy: 0123abc");
+		const tree = await writer(repo, "held");
+		assert.match(tree.held ?? "", /merge commit/);
+		assert.equal(tree.replayed, undefined);
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "main"));
+	});
 });
 
 describe("worktree provider", () => {

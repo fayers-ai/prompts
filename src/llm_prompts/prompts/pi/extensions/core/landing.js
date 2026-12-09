@@ -21,6 +21,7 @@ const SQUASH_SUFFIX = / \(#\d+\)$/;
  * @property {boolean} [own] The writer's own branch, started from a base ref the caller named: its work lands only by being pushed.
  * @property {string} [start] The commit the base branch was at when the worktree was made, or where it left the upstream when the worktree left out its contribute copies.
  * @property {string} [replayed] The commit the worktree started at when it left out the contribute copies on the base: the base's other commits replayed on `start`. Landing rebases the commits after it onto the base.
+ * @property {string} [held] Why the worktree holds the contribute copies on the base: it could not leave them out.
  * @property {string} [pushedRef] The remote branch the writer's work was pushed to, when its name differs from the local branch.
  * @property {string} [pushedTip] The commit the fork branch was at when its work landed by a push to the `PUSH_REMOTE` branch of the same name.
  * @property {string} [backup] The name the kept local branch was renamed to, because it held commits the start ref lacks.
@@ -127,6 +128,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		const checkout = checkoutOf(tree);
 		if ((await gitOut(checkout, "status", "--porcelain")) !== "") return "the worktree has uncommitted changes";
 		const from = await landFrom(tree);
+		if (tree.replayed && from !== tree.base) return `the worktree left out the contribute copies on ${tree.base}, and its commits could not be rebased onto ${tree.base}; rebase the commits after ${tree.replayed.slice(0, 12)} onto it`;
 		if (!from) return `the commits do not sit on the current ${tree.base}; rebase them onto it`;
 		const range = `${from}..HEAD`;
 		if (FOLD_PREFIX.test(await gitOut(checkout, "log", "--format=%s", range))) return "a fixup!, squash! or amend! commit is left; autosquash it first";
@@ -224,7 +226,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 	/** Rebases the fork's clean worktree onto its base, only the commits after `replayed` when it is set, and leaves it as it was when the base no longer descends from the commit the fork started at, or the rebase conflicts. @param {Worktree} tree */
 	async function rebaseOntoBase(tree) {
 		const checkout = checkoutOf(tree);
-		if (!tree.start || (await git(checkout, "merge-base", "--is-ancestor", tree.start, tree.base)).code || (await offBranch(tree)) || (await gitOut(checkout, "status", "--porcelain")) !== "" || (await landFrom(tree))) return;
+		if (!tree.start || (await git(checkout, "merge-base", "--is-ancestor", tree.start, tree.base)).code || (await offBranch(tree)) || (await gitOut(checkout, "status", "--porcelain")) !== "" || [tree.base, tree.replayed ? tree.base : UPSTREAM].includes(/** @type {string} */ (await landFrom(tree)))) return;
 		if ((await git(checkout, "rebase", "-q", ...(tree.replayed ? ["--onto", tree.base, tree.replayed] : [tree.base]))).code) await git(checkout, "rebase", "--abort");
 	}
 
