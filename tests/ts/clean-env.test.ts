@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isPiSessionVar } from "./clean-env.ts";
+import { isPiSessionVar, sweepStaleTempRoots } from "./clean-env.ts";
 
 test("clean-env drops the pi session vars and keeps the test opt-in vars", () => {
 	const inherited = { PI_CONTEXT_CHILD: "/handshake.json", PI_SUBAGENT_PARENT_SESSION: "parent", PI_SESSION_FILE: "/session.jsonl" };
@@ -43,4 +43,19 @@ test("a temp dir a test makes is removed when its process is terminated", async 
 	assert.equal(signal, "SIGTERM");
 	assert.ok(made.startsWith(tmpdir()), made);
 	assert.equal(existsSync(made), false);
+});
+
+test("a temp root left by a dead or day-old run is swept at start", () => {
+	const base = mkdtempSync(join(tmpdir(), "sweep-"));
+	try {
+		const dead = spawnSync(process.execPath, ["-e", ""]);
+		const names = [`llm-prompts-tests-${dead.pid}-abc`, `llm-prompts-tests-${process.pid}-abc`, "llm-prompts-tests-oldname", "other"];
+		for (const name of names) mkdirSync(join(base, name, "sub"), { recursive: true });
+		const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+		utimesSync(join(base, "llm-prompts-tests-oldname"), old, old);
+		sweepStaleTempRoots(base);
+		assert.deepEqual(readdirSync(base).sort(), [`llm-prompts-tests-${process.pid}-abc`, "other"].sort());
+	} finally {
+		rmSync(base, { recursive: true, force: true });
+	}
 });

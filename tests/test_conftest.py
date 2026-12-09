@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -264,3 +265,27 @@ def test_a_temp_dir_a_test_process_makes_is_removed_when_it_is_terminated() -> N
 
     assert made.startswith(tempfile.gettempdir())
     assert not Path(made).exists()
+
+
+@pytest.mark.real_io
+def test_a_temp_root_left_by_a_dead_or_day_old_run_is_swept_at_start(
+    tmp_path: Path,
+) -> None:
+    from support.temp_root import MAX_AGE_SECONDS, sweep_stale_temp_roots
+
+    with subprocess.Popen([sys.executable, "-c", "pass"]) as dead:
+        dead.wait()
+    dead_run = tmp_path / f"llm-prompts-tests-{dead.pid}-abc"
+    live_run = tmp_path / f"llm-prompts-tests-{os.getpid()}-abc"
+    day_old = tmp_path / "llm-prompts-tests-oldname"
+    unrelated = tmp_path / "other"
+    for path in (dead_run, live_run, day_old, unrelated):
+        (path / "sub").mkdir(parents=True)
+    old = time.time() - MAX_AGE_SECONDS - 60
+    os.utime(day_old, (old, old))
+
+    sweep_stale_temp_roots(str(tmp_path))
+
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+        [live_run.name, unrelated.name]
+    )
