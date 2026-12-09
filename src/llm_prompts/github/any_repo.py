@@ -14,6 +14,8 @@ if TYPE_CHECKING:
     from ..git.worktrees import WorktreeEntry
     from .contribute import BodyReport
 
+READY_EXAMPLE = "llm-prompts contribute ready <number> --tool NAME --tier agent --wait"
+
 
 def repo_slug(value: str) -> str:
     """Return ``value`` when it reads OWNER/NAME, else fail the argument."""
@@ -63,7 +65,9 @@ def require_target(
     """
     command = getattr(args, "contribute_command", None)
     if command == "ready" and not (args.tier or args.undo):
-        parsers[command].error("ready needs --tier, or --undo.")
+        parsers[command].error(
+            f"ready needs --tier, or --undo. Example: {READY_EXAMPLE}"
+        )
     if command == "ready" and args.undo and args.wait:
         parsers[command].error("--wait and --undo cannot be combined.")
     needs = command == "ready" or (command == "update" and args.numbers)

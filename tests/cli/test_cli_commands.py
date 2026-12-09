@@ -164,4 +164,18 @@ def test_ready_without_tier_or_undo_is_refused(
         "sys.argv", ["llm-prompts", "contribute", "ready", "3", "--repo", "o/ci"]
     ):
         assert run_capturing_exit(main) == 2
-    assert "ready needs --tier, or --undo." in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "ready needs --tier, or --undo." in err
+    assert (
+        "llm-prompts contribute ready <number> --tool NAME --tier agent --wait" in err
+    )
+
+
+def test_ready_help_shows_a_tier_example(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with patch("sys.argv", ["llm-prompts", "contribute", "ready", "--help"]):
+        assert run_capturing_exit(main) == 0
+    assert "llm-prompts contribute ready <number> --tool NAME --tier agent --wait" in (
+        capsys.readouterr().out
+    )

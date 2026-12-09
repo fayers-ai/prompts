@@ -27,6 +27,7 @@ from .common.exit_reason import ExitReason, Reason
 from .git.network import run_with_retries, stderr_text
 from .github import api as github_api
 from .github.any_repo import (
+    READY_EXAMPLE,
     add_pr_parsers,
     checkout_of,
     repo_parser,
@@ -1797,6 +1798,7 @@ def _run_command(
         "ready",
         help="Mark a PR ready with its review:<tier> label and enable squash auto-merge, only if its CI passes and it has no blocked* label besides blocked:dependencies.",
         parents=[tool_parser, repo_parser],
+        epilog=f"Example: {READY_EXAMPLE}",
     )
     ready_parser.add_argument(
         "numbers", type=int, nargs="+", metavar="number", help="The PR numbers."
