@@ -1,11 +1,15 @@
 // Preserves complete fork transcripts outside usage stores and writes child-only accounting sessions.
+// Env: PI_CODING_AGENT_SESSION_DIR (pi's session directory, which holds the retained fork sessions in its `pi-context` directory), PI_CONTEXT_STATE_DIR (holds the kept archive)
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { stateDir } from "./state/dir.ts";
 
 type Entry = { type: string; id: string; parentId?: string | null; message?: { role: string; content?: unknown }; piContextUsage?: { version: number; sourceHash: string }; piContextFork?: { inherited?: string | null; parentSessionId: string } };
+/** Retained fork sessions: `pi-context` in `$PI_CODING_AGENT_SESSION_DIR`, else in `agentDir/sessions`. */
+const sessionsRoot = (agentDir: string) => path.join(process.env.PI_CODING_AGENT_SESSION_DIR || path.join(agentDir, "sessions"), "pi-context");
 const hash = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 const signature = (entry: Entry) => hash(JSON.stringify(entry));
 const parse = (data: Buffer): Entry[] => {
@@ -24,8 +28,8 @@ function regular(file: string): void {
 }
 
 function archiveSession(data: Buffer, agentDir: string): string {
-	directory(path.join(agentDir, "pi-context"));
-	const dir = path.join(agentDir, "pi-context", "kept");
+	directory(stateDir(agentDir));
+	const dir = stateDir(agentDir, "kept");
 	directory(dir);
 	const file = path.join(dir, `${hash(data)}.jsonl`);
 	const temp = path.join(dir, `${randomUUID()}.tmp`);
@@ -50,7 +54,7 @@ const PRUNE_MARK = ".kept-pruned";
 
 /** Deletes archives older than `KEPT_MAX_AGE_MS` that no recently written usage session names as its source, at most once per `PRUNE_INTERVAL_MS`. Returns whether it ran. */
 export function pruneKept(agentDir: string, now = Date.now()): boolean {
-	const root = path.join(agentDir, "pi-context");
+	const root = stateDir(agentDir);
 	const kept = path.join(root, "kept");
 	if (!fs.existsSync(kept)) return false;
 	const mark = path.join(root, PRUNE_MARK);
@@ -58,7 +62,7 @@ export function pruneKept(agentDir: string, now = Date.now()): boolean {
 	if (last && now - last.mtimeMs < PRUNE_INTERVAL_MS) return false;
 	fs.writeFileSync(mark, "");
 	fs.utimesSync(mark, new Date(now), new Date(now));
-	const sessions = path.join(agentDir, "sessions", "pi-context");
+	const sessions = sessionsRoot(agentDir);
 	const needed = new Set<string>();
 	for (const name of fs.existsSync(sessions) ? fs.readdirSync(sessions) : []) {
 		const file = path.join(sessions, name);
@@ -126,7 +130,7 @@ export async function retainSession(source: string, name: string, inherited: str
 	const entries = parse(data);
 	const projected = projection(entries, hash(data), inherited);
 	const archive = archiveSession(data, agentDir);
-	const sessions = path.join(agentDir, "sessions", "pi-context");
+	const sessions = sessionsRoot(agentDir);
 	for (let attempt = 1; ; attempt++) {
 		let usage = path.join(sessions, name);
 		try {
@@ -159,9 +163,9 @@ const ignore = (codes: string[], run: () => void) => {
 
 /** Holds `.usage-lock`, a directory installed by rename with its owner marker inside, so an empty lock directory is always abandoned. */
 async function withUsageLock<T>(agentDir: string, run: () => T | Promise<T>): Promise<T> {
-	directory(path.join(agentDir, "sessions"));
-	directory(path.join(agentDir, "sessions", "pi-context"));
-	const lock = path.join(agentDir, "sessions", "pi-context", ".usage-lock");
+	directory(path.dirname(sessionsRoot(agentDir)));
+	directory(sessionsRoot(agentDir));
+	const lock = path.join(sessionsRoot(agentDir), ".usage-lock");
 	const ownerName = `${process.pid}-${randomUUID()}`;
 	const staged = `${lock}.${ownerName}.tmp`;
 	fs.mkdirSync(staged, { mode: 0o700 });
@@ -296,7 +300,7 @@ function boundary(entries: Entry[], parents: Parent[]): string | undefined {
 
 function verifyArchive(digest: string, agentDir: string): void {
 	if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error("Invalid archive hash");
-	const archive = path.join(agentDir, "pi-context", "kept", `${digest}.jsonl`);
+	const archive = stateDir(agentDir, "kept", `${digest}.jsonl`);
 	regular(archive);
 	if (hash(fs.readFileSync(archive)) !== digest) throw new Error("Missing or corrupt full archive");
 }
@@ -309,8 +313,8 @@ async function readSession(file: string): Promise<{ data: Buffer; entries: Entry
 
 /** Previews legacy repairs without writes; apply archives originals before replacing accounting copies. */
 export async function migrateUsageSessions(agentDir: string, apply = false): Promise<Migration> {
-	const sessions = path.join(agentDir, "sessions");
-	const kept = path.join(sessions, "pi-context");
+	const kept = sessionsRoot(agentDir);
+	const sessions = path.dirname(kept);
 	const plan = async (): Promise<Migration> => {
 		const result: Migration = { changes: [], blocked: [] };
 		if (!fs.existsSync(kept)) return result;

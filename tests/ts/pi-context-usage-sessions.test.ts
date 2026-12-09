@@ -251,3 +251,23 @@ test("pruneKept drops old archives except those a recent usage session needs, an
 		assert.equal(pruneKept(dir, Date.now() + 25 * 60 * 60_000), true);
 	} finally { fs.rmSync(dir, { recursive: true }); }
 });
+
+test("retained sessions follow PI_CODING_AGENT_SESSION_DIR and the archive follows PI_CONTEXT_STATE_DIR", async () => {
+	const dir = root();
+	const saved = { sessions: process.env.PI_CODING_AGENT_SESSION_DIR, state: process.env.PI_CONTEXT_STATE_DIR };
+	try {
+		process.env.PI_CODING_AGENT_SESSION_DIR = path.join(dir, "own-sessions");
+		process.env.PI_CONTEXT_STATE_DIR = path.join(dir, "own-state");
+		const source = path.join(dir, "seed.jsonl");
+		fs.writeFileSync(source, jsonl([header("fork"), message("child", null)]));
+		const kept = await retainSession(source, "run.jsonl", undefined, path.join(dir, "agent"));
+		assert.equal(path.dirname(kept.usage), path.join(dir, "own-sessions", "pi-context"));
+		assert.equal(path.dirname(kept.archive), path.join(dir, "own-state", "kept"));
+		assert.equal(fs.existsSync(path.join(dir, "agent")), false);
+	} finally {
+		for (const [key, value] of [["PI_CODING_AGENT_SESSION_DIR", saved.sessions], ["PI_CONTEXT_STATE_DIR", saved.state]] as const) {
+			if (value === undefined) delete process.env[key]; else process.env[key] = value;
+		}
+		fs.rmSync(dir, { recursive: true });
+	}
+});
