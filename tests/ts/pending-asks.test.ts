@@ -121,6 +121,19 @@ describe("pending asks", () => {
 		assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, (await load()).ctx), undefined);
 	});
 
+	test("with a UI and PI_CONTEXT_HEADLESS=1 the restate rule is injected, but not in a delegate", async () => {
+		const { ext, ctx } = await load();
+		process.env.PI_CONTEXT_HEADLESS = "1";
+		try {
+			assert.match((await ext.fire("before_agent_start", { prompt: "hi" }, ctx)).message.content, /MUST restate EVERY pending ask/);
+			process.env.PI_CONTEXT_CHILD = "handshake.json";
+			assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, (await load()).ctx), undefined);
+		} finally {
+			delete process.env.PI_CONTEXT_HEADLESS;
+			delete process.env.PI_CONTEXT_CHILD;
+		}
+	});
+
 	test("reminds the model of open asks once every 5 user turns", async () => {
 		const { ext, ctx } = await load();
 		const branch: any[] = [];

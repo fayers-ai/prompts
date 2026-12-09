@@ -15,7 +15,7 @@ chmodSync(join(dir, "bin", "load-when-cmd"), 0o755);
 mkdirSync(project);
 writeFileSync(join(dir, "conditional-rules.json"), JSON.stringify(conditions));
 for (const name of "abcdefg") writeFileSync(join(dir, "rules", `${name}.md`), name.toUpperCase());
-useEnv(() => ({ LOAD_WHEN_SET: "1", LOAD_WHEN_UNSET: undefined, PI_CONTEXT_CHILD: undefined, HOME: project, PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}` }));
+useEnv(() => ({ LOAD_WHEN_SET: "1", LOAD_WHEN_UNSET: undefined, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_HEADLESS: undefined, HOME: project, PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}` }));
 after(() => rmSync(dir, { recursive: true }));
 
 async function start(rules = "AGENTS.md", agentDir = dir) {
@@ -61,6 +61,8 @@ test("a ui:none rule loads only in a session with no UI", async () => {
 	for (const name of "hi") writeFileSync(join(agentDir, "rules", `${name}.md`), name.toUpperCase());
 	assert.deepEqual(await (await start("AGENTS.md", agentDir)).fire(), []);
 	assert.deepEqual(await (await start("AGENTS.md", agentDir)).fire(project, "before_agent_start", false), ["H"]);
+	process.env.PI_CONTEXT_HEADLESS = "1";
+	assert.deepEqual(await (await start("AGENTS.md", agentDir)).fire(), ["H"]);
 });
 
 test("nothing loads without the agent dir's AGENTS.md", async () => {

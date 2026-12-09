@@ -1,9 +1,11 @@
-// Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule when there is no UI.
+// Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule in a headless session.
 // Commands: /answer [<id> [<text>]] (with no id, or ctrl+shift+a, steps through every open ask and sends the answers as one message)
+// Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { askEvent, listAsks as listAskEvents, openAsks as openAskEvents, type Ask, type AskEvent, type AskOption as Option } from "./core/asks.js";
 import { branchOf } from "./pi-context/branch.ts";
+import { isHeadless } from "./pi-context/headless/mode.ts";
 import { DOT, PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 
 const ENTRY_TYPE = "pending-asks";
@@ -159,7 +161,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
-		if (ctx.hasUI || branchEntries(ctx).some((entry) => entry.customType === RULE_TYPE)) return undefined;
+		if (!isHeadless(ctx) || branchEntries(ctx).some((entry) => entry.customType === RULE_TYPE)) return undefined;
 		return { message: { customType: RULE_TYPE, content: `${RESTATE_RULE} This overrides any rule against restating pinned asks.`, display: false } };
 	});
 

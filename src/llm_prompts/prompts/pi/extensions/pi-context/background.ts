@@ -1,5 +1,6 @@
-// Tracks background fork runs: wakes an idle main session when one finishes, unless every finished run ended done or found-it and linked a PR to the work ask it staffs, outside a team and AFK, delivers results that arrive during a run at the end of its turn, holds a session without a UI until they finish and notes a fork that runs long.
+// Tracks background fork runs: wakes an idle main session when one finishes, unless every finished run ended done or found-it and linked a PR to the work ask it staffs, outside a team and AFK, delivers results that arrive during a run at the end of its turn, holds a headless session until they finish and notes a fork that runs long.
 // Config: llmPrompts.forks.checkInMinutes in pi settings (minutes a fork runs before the next tool result names it, default 15; 0 turns the note off) and llmPrompts.forks.checkInTurns (the next tool result names a fork each time its turns pass a multiple of this, default 25; 0 turns the note off)
+// Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
 import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { clickToOpen, forgetClick } from "./click-open.ts";
@@ -11,6 +12,7 @@ import { isTeam, ROLES } from "./roles.ts";
 import { afterSent, askLines, capDigest, collapseDigest, digestLine, needsLead, replyRef, sendNote, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
+import { isHeadless } from "./headless/mode.ts";
 import { RUN_TYPE, RunSaves, savedRuns, savedRunsIn } from "./run-saves.ts";
 
 export const RESULTS_TYPE = "pi-context-results";
@@ -356,7 +358,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 
 	pi.on("session_start", (event, ctx) => {
 		background.sessionFile = ctx.sessionManager.getSessionFile?.();
-		background.headless = !ctx.hasUI;
+		background.headless = isHeadless(ctx);
 		stopSaving?.();
 		const entries = entriesOf(ctx.sessionManager);
 		const latest = savedRuns(entries, RUN_TYPE, runSaves);
@@ -406,11 +408,12 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 	});
 
 	pi.on("agent_before_settle", async (event, ctx) => {
-		if (!ctx.hasUI || isTeam()) await background.hold();
+		const headless = isHeadless(ctx);
+		if (headless || isTeam()) await background.hold();
 		const wakes = background.digestWakes();
 		const digest = background.digestMessage();
 		const message = digest ?? background.idleNudge();
 		if (!message) return undefined;
-		return { entries: [...event.entries, { type: "custom_message" as const, ...message }], continue: !digest || wakes || !ctx.hasUI };
+		return { entries: [...event.entries, { type: "custom_message" as const, ...message }], continue: !digest || wakes || headless };
 	});
 }

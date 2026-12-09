@@ -1,6 +1,8 @@
-// Asks a main session with no UI for its answer once per prompt, when its last message holds no words, such as only an emoji.
+// Asks a headless main session for its answer once per prompt, when its last message holds no words, such as only an emoji.
+// Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registryOf } from "../registry.ts";
+import { isHeadless } from "./mode.ts";
 
 type Block = { type: string; text?: string };
 
@@ -18,7 +20,7 @@ export function registerHeadlessAnswer(pi: ExtensionAPI): void {
 		last = (message.content as Block[]).flatMap((block) => (block.type === "text" && block.text ? [block.text] : [])).join("\n");
 	});
 	pi.on("agent_before_settle", (event, ctx) => {
-		if (ctx.hasUI || asked || event.continue || event.outcome !== "completed" || registryOf().live().length || !wordless(last)) return;
+		if (!isHeadless(ctx) || asked || event.continue || event.outcome !== "completed" || registryOf().live().length || !wordless(last)) return;
 		asked = true;
 		return { entries: [...event.entries, { type: "custom_message", customType: "headless-answer", content: ASK, display: false }], continue: true };
 	});
