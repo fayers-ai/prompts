@@ -42,7 +42,7 @@ _sleep = time.sleep
 
 def state_dir() -> Path:
     """Return the folder holding the update lock, log and failure record."""
-    return home.live_dir("state", "auto-update.lock").parent
+    return home.update_lock_path().parent
 
 
 def _failure_file() -> Path:

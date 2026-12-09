@@ -363,6 +363,11 @@ def live_dir(kind: str, name: str = "") -> Path:
     return _HOME.live_dir(kind, name)
 
 
+def update_lock_path() -> Path:
+    """Return the file an update holds locked while it runs."""
+    return live_dir("state", "auto-update.lock")
+
+
 def set_root(root: Path) -> None:
     """Use ``root`` as the home directory.
 
