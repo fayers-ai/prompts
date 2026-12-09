@@ -141,7 +141,7 @@
 | src/llm\_prompts/pi/cleanup/herdsman.py                                  |       19 |        0 |    100% |           |
 | src/llm\_prompts/pi/context\_settings.py                                 |       30 |        1 |     97% |       146 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
-| src/llm\_prompts/pi/fork\_limits.py                                      |       91 |        5 |     95% |67, 95, 220, 235, 254 |
+| src/llm\_prompts/pi/fork\_limits.py                                      |       94 |        5 |     95% |67, 100, 226, 241, 260 |
 | src/llm\_prompts/pi/models.py                                            |       23 |        5 |     78% |15-16, 43-44, 46 |
 | src/llm\_prompts/pi/permission\_seed.py                                  |       28 |        0 |    100% |           |
 | src/llm\_prompts/prompts/shared/skills/eagle-vision/focus.py             |      689 |       10 |     99% |111, 162, 274, 679, 693, 1217-1220, 1314 |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52193** |  **938** | **98%** |           |
+| **TOTAL**                                                                | **52196** |  **938** | **98%** |           |
 
 
 ## Setup coverage badge
