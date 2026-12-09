@@ -233,9 +233,9 @@ describe("idle fold", () => {
 
 	const IDLE_ENTRIES = [user("u0"), assistant("a1", thinking("t1"), call("c1")), result("r1", "c1", "bash", BIG), assistant("a2", thinking("t2"), call("c2")), result("r2", "c2", "bash", BIG), assistant("a3", text("done")), user("u1")];
 
-	async function firstRequest(minutesIdle: number, { entries = IDLE_ENTRIES, loaded = undefined as Awaited<ReturnType<typeof loadExtension>> | undefined } = {}) {
+	async function firstRequest(minutesIdle: number, { entries = IDLE_ENTRIES, branch = entries as Raw[], loaded = undefined as Awaited<ReturnType<typeof loadExtension>> | undefined } = {}) {
 		const ext = loaded ?? (await loadExtension("context-fold"));
-		const ctx = ext.makeCtx({ sessionManager: { getBranch: () => entries, buildSessionProjection: () => ({ entries: project(entries) }) } as any });
+		const ctx = ext.makeCtx({ sessionManager: { getSessionId: () => "s1", getBranch: () => branch, buildSessionProjection: () => ({ entries: project(entries) }) } as any });
 		clock(0);
 		await ext.fire("before_provider_request", { payload: {} }, ctx);
 		clock(minutesIdle);
@@ -272,6 +272,14 @@ describe("idle fold", () => {
 		}
 	});
 
+	test("a fork report read inside the newest context folds with the idle fold", async () => {
+		const report = `OUTCOME done ref:abc\n${BIG}`;
+		const entries = [user("u0"), assistant("a1", call("c1", "result_fetch", { ref: "rc-fork-scout-c0" })), result("r1", "c1", "result_fetch", report), assistant("a2", text("done")), user("u1")];
+		const { ext, ctx, out } = await firstRequest(6, { entries, branch: [...entries, { id: "s0", type: "custom", customType: "result-cap", data: { ref: "rc-fork-scout-c0", text: report } }] });
+		assert.match(out.messages.find((message: any) => message.toolCallId === "c1").content[0].text, /^\[fork report: OUTCOME done ref:abc;/);
+		assert.deepEqual((await turnEnd(ext, ctx)).entries.at(-1).data.targets, ["r1"]);
+	});
+
 	test("a request inside the cache time, or one that saves little, is left alone", async () => {
 		assert.equal((await firstRequest(4)).out, undefined);
 		process.env.PI_CACHE_RETENTION = "long";
@@ -296,52 +304,51 @@ describe("fork report fold", () => {
 	const FOLDED = { type: "context_edit", targetId: "r1", replacement: { content: [text(`[fork report: OUTCOME blocked-on-user ref:abc123; result_fetch({ref:"${REF}"}) resends it]\nASK: which one?`)] } };
 	const read = (later: Raw[], body = REPORT) => [user("u0"), assistant("a1", call("c1", "result_fetch", { ref: REF })), result("r1", "c1", "result_fetch", body), ...later];
 	const answered = () => read([assistant("a2", text("done")), user("u3")]);
-	const record = (mode: string) => ({ type: "custom", customType: "context-fold", data: { trigger: "report", mode, targets: ["r1"] } });
+	const record = (added: any[]) => added.find((draft) => draft.customType === "context-fold")?.data;
 
-	async function fold(entries: Raw[], { edits = {}, event = "turn_end", loaded = undefined as Awaited<ReturnType<typeof loadExtension>> | undefined, branch = [{ id: "s0", type: "custom", customType: "result-cap", data: { ref: REF, text: REPORT } }] as Raw[] } = {}) {
+	async function fold(entries: Raw[], { edits = {}, event = "agent_before_settle", loaded = undefined as Awaited<ReturnType<typeof loadExtension>> | undefined, branch = [{ id: "s0", type: "custom", customType: "result-cap", data: { ref: REF, text: REPORT } }] as Raw[] } = {}) {
 		const ext = loaded ?? (await loadExtension("context-fold"));
 		const ctx = ext.makeCtx({ sessionManager: { getSessionId: () => "s1", getBranch: () => branch } as any });
 		const out = await ext.fire(event, { outcome: "completed", entries: [], continue: false, context: { contextEntries: project(entries, edits), contextMessages: [] } }, ctx);
 		return { ext, added: (out?.entries ?? []) as any[] };
 	}
 
-	test("a fork report read with result_fetch folds to its OUTCOME and ASK lines once a later user message follows it", async () => {
-		assert.deepEqual((await fold(answered())).added, [FOLDED, record("run-end")]);
+	test("a fork report read while the cache is warm stays at turn end and run end, so the cached prefix is never rewritten", async () => {
+		process.env.CONTEXT_FOLD = "on";
+		assert.deepEqual((await fold(answered(), { event: "turn_end" })).added, []);
+		assert.deepEqual((await fold(answered())).added, []);
 	});
 
 	test("a short result_fetch result of a fork report stays", async () => {
 		assert.deepEqual((await fold(read([assistant("a2", text("done")), user("u3")], "OUTCOME done ref:abc123"))).added, []);
 	});
 
-	test("a fork report read in a run folds when the run ends", async () => {
-		for (const mode of ["on", "run-end"]) {
-			process.env.CONTEXT_FOLD = mode;
-			assert.deepEqual((await fold(read([assistant("a2", text("done"))]), { event: "agent_before_settle" })).added, [FOLDED, record(mode)]);
-		}
+	test("a fork report folds in a run-end fold, whose saving it counts toward the minimum", async () => {
+		const { added } = await fold(read([assistant("a2", text("done"))]));
+		assert.deepEqual(added[0], FOLDED);
+		assert.deepEqual([record(added).trigger, record(added).targets], ["run-end", ["r1"]]);
+		process.env.CONTEXT_FOLD_PENDING_TOKENS = "100000";
+		assert.deepEqual((await fold(answered())).added, []);
 	});
 
-	test("dry mode records a report fold once and never edits the report", async () => {
+	test("dry mode records a report fold and never edits the report", async () => {
 		process.env.CONTEXT_FOLD = "dry";
-		const { ext, added } = await fold(answered());
-		assert.deepEqual(added, [record("dry")]);
-		assert.deepEqual((await fold(answered(), { loaded: ext, event: "agent_before_settle" })).added, []);
+		const { added } = await fold(answered());
+		assert.deepEqual([added.length, record(added).mode, record(added).targets], [1, "dry", ["r1"]]);
 	});
 
-	test("a report the lead is still acting on, already edited, fetched under another ref, or without an OUTCOME line stays", async () => {
-		assert.deepEqual((await fold(read([]))).added, []);
-		assert.deepEqual((await fold(read([assistant("a2", text("done"))]))).added, []);
+	test("a report already edited, fetched under another ref, or without an OUTCOME line stays", async () => {
 		assert.deepEqual((await fold(answered(), { edits: { r1: [text("[folded already]")] } })).added, []);
 		assert.deepEqual((await fold(answered(), { branch: [] })).added, []);
 		const other = [user("u0"), assistant("a1", call("c1", "result_fetch", { ref: "rc-c9" })), result("r1", "c1", "result_fetch", REPORT), assistant("a2", text("done")), user("u3")];
 		assert.deepEqual((await fold(other)).added, []);
 		process.env.CONTEXT_FOLD = "off";
 		assert.deepEqual((await fold(answered())).added, []);
-		assert.deepEqual((await fold(answered(), { event: "agent_before_settle" })).added, []);
 	});
 });
 
 describe("done work ask fold", () => {
-	const DIGEST = "[fork fixer done] opened the PR\n> a long body\n> more body ref rc-fork-fixer-1\n[fork scout found-it] the answer ref rc-fork-scout-2\n1 fork still running.";
+	const DIGEST = `[fork fixer done] opened the PR\n> ${BIG}\n> more body ref rc-fork-fixer-1\n` + "[fork scout found-it] the answer ref rc-fork-scout-2\n1 fork still running.";
 	const forks = [
 		{ name: "fixer", outcome: "done", state: "done", ref: "rc-fork-fixer-1", work: "fix", replyRef: "https://github.com/o/r/pull/7" },
 		{ name: "scout", outcome: "found-it", state: "found-it", ref: "rc-fork-scout-2", work: "look" },
@@ -364,10 +371,9 @@ describe("done work ask fold", () => {
 
 	test("at run end a results entry of a fork whose work ask is done folds to its OUTCOME line and result_fetch ref", async () => {
 		const folded = '[fork fixer: OUTCOME done ref:https://github.com/o/r/pull/7; result_fetch({ref:"rc-fork-fixer-1"}) resends it]\n[fork scout found-it] the answer ref rc-fork-scout-2\n1 fork still running.';
-		assert.deepEqual(await settleWith({ fix: "done", look: "doing" }), [
-			{ type: "context_edit", targetId: "m1", replacement: { content: [text(folded)] } },
-			{ type: "custom", customType: "context-fold", data: { trigger: "report", mode: "run-end", targets: ["m1"] } },
-		]);
+		const [edit, record] = await settleWith({ fix: "done", look: "doing" });
+		assert.deepEqual(edit, { type: "context_edit", targetId: "m1", replacement: { content: [text(folded)] } });
+		assert.deepEqual([record.data.trigger, record.data.targets], ["run-end", ["m1"]]);
 	});
 
 	test("a results entry stays while its work ask is open, and mid-run", async () => {
