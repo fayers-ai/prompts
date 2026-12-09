@@ -163,7 +163,7 @@
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
 | src/llm\_prompts/size/collection.py                                      |      114 |        3 |     97% |282-283, 444 |
 | src/llm\_prompts/size/guard.py                                           |      483 |       10 |     98% |469-470, 693-695, 730, 752, 756-758 |
-| src/llm\_prompts/size/limits.py                                          |       68 |        1 |     99% |       157 |
+| src/llm\_prompts/size/limits.py                                          |       69 |        1 |     99% |       158 |
 | src/llm\_prompts/size/prompt\_lint.py                                    |       91 |        0 |    100% |           |
 | src/llm\_prompts/size/report.py                                          |      207 |        2 |     99% |  207, 209 |
 | src/llm\_prompts/telemetry\_core.py                                      |      337 |       13 |     96% |80-81, 89-90, 229, 310-311, 508-509, 547-549, 631 |
@@ -334,7 +334,7 @@
 | tests/test\_plugins.py                                                   |      384 |        0 |    100% |           |
 | tests/test\_pr.py                                                        |      196 |        0 |    100% |           |
 | tests/test\_prompt\_checks\_entry\_points.py                             |       13 |        0 |    100% |           |
-| tests/test\_prompt\_sizes.py                                             |      823 |        0 |    100% |           |
+| tests/test\_prompt\_sizes.py                                             |      830 |        0 |    100% |           |
 | tests/test\_quality\_eslint.py                                           |       28 |        0 |    100% |           |
 | tests/test\_quality\_gate.py                                             |       33 |        0 |    100% |           |
 | tests/test\_quality\_limits.py                                           |      178 |        0 |    100% |           |
@@ -385,7 +385,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51928** |  **941** | **98%** |           |
+| **TOTAL**                                                                | **51936** |  **941** | **98%** |           |
 
 
 ## Setup coverage badge
