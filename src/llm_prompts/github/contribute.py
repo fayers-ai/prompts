@@ -33,7 +33,6 @@ from ..common.exit_reason import ExitReason
 from ..common.jsonfile import write_json_atomic
 from ..git import main_sync, worktrees
 from ..git.conflict.base import base_conflict
-from ..git.conflict.pending import pending_conflicts
 from ..git.network import run_with_retries, with_pr_create_retries, with_retries
 from ..git.snapshot import (
     Diff,
@@ -50,6 +49,8 @@ from ..watch.core.source import WatchError
 from ..watch.sources.pr.blockers import merge_blockers
 from ..watch.sources.github_pr import GithubPrSource
 from .state.foreign import foreign_pr_report
+from .state.pull_requests import PrState as PrState
+from .state.pull_requests import pending_warnings
 from .state.unrecorded import without_open_prs
 from . import api as github_api
 from .ready_wait import not_ready, note_pending, post_local_review
@@ -2155,18 +2156,6 @@ def check_tip(repo: Path, tip: str, base: str) -> str | None:
     return None
 
 
-class PrState(NamedTuple):
-    """A PR as GitHub reports it right now."""
-
-    state: str
-    is_draft: bool
-    head_sha: str
-    title: str
-    body: str
-    head_ref: str = ""
-    approved: bool = False
-
-
 _PR_STATE_FIELDS = "state isDraft headRefOid title body headRefName reviewDecision"
 
 
@@ -2942,6 +2931,16 @@ class _RepoSync:
                     self.publish_one(entry, tip)
                 except PrBodyCheckError as error:
                     self.fail(entry, str(error))
+        if self.apply:
+            for entry, warning in pending_warnings(
+                self.repo,
+                self.base,
+                self.open_entries(),
+                self.prs,
+                lambda e: self.remote_heads.get(self.remote_name(e)),
+            ):
+                if self.chosen(entry):
+                    self.say(entry, warning)
 
     def publish_one(self, entry: WorktreeEntry, tip: str) -> None:
         entry, waiting = self.with_refs(entry)
@@ -3023,6 +3022,7 @@ class _RepoSync:
                     repo=self.repo,
                 )
                 entry = self.update(entry, remote_head=tip)
+                self.remote_heads[name] = tip
             if number is None:
                 head_owner = f"{self.login}:" if forked else ""
                 commits = self.commits(entry, tip)
@@ -3053,29 +3053,10 @@ class _RepoSync:
                     mark_ready_labelled(
                         self.repo, number, "agent", pr is None or pr.is_draft
                     )
-            elif message := "; ".join(
-                filter(
-                    None,
-                    (
-                        "pushed"
-                        if action
-                        else base_conflict(self.repo, self.base, tip)
-                        if approved
-                        else "",
-                        pending_conflicts(
-                            self.repo,
-                            self.base,
-                            tip,
-                            (
-                                (e.pr, e.branch, self.tip(e))
-                                for e in self.open_entries()
-                                if e.pr not in (None, number) and e.pr_state == "OPEN"
-                            ),
-                        ),
-                    ),
-                )
-            ):
-                self.say(entry, message)
+            elif action:
+                self.say(entry, "pushed")
+            elif approved and (warning := base_conflict(self.repo, self.base, tip)):
+                self.say(entry, warning)
             if pr is not None:
                 self.settle_body(
                     entry, pr._replace(is_draft=pr.is_draft or action == "push"), tip

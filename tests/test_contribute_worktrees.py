@@ -5105,14 +5105,33 @@ def test_an_open_pr_that_conflicts_with_another_open_pr_warns(
     project.commit(pushed, "y.txt" if stale else "x.txt", "a\n", "fix: a")
     other = project.ready_worktree("feat/b", "feat: b", start="origin/main")
     project.commit(other, "x.txt", "b\n", "fix: b")
+    capsys.readouterr()
+
     project.run(apply=True)
+    assert git(project.origin, "rev-parse", _remote("feat/b")) == git(
+        other, "rev-parse", "HEAD"
+    )
     if stale:
         _land_upstream(project, "x.txt", pull=False)
         git(pushed, "fetch", "-q", "origin")
         git(pushed, "rebase", "-q", "origin/main")
-    capsys.readouterr()
-
-    project.run(apply=True)
+        capsys.readouterr()
+        project.run(apply=True)
 
     warning = "conflicts with PR #101 (feat/b) in x.txt, the second to land must rebase"
     assert (warning in capsys.readouterr().out) is not stale
+
+
+def test_pending_conflicts_ignore_unpushed_commits_on_unselected_branches(
+    project: Project, pushed: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project.add_pr(100, _remote("feat/a"), isDraft=False)
+    project.commit(pushed, "x.txt", "a\n", "fix: a")
+    other = project.ready_worktree("feat/b", "feat: b", start="origin/main")
+    assert project.run(apply=True) == 0
+    project.commit(other, "x.txt", "b\n", "fix: b")
+    capsys.readouterr()
+
+    assert project.run(apply=True, only="feat/a") == 0
+
+    assert "conflicts with PR #101" not in capsys.readouterr().out
