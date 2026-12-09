@@ -337,6 +337,23 @@ def test_a_local_only_worktree_is_copied_into_main_and_never_sent_to_github(
     assert project.gh_calls("pr", "create") == []
 
 
+def test_a_copy_in_main_carries_a_trailer_naming_the_copied_tip(
+    project: Project,
+) -> None:
+    project.worktree("feat/a", "feat: a")
+    project.run(branch="feat/a")
+
+    assert project.run(apply=True) == 0
+
+    assert git(
+        project.repo,
+        "log",
+        "-1",
+        "--format=%(trailers:key=Contribute-Copy,valueonly)",
+        "main",
+    ) == git(project.repo, "rev-parse", "feat/a")
+
+
 def copy_recorded(project: Project) -> int:
     """Copy the recorded worktrees into main the way `update` does, and save the record."""
     status, updated, _ = contribute.copy_recorded(
