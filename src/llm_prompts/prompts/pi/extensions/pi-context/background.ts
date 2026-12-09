@@ -77,6 +77,8 @@ export class Background {
 	private delivered = new Map<string, string>();
 	/** Whether main got the idle nudge since a fork last started or the user last wrote. */
 	private nudged = false;
+	/** Whether main's session has no UI, where AFK adds no idle or staffing nudge. */
+	headless = false;
 	/** When each live fork was last noted as running long. */
 	private checkedIn = new Map<string, { at: number; turns: number }>();
 	private pi: Pick<ExtensionAPI, "sendMessage" | "appendEntry">;
@@ -209,7 +211,7 @@ export class Background {
 	/** While AFK is on with no fork live here or in another pi process and a writer slot free, a results message telling main to staff open work, once until a fork starts or `userWrote` is called. */
 	idleNudge(): { customType: string; content: string; display: false } | undefined {
 		if (this.registry.live().length) return void (this.nudged = false);
-		if (!this.capacity?.afk?.()) return undefined;
+		if (!this.capacity?.afk?.() || this.headless) return undefined;
 		if (this.runsLiveElsewhere()) return void (this.nudged = false);
 		if (this.nudged || !this.capacity.limit("writer")) return undefined;
 		this.nudged = true;
@@ -239,7 +241,7 @@ export class Background {
 		const capacity = this.capacity;
 		if (!capacity) return "";
 		const [writer, reader] = POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (typeof run.stub === "string" ? run.stub : ROLES[run.role as keyof typeof ROLES]?.writes ? "writer" : "reader") === pool).length)));
-		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ": with a writer slot free, staff open work per the afk skill") : ""}]`;
+		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() && !this.headless ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ": with a writer slot free, staff open work per the afk skill") : ""}]`;
 	}
 
 	/** One line per live fork whose turns passed a further multiple of `turnLimit` (0 for none), or that ran `intervalMs` (0 for none) since it started or was last noted, with its turns and last tool call. A queued fork, or one with an `llm-prompts watch` call still running, is skipped. Undefined when none. */
@@ -403,6 +405,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 	});
 
 	pi.on("agent_before_settle", async (event, ctx) => {
+		background.headless = !ctx.hasUI;
 		if (!ctx.hasUI || isTeam()) await background.hold();
 		const wakes = background.digestWakes();
 		const digest = background.digestMessage();

@@ -25,5 +25,4 @@ targets: claude-code, pi
 {% else %}
 - Plan approval goes through `ExitPlanMode` and tool permissions through the harness prompt, not `AskUserQuestion`. A follow-up question after a denial still uses it.
 {% endif %}
-- Where `{{TOOL_ASK_QUESTION}}` is unavailable or errors (headless or background session), MUST ask in plain text and stop.
-  Where the user is away, the `afk` skill's User input section applies instead.
+- Where the user is away, the `afk` skill's User input section applies instead.

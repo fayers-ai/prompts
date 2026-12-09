@@ -18,7 +18,7 @@ const session = (afk: () => boolean) => {
 	const background = new Background(pi as any, registry);
 	registerBackgroundHooks(pi as any, background, registry);
 	background.capacity = { limit: () => 2, afk };
-	const settle = () => handlers.agent_before_settle({ entries: [], continue: false }, { isIdle: () => true, hasUI: true });
+	const settle = (hasUI = true) => handlers.agent_before_settle({ entries: [], continue: false }, { isIdle: () => true, hasUI });
 	return { handlers, registry, background, settle };
 };
 
@@ -102,4 +102,15 @@ test("the idle nudge stays quiet while another pi process saved a fork it starte
 	assert.equal(await settle(), undefined);
 	saved({ id: "later", delta: true, state: "done" });
 	assert.equal((await settle())?.continue, true);
+});
+
+test("in a session with no UI, AFK adds no idle nudge and no staffing nudge to the digest, so the final answer stays the answer", async () => {
+	const { registry, background, settle } = session(() => true);
+	assert.equal(await settle(false), undefined);
+	registry.start(run("a"));
+	const held = background.hold();
+	background.finish({ isIdle: () => true } as any, "a", { state: "done", outcome: "done", ref: "rc" }, "OUTCOME done ref:rc");
+	await held;
+	assert.equal((await settle(false)).entries[0].content, "[fork a done] ref rc\n0 forks still running. [slots: 2 writer, 2 reader free]");
+	assert.equal(await settle(false), undefined);
 });

@@ -58,10 +58,10 @@ test("a pid whose start time differs is not AFK", { skip: !fs.existsSync("/proc/
 	assert.equal(afkActive(dir), false);
 });
 
-const fakePi = (active: string[], branch: unknown[] = []) => {
+const fakePi = (active: string[], branch: unknown[] = [], hasUI = true) => {
 	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 	const commands = new Map<string, (args: string, ctx: unknown) => void>();
-	const state = { active, branch, status: undefined as string | undefined, sent: [] as unknown[], setTools: 0 };
+	const state = { active, branch, status: undefined as string | undefined, sent: [] as unknown[], setTools: 0, idleWaits: 0 };
 	const pi = {
 		on: (name: string, handler: any) => handlers.set(name, handler),
 		registerCommand: (name: string, options: any) => commands.set(name, options.handler),
@@ -71,7 +71,7 @@ const fakePi = (active: string[], branch: unknown[] = []) => {
 		setActiveTools: (tools: string[]) => ((state.setTools += 1), (state.active = tools)),
 		appendEntry: (customType: string, data: unknown) => state.branch.push({ type: "custom", customType, data }),
 	};
-	const ctx = { sessionManager: { getSessionId: () => "s1", getBranch: () => state.branch }, hasPendingMessages: () => queued, ui: { setStatus: (_key: string, text?: string) => (state.status = text) } };
+	const ctx = { hasUI, waitForIdle: async () => void (state.idleWaits += 1), sessionManager: { getSessionId: () => "s1", getBranch: () => state.branch }, hasPendingMessages: () => queued, ui: { setStatus: (_key: string, text?: string) => (state.status = text) } };
 	let queued = false;
 	return { pi, state, fire: (name: string, event = {}): unknown => handlers.get(name)!(event, ctx), run: (name: string, args = "") => commands.get(name)!(args, ctx), queue: (on: boolean) => (queued = on) };
 };
@@ -210,4 +210,48 @@ test("/back keeps auto-approve on for forwarded asks until the forks live at /ba
 	live = [];
 	host.run("back");
 	assert.deepEqual(host.sent.slice(3), ["on", "off"]);
+});
+
+test("a /skill:afk prompt turns auto-approve on once, and later prompts while AFK send nothing more", () => {
+	const { dir } = setup();
+	const host = { ...fakePi([]), sent: [] as string[] };
+	Object.assign(host.pi, { getCommands: () => [{ name: "permission-system:auto-approve" }], sendUserMessage: (text: string) => host.sent.push(text.split(" ")[1]) });
+	const prompt = (text: string) => {
+		host.fire("before_agent_start", { messageType: "user", prompt: text });
+		host.state.branch.push({ type: "message", message: { role: "user", content: text } });
+		host.fire("turn_end");
+	};
+	registerAfkState(host.pi as any, dir, (ctx: any, prompts) => afkOn([...ctx.sessionManager.getBranch(), ...prompts.map((content) => ({ type: "message", message: { role: "user", content } }))]), registerAutoApprove(host.pi as any));
+	host.fire("session_start");
+	prompt("/skill:afk fix the tests");
+	prompt("keep going");
+	assert.deepEqual(host.sent, ["on"]);
+	host.run("back");
+	assert.deepEqual(host.sent, ["on", "off"]);
+});
+
+test("a session with no UI turns AFK on at its first prompt, with the headless notice in that run, auto-approve on and ask_user blocked, and /afk there waits for its notice turn", async () => {
+	const { dir, file } = setup();
+	const host = { ...fakePi(["ask_user"], [], false), sent: [] as string[] };
+	Object.assign(host.pi, { getCommands: () => [{ name: "permission-system:auto-approve" }], sendUserMessage: (text: string) => host.sent.push(text.split(" ")[1]) });
+	registerAfkState(host.pi as any, dir, (ctx: any) => afkOn(ctx.sessionManager.getBranch()), registerAutoApprove(host.pi as any));
+	host.fire("session_start");
+	const result = host.fire("before_agent_start", { messageType: "user", prompt: "fix the tests" }) as any;
+	assert.match(result.message.content, /headless/);
+	assert.doesNotMatch(result.message.content, /Handover section, then/);
+	assert.deepEqual([host.sent, fs.existsSync(file("s1.pid")), (host.fire("tool_call", askUser) as any)?.block], [["on"], true, true]);
+	assert.equal(host.fire("before_agent_start", { messageType: "user", prompt: "next" }), undefined);
+	await host.run("afk");
+	assert.equal(host.state.idleWaits, 1);
+});
+
+test("a session with no UI keeps AFK off after /back, at its next prompt", async () => {
+	const { dir, file } = setup();
+	const host = fakePi(["ask_user"], [], false);
+	registerAfkState(host.pi as any, dir, (ctx: any) => afkOn(ctx.sessionManager.getBranch()));
+	host.fire("session_start");
+	host.fire("before_agent_start", { messageType: "user", prompt: "fix the tests" });
+	await host.run("back");
+	assert.equal(host.fire("before_agent_start", { messageType: "user", prompt: "next" }), undefined);
+	assert.equal(fs.existsSync(file("s1.pid")), false);
 });
