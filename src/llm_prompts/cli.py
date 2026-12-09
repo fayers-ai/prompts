@@ -972,9 +972,10 @@ def _pull_and_copy(
     from functools import partial
 
     from .github.contribute import first_stderr_line, unrecorded_warning
+    from .pi.cleanup.herdsman import remove_stale_herdsman_dirs
     from .tools.setup import _run_parallel_ordered
 
-    local = _local_sources(tools)
+    local = remove_stale_herdsman_dirs(_local_sources(tools))
     recorded = _recorded_sources(tools, entries)
     for name, repo in recorded.items():
         if (blocker := _copy_blocker(repo)) is not None:
@@ -1029,6 +1030,8 @@ def _pull_local_sources(
     kinds: dict[str, str] | None = None,
 ) -> set[str]:
     """Pull upstream changes for all local-path tool sources, then copy ready worktrees into each main.
+
+    A stale ``.pi-herdsman/`` folder is removed from the tool checkouts first.
 
     When another contribute run holds the worktree record, or it is corrupt, every
     local git source is left unpulled and named in ``failed``.
