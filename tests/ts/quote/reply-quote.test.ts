@@ -108,6 +108,28 @@ describe("reply-quote", () => {
 		assert.equal(render(unknown), "Hm.");
 	});
 
+	test("each typed user message gets the next short id, and extension messages get none", async () => {
+		const branch = [user("u1", "fix the build [#u1]"), assistant("a1", "Fixed.")];
+		const { ext, ctx } = await setup(branch);
+		assert.deepEqual(await ext.fire("input", { text: "now the docs", source: "interactive" }, ctx), { action: "transform", text: "now the docs\n\n[#u2]" });
+		assert.deepEqual(await ext.fire("input", { text: "/skill:x y", source: "interactive" }, ctx), { action: "transform", text: "/skill:x y\n\n[#u3]" });
+		for (const [text, source] of [["note", "extension"], ["task", "rpc"], ["/tpl x", "interactive"]]) assert.equal(await ext.fire("input", { text, source }, ctx), undefined);
+	});
+
+	test("a quote naming a message id picks that user message, and the id stays out of the quote", async () => {
+		const branch = [user("u1", "fix the build\n\n[#u1]"), assistant("a1", "Fixed."), user("u2", "now the docs\n\n[#u2]"), assistant("a2", "Done.")];
+		const { ext, ctx, render } = await setup(branch);
+		const chosen = "> #u1\n\nAlso fixed.";
+		await ext.fire("message_end", { message: assistant("a3", chosen).message }, ctx);
+		assert.equal(render(chosen), "> fix the build\n\nAlso fixed.");
+		const unknown = "> #u9\n\nHm.";
+		await ext.fire("message_end", { message: assistant("a4", unknown).message }, ctx);
+		assert.equal(render(unknown), "Hm.");
+		const words = "> now the docs\n\nSure.";
+		await ext.fire("message_end", { message: assistant("a5", words).message }, ctx);
+		assert.equal(render(words), "> now the docs\n\nSure.");
+	});
+
 	test("a user message is quoted once: a later reply on it shows no quote unless the model names it", async () => {
 		const forked = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "Started.")];
 		const { ext, ctx, render } = await setup([...forked, wake("w1", "[fork rev done]")]);
