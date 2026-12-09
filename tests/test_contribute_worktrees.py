@@ -472,6 +472,29 @@ def test_copying_restores_a_recorded_branch_that_is_gone_only_while_its_pr_is_op
     assert project.main_subjects() == ["feat: a"]
 
 
+@pytest.mark.parametrize("descends", [True, False])
+def test_copying_restores_a_gone_branch_at_its_pr_head_when_the_head_descends_from_the_copied_tip(
+    project: Project, descends: bool
+) -> None:
+    path = project.ready_worktree("feat/a", "feat: a")
+    tip = git(project.repo, "rev-parse", "feat/a")
+    assert copy_recorded(project) == 0
+    parent = tip if descends else f"{tip}~1"
+    head = git(
+        project.repo, "commit-tree", f"{tip}^{{tree}}", "-p", parent, "-m", "feat: b"
+    )
+    project.add_pr(7, "feat/a", headRefOid=head)
+    worktrees.save_entries(
+        project.record, [e._replace(pr=7) for e in project.entries()]
+    )
+    git(project.repo, "worktree", "remove", "--force", str(path))
+    git(project.repo, "branch", "-D", "feat/a")
+
+    copy_recorded(project)
+
+    assert git(project.repo, "rev-parse", "feat/a") == (head if descends else tip)
+
+
 def configure_sources(project: Project, test: str = "", ref: str = "") -> None:
     """Point the config at every cloned tool of ``project``, each with the test command ``test`` and the ref ``ref``."""
     test_line = f"test = {json.dumps(test)}\n" if test else ""
