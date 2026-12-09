@@ -126,6 +126,18 @@ def test_cli_help_lists_the_values_each_field_takes(
     )
 
 
+def test_cli_names_the_source_on_an_unknown_flag(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exited:
+        run_cli(monkeypatch, "gh-pr", "1", "--until", "merged", "--bogus")
+
+    err = capsys.readouterr().err
+    assert exited.value.code == 2
+    assert err.startswith("usage: llm-prompts watch gh-pr ")
+    assert "llm-prompts watch gh-pr: error: unrecognized arguments: --bogus" in err
+
+
 def test_cli_gh_issue_filters_need_a_repo_to_list_in(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
