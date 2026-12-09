@@ -18,14 +18,12 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any, Literal
 
-from cline_hooks.core.user_install import DEV_BIN_DIR_ENV
-
 from llm_prompts import telemetry_core
 from llm_prompts.benchmark import paths
 from llm_prompts.benchmark.agents import AGENTS
 from llm_prompts.benchmark.agents.adapter import VariantBuildError
 from llm_prompts.benchmark.cell.audit import audit, cell_paths, foreign_hooks
-from llm_prompts.benchmark.cell.env import isolated_env
+from llm_prompts.benchmark.cell.env import install_env
 from llm_prompts.benchmark.types import WORKTREE, Agent, Variant
 from llm_prompts.common.python_argv import python_argv
 from llm_prompts.install import prompts_dir
@@ -368,7 +366,7 @@ def template(venv_dir: Path, agent: Agent, template_dir: Path) -> Path:
     """Install the agent prompts and hooks into ``template_dir`` and return it."""
     template_dir.mkdir(parents=True, exist_ok=True)
     bin_dir = venv_dir / "bin"
-    env = {**isolated_env(template_dir, venv_dir), DEV_BIN_DIR_ENV: str(bin_dir)}
+    env = install_env(template_dir, venv_dir)
     name = AGENTS[agent].template_name
     _run(
         name,

@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import time
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -496,11 +497,16 @@ def test_template_installs_hooks_from_the_variant_venv(
     variant = _build(repo)
 
     installs = [
-        kwargs["env"][DEV_BIN_DIR_ENV]
+        kwargs["env"].get(DEV_BIN_DIR_ENV)
         for argv, kwargs in fake_subprocess.calls
         if argv[1:2] == ["install"]
     ]
-    assert installs == [str(variant.venv / "bin")] * 4
+    assert installs == [None] * 4
+    for template in variant.templates.values():
+        config = template / ".config" / "cline-hooks" / "config.toml"
+        assert tomllib.loads(config.read_text()) == {
+            "dev_bin_dir": str(variant.venv / "bin")
+        }
 
 
 def test_a_build_whose_hooks_run_a_binary_outside_the_variant_fails(

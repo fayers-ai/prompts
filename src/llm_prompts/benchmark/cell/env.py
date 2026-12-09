@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
 from pathlib import Path
+
+from cline_hooks.state.tool_paths import tool_dir
 
 from llm_prompts import tool_paths
 
@@ -61,6 +64,18 @@ def isolated_env(home: Path, venv: Path) -> dict[str, str]:
     for name in (*MEMORY_VARS, *HOST_PI_VARS):
         env.pop(name, None)
     return with_venv(env, venv)
+
+
+def install_env(home: Path, venv: Path) -> dict[str, str]:
+    """Return `isolated_env` for an install into ``home``, its hooks run from ``venv``.
+
+    It sets ``dev_bin_dir`` in ``home``'s cline-hooks ``config.toml``, which
+    cline-hooks reads in place of the deprecated ``CLINE_HOOKS_DEV_BIN_DIR``.
+    """
+    config = tool_dir("cline-hooks", "config", home=home) / "config.toml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(f"dev_bin_dir = {json.dumps(str(venv / 'bin'))}\n")
+    return isolated_env(home, venv)
 
 
 def check_env(cell_env: Mapping[str, str]) -> dict[str, str]:
