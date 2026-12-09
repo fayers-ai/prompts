@@ -33,3 +33,13 @@ test("nothing is attached for a model without image input or for extension messa
 	assert.equal(await ext.fire("input", { text: png, source: "interactive" }, ext.makeCtx({ model: { input: ["text"] } } as any)), undefined);
 	assert.equal(await ext.fire("input", { text: png, source: "extension" }, ctx), undefined);
 });
+
+test("the TUI hides the attached-image note lines but keeps the user's text", async () => {
+	const { png, ext, ctx } = await setup();
+	const result = (await ext.fire("input", { text: `look at ${png}`, source: "interactive" }, ctx)) as any;
+	assert.ok(result.text.includes("[Attached image:"));
+	const show = (markdown: string) => ext.pi.markdownTransformer(markdown, { messageType: "user", isStreaming: false }) as string;
+	assert.equal(show(result.text), `look at ${png}`);
+	assert.equal(show(`${result.text}\n\n[#u2]`), `look at ${png}\n\n[#u2]`);
+	assert.deepEqual(ext.pi.markdownTransformerOptions, { messageTypes: ["user"] });
+});

@@ -1,4 +1,4 @@
-// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. Each typed user message ends with its id, such as `[#u7]`, which the quote leaves out. Apart from that id, this is display only: the session and model context are unchanged.
+// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. Each typed user message ends with its id, such as `[#u7]`, which the quote and the user message display leave out. Apart from that id, this is display only: the session and model context are unchanged.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { RESULTS_TYPE } from "../pi-context/background.ts";
 import { NOTICE_TYPE } from "../pi-context/afk-state.ts";
@@ -175,12 +175,12 @@ function showQuotes(pi: ExtensionAPI) {
 	};
 
 	pi.registerMarkdownTransformer(
-		(markdown, { isStreaming, messageId }) => {
+		(markdown, { isStreaming, messageId, messageType }) => {
+			if (messageType === "user") return markdown.replace(ID_TAG, "");
 			const { isFirst, quote } = headOf(markdown, isStreaming, messageId);
-			if (!isFirst) return markdown;
-			const body = withoutLeadingQuote(markdown);
-			return quote ? `> ${quote}\n\n${body}` : body;
+			const body = isFirst ? withoutLeadingQuote(markdown) : markdown;
+			return isFirst && quote ? `> ${quote}\n\n${body}` : body;
 		},
-		{ messageTypes: ["assistant"] },
+		{ messageTypes: ["assistant", "user"] },
 	);
 }
