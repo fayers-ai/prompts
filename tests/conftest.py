@@ -1067,6 +1067,7 @@ _KEPT_EXTENSIONS = {
         "core",
         "long-links.ts",
         "mcp-hints.ts",
+        "mcp-url-env",
         "net-guard.ts",
         "prompt-cache-stabilizer.ts",
         "session-telemetry.ts",

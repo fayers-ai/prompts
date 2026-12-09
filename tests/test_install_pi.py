@@ -1138,6 +1138,18 @@ class TestPiPluginMcpServers:
 
         assert self._pi_servers(home) == {"other": {"command": "other"}}
 
+    def test_memory_server_is_copied_despite_the_env_url_extension(
+        self, tmp_path: Path
+    ) -> None:
+        home = tmp_path / "home"
+        home.mkdir()
+        self._claude_servers(home, "memory")
+
+        _install(home, tmp_path / "installed.json")
+
+        assert (home / ".pi/agent/extensions/mcp-url-env/index.ts").exists()
+        assert self._pi_servers(home) == {"memory": {"command": "memory"}}
+
     def test_server_a_settings_package_registers_is_not_copied(
         self, tmp_path: Path
     ) -> None:
