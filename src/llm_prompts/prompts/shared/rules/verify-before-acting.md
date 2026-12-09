@@ -14,6 +14,8 @@ description: Read actual system state before proposing infrastructure changes
 A confidence label MUST match how you established the fact:
 
 - "verified"/"confirmed" ONLY if you read the authoritative source directly (config, code, API response, rendered page). Cite it.
+- Once a result read directly from the authoritative source answers a question, MUST use it.
+  MUST NOT research that question further unless the result is unclear, partial or contradicted, or the state may have changed since.
 - A claim from inference or pattern-matching is INFERRED. Say so ("likely", "unconfirmed, verify before relying on this"). Never stamp it "verified <date>".
   A delegate MUST tag each claim observed (read or run) or inferred. The lead MUST check each inferred claim against observed results, and observed wins.
 - A claim about a live-edited file MUST state its read time. After a build, MUST re-read the source to confirm the build matches the disk.
