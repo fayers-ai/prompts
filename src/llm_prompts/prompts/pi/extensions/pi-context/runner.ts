@@ -151,9 +151,10 @@ export class RpcChild {
 
 	async prompt(text: string): Promise<Turn> {
 		if (this.busy) return failedTurn("a prompt is already running");
+		const again = this.prompted;
 		this.busy = this.inTurn = this.prompted = true;
 		try {
-			return await this.runPrompt(text);
+			return await this.runPrompt(text, again);
 		} finally {
 			this.busy = this.inTurn = false;
 			this.onRecord = undefined;
@@ -217,7 +218,7 @@ export class RpcChild {
 		void this.close();
 	}
 
-	private async runPrompt(text: string): Promise<Turn> {
+	private async runPrompt(text: string, again: boolean): Promise<Turn> {
 		const usage = zeroUsage();
 		let firstUsage: Usage | undefined;
 		let reply: Reply | undefined;
@@ -242,6 +243,7 @@ export class RpcChild {
 				}
 			};
 		});
+		if (again) await this.request({ type: "clear_queue" });
 		const accepted = await this.request({ type: "prompt", message: text });
 		const taken = accepted.success && accepted.data?.disposition !== "handled";
 		for (const message of this.early ?? []) if (!taken || !(await this.request({ type: "steer", message })).success) this.unsent.push(message);
