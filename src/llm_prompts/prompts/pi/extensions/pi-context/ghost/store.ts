@@ -1,14 +1,16 @@
-// Reads and writes ghost files under the agent directory, private to the user.
+// Reads and writes ghost files under the agent directory (or `$PI_CONTEXT_STATE_DIR`), private to the user.
 import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { stateDir } from "../state/dir.ts";
 import type { Ghost } from "./model.ts";
 
 export const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const PRIVATE_DIR = 0o700;
 const PRIVATE_FILE = 0o600;
 
-const ghostsRoot = () => join(getAgentDir(), "ghosts");
+/** `ghosts` in `$PI_CONTEXT_STATE_DIR` when set, else in the agent directory. */
+const ghostsRoot = () => process.env.PI_CONTEXT_STATE_DIR ? stateDir(undefined, "ghosts") : join(getAgentDir(), "ghosts");
 export const ghostPath = (key: string, name: string, draft = false) => join(ghostsRoot(), key, `${name}${draft ? ".draft" : ""}.json`);
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
