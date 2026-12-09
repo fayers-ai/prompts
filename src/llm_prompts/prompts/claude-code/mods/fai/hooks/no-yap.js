@@ -4,12 +4,10 @@ import { noYapState, noYapSwitch } from '../core/no-yap.js'
 let mode
 let told
 
-export function register(on) {
-  on('prompt.submit', async ($, e, next) => {
-    if (e.command) return next(e)
-    mode = noYapSwitch(e.text) ?? mode
-    if (mode === undefined || mode === told) return next(e)
-    told = mode
-    return next({ ...e, context: [...(e.context ?? []), noYapState(mode)] })
-  })
+/** The prompt event with the no-yap state added to its context when the prompt changes the mode. */
+export function addNoYapState(e) {
+  mode = noYapSwitch(e.text) ?? mode
+  if (mode === undefined || mode === told) return e
+  told = mode
+  return { ...e, context: [...(e.context ?? []), noYapState(mode)] }
 }

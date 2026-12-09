@@ -25,10 +25,8 @@ test("the shared switch reads the turn on and turn off phrases", () => {
 });
 
 test("the mod adds the no-yap state to the prompt that changes it and to no other", async () => {
-	const { register } = await import(installedMod());
-	let hook: any;
-	register((_event: string, handler: unknown) => (hook = handler));
-	const submit = (text: string, context?: string[]) => hook({}, { text, context }, async (e: any) => e);
+	const { addNoYapState } = await import(installedMod());
+	const submit = async (text: string, context?: string[]) => addNoYapState({ text, context });
 	assert.equal((await submit("fix the bug")).context, undefined);
 	assert.deepEqual((await submit("use no-yap")).context, [noYapState(true)]);
 	assert.equal((await submit("next")).context, undefined);

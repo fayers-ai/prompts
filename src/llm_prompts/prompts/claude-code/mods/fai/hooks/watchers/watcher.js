@@ -1,0 +1,89 @@
+// Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
+import { RECENT_FINDINGS, deltaLine, findingLines, freshState, missingModel, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
+
+const WATCHERS_FILE = new URL('../../watchers.json', import.meta.url).pathname
+
+let watchers = []
+const states = new Map()
+const findings = []
+const notices = []
+let seen = 0
+let inFlight = false
+
+/** The watcher transcript lines of Claude Code session messages, each tool use as a call and its result. */
+const turnLines = (messages) =>
+  messages
+    .flatMap(({ role, text, toolUses = [] }) => [
+      deltaLine({ role, content: [{ type: 'text', text }, ...toolUses.map((use) => ({ type: 'toolCall', name: use.tool, arguments: use.input }))] }),
+      ...toolUses.map((use) => deltaLine({ role: 'toolResult', toolName: use.tool, content: use.text ?? JSON.stringify(use.result) })),
+    ])
+    .filter(Boolean)
+
+/** Asks one model about the turn for these watchers, and keeps their findings for the next prompt. */
+async function ask($, model, group, turn) {
+  const answer = await $.model.complete({ model, system: watcherPrompt(group), prompt: turn }).catch((error) => ({ isAnswered: false, reason: String(error) }))
+  const lines = answer.isAnswered ? findingLines(answer.text ?? '', group) : undefined
+  if (!lines) notices.push(`${group.map(({ label }) => label).join(' and ')} call failed: ${answer.reason ?? 'the reply is not valid JSON'}`)
+  for (const watcher of group) {
+    const state = states.get(watcher.name)
+    const found = lines?.[watcher.name] ?? []
+    state.calls++
+    state.recent = [...state.recent, ...found].slice(-RECENT_FINDINGS)
+    findings.push(...found)
+  }
+  $.ui.invalidate('ui.render')
+}
+
+/** For a main-session turn, sends the messages since the last call, or all of them after a compaction, to each model of the live watchers, once a new user message is among them and no call is running. */
+export async function watchTurn($, e) {
+  if (e.agentId && e.agentId !== 'main') return
+  const live = watchers.filter((watcher) => watcher.on && watcher.model)
+  if (inFlight || !live.length) return
+  const messages = await $.session.messages()
+  if (messages.length < seen) seen = 0
+  const fresh = messages.slice(seen)
+  if (!fresh.some(({ role }) => role === 'user')) return
+  seen = messages.length
+  inFlight = true
+  const turn = turnLines(fresh).join('\n')
+  const models = [...new Set(live.map(({ model }) => model))]
+  Promise.all(models.map((model) => ask($, model, live.filter((watcher) => watcher.model === model), turn))).finally(() => {
+    inFlight = false
+  })
+}
+
+/** The watcher settings install wrote beside the plugin's core, or none when the file is missing or unreadable. */
+async function readConfig($) {
+  try {
+    return JSON.parse(await $.fs.read(WATCHERS_FILE))
+  } catch {
+    return {}
+  }
+}
+
+const summary = (watcher) =>
+  [`${watcher.label}: ${watcher.on ? watcher.model || 'no model' : 'off'}, ${states.get(watcher.name).calls} calls`, ...states.get(watcher.name).recent].join('\n')
+
+/** Reads the watcher settings and adds /watcher. */
+export async function loadWatchers($) {
+  const config = await readConfig($)
+  watchers = watcherRegistry((key) => config[key]).filter(({ scope }) => scope === 'lead')
+  for (const watcher of watchers) states.set(watcher.name, freshState())
+  notices.push(...watchers.filter((watcher) => watcher.on && !watcher.model).map(missingModel))
+  await $.command.register({ name: 'watcher', description: 'Show each watcher, its calls and its recent findings' })
+}
+
+/** The prompt event with the watchers' findings and notices since the last prompt added to its context. */
+export function addWatcherNote(e) {
+  const note = [watcherNote(findings.splice(0)), ...notices.splice(0)].filter(Boolean).join('\n')
+  return note ? { ...e, context: [...(e.context ?? []), note] } : e
+}
+
+export function register(on) {
+  on('command.run', { command: 'watcher' }, async () => ({ text: watchers.map(summary).join('\n\n') || 'No watchers are configured.' }))
+
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    const rows = watchers.flatMap(({ name, label }) => (states.get(name).recent.length ? [`${label}: ${states.get(name).recent.length} flagged`] : []))
+    return next({ ...e, props: { ...e.props, text: [e.props.text, ...rows].filter(Boolean).join('\n') } })
+  })
+}

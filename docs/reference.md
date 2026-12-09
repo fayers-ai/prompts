@@ -228,11 +228,11 @@ scope = "maintenance"
 wasteful_tool_use = "the agent repeated a call with the same result, read a whole large file for one fact, or ran many calls where one would do."
 ```
 
-With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `memory.watcher_claude_model` (default `claude-haiku-4-5`) sets the memory watcher's model and the default for each `[[watchers]]` entry, and an entry's `claude_model` overrides it:
+With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `memory.watcher_claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watchers]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`:
 
 ```toml
 [memory]
-watcher_claude_model = "claude-haiku-4-5"
+watcher_claude_model = "haiku"
 
 [[watchers]]
 name = "forgetting"
@@ -250,10 +250,11 @@ claude_plugin_skills = false
 
 ### Claude Code mods
 
-Installs the `fai` plugin into `~/.claude/skills/fai` as a Claude Code skills-directory plugin (default on). Its mod adds the context use, the prompt cache, the tokens billed since Claude Code started (a resumed session starts again from zero) with their pace per minute, the session cost, and the pending asks to the status line, and an `asks` tool to pin and resolve them. It compacts an idle session whose context is at least half full a minute before its prompt cache expires. A session that nothing draws, such as `claude -p`, is not offered `AskUserQuestion` or `asks`. Its `fork` tool runs a task in a background agent. A reader agent may not edit files, start agents or call an MCP tool with "write" in its name. A writer agent works in its own git worktree under `<repo>-worktrees/`. When its turn ends, its commits land on the main checkout by fast-forward, unless they hold a fixup commit, the home directory path or a match of the plugin's `private_names` option. `fork_resume` sends a running fork a new task. It also adds two commands that answer without a model turn:
+Installs the `fai` plugin into `~/.claude/skills/fai` as a Claude Code skills-directory plugin (default on). Its mod adds the context use, the prompt cache, the tokens billed since Claude Code started (a resumed session starts again from zero) with their pace per minute, the session cost, and the pending asks to the status line, and an `asks` tool to pin and resolve them. It compacts an idle session whose context is at least half full a minute before its prompt cache expires. A session that nothing draws, such as `claude -p`, is not offered `AskUserQuestion` or `asks`. Its `fork` tool runs a task in a background agent. A reader agent may not edit files, start agents or call an MCP tool with "write" in its name. A writer agent works in its own git worktree under `<repo>-worktrees/`. When its turn ends, its commits land on the main checkout by fast-forward, unless they hold a fixup commit, the home directory path or a match of the plugin's `private_names` option. `fork_resume` sends a running fork a new task. It also adds three commands that answer without a model turn:
 
 - `/asks` lists the pending asks.
 - `/state` shows the git branch, its tracking state, the dirty file count and the pending asks.
+- `/watcher` lists each [watcher](#maintenance-mode)'s model, calls and recent findings.
 
 The mod needs Claude Code 2.1.287 or newer, and `update` skips it with a warning on an older version. Turn it off with:
 
