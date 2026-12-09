@@ -838,10 +838,10 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	}
 
 	/** Gives a finished run a new task on its own session and model, in the background: on its own role, or as a writer in a new worktree when `upgrade` is set on a reader. */
-	async function continueRun(ctx: ExtensionToolContext, name: string, task: string, toolCallId: string, upgrade = false, work?: string, turns?: number, priority?: Priority) {
+	async function continueRun(ctx: ExtensionToolContext, name: string, task: string, toolCallId: string, upgradeRequested = false, work?: string, turns?: number, priority?: Priority) {
 		sweepFinished(); registry.unarchive(name);
-		const run = finishedRun(registry.all(), name);
-		if (upgrade && run.role !== "reader") throw new Error(`only a reader can become a writer: fork ${run.name} is a ${run.role}. A writer resumes with task and no role. Work in another checkout needs a new fork with target`);
+		const run = finishedRun(registry.all(), name), upgrade = upgradeRequested && run.role !== "writer";
+		if (upgrade && run.role !== "reader") throw new Error(`only a reader can become a writer: fork ${run.name} is a ${run.role}. A writer or team resumes with task and no role. Work in another checkout needs a new fork with target`);
 		const context = run.context ?? 0;
 		const cold = context > warmMax() || (context > idleResumeMax() && cacheLeftMs(run) === 0);
 		const role = upgrade ? ROLES.writer : ROLES[run.role as keyof typeof ROLES];
