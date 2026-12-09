@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
 
 from llm_prompts.install import (
+    _claude_version,
     _install_claude_mods,
     main as install_main,
 )
+
+if TYPE_CHECKING:
+    from conftest import FakeSubprocess
 
 pytestmark = pytest.mark.usefixtures("bare_tree")
 
@@ -83,3 +88,23 @@ def test_mods_install_leaves_a_skill_of_the_same_name_alone(tmp_path: Path) -> N
 
     assert installed == set()
     assert skill.read_text() == "a skill"
+
+
+def test_claude_version_reads_a_version_after_a_prefix(
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    fake_subprocess.on_match(
+        lambda argv: argv[1:] == ["--version"],
+        stdout="claude 2.1.339.1926 (Vendor build of Claude Code, channel head)\n",
+    )
+    with patch("llm_prompts.install.shutil.which", return_value="/bin/claude"):
+        assert _claude_version() == (2, 1, 339)
+
+
+def test_claude_version_warns_when_the_output_has_no_version(
+    fake_subprocess: FakeSubprocess, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_subprocess.on_match(lambda argv: argv[1:] == ["--version"], stdout="unknown\n")
+    with patch("llm_prompts.install.shutil.which", return_value="/bin/claude"):
+        assert _claude_version() is None
+    assert "Could not read the Claude Code version" in capsys.readouterr().err
