@@ -269,18 +269,6 @@ describe("fork tool", () => {
 			assert.equal(fs.readFileSync(life, "utf8"), "prompt\nexit\nprompt\nexit\n");
 		});
 
-		test("a large writer whose tool call is aborted while its summary is written makes no worktree and starts no run", async () => {
-			let written!: (summary: string) => void;
-			const controller = new AbortController();
-			const { sent } = await start({ task: "STUB_WRITE", role: "writer", name: "bigesc" }, repo, undefined, undefined, WARM_FORK_MAX_TOKENS + 1, () => new Promise<string>((resolve) => (written = resolve)), controller.signal);
-			controller.abort();
-			assert.equal(registryOf().all().find((run) => run.name === "bigesc")?.state, "cancelled");
-			written("LATE");
-			await new Promise((resolve) => setTimeout(resolve, 200));
-			assert.equal(git(repo, "branch", "--list", "fork/bigesc"), "");
-			assert.deepEqual(sent, []);
-		});
-
 		test("a large writer whose tool call is already aborted registers no run", async () => {
 			const { tool } = await start({ task: "STUB_WRITE", role: "writer", name: "bigpre" }, repo, undefined, undefined, WARM_FORK_MAX_TOKENS + 1, undefined, AbortSignal.abort());
 			assert.ok(tool instanceof Error);

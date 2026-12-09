@@ -315,6 +315,17 @@ describe("fork tool", () => {
 		await tools.fork_cancel.execute("c", { name: "biglate" }, undefined, undefined, ctx);
 	});
 
+	test("a large fork keeps building its summary when main's turn aborts after the tool returned", async () => {
+		const controller = new AbortController();
+		let written!: (summary: string) => void;
+		const { tools, ctx, sent } = await start({ task: "STUB_INSPECT", name: "bigabort" }, process.cwd(), undefined, undefined, WARM_FORK_MAX_TOKENS + 1, () => new Promise<string>((resolve) => (written = resolve)), controller.signal);
+		controller.abort();
+		written("LATE");
+		await eventually(() => sent.length > 0);
+		assert.notEqual(registryOf().all().find((run) => run.name === "bigabort")?.state, "cancelled");
+		await tools.fork_cancel.execute("c", { name: "bigabort" }, undefined, undefined, ctx).catch(() => undefined);
+	});
+
 	test("a large fork cancelled while its summary is written starts no child", async () => {
 		let written!: (summary: string) => void;
 		const { tools, ctx, sent } = await start({ task: "STUB_INSPECT", name: "bigcancel" }, process.cwd(), undefined, undefined, WARM_FORK_MAX_TOKENS + 1, () => new Promise<string>((resolve) => (written = resolve)));
