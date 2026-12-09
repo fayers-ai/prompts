@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 from collections.abc import Set as AbstractSet
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,6 @@ from conftest import FakeSubprocess, run_capturing_exit
 
 from llm_prompts import cli
 from llm_prompts.cli import (
-    _MEMORY_RESTART_TIMEOUT_SECONDS,
     UpdateCheckFailure,
     _auto_migrate_memory_db,
     _check_for_updates,
@@ -33,7 +34,6 @@ from llm_prompts.cli import (
     _print_update_status,
     _pull_local_sources,
     _remote_source_messages,
-    _restart_memory_service,
     _run_extension_factory_check,
     _run_size_check,
     _size_guard_roots,
@@ -47,6 +47,7 @@ from llm_prompts.github.contribute import SyncOptions
 from llm_prompts.hooks.reinstall import _ReinstallDebouncer
 from llm_prompts.size.guard import ALLOWANCES_FILENAME, CHECKED_TARGETS, Artifact
 from llm_prompts.size.limits import FINALS, RULE_BYTES
+from llm_prompts.tools.services import RESTART_TIMEOUT_SECONDS, restart_memory_service
 from llm_prompts.tools.setup import (
     _UPDATE_INSTRUCTION,
     SHIPPED_PATHS,
@@ -1681,12 +1682,12 @@ class TestRestartMemoryService:
         self, fake_subprocess: FakeSubprocess
     ) -> None:
         with patch("shutil.which", return_value="/usr/local/bin/mcp-memory"):
-            _restart_memory_service()
+            restart_memory_service()
 
         assert fake_subprocess.calls == [
             (
                 ["/usr/local/bin/mcp-memory", "restart"],
-                {"check": False, "timeout": _MEMORY_RESTART_TIMEOUT_SECONDS},
+                {"check": False, "timeout": RESTART_TIMEOUT_SECONDS},
             )
         ]
 
@@ -1707,7 +1708,7 @@ class TestRestartMemoryService:
         fake_subprocess.on("/usr/local/bin/mcp-memory", **outcome)
 
         with patch("shutil.which", return_value="/usr/local/bin/mcp-memory"):
-            _restart_memory_service()
+            restart_memory_service()
 
         assert "mcp-memory restart" in capsys.readouterr().err
 
@@ -1715,7 +1716,7 @@ class TestRestartMemoryService:
         self, fake_subprocess: FakeSubprocess, capsys: pytest.CaptureFixture[str]
     ) -> None:
         with patch("shutil.which", return_value="/usr/local/bin/mcp-memory"):
-            _restart_memory_service()
+            restart_memory_service()
 
         assert capsys.readouterr().out == ""
 
@@ -1726,7 +1727,7 @@ class TestRestartMemoryService:
     ) -> None:
         _, user_bin = venv_and_user_bins
 
-        _restart_memory_service()
+        restart_memory_service()
 
         assert fake_subprocess.commands == [[str(user_bin / "mcp-memory"), "restart"]]
 
@@ -1734,9 +1735,61 @@ class TestRestartMemoryService:
         self, fake_subprocess: FakeSubprocess
     ) -> None:
         with patch("shutil.which", return_value=None):
-            _restart_memory_service()
+            restart_memory_service()
 
         assert fake_subprocess.calls == []
+
+    @staticmethod
+    def _point_memory_at(home: Path, url: str) -> None:
+        config = home / ".pi" / "agent" / "mcp.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"mcpServers": {"memory": {"url": url}}}))
+
+    def test_waits_until_the_restarted_server_answers(
+        self, fake_subprocess: FakeSubprocess, isolated_home: Path
+    ) -> None:
+        answered = threading.Event()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                answered.set()
+                self.send_error(405)
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            self._point_memory_at(
+                isolated_home, f"http://127.0.0.1:{server.server_address[1]}/mcp"
+            )
+            threading.Timer(0.2, server.serve_forever).start()
+            with patch("shutil.which", return_value="/usr/local/bin/mcp-memory"):
+                restart_memory_service()
+            server.shutdown()
+
+        assert answered.is_set()
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://127.0.0.1:1/mcp",
+            "http://127.0.0.1:99999/mcp",
+            "http://127.0.0.1/mcp",
+        ],
+    )
+    def test_warns_when_the_restarted_server_never_answers(
+        self,
+        fake_subprocess: FakeSubprocess,
+        isolated_home: Path,
+        capsys: pytest.CaptureFixture[str],
+        url: str,
+    ) -> None:
+        self._point_memory_at(isolated_home, url)
+        with (
+            patch("shutil.which", return_value="/usr/local/bin/mcp-memory"),
+            patch("llm_prompts.tools.services.READY_TIMEOUT_SECONDS", 0),
+            patch("socket.create_connection", side_effect=ConnectionRefusedError),
+        ):
+            restart_memory_service()
+
+        assert "did not answer" in capsys.readouterr().err
 
 
 class TestUpdateRestartsMemoryOnlyWhenItChanged:

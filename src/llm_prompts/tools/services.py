@@ -1,11 +1,17 @@
-"""Where the mcp-memory background service keeps its unit file and databases, and whether update may change it."""
+"""Where the mcp-memory background service keeps its unit file and databases, whether update may change it, and when it is ready."""
 
 from __future__ import annotations
 
+import http.client
 import re
+import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import urlparse
 
 from .. import tool_paths
 from ..common.console import log
@@ -13,6 +19,11 @@ from ..home import tilde
 
 SYSTEMD_UNIT = Path("/etc/systemd/system/mcp-memory.service")
 DATABASE_NAME = "memory.db"
+RESTART_TIMEOUT_SECONDS = 60
+READY_TIMEOUT_SECONDS = 60
+READY_POLL_SECONDS = 0.1
+# Ignores proxy settings, since the memory server is usually on this machine.
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class Services(NamedTuple):
@@ -58,3 +69,65 @@ def serves_another_home() -> bool:
         f"Skipped the memory database move and service restart, because {reason}.",
     )
     return True
+
+
+def restart_memory_service() -> None:
+    """Restart the mcp-memory background service if installed."""
+    from ..install import user_binary
+
+    if binary := user_binary("mcp-memory"):
+        try:
+            result = subprocess.run(
+                [binary, "restart"],
+                check=False,
+                timeout=RESTART_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            problem = str(error)
+        else:
+            if result.returncode == 0:
+                wait_for_memory_server()
+                return
+            problem = f"exit {result.returncode}"
+        log(
+            "warn",
+            f"Could not restart the mcp-memory service ({problem})."
+            " Run `mcp-memory restart` yourself.",
+        )
+
+
+def _answers(url: str, timeout: float) -> bool:
+    """Check whether an HTTP server answers at url.
+
+    Returns:
+        Whether any HTTP response came back, whatever its status.
+    """
+    try:
+        _DIRECT.open(url, timeout=timeout).close()
+    except urllib.error.HTTPError as error:
+        error.close()
+    except (OSError, ValueError, OverflowError, http.client.HTTPException):
+        return False
+    return True
+
+
+def wait_for_memory_server() -> None:
+    """Wait until pi's memory server answers HTTP, so an agent that reloads next connects to it."""
+    from ..install import _pi_agent_dir, _read_mcp_servers
+
+    server = _read_mcp_servers(_pi_agent_dir() / "mcp.json", "mcp.json").get("memory")
+    url = server.get("url") if isinstance(server, dict) else None
+    if not (isinstance(url, str) and urlparse(url).scheme in {"http", "https"}):
+        return
+    deadline = time.monotonic() + READY_TIMEOUT_SECONDS
+    while not _answers(
+        url, max(min(1, deadline - time.monotonic()), READY_POLL_SECONDS)
+    ):
+        if time.monotonic() >= deadline:
+            log(
+                "warn",
+                f"The mcp-memory service did not answer within {READY_TIMEOUT_SECONDS}s."
+                " Reconnect its MCP server in your agent once it does.",
+            )
+            return
+        time.sleep(READY_POLL_SECONDS)

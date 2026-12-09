@@ -22,6 +22,9 @@ const serverOf = (name: string) => MCP_NAME.exec(name)?.[1];
 const bareName = (name: string) => MCP_NAME.exec(name)?.[2] ?? name;
 const cacheFile = () => path.join(getAgentDir(), "mcp-hints-cache.json");
 
+/** The MCP servers whose tools the cache holds, by their names in tool names. */
+export const cachedServers = () => new Set(Object.keys(readCache()).flatMap((name) => serverOf(name) ?? []));
+
 function parseJson(text: string, depth = 2): object | undefined {
 	let parsed: unknown;
 	try {
