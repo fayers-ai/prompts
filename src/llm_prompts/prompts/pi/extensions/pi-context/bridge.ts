@@ -194,10 +194,16 @@ const toolsOf = ({ tools, toolConfig }: Prefix): Tool[] => (tools ?? toolConfig?
 const signaturesOf = (prefix: Prefix): string[] => toolsOf(prefix).map((tool) => JSON.stringify([tool.name ?? tool.toolSpec?.name, tool.input_schema ?? tool.toolSpec?.inputSchema]));
 const toolSignatures = (prefix: Prefix): string => JSON.stringify(signaturesOf(prefix).sort());
 type Schema = { properties?: Record<string, unknown>; required?: string[] };
-/** True when `own` takes each parameter `main` takes, unchanged, and requires none `main` does not, so a call made under `main` still fits `own`. */
+/** The JSON Schema keywords whose values are data, not schemas, so a `description` key inside them is part of a value. */
+const VALUE_KEYWORDS = new Set(["const", "enum", "default", "examples"]);
+/** `schema` with the `description` of each schema node left out, as rewording one changes no call it accepts. */
+const undescribed = (schema: unknown): unknown =>
+	Array.isArray(schema) ? schema.map(undescribed) : schema && typeof schema === "object" ? Object.fromEntries(Object.entries(schema).flatMap(([key, value]) => (key === "description" && typeof value === "string" ? [] : [[key, VALUE_KEYWORDS.has(key) ? value : undescribed(value)]]))) : schema;
+const accepted = (schema: unknown): string => JSON.stringify(undescribed(schema));
+/** True when `own` takes each parameter `main` takes, unchanged but for its descriptions, and requires none `main` does not, so a call made under `main` still fits `own`. */
 const extendsSchema = ({ properties: mainProperties = {}, required: mainRequired = [], ...main }: Schema = {}, { properties: ownProperties = {}, required: ownRequired = [], ...own }: Schema = {}): boolean =>
 	JSON.stringify(main) === JSON.stringify(own) &&
-	Object.entries(mainProperties).every(([key, schema]) => JSON.stringify(ownProperties[key]) === JSON.stringify(schema)) &&
+	Object.entries(mainProperties).every(([key, schema]) => accepted(ownProperties[key]) === accepted(schema)) &&
 	ownRequired.every((key) => mainRequired.includes(key));
 
 let lastPrefix: Prefix | undefined;
@@ -234,12 +240,13 @@ export function useLeadPrefix(pi: ExtensionAPI, handshakeFile: string): void {
 	} catch {
 		return void pi.on("before_provider_request", ({ payload }) => void (toolsOf(payload as Prefix).length && miss(`no ${LEAD_PREFIX_FILE}`)));
 	}
-	const leads = new Map(toolsOf(lead).map((tool) => [tool.name ?? tool.toolSpec?.name, (tool.input_schema ?? tool.toolSpec?.inputSchema) as Schema | undefined]));
+	const schemaOf = (tool: Tool) => (tool.input_schema ?? (tool.toolSpec?.inputSchema as { json?: unknown } | undefined)?.json) as Schema | undefined;
+	const leads = new Map(toolsOf(lead).map((tool) => [tool.name ?? tool.toolSpec?.name, schemaOf(tool)]));
 	pi.on("before_provider_request", ({ payload }) => {
 		const own = payload as Prefix;
 		const covered = (tool: Tool) => {
 			const name = tool.name ?? tool.toolSpec?.name;
-			return leads.has(name) && extendsSchema(leads.get(name), (tool.input_schema ?? tool.toolSpec?.inputSchema) as Schema | undefined);
+			return leads.has(name) && extendsSchema(leads.get(name), schemaOf(tool));
 		};
 		if (!toolsOf(own).length) return undefined;
 		const uncovered = toolsOf(own).find((tool) => !covered(tool));
