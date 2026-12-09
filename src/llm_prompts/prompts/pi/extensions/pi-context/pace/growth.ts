@@ -4,8 +4,15 @@ import { projectedOf } from "../branch.ts";
 
 export type Block = { type: string; id?: string; name?: string; text?: string; arguments?: unknown };
 export type Details = { action?: "mark" | "rewind"; name?: string; target?: string; mode?: "summary" | "raw"; summary?: string };
-export type Message = { role: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean; details?: Details; customType?: string; nestedCalls?: { name: string; status?: string }[] };
+export type Message = { role: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean; details?: Details; customType?: string; nestedCalls?: unknown };
 export type Entry = { id: string; type: string; message?: Message };
+type NestedCall = { name: string; status?: string };
+
+/** A tool result's nested calls, which pi records as `{ calls, complete }`. */
+export const nestedCallsOf = ({ nestedCalls }: Message): NestedCall[] => {
+	const calls = (nestedCalls as { calls?: unknown } | undefined)?.calls;
+	return Array.isArray(calls) ? calls : [];
+};
 export type Projected = { sourceEntry: Entry; messages: Message[] };
 
 export const DEFAULT_GROWTH_TOKENS = 25_000;

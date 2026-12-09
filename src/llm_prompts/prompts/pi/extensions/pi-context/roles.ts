@@ -7,7 +7,7 @@ import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
 import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./guard/inline.ts";
-import { DEFAULT_GROWTH_TOKENS, growthTracker, type Entry } from "./pace/growth.ts";
+import { DEFAULT_GROWTH_TOKENS, growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -334,7 +334,7 @@ const stringsOr = (value: unknown, fallback: string[]) => (Array.isArray(value) 
 const resetsInlineWork = ({ message }: Entry) =>
 	message?.role === "toolResult" &&
 	!message.isError &&
-	(INLINE_RESET_TOOLS.includes(message.toolName ?? "") || (message.nestedCalls ?? []).some((call) => INLINE_RESET_TOOLS.includes(call.name)) || (message.toolName === "checkpoint" && message.details?.action === "rewind"));
+	(INLINE_RESET_TOOLS.includes(message.toolName ?? "") || nestedCallsOf(message).some((call) => INLINE_RESET_TOOLS.includes(call.name)) || (message.toolName === "checkpoint" && message.details?.action === "rewind"));
 
 /**
  * In a top-level session with the fork tool active, blocks a work call once context grew by `llmPrompts.inlineGuard.tokens` tokens since the last fork, fork_resume, fork_steer or ask_user result or successful checkpoint rewind, across user messages and reloads.
