@@ -193,6 +193,16 @@ describe("prefix drift alarm", () => {
 		assert.deepEqual(notices, ["prefix changed: tools", "prefix changed: tools"]);
 	});
 
+	test("a changed instructions or leading developer input item in the openai-responses shape is reported", async () => {
+		const input = (text: string) => [{ role: "developer", content: text }, { role: "user", content: "hi" }];
+		const notices = await drift(
+			{ payload: { instructions: "S", input: input("D") } },
+			{ payload: { instructions: "S2", input: [...input("D"), { role: "assistant", content: "ok" }] } },
+			{ payload: { instructions: "S2", input: input("D2") } },
+		);
+		assert.deepEqual(notices, ["prefix changed: instructions", "prefix changed: input"]);
+	});
+
 	test("a change after a new system entry is a known patch", async () => {
 		const notices = await drift({ payload: payload("S", ["a"]) }, { payload: payload("S2", ["a"]), branch: [system(3, { custom: "C" })] });
 		assert.deepEqual(notices, []);
