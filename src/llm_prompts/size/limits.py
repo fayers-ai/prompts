@@ -27,6 +27,11 @@ PI_ROLE_PROMPT_BYTES = "pi_role_prompt_bytes"
 # It never counts towards the core `collection_bytes`.
 COLLECTION_SHARE_BYTES = "collection_share_bytes"
 OVERLAY_SHARE_CAP = 300_000
+# The bytes one overlay adds to a pi role prompt, checked against the same
+# budget. It never counts towards the core `pi_role_prompt_bytes`.
+PI_ROLE_SHARE_BYTES = "pi_role_share_bytes"
+# Overlay budgets: reported, but never skip a source or freeze a target.
+OVERLAY_SHARE_METRICS = frozenset({COLLECTION_SHARE_BYTES, PI_ROLE_SHARE_BYTES})
 # Report-only parts of `collection_bytes`: what a session loads up front versus
 # what it loads on demand. No ceilings. `start_bytes` is the up-front parts
 # summed. `collection_bytes` is the worst case for one session: start plus
@@ -73,6 +78,7 @@ UNITS: dict[str, str] = {
     NO_LONG_LINES: "chars",
     NO_LAZY_CONTINUATIONS: "lines",
     COLLECTION_SHARE_BYTES: "bytes one overlay adds per target",
+    PI_ROLE_SHARE_BYTES: "bytes one overlay adds per pi role prompt",
 }
 
 FINALS: dict[str, int] = {
