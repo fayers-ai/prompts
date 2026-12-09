@@ -37,13 +37,11 @@ description: Run a long unattended session as lead while the user is away, deliv
 
 ## Notifying
 
-- MUST notify, through a notification tool where one is available, only for:
-  1. Something that cannot wait.
-  2. A block on the user, such as a parked ask.
-  3. A big milestone, such as all planned work done or a release.
-- Outside those three cases, MUST NOT notify. MUST batch READY changes, choices decided alone, findings and progress into the handover summary.
-- Each notification MUST list any READY links in full.
-- Where no notification tool is available, MUST put these in the final reply.
+- MUST notify, through a notification tool where one is available, only when work is blocked on the user now:
+  a parked ask, an approval, a login or secret, or a permission denial.
+- MUST NOT notify for progress, a finished fork, a CI pass, a merge, a READY change or a milestone.
+  MUST batch these, choices decided alone and findings into the handover summary.
+- Where no notification tool is available, MUST put each block in the final reply.
 
 ## Handover
 
