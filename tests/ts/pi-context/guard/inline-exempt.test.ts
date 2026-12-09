@@ -4,9 +4,15 @@ import { loadExtension, useEnv } from "../../helpers.ts";
 
 describe("inline-work guard exemptions", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
-	const main = () => loadExtension("pi-context/index", { pi: { getSettings: () => ({}) }, ctx: { cwd: "/repo" } });
+	const main = () => loadExtension("pi-context/index", { pi: { getSettings: () => ({}), activeTools: ["fork"] }, ctx: { cwd: "/repo" } });
 	type Ext = Awaited<ReturnType<typeof main>>;
-	const call = async (ext: Ext, toolName: string, input: Record<string, unknown> = {}) => (await ext.fire("tool_call", { toolName, input })) as { block?: boolean; reason?: string } | undefined;
+	let id = 0;
+	const call = async (ext: Ext, toolName: string, input: Record<string, unknown> = {}) => {
+		const toolCallId = `w${id++}`;
+		const result = (await ext.fire("tool_call", { toolName, toolCallId, input })) as { block?: boolean; reason?: string } | undefined;
+		await ext.fire("tool_execution_end", { toolName, toolCallId, isError: Boolean(result?.block) });
+		return result;
+	};
 	const blocked = async (ext: Ext, toolName: string, input: Record<string, unknown> = {}) => Boolean((await call(ext, toolName, input))?.block);
 	const work = async (ext: Ext) => {
 		for (let index = 0; index < 3; index++) assert.equal(await blocked(ext, "bash", { command: "ls" }), false);

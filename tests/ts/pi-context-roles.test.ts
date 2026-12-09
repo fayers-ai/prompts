@@ -419,9 +419,15 @@ describe("orchestrate mode", () => {
 
 describe("inline-work guard", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
-	const main = (settings: object = {}) => loadExtension("pi-context/index", { pi: { getSettings: () => settings }, ctx: { cwd: "/repo" } });
+	const main = (settings: object = {}) => loadExtension("pi-context/index", { pi: { getSettings: () => settings, activeTools: ["fork"] }, ctx: { cwd: "/repo" } });
 	type Ext = Awaited<ReturnType<typeof main>>;
-	const blocked = async (ext: Ext, toolName: string, input: Record<string, unknown> = {}, extra: object = {}) => Boolean(((await ext.fire("tool_call", { toolName, input, ...extra })) as { block?: boolean } | undefined)?.block);
+	let id = 0;
+	const blocked = async (ext: Ext, toolName: string, input: Record<string, unknown> = {}, extra: object = {}, isError = false) => {
+		const toolCallId = `t${id++}`;
+		const block = Boolean(((await ext.fire("tool_call", { toolName, toolCallId, input, ...extra })) as { block?: boolean } | undefined)?.block);
+		await ext.fire("tool_execution_end", { toolName, toolCallId, ...extra, isError: block || isError });
+		return block;
+	};
 	const work = async (ext: Ext, count: number) => {
 		for (let index = 0; index < count; index++) assert.equal(await blocked(ext, "bash", { command: "ls" }), false);
 	};
@@ -451,10 +457,12 @@ describe("inline-work guard", () => {
 		assert.equal(await blocked(ext, "read", { path: "/repo/src/x/roles.ts" }), false);
 		assert.equal(await blocked(ext, "read", { path: "src/x/roles.ts" }), false);
 		assert.equal(await blocked(ext, "mcp__memory__create_entities"), false);
+		assert.equal(await blocked(ext, "result_fetch", { ref: "rc-fork-scan-t1/2" }), false);
 		assert.equal(await blocked(ext, "mcp__semble__search", {}, { parentToolCallId: "c1" }), false);
 		await work(ext, 3);
 		assert.equal(await blocked(ext, "bash", { command: "git push && rm -r x" }), true);
 		assert.equal(await blocked(ext, "read", { path: "/other/roles.ts" }), true);
+		assert.equal(await blocked(ext, "result_fetch", { ref: "rc-t1" }), true);
 	});
 
 	test("only a rewind resets the count, not a mark, and the block says to fork or rewind", async () => {
@@ -479,11 +487,26 @@ describe("inline-work guard", () => {
 			fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
 			fs.writeFileSync(path.join(dir, file), "x");
 		}
-		const ext = await loadExtension("pi-context/index", { agentDir: agent, ctx: { cwd: path.join(dir, "repo") } });
+		const ext = await loadExtension("pi-context/index", { agentDir: agent, pi: { activeTools: ["fork"] }, ctx: { cwd: path.join(dir, "repo") } });
 		await ext.fire("before_agent_start", { systemPromptOptions: { skills: [{ filePath: path.join(agent, "skills/tdd/SKILL.md"), baseDir: path.join(agent, "skills/tdd") }] } });
 		await work(ext, 3);
 		for (const target of [path.join(agent, "AGENTS.md"), path.join(agent, "rules/a.md"), path.join(agent, "skills/tdd/SKILL.md")]) assert.equal(await blocked(ext, "read", { path: target }), false, target);
 		assert.equal(await blocked(ext, "read", { path: "README.md" }), true);
+	});
+
+	test("does not count a call that another guard blocked or that failed", async () => {
+		const ext = await main();
+		await work(ext, 2);
+		await ext.fire("tool_call", { toolName: "bash", toolCallId: "b1", input: { command: "ls" } });
+		await ext.fire("tool_execution_end", { toolName: "bash", toolCallId: "b1", isError: true });
+		assert.equal(await blocked(ext, "grep", {}, {}, true), false);
+		assert.equal(await blocked(ext, "grep"), false);
+		assert.equal(await blocked(ext, "grep"), true);
+	});
+
+	test("does not block when the fork tool is not active", async () => {
+		const ext = await loadExtension("pi-context/index", { pi: { getSettings: () => ({}), activeTools: ["read"] }, ctx: { cwd: "/repo" } });
+		await work(ext, 4);
 	});
 
 	test("takes the limit and exemptions from llmPrompts.inlineGuard", async () => {

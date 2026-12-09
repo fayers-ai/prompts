@@ -330,17 +330,19 @@ type InlineGuardSettings = { limit?: unknown; commands?: unknown; mcp?: unknown 
 const stringsOr = (value: unknown, fallback: string[]) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : fallback);
 
 /**
- * In the top-level session, blocks a work call once `llmPrompts.inlineGuard.limit` work calls ran since the last fork, fork_resume, fork_steer or ask_user call or checkpoint rewind, across user messages.
+ * In the top-level session with the fork tool active, blocks a work call once `llmPrompts.inlineGuard.limit` work calls ran without error since the last fork, fork_resume, fork_steer or ask_user call or checkpoint rewind, across user messages.
  * A codemode call is not counted itself: the calls its script makes are, by the same rules. A delegate's MCP call that main runs for it is not counted.
- * Exempt: shell commands of `commands`, with file writes before them, MCP tools of `mcp`, and a read of a file that a user message or tool result named by path since then, or that `mayReadDoc` allows.
+ * Exempt: shell commands of `commands`, with file writes before them, MCP tools of `mcp`, a result_fetch of a fork report, and a read of a file that a user message or tool result named by path since then, or that `mayReadDoc` allows.
  */
 export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()): void {
 	const mayRead = docReader(pi, agentDir);
 	let calls = 0;
 	const named = new Set<string>();
+	const pending = new Set<string>();
 	const reset = () => {
 		calls = 0;
 		named.clear();
+		pending.clear();
 	};
 	const learn = (text: string) => {
 		for (const word of pathWords(text)) named.add(word);
@@ -352,19 +354,21 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		if (toolName === "codemode" && parentToolCallId === undefined) scripts.delete(toolCallId);
 		if (toolName === "checkpoint" && !isError && (details as { action?: string } | undefined)?.action === "rewind") reset();
 	});
+	pi.on("tool_execution_end", ({ toolCallId, isError }) => void (pending.delete(toolCallId) && !isError && calls++));
 	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId, input }, { cwd }) => {
 		const scripted = parentToolCallId !== undefined && scripts.has(parentToolCallId) && !(isProxied(toolName) && isForwarded(parentToolCallId, toolName, input));
 		if (parentToolCallId !== undefined && !scripted) return undefined;
 		if (toolName === "codemode") return void scripts.add(toolCallId);
 		if (INLINE_RESET_TOOLS.includes(toolName)) return reset();
-		if (pi.getFlag("orchestrate") === true || !matches(INLINE_WORK_TOOLS, toolName)) return undefined;
+		if (pi.getFlag("orchestrate") === true || !matches(INLINE_WORK_TOOLS, toolName) || !pi.getActiveTools().includes("fork")) return undefined;
 		const settings = ((pi.getSettings?.() as { llmPrompts?: { inlineGuard?: InlineGuardSettings } } | undefined)?.llmPrompts?.inlineGuard ?? {}) as InlineGuardSettings;
 		if (toolName === "bash" && typeof input.command === "string" && onlyRuns(input.command, stringsOr(settings.commands, INLINE_EXEMPT_COMMANDS))) return undefined;
 		if (toolName.startsWith("mcp__") && matches(stringsOr(settings.mcp, INLINE_EXEMPT_MCP), toolName)) return undefined;
+		if (toolName === "result_fetch" && /^rc-fork-/.test(String(input.ref))) return undefined;
 		const target = (input as { path?: unknown }).path;
 		if (toolName === "read" && typeof target === "string" && target && (mayRead(target, cwd) || [...named].some((word) => samePath(word, target, cwd)))) return undefined;
 		const limit = typeof settings.limit === "number" ? settings.limit : INLINE_WORK_LIMIT;
-		if (calls < limit) return void calls++;
+		if (calls + pending.size < limit) return void pending.add(toolCallId);
 		return { block: true, reason: `${calls} work calls ran inline since the last fork or checkpoint rewind. Nothing in this call ran. Delegate this work to a fork, or checkpoint rewind the finished detour, then retry. Write files with the write tool, not a shell command.` };
 	});
 }
