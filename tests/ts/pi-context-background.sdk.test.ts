@@ -14,7 +14,7 @@ const STUB = join(import.meta.dirname, "fixtures/fork-stub.mjs");
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 150));
 const ui = new Proxy({}, { get: () => () => undefined }) as never;
 
-useEnv({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined });
+useEnv({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined, PI_CONTEXT_HEADLESS: undefined });
 
 const unhandled: unknown[] = [];
 const onUnhandled = (reason: unknown) => unhandled.push(reason);
@@ -81,6 +81,21 @@ describe("background forks in a session", () => {
 		assert.equal(background().cancel("ha")?.state, "cancelled");
 		await prompting;
 		assert.equal(requests.length, 1);
+		await end();
+	});
+
+	test("with a UI and PI_CONTEXT_HEADLESS=1 the session holds at settle until each run finishes", async () => {
+		process.env.PI_CONTEXT_HEADLESS = "1";
+		const { faux, session, requests, reply, open, forks, end } = await setup({ withUi: true });
+		faux.setResponses([fauxAssistantMessage(forks("ra", "rb")), reply("waiting"), reply("got ra"), reply("got rb")]);
+		const prompting = session.prompt("go");
+		await eventually(() => requests.length === 1);
+		open("ra");
+		await eventually(() => requests.length === 2);
+		open("rb");
+		await prompting;
+		assert.equal(requests.length, 3);
+		assert.match(requests[2], /\[fork rb done\]/);
 		await end();
 	});
 

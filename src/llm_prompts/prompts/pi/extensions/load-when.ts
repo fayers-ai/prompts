@@ -1,6 +1,6 @@
-// Adds each rule listed in conditional-rules.json when its load_when condition (env:, tool:, cwd: or ui:none, a session with no UI) holds or a read, grep, find, edit or write call touches a file matching its paths.
+// Adds each rule listed in conditional-rules.json when its load_when condition (env:, tool:, cwd: or ui:none, a headless session) holds or a read, grep, find, edit or write call touches a file matching its paths.
 // Config: conditional-rules.json and rules/ in the pi agent directory, written by llm-prompts install
-// Env: PI_CONTEXT_CHILD (a pi-context handshake without `inherited` marks a cold delegate, which skips audience:main rules)
+// Env: PI_CONTEXT_CHILD (a pi-context handshake without `inherited` marks a cold delegate, which skips audience:main rules), PI_CONTEXT_HEADLESS (1 makes ui:none hold in a session with a UI)
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +8,7 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { branchOf } from "./pi-context/branch.ts";
 import { inside } from "./pi-context/installed.ts";
+import { isHeadless } from "./pi-context/headless/mode.ts";
 
 type ContextFile = { path: string; content: string };
 type Entry = { id: string; type: string; customType?: string; details?: { rule?: string }; firstKeptEntryId?: string };
@@ -97,7 +98,7 @@ export default function (pi: ExtensionAPI) {
 		active = contextFiles.some((file) => path.resolve(file.path) === path.join(getAgentDir(), "AGENTS.md"));
 		if (!active) return;
 		conditional ??= readConditional();
-		if (fixed?.cwd !== cwd) fixed = { cwd, names: [...heldNames(conditional, "env", (name) => Boolean(process.env[name])), ...heldNames(conditional, "tool", onPath), ...heldNames(conditional, "cwd", (dir) => !dir || inside(cwd, dir)), ...heldNames(conditional, "ui", (value) => value === "none" && !ctx.hasUI)] };
+		if (fixed?.cwd !== cwd) fixed = { cwd, names: [...heldNames(conditional, "env", (name) => Boolean(process.env[name])), ...heldNames(conditional, "tool", onPath), ...heldNames(conditional, "cwd", (dir) => !dir || inside(cwd, dir)), ...heldNames(conditional, "ui", (value) => value === "none" && isHeadless(ctx))] };
 		const tools = new Set(pi.getAllTools().map((tool) => tool.name));
 		const mainOnly = new Set(coldDelegate() ? (conditional[MAIN_ONLY_KEY] ?? []) : []);
 		const held = [...fixed.names, ...heldNames(conditional, "tool", (name) => tools.has(name))];

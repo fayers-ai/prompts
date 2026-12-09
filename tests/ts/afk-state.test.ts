@@ -246,6 +246,19 @@ test("a session with no UI turns AFK on at its first prompt, with the headless n
 	assert.equal(host.state.idleWaits, 1);
 });
 
+test("a session with a UI and PI_CONTEXT_HEADLESS=1 gets the headless notice at its first prompt", () => {
+	const { dir } = setup();
+	const host = fakePi(["ask_user"]);
+	registerAfkState(host.pi as any, dir, (ctx: any) => afkOn(ctx.sessionManager.getBranch()));
+	host.fire("session_start");
+	process.env.PI_CONTEXT_HEADLESS = "1";
+	try {
+		assert.match((host.fire("before_agent_start", { messageType: "user", prompt: "fix the tests" }) as any).message.content, /headless/);
+	} finally {
+		delete process.env.PI_CONTEXT_HEADLESS;
+	}
+});
+
 test("a session with no UI keeps AFK off after /back, at its next prompt", async () => {
 	const { dir, file } = setup();
 	const host = fakePi(["ask_user"], [], false);

@@ -28,7 +28,8 @@ Each extension file starts with a header that says what it does and lists its co
 
 - `pi --mode json "<prompt>"` runs the prompts, writes JSONL events to stdout, then exits. `ctx.hasUI` is false, so `ask_user` and other dialogs cannot reach a user.
 - `pi --mode rpc` reads JSONL commands from stdin until shutdown. Send prompts with the `prompt` command. `ctx.hasUI` is true: each dialog emits an `extension_ui_request` and blocks until the client sends an `extension_ui_response` with the same `id`.
-- In a session with no UI, the `headless.md` rule loads. It picks a safe default for a question and continues, and its final reply carries the full result.
+- A headless rpc client, which no user watches, sets `PI_CONTEXT_HEADLESS=1`. pi-context then treats the session as one with no UI: it waits for running forks before the run ends, and AFK turns on at the first prompt.
+- In a session with no UI, or with `PI_CONTEXT_HEADLESS=1`, the `headless.md` rule loads. It picks a safe default for a question and continues, and its final reply carries the full result.
 
 ## Forks
 
