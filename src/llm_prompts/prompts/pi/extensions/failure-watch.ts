@@ -2,7 +2,7 @@
 // A failure whose identical call (same tool and input) later succeeds is dropped, as a one-off fault such as an MCP timeout.
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
-// Also reminds the lead to run the retrospective skill only at a task end or a compaction: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
+// Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `cline-hook retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
 // With the watcher on, sends the delta of each lead user turn to a cheap model in the background at its settle, and adds the findings over the confidence threshold to the next note. It never uses the main model. Emits each call's model, outcome code, cost, token counts and findings count on the `maintenance-watcher:call` event, for session-telemetry.
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>), watcherMemories (off or suggest) and watcherBudgetUsd (0: no cap) in pi-context/forks.json
@@ -23,6 +23,8 @@ const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g;
 const FORK_TOOLS = new Set(["fork", "fork_resume", "fork_steer"]);
 const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation|vote)/;
 const OWNING_WORK_ACTIONS = new Set(["add", "link", "start"]);
+/** Matches the session count at which cline-hooks reminds of a retrospective. */
+const RETROSPECTIVE_SESSIONS = 5;
 const RETROSPECTIVE_DUE = "Maintenance mode: retrospective due: you MUST run the retrospective skill.";
 
 type Block = { type: string; text?: string };
@@ -101,12 +103,23 @@ const noteText = (entries: Entry[]) =>
 			: []),
 	].join("\n");
 
-/** Reminds the lead of a due retrospective at a task end and after a compaction, until it reads the installed skill, a user message loads it with `/skill:retrospective`, or a bash call resets its counter. */
+/** The session count since the last retrospective, from `cline-hook retro-count --get`, or Infinity when it cannot be read. */
+async function sessionsSinceRetrospective(pi: ExtensionAPI): Promise<number> {
+	try {
+		const result = await pi.exec("cline-hook", ["retro-count", "--get"]);
+		const count = Number.parseInt(result.stdout, 10);
+		return result.code === 0 && Number.isFinite(count) ? count : Number.POSITIVE_INFINITY;
+	} catch {
+		return Number.POSITIVE_INFINITY;
+	}
+}
+
+/** Reminds the lead of a due retrospective at a task end and after a compaction, once five sessions ran since the last one, until it reads the installed skill, a user message loads it with `/skill:retrospective`, or a bash call resets its counter. */
 function watchRetrospective(pi: ExtensionAPI) {
 	let retrospectiveDue = false;
 	let retrospectiveShown = false;
 	const retrospectiveSkill = () => path.join(getAgentDir(), "skills", "retrospective", "SKILL.md");
-	const remindRetrospective = (cwd: string) => retrospectiveDue && maintenanceOn(cwd);
+	const remindRetrospective = async (cwd: string) => retrospectiveDue && maintenanceOn(cwd) && (await sessionsSinceRetrospective(pi)) >= RETROSPECTIVE_SESSIONS;
 
 	pi.on("session_compact", () => {
 		retrospectiveDue = true;
@@ -119,21 +132,21 @@ function watchRetrospective(pi: ExtensionAPI) {
 		if (role === "user" && String(text).startsWith(`<skill name="retrospective" location="${retrospectiveSkill()}">`)) retrospectiveDue = false;
 	});
 
-	pi.on("agent_before_settle", (event, ctx) => {
-		if (!remindRetrospective(ctx.cwd) || retrospectiveShown) return undefined;
+	pi.on("agent_before_settle", async (event, ctx) => {
+		if (retrospectiveShown || !(await remindRetrospective(ctx.cwd))) return undefined;
 		retrospectiveShown = true;
 		const message = { type: "custom_message" as const, customType: "failure-watch", content: RETROSPECTIVE_DUE, display: false };
 		return { entries: [...event.entries, message], continue: true };
 	});
 
-	pi.on("tool_result", (event, ctx) => {
+	pi.on("tool_result", async (event, ctx) => {
 		if (event.isError) return undefined;
 		const input = event.input as Record<string, unknown> | undefined;
 		if (event.toolName === "read" && path.resolve(ctx.cwd, expandHome(String(input?.path ?? "").replace(/^@/, ""))) === retrospectiveSkill()) retrospectiveDue = false;
 		if (event.toolName === "bash" && /\bcline-hook retro-count --reset\b/.test(String(input?.command ?? ""))) retrospectiveDue = false;
 		if (event.toolName !== "work" || input?.action !== "done") return undefined;
 		retrospectiveDue = true;
-		if (!remindRetrospective(ctx.cwd)) return undefined;
+		if (!(await remindRetrospective(ctx.cwd))) return undefined;
 		retrospectiveShown = true;
 		return { content: [...(event.content as Block[]), { type: "text", text: RETROSPECTIVE_DUE }] as typeof event.content };
 	});

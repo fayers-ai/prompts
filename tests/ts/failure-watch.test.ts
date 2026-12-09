@@ -10,11 +10,11 @@ const bash = (command: string, text: string) => ({ ...failed("bash", text), inpu
 
 const ok = (toolName: string, input: object) => ({ toolName, isError: false, input, content: [] });
 
-async function load(maintenance: boolean, settings = {}, { maintenanceDir, cwd }: { maintenanceDir?: string; cwd?: string } = {}) {
+async function load(maintenance: boolean, settings = {}, { maintenanceDir, cwd, retroCount = "5" }: { maintenanceDir?: string; cwd?: string; retroCount?: string } = {}) {
 	const agentDir = tempDir("failure-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
 	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance, maintenanceDir }));
-	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => settings }, ctx: cwd ? { cwd } : {} });
+	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => settings, exec: async () => ({ code: 0, stdout: `${retroCount}\n`, stderr: "", killed: false }) }, ctx: cwd ? { cwd } : {} });
 	return { ext, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
 }
 
@@ -313,6 +313,14 @@ describe("failure-watch", () => {
 			await ext.fire("input", { text: "/skill:retrospective" }, ext.ctx);
 			await ext.fire("message_end", prompt("/skill:retrospective"), ext.ctx);
 			assert.match((await settle(ext))!.entries[0].content, /retrospective due/);
+		});
+
+		test("stays hidden while fewer than five sessions ran since the last retrospective", async () => {
+			const { ext } = await load(true, {}, { retroCount: "4" });
+			const result = await ext.fire("tool_result", done);
+			assert.equal(result, undefined);
+			await ext.fire("session_compact", {}, ext.ctx);
+			assert.equal(await settle(ext), undefined);
 		});
 
 		test("is silent when maintenance is off", async () => {
