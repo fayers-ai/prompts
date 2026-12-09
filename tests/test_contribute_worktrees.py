@@ -3719,6 +3719,17 @@ def test_an_entry_whose_worktree_is_gone_is_forgotten_and_a_merged_branch_delete
     assert "feat/b: worktree is gone; forgotten" in capsys.readouterr().out
 
 
+def test_sync_keeps_an_entry_whose_worktree_has_its_push_name_branch_checked_out(
+    pushed: Path, project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(pushed, "checkout", "-q", "-b", _remote("feat/a"))
+
+    assert project.run(apply=True) == 0
+
+    assert [e.path for e in project.entries()] == [str(pushed)]
+    assert "forgotten" not in capsys.readouterr().out
+
+
 _OWN_BODY = "## What\n\n- my own summary\n\n## Why\n\nMy reason.\n"
 
 

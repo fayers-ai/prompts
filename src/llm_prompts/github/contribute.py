@@ -2471,8 +2471,10 @@ class _RepoSync:
         """
         checked_out = {c.branch: c.path for c in checkouts(self.repo)}
         for entry in list(filter(self.chosen, self.entries)):
-            if entry.branch in checked_out:
-                self.update(entry, path=str(checked_out[entry.branch]))
+            if path := checked_out.get(entry.branch) or checked_out.get(
+                self.remote_name(entry)
+            ):
+                self.update(entry, path=str(path))
                 continue
             if entry.branch in {c.branch for c in checkouts(self.repo, live=False)}:
                 self.say(
