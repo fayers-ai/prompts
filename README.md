@@ -92,7 +92,7 @@
 | src/llm\_prompts/github/unready.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/guards/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/artifact\_text.py                                |       85 |        0 |    100% |           |
-| src/llm\_prompts/guards/commit\_guard.py                                 |      539 |       20 |     96% |298, 402, 733, 740, 764, 814, 834, 842, 846, 873, 877, 882, 887, 889, 894, 995, 1045, 1057, 1094, 1099 |
+| src/llm\_prompts/guards/commit\_guard.py                                 |      539 |       20 |     96% |304, 408, 739, 746, 770, 820, 840, 848, 852, 879, 883, 888, 893, 895, 900, 1001, 1051, 1063, 1115, 1120 |
 | src/llm\_prompts/guards/full\_read.py                                    |      163 |        6 |     96% |117-118, 177-178, 287, 306 |
 | src/llm\_prompts/guards/gate.py                                          |       37 |        2 |     95% |     32-33 |
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
@@ -113,7 +113,7 @@
 | src/llm\_prompts/guards/quality\_notes.py                                |       21 |        2 |     90% |    24, 45 |
 | src/llm\_prompts/guards/quality\_ruff.py                                 |       63 |        3 |     95% | 46-47, 79 |
 | src/llm\_prompts/guards/quality\_scope.py                                |       43 |        2 |     95% |     27-28 |
-| src/llm\_prompts/guards/receipts.py                                      |      127 |        4 |     97% |77, 85, 184-185 |
+| src/llm\_prompts/guards/receipts.py                                      |      187 |       12 |     94% |75, 77, 85, 88-91, 100, 173, 181, 280-281 |
 | src/llm\_prompts/guards/review\_limit.py                                 |       93 |        8 |     91% |53-54, 128-129, 162, 170-171, 185 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
@@ -279,7 +279,7 @@
 | tests/test\_cli.py                                                       |     1202 |        1 |     99% |      1517 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
-| tests/test\_commit\_guard.py                                             |      716 |        7 |     99% |492-493, 507, 1247-1248, 1259-1260 |
+| tests/test\_commit\_guard.py                                             |      773 |        7 |     99% |492-493, 507, 1247-1248, 1259-1260 |
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       41 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
@@ -374,7 +374,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51437** |  **926** | **98%** |           |
+| **TOTAL**                                                                | **51554** |  **934** | **98%** |           |
 
 
 ## Setup coverage badge
