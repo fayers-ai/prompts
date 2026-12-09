@@ -11,13 +11,13 @@ const FINDINGS = {
 	memory_candidates: [{ quote: "always use uv", confidence: 0.8 }],
 };
 
-async function load(forks: object, held = false, cost?: object, text = JSON.stringify(FINDINGS)) {
+async function load(forks: object, held = false, cost?: object, text = JSON.stringify(FINDINGS), usage: object = { input: 120, output: 30, cost: { total: 0.01 } }) {
 	const agentDir = tempDir("watcher-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
 	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance: true, ...forks }));
 	const calls: { model: unknown; context: { messages: { content: string }[] }; options: { maxTokens?: number } }[] = [];
 	const releases: (() => void)[] = [];
-	const reply = { stopReason: "stop", content: [{ type: "text", text }], usage: { input: 120, output: 30, cost: { total: 0.01 } } };
+	const reply = { stopReason: "stop", content: [{ type: "text", text }], usage };
 	const modelRegistry = {
 		find: (provider: string, id: string) => ({ provider, id, ...(cost && { cost }) }),
 		streamSimple: (model: unknown, context: any, options: any) => (
@@ -26,7 +26,8 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 		),
 	};
 	const events = makeEvents();
-	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => ({}), events }, ctx: { modelRegistry } as any });
+	const usages: unknown[] = [];
+	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => ({}), events, appendUsage: (record: unknown) => void usages.push(record) }, ctx: { modelRegistry } as any });
 	const turn = async (text: string, extra: object[] = []) => {
 		await ext.fire("message_end", { message: { role: "user", content: text } });
 		for (const message of extra) await ext.fire("message_end", { message });
@@ -41,7 +42,8 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 	};
 	const send = (message: object) => ext.fire("message_end", { message });
 	const reports = () => events.emitted.filter(([name]) => name === "maintenance-watcher:call").map(([, payload]) => payload);
-	return { calls, events, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
+	const shown = async () => (await ext.runCommand("watcher"), (ext.ctx as any).notices.at(-1)?.[0] as string);
+	return { calls, events, usages, shown, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
 }
 
 describe("maintenance watcher", () => {
@@ -55,7 +57,7 @@ describe("maintenance watcher", () => {
 	});
 
 	test("makes one call per lead user turn and notes the findings over the threshold", async () => {
-		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherMemories: "suggest" });
+		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
 		await turn("why is this broken again");
 		assert.equal(calls.length, 1);
 		assert.deepEqual(calls[0]!.model, { provider: "cheap", id: "small" });
@@ -64,7 +66,7 @@ describe("maintenance watcher", () => {
 		assert.doesNotMatch(sent, /secret/);
 		const shown = await note();
 		assert.match(shown!, /frustration: "why is this broken again"/);
-		assert.match(shown!, /memory candidate: "always use uv"/);
+		assert.doesNotMatch(shown!, /memory candidate: "always use uv"/);
 		assert.doesNotMatch(shown!, /hook server/);
 		await new Promise((resolve) => setImmediate(resolve));
 		await turn("next");
@@ -72,9 +74,9 @@ describe("maintenance watcher", () => {
 	});
 
 	test("reports each call's model, outcome, cost and tokens, and never the turn or findings", async () => {
-		const { turn, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherMemories: "suggest" });
+		const { turn, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
 		await turn("why is this broken again");
-		assert.deepEqual(reports(), [{ model: "cheap/small", outcome: "findings", cost: 0.01, inputTokens: 120, outputTokens: 30, findings: 2 }]);
+		assert.deepEqual(reports(), [{ watcher: "maintenance", model: "cheap/small", outcome: "findings", cost: 0.01, inputTokens: 120, outputTokens: 30, findings: 1 }]);
 	});
 
 	test("drops a call that ends after a reload instead of using the stale pi", async () => {
@@ -105,7 +107,7 @@ describe("maintenance watcher", () => {
 	test("reports a call the budget skipped", async () => {
 		const { turn, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.5 }, false, { input: 0, output: 1000 });
 		await turn("first");
-		assert.deepEqual(reports(), [{ model: "cheap/small", outcome: "budget", cost: 0, inputTokens: 0, outputTokens: 0, findings: 0 }]);
+		assert.deepEqual(reports(), [{ watcher: "maintenance", model: "cheap/small", outcome: "budget", cost: 0, inputTokens: 0, outputTokens: 0, findings: 0 }]);
 	});
 
 	test("says the watcher model is missing and never calls the main model", async () => {
@@ -173,5 +175,77 @@ describe("maintenance watcher", () => {
 		await turn("second");
 		assert.equal(calls.length, 1);
 		assert.doesNotMatch((await note()) ?? "", /budget/);
+	});
+});
+
+describe("memory watcher", () => {
+	useEnv({ PI_CONTEXT_CHILD: undefined });
+
+	test("suggests memories with maintenance mode off, only when its own setting is on", async () => {
+		const off = await load({ maintenance: false, memoryWatcherModel: "cheap/small" });
+		await off.turn("always use uv");
+		assert.equal(off.calls.length, 0);
+		const { calls, turn, note, reports } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small" });
+		await turn("always use uv");
+		assert.equal(calls.length, 1);
+		const shown = await note();
+		assert.match(shown!, /memory candidate: "always use uv"/);
+		assert.doesNotMatch(shown!, /frustration/);
+		assert.deepEqual(reports(), [{ watcher: "memory", model: "cheap/small", outcome: "findings", cost: 0.01, inputTokens: 120, outputTokens: 30, findings: 1 }]);
+	});
+
+	test("shares one call with the maintenance watcher on the same model, splits its cost evenly and records its usage once", async () => {
+		const { calls, turn, note, reports, usages } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/small" });
+		await turn("why is this broken again");
+		assert.equal(calls.length, 1);
+		assert.match((await note())!, /frustration[\s\S]*memory candidate/);
+		assert.deepEqual(
+			reports().map((each: any) => [each.watcher, each.cost, each.findings]),
+			[
+				["maintenance", 0.005, 1],
+				["memory", 0.005, 1],
+			],
+		);
+		assert.deepEqual(usages, [{ kind: "watcher", provider: "cheap", model: "small", usage: { input: 120, output: 30, cost: { total: 0.01 } }, note: "maintenance, memory" }]);
+	});
+
+	test("splits a shared call's tokens so the shares sum to the call's", async () => {
+		const forks = { maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/small" };
+		const { turn, reports } = await load(forks, false, undefined, undefined, { input: 121, output: 31, cost: { total: 0.01 } });
+		await turn("first");
+		assert.deepEqual(
+			reports().map((each: any) => [each.inputTokens, each.outputTokens]),
+			[
+				[60, 15],
+				[61, 16],
+			],
+		);
+	});
+
+	test("stops only the watcher whose budget is spent, with one note", async () => {
+		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/tiny", memoryWatcherBudgetUsd: 0.01 });
+		await turn("first");
+		assert.equal(calls.length, 2);
+		const shown = (await note())!;
+		assert.equal(shown.match(/budget_usd is spent/g)?.length, 1);
+		assert.match(shown, /memory\.watcher_budget_usd is spent/);
+		await turn("second");
+		assert.equal(calls.length, 3);
+		assert.deepEqual(calls[2]!.model, { provider: "cheap", id: "small" });
+		assert.doesNotMatch((await note()) ?? "", /budget/);
+	});
+
+	test("/watcher lists each watcher's spend and recent findings", async () => {
+		const { turn, note, shown } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 2, memoryWatcher: true, memoryWatcherModel: "cheap/small" });
+		await turn("why is this broken again");
+		await note();
+		const text = await shown();
+		assert.match(text, /Maintenance watcher: on, \$0\.0050 spent of \$2\.00 over 1 call\n- frustration: "why is this broken again"/);
+		assert.match(text, /Memory watcher: on, \$0\.0050 spent, no cap, over 1 call\n- memory candidate: "always use uv"/);
+	});
+
+	test("/watcher shows a watcher with no model as blocked, naming the setting", async () => {
+		const { shown } = await load({ maintenance: false, memoryWatcher: true });
+		assert.match(await shown(), /Memory watcher: blocked, memory\.watcher_model is not set, /);
 	});
 });

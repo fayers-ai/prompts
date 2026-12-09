@@ -199,16 +199,30 @@ SETTINGS = (
     ),
     Setting(
         "maintenance",
-        "watcher_memories",
-        "off",
-        "`suggest` lists the watcher's memory candidates in its note for the lead to write. `off` drops them.",
-        rendered=True,
-    ),
-    Setting(
-        "maintenance",
         "watcher_budget_usd",
         0.0,
         "Most the maintenance watcher spends per session, in US dollars. A call that could overrun it at the model's token rates is skipped. A model without rates is checked only after each call. 0 sets no cap.",
+        rendered=True,
+    ),
+    Setting(
+        "memory",
+        "watcher",
+        False,
+        "Send each pi lead user turn to `memory.watcher_model` in the background, in or out of maintenance mode. The lasting user preferences and facts it finds go into the next note for the lead to write to memory.",
+        rendered=True,
+    ),
+    Setting(
+        "memory",
+        "watcher_model",
+        "",
+        "The `<provider>/<id>` of the cheap model the memory watcher calls. Empty leaves the watcher off with a note. It never uses the main model. With `maintenance.watcher` on and the same model, one call serves both watchers and its cost splits evenly between their budgets.",
+        rendered=True,
+    ),
+    Setting(
+        "memory",
+        "watcher_budget_usd",
+        0.0,
+        "Most the memory watcher spends per session, in US dollars, checked like `maintenance.watcher_budget_usd`. 0 sets no cap.",
         rendered=True,
     ),
     Setting(
@@ -248,7 +262,7 @@ SETTINGS = (
 )
 
 SECTIONS = {
-    "General": ("update", "telemetry", "output", "maintenance"),
+    "General": ("update", "telemetry", "output", "maintenance", "memory"),
     "Reviews and work": ("reviews", "forks", "work", "afk", "context", "benchmark"),
     "Code quality": ("quality",),
     "Agents": ("session", "pi", "claude"),

@@ -1506,18 +1506,24 @@ def test_an_opened_pr_sends_only_a_fixed_way_of_opening_it(
 
 
 @pytest.mark.parametrize(
-    ("outcome", "sent"),
-    [("findings", "findings"), ("budget", "budget"), ("acme secret", "other")],
+    ("watcher", "outcome", "sent"),
+    [
+        ("memory", "findings", ("memory", "findings")),
+        ("maintenance", "budget", ("maintenance", "budget")),
+        ("acme", "acme secret", ("other", "other")),
+    ],
 )
-def test_a_watcher_call_sends_its_tier_outcome_cost_and_counts_only(
+def test_a_watcher_call_sends_its_watcher_tier_outcome_cost_and_counts_only(
     telemetry_popen: MagicMock,
     isolated_config_dir: Path,
+    watcher: str,
     outcome: str,
-    sent: str,
+    sent: tuple[str, str],
 ) -> None:
     _fresh_record(isolated_config_dir)
     payload = {
         "event": "maintenance_watcher",
+        "watcher": watcher,
         "model": "acme/claude-haiku-4",
         "outcome": outcome,
         "cost": 0.01,
@@ -1532,11 +1538,13 @@ def test_a_watcher_call_sends_its_tier_outcome_cost_and_counts_only(
     properties = event["properties"]
     assert event["event"] == "maintenance_watcher"
     assert set(properties) == {
-        *("model_tier", "outcome", "cost", "input_tokens", "output_tokens"),
+        *("watcher", "model_tier", "outcome", "cost", "input_tokens"),
+        "output_tokens",
         *("findings", "llm_prompts", "cline_hooks", "mcp_memory"),
         *("os", "python", "schema", "llm_prompts_release"),
     }
-    assert (properties["model_tier"], properties["outcome"]) == ("haiku", sent)
+    assert properties["model_tier"] == "haiku"
+    assert (properties["watcher"], properties["outcome"]) == sent
     assert properties["cost"] == 0.01
     assert (properties["input_tokens"], properties["output_tokens"]) == (120, 30)
     assert properties["findings"] == 2

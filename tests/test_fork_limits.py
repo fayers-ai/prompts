@@ -31,7 +31,8 @@ ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
         (
             (
                 '[maintenance]\nwatcher = true\nwatcher_model = "cheap/small"\n'
-                'watcher_memories = "suggest"\nwatcher_budget_usd = 2.5\n'
+                "watcher_budget_usd = 2.5\n[memory]\nwatcher = true\n"
+                'watcher_model = "cheap/tiny"\nwatcher_budget_usd = 1.5\n'
             ),
             {
                 "maxReaders": 10,
@@ -40,8 +41,54 @@ ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
                 "maxFileLines": 400,
                 "maintenanceWatcher": True,
                 "watcherModel": "cheap/small",
-                "watcherMemories": "suggest",
                 "watcherBudgetUsd": 2.5,
+                "memoryWatcher": True,
+                "memoryWatcherModel": "cheap/tiny",
+                "memoryWatcherBudgetUsd": 1.5,
+            },
+        ),
+        (
+            (
+                '[maintenance]\nwatcher_model = "cheap/small"\n'
+                'watcher_memories = "suggest"\nwatcher_budget_usd = 2.5\n'
+            ),
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "watcherModel": "cheap/small",
+                "watcherBudgetUsd": 2.5,
+                "memoryWatcher": True,
+                "memoryWatcherModel": "cheap/small",
+                "memoryWatcherBudgetUsd": 2.5,
+            },
+        ),
+        (
+            (
+                '[maintenance]\nwatcher_memories = "suggest"\n'
+                "watcher_budget_usd = 2.5\n[memory]\nwatcher_budget_usd = 0\n"
+            ),
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "watcherBudgetUsd": 2.5,
+                "memoryWatcher": True,
+            },
+        ),
+        (
+            (
+                '[maintenance]\nwatcher_model = "cheap/small"\n'
+                'watcher_memories = "suggest"\n[memory]\nwatcher = false\n'
+            ),
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "watcherModel": "cheap/small",
             },
         ),
         (

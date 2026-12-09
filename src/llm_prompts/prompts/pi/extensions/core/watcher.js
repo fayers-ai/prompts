@@ -1,9 +1,8 @@
-// Shared by the pi extension and the Claude Code mod: the prompt, transcript delta and findings of the maintenance watcher, a cheap model that reads each lead turn. Keep it free of pi and Claude Code imports.
+// The prompts, transcript delta and findings of the memory and maintenance watchers, cheap models that read each lead turn. Keep it free of pi imports.
 
 export const MAX_PART_CHARS = 2000;
 export const MIN_CONFIDENCE = 0.7;
 export const MAX_OUTPUT_TOKENS = 1000;
-export const BUDGET_REACHED = "Maintenance watcher: maintenance.watcher_budget_usd is spent, so the watcher is off for this session.";
 export const FRAMING_TOKENS = 100;
 export const WATCHER_EVENT = "maintenance-watcher:call";
 /**
@@ -16,19 +15,43 @@ export const maxCallCost = (cost, request) => {
 	return (tokens * (cost?.input ?? 0) + MAX_OUTPUT_TOKENS * (cost?.output ?? 0)) / 1_000_000;
 };
 const WATCHED_ROLES = new Set(["user", "assistant", "toolResult"]);
-export const MISSING_MODEL = "Maintenance watcher: maintenance.watcher_model is not set, so the watcher is off. It never uses the main model.";
-export const WATCHER_PROMPT = [
-	"You watch one turn of a coding agent's session for problems in its setup. You see the user's message, the agent's replies, and its tool calls and results.",
-	'Reply with only JSON: {"frustration": F, "ignored_issue": F, "setup_problem": F, "memory_candidates": [F]}, where each F is null or {"quote": "<exact text from the turn>", "confidence": <0 to 1>}.',
-	"frustration: the user is annoyed or repeats a correction. ignored_issue: a problem the turn raised that no later step acted on. setup_problem: a fault in the agent's tools, hooks, prompts or memory, not in the user's code.",
-	"memory_candidates: a lasting user preference or fact a later session should remember.",
-].join("\n");
-
-const KINDS = [
-	["frustration", "frustration"],
-	["ignored_issue", "ignored issue"],
-	["setup_problem", "setup problem"],
-];
+/** @typedef {"maintenance" | "memory"} WatcherName */
+/** Each watcher's label, settings table, reply keys, key meanings and note labels, the memory one as a list. */
+export const WATCHERS = {
+	maintenance: {
+		label: "Maintenance watcher",
+		table: "maintenance",
+		keys: '"frustration": F, "ignored_issue": F, "setup_problem": F',
+		meaning:
+			"frustration: the user is annoyed or repeats a correction. ignored_issue: a problem the turn raised that no later step acted on. setup_problem: a fault in the agent's tools, hooks, prompts or memory, not in the user's code.",
+		kinds: [
+			["frustration", "frustration"],
+			["ignored_issue", "ignored issue"],
+			["setup_problem", "setup problem"],
+		],
+	},
+	memory: {
+		label: "Memory watcher",
+		table: "memory",
+		keys: '"memory_candidates": [F]',
+		meaning: "memory_candidates: a lasting user preference or fact a later session should remember.",
+		kinds: [["memory_candidates", "memory candidate"]],
+	},
+};
+/** @param {WatcherName} name */
+export const budgetReached = (name) => `${WATCHERS[name].label}: ${WATCHERS[name].table}.watcher_budget_usd is spent, so the watcher is off for this session.`;
+/** @param {WatcherName} name */
+export const missingModel = (name) => `${WATCHERS[name].label}: ${WATCHERS[name].table}.watcher_model is not set, so the watcher is off. It never uses the main model.`;
+/**
+ * The system prompt asking for the reply keys of the named watchers.
+ * @param {WatcherName[]} names
+ */
+export const watcherPrompt = (names) =>
+	[
+		"You watch one turn of a coding agent's session. You see the user's message, the agent's replies, and its tool calls and results.",
+		`Reply with only JSON: {${names.map((name) => WATCHERS[name].keys).join(", ")}}, where each F is null or {"quote": "<exact text from the turn>", "confidence": <0 to 1>}.`,
+		...names.map((name) => WATCHERS[name].meaning),
+	].join("\n");
 
 /** @param {string} text */
 const cap = (text) => (text.length > MAX_PART_CHARS ? `${text.slice(0, MAX_PART_CHARS)}...` : text);
@@ -49,12 +72,12 @@ export function deltaLine(message) {
 }
 
 /**
- * The note lines for the findings over the confidence threshold, memory candidates only when suggested, or undefined when the reply holds no valid JSON object.
+ * The note lines of each named watcher for the findings over the confidence threshold, or undefined when the reply holds no valid JSON object.
  * @param {string} reply the model's reply text
- * @param {boolean} suggestMemories
- * @returns {string[] | undefined}
+ * @param {WatcherName[]} names
+ * @returns {Record<string, string[]> | undefined}
  */
-export function findingLines(reply, suggestMemories) {
+export function findingLines(reply, names) {
 	let findings;
 	try {
 		findings = JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "");
@@ -63,19 +86,18 @@ export function findingLines(reply, suggestMemories) {
 	}
 	/** @param {any} finding */
 	const strong = (finding) => finding && typeof finding.quote === "string" && Number(finding.confidence) >= MIN_CONFIDENCE;
-	/** @param {string} label @param {{ quote: string }} finding */
-	const line = (label, finding) => `- ${label}: ${JSON.stringify(finding.quote)}`;
-	return [
-		...KINDS.flatMap(([key, label]) => (strong(findings?.[key]) ? [line(label, findings[key])] : [])),
-		...(suggestMemories && Array.isArray(findings?.memory_candidates) ? findings.memory_candidates.filter(strong).map((/** @type {{ quote: string }} */ each) => line("memory candidate", each)) : []),
-	];
+	/** @param {string} key */
+	const listed = (key) => [findings?.[key]].flat().filter(strong);
+	return Object.fromEntries(
+		names.map((name) => [name, WATCHERS[name].kinds.flatMap(([key, label]) => listed(key).map((/** @type {{ quote: string }} */ each) => `- ${label}: ${JSON.stringify(each.quote)}`))]),
+	);
 }
 
 /**
- * The note text for the watcher's lines, or undefined with none.
+ * The note text for the watchers' lines, or undefined with none.
  * @param {string[]} lines
  */
 export const watcherNote = (lines) =>
 	lines.length
-		? ["Maintenance watcher: a cheap model flagged these in recent turns:", ...lines, "MUST check each one. Fix a real problem or track it. A memory candidate is a suggestion: write it only after the memory rules' search."].join("\n")
+		? ["Watcher: a cheap model flagged these in recent turns:", ...lines, "MUST check each one. Fix a real problem or track it. A memory candidate is a suggestion: write it only after the memory rules' search."].join("\n")
 		: undefined;

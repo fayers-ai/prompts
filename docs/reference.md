@@ -185,16 +185,26 @@ enabled = true
 dir = "~/git/llm-prompts"
 ```
 
-In pi, the opt-in watcher sends each lead user turn to a cheap model in the background. The turn holds the user messages, the replies without thinking, and the tool calls and results, each text, call and result cut to 2000 characters. One call runs at a time, and the turns that settle during it go in one more call when it ends. The model flags user frustration, issues no later step acted on, and setup problems. Each finding with a confidence of 0.7 or more goes into the next failure note for the lead. With `watcher_memories = "suggest"`, the note also lists memory candidates, which the lead writes itself. The watcher needs `watcher_model` and never falls back to the main model. `watcher_budget_usd` caps its spend per session, and 0 sets no cap. The watcher skips a call whose most cost, at the model's token rates, would overrun the cap. A model without rates is checked only after each call. Once the cap is reached, a note says so and the watcher stops. Each call sends a `maintenance_watcher` telemetry event with numbers only (see [telemetry](telemetry.md)). Delegates are not watched:
+In pi, the opt-in watcher sends each lead user turn to a cheap model in the background. The turn holds the user messages, the replies without thinking, and the tool calls and results, each text, call and result cut to 2000 characters. One call runs at a time, and the turns that settle during it go in one more call when it ends. The model flags user frustration, issues no later step acted on, and setup problems. Each finding with a confidence of 0.7 or more goes into the next failure note for the lead. The watcher needs `watcher_model` and never falls back to the main model. `watcher_budget_usd` caps its spend per session, and 0 sets no cap. The watcher skips a call whose most cost, at the model's token rates, would overrun the cap. A model without rates is checked only after each call. Once the cap is reached, a note says so and the watcher stops. Each call sends a `maintenance_watcher` telemetry event with numbers only (see [telemetry](telemetry.md)). Each call's tokens and cost count in the context-total footer and the session totals. Delegates are not watched:
 
 ```toml
 [maintenance]
 enabled = true
 watcher = true
 watcher_model = "<provider>/<id>"
-watcher_memories = "suggest"
 watcher_budget_usd = 2
 ```
+
+The memory watcher works the same way in any pi lead session, with or without maintenance mode. It lists the lasting user preferences and facts a turn shows as memory candidates in the next note, which the lead writes itself. With both watchers on the same model, one call serves both and its cost splits evenly between their budgets. Each budget stops only its own watcher. A config with the old `maintenance.watcher_memories = "suggest"` and no `memory.watcher` turns the memory watcher on with `maintenance.watcher_model` and `maintenance.watcher_budget_usd`:
+
+```toml
+[memory]
+watcher = true
+watcher_model = "<provider>/<id>"
+watcher_budget_usd = 1
+```
+
+In pi, `/watcher` shows each watcher's state, spend and recent findings.
 
 ### Claude Code plugin skills in pi
 
