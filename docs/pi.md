@@ -24,6 +24,12 @@ Each extension file starts with a header that says what it does and lists its co
 
 `context-total` samples token rates every few seconds in the terminal UI, with the footer on or off. `checkpoint` uses them to add a `[pace]` note to a tool result in the main session. The note appears when the context nears its limit, which is the lower of `ceiling_tokens` under `[context]` in `config.toml` (default 160000) and the window minus pi's compaction reserve, at the minutes in `pace_minutes` (default `"15 5"`). The note also appears when the session's token rate changes by 50% or more, at most once per 10 minutes. `nudge_tokens` and `fold_shape` under `[context]` set the checkpoint reminder and where a rewind puts its fold. Install moves pi's old `llmPrompts.checkpoint` values from `settings.json` into `[context]`. After a hand edit of `config.toml`, run `llm-prompts update`.
 
+## Headless runs
+
+- `pi --mode json "<prompt>"` runs the prompts, writes JSONL events to stdout, then exits. `ctx.hasUI` is false, so `ask_user` and other dialogs cannot reach a user.
+- `pi --mode rpc` reads JSONL commands from stdin until shutdown. Send prompts with the `prompt` command. `ctx.hasUI` is true: each dialog emits an `extension_ui_request` and blocks until the client sends an `extension_ui_response` with the same `id`.
+- In a session with no UI, the `headless.md` rule loads. It picks a safe default for a question and continues, and its final reply carries the full result.
+
 ## Forks
 
 - A reader can only read. A writer works in its own git worktree under `pi-context/worktrees`, and its commits land on the current branch. It may also write scratch files in the temp dir. A taken worktree directory gives `<name>-2`. When a main session starts, it removes each kept writer worktree, with its branch, whose commits all landed on `origin/main` by patch or by a squash merge with their subject, unless the worktree has other changes or a process works in it. A team coordinates readers and writers, and can own one change from the request to a merged PR.
