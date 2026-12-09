@@ -951,22 +951,19 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	pi.on("session_start", (event) => {
 		if (!process.env.PI_CONTEXT_CHILD || isTeam()) restored.push(...registry.takeRestored().map((id): [string, string] => [id, event.reason]));
 	});
-	pi.on("before_agent_start", async (_event, ctx) => {
+	const resumeRestored = async (ctx: ExtensionContext) => {
 		const [resumed, failed]: string[][] = [[], []];
 		for (const [id, reason] of restored.splice(0)) {
 			const run = registry.get(id);
 			if (!run || !autoResumes(run, reason)) continue;
 			if (!run.queued) registry.update(run.id, { autoResumes: (run.autoResumes ?? 0) + 1 });
-			try {
-				await resumeRun(ctx as ExtensionToolContext, { ...run, files: run.files! }, `reload-${run.id}`, true);
-				resumed.push(run.name);
-			} catch (error) {
-				failed.push(`${run.name} (${error instanceof Error ? error.message : String(error)})`);
-			}
+			await resumeRun(ctx as ExtensionToolContext, { ...run, files: run.files! }, `reload-${run.id}`, true).then(() => resumed.push(run.name), (error) => failed.push(`${run.name} (${error instanceof Error ? error.message : String(error)})`));
 		}
 		const lines = [failed.length ? `could not resume lost forks: ${failed.join(", ")}. fork_resume continues each.` : "", resumed.length ? `resumed forks: ${resumed.join(", ")}` : ""].filter(Boolean);
-		return lines.length ? { message: { customType: RESULTS_TYPE, content: lines.join("\n"), display: true } } : undefined;
-	});
+		return lines.length ? { customType: RESULTS_TYPE, content: lines.join("\n"), display: true } : undefined;
+	};
+	pi.on("before_agent_start", async (_event, ctx) => resumeRestored(ctx).then((message) => message && { message }));
+	pi.on("turn_start", async (_event, ctx) => void (await resumeRestored(ctx).then((message) => message && pi.sendMessage(message, { deliverAs: "steer" }))));
 	/** Steers or continues fork `name` from outside a tool call, as the user's fork view does, and returns the outcome line. */
 	const steerOutside = async (ctx: ExtensionContext, name: string, message: string) => (await steerFork(ctx as ExtensionToolContext, name, message, `view-${newRunId()}`, false)).content[0].text;
 	return { steer: steerOutside };
