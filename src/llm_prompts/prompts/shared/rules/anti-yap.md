@@ -16,6 +16,8 @@ MUST cap every user-facing message at 2 sentences. In the main session, MUST rep
 Otherwise MUST end the turn with no reply text{% if AGENT == "pi" %}, as `/status` shows progress on demand{% endif %}.
 {% if AGENT != "pi" %}
 A reply to an earlier user message, not the latest, MUST open with a one-line `> ` quote of that message, shortened.
+{% else %}
+A reply to an earlier user message, not the latest, MUST open with `> #uN`, the id its text ends with. MUST NOT quote the user's words.
 {% endif %}
 A routine status (a fork finished, a watch update, a memory write, a ticket move) needs nothing from the user.
 A delegate's final reply MUST NOT be a bare emoji. It MUST start with the format above.
