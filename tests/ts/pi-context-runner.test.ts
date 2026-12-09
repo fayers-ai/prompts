@@ -64,6 +64,12 @@ describe("RpcChild.prompt", { timeout: 10_000 }, () => {
 		assert.deepEqual(child.dropped, ["also b"]);
 	});
 
+	test("a later prompt does not carry a steer the child left queued from the previous one", async () => {
+		const child = start();
+		await child.prompt("leftover");
+		assert.equal((await child.prompt("new task")).text, "echo: new task");
+	});
+
 	test("ignores malformed and non-protocol lines", async () => {
 		const turn = await start().prompt("garbage");
 		assert.equal(turn.text, "echo: garbage");

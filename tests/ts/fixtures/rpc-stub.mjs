@@ -7,6 +7,7 @@ const respond = (cmd, data) => out({ id: cmd.id, type: "response", command: cmd.
 let lastText = null;
 let pendingUi = null;
 let prompted = false;
+let leftover = null;
 
 function runTurn(text) {
 	lastText = `echo: ${text}`;
@@ -17,13 +18,18 @@ function runTurn(text) {
 }
 
 function onPrompt(cmd) {
-	const text = cmd.message;
+	let text = cmd.message;
 	prompted = true;
+	if (leftover) {
+		text = `${leftover}\n${text}`;
+		leftover = null;
+	}
 	if (text === "crash") process.exit(3);
 	if (text === "burst") burst = [];
 	respond(cmd, { disposition: text === "handled" ? "handled" : "started" });
 	if (text === "handled") lastText = "stale";
 	if (text === "handled" || text === "hang") return;
+	if (text === "leftover") leftover = "stale notice";
 	if (text === "garbage") {
 		process.stdout.write("not json\n{\"type\":\n");
 		out({ type: "message_end", message: { role: "user", content: "x" } });
@@ -61,6 +67,9 @@ function onLine(line) {
 	} else if (cmd.type === "steer") {
 		respond(cmd);
 		runTurn(`${prompted ? "after" : "before"} the prompt: ${cmd.message}`);
+	} else if (cmd.type === "clear_queue") {
+		respond(cmd, { steering: leftover ? [leftover] : [], followUp: [] });
+		leftover = null;
 	} else if (cmd.type === "get_last_assistant_text") respond(cmd, { text: lastText });
 	else if (cmd.type === "abort") {
 		respond(cmd);
