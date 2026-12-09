@@ -59,7 +59,9 @@ describe("failure-watch", () => {
 		for (const command of ["echo 'a;b && c' 2>&1 | rg foo", "test -f a", "[ -d a ]", "cd repo && rg -n foo src", "git grep -n foo", "git -C repo grep foo -- src"]) {
 			await ext.fire("tool_result", bash(command, "(no output)\n\nCommand exited with code 1"));
 		}
-		await ext.fire("tool_result", bash("ls | grep -c x", "0\n\nCommand exited with code 1"));
+		for (const command of ["ls | grep -c x", "git worktree remove a && git worktree list | grep -c resolve", "ls a; ls b | grep -c x"]) {
+			await ext.fire("tool_result", bash(command, "0\n\nCommand exited with code 1"));
+		}
 		assert.equal(await note(), undefined);
 	});
 
@@ -81,6 +83,10 @@ describe("failure-watch", () => {
 		assert.match(text!, /bash\[false\] exit 1 \(x1\)/);
 		assert.match(text!, /bash\[set\] exit 1 \(x1\)/);
 		assert.match(text!, /bash\[cd\] exit 1 \(x1\)/);
+		for (const command of ["grep -c x f && false", "git a || git b | grep -c x"]) await ext.fire("tool_result", bash(command, "3\n\nCommand exited with code 1"));
+		const counted = await note();
+		assert.match(counted!, /bash\[grep\] exit 1 \(x1\)/);
+		assert.match(counted!, /bash\[git\] exit 1 \(x1\)/);
 	});
 
 	test("labels a bash failure by its command and exit code", async () => {
@@ -208,6 +214,19 @@ describe("failure-watch", () => {
 		await ext.fire("tool_result", { ...failed(search.toolName, "MCP error -32001: Request timed out"), input: search.input });
 		await ext.fire("tool_result", ok(search.toolName, { query: "b" }));
 		assert.match((await note())!, /NEW mcp__docs__search: MCP error -_: Request timed out \(x1\)/);
+	});
+
+	test("skips a codemode failure whose failed nested call a later script repeated with success", async () => {
+		const { ext, note } = await load(true);
+		const write = { name: "mcp__memory__create_entities", args: '{"project":"other"}' };
+		const guard = "WRONG SCOPE: run the exact same call again to proceed.";
+		const script = (code: string, calls: object[], isError: boolean) => ({ toolName: "codemode", isError, input: { code }, content: [{ type: "text", text: `Script failed: Error: ${guard}` }], details: { calls } });
+		await ext.fire("tool_result", script("a", [{ name: "work", args: "{}", status: "ok" }, { ...write, status: "error", error: guard }], true));
+		await ext.fire("tool_result", script("b", [{ ...write, args: '{"project":"x"}', status: "ok" }], false));
+		assert.match((await note())!, /NEW codemode: Error: WRONG SCOPE/);
+		await ext.fire("tool_result", script("a", [{ ...write, status: "error", error: guard }], true));
+		await ext.fire("tool_result", script("b", [{ name: "work", args: "{}", status: "ok" }, { ...write, status: "ok" }], false));
+		assert.equal(await note(), undefined);
 	});
 
 	test("drops only the retried input of a class, and counts a noted class afresh", async () => {

@@ -1,5 +1,5 @@
 // In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep or test that found nothing) and tells it to start an investigation fork for each new class of failure and track it to a fix.
-// A failure whose identical call (same tool and input) later succeeds is dropped, as a one-off fault such as an MCP timeout.
+// A failure whose identical call (same tool and input, or for a codemode script its failed nested call) later succeeds is dropped, as a one-off fault such as an MCP timeout or a confirm-then-retry guard.
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `cline-hook retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
@@ -57,6 +57,12 @@ const FIRST_STAGE = /\s*(?:\||&&|;).*$/s;
 const exactCall = (toolName: string, input: Record<string, unknown> | undefined) =>
 	createHash("sha256").update(`${toolName} ${JSON.stringify(input ?? {})}`).digest("hex").slice(0, 12);
 
+type NestedCall = { name: string; args: string; status: string };
+
+/** The exact-call hashes of a codemode script's nested calls with this status. */
+const nestedCalls = (details: unknown, status: string) =>
+	((details as { calls?: NestedCall[] } | undefined)?.calls ?? []).filter((each) => each.status === status).map((each) => exactCall(each.name, { args: each.args }));
+
 /** The call a successful retry must repeat: a bash call's first stage after any `cd <dir> &&`, else the tool and its target path. */
 const callOf = (toolName: string, input: Record<string, unknown> | undefined) =>
 	toolName === "bash"
@@ -69,13 +75,14 @@ const owns = (toolName: string, input: Record<string, unknown> | undefined) =>
 
 /**
  * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, git grep, test or `[`, that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
- * A command list, pipefail (in the command or the shell prefix) or other output could mean an earlier failure, so it still counts.
+ * A command list could mean an earlier failure, so it still counts, unless it joins with `&&` or `;` and printed a count, which shows its last stage ran.
+ * `||`, pipefail (in the command or the shell prefix) or other output still count.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
  */
 const isNoMatch = (command: string, text: string, prefix: string) =>
 	/^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text)) &&
-	!/\|\||[;&\n]|pipefail/.test(`${afterCd(command)} ${prefix}`) &&
-	NO_MATCH_LAST_STAGE.test(afterCd(command));
+	!(/^\s*\d/.test(text) ? /\|\||(?<!&)&(?!&)|pipefail/ : /\|\||[;&\n]|pipefail/).test(`${afterCd(command)} ${prefix}`) &&
+	NO_MATCH_LAST_STAGE.test(afterCd(command).split(/&&|;|\n/).at(-1) ?? "");
 
 /** The tool and its error line (a codemode script's `Script error:` line, else the first line past its header) with quoted names, a name after `tier`, `tool` or `name`, and numbers cut out, so one fault gives one class. */
 export function failureClass(toolName: string, content: Block[]): string {
@@ -333,9 +340,9 @@ function watchTurns(pi: ExtensionAPI) {
 /** Failures by class, with how often each exact call, by hash, failed. */
 type Pending = Map<string, { count: number; isNew: boolean; call: string; exact: Map<string, number>; open: boolean; noted: boolean }>;
 
-/** Drops each unnoted failure of this exact call, and a class left with none, as the call now works. */
-function dropRetried(pending: Pending, known: Set<string>, exact: string) {
-	for (const [failure, each] of pending) {
+/** Drops each unnoted failure of these exact calls, and a class left with none, as the calls now work. */
+function dropRetried(pending: Pending, known: Set<string>, exacts: string[]) {
+	for (const [exact, [failure, each]] of exacts.flatMap((exact) => [...pending].map((entry) => [exact, entry] as const))) {
 		const repeats = each.exact.get(exact);
 		if (each.noted || !repeats) continue;
 		each.exact.delete(exact);
@@ -354,8 +361,8 @@ export default function (pi: ExtensionAPI) {
 	const watched = watchTurns(pi);
 	let pending: Pending = new Map();
 
-	const actOn = (toolName: string, input: Record<string, unknown> | undefined) => {
-		dropRetried(pending, known, exactCall(toolName, input));
+	const actOn = (toolName: string, input: Record<string, unknown> | undefined, details: unknown) => {
+		dropRetried(pending, known, [exactCall(toolName, input), ...nestedCalls(details, "ok")]);
 		const owned = owns(toolName, input) ? JSON.stringify(input) : "";
 		const wrote = MEMORY_WRITE.test(toolName);
 		const call = callOf(toolName, input);
@@ -381,13 +388,13 @@ export default function (pi: ExtensionAPI) {
 	pi.on("tool_result", (event, ctx) => {
 		if (!maintenanceOn(ctx.cwd)) return;
 		const input = event.input as Record<string, unknown> | undefined;
-		if (!event.isError) return actOn(event.toolName, input);
+		if (!event.isError) return actOn(event.toolName, input, event.details);
 		const call = callOf(event.toolName, input);
 		const command = event.toolName === "bash" ? String(input?.command ?? "") : "";
 		const text = textOf(event.content as Block[]);
 		if (isNoMatch(command, text, pi.getSettings().shellCommandPrefix ?? "")) return;
 		const failure = command ? bashClass(command, text) : failureClass(event.toolName, event.content as Block[]);
-		record(failure, call, exactCall(event.toolName, input));
+		record(failure, call, nestedCalls(event.details, "error")[0] ?? exactCall(event.toolName, input));
 	});
 
 	pi.on("before_agent_start", () => {
