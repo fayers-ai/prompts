@@ -105,14 +105,13 @@ function launch(script: string): boolean {
 // Returns the reason pi cannot restart now, or undefined where it can.
 function blocker(ctx: ExtensionContext): string | undefined {
 	if (process.env.PI_CONTEXT_CHILD) return MANAGED_MESSAGE;
-	const forks = (forkRegistry()?.live() ?? []).map((run) => run.name);
-	if (forks.length > 0) return `Cannot restart while background forks ${forks.join(", ")} are still running. Wait for them to finish, or stop them with fork_cancel.`;
 	if (!ctx.sessionManager.getSessionFile()) return "The session is not saved, so it cannot be resumed after a restart.";
 	return undefined;
 }
 
 export default function (pi: ExtensionAPI) {
 	let requested = false;
+	let warnedForks = "";
 
 	pi.on("agent_settled", (event) => {
 		const wanted = requested;
@@ -131,6 +130,12 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
 			const blocked = blocker(ctx);
 			if (blocked) throw new Error(blocked);
+			const forks = (forkRegistry()?.live() ?? []).map((run) => run.name).join(", ");
+			if (forks && forks !== warnedForks) {
+				warnedForks = forks;
+				throw new Error(`background forks ${forks} are still running. A restart ends them, and each one resumes after it from its kept session and worktree. Call restart again to restart anyway.`);
+			}
+			warnedForks = "";
 			requested = true;
 			return { content: [{ type: "text", text: "Restart requested. Pi restarts after this turn, then sends a message to continue." }], details: {}, terminate: true };
 		},
