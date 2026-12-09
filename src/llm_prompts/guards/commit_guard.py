@@ -39,6 +39,8 @@ from .receipts import (
     ReceiptStore,
     gate_label,
     push_order,
+    pushed_refs,
+    ref_gate,
     review_block,
     reviewed,
     tree_fingerprint,
@@ -264,12 +266,16 @@ def _detected_gate(toplevel: Path, removed: set[str]) -> _TestRun | None:
     return None
 
 
-def _test_gate(toplevel: Path, removed: set[str] | None = None) -> _TestRun | None:
-    """Return the repo's test run: the env setting as a command, else the gate detected without the ``removed`` paths, else None."""
+def _test_gate(
+    toplevel: Path, removed: set[str] | None = None, ref: str | None = None
+) -> _TestRun | None:
+    """Return the repo's test run: the env setting as a command, else the gate detected without the ``removed`` paths, in the tree of ``ref`` where given, else None."""
     configured = os.environ.get(TEST_COMMAND_ENV)
     return (
         _from_command(configured)
         if configured
+        else ref_gate(toplevel, ref)
+        if ref
         else _detected_gate(toplevel, removed or set())
     )
 
@@ -1060,6 +1066,18 @@ class CommitGuard(GatePlugin):
                 _removed_earlier(command, commands, index, workspace_roots, repo[0])
                 if verb == "commit"
                 else set(),
+                (
+                    refs := pushed_refs(
+                        repo[0],
+                        {
+                            t[0]
+                            for spec in _push_refspecs(repo[0], cmd.words)[1]
+                            if (t := _push_target(repo[0], spec))
+                        },
+                    )
+                    if verb == "push"
+                    else [None]
+                )[0],
             )
             if not gate or in_progress:
                 continue
@@ -1069,7 +1087,10 @@ class CommitGuard(GatePlugin):
                 )
             if gate.error:
                 return HookResult(block=gate.error)
-            receipts, fingerprint = ReceiptStore(), tree_fingerprint(repo[0])
+            receipts, fingerprints = (
+                ReceiptStore(),
+                [tree_fingerprint(repo[0], ref=r) for r in refs],
+            )
             fixes = json.loads(receipts.stored(repo[0], _UNSTAGED_FIXES) or "[]")
             if fixes:
                 words = cmd.words[subcommand_at(cmd.words) + 1 :]
@@ -1104,12 +1125,12 @@ class CommitGuard(GatePlugin):
                     _UNSTAGED_FIXES,
                     partial(_change_paths, set(), unadded),
                 )
-            if submits and not receipts.fresh(repo[0], fingerprint):
+            if submits and not receipts.fresh_all(repo[0], fingerprints):
                 unparsed = (
                     " A test run on these files was not counted: its shell line did not parse."
-                    if receipts.fresh(repo[0], fingerprint, _UNPARSED_RUN)
+                    if receipts.fresh_all(repo[0], fingerprints, _UNPARSED_RUN)
                     else " A test run on these files was not counted: the guard did not see it start. Run the tests again."
-                    if receipts.fresh(repo[0], fingerprint, _START_UNSEEN)
+                    if receipts.fresh_all(repo[0], fingerprints, _START_UNSEEN)
                     else ""
                 )
                 return HookResult(
