@@ -97,6 +97,14 @@ def test_a_file_with_a_comma_and_a_label_is_read(repo: Path) -> None:
     assert _block(repo, "gh release create v1 'a,b.md#label'") is not None
 
 
+def test_a_file_named_only_as_heredoc_text_is_not_read(repo: Path) -> None:
+    gh = "gh issue create --body-file - <<"
+
+    assert _block(repo, f"{gh}EOF\nsee body.md\nEOF") is None
+    assert _block(repo, f"{gh}'EOF'\n$(cat body.md)\nEOF") is None
+    assert _block(repo, f"{gh}EOF\n$(cat body.md)\nEOF") is not None
+
+
 def test_a_long_inline_body_does_not_crash(repo: Path) -> None:
     body = "x" * 6000
 
