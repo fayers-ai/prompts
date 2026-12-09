@@ -14,7 +14,7 @@ import { replyText } from "./reply.ts";
 import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { PRIORITY_PARAM, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR, type Priority } from "./forks/slots.ts";
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
-import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-lock.ts";
+import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-lock.ts"; import { stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { createWorktree, dropIfClean, land, PUSH_REMOTE, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
 import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, mainCheckout, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
 import { findModel, tokens } from "./live-view.ts";
@@ -821,7 +821,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 					throw error;
 				}
 			}
-			detach(() => awaitStub(dir, lock).then((ready) => (ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))).catch((error) => failTask(ctx, params.role, child, error)))();
+			detach(() => waiters.wait(child.name, { ...params, name: child.name }, () => awaitStub(dir, lock).then((ready) => (ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))), (error) => failTask(ctx, params.role, child, error)))();
 			return labelled(`${started}\n${child.name} starts when ${stub} finishes${started.startsWith("queued ") ? ", and the stub waits for a free slot" : ""}`, "waiting");
 		},
 	};
@@ -946,11 +946,9 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}` }], details: { name } };
 	}
 
-	const restored: [id: string, reason: string][] = [];
-	pi.on("session_shutdown", () => recordMainTools(undefined));
-	pi.on("session_start", (event) => {
-		if (!process.env.PI_CONTEXT_CHILD || isTeam()) restored.push(...registry.takeRestored().map((id): [string, string] => [id, event.reason]));
-	});
+	const restored: [id: string, reason: string][] = [], waiters = stubWaiters(pi, () => background.closing);
+	pi.on("session_shutdown", () => (recordMainTools(undefined), waiters.save()));
+	pi.on("session_start", (event, ctx) => void ((!process.env.PI_CONTEXT_CHILD || isTeam()) && (restored.push(...registry.takeRestored().map((id): [string, string] => [id, event.reason])), waiters.restore(event.reason, ctx.sessionManager))));
 	const resumeRestored = async (ctx: ExtensionContext) => {
 		const [resumed, failed]: string[][] = [[], []];
 		for (const [id, reason] of restored.splice(0)) {
@@ -959,6 +957,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (!run.queued) registry.update(run.id, { autoResumes: (run.autoResumes ?? 0) + 1 });
 			await resumeRun(ctx as ExtensionToolContext, { ...run, files: run.files! }, `reload-${run.id}`, true).then(() => resumed.push(run.name), (error) => failed.push(`${run.name} (${error instanceof Error ? error.message : String(error)})`));
 		}
+		for (const { name, params } of waiters.take()) await coldTool.execute(`reload-${name}`, params as Static<typeof forkParams>, undefined, undefined, ctx as ExtensionToolContext).then(() => resumed.push(name), (error) => failed.push(`${name} (${error instanceof Error ? error.message : String(error)})`));
 		const lines = [failed.length ? `could not resume lost forks: ${failed.join(", ")}. fork_resume continues each.` : "", resumed.length ? `resumed forks: ${resumed.join(", ")}` : ""].filter(Boolean);
 		return lines.length ? { customType: RESULTS_TYPE, content: lines.join("\n"), display: true } : undefined;
 	};
