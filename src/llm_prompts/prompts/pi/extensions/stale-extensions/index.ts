@@ -19,7 +19,10 @@ function attempt<T>(read: () => T): T | undefined {
 /** The file's sha256, or "" when it can't be read, which never matches a recorded hash. */
 const hashOf = (file: string) => attempt(() => createHash("sha256").update(fs.readFileSync(file)).digest("hex")) ?? "";
 
-/** Every file under dir except node_modules, by path relative to dir, following symlinks. A file that vanishes mid-scan is left out. */
+/** File types pi loads as extension code or config, so a runtime file such as a log never counts as a change. */
+const CODE_FILE = /\.(?:[cm]?[jt]s|json)$/;
+
+/** Every code file under dir except node_modules, by path relative to dir, following symlinks. A file that vanishes mid-scan is left out. */
 function listFiles(dir: string): Map<string, number> {
 	const files = new Map<string, number>();
 	const seen = new Set<string>();
@@ -31,7 +34,7 @@ function listFiles(dir: string): Map<string, number> {
 			const rel = path.join(sub, name);
 			const stat = attempt(() => fs.statSync(path.join(dir, rel)));
 			if (stat?.isDirectory() && name !== "node_modules") walk(rel);
-			else if (stat?.isFile()) files.set(rel, stat.mtimeMs);
+			else if (stat?.isFile() && CODE_FILE.test(name)) files.set(rel, stat.mtimeMs);
 		}
 	};
 	walk("");
