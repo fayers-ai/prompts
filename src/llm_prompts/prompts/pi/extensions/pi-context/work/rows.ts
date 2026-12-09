@@ -17,8 +17,8 @@ export const askOf = (rows: WorkRow[], fork: Fork) => {
 export const keysOf = (rows: WorkRow[], status: Status) => rows.filter((row) => row.status === status).map((row) => row.key);
 export const active = (rows: WorkRow[]) => keysOf(rows, "doing").length;
 
-/** The status an ask shows: `approval` for one waiting on PRs of which one waits on the user's approval, else its status. */
-export const shownStatus = (row: WorkRow) => (row.status === "waiting" && row.on === "pr" && awaitsApproval(row.links) ? "approval" : row.status);
+/** The status an ask shows: `approval` for a waiting one with a linked PR that waits on the user's approval, else its status. */
+export const shownStatus = (row: WorkRow) => (row.status === "waiting" && awaitsApproval(row.links) ? "approval" : row.status);
 
 /** The asks grouped by the status they show, leaving out empty groups. */
 export const workGroups = (rows: WorkRow[]) =>
