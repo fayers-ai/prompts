@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadExtension, useMemoryFs } from "./helpers.ts";
+import { loadExtension, makeCtx, useMemoryFs } from "./helpers.ts";
 
 type Json = Record<string, any>;
 type Step = [string, any];
@@ -195,5 +195,22 @@ for (const [label, event, exposure, codemode] of [
 	test(`a direct call to an MCP tool names its codemode form: ${label}`, async () => {
 		const [result] = await play([["message_end", event]], [{ ...SEARCH, exposure }]);
 		assert.deepEqual(result?.message.content ?? null, codemode && [text(codemode)]);
+	});
+}
+
+for (const [label, compacted, expected] of [
+	["names and notes in the kept branch are not sent again", false, [[], []]],
+	["names and notes before a compaction are sent again", true, [["docs: search_pages, GetPage"], [NAME]]],
+] as [string, boolean, [string[], string[]]][]) {
+	test(label, async () => {
+		const tools = [SEARCH, tool("docs", "GetPage")];
+		const main = await loadExtension("mcp-hints", { agentDir, pi: { allTools: tools } });
+		const sent = await main.fire(...use);
+		const message = { type: "custom_message", id: "m", customType: "mcp-hints", content: sent.message.content };
+		const branch = compacted ? [message, { type: "compaction", id: "c", firstKeptEntryId: "k" }, { type: "message", id: "k" }] : [message];
+		const fork = await loadExtension("mcp-hints", { agentDir, pi: { allTools: tools }, ctx: { sessionManager: { ...makeCtx().sessionManager, getBranch: () => branch } } as Json });
+		await fork.fire("session_start", {});
+		const result = await fork.fire(...use);
+		assert.deepEqual([names(result), notes(result).map((note) => note.split(":")[0].replace("Schema of ", ""))], expected);
 	});
 }
