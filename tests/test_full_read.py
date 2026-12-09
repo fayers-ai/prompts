@@ -251,3 +251,16 @@ def test_a_partial_read_of_a_file_over_the_read_cap_stays_blocked(
     assert result is not None
     assert result.block
     assert not result.updated_input
+
+
+def test_a_lone_cat_of_a_file_under_the_read_cap_counts_as_a_full_read(
+    skill: Path,
+) -> None:
+    cwd = skill.parent
+    assert not shell(f"cat {skill}", cwd)
+    assert not read(skill, offset=40, limit=5), "the cat counts as read"
+    assert not shell("cd . && cat SKILL.md", cwd, task="u")
+    assert blocked("cat SKILL.md; ls", cwd, task="v")
+    assert blocked("cat SKILL.md > copy.md", cwd, task="v")
+    skill.write_text("".join(f"line {n}\n" for n in range(1, 3001)))
+    assert blocked("cat SKILL.md", cwd, task="w"), "the shell caps a long cat"

@@ -273,6 +273,14 @@ describe("rewinding to a built-in target", () => {
 		assert.match(out.entries.at(-1).content, /The steps since the previous user message were run/);
 	});
 
+	test("turn with no earlier user message folds everything after the only user message", async () => {
+		const entries = [...ENTRIES.slice(6), rewindResult("r7", "c7", "turn", "summary")];
+		const { ext, ctx } = await load(entries);
+		const out = await endTurn(ext, ctx, entries.at(-1), { messageEntryId: "a7", resultIds: ["r7"] });
+		assert.deepEqual(nulled(out), AFTER_U1);
+		assert.match(out.entries.at(-1).content, /to "turn"\] The steps since the last user message were run/);
+	});
+
 	test("fork:<name> folds everything after the latest start of that fork, by a named, unnamed or codemode start", async () => {
 		const latest = await foldTo("fork:w1");
 		assert.deepEqual(nulled(latest), ["a6", "r6", "a7", "r7"]);
@@ -310,8 +318,7 @@ describe("rewinding to a built-in target", () => {
 		);
 		const noUser = await load([call("a1", ["c1", "read", {}]), result("r1", "c1", "read", "x")]);
 		await assert.rejects(rewind(noUser.ext, noUser.ctx, "user"), /unknown checkpoint "user" \(no user message\)\. Target a mark \(none yet\), -N/);
-		const oneUser = await load([entry("u0", { role: "user", content: "go" }), call("a1", ["c1", "read", {}]), result("r1", "c1", "read", "x")]);
-		await assert.rejects(rewind(oneUser.ext, oneUser.ctx, "turn"), /unknown checkpoint "turn" \(no earlier user message\)\. Target a mark \(none yet\), `user` for the last user message, -N/);
+		await assert.rejects(rewind(noUser.ext, noUser.ctx, "turn"), /unknown checkpoint "turn" \(no user message\)\. Target a mark \(none yet\), -N/);
 	});
 
 	test("mark rejects the reserved names user and turn", async () => {

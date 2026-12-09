@@ -101,14 +101,14 @@ function boundary(entries: Projected[], callId: string): number {
 const lastVisible = (entries: Projected[], roles: string[], end = entries.length - 1) =>
 	entries.reduce((last, entry, index) => (index <= end && entry.messages.length > 0 && roles.includes(entry.sourceEntry.message?.role ?? "") ? index : last), -1);
 
-/** The index of the entry a rewind target keeps last, or undefined for an unknown target: `user` keeps the last user message and `turn` the one before it. User messages from extensions count too, as session entries do not record who sent them. */
+/** The index of the entry a rewind target keeps last, or undefined for an unknown target: `user` keeps the last user message and `turn` the one before it, or the last one where none is earlier. User messages from extensions count too, as session entries do not record who sent them. */
 function start(entries: Projected[], target: string): number | undefined {
 	const callId = resolve(entries, target);
 	if (callId) return boundary(entries, callId);
 	if (!RESERVED_NAMES.includes(target)) return;
 	const user = lastVisible(entries, ["user"]);
 	const index = target === "user" || user < 0 ? user : lastVisible(entries, ["user"], user - 1);
-	return index < 0 ? undefined : index;
+	return index < 0 ? (user < 0 ? undefined : user) : index;
 }
 
 /** The built-in targets that resolve now, with the forks to rewind to. */
@@ -122,7 +122,7 @@ const builtIns = (entries: Projected[]): string[] => {
 };
 
 const since = (entries: Projected[], target: string): string => {
-	if (target === "user") return "the last user message";
+	if (target === "user" || (target === "turn" && start(entries, "turn") === lastVisible(entries, ["user"]))) return "the last user message";
 	if (target === "turn") return "the previous user message";
 	if (visibleMarks(entries).some((mark) => mark.name === target)) return `mark "${target}"`;
 	return target.startsWith("fork:") ? `fork "${target.slice(5)}" started` : `call "${target}"`;
@@ -338,7 +338,7 @@ export default function (pi: ExtensionAPI) {
 					.slice(0, RECENT_CALLS)
 					.map((call, index) => `-${index + 1} ${call.name} ${JSON.stringify(call.args)}`);
 				const marks = visible.length ? `a mark (${visible.join(", ")})` : "a mark (none yet)";
-				const reason = target === "user" ? " (no user message)" : target === "turn" ? " (no earlier user message)" : "";
+				const reason = target && RESERVED_NAMES.includes(target) ? " (no user message)" : "";
 				throw new Error(
 					`${target ? `unknown checkpoint "${target}"${reason}` : "no marks to rewind to"}. Target ${[marks, ...builtIns(entries)].join(", ")}, -N for the Nth tool call back, or <tool>#<n> for the nth call of that tool back.${calls.length ? `\nRecent calls:\n${calls.join("\n")}` : ""}`,
 				);
