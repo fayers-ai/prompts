@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import { type Event, type WorktreeProvider, WORKTREE_PROVIDER, land, restoreWorktree, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
-import { commit, done, git, newRepo, scratch, subjects, writer } from "./merge-helpers.ts";
+import { commit, done, git, newRepo, originRepo, scratch, subjects, writer } from "./merge-helpers.ts";
 
 describe("landing", () => {
 	test("a fork that stops without landing loses its worktree only when it left nothing in it, and a resume brings it back", async () => {
@@ -245,6 +245,18 @@ describe("landing", () => {
 			if (!reused) assert.equal(git(repo, "rev-parse", "fork/left"), tip);
 		});
 	}
+
+	test("a writer leaves out the contribute copies on main and lands its work on main above them", async () => {
+		const repo = originRepo("copied");
+		commit(repo, "copy.txt", "1", "feat: copy\n\nContribute-Copy: 0123abc");
+		commit(repo, "after.txt", "1", "local after");
+		const [tree, idle] = [await writer(repo, "after-copy"), await writer(repo, "idle")];
+		assert.equal((await land({ tree: idle, first: { type: "fork-blocked", reason: "idle" } })).removed, true);
+		assert.deepEqual(subjects(tree.path, "origin/main..HEAD"), ["local after", "local only"]);
+		commit(tree.path, "work.txt", "1", "writer work");
+		assert.equal((await land({ tree, first: done })).state, "landed");
+		assert.deepEqual(subjects(repo, "origin/main..main"), ["writer work", "local after", "feat: copy", "local only"]);
+	});
 });
 
 describe("worktree provider", () => {
