@@ -60,12 +60,12 @@ from .limits import (
     ALWAYS_RULE_BYTES,
     ALWAYS_SKILL_FRONTMATTER_BYTES,
     COLLECTION_BYTES,
-    COLLECTION_SCHEDULE,
     COLLECTION_SHARE_BYTES,
     ON_DEMAND_AGENT_BODY_BYTES,
     ON_DEMAND_ROLE_RULE_BYTES,
     ON_DEMAND_SKILL_BODY_BYTES,
     ON_DEMAND_WORKFLOW_BYTES,
+    OVERLAY_SHARE_CAP,
     START_BYTES,
     WORST_CASE_ON_DEMAND_METRICS,
 )
@@ -437,8 +437,8 @@ def collection_artifacts(
         artifacts per target: `start_bytes` and one for each part that splits
         the bytes into up-front and on-demand. Each overlay that adds bytes to
         a target gets a `collection_share_bytes` artifact: the bytes it adds,
-        against the budget it declares for that target, else the active
-        collection step.
+        against the budget it declares for that target, else
+        `OVERLAY_SHARE_CAP`.
     """
     if not roots:
         return []
@@ -485,7 +485,7 @@ def collection_artifacts(
                 overlay,
                 _declared_allowances(overlay)[0]
                 .get(COLLECTION_SHARE_BYTES, {})
-                .get(target, COLLECTION_SCHEDULE.active_threshold()),
+                .get(target, OVERLAY_SHARE_CAP),
             )
             for overlay in overlays
             for target in measured
