@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 from . import telemetry_core
 from .benchmark.cli.arguments import add_arguments as add_benchmark_arguments
 from .common import telemetry
+from .common.cli.parser import SubcommandErrorParser
 from .common.console import log
 from .common.exit_reason import ExitReason, Reason
 from .git.network import run_with_retries, stderr_text
@@ -1524,7 +1525,7 @@ def _run_command(
     if version_parser.parse_known_args()[0].version:
         print(f"llm-prompts {version('llm-prompts')}")
         return 0
-    parser = argparse.ArgumentParser(
+    parser: argparse.ArgumentParser = SubcommandErrorParser(
         prog="llm-prompts",
         description="Manage LLM prompt rules, workflows, and skills.",
         parents=[version_parser],
