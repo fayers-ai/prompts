@@ -84,7 +84,7 @@
 | src/llm\_prompts/github/any\_repo.py                                     |       87 |        7 |     92% |134-135, 145-146, 151-153 |
 | src/llm\_prompts/github/api.py                                           |      151 |        5 |     97% |87, 323-324, 331-335 |
 | src/llm\_prompts/github/contribute.py                                    |     1683 |       65 |     96% |143, 285-286, 548-549, 780, 965-967, 990, 1248, 1251, 1308, 1319, 1429-1430, 1486, 1590, 1636-1637, 1650, 2085, 2093, 2095, 2105-2106, 2148-2149, 2348-2349, 2370, 2386-2387, 2396-2397, 2417, 2430-2431, 2506, 2735-2740, 2744, 2782-2788, 2911, 2957-2958, 2992, 3048, 3132, 3191-3213, 3326, 3471 |
-| src/llm\_prompts/github/pr.py                                            |      184 |        9 |     95% |124-140, 167, 383-384 |
+| src/llm\_prompts/github/pr.py                                            |      193 |        9 |     95% |124-140, 167, 400-401 |
 | src/llm\_prompts/github/ready\_wait.py                                   |       54 |        2 |     96% |   104-105 |
 | src/llm\_prompts/github/state/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/state/foreign.py                                 |       15 |        0 |    100% |           |
@@ -322,7 +322,7 @@
 | tests/test\_pi\_model\_catalogue.py                                      |       17 |        0 |    100% |           |
 | tests/test\_pi\_permission\_seed.py                                      |       22 |        0 |    100% |           |
 | tests/test\_plugins.py                                                   |      384 |        0 |    100% |           |
-| tests/test\_pr.py                                                        |      192 |        0 |    100% |           |
+| tests/test\_pr.py                                                        |      217 |        0 |    100% |           |
 | tests/test\_prompt\_checks\_entry\_points.py                             |       13 |        0 |    100% |           |
 | tests/test\_prompt\_sizes.py                                             |      823 |        0 |    100% |           |
 | tests/test\_quality\_eslint.py                                           |       28 |        0 |    100% |           |
@@ -374,7 +374,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51554** |  **934** | **98%** |           |
+| **TOTAL**                                                                | **51588** |  **934** | **98%** |           |
 
 
 ## Setup coverage badge
