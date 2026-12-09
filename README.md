@@ -48,7 +48,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      243 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |     1008 |       61 |     94% |142-143, 169-170, 177-190, 298-299, 323, 736, 739, 776, 801, 807, 846, 854, 893, 1053, 1234, 1271-1273, 1286-1289, 1375-1384, 1948-1950, 1953-1959, 1971-1973, 1984-1990, 2000, 2005, 2017, 2267-2268, 2273 |
+| src/llm\_prompts/cli.py                                                  |      998 |       61 |     94% |142-143, 169-170, 177-190, 298-299, 323, 736, 739, 776, 801, 807, 846, 854, 893, 1053, 1234, 1271-1273, 1286-1289, 1353-1362, 1926-1928, 1931-1937, 1949-1951, 1962-1968, 1978, 1983, 1995, 2245-2246, 2251 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/parser.py                                    |       13 |        0 |    100% |           |
@@ -177,7 +177,7 @@
 | src/llm\_prompts/tools/env/plugin\_load.py                               |       16 |        1 |     94% |        30 |
 | src/llm\_prompts/tools/plugins.py                                        |      198 |       14 |     93% |48, 135-136, 140-141, 165-169, 185, 215, 244, 304, 314, 422, 478 |
 | src/llm\_prompts/tools/repos.py                                          |       18 |        0 |    100% |           |
-| src/llm\_prompts/tools/services.py                                       |       29 |        1 |     97% |        55 |
+| src/llm\_prompts/tools/services.py                                       |       71 |        2 |     97% |   66, 133 |
 | src/llm\_prompts/tools/setup.py                                          |      554 |       20 |     96% |216, 341, 344, 365-366, 412-413, 657-658, 802-803, 873-874, 1106-1109, 1158-1159, 1163 |
 | src/llm\_prompts/tools/skills/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/commands.py                                |       61 |        2 |     97% |     75-76 |
@@ -287,7 +287,7 @@
 | tests/test\_check\_repos\_script.py                                      |       67 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |       61 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1202 |        1 |     99% |      1517 |
+| tests/test\_cli.py                                                       |     1229 |        1 |     99% |      1518 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      786 |        7 |     99% |502-503, 517, 1258-1259, 1270-1271 |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52264** |  **942** | **98%** |           |
+| **TOTAL**                                                                | **52323** |  **943** | **98%** |           |
 
 
 ## Setup coverage badge
