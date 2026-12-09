@@ -48,7 +48,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      243 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |     1007 |       61 |     94% |140-141, 167-168, 175-188, 296-297, 321, 734, 737, 774, 799, 805, 844, 852, 891, 1051, 1232, 1269-1271, 1284-1287, 1373-1382, 1945-1947, 1950-1956, 1968-1970, 1981-1987, 1997, 2002, 2014, 2264-2265, 2270 |
+| src/llm\_prompts/cli.py                                                  |     1007 |       61 |     94% |141-142, 168-169, 176-189, 297-298, 322, 735, 738, 775, 800, 806, 845, 853, 892, 1052, 1233, 1270-1272, 1285-1288, 1374-1383, 1947-1949, 1952-1958, 1970-1972, 1983-1989, 1999, 2004, 2016, 2266-2267, 2272 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/colors.py                                        |        6 |        0 |    100% |           |
 | src/llm\_prompts/common/console.py                                       |       18 |        1 |     94% |        48 |
@@ -84,7 +84,7 @@
 | src/llm\_prompts/git/squash\_subject.py                                  |        6 |        0 |    100% |           |
 | src/llm\_prompts/git/worktrees.py                                        |      102 |        3 |     97% |129, 158-159 |
 | src/llm\_prompts/github/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
-| src/llm\_prompts/github/any\_repo.py                                     |      107 |       11 |     90% |135-136, 146-147, 152-154, 206-207, 219-226 |
+| src/llm\_prompts/github/any\_repo.py                                     |      108 |       11 |     90% |139-140, 150-151, 156-158, 210-211, 223-230 |
 | src/llm\_prompts/github/api.py                                           |      151 |        5 |     97% |87, 323-324, 331-335 |
 | src/llm\_prompts/github/contribute.py                                    |     1686 |       65 |     96% |147, 289-290, 552-553, 784, 969-971, 994, 1252, 1255, 1312, 1323, 1433-1434, 1490, 1594, 1640-1641, 1654, 2089, 2097, 2099, 2109-2110, 2152-2153, 2340-2341, 2362, 2378-2379, 2388-2389, 2409, 2422-2423, 2500, 2729-2734, 2738, 2779-2785, 2908, 2964-2965, 2999, 3057, 3143, 3202-3224, 3337, 3482 |
 | src/llm\_prompts/github/pr.py                                            |      186 |        9 |     95% |121-137, 164, 384-385 |
@@ -230,7 +230,7 @@
 | tests/benchmark/test\_bench\_user.py                                     |      265 |        2 |     99% |   158-159 |
 | tests/benchmark/test\_bench\_variant.py                                  |      301 |        1 |     99% |       541 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
-| tests/cli/test\_cli\_commands.py                                         |       62 |        0 |    100% |           |
+| tests/cli/test\_cli\_commands.py                                         |       68 |        0 |    100% |           |
 | tests/conftest.py                                                        |      547 |       26 |     95% |186, 339-340, 343, 346, 349, 360, 416, 499-510, 515-517, 535-536, 550, 619-623, 715, 950, 990, 1000, 1186, 1213 |
 | tests/contribute/test\_any\_repo.py                                      |      111 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
@@ -383,7 +383,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51852** |  **940** | **98%** |           |
+| **TOTAL**                                                                | **51859** |  **940** | **98%** |           |
 
 
 ## Setup coverage badge
