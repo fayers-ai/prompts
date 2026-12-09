@@ -2,7 +2,7 @@
 // Commands: /ghost save <name> [param=value ...], /ghost list, ctrl+shift+b (collapse or expand the background fork list), /forks or ctrl+shift+o (pick a background fork, view its transcript and steer it)
 // Config: llmPrompts.orchestrate.mcp in pi settings (array of MCP tool names or globs the top-level session may call under --orchestrate, besides mcp__memory__*)
 // Config: llmPrompts.inlineGuard in pi settings ({limit, commands, mcp}: the top-level session's work calls allowed since the last fork, ask_user or checkpoint rewind, default 3, the shell command prefixes and MCP tool globs it does not count, default git push, gh pr, llm-prompts contribute and mcp__memory__*)
-// Env: PI_CONTEXT_CHILD (path of the handshake JSON `{role, worktree?, bridge?}`; set only in a delegated session), PI_CONTEXT_ROLE (`team` in a coordinator, the only delegate that forks)
+// Env: PI_CONTEXT_CHILD (path of the handshake JSON `{role, worktree?, bridge?}`; set only in a delegated session), PI_CONTEXT_ROLE (`team` in a coordinator, the only delegate that forks), PI_CONTEXT_STATE_DIR (the root of runtime state such as fork run dirs, worktrees and AFK files, in place of `pi-context` in the pi agent directory)
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { registerAfkState } from "./afk-state.ts";
 import { registerAutoApprove } from "./permission/auto-approve.ts";

@@ -7,8 +7,9 @@ import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@e
 import { branchOf } from "./branch.ts";
 import { isHeadless } from "./headless/mode.ts";
 import { processStart } from "./registry.ts";
+import { stateDir } from "./state/dir.ts";
 
-const afkDir = (agentDir: string) => path.join(agentDir, "pi-context", "afk");
+const afkDir = (agentDir: string) => stateDir(agentDir, "afk");
 const HIDDEN_ENTRY = "afk-hidden";
 const AFK_BLOCKED = ["ask_user"];
 export const AFK_MODE_ENTRY = "afk-mode";

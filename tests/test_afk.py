@@ -26,3 +26,13 @@ def test_a_reused_pid_with_another_start_time_is_not_afk(
     assert not afk_active(tmp_path)
     (afk_dir / "s.pid").write_text(f"{os.getpid()} {start}")
     assert afk_active(tmp_path)
+
+
+def test_pi_context_state_dir_holds_the_afk_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = tmp_path / "state"
+    (state / "afk").mkdir(parents=True)
+    (state / "afk" / "s.pid").write_text(str(os.getpid()))
+    monkeypatch.setenv("PI_CONTEXT_STATE_DIR", str(state))
+    assert afk_active(tmp_path / "agent")

@@ -1,4 +1,4 @@
-"""Reads the AFK state files that pi sessions write in ``pi-context/afk`` of the pi agent directory."""
+"""Reads the AFK state files that pi sessions write in ``pi-context/afk`` of the pi agent directory, or in ``afk`` of ``$PI_CONTEXT_STATE_DIR``."""
 
 from __future__ import annotations
 
@@ -49,6 +49,11 @@ def _live(file: Path) -> bool:
 
 
 def afk_active(agent_dir: Path) -> bool:
-    """Return whether a live pi session has an AFK state file under ``agent_dir``."""
-    files = (agent_dir / "pi-context" / "afk").glob("*.pid")
+    """Return whether a live pi session has an AFK state file under ``agent_dir`` or ``$PI_CONTEXT_STATE_DIR``."""
+    state = os.environ.get("PI_CONTEXT_STATE_DIR")
+    files = (
+        (Path(state) if state else agent_dir / "pi-context")
+        .joinpath("afk")
+        .glob("*.pid")
+    )
     return max(map(_live, files), default=False)
