@@ -44,6 +44,7 @@ def _gh(repo: Path, *args: str) -> str:
 
 
 MAX_FIX_ROUNDS = 5
+MAX_MAIN_MOVES = 5
 REBASE_ATTEMPTS = 3
 HEAD_REMOTE = "origin"
 AGENT_TIMEOUT_S = 1800
@@ -271,7 +272,8 @@ def review_and_fix(
     findings = ""
     rounds = 0
     clean = False
-    for round_number in range(MAX_FIX_ROUNDS + 1):
+    moves = 0
+    for round_number in range(MAX_FIX_ROUNDS + MAX_MAIN_MOVES + 1):
         floor = _fresh_tip(path, base)
         diff = _git(path, "diff", f"{floor}...HEAD")
         earlier = f"\n\nEarlier findings:\n{findings}" if findings else ""
@@ -285,9 +287,10 @@ def review_and_fix(
         )
         print(f"review round {round_number}:\n{findings}")
         clean = _is_clean(findings)
-        if clean or round_number == MAX_FIX_ROUNDS:
+        if clean or rounds == MAX_FIX_ROUNDS:
             break
-        if _fresh_tip(path, base) != floor:
+        if moves < MAX_MAIN_MOVES and _fresh_tip(path, base) != floor:
+            moves += 1
             print(f"{base} moved during the review, so it runs again")
             findings = ""
             continue

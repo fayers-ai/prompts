@@ -45,7 +45,7 @@ from .common.jsonfile import write_text_atomic
 from .config.claude.env import try_set_claude_code_env
 from .home import account_home, is_rooted, set_root, tilde, user_home
 from .pi import models as pi_models
-from .pi.fork_limits import migrated_fork_limits_json
+from .pi.fork_limits import claude_watchers_json, migrated_fork_limits_json
 from .pi.permission_seed import fix_permission_config
 from .render import agent_levels, skill_owner
 from .render.mcp import (
@@ -3962,10 +3962,11 @@ def _plugin_files(plugin: Path) -> dict[Path, bytes]:
 
 
 def _plugin_source_files(plugin: Path, core_dir: Path) -> dict[Path, bytes]:
-    """Map each file of a plugin source, with the shared core under ``core``, to its bytes."""
+    """Map each file of a plugin source, with the shared core under ``core`` and the watcher settings as ``watchers.json``, to its bytes."""
     return {
         **_plugin_files(plugin),
         **{Path("core") / path: data for path, data in _plugin_files(core_dir).items()},
+        Path("watchers.json"): claude_watchers_json().encode(),
     }
 
 
@@ -3993,12 +3994,11 @@ def _install_claude_mods(
 
     Returns:
         Names of the installed plugins; a later source wins on a name collision.
+        Each plugin also gets ``watchers.json``, the watcher settings ``core/watcher.js`` reads.
     """
     from .config.settings import configured
 
-    if not configured("claude.mods"):
-        return set()
-    if (version := _claude_version()) is None:
+    if not configured("claude.mods") or (version := _claude_version()) is None:
         return set()
     if version < _CLAUDE_MODS_MIN_VERSION:
         log(
@@ -4035,6 +4035,7 @@ def _install_claude_mods(
             shutil.rmtree(dest, ignore_errors=True)
             shutil.copytree(source, dest)
             shutil.copytree(core_dir, dest / "core")
+            (dest / "watchers.json").write_text(claude_watchers_json())
             _record_change("Installed", "mods", name)
         installed.add(name)
     return installed

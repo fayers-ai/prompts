@@ -21,7 +21,7 @@ import { findModel, tokens } from "./live-view.ts";
 import { autoResumes, restartsCold, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thousands, claimStart, queueNote, FINISHED, isLive, mainToolsContext, MEMBERS_FILE, recordMainTools, registryOf, runsElsewhere, sessionFileOf, slotDeadline, type ForkMode, type Registry, type Run, type RunState } from "./registry.ts";
 import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
-import { retainSession } from "./usage-sessions.ts";
+import { retainSession } from "./usage-sessions.ts"; import { stateDir } from "./state/dir.ts";
 import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { attachWork, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts"; import { cacheKeyOf, resumeKey, warmUp } from "./forks/cache/warmup.ts";
 import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedOr, installedValue } from "./installed.ts";
@@ -188,7 +188,7 @@ export async function keepSession(files: string, cold: boolean, name: string, ru
 export const KEEP_FINISHED_MS = 24 * 60 * 60_000;
 
 /** Removes the files of forks that finished more than `KEEP_FINISHED_MS` ago. */
-export function sweepFinished(root = path.join(getAgentDir(), "pi-context"), now = Date.now()): void {
+export function sweepFinished(root = stateDir(), now = Date.now()): void {
 	if (!fs.existsSync(root)) return;
 	for (const dir of fs.readdirSync(root)) {
 		const mark = path.join(root, dir, FINISHED_MARK);
@@ -203,7 +203,7 @@ const stubTask = (shared: string) => `${shared}\n\n${STUB_SUFFIX}`;
 const COLD_STUB_TEXT = "You hold the system prompt, rules and context that the cold workers on your model share.";
 
 const STUBS = "stubs";
-const stubsDir = () => path.join(getAgentDir(), "pi-context", STUBS);
+const stubsDir = () => stateDir(undefined, STUBS);
 /** Names the published stub a child copies, which no `from` can name. */
 const STUB_SOURCE = Symbol("stubSource");
 /** Marks the run that builds a stub, which no public fork control reaches, with the pool of the cold worker that asked for it, which the build takes a slot of. */
@@ -314,7 +314,7 @@ export type DelegateOptions = {
 };
 
 /** Runs the role's session on a copy of the given entries with main's model, thinking level and directory, or as a cold worker with `model`, and returns its first turn. */
-export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, { role, mode, name, entries = [], message, signal, command, runId = newRunId(), model, mcp, forward, worktree, repo, cwd, files = path.join(getAgentDir(), "pi-context", randomUUID()), resume, stagger, stub, keep, continuable, onChild, onWarmup, onTurn }: DelegateOptions): Promise<Turn & Pick<Run, "lastRequestAt" | "context">> {
+export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, { role, mode, name, entries = [], message, signal, command, runId = newRunId(), model, mcp, forward, worktree, repo, cwd, files = stateDir(undefined, randomUUID()), resume, stagger, stub, keep, continuable, onChild, onWarmup, onTurn }: DelegateOptions): Promise<Turn & Pick<Run, "lastRequestAt" | "context">> {
 	if (!ctx.model) throw new Error("Cannot start a delegate without a model.");
 	const session = resume && model ? sessionFileOf(files, true) : undefined;
 	if (resume && model && !session) throw new Error("The cold worker's session is gone.");
@@ -394,7 +394,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 	}
 }
 
-export const worktreesRoot = () => path.join(getAgentDir(), "pi-context", "worktrees");
+export const worktreesRoot = () => stateDir(undefined, "worktrees");
 
 /** Throws when a delegate starts a team, so a team's members cannot fork, or when the cap leaves a team no slot for a member. */
 function assertMayStart(role: Role) {
@@ -714,7 +714,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			let [queued, busy] = [false, false];
 			const launch = async (summary?: string, cancelled?: AbortSignal, summaryUsage?: Usage) => {
 				if (cancelled?.aborted) return false;
-				const files = path.join(getAgentDir(), "pi-context", randomUUID());
+				const files = stateDir(undefined, randomUUID());
 				if (source) copySession(source.files, files, Boolean(source.model));
 				const tree = role.writes && checkout ? await createWorktree(home, worktreesRoot(), name, params).catch((error: unknown) => {
 					fs.rmSync(files, { recursive: true, force: true });
@@ -838,10 +838,10 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	}
 
 	/** Gives a finished run a new task on its own session and model, in the background: on its own role, or as a writer in a new worktree when `upgrade` is set on a reader. */
-	async function continueRun(ctx: ExtensionToolContext, name: string, task: string, toolCallId: string, upgrade = false, work?: string, turns?: number, priority?: Priority) {
+	async function continueRun(ctx: ExtensionToolContext, name: string, task: string, toolCallId: string, upgradeRequested = false, work?: string, turns?: number, priority?: Priority) {
 		sweepFinished(); registry.unarchive(name);
-		const run = finishedRun(registry.all(), name);
-		if (upgrade && run.role !== "reader") throw new Error(`only a reader can become a writer: fork ${run.name} is a ${run.role}. A writer resumes with task and no role. Work in another checkout needs a new fork with target`);
+		const run = finishedRun(registry.all(), name), upgrade = upgradeRequested && run.role !== "writer";
+		if (upgrade && run.role !== "reader") throw new Error(`only a reader can become a writer: fork ${run.name} is a ${run.role}. A writer or team resumes with task and no role. Work in another checkout needs a new fork with target`);
 		const context = run.context ?? 0;
 		const cold = context > warmMax() || (context > idleResumeMax() && cacheLeftMs(run) === 0);
 		const role = upgrade ? ROLES.writer : ROLES[run.role as keyof typeof ROLES];

@@ -285,6 +285,29 @@ def test_findings_made_before_main_moved_are_reviewed_again_not_fixed() -> None:
     assert "diff new...HEAD" in asked.call_args.args[2]
 
 
+def test_reviews_repeated_because_main_moved_do_not_use_up_fix_rounds() -> None:
+    fetches = {"count": 0}
+
+    def fetch(_path: Path, _remote: str, _ref: str) -> None:
+        fetches["count"] += 1
+
+    def git(_path: Path, *args: str) -> str:
+        if args[0] == "rev-parse":
+            return str(min(fetches["count"], 2 * pr.MAX_FIX_ROUNDS))
+        return "" if args[0] == "status" else "diff"
+
+    finding = "1. a.py:1 (high) bug"
+    clean, asked, push = _review(
+        [finding] * (pr.MAX_FIX_ROUNDS + 1) + ["fixed", "OUTCOME review\nCLEAN"],
+        git=git,
+        fetch=fetch,
+    )
+
+    assert clean
+    assert asked.call_count == pr.MAX_FIX_ROUNDS + 3
+    push.assert_called_once()
+
+
 def test_a_clean_first_review_fixes_and_pushes_nothing() -> None:
     clean, asked, push = _review(["OUTCOME review\nCLEAN"])
 

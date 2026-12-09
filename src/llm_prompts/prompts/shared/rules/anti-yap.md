@@ -15,6 +15,8 @@ This binds a message to another agent as much as one to the user - one line wher
 MUST cap every user-facing message at 2 sentences.
 {% if AGENT != "pi" %}
 A reply to an earlier user message, not the latest, MUST open with a one-line `> ` quote of that message, shortened.
+{% else %}
+A reply to an earlier user message, not the latest, MUST open with `> #uN`, the id its text ends with. MUST NOT quote the user's words.
 {% endif %}
 A delegate's final reply MUST NOT be a bare emoji. It MUST start with the format above.
 Pending asks and milestone reports still carry their required content in full. Drop this cap for the rest of the session if the user wants more detail.

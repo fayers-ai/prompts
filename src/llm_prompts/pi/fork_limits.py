@@ -107,6 +107,28 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
     ] or None
 
 
+def claude_watchers_json() -> str:
+    """Return the memory and ``[[watchers]]`` keys of ``forks.json`` with each model a Claude Code one, as JSON."""
+    from ..config.settings import configured
+
+    config = read_config()
+    claude_model = configured("memory.watcher_claude_model")
+    values = memory_watcher(config) | {
+        "memoryWatcherModel": claude_model,
+        "watchers": [
+            each | {"model": entry.get("claude_model", claude_model)}
+            for each, entry in zip(
+                custom_watchers(config) or [], config.get("watchers", []), strict=False
+            )
+        ]
+        or None,
+    }
+    return (
+        json.dumps({key: value for key, value in values.items() if value is not None})
+        + "\n"
+    )
+
+
 def fork_limits_json() -> str:
     """Return the settings pi-context reads as its JSON.
 

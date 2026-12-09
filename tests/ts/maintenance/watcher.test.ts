@@ -15,7 +15,7 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 	const agentDir = tempDir("watcher-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
 	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance: true, ...forks }));
-	const calls: { model: unknown; context: { messages: { content: string }[] }; options: { maxTokens?: number } }[] = [];
+	const calls: { model: unknown; context: { messages: { content: string }[] }; options: { maxTokens?: number; cacheRetention?: string } }[] = [];
 	const releases: (() => void)[] = [];
 	const reply = { stopReason: "stop", content: [{ type: "text", text }], usage };
 	const modelRegistry = {
@@ -125,6 +125,12 @@ describe("maintenance watcher", () => {
 		assert.doesNotMatch(sent, /injected note/);
 		assert.ok(sent.split("x").length - 1 < 2000, "tool result is capped as a whole");
 		assert.ok(calls[0]!.options.maxTokens);
+	});
+
+	test("sends each call without prompt caching", async () => {
+		const { calls, turn } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
+		await turn("hi");
+		assert.equal(calls[0]!.options.cacheRetention, "none");
 	});
 
 	test("runs one call at a time and sends the delta that settled during it once the call ends", async () => {

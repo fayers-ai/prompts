@@ -242,10 +242,17 @@ describe("fork tool", () => {
 			assert.equal(seen.args[seen.args.indexOf("--session") + 1], path.join(files!, "seed.jsonl"));
 		});
 
+		test("fork_resume with role writer on a writer fork resumes it as a writer", async () => {
+			const { tools, ctx } = await start({ task: "STUB_REPORT", role: "writer", name: "samerole" }, repo);
+			await eventually(() => !isLive(registryOf().all().find((candidate) => candidate.name === "samerole")!));
+			assert.match((await tools.fork_resume.execute("r", { name: "samerole", task: "x", role: "writer" }, undefined, undefined, ctx)).content[0].text, /continued fork samerole/);
+			assert.equal(registryOf().all().find((candidate) => candidate.name === "samerole")!.role, "writer");
+		});
+
 		test("fork_resume with role writer rejects a fork that is not a reader", async () => {
-			const { tools, ctx } = await start({ task: "STUB_REPORT", role: "writer", name: "nonreader" }, repo);
+			const { tools, ctx } = await start({ task: "STUB_REPORT", role: "team", name: "nonreader" }, repo);
 			await eventually(() => !isLive(registryOf().all().find((candidate) => candidate.name === "nonreader")!));
-			await assert.rejects(tools.fork_resume.execute("r", { name: "nonreader", task: "x", role: "writer" }, undefined, undefined, ctx), /only a reader can become a writer: fork nonreader is a writer.*resumes with task and no role.*new fork with target/);
+			await assert.rejects(tools.fork_resume.execute("r", { name: "nonreader", task: "x", role: "writer" }, undefined, undefined, ctx), /only a reader can become a writer: fork nonreader is a team.*resumes with task and no role.*new fork with target/);
 		});
 
 		test("a second fork_resume on a cancelled fork while it stops queues its task instead of starting the fork again", async () => {
