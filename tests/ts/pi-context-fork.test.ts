@@ -181,7 +181,7 @@ describe("fork tool", () => {
 		assert.equal(seen.seed[0].cwd, process.cwd());
 		assert.notEqual(seen.seed[0].id, "main-id");
 		assert.deepEqual(seen.seed.slice(1).map((entry: any) => entry.id), ["u1", "a1", "r1"]);
-		assert.match(seen.prompt, /do not call fork\. You are read-only[\s\S]*STUB_INSPECT$/);
+		assert.match(seen.prompt, /Do not call fork\. You are read-only[\s\S]*STUB_INSPECT$/);
 	});
 
 	describe("as a delegate", () => {

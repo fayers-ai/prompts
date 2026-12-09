@@ -3,11 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { branchOf } from "./pi-context/branch.ts";
 
 const MCP_NAME = /^mcp__(.+?)__(.+)$/;
 const SHAPE_KEY = /^[A-Za-z_$][\w$]{0,39}$/;
 const DISTINCTIVE_NAME = /_|[a-z][A-Z]/;
+const MESSAGE_TYPE = "mcp-hints";
 const CODE_FENCE = /```[\s\S]*?(```|$)/g;
 const LIMITS = { bareName: 8, notes: 3, noteChars: 8000, enumValues: 4, shapeKeys: 8, shapeDepth: 3, shapeChars: 300 };
 
@@ -146,6 +148,24 @@ function loadCache(live: Schema[]): Cache {
 }
 
 const newState = () => ({ listed: new Set<string>(), seen: new Set<string>(), pending: new Map<string, string[]>() });
+type Entry = { type: string; id: string; customType?: string; content?: unknown; firstKeptEntryId?: string };
+
+/** State holding the names and notes the branch kept since its last compaction already sent. */
+function sentState(ctx: ExtensionContext, live: Schema[]): ReturnType<typeof newState> {
+	const branch = branchOf(ctx.sessionManager) as Entry[];
+	const compaction = [...branch].reverse().find((entry) => entry.type === "compaction");
+	const kept = compaction ? branch.slice(Math.max(0, branch.findIndex((entry) => entry.id === compaction.firstKeptEntryId))) : branch;
+	const sent = kept.flatMap((entry) => (entry.type === "custom_message" && entry.customType === MESSAGE_TYPE && typeof entry.content === "string" ? [entry.content] : []));
+	const lines = sent.flatMap((content) => content.split("\n"));
+	const cache = loadCache(live);
+	const state = newState();
+	for (const tool of live) {
+		const line = lines.find((each) => each.startsWith(`${serverOf(tool.name)}: `));
+		if (line && cache[tool.name] && `, ${line.slice(line.indexOf(": ") + 2)}, `.includes(`, ${toolLabel(cache[tool.name])}, `)) state.listed.add(tool.name);
+		if (sent.some((content) => content.includes(`Schema of ${tool.name}:`))) state.seen.add(tool.name);
+	}
+	return state;
+}
 
 function learnShape(live: Schema[], name: string, shape: string): void {
 	const cache = loadCache(live);
@@ -155,7 +175,7 @@ function learnShape(live: Schema[], name: string, shape: string): void {
 export default function (pi: ExtensionAPI) {
 	let state = newState();
 	const liveTools = () => (pi.getAllTools() as Schema[]).filter(({ name }) => serverOf(name) !== undefined);
-	pi.on("session_start", () => void (state = newState()));
+	pi.on("session_start", (_event, ctx) => void (state = sentState(ctx, liveTools())));
 	pi.on("tool_call", ({ toolName, parentToolCallId: parent }) => {
 		const tool = parent !== undefined && serverOf(toolName) && !state.seen.has(toolName) && !pi.getActiveTools().includes(toolName) ? loadCache(liveTools())[toolName] : undefined;
 		const text = tool && hintText(tool);
@@ -200,6 +220,6 @@ export default function (pi: ExtensionAPI) {
 		unlisted.forEach((tool) => servers.set(serverOf(tool.name)!, [...(servers.get(serverOf(tool.name)!) ?? []), toolLabel(tool)]));
 		const names = servers.size > 0 ? [["MCP tools, callable ONLY in codemode as tools.mcp__<server>__<tool>(args), never directly:", ...[...servers].map(([server, labels]) => `${server}: ${labels.join(", ")}`)].join("\n")] : [];
 		const content = [...names, ...noted.map(({ text }) => text)].join("\n\n");
-		return content === "" ? undefined : { message: { customType: "mcp-hints", content, display: false } };
+		return content === "" ? undefined : { message: { customType: MESSAGE_TYPE, content, display: false } };
 	});
 }

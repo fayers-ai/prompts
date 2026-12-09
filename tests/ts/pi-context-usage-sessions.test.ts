@@ -75,7 +75,7 @@ test("migration keeps a transcript that a resumed fork replaced after migration 
 		const kept = path.join(dir, "sessions", "pi-context");
 		fs.mkdirSync(kept, { recursive: true });
 		const inherited = message("parent", null);
-		const prompt = { ...message("prompt", "parent", "user"), message: { role: "user", content: "You are the delegate that the conversation above asked to fork, so do not call fork." } };
+		const prompt = { ...message("prompt", "parent", "user"), message: { role: "user", content: "You are the delegate the conversation above forked. Do not call fork." } };
 		const original = jsonl([header("fork"), inherited, prompt, message("own", "prompt")]);
 		const resumed = original + jsonl([message("resumed", "own")]);
 		fs.writeFileSync(path.join(dir, "sessions", "main.jsonl"), jsonl([header("main"), inherited]));
