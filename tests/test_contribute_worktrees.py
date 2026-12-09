@@ -2457,6 +2457,28 @@ def test_an_approved_pr_behind_origin_main_gets_new_commits_without_a_rebase(
     assert git(project.origin, "rev-parse", _remote("feat/a")) == tip
 
 
+@pytest.mark.parametrize("to_push", [True, False])
+def test_an_approved_pr_that_conflicts_with_origin_main_is_not_pushed(
+    project: Project,
+    pushed: Path,
+    capsys: pytest.CaptureFixture[str],
+    to_push: bool,
+) -> None:
+    project.add_pr(100, _remote("feat/a"), isDraft=False, reviewDecision="APPROVED")
+    project.commit(pushed, "up.txt", "mine\n", "fix: b")
+    if not to_push:
+        assert project.run(apply=True) == 0
+    remote = git(project.origin, "rev-parse", _remote("feat/a"))
+    _land_upstream(project, "up.txt", pull=False)
+
+    project.run(apply=True)
+
+    assert git(project.origin, "rev-parse", _remote("feat/a")) == remote
+    warning = "conflicts with origin/main in up.txt: rebase by hand with `git rebase origin/main`, then re-run contribute"
+    out = capsys.readouterr().out
+    assert f"feat/a: {'not pushed, ' if to_push else ''}{warning}" in out
+
+
 def test_a_branch_behind_origin_main_is_rebased_onto_it_before_the_push(
     project: Project,
 ) -> None:
