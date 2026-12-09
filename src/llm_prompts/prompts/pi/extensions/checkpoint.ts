@@ -1,6 +1,7 @@
 // Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. The fold keeps the text of replies already sent, and its message says they were sent. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind folds raw instead when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
 // Also appends a short checkpoint reminder to a tool result each time another threshold of context growth builds up since the last checkpoint call or compaction, across user messages and reloads. Only the first reminder after a checkpoint call carries the advice.
 // It also names the mark or tool call to rewind to, when that growth costs more to carry than a rewind costs, again after each further threshold.
+// A fold keeps fork results and wake notes in place.
 // Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
 // Config: config.toml [context] nudge_tokens (tokens of context growth per nudge, default 25000)
 // Config: config.toml [context] ceiling_tokens (context tokens at which a main session is told once to rewind, then compact, default 160000)

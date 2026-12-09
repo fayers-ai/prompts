@@ -9,6 +9,8 @@ export type Entry = { id: string; type: string; message?: Message };
 export type Projected = { sourceEntry: Entry; messages: Message[] };
 
 export const DEFAULT_GROWTH_TOKENS = 25_000;
+/** The custom message type of fork results and wake notes, which a fold keeps in place. */
+export const RESULTS_TYPE = "pi-context-results";
 
 const contentChars = (content: Message["content"]): number =>
 	typeof content === "string"
@@ -16,12 +18,12 @@ const contentChars = (content: Message["content"]): number =>
 		: (content ?? []).reduce((sum, block) => sum + (block.type === "text" ? (block.text?.length ?? 0) : block.type === "toolCall" ? JSON.stringify(block.arguments ?? {}).length : 0), 0);
 export const textTokens = (...contents: Message["content"][]) => Math.ceil(contents.reduce((sum, content) => sum + contentChars(content), 0) / 4);
 
-/** The entries a rewind to the entry at `kept` folds: the visible assistant turns, tool results and custom messages after it. */
+/** The entries a rewind to the entry at `kept` folds: the visible assistant turns, tool results and custom messages after it, except fork results. */
 export const foldRegion = (entries: Projected[], kept: number) =>
 	entries
 		.slice(kept + 1)
 		.filter((entry) => entry.messages.length > 0 && (entry.sourceEntry.type === "message" || entry.sourceEntry.type === "custom_message"))
-		.filter((entry) => entry.sourceEntry.type === "custom_message" || ["assistant", "toolResult"].includes(entry.sourceEntry.message?.role ?? ""));
+		.filter((entry) => (entry.sourceEntry.type === "custom_message" ? entry.messages[0].customType !== RESULTS_TYPE : ["assistant", "toolResult"].includes(entry.sourceEntry.message?.role ?? "")));
 
 /** The marker earlier folds put before kept replies, which the model then copied into new replies. */
 const SENT_MARKER = "[already sent to the user] ";

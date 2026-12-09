@@ -349,6 +349,23 @@ test("a rewind keeps the text of a reply already sent to the user, unmarked, say
 });
 
 
+for (const mode of ["summary", "raw"])
+	test(`a ${mode} rewind to a fork's start keeps the fork's results and wake notes in place`, async () => {
+		const entries = [
+			entry("u0", { role: "user", content: "go" }),
+			call("a1", ["c1", "fork", { name: "f1", task: "t" }]),
+			result("r1", "c1", "fork", "started fork f1", { name: "f1" }),
+			{ id: "w1", type: "custom_message", message: { role: "custom", customType: "pi-context-results", content: "fork f1 done ref:rc-1\nASK: which?" } },
+			call("a2", ["c2", "read", { path: "x" }]),
+			result("r2", "c2", "read", "file text"),
+			call("a3", ["c3", "checkpoint", { action: "rewind", target: "fork:f1" }]),
+			rewindResult("r3", "c3", "fork:f1", mode),
+		];
+		const { ext, ctx } = await load(entries);
+		const out = await endTurn(ext, ctx, entries.at(-1), { messageEntryId: "a3", resultIds: ["r3"] });
+		assert.deepEqual(nulled(out), ["a2", "r2", "a3", "r3"]);
+	});
+
 const sized = (tokens: number, toolName = "bash") => ({ toolName, input: {}, content: [{ type: "text", text: "x".repeat(tokens * 4) }], isError: false });
 const nudged = (out: any) => out?.content?.some((block: { text?: string }) => block.text?.startsWith("[checkpoint]")) ?? false;
 const nudgeLine = (out: any) => out?.content?.find((block: { text?: string }) => block.text?.startsWith("[checkpoint]"))?.text;
