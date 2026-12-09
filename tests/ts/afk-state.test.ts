@@ -237,7 +237,7 @@ test("a session with no UI turns AFK on at its first prompt, with the headless n
 	registerAfkState(host.pi as any, dir, (ctx: any) => afkOn(ctx.sessionManager.getBranch()), registerAutoApprove(host.pi as any));
 	host.fire("session_start");
 	const result = host.fire("before_agent_start", { messageType: "user", prompt: "fix the tests" }) as any;
-	assert.match(result.message.content, /headless/);
+	assert.match(result.message.content, /^This session has no UI, and no user is watching it\. /);
 	assert.doesNotMatch(result.message.content, /Handover section, then/);
 	assert.match(result.message.content, /except .*fill free fork slots with open work/);
 	assert.deepEqual([host.sent, fs.existsSync(file("s1.pid")), (host.fire("tool_call", askUser) as any)?.block], [["on"], true, true]);
@@ -253,7 +253,7 @@ test("a session with a UI and PI_CONTEXT_HEADLESS=1 gets the headless notice at 
 	host.fire("session_start");
 	process.env.PI_CONTEXT_HEADLESS = "1";
 	try {
-		assert.match((host.fire("before_agent_start", { messageType: "user", prompt: "fix the tests" }) as any).message.content, /headless/);
+		assert.match((host.fire("before_agent_start", { messageType: "user", prompt: "fix the tests" }) as any).message.content, /^This session has no UI, and no user is watching it\. /);
 	} finally {
 		delete process.env.PI_CONTEXT_HEADLESS;
 	}

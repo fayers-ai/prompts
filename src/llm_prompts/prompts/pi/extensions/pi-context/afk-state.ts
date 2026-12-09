@@ -14,7 +14,7 @@ const AFK_BLOCKED = ["ask_user"];
 export const AFK_MODE_ENTRY = "afk-mode";
 export const NOTICE_TYPE = "afk-notice";
 const AFK_SHORTCUT = "ctrl+shift+y";
-const HEADLESS_NOTICE = "This session runs headless: no user reads it until it ends. MUST read and follow the afk skill, except its Handover section, its check-ins and its step to fill free fork slots with open work. MUST NOT take on work beyond the given task.";
+const HEADLESS_NOTICE = "This session has no UI, and no user is watching it. No user reads it until it ends. MUST read and follow the afk skill, except its Handover section, its check-ins and its step to fill free fork slots with open work. MUST NOT take on work beyond the given task.";
 
 /** Whether `file` names a live process. Deletes it when the process is dead or the file is invalid. */
 function live(file: string): boolean {
