@@ -305,14 +305,14 @@ function variableActive({ events }: EventSource, key: string): boolean {
 }
 
 export function publishFooter(pi: EventSource, ui: StatusUi, sample: Sample, rate: number): void {
-	const context = formatContext(sample, rate);
 	const cost = formatCost(sample);
 	if (variableActive(pi, CONTEXT_VARIABLE) && variableActive(pi, COST_VARIABLE)) {
+		const context = formatContext({ ...sample, cache: { total: sample.cache?.total } }, rate);
 		pi.events.emit(VARIABLE_EVENT, { key: CONTEXT_VARIABLE, text: context });
 		pi.events.emit(VARIABLE_EVENT, { key: COST_VARIABLE, text: cost });
 		ui.setStatus(STATUS_KEY, undefined);
 	} else {
-		ui.setStatus(STATUS_KEY, `${context} ${cost}`);
+		ui.setStatus(STATUS_KEY, `${formatContext(sample, rate)} ${cost}`);
 	}
 }
 

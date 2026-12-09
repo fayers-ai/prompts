@@ -21,9 +21,11 @@ export function cacheRates(entries: readonly Entry[]): CacheRates {
 	return { total: prompt > 0 ? (read / prompt) * 100 : undefined, latest };
 }
 
-const percent = (rate: number | undefined): string => (rate === undefined ? "-" : `${Math.round(rate)}%`);
+const CACHE_GLYPH = "\u{f01bc}";
+const percent = (rate: number): string => `${Math.round(rate)}%`;
 
-/** The footer segment, empty before the first reply with prompt tokens. */
+/** The footer segment, empty before the first reply with prompt tokens. It leaves out an undefined latest rate. */
 export function formatCacheRates({ total, latest }: CacheRates = {}): string {
-	return total === undefined ? "" : ` cache \u03a3${percent(total)} last ${percent(latest)}`;
+	if (total === undefined) return "";
+	return ` ${CACHE_GLYPH}\u03a3${percent(total)}${latest === undefined ? "" : ` ${percent(latest)}`}`;
 }

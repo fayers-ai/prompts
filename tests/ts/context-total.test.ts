@@ -242,7 +242,7 @@ test("the report counts only live sessions and the footer shows the billed tree 
 
 describe("publishing the footer", () => {
 	const keys = ["llm-prompts/context-total:ctx", "llm-prompts/context-total:cost"];
-	const sample = { nodes: [], partial: false, session: { tokens: 0, cost: 1.2 }, tree: { tokens: 109_600_000, cost: 8.4 } };
+	const sample = { nodes: [], partial: false, session: { tokens: 0, cost: 1.2 }, tree: { tokens: 109_600_000, cost: 8.4 }, cache: { total: 38, latest: 25 } };
 	const publish = (active: string[]) => {
 		const statuses: unknown[][] = [];
 		const events = makeEvents();
@@ -253,15 +253,15 @@ describe("publishing the footer", () => {
 		return { published: events.emitted.filter(([event]) => event === "zentui:variable").map(([, { key, text }]: any) => [key, text]), statuses };
 	};
 
-	test("active variables are published and the status line cleared", () => {
-		assert.deepEqual(publish(keys), {
-			published: [[keys[0], "\u03a3109.6M 12k/min"], [keys[1], "$1.20/$8.40"]],
-			statuses: [["context-total", undefined]],
-		});
+	test("active variables leave the latest cache rate to pi-zentui's tokens segment and clear the status line", () => {
+		const { published, statuses } = publish(keys);
+		assert.deepEqual(published, [[keys[0], "\u03a3109.6M 12k/min \u{f01bc}\u03a338%"], [keys[1], "$1.20/$8.40"]]);
+		assert.deepEqual(statuses, [["context-total", undefined]]);
+		assert.ok(published[0][1].length < "\u03a3109.6M 12k/min cache \u03a338% last 25%".length);
 	});
 
-	test("inactive variables fall back to one status line", () => {
-		assert.deepEqual(publish([]), { published: [], statuses: [["context-total", "\u03a3109.6M 12k/min $1.20/$8.40"]] });
+	test("inactive variables fall back to one status line with both cache rates", () => {
+		assert.deepEqual(publish([]), { published: [], statuses: [["context-total", "\u03a3109.6M 12k/min \u{f01bc}\u03a338% 25% $1.20/$8.40"]] });
 	});
 });
 
@@ -283,7 +283,7 @@ test("the footer shows the session total cache hit rate next to the latest one",
 	await ext.fire("session_shutdown", {}, ctx);
 	assert.deepEqual(
 		ctx.statuses.filter(([, text]: any) => text),
-		[["context-total", "\u03a33k 0/min cache \u03a338% last 25% $0.00/$0.00"]],
+		[["context-total", "\u03a33k 0/min \u{f01bc}\u03a338% 25% $0.00/$0.00"]],
 	);
 });
 
