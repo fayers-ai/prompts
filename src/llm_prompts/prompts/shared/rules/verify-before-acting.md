@@ -16,13 +16,11 @@ A confidence label MUST match how you established the fact:
 - "verified"/"confirmed" ONLY if you read the authoritative source directly (config, code, API response, rendered page). Cite it.
 - Once a result read directly from the authoritative source answers a question, MUST use it.
   MUST NOT research that question further unless the result is unclear, partial or contradicted, or the state may have changed since.
-- A claim from inference or pattern-matching is INFERRED. Say so ("likely", "unconfirmed, verify before relying on this"). Never stamp it "verified <date>".
+- A claim from inference or pattern-matching is INFERRED. MUST say so, never "verified".
   A delegate MUST tag each claim observed (read or run) or inferred. The lead MUST check each inferred claim against observed results, and observed wins.
 - A claim about a live-edited file MUST state its read time. After a build, MUST re-read the source to confirm the build matches the disk.
-  Delegates reporting someone's edits as rogue processes, reads stale in seconds or a moved build artifact signal undeclared file ownership.
 - Where a tool cannot reach the source (e.g. a client-rendered SPA), mark it UNVERIFIED and name the manual check needed.
-- **A source EXISTING is not its CONTENTS confirmed.** A link resolving, a file present, a doc named or a subagent's "URL resolves" verdict verifies nothing about its contents.
-  To assert "X is documented at Y" or cite Y for X, you MUST have read Y and seen X. Otherwise say "Y exists. I have not confirmed it contains X".
+- A source existing does not confirm its contents. To assert "X is documented at Y" or cite Y for X, you MUST have read Y and seen X. Otherwise say "Y exists. I have not confirmed it contains X".
 - Where a recommendation depends on an unverified fact, frame it to hold **either way**, not assert the fact. On later confirming or refuting it, update the label in the same edit.
 
 ## An exhaustive or exclusive claim needs an enumeration
@@ -51,8 +49,7 @@ Ask which is meant before planning or acting.
 
 ## Do safe follow-ups yourself
 
-- MUST NOT offer the user a safe follow-up of your own work, or say they "can" do it. Do it and report it.
-- This covers deleting your own temp files, clone dirs and scratch output, and running the obvious next command of requested work. Answering a question stays answering.
+- MUST do a safe follow-up of your own work (deleting your own scratch files, the obvious next command of requested work) and report it, never offer it.
 - Destructive, irreversible or shared-state actions still need confirmation.
 
 ## Trace dependents before changing a default or safety behaviour
