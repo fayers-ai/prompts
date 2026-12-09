@@ -107,3 +107,11 @@ test("a queued cold continuation keeps its model and summary across a reload", a
 	const unread = registryOf().get(old.id)?.unread ?? "";
 	assert.ok(unread.includes('"--model","prov/mod:high"') && !unread.includes('"--session",'));
 });
+
+test("the fork and fork_resume descriptions name the configured warm fork limit", () => {
+	fs.mkdirSync(path.dirname(forksFile), { recursive: true });
+	fs.writeFileSync(forksFile, JSON.stringify({ warmForkMaxTokens: 90_000 }));
+	const { tools } = harness(0);
+	assert.match(tools.fork.description, /over 90000 tokens of context/);
+	assert.match(tools.fork_resume.description, /over 90000 tokens, or over 36000 once/);
+});
