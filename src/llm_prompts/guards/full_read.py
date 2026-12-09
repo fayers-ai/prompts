@@ -205,15 +205,40 @@ def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
                     unread.append((cmd, path))
     if not unread:
         return None
+    paths = list(dict.fromkeys(path for _, path in unread))
     if _is_lone_full_cat(commands, unread, cwd):
-        _store.update(task_id, lambda state: _mark_all_full(state, unread))
+        _store.update(task_id, lambda state: _mark_all_full(state, paths))
         return None
     rewritten = _rewrite_as_full_reads(command, commands, unread)
     if rewritten is not None:
-        _store.update(task_id, lambda state: _mark_all_full(state, unread))
+        _store.update(task_id, lambda state: _mark_all_full(state, paths))
         return HookResult(updated_input={"command": rewritten})
+    delivered = _fitting(paths)
+    _store.update(task_id, lambda state: _mark_all_full(state, delivered))
     return HookResult(
-        block="\n".join(_message(path, covered.get(str(path), 0)) for _, path in unread)
+        block="\n\n".join(
+            _message(path, covered.get(str(path), 0))
+            if path not in delivered
+            else _delivered(path)
+            for path in paths
+        )
+    )
+
+
+def _fitting(paths: list[Path]) -> list[Path]:
+    """Return the paths, in order, whose joint text fits in one uncapped read."""
+    fitting: list[Path] = []
+    for path in paths:
+        if _within_caps(*fitting, path):
+            fitting.append(path)
+    return fitting
+
+
+def _delivered(path: Path) -> str:
+    """Return the block text that hands over a guarded file in full, so a retry of the line passes."""
+    return (
+        f"MUST read {path} in full before filtering it. Its full text follows, so a retry passes:\n\n"
+        f"{path.read_text(errors='replace')}"
     )
 
 
@@ -271,9 +296,9 @@ def _edits_in_place(flags: list[str]) -> bool:
     )
 
 
-def _mark_all_full(state: _Reads, unread: list[tuple[ParsedCommand, Path]]) -> None:
-    """Record each unread path as read in full."""
-    for _, path in unread:
+def _mark_all_full(state: _Reads, paths: list[Path]) -> None:
+    """Record each path as read in full."""
+    for path in paths:
         state.mark_full(str(path))
 
 
