@@ -33,6 +33,7 @@ from ..common.exit_reason import ExitReason
 from ..common.jsonfile import write_json_atomic
 from ..git import main_sync, worktrees
 from ..git.conflict.base import base_conflict
+from ..git.conflict.pending import pending_conflicts
 from ..git.network import run_with_retries, with_pr_create_retries, with_retries
 from ..git.snapshot import (
     Diff,
@@ -3052,10 +3053,27 @@ class _RepoSync:
                     mark_ready_labelled(
                         self.repo, number, "agent", pr is None or pr.is_draft
                     )
-            elif message := (
-                "pushed"
-                if action
-                else approved and base_conflict(self.repo, self.base, tip)
+            elif message := "; ".join(
+                filter(
+                    None,
+                    (
+                        "pushed"
+                        if action
+                        else base_conflict(self.repo, self.base, tip)
+                        if approved
+                        else "",
+                        pending_conflicts(
+                            self.repo,
+                            self.base,
+                            tip,
+                            (
+                                (e.pr, e.branch, self.tip(e))
+                                for e in self.open_entries()
+                                if e.pr not in (None, number) and e.pr_state == "OPEN"
+                            ),
+                        ),
+                    ),
+                )
             ):
                 self.say(entry, message)
             if pr is not None:

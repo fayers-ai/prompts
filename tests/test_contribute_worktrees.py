@@ -5092,3 +5092,27 @@ def test_an_entry_whose_worktree_holds_another_repo_is_forgotten(
         "but git still registers it; forgotten, branch feat/a kept"
         in capsys.readouterr().out
     )
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_an_open_pr_that_conflicts_with_another_open_pr_warns(
+    project: Project,
+    pushed: Path,
+    capsys: pytest.CaptureFixture[str],
+    stale: bool,
+) -> None:
+    project.add_pr(100, _remote("feat/a"), isDraft=False)
+    project.commit(pushed, "y.txt" if stale else "x.txt", "a\n", "fix: a")
+    other = project.ready_worktree("feat/b", "feat: b", start="origin/main")
+    project.commit(other, "x.txt", "b\n", "fix: b")
+    project.run(apply=True)
+    if stale:
+        _land_upstream(project, "x.txt", pull=False)
+        git(pushed, "fetch", "-q", "origin")
+        git(pushed, "rebase", "-q", "origin/main")
+    capsys.readouterr()
+
+    project.run(apply=True)
+
+    warning = "conflicts with PR #101 (feat/b) in x.txt, the second to land must rebase"
+    assert (warning in capsys.readouterr().out) is not stale
