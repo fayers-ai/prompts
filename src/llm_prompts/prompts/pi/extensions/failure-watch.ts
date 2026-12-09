@@ -3,7 +3,7 @@
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `cline-hook retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
-// Runs the watchers of the registry in core/watcher.js: the built-in maintenance watcher (maintenance mode only) and memory watcher (any lead session), and each custom one from `[[watchers]]` in config.toml. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model with its cost split evenly between the watchers it serves, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and adds them to the next note. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals.
+// Runs the watchers of the registry in core/watcher.js: the built-in maintenance watcher (maintenance mode only) and memory watcher (any lead session), and each custom one from `[[watchers]]` in config.toml. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model with its cost split evenly between the watchers it serves, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and sends them at once as a saved session message, which wakes an idle lead for a maintenance finding and waits for the next turn for a memory candidate. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals.
 // Commands: /watcher (each watcher's state, spend and recent findings)
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, and watchers (each custom watcher's name, label, flags, scope, enabled, model and budgetUsd), in pi-context/forks.json
@@ -299,10 +299,10 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 	return { stateOf, charge, callsFor, watching };
 }
 
-/** Sends each lead user turn's delta in the background to each watcher that is on, one call per model, shows each call's findings in the UI, and returns a function that takes the note text their replies gave. */
+/** Sends each lead user turn's delta in the background to each watcher that is on, one call per model, shows each call's findings in the UI, and sends them to the lead as a session message, waking an idle lead for a finding of a watcher that wakes. */
 function watchTurns(pi: ExtensionAPI) {
 	const delta: string[] = [];
-	let [userSpoke, settledSpoke, inFlight, settled] = [false, false, false, 0];
+	let [userSpoke, settledSpoke, inFlight, settled, wakes] = [false, false, false, 0, false];
 	const findings: string[] = [];
 	const notices: string[] = [];
 	const budgets = watcherBudgets(pi, notices);
@@ -316,19 +316,27 @@ function watchTurns(pi: ExtensionAPI) {
 		if (line) delta.push(line);
 	});
 
+	/** Sends the findings and notices so far as one saved session message, which a reload keeps, starting a turn when a finding wakes the lead. */
+	const deliver = () => {
+		const content = [watcherNote(findings.splice(0)), ...notices.splice(0)].filter(Boolean).join("\n");
+		if (content) pi.sendMessage({ customType: "failure-watch", content, display: false }, { deliverAs: "steer", triggerTurn: wakes });
+		wakes = false;
+	};
+
 	/** Sends the delta up to the last settle when a user message came before it and no call is running, then checks again once the calls end. */
 	const check = (ctx: ExtensionContext) => {
 		if (inFlight) return;
 		const [turn, spoke] = [delta.splice(0, settled).join("\n"), settledSpoke];
 		[settled, settledSpoke] = [0, false];
 		const calls = spoke ? callsFor(ctx, turn) : [];
-		if (!calls.length) return;
+		if (!calls.length) return deliver();
 		inFlight = true;
 		const ask = ({ model, watchers }: (typeof calls)[number]) =>
 			askAndReport(pi, ctx, model, watchers, turn).then((call) => {
 				for (const [index, watcher] of watchers.entries()) {
 					const lines = charge(watcher, call, index, watchers.length);
 					findings.push(...lines);
+					wakes ||= watcher.wakes && lines.length > 0;
 					if (lines.length && ctx.hasUI) ctx.ui.notify([`${watcher.label} flagged:`, ...lines].join("\n"), "warning");
 				}
 				if (call.failure) notices.push(`${watchers.map(({ label }) => label).join(" and ")} call failed: ${call.failure}`);
@@ -336,6 +344,7 @@ function watchTurns(pi: ExtensionAPI) {
 		detach(() =>
 			Promise.all(calls.map(ask)).then(() => {
 				inFlight = false;
+				deliver();
 				check(ctx);
 			}),
 		)();
@@ -345,8 +354,6 @@ function watchTurns(pi: ExtensionAPI) {
 		[settled, settledSpoke, userSpoke] = [delta.length, settledSpoke || userSpoke, false];
 		check(ctx);
 	});
-
-	return () => [watcherNote(findings.splice(0)), ...notices.splice(0)].filter(Boolean).join("\n");
 }
 
 /** Failures by class, with how often each exact call, by hash, failed. */
@@ -370,7 +377,7 @@ export default function (pi: ExtensionAPI) {
 	const known = new Set<string>();
 	const covered = new Set<string>();
 	watchRetrospective(pi);
-	const watched = watchTurns(pi);
+	watchTurns(pi);
 	let pending: Pending = new Map();
 
 	const actOn = (toolName: string, input: Record<string, unknown> | undefined, details: unknown) => {
@@ -410,11 +417,9 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", () => {
-		const turnNote = watched();
-		const message = (content: string) => ({ message: { customType: "failure-watch", content, display: false } });
-		if (!pending.size) return turnNote ? message(turnNote) : undefined;
+		if (!pending.size) return undefined;
 		const entries = [...pending].map(([failure, each]) => ({ failure, ...each, isNew: each.isNew && !covered.has(failure) }));
 		pending = new Map(entries.filter(({ open }) => open).map(({ failure, ...each }) => [failure, { ...each, isNew: false, noted: true }]));
-		return message([noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) }))), turnNote].filter(Boolean).join("\n\n"));
+		return { message: { customType: "failure-watch", content: noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) }))), display: false } };
 	});
 }
