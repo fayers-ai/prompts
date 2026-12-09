@@ -234,7 +234,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      305 |        1 |     99% |       547 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       68 |        0 |    100% |           |
-| tests/conftest.py                                                        |      548 |       26 |     95% |186, 339-340, 343, 346, 349, 360, 416, 499-510, 515-517, 535-536, 550, 619-623, 718, 953, 993, 1003, 1189, 1216 |
+| tests/conftest.py                                                        |      548 |       26 |     95% |186, 339-340, 343, 346, 349, 360, 416, 499-510, 515-517, 535-536, 550, 619-623, 718, 953, 993, 1003, 1190, 1217 |
 | tests/contribute/test\_any\_repo.py                                      |      111 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_guard.py                                          |       19 |        0 |    100% |           |
@@ -317,7 +317,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
 | tests/test\_install\_codex.py                                            |      273 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     2031 |        1 |     99% |      2941 |
+| tests/test\_install\_pi.py                                               |     2038 |        1 |     99% |      2953 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       54 |        3 |     94% |26, 57, 96 |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52181** |  **938** | **98%** |           |
+| **TOTAL**                                                                | **52188** |  **938** | **98%** |           |
 
 
 ## Setup coverage badge
