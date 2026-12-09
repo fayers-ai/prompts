@@ -319,12 +319,12 @@ describe("child mode", () => {
 
 	test("a writer's process starts only in its worktree", async () => {
 		const file = handshake({ role: "writer", worktree: "/wt/a" });
-		const input = { action: "start", command: "ls /main", cwd: "/other" };
+		const input = { action: "start", command: "npm run dev /main", cwd: "/other" };
 		assert.equal((await call(file, "process", input)).result, undefined);
-		assert.deepEqual(input, { action: "start", command: "ls /wt/a", cwd: "/wt/a" });
+		assert.deepEqual(input, { action: "start", command: "npm run dev /wt/a", cwd: "/wt/a" });
 		assert.equal((await call(file, "process", { action: "list" })).result, undefined);
 		assert.match(decide(ROLES.writer, "process", { action: "start", cwd: "/other" }, "/wt/a")?.reason ?? "", /only inside/);
-		assert.match(String(((await call(handshake({ role: "writer" }), "process", { action: "start", command: "ls" })).result as any).reason), /no worktree/);
+		assert.match(String(((await call(handshake({ role: "writer" }), "process", { action: "start", command: "npm run dev" })).result as any).reason), /no worktree/);
 	});
 
 	test("an unreadable or unknown-role handshake blocks every call", async () => {

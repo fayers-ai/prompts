@@ -129,6 +129,7 @@ const SHELL_TOOLS = ["bash", "process"];
 const PATH_KEYS = ["path", "file_path"];
 const PATH_ARGS = [...PATH_KEYS, "cwd"];
 const startsProcess = (toolName: string, input: Record<string, unknown>) => toolName === "process" && input.action === "start";
+const SERVER = /\b(dev|serve|server|start|watch|preview)\b/;
 
 const inside = (root: string, target: string) => target === root || target.startsWith(root + path.sep);
 const realOr = (target: string) => {
@@ -217,7 +218,7 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	if (toolName.startsWith("mcp__") && !mayUseMcpByGlob(role, toolName) && !role.readMcp?.some((entry) => globRegExp(entry.tool).test(toolName) && argsMatch(entry, input))) {
 		return { block: true, reason: `role ${role.name} may call ${toolName} only with arguments the llmPrompts.forks.readMcp setting allows${hint}` };
 	}
-	if (startsProcess(toolName, input) && typeof input.command === "string" && RUNNER.test(input.command)) return { block: true, reason: `role ${role.name} may not start a test or build run with process start, because a fork ends when its turn ends. Run it in the foreground with bash and a timeout instead` };
+	if (startsProcess(toolName, input) && typeof input.command === "string" && (RUNNER.test(input.command) || !SERVER.test(input.command))) return { block: true, reason: `role ${role.name} may start only a server with process start, because a fork ends when its turn ends and its processes stop with it. Run it in the foreground with bash and a timeout instead` };
 	if (!role.writes) return undefined;
 	if (worktree && repo && SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && namesMainCheckout(input.command, worktree, repo)) {
 		return { block: true, reason: `role ${role.name} may not name the main checkout ${repo} in a command, even to read it. Use your worktree ${worktree} instead` };
