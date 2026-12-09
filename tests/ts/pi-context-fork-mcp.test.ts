@@ -70,6 +70,12 @@ describe("fork tool", () => {
 			fs.writeFileSync(path.join(agentDir, "agents", "worker.md"), '---\nname: worker\nexcludeTools: ["agent"]\n---\n');
 			fs.writeFileSync(path.join(agentDir, "agents", "reasoner.md"), '---\nname: reasoner\nexcludeTools: ["agent", "write", "edit"]\n---\n');
 		});
+
+		test("lists the installed role@alias pairs in the agent parameter description", async () => {
+			const { tools } = await fork({ task: "STUB_REPORT", agent: "worker" });
+			assert.match(tools.fork.parameters.properties.agent.description, /Installed: worker@haiku\|sonnet, reasoner@opus\./);
+		});
+
 		const started = async (agent: string, params: Record<string, unknown> = {}) => {
 			const name = `typed-${registryOf().all().length}`;
 			await fork({ task: "STUB_REPORT", name, agent, target: agentDir, ...params });
