@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 
 from cline_hooks.handlers.search_scope import effective_cwd
 
+from llm_prompts.guards.shell.nodes import HEREDOC_BODY
+
 from .names import NamesFileError, listed_names, matched, name_pattern
 
 if TYPE_CHECKING:
@@ -21,6 +23,19 @@ _SPLIT = re.compile(r"""[\s'"`;|&<>()]+""")
 _ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})|\\(.)", re.DOTALL)
 _MAX_PATH = 4096
 _CHUNK = 1 << 20
+_EXPANDS = re.compile(r"\$\(|`")
+
+
+def _without_text_heredocs(command: str) -> str:
+    """Return ``command`` without each heredoc body that runs no command."""
+
+    def strip(found: re.Match[str]) -> str:
+        body = found[0][found.end("rest") - found.start() :]
+        if not (found["escape"] or found["quote"]) and _EXPANDS.search(body):
+            return found[0]
+        return found["op"] + found["rest"]
+
+    return HEREDOC_BODY.sub(strip, command)
 
 
 def _tokens(command: str) -> set[str]:
@@ -108,7 +123,8 @@ def publish_block(
     """Return a block where a gh write's text or named file holds a listed name.
 
     The scan covers the whole shell line, each word and each regular file a
-    suffix of a word names. A file that cannot be read blocks.
+    suffix of a word names, skipping a heredoc body that runs no command. A
+    file that cannot be read blocks.
     """
     cmd = commands[index]
     words = {cmd.name, *cmd.words}
@@ -126,7 +142,7 @@ def publish_block(
         pattern = name_pattern(names)
         overlap = max(len(name) for name, _ in names)
         cwd = effective_cwd(commands, index, root)
-        for path in _regular_files(tokens, cwd):
+        for path in _regular_files(_tokens(_without_text_heredocs(command)), cwd):
             try:
                 found = _file_hit(path, pattern, overlap)
             except OSError:
