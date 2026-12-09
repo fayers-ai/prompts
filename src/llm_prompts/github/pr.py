@@ -190,6 +190,13 @@ def _fetch(path: Path, remote: str, ref: str) -> None:
     )
 
 
+def _fresh_tip(path: Path, base: str) -> str:
+    """Fetch the remote-tracking ref ``base``, such as ``origin/main``, and return its commit."""
+    remote, ref = base.split("/", 1)
+    _fetch(path, remote, ref)
+    return _git(path, "rev-parse", base).strip()
+
+
 @contextmanager
 def _pr_checkout(repo: Path, branch: str, linked: Path | None) -> Generator[Path]:
     """Yield ``linked``, else ``repo`` when it is on ``branch``, else a temporary detached worktree at ``HEAD_REMOTE``'s ``branch``."""
@@ -264,7 +271,8 @@ def review_and_fix(
     rounds = 0
     clean = False
     for round_number in range(MAX_FIX_ROUNDS + 1):
-        diff = _git(path, "diff", f"{base}...HEAD")
+        floor = _fresh_tip(path, base)
+        diff = _git(path, "diff", f"{floor}...HEAD")
         earlier = f"\n\nEarlier findings:\n{findings}" if findings else ""
         findings = _ask(
             harness,
@@ -278,6 +286,10 @@ def review_and_fix(
         clean = _is_clean(findings)
         if clean or round_number == MAX_FIX_ROUNDS:
             break
+        if _fresh_tip(path, base) != floor:
+            print(f"{base} moved during the review, so it runs again")
+            findings = ""
+            continue
         _ask(
             harness,
             brief,

@@ -6,6 +6,7 @@ import json
 import re
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, call, patch
 
 import pytest
@@ -16,6 +17,9 @@ from llm_prompts.benchmark.scenarios.checks.judge import JudgeMissing
 from llm_prompts.github import pr
 from llm_prompts.github.contribute import Checkout
 from llm_prompts.size.guard import CheckResult
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REPO = Path("/repo")
 PREFIX = "src/pkg/prompts/"
@@ -216,6 +220,8 @@ def _review(
     dirty: str = "",
     recorded: MagicMock | None = None,
     shown: MagicMock | None = None,
+    git: Callable[..., str] | None = None,
+    fetch: Callable[..., None] | None = None,
 ) -> tuple[bool, MagicMock, MagicMock]:
     """Run the loop with the agent answering ``replies`` in turn: each review reply, then each fix reply, in call order."""
     asked = MagicMock(side_effect=replies)
@@ -230,8 +236,10 @@ def _review(
         ),
         patch(
             "llm_prompts.github.pr._git",
-            side_effect=lambda _p, *a: dirty if a[0] == "status" else "local diff",
+            side_effect=git
+            or (lambda _p, *a: dirty if a[0] == "status" else "local diff"),
         ),
+        patch("llm_prompts.github.pr._fetch", side_effect=fetch),
         patch("llm_prompts.github.pr._require_pr_head", return_value="abc123"),
         patch("llm_prompts.github.pr._ask", asked),
         patch("llm_prompts.github.pr._commit_fixes", return_value=committed),
@@ -242,6 +250,30 @@ def _review(
     ):
         clean = pr.review_and_fix(Path("/wt"), 7, "feat/x", "origin/main", after)
     return clean, asked, push
+
+
+def test_findings_made_before_main_moved_are_reviewed_again_not_fixed() -> None:
+    merged = iter(["old", "new"])
+    main = {"tip": ""}
+
+    def fetch(_path: Path, remote: str, ref: str) -> None:
+        assert (remote, ref) == ("origin", "main")
+        main["tip"] = next(merged, main["tip"])
+
+    def git(_path: Path, *args: str) -> str:
+        if args[0] == "rev-parse":
+            return main["tip"]
+        return "" if args[0] == "status" else f"diff {args[-1]}"
+
+    clean, asked, _ = _review(
+        ["1. a.py:1 (high) the sibling PR's code", "OUTCOME review\nCLEAN"],
+        git=git,
+        fetch=fetch,
+    )
+
+    assert clean
+    assert asked.call_count == 2
+    assert "diff new...HEAD" in asked.call_args.args[2]
 
 
 def test_a_clean_first_review_fixes_and_pushes_nothing() -> None:
