@@ -335,7 +335,7 @@
 | tests/test\_plugins.py                                                   |      384 |        0 |    100% |           |
 | tests/test\_pr.py                                                        |      196 |        0 |    100% |           |
 | tests/test\_prompt\_checks\_entry\_points.py                             |       13 |        0 |    100% |           |
-| tests/test\_prompt\_sizes.py                                             |      841 |        0 |    100% |           |
+| tests/test\_prompt\_sizes.py                                             |      853 |        0 |    100% |           |
 | tests/test\_quality\_eslint.py                                           |       28 |        0 |    100% |           |
 | tests/test\_quality\_gate.py                                             |       33 |        0 |    100% |           |
 | tests/test\_quality\_limits.py                                           |      178 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52022** |  **935** | **98%** |           |
+| **TOTAL**                                                                | **52034** |  **935** | **98%** |           |
 
 
 ## Setup coverage badge
