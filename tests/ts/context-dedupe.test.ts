@@ -79,7 +79,7 @@ describe("context-dedupe", () => {
 	});
 
 	test("an inline-guard block goes for a newer one, and checkpoint text at the start of a file read stays", async () => {
-		const blocked = (at: number, calls: number) => ({ ...result(at, `${calls} work calls ran inline since the last fork or checkpoint rewind. Delegate this work.`, "codemode"), isError: true });
+		const blocked = (at: number, calls: number) => ({ ...result(at, `~${calls}K tokens of context grew inline since the last fork or checkpoint rewind. Delegate this work.`, "codemode"), isError: true });
 		const file = `${nudge(3)}\n\nmore of the file`;
 		const { send } = await load();
 		const out = await send([system, result(1, file, "read"), result(2, nudge(4), "read"), blocked(3, 3), blocked(4, 4)]);

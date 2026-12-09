@@ -119,6 +119,7 @@ export function makeCtx(overrides: Partial<FakeCtx> = {}): FakeCtx & ExtensionCo
 		sessionManager: {
 			getSessionId: () => "session-id",
 			getBranch: () => [],
+			buildSessionProjection: () => ({ entries: [] }),
 			getSessionFile: () => join(ctx.cwd, "s.jsonl"),
 			getCustomSessionDir: () => undefined,
 		},

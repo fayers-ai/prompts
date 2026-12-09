@@ -7,6 +7,7 @@ import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
 import { onlyRuns, pathWords, QUOTED } from "./guard/inline.ts";
+import { DEFAULT_GROWTH_TOKENS, growthTracker, type Entry } from "./pace/growth.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -322,64 +323,59 @@ export function registerOrchestrator(pi: ExtensionAPI, agentDir = getAgentDir())
 	});
 }
 
-export const INLINE_WORK_LIMIT = 3;
 const INLINE_WORK_TOOLS = ["bash", "read", "grep", "find", "ls", "web_search", "fetch_content", "get_search_content", "result_fetch", "result_query", "transcript", "mcp__*"];
 const INLINE_RESET_TOOLS = ["fork", "fork_resume", "fork_steer", "ask_user"];
 const INLINE_EXEMPT_COMMANDS = ["git push", "gh pr", "llm-prompts contribute"];
 const INLINE_EXEMPT_MCP = ["mcp__memory__*"];
-type InlineGuardSettings = { limit?: unknown; commands?: unknown; mcp?: unknown };
+type InlineGuardSettings = { tokens?: unknown; limit?: unknown; commands?: unknown; mcp?: unknown };
 const stringsOr = (value: unknown, fallback: string[]) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : fallback);
 
+/** A successful result of a reset tool, of a codemode script that called one, or of a checkpoint rewind. */
+const resetsInlineWork = ({ message }: Entry) =>
+	message?.role === "toolResult" &&
+	!message.isError &&
+	(INLINE_RESET_TOOLS.includes(message.toolName ?? "") || (message.nestedCalls ?? []).some((call) => INLINE_RESET_TOOLS.includes(call.name)) || (message.toolName === "checkpoint" && message.details?.action === "rewind"));
+
 /**
- * In a top-level session with the fork tool active, blocks a work call once `llmPrompts.inlineGuard.limit` work calls ran without error since the last fork, fork_resume, fork_steer or ask_user call or checkpoint rewind, across user messages.
- * A codemode call is not counted itself: the calls its script makes are, by the same rules. A call of one tool with the same input as a counted or running call since then is not counted. A delegate's MCP call that main runs for it is not counted.
+ * In a top-level session with the fork tool active, blocks a work call once context grew by `llmPrompts.inlineGuard.tokens` tokens since the last fork, fork_resume, fork_steer or ask_user result or successful checkpoint rewind, across user messages and reloads.
+ * The results of a codemode script's calls count as they land. A delegate's MCP call that main runs for it is not blocked.
  * Exempt: shell commands of `commands`, with file writes before them, MCP tools of `mcp`, a result_fetch of a fork report, and a read of a file that a user message or tool result named by path since then, or that `mayReadDoc` allows.
  */
 export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()): void {
 	const mayRead = docReader(pi, agentDir);
-	let calls = 0;
+	const growth = growthTracker(pi, resetsInlineWork);
 	const named = new Set<string>();
-	const pending = new Map<string, string>();
-	const seen = new Set<string>();
-	const reset = () => {
-		calls = 0;
-		named.clear();
-		pending.clear();
-		seen.clear();
-	};
+	let anchor: string | undefined;
+	let warned = false;
 	const learn = (text: string) => {
 		for (const word of pathWords(text)) named.add(word);
 	};
 	pi.on("input", ({ text, source }) => void (source !== "extension" && learn(text)));
 	const scripts = new Set<string>();
-	pi.on("tool_result", ({ toolName, toolCallId, parentToolCallId, details, isError, content }) => {
+	pi.on("tool_result", ({ toolName, toolCallId, parentToolCallId, content }) => {
 		for (const part of content ?? []) if (part.type === "text") learn(part.text);
 		if (toolName === "codemode" && parentToolCallId === undefined) scripts.delete(toolCallId);
-		if (toolName === "checkpoint" && !isError && (details as { action?: string } | undefined)?.action === "rewind") reset();
 	});
-	pi.on("tool_execution_end", ({ toolCallId, isError }) => {
-		const key = pending.get(toolCallId);
-		if (!pending.delete(toolCallId) || isError || key === undefined || seen.has(key)) return;
-		seen.add(key);
-		calls++;
-	});
-	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId, input }, { cwd }) => {
+	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId, input }, ctx) => {
 		const scripted = parentToolCallId !== undefined && scripts.has(parentToolCallId) && !(isProxied(toolName) && isForwarded(parentToolCallId, toolName, input));
 		if (parentToolCallId !== undefined && !scripted) return undefined;
 		if (toolName === "codemode") return void scripts.add(toolCallId);
-		const key = `${toolName} ${JSON.stringify(input)}`;
-		if (seen.has(key) || [...pending.values()].includes(key)) return undefined;
-		if (INLINE_RESET_TOOLS.includes(toolName)) return reset();
 		if (pi.getFlag("orchestrate") === true || !matches(INLINE_WORK_TOOLS, toolName) || !pi.getActiveTools().includes("fork")) return undefined;
+		const measure = growth(ctx);
+		if (measure.anchor !== anchor) named.clear();
+		anchor = measure.anchor;
 		const settings = ((pi.getSettings?.() as { llmPrompts?: { inlineGuard?: InlineGuardSettings } } | undefined)?.llmPrompts?.inlineGuard ?? {}) as InlineGuardSettings;
+		if (settings.limit !== undefined && !warned) {
+			warned = true;
+			ctx.ui.notify("llmPrompts.inlineGuard.limit is ignored: set llmPrompts.inlineGuard.tokens instead.", "warning");
+		}
 		if (toolName === "bash" && typeof input.command === "string" && onlyRuns(input.command, stringsOr(settings.commands, INLINE_EXEMPT_COMMANDS))) return undefined;
 		if (toolName.startsWith("mcp__") && matches(stringsOr(settings.mcp, INLINE_EXEMPT_MCP), toolName)) return undefined;
 		if (toolName === "result_fetch" && /^rc-fork-/.test(String(input.ref))) return undefined;
 		const target = (input as { path?: unknown }).path;
-		if (toolName === "read" && typeof target === "string" && target && (mayRead(target, cwd) || [...named].some((word) => samePath(word, target, cwd)))) return undefined;
-		const limit = typeof settings.limit === "number" ? settings.limit : INLINE_WORK_LIMIT;
-		if (calls >= limit) return { block: true, reason: `${calls} work calls ran inline since the last fork or checkpoint rewind. Nothing in this call ran. Fork one reader for this lookup and the research after it, or checkpoint rewind a finished detour. A repeat call does not count. A mark does not reset the count.` };
-		pending.set(toolCallId, key);
+		if (toolName === "read" && typeof target === "string" && target && (mayRead(target, ctx.cwd) || [...named].some((word) => samePath(word, target, ctx.cwd)))) return undefined;
+		const tokens = typeof settings.tokens === "number" ? settings.tokens : DEFAULT_GROWTH_TOKENS;
+		if (measure.tokens >= tokens) return { block: true, reason: `~${Math.round(measure.tokens / 1000)}K tokens of context grew inline since the last fork or checkpoint rewind. Nothing in this call ran. checkpoint rewind the finished work, or fork one reader for the next lookup. A mark does not reset this.` };
 		return undefined;
 	});
 }

@@ -1,31 +1,32 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { loadExtension, useEnv } from "../helpers.ts";
+import { useEnv } from "../helpers.ts";
 import { forwardCall } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
+import { guardSession } from "./guard/session.ts";
 
 describe("inline-work guard in codemode", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
 
-	test("checks a codemode script's own calls, not the codemode call, and does not count a delegate's forwarded call", async () => {
-		const ext = await loadExtension("pi-context/index", { pi: { getSettings: () => ({}), activeTools: ["fork"] }, ctx: { cwd: "/repo" } });
-		let id = 0;
-		const blocked = async (toolName: string, input: Record<string, unknown> = {}, extra: object = {}) => {
-			const event = { toolName, toolCallId: `w${id++}`, input, ...extra };
-			const block = Boolean(((await ext.fire("tool_call", event)) as { block?: boolean } | undefined)?.block);
-			await ext.fire("tool_execution_end", { ...event, isError: block });
-			return block;
-		};
-		const nested = (toolName: string, n: number, input: Record<string, unknown> = {}) => blocked(toolName, input, { toolCallId: `cm1/${n}`, parentToolCallId: "cm1" });
-		for (let n = 0; n < 3; n++) assert.equal(await blocked("bash", { command: `ls ${n}` }), false);
-		assert.equal(await blocked("codemode", { code: "" }, { toolCallId: "cm1" }), false);
-		assert.equal(await nested("mcp__memory__search_nodes", 1), false);
-		assert.equal(await nested("bash", 2, { command: "ls" }), true);
-		assert.equal(await nested("fork", 3), false);
-		for (const [n, toolName] of ["bash", "grep", "find"].entries()) assert.equal(await nested(toolName, n + 4, { command: "ls" }), false);
-		assert.equal(await forwardCall("cm1", "mcp__semble__search", { q: 1 }, () => nested("mcp__semble__search", 7, { q: 1 })), false);
-		assert.equal(await nested("mcp__semble__search", 8), true);
-		await ext.fire("tool_result", { toolName: "codemode", toolCallId: "cm1", content: [], isError: false });
-		assert.equal(await blocked("mcp__semble__search", {}, { parentToolCallId: "cm1" }), false);
-		assert.equal(await blocked("bash", { command: "pwd" }), true);
+	test("checks a codemode script's own calls, counting their results as they land, and does not block a delegate's forwarded call", async () => {
+		const s = await guardSession();
+		await s.work(2);
+		const blocks = await s.script([
+			["mcp__memory__search_nodes", {}, 0],
+			["bash", { command: "ls" }, 300],
+			["bash", { command: "pwd" }, 0],
+			["fork", {}, 0],
+		]);
+		assert.deepEqual(blocks, [false, false, true, false]);
+		assert.equal(await s.run("bash", { command: "pwd" }), false, "a script that called fork resets the count once its result lands");
+	});
+
+	test("does not block a delegate's forwarded call or a nested call outside a script", async () => {
+		const s = await guardSession();
+		await s.work(3);
+		await s.ext.fire("tool_call", { toolName: "codemode", toolCallId: "cm1", input: {} });
+		const nested = async (n: number) => Boolean(((await s.ext.fire("tool_call", { toolName: "mcp__semble__search", toolCallId: `cm1/${n}`, parentToolCallId: "cm1", input: { q: n } })) as { block?: boolean } | undefined)?.block);
+		assert.equal(await forwardCall("cm1", "mcp__semble__search", { q: 1 }, () => nested(1)), false);
+		assert.equal(await nested(2), true);
+		assert.equal(Boolean(((await s.ext.fire("tool_call", { toolName: "bash", toolCallId: "x/1", parentToolCallId: "x", input: { command: "ls" } })) as { block?: boolean } | undefined)?.block), false);
 	});
 });

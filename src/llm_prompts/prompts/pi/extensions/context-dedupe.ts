@@ -15,7 +15,7 @@ const NOTE_TYPES = new Set(["cline-hooks", "pi-herdsman-delegation-guidance", "p
 /** Tools whose own output is never shortened. */
 const OWN_OUTPUT_TOOLS = new Set(["read", "grep", "find", "ls", "bash", "edit"]);
 /** Nudges whose numbers change: a block appended to a tool result by checkpoint, or the whole text of a call the inline guard blocked. */
-const NEWEST_ONLY = [/^\d+ work calls ran inline since the last fork or checkpoint rewind\./, /^\[checkpoint\] ~\d+K tokens of context since the last checkpoint\./, /^\[checkpoint\] rewind to /];
+const NEWEST_ONLY = [/^~\d+K tokens of context grew inline since the last fork or checkpoint rewind\./, /^\[checkpoint\] ~\d+K tokens of context since the last checkpoint\./, /^\[checkpoint\] rewind to /];
 
 type Block = { type: string; text?: string };
 type Message = { role: string; customType?: string; content?: string | Block[]; toolName?: string; toolCallId?: string; timestamp?: number; isError?: boolean };

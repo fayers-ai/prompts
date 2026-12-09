@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
+import { guardSession } from "./pi-context/guard/session.ts";
 import { ROLES, UPGRADE_HINT, checkReadMcp, decide, forwardCall, readOnlyMcp, rewriteForWorktree, withReadMcp } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 
 describe("decide", () => {
@@ -419,81 +420,87 @@ describe("orchestrate mode", () => {
 
 describe("inline-work guard", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
-	const main = (settings: object = {}) => loadExtension("pi-context/index", { pi: { getSettings: () => settings, activeTools: ["fork"] }, ctx: { cwd: "/repo" } });
-	type Ext = Awaited<ReturnType<typeof main>>;
-	let id = 0;
-	const blocked = async (ext: Ext, toolName: string, input: Record<string, unknown> = {}, extra: object = {}, isError = false) => {
-		const toolCallId = `t${id++}`;
-		const block = Boolean(((await ext.fire("tool_call", { toolName, toolCallId, input, ...extra })) as { block?: boolean } | undefined)?.block);
-		await ext.fire("tool_execution_end", { toolName, toolCallId, ...extra, isError: block || isError });
-		return block;
-	};
-	const work = async (ext: Ext, count: number) => {
-		for (let index = 0; index < count; index++) assert.equal(await blocked(ext, "bash", { command: `ls ${index}` }), false);
-	};
 
-	test("blocks the work call after the limit across user messages, until a fork, ask_user or checkpoint rewind call", async () => {
-		const ext = await main();
+	test("blocks a work call once context grew past the threshold across user messages, until a fork, fork_resume, fork_steer, ask_user or checkpoint rewind result", async () => {
+		const s = await guardSession();
 		for (const toolName of ["read", "grep", "transcript"]) {
-			await ext.fire("input", { text: "next", source: "interactive" });
-			assert.equal(await blocked(ext, toolName, { path: "a.ts" }), false);
+			await s.ext.fire("input", { text: "next", source: "interactive" });
+			s.entries.push({ id: `u-${toolName}`, type: "message", message: { role: "user", content: "next" } });
+			assert.equal(await s.run(toolName, { path: "a.ts" }, 400), false);
 		}
-		assert.equal(await blocked(ext, "ls"), true);
-		assert.equal(await blocked(ext, "edit"), false);
-		await blocked(ext, "fork");
-		for (const toolName of ["find", "mcp__semble__search", "result_query"]) assert.equal(await blocked(ext, toolName), false, toolName);
-		assert.equal(await blocked(ext, "web_search"), true);
+		assert.equal(await s.run("ls"), true);
+		assert.equal(await s.run("edit"), false);
 		for (const reset of ["fork", "fork_resume", "fork_steer", "ask_user"]) {
-			await blocked(ext, reset);
-			await work(ext, 3);
-			assert.equal(await blocked(ext, "result_fetch"), true, reset);
+			await s.run(reset);
+			for (const toolName of ["find", "mcp__semble__search", "result_query"]) assert.equal(await s.run(toolName, {}, 400), false, `${reset} ${toolName}`);
+			assert.equal(await s.run("result_fetch"), true, reset);
 		}
+		await s.run("checkpoint", { action: "rewind" }, 0, { details: { action: "rewind", target: "-1" } });
+		assert.equal(await s.run("web_search"), false);
 	});
 
-	test("judges a parallel batch on the work completed before it", async () => {
-		const ext = await main();
-		await work(ext, 2);
-		const batch = ["fail", "succeed", "also-succeed"].map((toolCallId) => ({ toolName: "ls", toolCallId, input: { path: toolCallId } }));
-		for (const call of batch) assert.equal(await ext.fire("tool_call", call), undefined, call.toolCallId);
-		for (const call of batch) await ext.fire("tool_execution_end", { ...call, isError: call.toolCallId === "fail" });
-		assert.equal(await blocked(ext, "ls"), true);
+	test("lets many small calls pass", async () => {
+		const s = await guardSession();
+		for (let index = 0; index < 20; index++) assert.equal(await s.run("bash", { command: `ls ${index}` }, 10), false);
+	});
+
+	test("counts the results of a parallel batch's earlier calls before they land", async () => {
+		const s = await guardSession();
+		const ids = ["p1", "p2", "p3"];
+		s.entries.push({ id: "a-batch", type: "message", message: { role: "assistant", content: ids.map((id) => ({ type: "toolCall", id, name: "ls", arguments: {} })) } });
+		const blocks: boolean[] = [];
+		for (const toolCallId of ids) {
+			blocks.push(Boolean(((await s.ext.fire("tool_call", { toolName: "ls", toolCallId, input: {} })) as { block?: boolean } | undefined)?.block));
+			await s.ext.fire("tool_execution_end", { toolName: "ls", toolCallId, result: { content: [{ type: "text", text: "x".repeat(2400) }] }, isError: false });
+		}
+		assert.deepEqual(blocks, [false, false, true]);
 	});
 
 	test("blocks work in a headless session too", async () => {
-		const ext = await loadExtension("pi-context/index", { pi: { activeTools: ["fork"] }, ctx: { cwd: "/repo", hasUI: false } });
-		await work(ext, 3);
-		assert.equal(await blocked(ext, "ls"), true);
+		const s = await guardSession(undefined, { hasUI: false });
+		await s.work(3);
+		assert.equal(await s.run("ls"), true);
 	});
 
-	test("does not count exempt calls or nested calls", async () => {
-		const ext = await main();
-		await ext.fire("input", { text: "look at @src/x/roles.ts", source: "interactive" });
-		for (const command of ["git push origin HEAD", "cd /repo && gh pr view 1", "llm-prompts contribute", "gh pr create --title 'a; b' --body \"$(cat <<'EOF'\nline | two\n\"q\" && x\nEOF\n)\""]) assert.equal(await blocked(ext, "bash", { command }), false);
-		assert.equal(await blocked(ext, "read", { path: "/repo/src/x/roles.ts" }), false);
-		assert.equal(await blocked(ext, "read", { path: "src/x/roles.ts" }), false);
-		assert.equal(await blocked(ext, "mcp__memory__create_entities"), false);
-		assert.equal(await blocked(ext, "result_fetch", { ref: "rc-fork-scan-t1/2" }), false);
-		assert.equal(await blocked(ext, "mcp__semble__search", {}, { parentToolCallId: "c1" }), false);
-		await work(ext, 3);
-		assert.equal(await blocked(ext, "bash", { command: "git push && rm -r x" }), true);
-		assert.equal(await blocked(ext, "read", { path: "/other/roles.ts" }), true);
-		assert.equal(await blocked(ext, "result_fetch", { ref: "rc-t1" }), true);
+	test("keeps a reset on the branch across a reload, and counts from the leaf without one", async () => {
+		const s = await guardSession();
+		await s.work(2);
+		await s.run("fork");
+		await s.work(2);
+		const reloaded = await guardSession(undefined, { entries: s.entries });
+		await reloaded.ext.fire("session_start", { reason: "reload" });
+		assert.equal(await reloaded.run("ls", {}, 400), false);
+		assert.equal(await reloaded.run("ls"), true);
+		const resumed = await guardSession(undefined, { entries: s.entries.filter((e) => e.message?.toolName !== "fork") });
+		await resumed.ext.fire("session_start", { reason: "resume" });
+		assert.equal(await resumed.run("ls"), false);
 	});
 
-	test("only a rewind resets the count, not a mark, and the block says to fork or rewind", async () => {
-		const ext = await main();
-		await work(ext, 3);
-		await blocked(ext, "checkpoint", { action: "mark" });
-		await ext.fire("tool_result", { toolName: "checkpoint", details: { action: "mark", name: "m1" }, content: [], isError: false });
-		assert.equal(await blocked(ext, "bash", { command: "ls" }), true);
-		await blocked(ext, "checkpoint", { action: "rewind" });
-		await ext.fire("tool_result", { toolName: "checkpoint", details: { action: "rewind", target: "-1" }, content: [], isError: false });
-		await work(ext, 3);
-		const reason = ((await ext.fire("tool_call", { toolName: "bash", input: { command: "ls" } })) as { reason?: string } | undefined)?.reason ?? "";
-		assert.match(reason, /Fork one reader for this lookup and the research after it, or checkpoint rewind a finished detour\. A repeat call does not count\. A mark does not reset the count\.$/);
+	test("does not block exempt calls or nested calls outside a script", async () => {
+		const s = await guardSession();
+		await s.ext.fire("input", { text: "look at @src/x/roles.ts", source: "interactive" });
+		await s.work(3);
+		for (const command of ["git push origin HEAD", "cd /repo && gh pr view 1", "llm-prompts contribute", "gh pr create --title 'a; b' --body \"$(cat <<'EOF'\nline | two\n\"q\" && x\nEOF\n)\""]) assert.equal(await s.run("bash", { command }), false);
+		assert.equal(await s.run("read", { path: "/repo/src/x/roles.ts" }), false);
+		assert.equal(await s.run("read", { path: "src/x/roles.ts" }), false);
+		assert.equal(await s.run("mcp__memory__create_entities"), false);
+		assert.equal(await s.run("result_fetch", { ref: "rc-fork-scan-t1/2" }), false);
+		assert.equal(Boolean(((await s.ext.fire("tool_call", { toolName: "mcp__semble__search", toolCallId: "n1", parentToolCallId: "c1", input: {} })) as { block?: boolean } | undefined)?.block), false);
+		assert.equal(await s.run("bash", { command: "git push && rm -r x" }), true);
+		assert.equal(await s.run("read", { path: "/other/roles.ts" }), true);
+		assert.equal(await s.run("result_fetch", { ref: "rc-t1" }), true);
 	});
 
-	test("does not count reads of the agent dir's rules and skills or the loaded skill files", async () => {
+	test("a mark or a failed rewind does not reset the count", async () => {
+		const s = await guardSession();
+		await s.work(3);
+		await s.run("checkpoint", { action: "mark" }, 0, { details: { action: "mark", name: "m1" } });
+		assert.equal(await s.run("bash", { command: "ls" }), true);
+		await s.run("checkpoint", { action: "rewind" }, 0, { details: { action: "rewind", target: "x" }, isError: true });
+		assert.equal(await s.run("bash", { command: "ls" }), true);
+	});
+
+	test("does not block reads of the agent dir's rules and skills or the loaded skill files", async () => {
 		const dir = tempDir("pi-context-inline");
 		after(() => fs.rmSync(dir, { recursive: true }));
 		const agent = path.join(dir, "agent");
@@ -501,52 +508,27 @@ describe("inline-work guard", () => {
 			fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
 			fs.writeFileSync(path.join(dir, file), "x");
 		}
-		const ext = await loadExtension("pi-context/index", { agentDir: agent, pi: { activeTools: ["fork"] }, ctx: { cwd: path.join(dir, "repo") } });
-		await ext.fire("before_agent_start", { systemPromptOptions: { skills: [{ filePath: path.join(agent, "skills/tdd/SKILL.md"), baseDir: path.join(agent, "skills/tdd") }] } });
-		await work(ext, 3);
-		for (const target of [path.join(agent, "AGENTS.md"), path.join(agent, "rules/a.md"), path.join(agent, "skills/tdd/SKILL.md")]) assert.equal(await blocked(ext, "read", { path: target }), false, target);
-		assert.equal(await blocked(ext, "read", { path: "README.md" }), true);
-	});
-
-	test("does not count a call that another guard blocked or that failed", async () => {
-		const ext = await main();
-		await work(ext, 2);
-		await ext.fire("tool_call", { toolName: "bash", toolCallId: "b1", input: { command: "ls" } });
-		await ext.fire("tool_execution_end", { toolName: "bash", toolCallId: "b1", isError: true });
-		assert.equal(await blocked(ext, "grep", {}, {}, true), false);
-		assert.equal(await blocked(ext, "grep"), false);
-		assert.equal(await blocked(ext, "grep", { pattern: "x" }), true);
-	});
-
-	test("counts a repeat of one call once until a reset, in or across codemode scripts", async () => {
-		const ext = await main();
-		await work(ext, 1);
-		const script = async (toolCallId: string, calls: [string, Record<string, unknown>][]) => {
-			await ext.fire("tool_call", { toolName: "codemode", toolCallId, input: { code: "x" } });
-			const blocks = [];
-			for (const [toolName, input] of calls) blocks.push(await blocked(ext, toolName, input, { parentToolCallId: toolCallId }));
-			await ext.fire("tool_result", { toolName: "codemode", toolCallId, content: [], isError: false });
-			return blocks;
-		};
-		const task = (id: number): [string, Record<string, unknown>] => ["mcp__tracker__get_task", { id }];
-		assert.deepEqual(await script("c1", Array(5).fill(task(1))), Array(5).fill(false));
-		assert.deepEqual(await script("c2", [task(1), task(1), task(2)]), [false, false, false]);
-		assert.equal(await blocked(ext, ...task(1)), false);
-		assert.deepEqual(await script("c3", [task(3)]), [true]);
-		await blocked(ext, "fork");
-		await work(ext, 2);
-		assert.deepEqual(await script("c4", [task(1), task(2)]), [false, true]);
+		const s = await guardSession(undefined, { agentDir: agent, cwd: path.join(dir, "repo") });
+		await s.ext.fire("before_agent_start", { systemPromptOptions: { skills: [{ filePath: path.join(agent, "skills/tdd/SKILL.md"), baseDir: path.join(agent, "skills/tdd") }] } });
+		await s.work(3);
+		for (const target of [path.join(agent, "AGENTS.md"), path.join(agent, "rules/a.md"), path.join(agent, "skills/tdd/SKILL.md")]) assert.equal(await s.run("read", { path: target }), false, target);
+		assert.equal(await s.run("read", { path: "README.md" }), true);
 	});
 
 	test("does not block when the fork tool is not active", async () => {
-		const ext = await loadExtension("pi-context/index", { pi: { getSettings: () => ({}), activeTools: ["read"] }, ctx: { cwd: "/repo" } });
-		await work(ext, 4);
+		const s = await guardSession(undefined, { activeTools: ["read"] });
+		await s.work(4);
 	});
 
-	test("takes the limit and exemptions from llmPrompts.inlineGuard", async () => {
-		const ext = await main({ llmPrompts: { inlineGuard: { limit: 1, commands: ["make"], mcp: [] } } });
-		assert.equal(await blocked(ext, "bash", { command: "make all" }), false);
-		await work(ext, 1);
-		assert.equal(await blocked(ext, "mcp__memory__create_entities"), true);
+	test("takes the threshold and exemptions from llmPrompts.inlineGuard, and warns once that limit is ignored", async () => {
+		const s = await guardSession({ llmPrompts: { inlineGuard: { tokens: 400, limit: 1, commands: ["make"], mcp: [] } } });
+		assert.equal(await s.run("bash", { command: "make all" }), false);
+		await s.work(1);
+		assert.equal(await s.run("mcp__memory__create_entities"), true);
+		await s.run("ls");
+		assert.deepEqual(s.ext.ctx.notices, [["llmPrompts.inlineGuard.limit is ignored: set llmPrompts.inlineGuard.tokens instead.", "warning"]]);
+		const fallback = await guardSession({});
+		await fallback.work(3);
+		assert.equal(await fallback.run("ls"), false, "the default threshold is DEFAULT_GROWTH_TOKENS");
 	});
 });
