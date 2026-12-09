@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { warmMark } from "./cache-life.ts";
 
 /** How long a stub lock lasts without a refresh before another build may take it, and the most time between a build's refreshes, which run at least five times per stale time. */
 export const STUB_LOCK = { staleMs: 5 * 60_000, beatMs: 60_000 };
@@ -49,11 +50,11 @@ export function lockStub(lock: string): string | undefined {
 	return undefined;
 }
 
-/** Waits until the stub is published, or false once its lock is gone or stale without it, checking the stub once more as the build may publish it just before it unlocks. */
+/** Waits until the stub is published within its cache lifetime, so a stale one the build has yet to remove does not count, or false once its lock is gone or stale without it, checking the stub once more as the build may publish it just before it unlocks. */
 export async function awaitStub(dir: string, lock: string): Promise<boolean> {
-	while (!fs.existsSync(dir)) {
+	while (!warmMark(dir)) {
 		const taken = fs.statSync(lock, { throwIfNoEntry: false });
-		if (!taken || isStale(lock, taken)) return fs.existsSync(dir);
+		if (!taken || isStale(lock, taken)) return warmMark(dir);
 		await new Promise((resolve) => setTimeout(resolve, STUB_POLL_MS));
 	}
 	return true;

@@ -84,6 +84,34 @@ describe("fork tool", () => {
 			assert.match(lines[2], new RegExp(`^(${ids.lead}|${ids.follow}) prompt$`));
 		});
 
+		test("a cold worker whose stub went unused past the provider's cache lifetime rebuilds the stub", async () => {
+			const { tools, ctx, sent } = await start({ task: "STUB_REPORT", name: "early", model: "prov/cheap" });
+			await eventually(() => sent.length > 0);
+			const stubs = path.join(agentDir, "pi-context", "stubs");
+			const old = new Date(Date.now() - 31 * 60_000);
+			for (const hash of fs.readdirSync(stubs)) fs.utimesSync(path.join(stubs, hash), old, old);
+			await tools.fork.execute("call-2", { task: "STUB_REPORT", name: "late", model: "prov/cheap" }, undefined, undefined, ctx);
+			await eventually(() => sent.length > 1);
+			assert.equal(registryOf().all().filter((run) => run.name.startsWith("stub-")).length, 2);
+			assert.equal(registryOf().all().find((run) => run.name === "late")?.state, "done");
+		});
+
+		test("a cold worker that waits on another build of a stale stub starts only once the new stub is published", async () => {
+			const { launch, sent } = await start({ task: "STUB_REPORT", name: "early", model: "prov/cheap" });
+			await eventually(() => sent.length > 0);
+			const stubs = path.join(agentDir, "pi-context", "stubs");
+			const [hash] = fs.readdirSync(stubs), dir = path.join(stubs, hash), lock = `${dir}.lock`;
+			const old = new Date(Date.now() - 31 * 60_000);
+			fs.utimesSync(dir, old, old);
+			fs.writeFileSync(lock, "other");
+			await launch({ task: "STUB_REPORT", name: "late", model: "prov/cheap" });
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			assert.equal(registryOf().all().find((run) => run.name === "late"), undefined);
+			fs.utimesSync(dir, new Date(), new Date());
+			fs.rmSync(lock);
+			await eventually(() => registryOf().all().find((run) => run.name === "late")?.state === "done");
+		});
+
 		test("a fork over the installed limit of its pool returns a queued receipt and starts when a running one finishes, an urgent one starts at once, and a writer starts while readers fill theirs", async () => {
 			limit(1);
 			const gate = path.join(agentDir, "gate-queue");
