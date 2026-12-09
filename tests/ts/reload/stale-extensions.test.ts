@@ -56,6 +56,16 @@ describe("stale extensions", () => {
 		assert.match(out.content[1].text, /\(a\.ts\)/);
 	});
 
+	test("ignores files an extension writes at runtime, such as logs", async () => {
+		const dir = agentDir();
+		const ext = await loadExtension("stale-extensions/index", { agentDir: dir });
+		fs.mkdirSync(path.join(dir, "extensions", "sub", "logs"));
+		fs.writeFileSync(path.join(dir, "extensions", "sub", "logs", "review.jsonl"), "{}\n");
+		fs.writeFileSync(path.join(dir, "extensions", "sub", "state.log"), "x");
+		await ext.fire("turn_end", {});
+		assert.equal(await ext.fire("tool_result", result), undefined);
+	});
+
 	test("watches a symlinked extension directory", async () => {
 		const dir = agentDir();
 		const target = fs.mkdtempSync(path.join(os.tmpdir(), "stale-ext-link-"));
