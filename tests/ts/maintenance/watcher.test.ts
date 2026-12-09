@@ -43,7 +43,7 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 	const send = (message: object) => ext.fire("message_end", { message });
 	const reports = () => events.emitted.filter(([name]) => name === "maintenance-watcher:call").map(([, payload]) => payload);
 	const shown = async () => (await ext.runCommand("watcher"), (ext.ctx as any).notices.at(-1)?.[0] as string);
-	return { calls, events, usages, shown, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
+	return { ext, calls, events, usages, shown, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
 }
 
 describe("maintenance watcher", () => {
@@ -247,5 +247,43 @@ describe("memory watcher", () => {
 	test("/watcher shows a watcher with no model as blocked, naming the setting", async () => {
 		const { shown } = await load({ maintenance: false, memoryWatcher: true });
 		assert.match(await shown(), /Memory watcher: blocked, memory\.watcher_model is not set, /);
+	});
+});
+
+describe("watcher registry", () => {
+	useEnv({ PI_CONTEXT_CHILD: undefined });
+	const custom = { name: "forgetting", label: "Forgetting watcher", flags: { forgot_instruction: "the agent ignored an instruction it was given." }, model: "cheap/small" };
+
+	test("runs a custom watcher from forks.json in the same call as a built-in one on its model", async () => {
+		const text = JSON.stringify({ ...FINDINGS, forgot_instruction: { quote: "used pip", confidence: 0.9 } });
+		const { calls, turn, note, reports } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", watchers: [custom] }, false, undefined, text);
+		await turn("always use uv");
+		assert.equal(calls.length, 1);
+		assert.match((calls[0]!.context as any).systemPrompt, /"forgot_instruction": F[\s\S]*forgot_instruction: the agent ignored an instruction it was given\./);
+		assert.match((await note())!, /memory candidate: "always use uv"[\s\S]*forgot instruction: "used pip"/);
+		assert.deepEqual(reports().map((each: any) => each.watcher), ["memory", "forgetting"]);
+	});
+
+	test("skips a custom watcher with maintenance scope outside maintenance mode, or one that is off", async () => {
+		const { calls, turn } = await load({ maintenance: false, watchers: [{ ...custom, scope: "maintenance" }, { ...custom, name: "off", enabled: false }] });
+		await turn("hi");
+		assert.equal(calls.length, 0);
+	});
+
+	test("shows each watcher's findings as a UI notice when they arrive", async () => {
+		const { ext, turn } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small" });
+		await turn("always use uv");
+		assert.deepEqual((ext.ctx as any).notices, [['Memory watcher flagged:\n- memory candidate: "always use uv"', "warning"]]);
+	});
+
+	test("/watcher keeps each watcher's spend, calls and findings across a reload", async () => {
+		const forks = { maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small" };
+		const first = await load(forks);
+		await first.turn("always use uv");
+		const saved = first.ext.pi.appended.at(-1)!;
+		const second = await load(forks);
+		const branch = [{ type: "custom", customType: saved[0], data: saved[1] }];
+		await second.ext.fire("session_start", { reason: "reload" }, { ...second.ext.ctx, sessionManager: { ...(second.ext.ctx as any).sessionManager, getBranch: () => branch } });
+		assert.match(await second.shown(), /Memory watcher: on, \$0\.0100 spent, no cap, over 1 call\n- memory candidate: "always use uv"/);
 	});
 });

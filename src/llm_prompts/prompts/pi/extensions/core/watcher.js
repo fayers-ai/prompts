@@ -1,4 +1,4 @@
-// The prompts, transcript delta and findings of the memory and maintenance watchers, cheap models that read each lead turn. Keep it free of pi imports.
+// The registry, prompts, transcript delta and findings of the watchers, cheap models that read each lead turn. Keep it free of pi imports.
 
 export const MAX_PART_CHARS = 2000;
 export const MIN_CONFIDENCE = 0.7;
@@ -15,42 +15,91 @@ export const maxCallCost = (cost, request) => {
 	return (tokens * (cost?.input ?? 0) + MAX_OUTPUT_TOKENS * (cost?.output ?? 0)) / 1_000_000;
 };
 const WATCHED_ROLES = new Set(["user", "assistant", "toolResult"]);
-/** @typedef {"maintenance" | "memory"} WatcherName */
-/** Each watcher's label, settings table, reply keys, key meanings and note labels, the memory one as a list. */
-export const WATCHERS = {
-	maintenance: {
-		label: "Maintenance watcher",
-		table: "maintenance",
-		keys: '"frustration": F, "ignored_issue": F, "setup_problem": F',
-		meaning:
-			"frustration: the user is annoyed or repeats a correction. ignored_issue: a problem the turn raised that no later step acted on. setup_problem: a fault in the agent's tools, hooks, prompts or memory, not in the user's code.",
-		kinds: [
-			["frustration", "frustration"],
-			["ignored_issue", "ignored issue"],
-			["setup_problem", "setup problem"],
-		],
-	},
-	memory: {
-		label: "Memory watcher",
-		table: "memory",
-		keys: '"memory_candidates": [F]',
-		meaning: "memory_candidates: a lasting user preference or fact a later session should remember.",
-		kinds: [["memory_candidates", "memory candidate"]],
-	},
-};
-/** @param {WatcherName} name */
-export const budgetReached = (name) => `${WATCHERS[name].label}: ${WATCHERS[name].table}.watcher_budget_usd is spent, so the watcher is off for this session.`;
-/** @param {WatcherName} name */
-export const missingModel = (name) => `${WATCHERS[name].label}: ${WATCHERS[name].table}.watcher_model is not set, so the watcher is off. It never uses the main model.`;
 /**
- * The system prompt asking for the reply keys of the named watchers.
- * @param {WatcherName[]} names
+ * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string } }} Watcher
+ * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, and its model and budget setting names.
  */
-export const watcherPrompt = (names) =>
+/** The built-in watchers, each with its pi-context/forks.json on, model and budget keys and its config.toml table. */
+const BUILT_IN = [
+	{
+		name: "maintenance",
+		label: "Maintenance watcher",
+		scope: "maintenance",
+		table: "maintenance",
+		forks: ["maintenanceWatcher", "watcherModel", "watcherBudgetUsd"],
+		flags: {
+			frustration: "the user is annoyed or repeats a correction.",
+			ignored_issue: "a problem the turn raised that no later step acted on.",
+			setup_problem: "a fault in the agent's tools, hooks, prompts or memory, not in the user's code.",
+		},
+	},
+	{
+		name: "memory",
+		label: "Memory watcher",
+		scope: "lead",
+		table: "memory",
+		forks: ["memoryWatcher", "memoryWatcherModel", "memoryWatcherBudgetUsd"],
+		flags: { memory_candidates: "a lasting user preference or fact a later session should remember." },
+		lists: ["memory_candidates"],
+		labels: { memory_candidates: "memory candidate" },
+	},
+];
+
+/**
+ * A watcher entry from its flags, each flag key a reply key whose note label is the key with spaces, unless `labels` names one, and whose reply is a list where `lists` names it.
+ * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string> }} spec
+ * @param {{ on: boolean, model: string, budget: number, settings: { model: string, budget: string } }} config
+ * @returns {Watcher}
+ */
+const watcherOf = ({ name, label, scope, flags, lists = [], labels = {} }, config) => ({
+	name,
+	label,
+	scope,
+	...config,
+	kinds: Object.keys(flags).map((key) => [key, labels[key] ?? key.replaceAll("_", " ")]),
+	keys: Object.keys(flags)
+		.map((key) => `${JSON.stringify(key)}: ${lists.includes(key) ? "[F]" : "F"}`)
+		.join(", "),
+	meaning: Object.entries(flags)
+		.map(([key, text]) => `${key}: ${text}`)
+		.join(" "),
+});
+
+/**
+ * The built-in watchers, then each valid `watchers` entry of pi-context/forks.json whose name is new, from `read`, which returns a forks.json value by key.
+ * @param {(key: string) => unknown} read
+ * @returns {Watcher[]}
+ */
+export function watcherRegistry(read) {
+	const builtIn = BUILT_IN.map((spec) => {
+		const [on, model, budget] = spec.forks.map(read);
+		const settings = { model: `${spec.table}.watcher_model`, budget: `${spec.table}.watcher_budget_usd` };
+		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), settings });
+	});
+	const names = new Set(builtIn.map(({ name }) => name));
+	const custom = [read("watchers") ?? []].flat().flatMap((/** @type {any} */ entry) => {
+		const valid = typeof entry?.name === "string" && entry.flags && typeof entry.flags === "object" && Object.keys(entry.flags).length && !names.has(entry.name);
+		if (!valid) return [];
+		names.add(entry.name);
+		const settings = { model: `watchers.${entry.name}.model`, budget: `watchers.${entry.name}.budget_usd` };
+		const spec = { name: entry.name, label: String(entry.label ?? `${entry.name} watcher`), scope: entry.scope === "maintenance" ? "maintenance" : "lead", flags: entry.flags };
+		return [watcherOf(/** @type {any} */ (spec), { on: entry.enabled !== false, model: String(entry.model ?? ""), budget: Number(entry.budgetUsd ?? 0), settings })];
+	});
+	return [...builtIn, ...custom];
+}
+/** @param {Watcher} watcher */
+export const budgetReached = (watcher) => `${watcher.label}: ${watcher.settings.budget} is spent, so the watcher is off for this session.`;
+/** @param {Watcher} watcher */
+export const missingModel = (watcher) => `${watcher.label}: ${watcher.settings.model} is not set, so the watcher is off. It never uses the main model.`;
+/**
+ * The system prompt asking for the reply keys of these watchers.
+ * @param {Watcher[]} watchers
+ */
+export const watcherPrompt = (watchers) =>
 	[
 		"You watch one turn of a coding agent's session. You see the user's message, the agent's replies, and its tool calls and results.",
-		`Reply with only JSON: {${names.map((name) => WATCHERS[name].keys).join(", ")}}, where each F is null or {"quote": "<exact text from the turn>", "confidence": <0 to 1>}.`,
-		...names.map((name) => WATCHERS[name].meaning),
+		`Reply with only JSON: {${watchers.map(({ keys }) => keys).join(", ")}}, where each F is null or {"quote": "<exact text from the turn>", "confidence": <0 to 1>}.`,
+		...watchers.map(({ meaning }) => meaning),
 	].join("\n");
 
 /** @param {string} text */
@@ -74,10 +123,10 @@ export function deltaLine(message) {
 /**
  * The note lines of each named watcher for the findings over the confidence threshold, or undefined when the reply holds no valid JSON object.
  * @param {string} reply the model's reply text
- * @param {WatcherName[]} names
+ * @param {Watcher[]} watchers
  * @returns {Record<string, string[]> | undefined}
  */
-export function findingLines(reply, names) {
+export function findingLines(reply, watchers) {
 	let findings;
 	try {
 		findings = JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "");
@@ -89,7 +138,7 @@ export function findingLines(reply, names) {
 	/** @param {string} key */
 	const listed = (key) => [findings?.[key]].flat().filter(strong);
 	return Object.fromEntries(
-		names.map((name) => [name, WATCHERS[name].kinds.flatMap(([key, label]) => listed(key).map((/** @type {{ quote: string }} */ each) => `- ${label}: ${JSON.stringify(each.quote)}`))]),
+		watchers.map(({ name, kinds }) => [name, kinds.flatMap(([key, label]) => listed(key).map((/** @type {{ quote: string }} */ each) => `- ${label}: ${JSON.stringify(each.quote)}`))]),
 	);
 }
 
@@ -101,3 +150,26 @@ export const watcherNote = (lines) =>
 	lines.length
 		? ["Watcher: a cheap model flagged these in recent turns:", ...lines, "MUST check each one. Fix a real problem or track it. A memory candidate is a suggestion: write it only after the memory rules' search."].join("\n")
 		: undefined;
+export const STATE_ENTRY = "watcher-state";
+export const RECENT_FINDINGS = 10;
+
+/** @typedef {{ spent: number, calls: number, recent: string[], exhausted: boolean, missingNoted: boolean }} WatcherState */
+
+/** @returns {WatcherState} */
+export const freshState = () => ({ spent: 0, calls: 0, recent: [], exhausted: false, missingNoted: false });
+
+/**
+ * Each watcher's state from the last watcher-state entry of the branch, with a fresh missing-model note, or none without one.
+ * @param {{ type: string, customType?: string, data?: unknown }[]} branch
+ * @returns {Record<string, WatcherState>}
+ */
+export function savedStates(branch) {
+	const saved = branch.filter((entry) => entry.type === "custom" && entry.customType === STATE_ENTRY).at(-1)?.data;
+	if (!saved || typeof saved !== "object") return {};
+	return Object.fromEntries(
+		Object.entries(saved).map(([name, /** @type {any} */ each]) => [
+			name,
+			{ ...freshState(), spent: Number(each?.spent) || 0, calls: Number(each?.calls) || 0, recent: Array.isArray(each?.recent) ? each.recent.map(String) : [], exhausted: each?.exhausted === true },
+		]),
+	);
+}
