@@ -245,7 +245,6 @@ describe("work", () => {
 			const { work, lastWidget } = await load();
 			report(prLine("o/r#12", { ci: "pass" }));
 			await work({ action: "add", key: "a", text: "fix a" });
-			await assert.rejects(work({ action: "link", key: "a", ref: "o/r#12" }), /kind pr or issue/);
 			assert.match(await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/12" }), /linked a to o\/r#12/);
 			await work({ action: "link", key: "a", ref: "TICKET-123" });
 			assert.match(fs.readFileSync(calls, "utf8"), /^watch gh-pr o\/r#12 --follow --until merged --timeout 0 --json$/m);
@@ -274,6 +273,23 @@ describe("work", () => {
 				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}o\/r#7/);
 			} finally {
 				fs.rmSync(missing);
+			}
+		});
+
+		test("link and add read the kind of an owner/repo#N ref without one from GitHub, and ask for it where GitHub cannot be read", async () => {
+			const { work } = await load();
+			report(prLine("o/p#4", {}));
+			fs.writeFileSync(kinds, "repos/o/i issues\nrepos/o/p pull\n");
+			try {
+				await work({ action: "add", key: "a", text: "fix a", ref: "o/i#3" });
+				assert.match(await work({ action: "link", key: "a", ref: "o/p#4" }), /linked a to o\/p#4/);
+				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}o\/i#3.*\n {2}o\/p#4/);
+				assert.match(await work({ action: "unlink", key: "a", ref: "o/i#3" }), /unlinked a from o\/i#3/);
+				fs.writeFileSync(down, "");
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#5" }), /GitHub could not be read to tell whether o\/i#5 is a PR or an issue\. Say kind pr or issue/);
+			} finally {
+				fs.rmSync(down, { force: true });
+				fs.rmSync(kinds);
 			}
 		});
 

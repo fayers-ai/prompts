@@ -123,6 +123,22 @@ for (const [label, property, expected] of [
 	["array-of-unknown", { type: "array", items: {} }, "arg*: any[]"],
 	["capped-enum", { enum: ["a", "b", "c", "d", "e", "f", "g", "h"] }, "arg*: a|b|c|d|..."],
 	["one-of-skips-null", { oneOf: [{ type: "null" }, { type: "array", items: { type: "string" } }] }, "arg*: string[]"],
+	[
+		"nested-object-array",
+		{
+			type: "array",
+			items: {
+				type: "object",
+				properties: { name: { type: "string" }, observations: { type: "array", items: { type: "string" } }, relations: { type: "array", items: { type: "object", properties: { target: { type: "string" }, type: { type: "string" } }, required: ["target", "type"] } } },
+				required: ["name"],
+			},
+		},
+		"arg*: {name*, observations: string[], relations: {target*, type*}[]}[]",
+	],
+	["object-without-properties", { type: "object" }, "arg*: object"],
+	["nesting-past-the-depth-cap", { type: "object", properties: { a: { type: "object", properties: { b: { type: "object", properties: { c: { type: "object", properties: { d: { type: "string" } } } } } } } } }, "arg*: {a: {b: {c: object}}}"],
+	["capped-keys", { type: "object", properties: Object.fromEntries("abcdefghij".split("").map((key) => [key, { type: "number" }])) }, "arg*: {a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, ...}"],
+	["too-long-falls-back-to-shallower", { type: "object", properties: { a: { type: "object", properties: Object.fromEntries("abcdefgh".split("").map((key) => [key.repeat(39), { type: "number" }])) } } }, "arg*: {a: object}"],
 ] as [string, Json | undefined, string][]) {
 	test(`the names list shows the type of a required arg: ${label}`, async () => {
 		const parameters = { type: "object", properties: property ? { arg: property } : {}, required: ["arg"] };

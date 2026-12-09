@@ -12,7 +12,7 @@ import { forkRegistry } from "./pi-context/registry.ts";
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { sendNote } from "./pi-context/wake.ts";
-import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, parseLink, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, useLinkSources } from "./pi-context/work/links.ts";
+import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, useLinkSources } from "./pi-context/work/links.ts";
 import { active, askOf, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 
@@ -266,8 +266,8 @@ export default function (pi: ExtensionAPI) {
 			task: Type.Optional(Type.String({ description: "The planned memory task/ name, for add" })),
 			before: Type.Optional(Type.String({ description: "The queued ask to move key in front of, for move. Omit to move key first" })),
 			on: Type.Optional(Type.Union([Type.Literal("user"), Type.Literal("pr")], { description: "For wait: user (default), or pr when the ask waits only on its PR's CI, review or merge" })),
-			ref: Type.Optional(Type.String({ description: "For link, unlink and add: a GitHub PR or issue URL, owner/repo#N with kind, or any ticket, CR or URL" })),
-			kind: Type.Optional(Type.Union([Type.Literal("pr"), Type.Literal("issue")], { description: "For link of owner/repo#N: whether N is a PR or an issue" })),
+			ref: Type.Optional(Type.String({ description: "For link, unlink and add: a GitHub PR or issue URL, owner/repo#N, or any ticket, CR or URL" })),
+			kind: Type.Optional(Type.Union([Type.Literal("pr"), Type.Literal("issue")], { description: "For link of owner/repo#N: whether N is a PR or an issue. Read from GitHub when left out" })),
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
@@ -300,7 +300,8 @@ export default function (pi: ExtensionAPI) {
 				if (!params.text) throw new Error("add needs text");
 				if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}`);
 				const status = active(rows) < cap ? "doing" : "queued";
-				const link = params.ref ? parseLink(params.ref, params.kind) : undefined;
+				const resolved = params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined;
+				const link = resolved instanceof Promise ? await resolved : resolved;
 				rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() });
 				save();
 				const note = link ? await verify(link, true, `. ${key} was added without the link`) : "";
@@ -323,7 +324,8 @@ export default function (pi: ExtensionAPI) {
 			if (!row) throw new Error(`unknown ask "${key}"`);
 			if (params.action === "link" || params.action === "unlink") {
 				if (!params.ref) throw new Error(`${params.action} needs ref`);
-				const link = parseLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind);
+				const resolved = resolveLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind, ctx.cwd);
+				const link = resolved instanceof Promise ? await resolved : resolved;
 				const others = (row.links ?? []).filter((own) => own.ref !== link.ref || own.kind !== link.kind);
 				const added = others.length === (row.links?.length ?? 0);
 				row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;
