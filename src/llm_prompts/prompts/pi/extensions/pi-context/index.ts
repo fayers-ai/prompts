@@ -11,6 +11,7 @@ import { readBridgeConfig, registerChildBridge, trackPrefix, useCacheKey, useLea
 import { maxLive, maxReaders, registerFork, sweepFinished, worktreesRoot } from "./fork.ts";
 import { pruneLanded } from "./merge.ts";
 import { registerForkList } from "./forks/list.ts";
+import { usePrefixCacheKey } from "./forks/cache/prefix-key.ts";
 import { registerGhostCommand } from "./ghost/command.ts";
 import { Recorder, registerRecorder } from "./ghost/recorder.ts";
 import { registerGhostRun } from "./ghost/run.ts";
@@ -51,6 +52,7 @@ export default function (pi: ExtensionAPI) {
 		const recorder = new Recorder();
 		registerRecorder(pi, recorder);
 		registerGhostCommand(pi, recorder);
+		usePrefixCacheKey(pi);
 		trackPrefix(pi);
 		registerBackgroundHooks(pi, background);
 		registerHeadlessAnswer(pi);

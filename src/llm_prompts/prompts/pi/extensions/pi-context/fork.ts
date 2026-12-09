@@ -14,7 +14,7 @@ import { replyText } from "./reply.ts";
 import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { PRIORITY_PARAM, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR, type Priority } from "./forks/slots.ts";
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
-import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-lock.ts"; import { stubWaiters } from "./forks/cache/stub-waiters.ts";
+import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-lock.ts"; import { stubWaiters } from "./forks/cache/stub-waiters.ts"; import { warmMark } from "./forks/cache/cache-life.ts";
 import { createWorktree, dropIfClean, land, PUSH_REMOTE, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
 import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, mainCheckout, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
 import { findModel, tokens } from "./live-view.ts";
@@ -718,7 +718,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			return { content: [{ type: "text", text: [`${queued ? "queued" : "started"} ${cold ?? `fork ${name}`} (background)${queued ? `: starts when ${slotsOf(role, pool).overloaded && params.priority !== "urgent" ? "the machine load drops" : "a running fork finishes"}, at ${params.priority ?? "normal"} priority` : busy ? ": no slot is free now, so it may wait for one once its summary is built" : ""}`, hint].filter(Boolean).join("\n") }], details: { name, runId } };
 		},
 	});
-	/** Starts a cold worker as a copy of the stub shared by the cold workers of its model, effort, role, main checkout and prompt files, in main or a team. The first worker without one builds it under a lock file, and the others, in any session, wait for it to be published, except an urgent one, or one whose pool has a free slot while the build queues, which starts cold without it. */
+	/** Starts a cold worker as a copy of the stub shared by the cold workers of its model, effort, role, main checkout and prompt files, in main or a team. The first worker without one, or whose stub went unused past `CACHE_LIFE_MS`, builds it under a lock file, and the others, in any session, wait for it to be published, except an urgent one, or one whose pool has a free slot while the build queues, which starts cold without it. */
 	const coldTool = {
 		...forkTool,
 		async execute(toolCallId: string, params: Static<typeof forkParams>, signal: AbortSignal | undefined, onUpdate: Parameters<typeof forkTool.execute>[3], ctx: Parameters<typeof forkTool.execute>[4]): Promise<AgentToolResult<unknown>> {
@@ -742,11 +742,11 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const startChild = (task: ForkTask) => forkTool.execute(toolCallId, { ...common, ...task, [STUB_SOURCE]: source, [AGENT_TYPE]: (params as { [AGENT_TYPE]?: string })[AGENT_TYPE] } as Static<typeof forkParams>, signal, onUpdate, ctx);
 			const labelled = (text: string, verb = text.startsWith("queued ") ? "queued" : "started") => ({ content: [{ type: "text" as const, text: text.replace(/^[^\n]*/, (line) => `${verb} ${coldLabel(child.name, params.model!, model)} (background)${verb === "queued" ? (line.split("(background)")[1] ?? "") : ""}`) }], details: { name: child.name } });
 			sweepFinished();
-			if (fs.existsSync(dir)) return labelled(textOf(await startChild(child)));
+			if (warmMark(dir)) return labelled(textOf(await startChild(child)));
 			let started = "", token = lockStub(lock);
 			if (!token && (params.priority === "urgent" || (registry.live().some((run) => run.name === stub && run.queued) && !slotsOf(role).full(role.name === "team", params.priority)))) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
 			if (token) {
-				if (fs.existsSync(dir)) {
+				if (warmMark(dir, true)) {
 					unlockStub(lock, token);
 					return labelled(textOf(await startChild(child)));
 				}
