@@ -85,14 +85,17 @@ describe("work link wakes", () => {
 		["a review GitHub requires", { review_required: "true" }],
 		["the approval label", { review_required: "false", labels: "pending:approval,tests" }],
 	] as const)
-	test(`a PR waiting on ${waits} wakes the lead to pin an ask, and its waiting ask shows as approval`, async () => {
-		const { work, wakes } = await lead();
+	test(`a PR waiting on ${waits} wakes the lead to pin an ask, and its waiting ask shows as approval, also while it waits on the user`, async () => {
+		const { work, wakes, pin } = await lead();
 		pr({ ci: "pass", head: "4e4f59e0123", review_required: "false" });
 		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
 		pr({ ci: "pass", head: "4e4f59e0123", ...fields });
 		const [message] = await wakes(1);
 		assert.match(message.content, /a: acme\/widgets#5 waits on the user's approval at head 4e4f59e: pin an ask for it/);
 		assert.match(await work({ action: "wait", key: "a", on: "pr" }), /^waiting on the user's approval: a\./);
+		assert.match((await work({ action: "list" })) as string, /^approval a: fix a\n {2}acme\/widgets#5 approval$/);
+		pin();
+		assert.match(await work({ action: "wait", key: "a" }), /^waiting on the user's approval: a\./);
 		assert.match((await work({ action: "list" })) as string, /^approval a: fix a\n {2}acme\/widgets#5 approval$/);
 	});
 
