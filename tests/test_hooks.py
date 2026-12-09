@@ -655,6 +655,61 @@ class TestSkillOwnerGate:
             self._edit(plugin, base / "shared" / "skills" / skill / "SKILL.md") is None
         )
 
+    @pytest.mark.parametrize("part", ["SKILL.md", "local.md"])
+    def test_first_overlay_write_to_a_core_skill_is_allowed(
+        self, plugin: AutoReinstallPlugin, roots: tuple[Path, Path], part: str
+    ) -> None:
+        path = roots[1] / "pi" / "skills" / "git-usage" / part
+
+        assert self._edit(plugin, path) is None
+
+    @pytest.mark.parametrize("layout", ["empty", "part-only", "file"])
+    def test_skill_without_skill_md_has_no_owner(
+        self, plugin: AutoReinstallPlugin, roots: tuple[Path, Path], layout: str
+    ) -> None:
+        skill = roots[1] / "shared" / "skills" / "half"
+        if layout == "empty":
+            skill.mkdir(parents=True)
+        else:
+            _write(skill / "local.md" if layout == "part-only" else skill, "# x\n")
+
+        path = roots[0] / "shared" / "skills" / "half" / "SKILL.md"
+
+        assert self._edit(plugin, path) is None
+
+    def test_block_names_the_overlay_the_installer_picks(
+        self, plugin: AutoReinstallPlugin, roots: tuple[Path, Path], tmp_path: Path
+    ) -> None:
+        core, overlay = roots
+        _write(core / "shared" / "skills" / "chat-watch" / "SKILL.md", "# c\n")
+        low = tmp_path / "low" / "src" / "low_prompts" / "prompts"
+        low.mkdir(parents=True)
+        plugin._source_dirs = [core, overlay, low]
+
+        result = self._edit(
+            plugin, low / "shared" / "skills" / "chat-watch" / "SKILL.md"
+        )
+
+        assert result is not None
+        assert result.block is not None
+        assert str(overlay) in result.block
+
+    def test_package_relative_path_is_checked(
+        self,
+        plugin: AutoReinstallPlugin,
+        roots: tuple[Path, Path],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        package = tmp_path / "wt" / "src" / "llm_prompts"
+        package.mkdir(parents=True)
+        monkeypatch.chdir(package)
+
+        result = self._edit(plugin, Path("prompts/shared/skills/chat-watch/SKILL.md"))
+
+        assert result is not None
+        assert result.block is not None
+
 
 class TestPromptSizeGate:
     """Tests for the PreToolUse prompt-size gate added by `_gate_edit`."""
