@@ -450,6 +450,15 @@ describe("inline-work guard", () => {
 		}
 	});
 
+	test("judges a parallel batch on the work completed before it", async () => {
+		const ext = await main();
+		await work(ext, 2);
+		const batch = ["fail", "succeed", "also-succeed"].map((toolCallId) => ({ toolName: "ls", toolCallId, input: {} }));
+		for (const call of batch) assert.equal(await ext.fire("tool_call", call), undefined, call.toolCallId);
+		for (const call of batch) await ext.fire("tool_execution_end", { ...call, isError: call.toolCallId === "fail" });
+		assert.equal(await blocked(ext, "ls"), true);
+	});
+
 	test("does not count exempt calls or nested calls", async () => {
 		const ext = await main();
 		await ext.fire("input", { text: "look at @src/x/roles.ts", source: "interactive" });

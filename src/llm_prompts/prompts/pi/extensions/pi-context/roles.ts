@@ -368,7 +368,7 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		const target = (input as { path?: unknown }).path;
 		if (toolName === "read" && typeof target === "string" && target && (mayRead(target, cwd) || [...named].some((word) => samePath(word, target, cwd)))) return undefined;
 		const limit = typeof settings.limit === "number" ? settings.limit : INLINE_WORK_LIMIT;
-		if (calls + pending.size < limit) return void pending.add(toolCallId);
+		if (calls < limit) return void pending.add(toolCallId);
 		return { block: true, reason: `${calls} work calls ran inline since the last fork or checkpoint rewind. Nothing in this call ran. Delegate this work to a fork, or checkpoint rewind the finished detour, then retry. Write files with the write tool, not a shell command.` };
 	});
 }
