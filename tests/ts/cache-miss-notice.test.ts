@@ -56,6 +56,21 @@ describe("cache miss notice", () => {
 		assert.match(out.message.content, /^\[cache\] miss: 139k re-written .* after a thinking level change to high\. /);
 		assert.equal(await ext.fire("tool_result", result), undefined);
 	});
+	for (const [name, previousTimestamp, cacheRead, gapMin, cause] of [
+		["names the idle gap, not the idle fold or message change it caused, after the cache expired", 1, 0, 93, "a 93 min idle gap"],
+		["names the fold after a long gap that still read the cache", 1, 1_000, 93, "a context fold"],
+		["names the fold when the previous request has no timestamp", undefined, 0, 93, "a context fold"],
+	] as const) {
+		test(name, async () => {
+			const ext = await loadExtension("cache-miss-notice");
+			const previous = { ...assistant(100_000, 40_000, 0), timestamp: previousTimestamp };
+			ext.ctx.sessionManager.getBranch = () => [{ type: "message", message: previous }, { type: "custom", customType: "context-fold" }] as never;
+			await ext.fire("before_provider_request", { payload: { system: "s", messages: [{ role: "user", content: text("a") }, { role: "user", content: text("b") }] } });
+			await ext.fire("before_provider_request", { payload: { system: "s", messages: [{ role: "user", content: text("folded") }] } });
+			await ext.fire("message_end", { message: assistant(cacheRead, 140_000, 1 + gapMin * 60_000) });
+			assert.match((await ext.fire("tool_result", result)).content[1].text, new RegExp(` after ${cause}\\. `));
+		});
+	}
 	const text = (value: string, marked = false) => [{ type: "text", text: value, ...(marked ? { cache_control: { type: "ephemeral" } } : {}) }];
 	for (const [name, second, cause] of [
 		["names an earlier request message that changed", [{ role: "user", content: text("a") }, { role: "user", content: text("b") }, { role: "assistant", content: text("c", true) }], "a change to request message 2 (user)"],

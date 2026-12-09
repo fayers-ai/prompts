@@ -44,7 +44,7 @@ const cacheTtlMs = () => (process.env.PI_CACHE_RETENTION === "long" ? 60 : 5) * 
 
 const asRequest = (entry: Entry): Request | undefined => {
 	if (entry.type === "usage" && entry.kind === "cache_warm" && entry.usage) return { usage: entry.usage, timestamp: Date.parse(entry.timestamp ?? "") };
-	if (entry.type === "message" && entry.message?.role === "assistant" && entry.message.usage) return { usage: entry.message.usage, timestamp: entry.message.timestamp ?? 0 };
+	if (entry.type === "message" && entry.message?.role === "assistant" && entry.message.usage) return { usage: entry.message.usage, timestamp: entry.message.timestamp ?? Number.NaN };
 };
 
 const entryCause = (entry: Entry): string | undefined => {
@@ -66,11 +66,14 @@ function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = 
 	const missTokens = installedOr("cacheMissTokens", MISS_TOKENS);
 	if (usage.cacheWrite < missTokens || missed < missTokens) return;
 	const gap = current.timestamp - prev.timestamp;
+	const idle = gap > cacheTtlMs() ? `a ${Math.round(gap / 60_000)} min idle gap` : undefined;
 	const cause =
+		(usage.cacheRead === 0 ? idle : undefined) ??
 		entries.slice(start + 1).map(entryCause).filter(Boolean).at(-1) ??
 		(prefixChanges.length > 0 ? `a ${prefixChanges.map((part) => PREFIX_NAMES[part] ?? part).join(" and ")} change` : undefined) ??
 		messageChange ??
-		(gap > cacheTtlMs() ? `a ${Math.round(gap / 60_000)} min idle gap` : "cause unknown");
+		idle ??
+		"cause unknown";
 	const paid = usage.input + usage.cacheWrite;
 	const cost = usage.cost && paid > 0 && usage.cacheRead > 0 ? missed * Math.max(0, (usage.cost.input + usage.cost.cacheWrite) / paid - usage.cost.cacheRead / usage.cacheRead) : undefined;
 	const price = cost === undefined ? "" : ` (~$${cost.toFixed(2)})`;
