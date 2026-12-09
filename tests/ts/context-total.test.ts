@@ -237,7 +237,7 @@ test("the report counts only live sessions and the footer shows the billed tree 
 	);
 	assert.equal(ext.module.formatContext(sample, 45_000), "\u03a39.0M 45k/min");
 	assert.equal(ext.module.formatContext(bare, 0), "\u03a30 0/min partial");
-	assert.equal(ext.module.formatContext({ ...bare, partial: false, tree: { tokens: 4_626_900_000, cost: 0 } }, 2_800_000), "\u03a34.6G 2.8M/min");
+	assert.equal(ext.module.formatContext({ ...bare, partial: false, tree: { tokens: 4_626_900_000, cost: 0 } }, 2_800_000), "\u03a34.6B 2.8M/min");
 	assert.equal(ext.module.formatCost({ ...bare, session: { tokens: 0, cost: 585.57 }, tree: { tokens: 0, cost: 765.04 } }), "$586/$765");
 });
 
