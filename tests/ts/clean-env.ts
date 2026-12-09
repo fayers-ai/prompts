@@ -1,4 +1,4 @@
-// Deletes the env vars a pi session sets for itself and its delegates, so the TS tests see the same env in a pi shell as in CI. Gives each test process its own temp root, removed when it exits or is terminated. Reports a load average of zero, so forks never wait on the test machine's load.
+// Deletes the env vars a pi session sets for itself and its delegates, so the TS tests see the same env in a pi shell as in CI. Gives each test process its own temp root, removed when it exits or is terminated. A killed run's root is swept by the next run. Reports a load average of zero, so forks never wait on the test machine's load.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,7 +20,31 @@ export const isPiSessionVar = (key: string) => PI_SESSION_VARS.has(key) || /^PI_
 for (const key of Object.keys(process.env)) if (isPiSessionVar(key)) delete process.env[key];
 os.loadavg = () => [0, 0, 0];
 
-const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "llm-prompts-tests-"));
+const PREFIX = "llm-prompts-tests-";
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const isAlive = (pid: number) => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code !== "ESRCH";
+	}
+};
+// Removes the temp roots of runs that were killed without a chance to clean up: their process is gone, or they are over a day old.
+export const sweepStaleTempRoots = (base: string, now = Date.now()) => {
+	for (const name of fs.readdirSync(base)) {
+		if (!name.startsWith(PREFIX)) continue;
+		const dir = path.join(base, name);
+		try {
+			const pid = /^(\d+)-/.exec(name.slice(PREFIX.length))?.[1];
+			if (now - fs.statSync(dir).mtimeMs > MAX_AGE_MS || (pid !== undefined && !isAlive(Number(pid)))) fs.rmSync(dir, { recursive: true, force: true });
+		} catch {
+			// another run removed it first
+		}
+	}
+};
+sweepStaleTempRoots(os.tmpdir());
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `${PREFIX}${process.pid}-`));
 process.env.TMPDIR = tempRoot;
 const removeTempRoot = () => fs.rmSync(tempRoot, { recursive: true, force: true });
 process.on("exit", removeTempRoot);
