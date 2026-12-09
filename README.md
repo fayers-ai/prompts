@@ -75,7 +75,8 @@
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
-| src/llm\_prompts/git/conflict/base.py                                    |        9 |        0 |    100% |           |
+| src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
+| src/llm\_prompts/git/conflict/pending.py                                 |       16 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
 | src/llm\_prompts/git/main\_sync.py                                       |      662 |       24 |     96% |244, 302-303, 315, 447-448, 533, 675-676, 839, 922, 949-950, 1106, 1187, 1206-1207, 1225, 1242, 1255, 1259, 1295, 1360, 1426 |
 | src/llm\_prompts/git/network.py                                          |       41 |        0 |    100% |           |
@@ -85,11 +86,12 @@
 | src/llm\_prompts/github/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/any\_repo.py                                     |       87 |        7 |     92% |134-135, 145-146, 151-153 |
 | src/llm\_prompts/github/api.py                                           |      151 |        5 |     97% |87, 323-324, 331-335 |
-| src/llm\_prompts/github/contribute.py                                    |     1684 |       65 |     96% |144, 286-287, 549-550, 781, 966-968, 991, 1249, 1252, 1309, 1320, 1430-1431, 1487, 1591, 1637-1638, 1651, 2086, 2094, 2096, 2106-2107, 2149-2150, 2349-2350, 2371, 2387-2388, 2397-2398, 2418, 2431-2432, 2507, 2736-2741, 2745, 2783-2789, 2912, 2958-2959, 2993, 3050, 3138, 3197-3219, 3332, 3477 |
+| src/llm\_prompts/github/contribute.py                                    |     1685 |       65 |     96% |146, 288-289, 551-552, 783, 968-970, 993, 1251, 1254, 1311, 1322, 1432-1433, 1489, 1593, 1639-1640, 1653, 2088, 2096, 2098, 2108-2109, 2151-2152, 2339-2340, 2361, 2377-2378, 2387-2388, 2408, 2421-2422, 2497, 2726-2731, 2735, 2773-2779, 2902, 2958-2959, 2993, 3051, 3137, 3196-3218, 3331, 3476 |
 | src/llm\_prompts/github/pr.py                                            |      186 |        9 |     95% |121-137, 164, 384-385 |
 | src/llm\_prompts/github/ready\_wait.py                                   |       52 |        2 |     96% |   102-103 |
 | src/llm\_prompts/github/state/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/state/foreign.py                                 |       15 |        0 |    100% |           |
+| src/llm\_prompts/github/state/pull\_requests.py                          |       28 |        1 |     96% |        43 |
 | src/llm\_prompts/github/state/unrecorded.py                              |       11 |        1 |     91% |        23 |
 | src/llm\_prompts/github/unready.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/guards/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
@@ -291,7 +293,7 @@
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
 | tests/test\_conftest.py                                                  |      113 |        4 |     96% |186-188, 201 |
 | tests/test\_contribute.py                                                |      508 |        0 |    100% |           |
-| tests/test\_contribute\_worktrees.py                                     |     2886 |        0 |    100% |           |
+| tests/test\_contribute\_worktrees.py                                     |     2912 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |       95 |        0 |    100% |           |
@@ -381,7 +383,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51697** |  **935** | **98%** |           |
+| **TOTAL**                                                                | **51770** |  **936** | **98%** |           |
 
 
 ## Setup coverage badge
