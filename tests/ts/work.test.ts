@@ -443,6 +443,48 @@ describe("work", () => {
 			assert.match(await work({ action: "list" }), /^waiting a/);
 		});
 
+		test("a link that fails reads in a row flags its waiting ask stale and wakes the lead, and a good read clears it", async () => {
+			const sent: any[] = [];
+			const { ext, work, ctx } = await load(2, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
+			report(prLine("o/r#1", {}));
+			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
+			await work({ action: "wait", key: "a", on: "pr" });
+			const readUntil = async (done: () => boolean) => {
+				const deadline = Date.now() + 10_000;
+				while (!done() && Date.now() < deadline) {
+					await ext.fire("session_start", { reason: "reload" }, ctx);
+					await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+					await new Promise((resolve) => setTimeout(resolve, 50));
+				}
+			};
+			report();
+			await readUntil(() => sent.length > 0);
+			const [message, options] = sent[0];
+			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
+			assert.match(message.content, /a \(o\/r#1 could not be read 3 times in a row: check it still exists\)/);
+			report(prLine("o/r#1", {}));
+			await readUntil(() => !ext.module.workNote(ctx).includes("stale"));
+			assert.equal(ext.module.workNote(ctx), "[work: 0/2]");
+		});
+
+		test("a read that moves an ask to waiting on its PR wakes the lead to start the next queued ask", async () => {
+			const registry = Symbol.for("pi-context.registry");
+			(globalThis as any)[registry] = { all: () => [{ name: "w", task: "fix a", work: "a", state: "done", endedAt: Date.now() }], live: () => [], onChange: () => () => {} };
+			try {
+				const sent: any[] = [];
+				const { work } = await load(1, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
+				report(prLine("o/r#1", { ci: "pass" }));
+				await work({ action: "add", key: "a", text: "fix a" });
+				await work({ action: "add", key: "b", text: "fix b" });
+				await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/1" });
+				const [message, options] = await waitForEntry(() => sent, () => true, 5000);
+				assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
+				assert.match(message.content, /work: a waits on its PRs\. Next queued: b\. Start it now\./);
+			} finally {
+				delete (globalThis as any)[registry];
+			}
+		});
+
 		test("the PR a finished fork's reply names links to the ask it staffed", async () => {
 			const registry = Symbol.for("pi-context.registry");
 			const listeners: ((run: object) => void)[] = [];

@@ -13,8 +13,11 @@ const GITHUB_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(
 const SHORT_REF = /^([\w.-]+\/[\w.-]+)#(\d+)$/;
 const GITHUB_URLS = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+/g;
 
-/** A link of an ask: a ref a link source matched, such as a GitHub PR or issue as `owner/repo#N`, or any other text (kind `link`), which is shown but never read. `events` holds what the last read showed, and `readAt` the UTC time it started. */
-export type Link = { ref: string; kind: string; state?: string; events?: string[]; comments?: string; seen?: string; readAt?: string };
+/** How many reads in a row a tracked link can fail before its ask shows as stale. */
+const MISS_LIMIT = 3;
+
+/** A link of an ask: a ref a link source matched, such as a GitHub PR or issue as `owner/repo#N`, or any other text (kind `link`), which is shown but never read. `events` holds what the last read showed, `readAt` the UTC time it started, and `misses` how many reads in a row left it out. */
+export type Link = { ref: string; kind: string; state?: string; events?: string[]; comments?: string; seen?: string; readAt?: string; misses?: number };
 type Fields = Record<string, string>;
 
 /**
@@ -212,14 +215,19 @@ const wakeText = (event: string) => {
 	return WAKE_TEXT[name]?.(detail.join(" "));
 };
 
-/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read, and whether any of those is `urgent`, one not in QUIET_EVENTS. */
-export function applyStates(links: Link[], states: Map<string, Read>): { changed: boolean; woke: string[]; urgent: boolean } {
+/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` the read left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read, and whether any of those is `urgent`, one not in QUIET_EVENTS. */
+export function applyStates(links: Link[], states: Map<string, Read>, tracked: Link[] = []): { changed: boolean; woke: string[]; urgent: boolean } {
 	let changed = false;
 	let urgent = false;
 	const woke: string[] = [];
 	for (const link of links) {
 		const read = link.kind === "link" ? undefined : states.get(`${link.kind} ${link.ref}`);
-		if (!read) continue;
+		if (!read) {
+			if (tracked.some((own) => own.ref === link.ref && own.kind === link.kind)) [link.misses, changed] = [(link.misses ?? 0) + 1, true];
+			continue;
+		}
+		changed ||= link.misses !== undefined;
+		delete link.misses;
 		const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];
 		woke.push(...new Set(fresh.flatMap((event) => wakeText(event) ?? []).map((text) => `${link.ref} ${text}`)));
 		urgent ||= fresh.some((event) => wakeText(event) && !QUIET_EVENTS.has(event.split(" ")[0]));
@@ -268,6 +276,8 @@ function waitingReason(links: Link[]): string | undefined {
 /** Why an ask's links say its status no longer fits, or undefined. A doing ask with a live fork has none, because the fork owns its PR. */
 export function linkReason({ status, on, links = [] }: { status: string; on?: "pr"; links?: Link[] }, staffed: boolean): string | undefined {
 	if (status === "done" || (status === "doing" && staffed)) return undefined;
+	const lost = links.find((link) => (link.misses ?? 0) >= MISS_LIMIT);
+	if (lost) return `${lost.ref} could not be read ${MISS_LIMIT} times in a row: check it still exists`;
 	const own = changes(links);
 	const waiting = status === "waiting" && on === "pr";
 	if (waiting) {

@@ -119,12 +119,12 @@ const nextLine = (rows: WorkRow[], ctx: Session) => {
 };
 const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "done").flatMap((row) => row.links ?? []).filter((link) => link.kind !== "link" && !link.events?.includes("merged"));
 
-/** Moves each doing ask whose forks all ended and whose PRs are ready to merge to waiting on them. */
-function waitAsks(rows: WorkRow[]): boolean {
+/** Moves each doing ask whose forks all ended and whose PRs are ready to merge to waiting on them, and returns their keys. */
+function waitAsks(rows: WorkRow[]): string[] {
 	const runs = forkRegistry();
 	const ready = rows.filter((row) => row.status === "doing" && prsReady(row.links) && ownForks(row, rows, runs?.all() ?? []).length && !ownForks(row, rows, [...(runs?.live() ?? []), ...liveProcesses()]).length);
 	for (const row of ready) Object.assign(row, { status: "waiting", on: "pr", at: Date.now() });
-	return ready.length > 0;
+	return ready.map((row) => row.key);
 }
 
 /** Ends each ask waiting on PRs that all merged, and returns the line that says so, or "". */
@@ -180,18 +180,19 @@ export default function (pi: ExtensionAPI) {
 			const before = new Set(staleAsks(ctx, true).map(({ key, reason }) => `${key} ${reason}`));
 			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 			const rows = readFile(file).rows;
-			const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states) }));
+			const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states, tracked) }));
 			const changed = applied.some((row) => row.changed);
 			const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${link.ref}`)) : [];
 			const woke = [...applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)), ...missed].join(", ");
 			const waited = waitAsks(rows);
 			const landed = landAsks(rows, ctx);
-			if (!changed && !landed && !waited && !missed.length) return;
+			const next = waited.length && !landed ? nextLine(rows, ctx) : "";
+			if (!changed && !landed && !waited.length && !missed.length) return;
 			writeFile(file, rows);
 			refresh(ctx);
 			const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
-			const content = [woke && `work: ${woke}.`, landed, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
-			const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(landed && nextLine(rows, ctx));
+			const content = [woke && `work: ${woke}.`, landed, next && `work: ${waited.join(", ")} waits on its PRs.${next}`, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
+			const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(next) || Boolean(landed && nextLine(rows, ctx));
 			if (content) sendNote(pi, { customType: LINKS_TYPE, content, display: false }, wakes);
 		})().finally(() => (reading = undefined));
 		return reading;
@@ -216,7 +217,7 @@ export default function (pi: ExtensionAPI) {
 	function settleAsks(ctx: ExtensionContext): void {
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 		const rows = readFile(file).rows;
-		const waited = waitAsks(rows);
+		const waited = waitAsks(rows).length > 0;
 		const landed = landAsks(rows, ctx);
 		if (!waited && !landed) return;
 		writeFile(file, rows);
