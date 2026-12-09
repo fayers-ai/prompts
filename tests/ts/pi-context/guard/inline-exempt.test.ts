@@ -44,11 +44,11 @@ describe("inline-work guard exemptions", () => {
 		for (const command of ["gh pr view 1 && cat > f <<'EOF'\nx\nEOF", "cat > f <<'EOF'\nx\nEOF", "echo $(rm -r x) > f && gh pr view 1", "cat <(rm -r x) > f && gh pr view 1", "cat a > f && rm -r x && gh pr view 1"]) assert.equal(await blocked(ext, "bash", { command }), true, command);
 	});
 
-	test("the block says nothing in the call ran and to write files with the write tool", async () => {
+	test("the block says nothing in the call ran", async () => {
 		const ext = await main();
 		await work(ext);
 		const reason = (await call(ext, "bash", { command: "pwd" }))?.reason ?? "";
 		assert.match(reason, /Nothing in this call ran\./);
-		assert.match(reason, /write tool/);
+		assert.match(reason, /^3 work calls ran inline since the last fork or checkpoint rewind\. Nothing in this call ran\. /);
 	});
 });

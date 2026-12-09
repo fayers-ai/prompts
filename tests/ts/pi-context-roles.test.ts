@@ -489,8 +489,7 @@ describe("inline-work guard", () => {
 		await ext.fire("tool_result", { toolName: "checkpoint", details: { action: "rewind", target: "-1" }, content: [], isError: false });
 		await work(ext, 3);
 		const reason = ((await ext.fire("tool_call", { toolName: "bash", input: { command: "ls" } })) as { reason?: string } | undefined)?.reason ?? "";
-		assert.match(reason, /Delegate this work to a fork, or checkpoint rewind the finished detour, then retry\./);
-		assert.doesNotMatch(reason, /\bmark\b/);
+		assert.match(reason, /Fork one reader for this lookup and the research after it, or checkpoint rewind a finished detour\. A repeat call does not count\. A mark does not reset the count\.$/);
 	});
 
 	test("does not count reads of the agent dir's rules and skills or the loaded skill files", async () => {
