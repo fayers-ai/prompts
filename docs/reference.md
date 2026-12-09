@@ -195,7 +195,7 @@ watcher_model = "<provider>/<id>"
 watcher_budget_usd = 2
 ```
 
-The memory watcher works the same way in any pi lead session, with or without maintenance mode. It lists the lasting user preferences and facts a turn shows as memory candidates in the next note, which the lead writes itself. With both watchers on the same model, one call serves both and its cost splits evenly between their budgets. Each budget stops only its own watcher. A config with the old `maintenance.watcher_memories = "suggest"` and no `memory.watcher` turns the memory watcher on with `maintenance.watcher_model` and `maintenance.watcher_budget_usd`:
+The memory watcher works the same way in any pi lead session, with or without maintenance mode. It lists the lasting user preferences and facts a turn shows as memory candidates in the next note, which the lead writes itself. It also saves them in the pi session as a `memory-candidates` entry, `{"findings": [{"kind": "memory_candidates", "quote": "..."}]}`, for other tools to read. With both watchers on the same model, one call serves both and its cost splits evenly between their budgets. Each budget stops only its own watcher. A config with the old `maintenance.watcher_memories = "suggest"` and no `memory.watcher` turns the memory watcher on with `maintenance.watcher_model` and `maintenance.watcher_budget_usd`:
 
 ```toml
 [memory]
@@ -206,7 +206,7 @@ watcher_budget_usd = 1
 
 In pi, each watcher's findings also show as a notice in the UI when they arrive. `/watcher` shows each watcher's state, spend and recent findings, which a reload keeps.
 
-To add a watcher, add a `[[watchers]]` table. `flags` maps each reply key to what it flags. A finding shows as the key with spaces, such as `forgot instruction`. `scope = "lead"` (the default) watches every pi lead session, and `"maintenance"` only maintenance mode. `model` and `budget_usd` work like the built-in ones. `enabled = false` turns it off. Watchers on the same model share one call per turn, and `llm-prompts settings` reports a malformed entry:
+To add a watcher, add a `[[watchers]]` table. `flags` maps each reply key to what it flags. A finding shows as the key with spaces, such as `forgot instruction`. `scope = "lead"` (the default) watches every pi lead session, and `"maintenance"` only maintenance mode. `model` and `budget_usd` work like the built-in ones. `enabled = false` turns it off. `session_entry` saves its findings in the pi session as an entry of that custom type, in the memory watcher's shape. Watchers on the same model share one call per turn, and `llm-prompts settings` reports a malformed entry:
 
 ```toml
 [[watchers]]

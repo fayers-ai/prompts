@@ -86,6 +86,11 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
             )
         if entry.get("scope", "lead") not in WATCHER_SCOPES:
             errors.append(f"{where} scope must be one of {', '.join(WATCHER_SCOPES)}")
+        entry_type = entry.get("session_entry")
+        if "session_entry" in entry and not (
+            isinstance(entry_type, str) and entry_type
+        ):
+            errors.append(f"{where} session_entry must be a non-empty string")
     return errors
 
 
@@ -102,6 +107,7 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
             "budgetUsd": entry.get("budget_usd", 0),
             "scope": entry.get("scope", "lead"),
             "enabled": entry.get("enabled", True),
+            "sessionEntry": entry.get("session_entry", ""),
         }
         for entry in config.get("watchers", [])
     ] or None

@@ -282,11 +282,25 @@ describe("watcher registry", () => {
 		assert.deepEqual((ext.ctx as any).notices, [['Memory watcher flagged:\n- memory candidate: "always use uv"', "warning"]]);
 	});
 
+	test("saves the findings of each watcher with a session entry type as one entry of that type", async () => {
+		const text = JSON.stringify({ ...FINDINGS, forgot_instruction: { quote: "used pip", confidence: 0.9 } });
+		const forks = { maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/small", watchers: [{ ...custom, sessionEntry: "forgetting-findings" }] };
+		const { ext, turn } = await load(forks, false, undefined, text);
+		await turn("always use uv");
+		assert.deepEqual(
+			ext.pi.appended.filter(([type]) => type !== "watcher-state"),
+			[
+				["memory-candidates", { findings: [{ kind: "memory_candidates", quote: "always use uv" }] }],
+				["forgetting-findings", { findings: [{ kind: "forgot_instruction", quote: "used pip" }] }],
+			],
+		);
+	});
+
 	test("/watcher keeps each watcher's spend, calls and findings across a reload", async () => {
 		const forks = { maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small" };
 		const first = await load(forks);
 		await first.turn("always use uv");
-		const saved = first.ext.pi.appended.at(-1)!;
+		const saved = first.ext.pi.appended.filter(([type]) => type === "watcher-state").at(-1)!;
 		const second = await load(forks);
 		const branch = [{ type: "custom", customType: saved[0], data: saved[1] }];
 		await second.ext.fire("session_start", { reason: "reload" }, { ...second.ext.ctx, sessionManager: { ...(second.ext.ctx as any).sessionManager, getBranch: () => branch } });

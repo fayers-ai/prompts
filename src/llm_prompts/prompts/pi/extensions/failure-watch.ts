@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { detach } from "./core/detached.js";
-import { MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, type Watcher, type WatcherState, budgetReached, freshState, savedStates, deltaLine, findingLines, maxCallCost, missingModel, watcherNote, watcherPrompt, watcherRegistry } from "./core/watcher.js";
+import { MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, type Finding, type Watcher, type WatcherState, budgetReached, freshState, savedStates, deltaLine, findingLine, maxCallCost, missingModel, watcherNote, watcherFindings, watcherPrompt, watcherRegistry } from "./core/watcher.js";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
 import { expandHome } from "./pi-context/roles.ts";
@@ -162,29 +162,29 @@ function watchRetrospective(pi: ExtensionAPI) {
 	});
 }
 
-/** One watcher call's cost, token counts, finding note lines per watcher and any failure. */
-type WatcherCall = { cost: number; inputTokens: number; outputTokens: number; lines: Record<string, string[]>; failure: string | undefined };
+/** One watcher call's cost, token counts, findings per watcher and any failure. */
+type WatcherCall = { cost: number; inputTokens: number; outputTokens: number; found: Record<string, Finding[]>; failure: string | undefined };
 type Model = NonNullable<ReturnType<ExtensionContext["modelRegistry"]["find"]>>;
 
 /** The watchers in the registry, read from pi-context/forks.json on each call. */
 const registry = () => watcherRegistry((key) => installedValue(key));
 
-/** Asks the watcher model about one turn for these watchers, records the call's usage for the session totals, and returns the call's cost, token counts, the note lines of each watcher's findings, and any failure. */
+/** Asks the watcher model about one turn for these watchers, records the call's usage for the session totals, and returns the call's cost, token counts, each watcher's findings, and any failure. */
 async function askWatcher(pi: ExtensionAPI, ctx: ExtensionContext, model: Model, watchers: Watcher[], turn: string): Promise<WatcherCall> {
 	const answer = await ctx.modelRegistry
 		.streamSimple(model, { systemPrompt: watcherPrompt(watchers), messages: [{ role: "user", content: turn, timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS, cacheRetention: "none" })
 		.result();
 	if (answer.usage) pi.appendUsage({ kind: "watcher", provider: model.provider, model: model.id, usage: answer.usage, note: watchers.map(({ name }) => name).join(", ") });
 	const usage = { cost: answer.usage?.cost?.total ?? 0, inputTokens: answer.usage?.input ?? 0, outputTokens: answer.usage?.output ?? 0 };
-	if (answer.stopReason === "error" || answer.stopReason === "aborted") return { ...usage, lines: {}, failure: answer.errorMessage ?? answer.stopReason };
+	if (answer.stopReason === "error" || answer.stopReason === "aborted") return { ...usage, found: {}, failure: answer.errorMessage ?? answer.stopReason };
 	const text = answer.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
-	const lines = findingLines(text, watchers);
-	return { ...usage, lines: lines ?? {}, failure: lines ? undefined : "the reply is not valid JSON" };
+	const found = watcherFindings(text, watchers);
+	return { ...usage, found: found ?? {}, failure: found ? undefined : "the reply is not valid JSON" };
 }
 
 /** Asks the watcher model about one turn like askWatcher, returns a rejected call as a failure with no cost, and reports the call for each watcher. */
 async function askAndReport(...args: Parameters<typeof askWatcher>) {
-	const call = await askWatcher(...args).catch((error: unknown): WatcherCall => ({ cost: 0, inputTokens: 0, outputTokens: 0, lines: {}, failure: String(error) }));
+	const call = await askWatcher(...args).catch((error: unknown): WatcherCall => ({ cost: 0, inputTokens: 0, outputTokens: 0, found: {}, failure: String(error) }));
 	for (const [index, { name }] of args[3].entries()) reportCall(args[0], name, args[2], call, index, args[3].length);
 	return call;
 }
@@ -195,8 +195,8 @@ const shareOf = (value: number, index: number, count: number, part = (each: numb
 
 /** Emits the `index`th watcher's share of a call (its model, outcome code, cost and counts split across the `count` watchers it served), never its turn or finding text. No call means the budget skipped it. */
 function reportCall(pi: ExtensionAPI, watcher: string, model: { provider: string; id: string }, call?: WatcherCall, index = 0, count = 1) {
-	const { cost = 0, inputTokens = 0, outputTokens = 0, lines = {}, failure = undefined } = call ?? {};
-	const findings = lines[watcher]?.length ?? 0;
+	const { cost = 0, inputTokens = 0, outputTokens = 0, found = {}, failure = undefined } = call ?? {};
+	const findings = found[watcher]?.length ?? 0;
 	const outcome = !call ? "budget" : failure ? "failed" : findings ? "findings" : "clean";
 	const split = (value: number) => shareOf(value, index, count, Math.floor);
 	pi.events.emit(WATCHER_EVENT, { watcher, model: `${model.provider}/${model.id}`, outcome, cost: shareOf(cost, index, count), inputTokens: split(inputTokens), outputTokens: split(outputTokens), findings });
@@ -282,15 +282,17 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 		return [...byModel.values()].map(({ model, watchers }) => ({ model, watchers: affordable(model, watchers, turn) })).filter(({ watchers }) => watchers.length);
 	};
 
-	/** Adds the `index`th of `count` shares of the call to the watcher's spend and calls, saves the state, stops it at its budget, and returns its finding lines. */
+	/** Adds the `index`th of `count` shares of the call to the watcher's spend and calls, saves the state and any findings to the watcher's session entry, stops it at its budget, and returns its finding lines. */
 	const charge = (watcher: Watcher, call: WatcherCall, index: number, count: number) => {
-		const lines = call.lines[watcher.name] ?? [];
+		const found = call.found[watcher.name] ?? [];
+		const lines = found.map(findingLine(watcher));
 		const each = stateOf(watcher.name);
 		each.spent += shareOf(call.cost, index, count);
 		each.calls++;
 		each.recent = [...each.recent, ...lines].slice(-RECENT_FINDINGS);
 		if (watcher.budget > 0 && each.spent >= watcher.budget) exhaust(watcher);
 		pi.appendEntry(STATE_ENTRY, Object.fromEntries(state));
+		if (watcher.sessionEntry && found.length) pi.appendEntry(watcher.sessionEntry, { findings: found });
 		return lines;
 	};
 
