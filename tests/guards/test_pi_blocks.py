@@ -182,9 +182,9 @@ def test_full_read_guard_blocks_a_partial_read_of_a_skill(
     )
 
 
-def test_full_read_guard_blocks_a_shell_filter_of_a_skill(
+def test_full_read_guard_runs_a_shell_filter_of_a_skill_with_its_text(
     skill: Path, tmp_path: Path
 ) -> None:
-    assert_blocked(
-        pi_call("bash", {"command": f"head {skill} | wc -l"}, tmp_path), "in full"
-    )
+    run = pi_call("bash", {"command": f"grep x {skill} && true"}, tmp_path)
+    assert run.returncode == 0, run
+    assert "line 100" in run.stdout
