@@ -35,7 +35,7 @@ async function load(repo: string) {
 	const call = (tool: string, input: object) => use({ tool: `mcp__fai__${tool}`, ...input });
 	const fork = (input: object) => call("fork", input);
 	const resume = (input: object) => call("fork_resume", input);
-	const finish = (agentId: string) => Promise.all(mod.fire("turn.complete", $, { agentId, isAborted: false, reason: "answer" }));
+	const finish = (agentId: string, answer = "done") => Promise.all(mod.fire("turn.complete", $, { agentId, answer, isAborted: false, reason: "answer" }));
 	return { spawned, appended, sent, use, fork, resume, finish };
 }
 
@@ -46,20 +46,20 @@ test("a writer fork works in its own worktree and its commits land on the main c
 	const dir = spawned[0].cwd;
 	assert.notEqual(dir, repo);
 	commit(dir, "fix.txt", "fixed", "fix the thing");
-	await finish("agent1");
+	await finish("agent1", "Fixed it.");
 	assert.deepEqual(subjects(repo, "-1"), ["fix the thing"]);
 	assert.ok(!fs.existsSync(dir));
-	assert.match(appended[0], /fork fix landed/);
+	assert.match(appended[0], /^fork fix landed .*\n\nFixed it\.$/s);
 	assert.equal(path.basename(path.dirname(dir)), `${path.basename(repo)}-worktrees`);
 });
 
-test("a reader fork works in the repository, and nothing lands when its turn ends", async () => {
+test("a reader fork works in the repository, and its answer arrives as a note when its turn ends", async () => {
 	const repo = newRepo();
 	const { spawned, appended, fork, finish } = await load(repo);
 	await fork({ name: "look", task: "Read it." });
 	assert.equal(spawned[0].cwd, repo);
-	await finish("agent1");
-	assert.deepEqual(appended, []);
+	await finish("agent1", "It says hello.");
+	assert.deepEqual(appended, ["fork look done: It says hello."]);
 });
 
 test("a resumed writer gets the new task and its worktree back, and its next commits land too", async () => {

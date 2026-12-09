@@ -11,8 +11,8 @@ const FORK_RESUME_DESCRIPTION =
 const forks = new Map()
 /** The agentId of each fork, and its worktree when it is a writer, by name. */
 const agents = new Map()
-/** The agentId of each reader fork. */
-const readers = new Set()
+/** The name of each reader fork, by agentId. */
+const readers = new Map()
 /** The tools a reader may not call, besides MCP tools with "write" in their name. */
 const READER_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Agent', 'Task', 'AskUserQuestion', 'mcp__fai__fork', 'mcp__fai__fork_resume']
 const UPGRADE_HINT = 'If the task needs this call, reply blocked so your lead can make it or start a writer fork.'
@@ -90,8 +90,13 @@ async function privateNames($) {
   return (await $.config.list()).find((entry) => entry.key === 'fai.private_names')?.value
 }
 
-/** Lands a writer's commits once its turn ends, and posts the outcome as a note. */
+async function postNote($, text) {
+  await $.session.append({ message: { type: 'user', name: 'fai.fork', content: [text] } })
+}
+
+/** Posts a fork's answer as a note once its turn ends, after landing a writer's commits. */
 export async function landTurn($, e) {
+  if (readers.has(e.agentId)) return postNote($, `fork ${readers.get(e.agentId)} ${e.isAborted ? `failed: ${e.reason}` : `done: ${e.answer ?? ''}`}`)
   const fork = forks.get(e.agentId)
   if (!fork) return
   forks.delete(e.agentId)
@@ -102,7 +107,7 @@ export async function landTurn($, e) {
   queues.set(fork.tree.repo, landing.catch(() => undefined))
   const result = await landing.catch((error) => ({ state: 'escalated', reason: error.message }))
   const text = result.state === 'landed' ? `fork ${fork.name} landed${result.sha ? ` ${result.sha}` : ''}${result.note ? `: ${result.note}` : ''}` : `fork ${fork.name} escalated: ${result.reason}`
-  await $.session.append({ message: { type: 'user', name: 'fai.fork', content: [text] } })
+  await postNote($, e.answer ? `${text}\n\n${e.answer}` : text)
 }
 
 const readerMayNot = (tool) => READER_DENIED.includes(tool) || (tool.startsWith('mcp__') && /write/i.test(tool.split('__').slice(2).join('__')))
@@ -117,7 +122,7 @@ export function register(on) {
       const { agentId } = await $.agent.spawn({ prompt: e.task, cwd: tree?.path ?? root, background: true, description: e.name })
       agents.set(e.name, { agentId, tree })
       if (tree) forks.set(agentId, { name: e.name, tree })
-      else readers.add(agentId)
+      else readers.set(agentId, e.name)
       return { result: `started ${e.name} (${agentId})${tree ? ` in ${tree.path} on ${tree.branch}` : ''}` }
     } catch (error) {
       return { result: error.message }
