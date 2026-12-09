@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from llm_prompts import cli
+from llm_prompts.git import worktrees
 from llm_prompts.github import contribute
 
 TEMPLATE = "## What\n\n<!-- What changed. -->\n\n## Why\n\n<!-- Why it changed. -->\n"
@@ -114,6 +115,27 @@ def test_open_pushes_the_branch_and_opens_its_draft_only_past_the_gates(
         )
         assert [commit.subject for commit in commits] == [title]
         assert "## Why\n\nStalls." in open_pr.call_args.kwargs["body"]
+
+
+@pytest.mark.real_io
+def test_sync_knows_a_branch_opened_with_open(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(worktrees.RECORD_ENV, str(tmp_path / "record.json"))
+    _git(checkout, "worktree", "add", "-q", str(tmp_path / "wt"), "-b", "wt")
+    monkeypatch.chdir(tmp_path / "wt")
+    _git(tmp_path / "wt", "commit", "-q", "--allow-empty", "-m", "fix: wt")
+    with (
+        patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
+        patch.object(contribute, "_review_block", return_value=None),
+        patch.object(contribute, "_review_limit_block", return_value=None),
+        patch.object(contribute, "_open_pr", return_value=(7, False)),
+    ):
+        assert cli_status(monkeypatch, "open", "--repo", "o/ci", "--why", "W.") == 0
+    options = contribute.SyncOptions(only="wt", title=("wt", "New title"))
+    assert contribute.sync_targets([("ci", checkout, "")], "me", options) == 0
+    (entry,) = worktrees.load_entries(tmp_path / "record.json")
+    assert (entry.branch, entry.pr, entry.title) == ("wt", 7, "New title")
 
 
 def cli_status(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int | str | None:

@@ -67,6 +67,12 @@ class WorktreeEntry(NamedTuple):
     extra: tuple[tuple[str, Any], ...] = ()
 
 
+RECORD_HINT = (
+    ". Record it with: llm-prompts contribute sync --rescan, or --branch BRANCH"
+)
+"""What a "not recorded" error adds to say how to record the branch."""
+
+
 def record_path() -> Path:
     """Return the record file, overridable through ``RECORD_ENV``."""
     override = os.environ.get(RECORD_ENV)

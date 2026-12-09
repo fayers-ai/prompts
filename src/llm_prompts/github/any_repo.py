@@ -11,6 +11,7 @@ from ..common.exit_reason import ExitReason
 from . import api as github_api
 
 if TYPE_CHECKING:
+    from ..git.worktrees import WorktreeEntry
     from .contribute import BodyReport
 
 
@@ -174,4 +175,52 @@ def run_open(slug: str, why: str, title: str | None) -> int:
         body=body,
     )
     print(f"#{number}: {'already open' if existed else 'opened as a draft'}")
+    _record_opened(checkout, branch, number, why)
     return 0
+
+
+def _record_opened(checkout: Path, branch: str, number: int, why: str) -> None:
+    """Record ``branch`` with its open PR ``number``, so ``contribute sync`` knows it."""
+    from ..git import worktrees
+    from . import contribute
+
+    common = contribute._git(
+        "rev-parse", "--path-format=absolute", "--git-common-dir", repo=checkout
+    )
+    key = contribute._repo_key(Path(common).parent)
+    entry = worktrees.WorktreeEntry(
+        key,
+        branch,
+        str(checkout.resolve()),
+        number,
+        "OPEN",
+        contribute._git("rev-parse", "HEAD", repo=checkout),
+        ready=True,
+        why=why,
+    )
+    path = worktrees.record_path()
+    try:
+        with worktrees.locked(path):
+            entries = worktrees.load_entries(path)
+            worktrees.save_entries(path, _with_entry(entries, entry))
+    except (worktrees.LockHeld, worktrees.CorruptRecord) as error:
+        print(f"open: not recorded for sync: {error}", file=sys.stderr)
+
+
+def _with_entry(
+    entries: list[WorktreeEntry], new: WorktreeEntry
+) -> list[WorktreeEntry]:
+    """Return ``entries`` with ``new`` in place of its branch's entry, keeping that entry's other fields."""
+    old = next(
+        (e for e in entries if (e.repo, e.branch) == (new.repo, new.branch)), None
+    )
+    if old is None:
+        return [*entries, new]
+    merged = old._replace(
+        path=new.path,
+        pr=new.pr,
+        pr_state=new.pr_state,
+        remote_head=new.remote_head,
+        ready=True,
+    )
+    return [merged if e is old else e for e in entries]
