@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
 from unittest.mock import patch
 
 import pytest
 
 from llm_prompts.install import (
+    _claude_version,
     _install_claude_mods,
     main as install_main,
 )
@@ -83,3 +85,37 @@ def test_mods_install_leaves_a_skill_of_the_same_name_alone(tmp_path: Path) -> N
 
     assert installed == set()
     assert skill.read_text() == "a skill"
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected"),
+    [
+        ("2.1.336 (Claude Code)\n", (2, 1, 336)),
+        ("claude 2.1.339.1926 (Vendor build of Claude Code, channel head)\n", (2, 1, 339)),
+    ],
+)
+def test_claude_version_reads_a_version_anywhere_in_the_output(
+    stdout: str, expected: tuple[int, ...]
+) -> None:
+    with (
+        patch("llm_prompts.install.shutil.which", return_value="/bin/claude"),
+        patch(
+            "llm_prompts.install.subprocess.run",
+            return_value=subprocess.CompletedProcess([], 0, stdout, ""),
+        ),
+    ):
+        assert _claude_version() == expected
+
+
+def test_claude_version_warns_when_the_output_has_no_version(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with (
+        patch("llm_prompts.install.shutil.which", return_value="/bin/claude"),
+        patch(
+            "llm_prompts.install.subprocess.run",
+            return_value=subprocess.CompletedProcess([], 0, "unknown\n", ""),
+        ),
+    ):
+        assert _claude_version() is None
+    assert "Could not read the Claude Code version" in capsys.readouterr().err
