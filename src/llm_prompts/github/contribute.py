@@ -2344,14 +2344,14 @@ class _RepoSync:
         numbers = [e.pr for e in self.entries if e.pr is not None]
         if numbers:
             self.prs = pr_states(self.repo, numbers)
+            _refs_moved()
             for entry in list(self.entries):
-                if not self.chosen(entry) or not (pr := self.prs.get(entry.pr or 0)):
-                    continue
-                if pr.state == "CLOSED":
-                    self.say(entry, f"PR #{entry.pr} is closed; forgotten")
-                    self.entries.remove(entry)
-                else:
-                    self.update(entry, pr_state=pr.state)
+                if self.chosen(entry) and (pr := self.prs.get(entry.pr or 0)):
+                    if pr.state == "CLOSED":
+                        self.say(entry, f"PR #{entry.pr} is closed; forgotten")
+                        self.entries.remove(entry)
+                    else:
+                        self.update(entry, pr_state=pr.state)
 
     def relation(self, entry: WorktreeEntry) -> str:
         """Compare the worktree tip with the remote branch: none, pull, push, force or diverged."""
