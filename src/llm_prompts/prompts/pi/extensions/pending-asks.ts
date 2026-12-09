@@ -1,8 +1,8 @@
 // Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule when there is no UI.
-// Commands: /answer [<id> [<text>]] (also ctrl+shift+a)
+// Commands: /answer [<id> [<text>]] (with no id, or ctrl+shift+a, steps through every open ask and sends the answers as one message)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { askEvent, askLines, listAsks as listAskEvents, openAsks as openAskEvents, type Ask, type AskEvent, type AskOption as Option } from "./core/asks.js";
+import { askEvent, listAsks as listAskEvents, openAsks as openAskEvents, type Ask, type AskEvent, type AskOption as Option } from "./core/asks.js";
 import { branchOf } from "./pi-context/branch.ts";
 import { DOT, PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 
@@ -17,6 +17,8 @@ const RESTATE_RULE = `Where something awaits the user's decision, MUST restate E
 
 type AskEntry = { type: string; customType?: string; message?: { role?: string }; data?: { action?: "add" | "resolve"; id?: string; text?: string; options?: Option[] } };
 const OWN_ANSWER = "Type my own answer";
+const SKIP = "Skip";
+const MIN_OPTIONS = 2;
 
 const askEvents = (entries: AskEntry[]): AskEvent[] => entries.flatMap((entry) => (entry.type === "custom" && entry.customType === ENTRY_TYPE && entry.data ? [entry.data as AskEvent] : []));
 
@@ -42,7 +44,7 @@ const refresh = (ctx: AskContext) => {
 			? panel((theme) => ({
 					title: "Pending asks",
 					meta: `${asks.length}${DOT}/answer`,
-					rows: asks.map((ask) => ({ label: theme.fg("accent", ask.id), text: ask.text })),
+					rows: asks.map((ask) => ({ label: theme.fg("accent", ask.id), text: ask.options ? `${ask.text} [${ask.options.map((option) => option.title).join(" / ")}]` : ask.text })),
 				}))
 			: undefined,
 	);
@@ -70,24 +72,47 @@ function reminder(entries: AskEntry[]): string | undefined {
 	return `[asks] still open: ${asks.map((ask) => ask.id).join(", ")}. Resolve any you have answered, re-ask through ask_user any that block work, naming each id, and leave the rest.`;
 }
 
+/** The user's answer to one ask: an option's title or typed text, `skip` to leave it open, or `cancel` where the user dismissed the dialog. */
+async function promptAsk(ui: AskContext["ui"], ask: Ask, title: string): Promise<{ reply: string } | "skip" | "cancel"> {
+	const choices = (ask.options ?? []).map((option) => (option.description ? `${option.title} - ${option.description}` : option.title));
+	const picked = await ui.select(title, [...choices, OWN_ANSWER, SKIP]);
+	if (picked === undefined) return "cancel";
+	if (picked === SKIP) return "skip";
+	const reply = ask.options?.[choices.indexOf(picked)]?.title ?? ((await ui.input(title)) ?? "").trim();
+	return reply ? { reply } : "cancel";
+}
+
+/** One `<id>: <reply>` line per answered ask, under an `Answers:` line. */
+const formatAnswers = (pairs: [string, string][]): string => ["Answers:", ...pairs.map(([id, reply]) => `${id}: ${reply}`)].join("\n");
+
 async function answer(pi: ExtensionAPI, ctx: AskContext, args: string): Promise<void> {
 	const asks = openAsks(branchEntries(ctx));
 	if (!asks.length) return ctx.ui.notify("no pending asks", "info");
 	const [, id = "", given = ""] = args.trim().match(/^(\S*)\s*([\s\S]*)$/) ?? [];
-	let ask = asks.find((open) => open.id === id);
-	if (id && !ask) return ctx.ui.notify(`unknown ask "${id}"`, "error");
-	if (!ask) ask = asks[askLines(asks).indexOf((await ctx.ui.select("Answer which ask?", askLines(asks))) ?? "")];
-	if (!ask) return;
-	const prompt = `Answer to ${ask.id}: ${ask.text}`;
-	const choices = (ask.options ?? []).map((option) => (option.description ? `${option.title} - ${option.description}` : option.title));
-	const picked = given || !choices.length ? undefined : await ctx.ui.select(prompt, [...choices, OWN_ANSWER]);
-	if (choices.length && !given && picked === undefined) return;
-	const chosen = ask.options?.[choices.indexOf(picked ?? "")]?.title;
-	const reply = given || chosen || ((await ctx.ui.input(prompt)) ?? "").trim();
-	if (!reply) return;
-	resolveAsk(pi, ctx, ask.id);
-	pi.sendUserMessage(`Answer to ${ask.id}: ${reply}`, { deliverAs: "steer" });
+	if (id) {
+		const ask = asks.find((open) => open.id === id);
+		if (!ask) return ctx.ui.notify(`unknown ask "${id}"`, "error");
+		const answered = given ? { reply: given } : await promptAsk(ctx.ui, ask, `Answer to ${ask.id}: ${ask.text}`);
+		if (typeof answered === "string") return;
+		resolveAsk(pi, ctx, ask.id);
+		return pi.sendUserMessage(`Answer to ${ask.id}: ${answered.reply}`, { deliverAs: "steer" });
+	}
+	const pairs: [string, string][] = [];
+	for (const [index, ask] of asks.entries()) {
+		const answered = await promptAsk(ctx.ui, ask, `${ask.id} (${index + 1}/${asks.length}): ${ask.text}`);
+		if (answered === "cancel") break;
+		if (answered !== "skip") pairs.push([ask.id, answered.reply]);
+	}
+	if (!pairs.length) return;
+	for (const [answeredId] of pairs) resolveAsk(pi, ctx, answeredId);
+	pi.sendUserMessage(formatAnswers(pairs), { deliverAs: "steer" });
 }
+
+/** The event an asks tool call appends, as `askEvent` builds it, where an add has `MIN_OPTIONS` or more options. */
+const askToolEvent = (ctx: AskContext, params: AskEvent) => {
+	if (params.action === "add" && (params.options?.length ?? 0) < MIN_OPTIONS) throw new Error(`asks add needs ${MIN_OPTIONS}+ options, recommended first`);
+	return askEvent(askEvents(branchEntries(ctx)), params);
+};
 
 type AskUserInput = { question?: string; context?: string; questions?: { question?: string }[] };
 
@@ -147,13 +172,13 @@ export default function (pi: ExtensionAPI) {
 			text: Type.Optional(Type.String()),
 			options: Type.Optional(
 				Type.Array(Type.Object({ title: Type.String(), description: Type.Optional(Type.String()) }), {
-					description: "Choices the user picks from when answering, as in ask_user. Only with add",
+					description: `${MIN_OPTIONS} or more choices the user picks from when answering, recommended first. Required with add, not allowed with resolve. The user can always type a free-text answer`,
 				}),
 			),
 			id: Type.Optional(Type.String({ description: "The ask to resolve. Not allowed with add" })),
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-			const { event, confirmation } = askEvent(askEvents(branchEntries(ctx)), params);
+			const { event, confirmation } = askToolEvent(ctx, params);
 			if (event) pi.appendEntry(ENTRY_TYPE, event);
 			refresh(ctx);
 			return { content: [{ type: "text" as const, text: confirmation }], details: {} };
@@ -161,12 +186,12 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("answer", {
-		description: "Answer a pending ask: /answer [<id> [<text>]]",
+		description: "Answer the pending asks, or one ask: /answer [<id> [<text>]]",
 		handler: (args, ctx) => answer(pi, ctx, args),
 	});
 
 	pi.registerShortcut(ANSWER_SHORTCUT, {
-		description: "Answer a pending ask",
+		description: "Answer the pending asks",
 		handler: (ctx) => answer(pi, ctx, ""),
 	});
 }
