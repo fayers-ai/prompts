@@ -105,7 +105,8 @@ test("the idle nudge stays quiet while another pi process saved a fork it starte
 });
 
 test("in a session with no UI, AFK adds no idle nudge and no staffing nudge to the digest, so the final answer stays the answer", async () => {
-	const { registry, background, settle } = session(() => true);
+	const { handlers, registry, background, settle } = session(() => true);
+	handlers.session_start({ reason: "startup" }, { hasUI: false, sessionManager: { getEntries: () => [] } });
 	assert.equal(await settle(false), undefined);
 	registry.start(run("a"));
 	const held = background.hold();

@@ -356,6 +356,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 
 	pi.on("session_start", (event, ctx) => {
 		background.sessionFile = ctx.sessionManager.getSessionFile?.();
+		background.headless = !ctx.hasUI;
 		stopSaving?.();
 		const entries = entriesOf(ctx.sessionManager);
 		const latest = savedRuns(entries, RUN_TYPE, runSaves);
@@ -405,7 +406,6 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 	});
 
 	pi.on("agent_before_settle", async (event, ctx) => {
-		background.headless = !ctx.hasUI;
 		if (!ctx.hasUI || isTeam()) await background.hold();
 		const wakes = background.digestWakes();
 		const digest = background.digestMessage();
