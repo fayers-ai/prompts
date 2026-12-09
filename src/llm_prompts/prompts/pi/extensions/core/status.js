@@ -4,12 +4,14 @@ const MS_PER_MINUTE = 60_000;
 const RATE_WINDOW_MINUTES = 5;
 const TOKENS_PER_K = 1000;
 const TOKENS_PER_M = 1_000_000;
+const TOKENS_PER_G = 1_000_000_000;
 const WHOLE_DOLLARS_FROM = 100;
 
 /** @param {number} tokens */
 export function formatTokens(tokens) {
 	if (tokens < TOKENS_PER_K) return String(tokens);
-	return tokens < TOKENS_PER_M ? `${Math.round(tokens / TOKENS_PER_K)}k` : `${(tokens / TOKENS_PER_M).toFixed(1)}M`;
+	if (tokens < TOKENS_PER_M) return `${Math.round(tokens / TOKENS_PER_K)}k`;
+	return tokens < TOKENS_PER_G ? `${(tokens / TOKENS_PER_M).toFixed(1)}M` : `${(tokens / TOKENS_PER_G).toFixed(1)}G`;
 }
 
 /** @param {number} cost */
