@@ -72,7 +72,7 @@ def test_fork_limits_hold_only_the_values_that_are_set(
     (isolated_config_dir / "config.toml").write_text(config, encoding="utf-8")
 
     if "maintenanceDir" in expected:
-        expected["maintenanceDir"] = str(Path.home() / "maint")
+        expected["maintenanceDir"] = str((Path.home() / "maint").resolve())
     assert json.loads(fork_limits_json()) == expected | {
         "afkFactor": 1.0,
         "testPath": TEST_PATH.pattern,

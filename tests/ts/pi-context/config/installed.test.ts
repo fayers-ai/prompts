@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { tempDir } from "../../helpers.ts";
-import { installedValue, projectPath } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/installed.ts";
+import { installedValue, maintenanceOn, projectPath } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/installed.ts";
 import { maxWork } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "ignore" });
@@ -44,4 +44,13 @@ test("installedValue takes the value of the longest projects key holding the pat
 	assert.equal(installedValue("maxWork", agentDir), 3);
 	assert.equal(maxWork(agentDir, worktree), 5);
 	assert.equal(maxWork(agentDir), 3);
+});
+
+test("maintenanceOn holds in the real path of a maintenanceDir reached through a symlink", () => {
+	const real = fs.realpathSync(tempDir("installed-real"));
+	const link = path.join(tempDir("installed-link"), "repo");
+	fs.symlinkSync(real, link);
+	const agentDir = agentWith({ maintenance: true, maintenanceDir: link });
+	assert.equal(maintenanceOn(path.join(real, "src"), agentDir), true);
+	assert.equal(maintenanceOn(tempDir("installed-outside"), agentDir), false);
 });
