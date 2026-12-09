@@ -3,7 +3,7 @@
 import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { clickToOpen, forgetClick } from "./click-open.ts";
-import { AUTO_RESUME_LIMIT, autoResumes, isLive, registryOf, runsElsewhere, sessionFileOf, type Registry, type Run } from "./registry.ts";
+import { AUTO_RESUME_LIMIT, autoResumes, canResume, isLive, restartsCold, registryOf, runsElsewhere, sessionFileOf, type Registry, type Run } from "./registry.ts";
 import { budgetTurns } from "./forks/budget.ts";
 import type { LiveView, Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
@@ -330,15 +330,15 @@ export class Background {
 	}
 }
 
-const lostNote = ({ endedBy, worktree, task, files, name, autoResumes: tries = 0 }: Run) =>
-	`${endedBy === "reload" ? "a /reload ended it" : "its session ended"} before it finished.${tries >= AUTO_RESUME_LIMIT ? ` It stopped resuming by itself after ${tries} tries without a reply.` : ""}${worktree ? ` Its worktree ${worktree} is kept.` : ""}${files ? ` fork_resume ${name} continues it.` : ""} Task: ${task}`;
+const lostNote = (run: Run, { endedBy, worktree, task, autoResumes: tries = 0 } = run) =>
+	`${endedBy === "reload" ? "a /reload ended it" : "its session ended"} before it finished.${tries >= AUTO_RESUME_LIMIT ? ` It stopped resuming by itself after ${tries} tries without a reply.` : ""}${worktree ? ` Its worktree ${worktree} is kept.` : ""}${canResume(run) ? ` fork_resume ${run.name} continues it.` : ""} Task: ${task}`;
 
 /** How many of the newest restored runs stay in the registry to continue; `Registry.unarchive` brings back an older one. */
 export const RECENT_RUNS_KEPT = 50;
 
-/** Whether a restored run stays in the registry: live, unread, queued, or lost or among `recent` with files a `fork_resume` continues from. */
+/** Whether a restored run stays in the registry: live, unread, queued, a lost cold worker that restarts from its task, or lost or among `recent` with files a `fork_resume` continues from. */
 const isRetained = (run: Run, recent: Set<string>): boolean =>
-	isLive(run) || Boolean(run.unread || run.queued) || ((run.state === "lost" || recent.has(run.id)) && Boolean(run.files && sessionFileOf(run.files, Boolean(run.model))));
+	isLive(run) || Boolean(run.unread || run.queued) || restartsCold(run) || ((run.state === "lost" || recent.has(run.id)) && Boolean(run.files && sessionFileOf(run.files, Boolean(run.model))));
 
 /** Hooks that deliver the digest, hold a session without a UI, and save and restore the runs across sessions. */
 export function registerBackgroundHooks(pi: ExtensionAPI, background: Background, registry: Registry = registryOf()) {

@@ -119,6 +119,23 @@ describe("fork tool", () => {
 			});
 		});
 
+		test("a reload restarts a cold worker from its task when it ended before writing its session", async () => {
+			const { background, appended, ctx, begin } = await start({ task: "STUB_HANG", name: "fresh", model: "prov/cheap" });
+			const run = () => registryOf().all().find((candidate) => candidate.name === "fresh")!;
+			await eventually(() => run()?.state === "running");
+			await eventually(() => Boolean(run().files && fs.existsSync(path.join(run().files!, "handshake.json"))));
+			await background.shutdown();
+			fs.rmSync(path.join(run().files!, "session"), { recursive: true, force: true });
+			registryOf().update(run().id, { endedBy: "reload", task: "STUB_INSPECT" });
+			const before = appended.length;
+			reopen();
+			await begin({ reason: "reload" }, ctx);
+			await eventually(() => appended.slice(before).some(([type]) => type === "result-cap"));
+			const seen = JSON.parse(String((appended.slice(before).find(([type]) => type === "result-cap")![1] as { text: string }).text).split("\n")[0].replace(/^echo: /, ""));
+			assert.match(seen.prompt, /\nTask: STUB_INSPECT$/);
+			assert.equal(seen.env.mode, "cold");
+		});
+
 		test("a queued fork that a reload dropped before it started is started by fork_resume", async () => {
 			limit(1);
 			const { tools, sent, appended, background, launch, ctx } = await start({ task: "STUB_HANG", name: "holder" });
