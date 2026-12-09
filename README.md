@@ -120,9 +120,11 @@
 | src/llm\_prompts/guards/shell\_rules.py                                  |      148 |        7 |     95% |133, 189, 199-200, 221-222, 266 |
 | src/llm\_prompts/home.py                                                 |      164 |        8 |     95% |52, 188, 206, 221, 227, 324-325, 353 |
 | src/llm\_prompts/hooks/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
+| src/llm\_prompts/hooks/gates/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
+| src/llm\_prompts/hooks/gates/skill\_owner.py                             |       23 |        1 |     96% |        51 |
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
 | src/llm\_prompts/hooks/peer\_sessions.py                                 |       55 |        1 |     98% |        58 |
-| src/llm\_prompts/hooks/reinstall.py                                      |      438 |       29 |     93% |80-81, 87-89, 138, 243, 256-257, 518, 521-522, 550-551, 577-579, 662, 701-702, 727, 735, 743-744, 819-820, 847-849 |
+| src/llm\_prompts/hooks/reinstall.py                                      |      439 |       29 |     93% |81-82, 88-90, 139, 244, 257-258, 519, 522-523, 551-552, 578-580, 663, 702-703, 728, 736, 746-747, 822-823, 850-852 |
 | src/llm\_prompts/hooks/remedies.py                                       |        8 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       14 |        0 |    100% |           |
 | src/llm\_prompts/hooks/skill\_injection.py                               |       37 |        2 |     95% |    32, 37 |
@@ -297,7 +299,7 @@
 | tests/test\_handoff\_block.py                                            |       14 |        0 |    100% |           |
 | tests/test\_home.py                                                      |      112 |        0 |    100% |           |
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
-| tests/test\_hooks.py                                                     |     1004 |        0 |    100% |           |
+| tests/test\_hooks.py                                                     |     1057 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       89 |        0 |    100% |           |
 | tests/test\_install.py                                                   |     1811 |        0 |    100% |           |
 | tests/test\_install\_agents.py                                           |      681 |        0 |    100% |           |
@@ -374,7 +376,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51588** |  **934** | **98%** |           |
+| **TOTAL**                                                                | **51665** |  **935** | **98%** |           |
 
 
 ## Setup coverage badge
