@@ -21,9 +21,9 @@ after(() => rmSync(dir, { recursive: true }));
 async function start(rules = "AGENTS.md", agentDir = dir) {
 	const sent: string[] = [];
 	const ext = await loadExtension("load-when", { agentDir, pi: { allTools: [{ name: "load_when_tool" }], sendMessage: (message: { content: string }) => sent.push(message.content) } });
-	const fire = async (cwd = project, event = "before_agent_start") => {
+	const fire = async (cwd = project, event = "before_agent_start", hasUI = true) => {
 		const contextFiles = [{ path: join(agentDir, rules), content: "RULES" }];
-		await ext.fire(event, { systemPromptOptions: { cwd, contextFiles } });
+		await ext.fire(event, { systemPromptOptions: { cwd, contextFiles } }, ext.makeCtx({ hasUI }));
 		return contextFiles.slice(1).map((file) => file.content);
 	};
 	const call = async (toolName: string, input: object, text = "") => {
@@ -52,6 +52,15 @@ test("a cwd rule loads in its dir or inside it, with ~ expanded, an empty dir ho
 	assert.deepEqual(await fire(join(project, "maint", "sub")), ["M", "N"]);
 	assert.deepEqual(await fire(join(project, "maint-other")), ["N"]);
 	assert.deepEqual(await fire(project), ["N"]);
+});
+
+test("a ui:none rule loads only in a session with no UI", async () => {
+	const agentDir = join(dir, "ui-agent");
+	mkdirSync(join(agentDir, "rules"), { recursive: true });
+	writeFileSync(join(agentDir, "conditional-rules.json"), JSON.stringify({ "ui:none": ["h.md"], "ui:other": ["i.md"] }));
+	for (const name of "hi") writeFileSync(join(agentDir, "rules", `${name}.md`), name.toUpperCase());
+	assert.deepEqual(await (await start("AGENTS.md", agentDir)).fire(), []);
+	assert.deepEqual(await (await start("AGENTS.md", agentDir)).fire(project, "before_agent_start", false), ["H"]);
 });
 
 test("nothing loads without the agent dir's AGENTS.md", async () => {

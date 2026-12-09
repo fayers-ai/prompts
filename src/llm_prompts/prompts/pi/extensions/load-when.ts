@@ -1,4 +1,4 @@
-// Adds each rule listed in conditional-rules.json when its load_when condition (env:, tool: or cwd:) holds or a read, grep, find, edit or write call touches a file matching its paths.
+// Adds each rule listed in conditional-rules.json when its load_when condition (env:, tool:, cwd: or ui:none, a session with no UI) holds or a read, grep, find, edit or write call touches a file matching its paths.
 // Config: conditional-rules.json and rules/ in the pi agent directory, written by llm-prompts install
 // Env: PI_CONTEXT_CHILD (a pi-context handshake without `inherited` marks a cold delegate, which skips audience:main rules)
 import fs from "node:fs";
@@ -93,11 +93,11 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("session_compact", (_event, ctx) => void (sent = sentRules(ctx)));
 	pi.on("session_tree", (_event, ctx) => void (sent = sentRules(ctx)));
-	pi.on("before_agent_start", ({ systemPromptOptions: { cwd, contextFiles } }) => {
+	pi.on("before_agent_start", ({ systemPromptOptions: { cwd, contextFiles } }, ctx) => {
 		active = contextFiles.some((file) => path.resolve(file.path) === path.join(getAgentDir(), "AGENTS.md"));
 		if (!active) return;
 		conditional ??= readConditional();
-		if (fixed?.cwd !== cwd) fixed = { cwd, names: [...heldNames(conditional, "env", (name) => Boolean(process.env[name])), ...heldNames(conditional, "tool", onPath), ...heldNames(conditional, "cwd", (dir) => !dir || inside(cwd, dir))] };
+		if (fixed?.cwd !== cwd) fixed = { cwd, names: [...heldNames(conditional, "env", (name) => Boolean(process.env[name])), ...heldNames(conditional, "tool", onPath), ...heldNames(conditional, "cwd", (dir) => !dir || inside(cwd, dir)), ...heldNames(conditional, "ui", (value) => value === "none" && !ctx.hasUI)] };
 		const tools = new Set(pi.getAllTools().map((tool) => tool.name));
 		const mainOnly = new Set(coldDelegate() ? (conditional[MAIN_ONLY_KEY] ?? []) : []);
 		const held = [...fixed.names, ...heldNames(conditional, "tool", (name) => tools.has(name))];
