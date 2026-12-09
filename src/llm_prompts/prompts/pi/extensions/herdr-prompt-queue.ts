@@ -1,10 +1,11 @@
-// Queues a Herdr agent prompt or herdr-core `hc send` (a paste in its `<hc from=...>` tag) that arrives while the user has a draft, so it does not join and submit the draft. On shutdown, unsent prompts go back into the editor and into a notice, which a fork or quit can still discard.
+// Queues a Herdr agent prompt or herdr-core `hc send` (a paste in its `<hc from=...>` tag) that arrives while the user has a draft, so it does not join and submit the draft. A queued prompt is sent with the next run, or as a new turn once the session is idle and the user has not typed for QUIET_MS. On shutdown, unsent prompts go back into the editor and into a notice, which a fork or quit can still discard.
 // Env: HERDR_ENV (1 when running inside Herdr), HC_TERMINAL_ID (set in a herdr-core terminal)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 export const PASTE_WINDOW_MS = 50;
 /** `hc send` presses Enter about 200ms after its paste. */
 const HC_PASTE_WINDOW_MS = 500;
+export const QUIET_MS = 2000;
 const STATUS_KEY = "herdr-prompt-queue";
 const PASTE = /^\x1b\[200~([\s\S]*)\x1b\[201~$/;
 const HC_MESSAGE = /^<hc from="[^"]*"[^>]*>[\s\S]*<\/hc>\s*$/;
@@ -15,19 +16,33 @@ export default function (pi: ExtensionAPI) {
 	let held: { text: string; draft: string; at: number } | undefined;
 	let queued: string[] = [];
 	let compacting = false;
+	let quiet: ReturnType<typeof setTimeout> | undefined;
 
 	const showStatus = (ctx: ExtensionContext) =>
-		ctx.ui.setStatus(STATUS_KEY, queued.length > 0 ? `herdr prompt queued (${queued.length}), sent after your next submit` : undefined);
+		ctx.ui.setStatus(STATUS_KEY, queued.length > 0 ? `herdr prompt queued (${queued.length}), sent when you pause typing` : undefined);
+	const arm = (ctx: ExtensionContext) => {
+		clearTimeout(quiet);
+		quiet = undefined;
+		if (queued.length > 0)
+			quiet = setTimeout(() => {
+				quiet = undefined;
+				if (unsubscribe && queued.length > 0 && !compacting && ctx.isIdle()) send(ctx);
+			}, QUIET_MS);
+	};
 	const send = (ctx: ExtensionContext) => {
+		clearTimeout(quiet);
+		quiet = undefined;
 		for (const text of queued) pi.sendUserMessage(text, { deliverAs: "followUp" });
 		queued = [];
 		showStatus(ctx);
 	};
 	const sendWhenRunning = (ctx: ExtensionContext) => {
 		if (queued.length > 0 && !compacting && !ctx.isIdle()) send(ctx);
+		else arm(ctx);
 	};
 
 	pi.on("session_start", (_event, ctx) => {
+		clearTimeout(quiet);
 		unsubscribe?.();
 		unsubscribe = undefined;
 		const herdr = process.env.HERDR_ENV === "1";
@@ -50,15 +65,13 @@ export default function (pi: ExtensionAPI) {
 			const text = PASTE.exec(data)?.[1];
 			const draft = ctx.ui.getEditorText();
 			if (text !== undefined && draft !== "" && (herdr || HC_MESSAGE.test(text))) held = { text, draft, at: Date.now() };
-			else if (queued.length > 0 && !ENTER.test(data))
-				setImmediate(() => {
-					if (unsubscribe && queued.length > 0 && !compacting && ctx.isIdle() && ctx.ui.getEditorText() === "") send(ctx);
-				});
+			else if (queued.length > 0 && !ENTER.test(data)) arm(ctx);
 		});
 	});
 	pi.on("agent_start", (_event, ctx) => {
 		if (queued.length > 0 && !compacting) send(ctx);
 	});
+	pi.on("agent_settled", (_event, ctx) => arm(ctx));
 	pi.on("session_before_compact", () => {
 		compacting = true;
 	});
@@ -69,6 +82,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_compact", compacted);
 	pi.on("session_compact_failed", compacted);
 	pi.on("session_shutdown", (_event, ctx) => {
+		clearTimeout(quiet);
 		unsubscribe?.();
 		unsubscribe = undefined;
 		held = undefined;

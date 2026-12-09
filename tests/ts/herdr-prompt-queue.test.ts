@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { type LoadedExtension, loadExtension, useEnv } from "./helpers.ts";
-import { PASTE_WINDOW_MS } from "../../src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts";
+import { PASTE_WINDOW_MS, QUIET_MS } from "../../src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts";
 
 const PASTE = /^\x1b\[200~([\s\S]*)\x1b\[201~$/;
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
@@ -91,15 +91,47 @@ test("while idle the prompt waits for the next agent run and follows it", async 
 	assert.deepEqual(ext.pi.sent, [["from herdr", { deliverAs: "followUp" }]]);
 });
 
-test("while idle the prompt is sent once the user clears the editor", async () => {
+test("while idle the prompt is sent once the user pauses typing and the draft stays", async () => {
 	await queueWhileIdle();
+	mock.timers.tick(QUIET_MS - 1);
 	key("x");
-	await flush();
+	mock.timers.tick(QUIET_MS - 1);
 	assert.deepEqual(ext.pi.sent, []);
-	editor = "";
-	key("\x03");
-	await flush();
+	mock.timers.tick(1);
 	assert.deepEqual(ext.pi.sent, [["from herdr", { deliverAs: "followUp" }]]);
+	assert.equal(editor, "draft");
+});
+
+test("a prompt still queued when the agent settles is sent after a quiet period", async () => {
+	await queueWhileIdle();
+	idle = false;
+	mock.timers.tick(QUIET_MS);
+	idle = true;
+	await ext.fire("agent_settled", { aborted: false });
+	mock.timers.tick(QUIET_MS);
+	assert.deepEqual(ext.pi.sent, [["from herdr", { deliverAs: "followUp" }]]);
+});
+
+test("a prompt queued during idle compaction is sent after a quiet period once compaction ends", async () => {
+	idle = true;
+	await start();
+	await ext.fire("session_before_compact", { reason: "threshold" });
+	key(paste("from herdr"));
+	key("\r");
+	mock.timers.tick(QUIET_MS);
+	assert.deepEqual(ext.pi.sent, []);
+	await ext.fire("session_compact", { reason: "threshold" });
+	await flush();
+	mock.timers.tick(QUIET_MS);
+	assert.deepEqual(ext.pi.sent, [["from herdr", { deliverAs: "followUp" }]]);
+});
+
+test("shutdown before the quiet period ends sends nothing later", async () => {
+	await queueWhileIdle();
+	await ext.fire("session_shutdown");
+	mock.timers.tick(QUIET_MS);
+	assert.equal(editor, "draft\nfrom herdr");
+	assert.deepEqual(ext.pi.sent, []);
 });
 
 test("a paste followed by another key stays in the editor", async () => {
