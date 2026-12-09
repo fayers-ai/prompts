@@ -18,8 +18,6 @@ from . import api as github_api
 if TYPE_CHECKING:
     from pathlib import Path
 
-CI_TIMEOUT_S = 1800
-READY_UNTILS = ["ci", "ci=none", "merge_blocked"]
 GIT = shutil.which("git") or "git"
 LOCAL_REVIEW = {
     "state": "success",

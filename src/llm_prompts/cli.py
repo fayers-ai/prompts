@@ -1801,7 +1801,7 @@ def _run_command(
     ready_parser.add_argument(
         "--wait",
         action="store_true",
-        help="First check the size of the PR's prompts, review and fix it, rebase it onto main and wait for its CI.",
+        help="First check the size of the PR's prompts, review and fix it, and rebase it onto main.",
     )
     add_pr_parsers(contribute_sub, [tool_parser, repo_parser])
     ready_parser.add_argument(

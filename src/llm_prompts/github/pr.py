@@ -26,10 +26,7 @@ from ..guards.receipts import add_review, review_key
 from ..install import prompts_dir
 from ..render.template import render_template
 from ..size import guard as size_guard
-from ..watch.core.runner import EXIT_TIMEOUT, watch
-from ..watch.sources.github_pr import GithubPrSource
 from . import api as github_api
-from .ready_wait import CI_TIMEOUT_S, READY_UNTILS
 from .contribute import (
     checkouts,
     first_stderr_line,
@@ -352,7 +349,7 @@ def _review_and_rebase(
 
 
 def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
-    """Check the size of PR ``number``'s prompts under ``prefix`` in the worktree on its branch, or with an empty ``prefix`` in ``repo`` or another checkout of the branch and skip the size check, review and fix it, rebase it onto main, wait for its CI and mark it ready with its review tier, stopping at the first failing step."""
+    """Check the size of PR ``number``'s prompts under ``prefix`` in the worktree on its branch, or with an empty ``prefix`` in ``repo`` or another checkout of the branch and skip the size check, review and fix it, rebase it onto main and mark it ready with its review tier, stopping at the first failing step."""
     try:
         view = json.loads(
             _gh(
@@ -382,19 +379,6 @@ def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
                 repo, path, number, branch, remote, view["baseRefName"], prefix
             )
             if reviewed is None:
-                return 1
-            owner, name = github_api.base_repo(repo)
-            if status := watch(
-                [GithubPrSource(f"{owner}/{name}", number, reviewed)],
-                READY_UNTILS,
-                interval=None,
-                timeout=CI_TIMEOUT_S,
-            ):
-                print(
-                    f"#{number}: CI did not finish"
-                    if status == EXIT_TIMEOUT
-                    else f"#{number}: the CI watch failed"
-                )
                 return 1
     except subprocess.CalledProcessError as error:
         print(f"command failed: {first_stderr_line(error)}", file=sys.stderr)

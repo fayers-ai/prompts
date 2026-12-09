@@ -9,15 +9,13 @@ from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
 import pytest
-import yaml
 from conftest import FakeSubprocess, spooled_events
 
 from llm_prompts import telemetry_core
 from llm_prompts.benchmark.scenarios.checks.judge import JudgeMissing
-from llm_prompts.github import pr, ready_wait
+from llm_prompts.github import pr
 from llm_prompts.github.contribute import Checkout
 from llm_prompts.size.guard import CheckResult
-from llm_prompts.watch.core.runner import watch
 
 REPO = Path("/repo")
 PREFIX = "src/pkg/prompts/"
@@ -42,7 +40,6 @@ def _run(
     clean: bool = True,
     stale: bool = False,
     heads: tuple[str, ...] = ("aaa",),
-    ci_status: int | None = 0,
     prefix: str = PREFIX,
     upstream: bool = False,
     linked: bool = True,
@@ -74,23 +71,10 @@ def _run(
         ),
         patch("llm_prompts.github.pr._pr_head", side_effect=list(heads)),
         patch("llm_prompts.github.pr.run_update", return_value=update_status) as update,
-        patch(
-            "llm_prompts.github.pr.github_api.base_repo",
-            return_value=("octo", "widgets"),
-        ),
-        patch("llm_prompts.github.pr.watch", wraps=watch)
-        if ci_status is None
-        else patch("llm_prompts.github.pr.watch", return_value=ci_status) as ci_watch,
         patch("llm_prompts.github.pr.run_ready", return_value=0) as ready,
     ):
         status = pr.run_pr(REPO, prefix, 7, "agent")
     assert size.call_args_list == ([call([Path("/wt") / prefix])] if prefix else [])
-    if ci_watch.called:
-        (source,), untils = ci_watch.call_args.args
-        assert (source.describe(), untils) == (
-            "gh-pr octo/widgets#7",
-            ["ci", "ci=none", "merge_blocked"],
-        )
     return status, update, ready
 
 
@@ -162,48 +146,16 @@ def test_a_repo_pr_off_the_current_branch_is_reviewed_in_another_worktree(
     )
 
 
-def test_ci_that_does_not_finish_stops_before_ready(
-    fake_subprocess: FakeSubprocess, capsys: pytest.CaptureFixture[str]
+def test_pending_ci_goes_straight_to_ready_without_polling_the_pr(
+    fake_subprocess: FakeSubprocess,
 ) -> None:
     _view(fake_subprocess)
 
-    status, _, ready = _run(ci_status=124)
-
-    assert status == 1
-    ready.assert_not_called()
-    assert "#7: CI did not finish" in capsys.readouterr().out
-
-
-def test_a_failed_ci_watch_stops_before_ready(
-    fake_subprocess: FakeSubprocess, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _view(fake_subprocess)
-
-    status, _, ready = _run(ci_status=1)
-
-    assert status == 1
-    ready.assert_not_called()
-    assert "#7: the CI watch failed" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize(
-    ("ci", "blocked"), [("pending", "true"), ("none", "false")], ids=["label", "none"]
-)
-def test_a_blocked_label_or_no_checks_ends_the_ci_wait_and_leaves_ready_to_refuse(
-    fake_subprocess: FakeSubprocess, ci: str, blocked: str
-) -> None:
-    _view(fake_subprocess)
-    fields = {
-        "ci": ci,
-        "labels": "blocked:checks",
-        "merge_blocked": blocked,
-        "head": "aaa",
-    }
-
-    with patch("llm_prompts.github.pr.GithubPrSource.poll", return_value=fields):
-        status, _, ready = _run(ci_status=None)
+    with patch("llm_prompts.watch.sources.github_pr.GithubPrSource.poll") as poll:
+        status, _, ready = _run()
 
     assert status == 0
+    poll.assert_not_called()
     ready.assert_called_once_with(REPO, 7, "agent")
 
 
@@ -535,12 +487,3 @@ def test_a_finished_review_loop_sends_its_rounds_end_and_deferred_count(
     for private in ("feat/x", "/wt", "a.py", "origin/main", '"t"'):
         assert private not in sent
     assert not re.search(r"\b7\b", sent.replace(properties["python"], ""))
-
-
-def test_the_ci_test_job_times_out_before_the_ready_wait_gives_up() -> None:
-    workflow = yaml.safe_load(
-        (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert workflow["jobs"]["test"]["timeout-minutes"] * 60 < ready_wait.CI_TIMEOUT_S
