@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 from cline_hooks.core.plugin import HooksPlugin, hookimpl
 from cline_hooks.core.protocol import get_protocol
@@ -11,6 +12,7 @@ from cline_hooks.plugins.startup_blocks import StartupBlock
 from ..render.manifest import read_manifest
 
 _FLAG = "inject_at_start: true"
+_RELATIVE_PATH = re.compile(r"(?<![\w./])\./")
 
 
 def _flagged(frontmatter: list[str]) -> bool:
@@ -42,10 +44,24 @@ def _skill_block(skill_dir: Path) -> StartupBlock | None:
     return StartupBlock(
         title=f"skill `{name}`",
         replaces=f"load the `{name}` skill",
-        body=lambda _: body.strip("\n").replace("<base-dir>", str(skill_dir)),
+        body=lambda _: _RELATIVE_PATH.sub(
+            lambda _: f"{skill_dir}/",
+            body.strip("\n").replace("<base-dir>", str(skill_dir)),
+        ),
         skill=name,
         order=10,
     )
+
+
+def _live_skill_dir(file: str, frontend: str) -> Path:
+    """Return a manifest skill's directory, in the live pi agent dir where it holds a copy."""
+    path = Path(file)
+    if frontend != "pi":
+        return path
+    from ..install import _pi_agent_dir
+
+    live = _pi_agent_dir() / "skills" / path.name
+    return live if live.is_dir() else path
 
 
 class SkillStartupBlocks(HooksPlugin):
@@ -58,5 +74,5 @@ class SkillStartupBlocks(HooksPlugin):
         if spec is None:
             return []
         files = read_manifest().get(spec.name, {}).get("files", [])
-        blocks = (_skill_block(Path(file)) for file in files)
+        blocks = (_skill_block(_live_skill_dir(file, spec.name)) for file in files)
         return [block for block in blocks if block is not None]

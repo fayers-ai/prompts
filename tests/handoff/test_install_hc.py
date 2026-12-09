@@ -58,9 +58,7 @@ def test_with_hc_on_path_the_new_session_opens_as_a_split_of_this_tab(
     skills = _install(tmp_path, agent)
     live = (skills / "handoff" / "live.md").read_text(encoding="utf-8")
 
-    assert "/skills/handoff/live.md" in (skills / "handoff" / "SKILL.md").read_text(
-        encoding="utf-8"
-    )
+    assert "/live.md`" in (skills / "handoff" / "SKILL.md").read_text(encoding="utf-8")
     assert "hc run --bg --outlive-parent --no-notify" in live
     assert "--label herdr.space=" in live
     assert "hc attach" in live

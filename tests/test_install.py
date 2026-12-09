@@ -480,7 +480,7 @@ class TestInstallSkillsGating:
 
 class TestLiveHandoffInstall:
     SKILLS = prompts_dir("llm_prompts") / "shared" / "skills"
-    LIVE_POINTER = "/skills/handoff/live.md"
+    LIVE_POINTER = "/live.md`"
 
     def _install(self, tmp_path: Path, agent: str) -> Path:
         _install_skills(
@@ -902,6 +902,17 @@ class TestMaterializeBuiltinSkill:
 
         assert (dest / "SKILL.md").read_text(encoding="utf-8") == f'run "{dest}/x.py"\n'
         assert (dest / "part.md").read_text(encoding="utf-8") == f"see {dest}/y.md\n"
+
+    def test_skill_dir_variable_is_relative_for_pi(self, tmp_path: Path) -> None:
+        src = self._make_skill(tmp_path / "src", "afk", "read {{SKILL_DIR}}/local.md\n")
+        (src / "part.md").write_text("run {{SKILL_DIR}}/x.py\n", encoding="utf-8")
+        dest = tmp_path / "dest" / "afk"
+        vars_path = self._write_vars(tmp_path, {"AGENT": "pi"})
+
+        _materialize_builtin_skill(src, dest, vars_path, set())
+
+        assert (dest / "SKILL.md").read_text(encoding="utf-8") == "read ./local.md\n"
+        assert (dest / "part.md").read_text(encoding="utf-8") == "run ./x.py\n"
 
     def test_skill_dir_variable_is_absolute_for_a_relative_destination(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

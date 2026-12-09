@@ -78,6 +78,34 @@ class TestSkillStartupBlocks:
 
         assert block.body(None) == f'run "{skill_dir}/x.py"'
 
+    def test_relative_skill_paths_become_the_skill_directory(
+        self, tmp_path: Path, install: Callable[[list[Path]], None]
+    ) -> None:
+        flagged = "metadata:\n  inject_at_start: true\n"
+        skill_dir = write_skill(tmp_path, "alpha", flagged, 'run "./x.py" or ../y.py')
+        install([skill_dir])
+
+        (block,) = SkillStartupBlocks().startup_blocks(["/ws"])
+
+        assert block.body(None) == f'run "{skill_dir}/x.py" or ../y.py'
+
+    def test_a_copied_pi_agent_dir_injects_its_own_skill(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        install: Callable[[list[Path]], None],
+    ) -> None:
+        flagged = "metadata:\n  inject_at_start: true\n"
+        install([write_skill(tmp_path / "host", "alpha", flagged, 'run "./x.py"')])
+        copy = write_skill(
+            tmp_path / "copy" / "skills", "alpha", flagged, 'run "./x.py"'
+        )
+        monkeypatch.setenv("PI_CODING_AGENT_DIR", str(tmp_path / "copy"))
+
+        (block,) = SkillStartupBlocks().startup_blocks(["/ws"])
+
+        assert block.body(None) == f'run "{copy}/x.py"'
+
     def test_nothing_is_contributed_without_a_frontend(
         self,
         tmp_path: Path,

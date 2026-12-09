@@ -1904,7 +1904,10 @@ def _materialize_builtin_skill(
             managed.add(dest.name)
         return
     raw = _read_text(skill_md)
-    variables = {**_builtin_skill_vars(vars_path), "SKILL_DIR": str(dest.absolute())}
+    variables = {
+        **(base := _builtin_skill_vars(vars_path)),
+        "SKILL_DIR": "." if base.get("AGENT") == "pi" else str(dest.absolute()),
+    }
     try:
         substituted = tag_internal_skill(
             source,
