@@ -6,7 +6,7 @@ import { tempDir } from "./helpers.ts";
 import { afkActive, registerAfkState, writeAfkState } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/afk-state.ts";
 import { registerAutoApprove } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/permission/auto-approve.ts";
 import { afkOn } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
-import { maxLive, maxWork } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
+import { maxLive, maxWork, worktreesRoot } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 
 const setup = (limits = '{"maxLive":4,"maxWork":3,"afkFactor":2}') => {
 	const dir = tempDir("afk");
@@ -287,4 +287,19 @@ test("a session with no UI keeps AFK off after /back, at its next prompt", async
 	await host.run("back");
 	assert.equal(host.fire("before_agent_start", { messageType: "user", prompt: "next" }), undefined);
 	assert.equal(fs.existsSync(file("s1.pid")), false);
+});
+
+test("PI_CONTEXT_STATE_DIR moves the AFK state files and worktrees out of the agent dir", () => {
+	const { dir } = setup();
+	const state = tempDir("state");
+	process.env.PI_CONTEXT_STATE_DIR = state;
+	try {
+		writeAfkState(dir, "s1", true);
+		assert.ok(fs.existsSync(path.join(state, "afk", "s1.pid")));
+		assert.equal(fs.existsSync(path.join(dir, "pi-context", "afk", "s1.pid")), false);
+		assert.equal(maxLive(dir), 8);
+		assert.equal(worktreesRoot(), path.join(state, "worktrees"));
+	} finally {
+		delete process.env.PI_CONTEXT_STATE_DIR;
+	}
 });

@@ -30,6 +30,7 @@ Each extension file starts with a header that says what it does and lists its co
 - `pi --mode rpc` reads JSONL commands from stdin until shutdown. Send prompts with the `prompt` command. `ctx.hasUI` is true: each dialog emits an `extension_ui_request` and blocks until the client sends an `extension_ui_response` with the same `id`.
 - A headless rpc client, which no user watches, sets `PI_CONTEXT_HEADLESS=1`. pi-context then treats the session as one with no UI: it waits for running forks before the run ends, and AFK turns on at the first prompt.
 - In a session with no UI, or with `PI_CONTEXT_HEADLESS=1`, the `headless.md` rule loads. It picks a safe default for a question and continues, and its final reply carries the full result.
+- `PI_CONTEXT_STATE_DIR` moves pi-context's runtime state, such as fork run dirs, worktrees and AFK files, out of `pi-context` in the pi agent directory. Processes that share one agent directory, and so its prompt cache, then keep their own state. Installed config such as `forks.json` stays in the agent directory.
 
 ## Forks
 

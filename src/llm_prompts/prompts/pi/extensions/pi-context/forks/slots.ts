@@ -4,9 +4,9 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { installedOr } from "../installed.ts";
+import { stateDir } from "../state/dir.ts";
 
 /** How often a waiter polls the slot files. A process waits 1.5 polls before it refills a slot it freed, so other processes' waiters get it first. */
 export const SLOT_POLL = { ms: 1000 };
@@ -18,7 +18,7 @@ let rootSlotsDir: string | undefined;
 export const sharedSlotsDir = (): string => {
 	if (process.env.PI_CONTEXT_SLOTS_DIR) return process.env.PI_CONTEXT_SLOTS_DIR;
 	if (!rootSlotsDir) {
-		rootSlotsDir = path.join(getAgentDir(), "pi-context", "slots", randomUUID());
+		rootSlotsDir = stateDir(undefined, "slots", randomUUID());
 		const dir = rootSlotsDir;
 		process.once("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
 	}
