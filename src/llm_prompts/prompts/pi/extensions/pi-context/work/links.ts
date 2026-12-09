@@ -166,6 +166,19 @@ export function parseLink(ref: string, kind?: string): Link {
 	return { ref, kind: "link" };
 }
 
+/** Like `parseLink`, but reads the kind of an `owner/repo#N` ref without one from GitHub through `gh api`, run in `cwd`. Returns the link at once where no read is needed. */
+export function resolveLink(ref: string, kind: string | undefined, cwd: string): Link | Promise<Link> {
+	const short = kind ? null : SHORT_REF.exec(ref);
+	if (!short || sources().some((source) => source.match(ref))) return parseLink(ref, kind);
+	return execFileAsync("gh", ["api", `repos/${short[1]}/issues/${short[2]}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(
+		({ stdout }) => GITHUB_URL.exec(stdout.trim()),
+		() => null,
+	).then((url) => {
+		if (!url) throw new Error(`GitHub could not be read to tell whether ${ref} is a PR or an issue. Say kind pr or issue`);
+		return parseLink(ref, url[2] === "pull" ? "pr" : "issue");
+	});
+}
+
 /**
  * Checks through `gh api`, run in `cwd`, that a GitHub PR or issue link exists and is of its kind. Throws where it is not, naming the item of the same number in the repo of `cwd` where one exists.
  * Returns a note to show where GitHub could not be read, else "".
