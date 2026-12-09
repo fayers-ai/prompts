@@ -80,12 +80,12 @@ async function promptAsk(ui: AskContext["ui"], ask: Ask, title: string): Promise
 	const picked = await ui.select(title, [...choices, OWN_ANSWER, SKIP]);
 	if (picked === undefined) return "cancel";
 	if (picked === SKIP) return "skip";
-	const reply = ask.options?.[choices.indexOf(picked)]?.title ?? ((await ui.input(title)) ?? "").trim();
+	const reply = ask.options?.[choices.indexOf(picked)]?.title ?? ((await ui.editor(title)) ?? "").trim();
 	return reply ? { reply } : "cancel";
 }
 
-/** One `<id>: <reply>` line per answered ask, under an `Answers:` line. */
-const formatAnswers = (pairs: [string, string][]): string => ["Answers:", ...pairs.map(([id, reply]) => `${id}: ${reply}`)].join("\n");
+/** One `<id>: <reply>` entry per answered ask, under an `Answers:` line, with a multiline reply's later lines indented. */
+const formatAnswers = (pairs: [string, string][]): string => ["Answers:", ...pairs.map(([id, reply]) => `${id}: ${reply.replaceAll("\n", "\n  ")}`)].join("\n");
 
 async function answer(pi: ExtensionAPI, ctx: AskContext, args: string): Promise<void> {
 	const asks = openAsks(branchEntries(ctx));

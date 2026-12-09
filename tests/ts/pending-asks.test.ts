@@ -200,7 +200,7 @@ describe("pending asks", () => {
 		const { ext, ctx } = await load();
 		const shown: string[][] = [];
 		const picks = ["Nova - short and bright", "Type my own answer", undefined];
-		Object.assign(ctx.ui, { select: async (_title: string, items: string[]) => (shown.push(items), picks.shift()), input: async () => "Orion" });
+		Object.assign(ctx.ui, { select: async (_title: string, items: string[]) => (shown.push(items), picks.shift()), editor: async () => "Orion" });
 		for (const text of ["name?", "other name?", "third?"]) await ext.callTool("asks", { action: "add", text, options }, ctx);
 		for (const id of ["a1", "a2", "a3"]) await ext.runCommand("answer", id, ctx);
 		assert.deepEqual(shown[0], ["Nova - short and bright", "Vega", "Type my own answer", "Skip"]);
@@ -209,15 +209,15 @@ describe("pending asks", () => {
 		await assert.rejects(ext.callTool("asks", { action: "resolve", id: "a3", options }, ctx), /options are only for add/);
 	});
 
-	test("/answer with no id steps through every open ask and sends the answers chosen as one message", async () => {
+	test("/answer with no id steps through every open ask and sends the answers chosen, multiline ones too, as one message", async () => {
 		const { ext, ctx } = await load();
 		const titles: string[] = [];
 		const picks = ["Nova - short and bright", "Type my own answer", "Skip"];
-		Object.assign(ctx.ui, { select: async (title: string) => (titles.push(title), picks.shift()), input: async () => "Orion" });
+		Object.assign(ctx.ui, { select: async (title: string) => (titles.push(title), picks.shift()), editor: async () => "Orion\nor Rigel" });
 		for (const text of ["name?", "other name?", "third?"]) await ext.callTool("asks", { action: "add", text, options }, ctx);
 		await ext.runCommand("answer", "", ctx);
 		assert.deepEqual(titles, ["a1 (1/3): name?", "a2 (2/3): other name?", "a3 (3/3): third?"]);
-		assert.deepEqual(ext.pi.sent, [["Answers:\na1: Nova\na2: Orion", { deliverAs: "steer" }]]);
+		assert.deepEqual(ext.pi.sent, [["Answers:\na1: Nova\na2: Orion\n  or Rigel", { deliverAs: "steer" }]]);
 		assert.deepEqual(openIds(ext), ["a3"]);
 	});
 
