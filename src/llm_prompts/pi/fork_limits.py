@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from ..common.console import log
 from ..common.exit_reason import ExitReason
@@ -25,6 +26,34 @@ CHECKPOINT_KEYS = {
     "shape": "fold_shape",
 }
 """The ``[context]`` key of each pi ``settings.json`` ``llmPrompts.checkpoint`` value."""
+
+
+def memory_watcher(config: dict[str, Any]) -> dict[str, Any]:
+    """Return the memory watcher's ``forks.json`` keys.
+
+    An unset ``memory.watcher`` is on where the old ``maintenance.watcher_memories`` is ``suggest``,
+    with ``maintenance.watcher_model`` and ``maintenance.watcher_budget_usd`` where its own ones are unset.
+    An explicit ``memory.watcher_budget_usd = 0`` stays uncapped.
+    """
+    from ..config.settings import configured
+
+    memory = config.get("memory", {})
+    migrated = (
+        "watcher" not in memory
+        and config.get("maintenance", {}).get("watcher_memories") == "suggest"
+    )
+    return {
+        "memoryWatcher": configured("memory.watcher") or migrated or None,
+        "memoryWatcherModel": configured("memory.watcher_model")
+        or (migrated and configured("maintenance.watcher_model"))
+        or None,
+        "memoryWatcherBudgetUsd": (
+            configured("memory.watcher_budget_usd")
+            if "watcher_budget_usd" in memory or not migrated
+            else configured("maintenance.watcher_budget_usd")
+        )
+        or None,
+    }
 
 
 def fork_limits_json() -> str:
@@ -73,10 +102,8 @@ def fork_limits_json() -> str:
         else None,
         "maintenanceWatcher": configured("maintenance.watcher") or None,
         "watcherModel": configured("maintenance.watcher_model") or None,
-        "watcherMemories": memories
-        if (memories := configured("maintenance.watcher_memories")) != "off"
-        else None,
         "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
+        **memory_watcher(config),
         "issueRepos": str(configured("work.issue_repos")).split() or None,
         "ceilingTokens": configured("context.ceiling_tokens"),
         "nudgeTokens": configured("context.nudge_tokens"),
