@@ -39,6 +39,7 @@ from .guards.receipts import REVIEW_RECEIPTS, record_review
 from .home import move_old_layout, old_memory_source, set_root
 from .install import AGENT_CLASSES, REMOVED_AGENTS, prompts_dir, user_binary
 from .tools import repos
+from .tools.services import restart_memory_service as _restart_memory_service
 from .tools.services import serves_another_home
 from .tools.setup import (
     _UPDATE_INSTRUCTION,
@@ -65,7 +66,6 @@ _AGENTS = tuple(AGENT_CLASSES)
 _MEMORY_TOOL = "mcp-memory"
 _OWN_TOOL = telemetry_core.OWN
 _MEMORY_FLUSH_TIMEOUT_SECONDS = 10
-_MEMORY_RESTART_TIMEOUT_SECONDS = 60
 _ARGPARSE_USAGE_ERROR = 2
 _RUN_SETUP_TRACKED_TOOLS = telemetry_core.DEPENDENCIES
 _UPDATE_RESUME_ENV = "LLM_PROMPTS_UPDATE_RESUME"
@@ -1298,28 +1298,6 @@ def _standalone_tool_envs() -> set[str]:
     return {
         name for name in _RUN_SETUP_TRACKED_TOOLS if (_uv_tools_dir() / name).is_dir()
     }
-
-
-def _restart_memory_service() -> None:
-    """Restart the mcp-memory background service if installed."""
-    if binary := user_binary("mcp-memory"):
-        try:
-            result = subprocess.run(
-                [binary, "restart"],
-                check=False,
-                timeout=_MEMORY_RESTART_TIMEOUT_SECONDS,
-            )
-        except (OSError, subprocess.TimeoutExpired) as error:
-            problem = str(error)
-        else:
-            if result.returncode == 0:
-                return
-            problem = f"exit {result.returncode}"
-        print(
-            f"Could not restart the {_MEMORY_TOOL} service ({problem})."
-            f" Run `{_MEMORY_TOOL} restart` yourself.",
-            file=sys.stderr,
-        )
 
 
 def _flush_memory_telemetry() -> None:
