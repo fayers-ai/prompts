@@ -53,8 +53,9 @@ export function stabilizeMergedHead(messages: Message[], branchSystemMessages: M
 	return stabilized && [{ ...head, sections: getCurrentSystemMessage(stabilized as never)?.sections }, ...rest];
 }
 
+// A startup turn can hold only custom messages, so the first custom message counts too and cwd never moves later.
 export function moveCwdToFirstUserMessage(messages: Message[]): Message[] | undefined {
-	const firstUser = messages.findIndex((message) => message.role === "user");
+	const firstUser = messages.findIndex((message) => message.role === "user" || message.role === "custom");
 	const asBlocks = (texts: string[]) => texts.map((text) => ({ type: "text", text }));
 	const current = new Map<string, string | undefined>();
 	const initial: string[] = [];
@@ -82,7 +83,7 @@ export function moveCwdToFirstUserMessage(messages: Message[]): Message[] | unde
 		return { ...message, content: [...before, ...text, ...after] };
 	};
 	return messages.flatMap((message, index) => {
-		if ((message.role === "user" && index === firstUser) || changedBefore.has(index))
+		if (index === firstUser || changedBefore.has(index))
 			return [withBlocks(message, index === firstUser ? asBlocks(initial) : [], asBlocks(changedBefore.get(index) ?? []))];
 		if (message.role !== "system" || !message.sections || !MOVED_SECTIONS.some((name) => name in message.sections!)) return [message];
 		const sections = Object.fromEntries(Object.entries(message.sections).filter(([name]) => !MOVED_SECTIONS.includes(name)));
