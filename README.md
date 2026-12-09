@@ -48,7 +48,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      243 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |     1006 |       61 |     94% |140-141, 167-168, 175-188, 296-297, 321, 734, 737, 774, 799, 805, 844, 852, 891, 1048, 1229, 1266-1268, 1281-1284, 1370-1379, 1942-1944, 1947-1953, 1965-1967, 1978-1984, 1994, 1999, 2011, 2261-2262, 2267 |
+| src/llm\_prompts/cli.py                                                  |     1007 |       61 |     94% |140-141, 167-168, 175-188, 296-297, 321, 734, 737, 774, 799, 805, 844, 852, 891, 1051, 1232, 1269-1271, 1284-1287, 1373-1382, 1945-1947, 1950-1956, 1968-1970, 1981-1987, 1997, 2002, 2014, 2264-2265, 2270 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/colors.py                                        |        6 |        0 |    100% |           |
 | src/llm\_prompts/common/console.py                                       |       18 |        1 |     94% |        48 |
@@ -131,6 +131,8 @@
 | src/llm\_prompts/install.py                                              |     2541 |      121 |     95% |224, 601, 722, 736, 740-741, 1137, 1302-1304, 1356, 1359-1361, 1376, 1402, 1404, 1639, 1648-1650, 1724, 1736, 1748, 1915-1917, 2028, 2043-2044, 2172, 2415-2416, 2484-2486, 2528, 2615-2617, 2919, 3056, 3115, 3481-3483, 3567, 3570, 3720-3735, 3745-3749, 3768-3775, 3828, 3925, 3937-3944, 3949, 3959, 4100-4101, 4103-4104, 4156, 4160, 4297, 4540, 4579-4580, 4777, 4806, 4960-4973, 5168, 5173, 5326-5328, 5360, 5511, 5573, 5582, 5602-5603, 5812, 5884, 5886, 6324, 6328, 6344 |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       35 |        7 |     80% |21, 29-30, 41-42, 44-45 |
+| src/llm\_prompts/pi/cleanup/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
+| src/llm\_prompts/pi/cleanup/herdsman.py                                  |       19 |        0 |    100% |           |
 | src/llm\_prompts/pi/context\_settings.py                                 |       30 |        1 |     97% |       146 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
 | src/llm\_prompts/pi/fork\_limits.py                                      |       53 |        3 |     94% |118, 133, 152 |
@@ -362,6 +364,7 @@
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/update/test\_auto\_update\_record.py                               |        5 |        0 |    100% |           |
 | tests/update/test\_fetch\_auth.py                                        |       40 |        0 |    100% |           |
+| tests/update/test\_herdsman\_cleanup.py                                  |       19 |        0 |    100% |           |
 | tests/update/test\_last\_good.py                                         |      218 |        0 |    100% |           |
 | tests/update/test\_lock\_wait.py                                         |       48 |        0 |    100% |           |
 | tests/update/test\_old\_layout.py                                        |      156 |        2 |     99% |  155, 159 |
@@ -376,7 +379,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       62 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51635** |  **935** | **98%** |           |
+| **TOTAL**                                                                | **51674** |  **935** | **98%** |           |
 
 
 ## Setup coverage badge
