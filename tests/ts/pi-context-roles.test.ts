@@ -513,6 +513,21 @@ describe("inline-work guard", () => {
 		assert.equal(await blocked(ext, "grep"), true);
 	});
 
+	test("counts repeated calls of one tool in a codemode script once", async () => {
+		const ext = await main();
+		await work(ext, 1);
+		const script = async (toolCallId: string, calls: [string, Record<string, unknown>][]) => {
+			await ext.fire("tool_call", { toolName: "codemode", toolCallId, input: { code: "x" } });
+			const blocks = [];
+			for (const [toolName, input] of calls) blocks.push(await blocked(ext, toolName, input, { parentToolCallId: toolCallId }));
+			await ext.fire("tool_result", { toolName: "codemode", toolCallId, content: [], isError: false });
+			return blocks;
+		};
+		const task = (id: number): [string, Record<string, unknown>] => ["mcp__tracker__get_task", { id }];
+		assert.deepEqual(await script("c1", Array(5).fill(task(1))), Array(5).fill(false));
+		assert.deepEqual(await script("c2", [task(1), task(1), task(2)]), [false, false, true]);
+	});
+
 	test("does not block when the fork tool is not active", async () => {
 		const ext = await loadExtension("pi-context/index", { pi: { getSettings: () => ({}), activeTools: ["read"] }, ctx: { cwd: "/repo" } });
 		await work(ext, 4);

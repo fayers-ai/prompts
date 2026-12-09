@@ -21,7 +21,7 @@ describe("inline-work guard in codemode", () => {
 		assert.equal(await nested("mcp__memory__search_nodes", 1), false);
 		assert.equal(await nested("bash", 2, { command: "ls" }), true);
 		assert.equal(await nested("fork", 3), false);
-		for (let n = 4; n < 7; n++) assert.equal(await nested("bash", n, { command: "ls" }), false);
+		for (const [n, toolName] of ["bash", "grep", "find"].entries()) assert.equal(await nested(toolName, n + 4, { command: "ls" }), false);
 		assert.equal(await forwardCall("cm1", "mcp__semble__search", { q: 1 }, () => nested("mcp__semble__search", 7, { q: 1 })), false);
 		assert.equal(await nested("mcp__semble__search", 8), true);
 		await ext.fire("tool_result", { toolName: "codemode", toolCallId: "cm1", content: [], isError: false });
