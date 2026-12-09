@@ -245,6 +245,34 @@ describe("a warm fork's first request", () => {
 		assert.deepEqual([sent.system, sent.tools], [leadWithFork.system, leadWithFork.tools]);
 	});
 
+	test("sends main's prefix when a tool of the same name only rewords a parameter's description, as an update since main loaded does", async () => {
+		const lead = { ...leadWithFork, tools: [forkTool({ task: { type: "string" }, priority: { type: "string", enum: ["low"], description: "old" } }, ["task"])] };
+		const own = { ...reinstalled, tools: [forkTool({ task: { type: "string" }, priority: { type: "string", enum: ["low"], description: "new" } }, ["task"])] };
+		const sent = await forkRequest(own, lead);
+		assert.deepEqual([sent.system, sent.tools], [lead.system, lead.tools]);
+	});
+
+	test("keeps its own prefix when a tool of the same name changes a description field inside a parameter's const or enum value", async () => {
+		for (const value of [(description: string) => ({ const: { description } }), (description: string) => ({ enum: [{ description }] })]) {
+			const lead = { ...leadWithFork, tools: [forkTool({ task: { type: "string" }, mode: value("old") }, ["task"])] };
+			const own = { ...reinstalled, tools: [forkTool({ task: { type: "string" }, mode: value("new") }, ["task"])] };
+			assert.equal(await forkRequest(own, lead), undefined);
+		}
+	});
+
+	test("sends main's prefix on Bedrock when a tool of the same name only rewords a parameter's description", async () => {
+		const bedrock = (description: string) => ({ toolConfig: { tools: [{ toolSpec: { name: "fork", inputSchema: { json: { type: "object", properties: { task: { type: "string", description } }, required: ["task"] } } } }] } });
+		const lead = { system: leadWithFork.system, messages: leadWithFork.messages, ...bedrock("old") };
+		const sent = await forkRequest({ system: reinstalled.system, messages: reinstalled.messages, ...bedrock("new") }, lead);
+		assert.deepEqual([sent.system, sent.toolConfig], [lead.system, lead.toolConfig]);
+	});
+
+	test("keeps its own prefix when a tool of the same name narrows a parameter's values", async () => {
+		const lead = { ...leadWithFork, tools: [forkTool({ task: { type: "string" }, priority: { type: "string", enum: ["low", "high"] } }, ["task"])] };
+		const own = { ...reinstalled, tools: [forkTool({ task: { type: "string" }, priority: { type: "string", enum: ["low"] } }, ["task"])] };
+		assert.equal(await forkRequest(own, lead), undefined);
+	});
+
 	test("keeps its own prefix when a tool of the same name adds a required parameter", async () => {
 		const own = { ...reinstalled, tools: [forkTool({ task: { type: "string" }, priority: { type: "number" } }, ["task", "priority"])] };
 		assert.equal(await forkRequest(own, leadWithFork), undefined);
