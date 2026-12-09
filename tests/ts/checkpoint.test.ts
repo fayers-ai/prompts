@@ -338,13 +338,14 @@ test("a rewind keeps a user message sent after the target in context, in summary
 	assert.ok(!nulled(rawOut).includes("u1"));
 });
 
-test("a rewind keeps the text of a reply already sent to the user, marked as sent, and drops its tool calls", async () => {
+test("a rewind keeps the text of a reply already sent to the user, unmarked, says in the fold that it was sent, and drops its tool calls", async () => {
 	const replied = entry("a2", { role: "assistant", content: [{ type: "thinking", thinking: "t" }, { type: "text", text: "A restart reloads pi." }, { type: "toolCall", id: "c2", name: "read", arguments: { path: "x" } }] });
 	const entries = [entry("u0", { role: "user", content: "what would a restart do?" }), replied, result("r2", "c2", "read", "file text"), call("a3", ["c3", "checkpoint", { action: "rewind" }]), rewindResult("r3", "c3", "user")];
 	const { ext, ctx } = await load(entries);
 	const out = await endTurn(ext, ctx, entries.at(-1), { messageEntryId: "a3", resultIds: ["r3"] });
 	assert.deepEqual(nulled(out), ["r2", "a3", "r3"]);
-	assert.deepEqual(out.entries.find((e: any) => e.targetId === "a2").replacement.content, [{ type: "text", text: "[already sent to the user] A restart reloads pi." }]);
+	assert.deepEqual(out.entries.find((e: any) => e.targetId === "a2").replacement.content, [{ type: "text", text: "A restart reloads pi." }]);
+	assert.match(out.entries.find((e: any) => e.type === "custom_message").content, /Your replies kept from those steps were already sent to the user\./);
 });
 
 
