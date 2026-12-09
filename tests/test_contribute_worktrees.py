@@ -314,7 +314,10 @@ def test_editing_an_unrecorded_branch_fails(
 ) -> None:
     assert project.run(ready="feat/zzz") == 1
 
-    assert "feat/zzz: not recorded" in capsys.readouterr().out
+    assert (
+        "feat/zzz: not recorded. Record it with: llm-prompts contribute sync --rescan"
+        in capsys.readouterr().out
+    )
 
 
 def test_a_local_only_worktree_is_copied_into_main_and_never_sent_to_github(

@@ -43,6 +43,7 @@ from ..git.snapshot import (
     resolve_ref,
 )
 from ..git.squash_subject import SQUASH_SUFFIX, squash_pr_number
+from ..git.worktrees import RECORD_HINT as _RECORD_HINT
 from ..git.worktrees import Link, WorktreeEntry
 from ..tools import repos
 from ..watch.core.source import WatchError
@@ -1272,7 +1273,7 @@ def _entry_edit(
             else:
                 entries[index] = changed
             return f"{branch}: {done}"
-    raise LookupError(f"{branch}: not recorded")
+    raise LookupError(f"{branch}: not recorded{_RECORD_HINT}")
 
 
 def _find(
@@ -1305,10 +1306,10 @@ def _link_branches(
             f"{spec} is in the same repo: put {branch}'s change in {lower_branch}'s worktree"
         )
     if not pr_ref and _find(entries, lower_key, lower_branch) is None:
-        raise LookupError(f"{spec}: not recorded")
+        raise LookupError(f"{spec}: not recorded{_RECORD_HINT}")
     dependent = _find(entries, _repo_key(repo), branch)
     if dependent is None:
-        raise LookupError(f"{branch}: not recorded")
+        raise LookupError(f"{branch}: not recorded{_RECORD_HINT}")
     if dependent.pr is not None and not pr_ref:
         raise LookupError(
             f"{branch} already has PR #{dependent.pr}; links must be added before sync opens it"
@@ -3487,7 +3488,7 @@ def _sync_locked(
             print(
                 f"{options.only}: recorded in several tools; name the tool with --tool"
                 if targets
-                else f"{options.only}: not recorded"
+                else f"{options.only}: not recorded{_RECORD_HINT}"
             )
             return 1
     if not (editing or options.rescan):
