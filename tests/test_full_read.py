@@ -110,9 +110,9 @@ def test_shell_filtering_of_a_skill_file_is_blocked_until_it_is_read(
     skill: Path,
 ) -> None:
     cwd = skill.parent
-    assert shell(f"cat {skill} | head -20", cwd)
-    assert blocked("sed -n 1,20p SKILL.md | tail -2", cwd)
-    assert shell("head -5 ../*/SKILL.md", cwd)
+    assert shell(f"cat {skill} | head -20", cwd, task="shell_f0")
+    assert blocked("sed -n 1,20p SKILL.md | tail -2", cwd, task="shell_f1")
+    assert shell("head -5 ../*/SKILL.md", cwd, task="shell_f2")
     assert not shell("grep -rn foo .", cwd)
     assert not shell("grep -rln SKILL.md .", cwd)
     assert not shell("grep -l foo SKILL.md", cwd)
@@ -124,8 +124,10 @@ def test_shell_filtering_of_a_skill_file_is_blocked_until_it_is_read(
 
 def test_shell_reads_by_redirect_or_rg_symlink_flag_are_blocked(skill: Path) -> None:
     cwd = skill.parent
-    assert shell("grep foo < SKILL.md", cwd)
-    assert shell("rg -L foo SKILL.md", cwd), "rg -L follows symlinks and prints content"
+    assert shell("grep foo < SKILL.md", cwd, task="shell_r0")
+    assert shell("rg -L foo SKILL.md", cwd, task="shell_r1"), (
+        "rg -L follows symlinks and prints content"
+    )
     assert not shell("grep -L foo SKILL.md", cwd)
     assert not shell("rg -l foo SKILL.md", cwd)
 
@@ -213,14 +215,30 @@ def test_a_partial_shell_read_becomes_a_full_read_that_keeps_the_chain(
 
 def test_a_partial_read_that_cannot_be_rewritten_stays_blocked(skill: Path) -> None:
     cwd = skill.parent
-    assert blocked("sed -n 1,5p SKILL.md | head -n 2", cwd)
-    assert blocked("grep foo SKILL.md other.md", cwd)
-    assert blocked("grep foo < SKILL.md", cwd)
-    assert blocked("sed -n 1,5p other.md SKILL.md", cwd)
-    assert blocked("grep x SKILL.md && touch m", cwd)
-    assert blocked("sed -i s/a/b/ SKILL.md", cwd)
-    assert blocked("sed --in-place=.bak s/a/b/ SKILL.md", cwd)
+    assert blocked("sed -n 1,5p SKILL.md | head -n 2", cwd, task="a_parti0")
+    assert blocked("grep foo SKILL.md other.md", cwd, task="a_parti1")
+    assert blocked("grep foo < SKILL.md", cwd, task="a_parti2")
+    assert blocked("sed -n 1,5p other.md SKILL.md", cwd, task="a_parti3")
+    assert blocked("grep x SKILL.md && touch m", cwd, task="a_parti4")
+    assert blocked("sed -i s/a/b/ SKILL.md", cwd, task="a_parti5")
+    assert blocked("sed --in-place=.bak s/a/b/ SKILL.md", cwd, task="a_parti6")
     assert not shell("sed -n 1,5p missing/SKILL.md", cwd)
+
+
+def test_a_blocked_shell_read_delivers_the_file_text_so_the_retry_passes(
+    skill: Path,
+) -> None:
+    cwd = skill.parent
+    result = hook_result("sed -n 1,5p SKILL.md | head -n 2", cwd)
+    assert result is not None
+    assert skill.read_text() in (result.block or "")
+    assert not shell("sed -n 1,5p SKILL.md | head -n 2", cwd)
+    for name in ("a", "b"):
+        (cwd / f"{name}.md").write_text("".join(f"{name}{n}\n" for n in range(1500)))
+    result = hook_result("grep -n x a.md b.md", cwd)
+    assert result is not None
+    assert "a1499\n" in (result.block or "")
+    assert "b0\n" not in (result.block or ""), "the texts stay within one read"
 
 
 def test_a_skill_dir_and_a_loaded_context_file_may_be_listed_and_searched(
@@ -250,7 +268,9 @@ def test_a_partial_read_of_a_file_over_the_read_cap_stays_blocked(
     result = hook_result("sed -n 1,5p SKILL.md", skill.parent)
     assert result is not None
     assert result.block
+    assert "line 1\n" not in result.block
     assert not result.updated_input
+    assert blocked("sed -n 1,5p SKILL.md", skill.parent), "it stays unread"
 
 
 def test_a_lone_cat_of_a_file_under_the_read_cap_counts_as_a_full_read(
@@ -261,7 +281,7 @@ def test_a_lone_cat_of_a_file_under_the_read_cap_counts_as_a_full_read(
     assert not read(skill, offset=40, limit=5), "the cat counts as read"
     assert not shell("cd . && cat SKILL.md", cwd, task="u")
     assert blocked("cat SKILL.md; ls", cwd, task="v")
-    assert blocked("cat SKILL.md > copy.md", cwd, task="v")
+    assert blocked("cat SKILL.md > copy.md", cwd, task="v2")
     (cwd / "big.log").write_text("".join(f"log {n}\n" for n in range(1, 5001)))
     assert blocked("cat SKILL.md big.log", cwd, task="x"), "the shell caps both files"
     assert blocked("cat SKILL.md *.log", cwd, task="y"), "a glob counts toward the cap"
