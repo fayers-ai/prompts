@@ -180,6 +180,24 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/feature/own"));
 	});
 
+	for (const [name, holderName, pause] of [
+		["", "restore-held-holder", false],
+		[" in a paused rebase", "restore-rebase-holder", true],
+		[" in a path with a newline", "restore-newline\nholder", false],
+	] as const) {
+		test(`a restored worktree names the fix when another worktree holds its branch${name}`, async () => {
+			const repo = originRepo(holderName);
+			const tree = await own(repo, `own-${holderName}`);
+			commit(tree.path, "a.txt", "1", "pr work");
+			fs.rmSync(tree.path, { recursive: true });
+			git(repo, "worktree", "prune");
+			const holder = path.join(scratch, holderName);
+			git(repo, "worktree", "add", "-q", holder, tree.branch);
+			if (pause) assert.throws(() => git(holder, "rebase", "-q", "--exec", "false", "HEAD~1"));
+			await assert.rejects(restoreWorktree(tree), { message: `the local branch ${tree.branch} is checked out in ${fs.realpathSync(holder)}: remove that worktree, or pick a new branch name` });
+		});
+	}
+
 	test("a restored worktree follows the push destination, not another branch at the pushed commit", async () => {
 		const repo = originRepo("restore-destination");
 		const tree = await own(repo, "own-restore-destination");
