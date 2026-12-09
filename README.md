@@ -13,12 +13,12 @@
 | src/llm\_prompts/benchmark/agents/pi.py                                  |      279 |        2 |     99% |  330, 389 |
 | src/llm\_prompts/benchmark/cell/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/cell/audit.py                                 |      102 |        2 |     98% |     80-81 |
-| src/llm\_prompts/benchmark/cell/env.py                                   |       27 |        0 |    100% |           |
+| src/llm\_prompts/benchmark/cell/env.py                                   |       34 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/cell/home\_dirs.py                            |       81 |        6 |     93% |60-63, 95, 105 |
 | src/llm\_prompts/benchmark/cell/memory.py                                |      123 |        3 |     98% |   151-153 |
 | src/llm\_prompts/benchmark/cell/prepare.py                               |      119 |        4 |     97% |     82-85 |
 | src/llm\_prompts/benchmark/cell/shared.py                                |       94 |        5 |     95% |64-65, 128-130 |
-| src/llm\_prompts/benchmark/cell/variants.py                              |      274 |       14 |     95% |64-65, 178, 204-205, 234, 388-389, 433, 470-473, 475 |
+| src/llm\_prompts/benchmark/cell/variants.py                              |      273 |       14 |     95% |62-63, 176, 202-203, 232, 386-387, 431, 468-471, 473 |
 | src/llm\_prompts/benchmark/cli/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/cli/arguments.py                              |       27 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/command.py                                    |      237 |        1 |     99% |        90 |
@@ -230,7 +230,7 @@
 | tests/benchmark/test\_bench\_tool\_dirs.py                               |       36 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_types.py                                    |       21 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_user.py                                     |      265 |        2 |     99% |   158-159 |
-| tests/benchmark/test\_bench\_variant.py                                  |      301 |        1 |     99% |       541 |
+| tests/benchmark/test\_bench\_variant.py                                  |      305 |        1 |     99% |       547 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       68 |        0 |    100% |           |
 | tests/conftest.py                                                        |      547 |       26 |     95% |186, 339-340, 343, 346, 349, 360, 416, 499-510, 515-517, 535-536, 550, 619-623, 715, 950, 990, 1000, 1186, 1213 |
@@ -385,7 +385,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **51895** |  **940** | **98%** |           |
+| **TOTAL**                                                                | **51905** |  **940** | **98%** |           |
 
 
 ## Setup coverage badge
