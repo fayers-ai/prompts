@@ -1901,6 +1901,43 @@ class TestCheckSourceMeasuresDependentPiRoles:
         ]
         assert ("B" * 100 + "\n") * 5 not in source.read_text(encoding="utf-8")
 
+    def test_overlay_over_its_share_blocks_only_its_own_writes(
+        self, tmp_path: Path
+    ) -> None:
+        own, overlay = tmp_path / "own", tmp_path / "overlay"
+        _make_pi_tree(own)
+        _write(
+            own / ALLOWANCES_FILENAME,
+            json.dumps({PI_ROLE_PROMPT_BYTES: _pi_check(own)}),
+        )
+        _write(
+            overlay / ALLOWANCES_FILENAME,
+            json.dumps({COLLECTION_SHARE_BYTES: {"pi": 10}}),
+        )
+        overlay_rule = _write(
+            overlay / "shared" / "rules" / "x.md", "# X\n\n" + "x" * 100
+        )
+
+        def share_violations(source: Path) -> list[str]:
+            with (
+                patch("llm_prompts.size.guard._own_root_dir", return_value=own),
+                patch(
+                    "llm_prompts.size.guard._discover_overlay_paths",
+                    return_value=[overlay],
+                ),
+            ):
+                result = check_source(
+                    source, source.read_text(encoding="utf-8"), targets=("pi",)
+                )
+            return sorted(
+                v.dest_name
+                for v in result.violations
+                if v.metric == PI_ROLE_SHARE_BYTES
+            )
+
+        assert share_violations(own / "shared" / "rules" / "a.md") == []
+        assert share_violations(overlay_rule) == ["helper.md", "lead"]
+
 
 class TestHerdrGatedRulesMeasuredOnPi:
     def test_check_measures_herdr_gated_rule_without_herdr_on_path(
