@@ -14,16 +14,19 @@ async function load(pi?: object) {
 	return { ext, ctx, widgets, lastWidget: (width?: number) => renderWidget(widgets.at(-1)?.[1], width) };
 }
 
+const options = [{ title: "Nova", description: "short and bright" }, { title: "Vega" }];
+const openIds = (ext: Awaited<ReturnType<typeof load>>["ext"]) => ext.module.openAsks(ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data }))).map((ask: any) => ask.id);
+
 describe("pending asks", () => {
 	test("add then resolve folds the queue and updates the widget", async () => {
 		const { ext, ctx, lastWidget } = await load();
-		assert.match((await ext.callTool("asks", { action: "add", text: "pick a name" }, ctx)).content[0].text, /a1 pinned/);
-		await ext.callTool("asks", { action: "add", text: "ok to push?" }, ctx);
+		assert.match((await ext.callTool("asks", { action: "add", text: "pick a name", options }, ctx)).content[0].text, /a1 pinned/);
+		await ext.callTool("asks", { action: "add", text: "ok to push?", options }, ctx);
 		assert.deepEqual(ext.module.openAsks(ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data }))).map((ask: any) => ask.id), ["a1", "a2"]);
 		assert.match(lastWidget()!.join("\n"), /a1.*pick a name[\s\S]*a2.*ok to push/);
 		assert.match((await ext.callTool("asks", { action: "resolve", id: "a1" }, ctx)).content[0].text, /a1 resolved/);
 		assert.doesNotMatch(lastWidget()!.join("\n"), /pick a name/);
-		await ext.callTool("asks", { action: "add", text: "third" }, ctx);
+		await ext.callTool("asks", { action: "add", text: "third", options }, ctx);
 		assert.match(lastWidget()!.join("\n"), /a3.*third/);
 	});
 
@@ -31,7 +34,7 @@ describe("pending asks", () => {
 		const events = makeEvents();
 		const { ext, ctx, widgets } = await load({ events });
 		const work = await loadWork(2, tempDir("work-agent"), { events });
-		await ext.callTool("asks", { action: "add", text: "pick a name" }, ctx);
+		await ext.callTool("asks", { action: "add", text: "pick a name", options }, ctx);
 		await ext.fire("tool_result", { toolCallId: "c1", toolName: "codemode", content: [], isError: false }, ctx);
 		assert.equal(widgets.at(-1)?.[0], "pending-asks");
 		const before = widgets.length;
@@ -44,7 +47,7 @@ describe("pending asks", () => {
 	test("open asks stay the widget nearest the editor after the fork live view mounts", async () => {
 		const events = makeEvents();
 		const { ext, ctx, widgets } = await load({ events });
-		await ext.callTool("asks", { action: "add", text: "pick a name" }, ctx);
+		await ext.callTool("asks", { action: "add", text: "pick a name", options }, ctx);
 		const { LiveView } = await import("../../src/llm_prompts/prompts/pi/extensions/pi-context/live-view.ts");
 		const { Registry } = await import("../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts");
 		const registry = new Registry();
@@ -56,7 +59,7 @@ describe("pending asks", () => {
 
 	test("add with an id is rejected, as add assigns the id", async () => {
 		const { ext, ctx, lastWidget } = await load();
-		await assert.rejects(ext.callTool("asks", { action: "add", text: "ok to push?", id: "push" }, ctx), /add assigns its own id/);
+		await assert.rejects(ext.callTool("asks", { action: "add", text: "ok to push?", options, id: "push" }, ctx), /add assigns its own id/);
 		assert.equal(lastWidget(), undefined);
 	});
 
@@ -72,36 +75,36 @@ describe("pending asks", () => {
 			await ext.fire("tool_call", { toolCallId, toolName: "ask_user", input: { question: "a1: which name?" } }, ctx);
 			await ext.fire("tool_result", { toolCallId, toolName: "ask_user", content: [{ type: "text", text: "answer" }], details, isError }, ctx);
 		};
-		await ext.callTool("asks", { action: "add", text: "pick a name" }, ctx);
+		await ext.callTool("asks", { action: "add", text: "pick a name", options }, ctx);
 		await askUser("u1", { cancelled: true });
 		await askUser("u2", { cancelled: false }, true);
 		assert.match(lastWidget()!.join("\n"), /pick a name/);
 		await ext.fire("tool_call", { toolCallId: "u3", toolName: "ask_user", input: { questions: [{ question: "which one?" }], context: "Re-asking a1." } }, ctx);
-		await ext.callTool("asks", { action: "add", text: "later a1" }, ctx);
+		await ext.callTool("asks", { action: "add", text: "later a1", options }, ctx);
 		await ext.fire("tool_result", { toolCallId: "u3", toolName: "ask_user", content: [{ type: "text", text: "A" }], details: { cancelled: false }, isError: false }, ctx);
-		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 1 \u00b7 /answer", " a2  later a1"]);
+		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 1 \u00b7 /answer", " a2  later a1 [Nova / Vega]"]);
 	});
 
 	test("an answered ask_user call that names no pinned ask leaves every ask open", async () => {
 		const { ext, ctx, lastWidget } = await load();
-		await ext.callTool("asks", { action: "add", text: "review prompts#1767" }, ctx);
-		await ext.callTool("asks", { action: "add", text: "publish the CR" }, ctx);
+		await ext.callTool("asks", { action: "add", text: "review prompts#1767", options }, ctx);
+		await ext.callTool("asks", { action: "add", text: "publish the CR", options }, ctx);
 		await ext.fire("tool_call", { toolCallId: "u1", toolName: "ask_user", input: { question: "Which option should I build (a11 or a2x)?" } }, ctx);
 		await ext.fire("tool_result", { toolCallId: "u1", toolName: "ask_user", content: [{ type: "text", text: "1" }], details: { cancelled: false }, isError: false }, ctx);
-		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 2 \u00b7 /answer", " a1  review prompts#1767", " a2  publish the CR"]);
+		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 2 \u00b7 /answer", " a1  review prompts#1767 [Nova / Vega]", " a2  publish the CR [Nova / Vega]"]);
 	});
 
 	test("each ask stays on one line, cut with an ellipsis, under a header that counts the asks", async () => {
 		const { ext, ctx, lastWidget } = await load();
-		await ext.callTool("asks", { action: "add", text: "relaunch this session\nwith the hook server on" }, ctx);
-		await ext.callTool("asks", { action: "add", text: "ok?" }, ctx);
-		assert.deepEqual(lastWidget(24), ["Pending asks \u00b7 2 \u00b7 /a...", " a1  relaunch this se...", " a2  ok?"]);
+		await ext.callTool("asks", { action: "add", text: "relaunch this session\nwith the hook server on", options }, ctx);
+		await ext.callTool("asks", { action: "add", text: "ok?", options }, ctx);
+		assert.deepEqual(lastWidget(24), ["Pending asks \u00b7 2 \u00b7 /a...", " a1  relaunch this se...", " a2  ok? [Nova / Vega]"]);
 	});
 
 	test("without a UI nothing is drawn", async () => {
 		const { ext, widgets } = await load();
 		const headless = ext.makeCtx({ hasUI: false, ui: { setWidget: () => widgets.push(["x", []]) } as any });
-		await ext.callTool("asks", { action: "add", text: "q" }, headless);
+		await ext.callTool("asks", { action: "add", text: "q", options }, headless);
 		await ext.fire("session_start", {}, headless);
 		assert.deepEqual(widgets, []);
 	});
@@ -129,7 +132,7 @@ describe("pending asks", () => {
 			return result?.message;
 		};
 		assert.equal(await turn(), undefined);
-		await ext.callTool("asks", { action: "add", text: "pick a name" }, reminded);
+		await ext.callTool("asks", { action: "add", text: "pick a name", options }, reminded);
 		branch.push(...ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data })));
 		for (let quiet = 0; quiet < 4; quiet++) assert.equal(await turn(), undefined);
 		const message = await turn();
@@ -151,7 +154,7 @@ describe("pending asks", () => {
 		const compact = () => branch.push(...ext.pi.appended.splice(0).map(([customType, data]) => ({ type: "custom", customType, data })), { type: "compaction" });
 		compact();
 		assert.equal(await turn(), undefined);
-		for (const text of ["old", "live"]) await ext.callTool("asks", { action: "add", text }, ctx);
+		for (const text of ["old", "live"]) await ext.callTool("asks", { action: "add", text, options }, ctx);
 		await ext.callTool("asks", { action: "resolve", id: "a1" }, ctx);
 		compact();
 		assert.equal(await turn(), "[asks] after compaction, the open asks are: a2. Any other ask the summary names is resolved.");
@@ -165,7 +168,7 @@ describe("pending asks", () => {
 		const { ext, ctx } = await load();
 		const branch: any[] = [];
 		const running = ext.makeCtx({ ui: ctx.ui, sessionManager: { getBranch: () => branch } as any });
-		await ext.callTool("asks", { action: "add", text: "live" }, ctx);
+		await ext.callTool("asks", { action: "add", text: "live", options }, ctx);
 		branch.push(...ext.pi.appended.splice(0).map(([customType, data]) => ({ type: "custom", customType, data })), { type: "compaction" });
 		assert.equal(((await ext.fire("context", { messages: [] }, running)) as any)?.messages, undefined);
 		await ext.fire("session_compact", {}, running);
@@ -174,7 +177,7 @@ describe("pending asks", () => {
 
 	test("/answer <id> <text> sends the answer and resolves the ask", async () => {
 		const { ext, ctx, lastWidget } = await load();
-		await ext.callTool("asks", { action: "add", text: "pick a name" }, ctx);
+		await ext.callTool("asks", { action: "add", text: "pick a name", options }, ctx);
 		await ext.runCommand("answer", "a1 call it  Nova", ctx);
 		assert.deepEqual(ext.pi.sent, [["Answer to a1: call it  Nova", { deliverAs: "steer" }]]);
 		assert.equal(lastWidget(), undefined);
@@ -185,18 +188,48 @@ describe("pending asks", () => {
 		const shown: string[][] = [];
 		const picks = ["Nova - short and bright", "Type my own answer", undefined];
 		Object.assign(ctx.ui, { select: async (_title: string, items: string[]) => (shown.push(items), picks.shift()), input: async () => "Orion" });
-		const options = [{ title: "Nova", description: "short and bright" }, { title: "Vega" }];
 		for (const text of ["name?", "other name?", "third?"]) await ext.callTool("asks", { action: "add", text, options }, ctx);
 		for (const id of ["a1", "a2", "a3"]) await ext.runCommand("answer", id, ctx);
-		assert.deepEqual(shown[0], ["Nova - short and bright", "Vega", "Type my own answer"]);
+		assert.deepEqual(shown[0], ["Nova - short and bright", "Vega", "Type my own answer", "Skip"]);
 		assert.deepEqual(ext.pi.sent.map(([text]) => text), ["Answer to a1: Nova", "Answer to a2: Orion"]);
-		assert.deepEqual(ext.module.openAsks(ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data }))).map((ask: any) => ask.id), ["a3"]);
+		assert.deepEqual(openIds(ext), ["a3"]);
 		await assert.rejects(ext.callTool("asks", { action: "resolve", id: "a3", options }, ctx), /options are only for add/);
+	});
+
+	test("/answer with no id steps through every open ask and sends the answers chosen as one message", async () => {
+		const { ext, ctx } = await load();
+		const titles: string[] = [];
+		const picks = ["Nova - short and bright", "Type my own answer", "Skip"];
+		Object.assign(ctx.ui, { select: async (title: string) => (titles.push(title), picks.shift()), input: async () => "Orion" });
+		for (const text of ["name?", "other name?", "third?"]) await ext.callTool("asks", { action: "add", text, options }, ctx);
+		await ext.runCommand("answer", "", ctx);
+		assert.deepEqual(titles, ["a1 (1/3): name?", "a2 (2/3): other name?", "a3 (3/3): third?"]);
+		assert.deepEqual(ext.pi.sent, [["Answers:\na1: Nova\na2: Orion", { deliverAs: "steer" }]]);
+		assert.deepEqual(openIds(ext), ["a3"]);
+	});
+
+	test("dismissing the batch sends the answers chosen before it, or nothing", async () => {
+		const { ext, ctx } = await load();
+		const picks = [undefined, "Vega", undefined];
+		Object.assign(ctx.ui, { select: async () => picks.shift() });
+		for (const text of ["name?", "other name?"]) await ext.callTool("asks", { action: "add", text, options }, ctx);
+		await ext.runCommand("answer", "", ctx);
+		assert.deepEqual(ext.pi.sent, []);
+		await ext.runCommand("answer", "", ctx);
+		assert.deepEqual(ext.pi.sent, [["Answers:\na1: Vega", { deliverAs: "steer" }]]);
+		assert.deepEqual(openIds(ext), ["a2"]);
+	});
+
+	test("add needs two or more options, and the widget shows their titles", async () => {
+		const { ext, ctx, lastWidget } = await load();
+		for (const few of [undefined, [], [{ title: "Done" }]]) await assert.rejects(ext.callTool("asks", { action: "add", text: "publish the release", options: few }, ctx), /asks add needs 2\+ options, recommended first/);
+		await ext.callTool("asks", { action: "add", text: "publish the release", options: [{ title: "Done" }, { title: "Not yet" }] }, ctx);
+		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 1 \u00b7 /answer", " a1  publish the release [Done / Not yet]"]);
 	});
 
 	test("the widget stays within pi's ten line cap", async () => {
 		const { ext, ctx, lastWidget } = await load();
-		for (let n = 1; n <= 12; n++) await ext.callTool("asks", { action: "add", text: `question ${n}?` }, ctx);
+		for (let n = 1; n <= 12; n++) await ext.callTool("asks", { action: "add", text: `question ${n}?`, options }, ctx);
 		const lines = lastWidget()!;
 		assert.equal(lines.length, 10);
 		assert.match(lines.at(-1)!, /^\.\.\. \(\d+ more\)$/);
