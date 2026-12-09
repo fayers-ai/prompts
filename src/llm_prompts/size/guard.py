@@ -1211,9 +1211,10 @@ def _iter_pi_role_artifacts_with(
 ) -> Iterator[Artifact]:
     """Yield the pi role artifacts as if ``source`` held ``content``.
 
-    Copies every root's rule and agent sources into a throwaway tree, writes
-    ``content`` over ``source`` there, and measures that tree as the full
-    installation union.
+    Copies the rule and agent sources of this package's root, plus the
+    overlay ``source`` lives under, into a throwaway tree, writes ``content``
+    over ``source`` there, and measures that tree. Other overlays' shares
+    stay out, so they cannot block this write.
 
     Args:
         source: Path of the rule or agent source being measured.
@@ -1224,7 +1225,7 @@ def _iter_pi_role_artifacts_with(
 
     with contextlib.redirect_stderr(io.StringIO()):
         overlay_paths = _discover_overlay_paths()
-    roots = [_own_root_dir(), *overlay_paths]
+    roots = [_own_root_dir(), *(p for p in overlay_paths if source.is_relative_to(p))]
     with tempfile.TemporaryDirectory() as tmp_dir:
         mirrored: list[Path] = []
         for index, root in enumerate(roots):
