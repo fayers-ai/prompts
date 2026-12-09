@@ -5,6 +5,8 @@ description: Run a pipeline of delegates that each own one change from request t
 
 # lead
 
+`{{SKILL_DIR}}/watch.md` holds the watch commands for any session waiting on a PR, CI or command.
+
 ## Intake
 
 - MUST file each new problem as a short issue with success criteria before starting its owner.
@@ -30,7 +32,7 @@ description: Run a pipeline of delegates that each own one change from request t
   5. Once the PR is open, mark it ready with auto-merge through the repo's own ready or merge command, else mark it ready and enable auto-merge.
      MUST NOT start a watch, even where another skill says to watch CI.
 {% else %}
-  5. Wait with one foreground watch on its PR until CI ends, per the watch command and interval the rules name, with a timeout.
+  5. Wait with one foreground watch on its PR until CI ends, per `watch.md`, with a timeout.
      On a pass, mark it ready with auto-merge through the repo's own ready or merge command, else mark it ready and enable auto-merge.
      Re-arm that watch until it merges.
 {% endif %}
@@ -56,7 +58,7 @@ description: Run a pipeline of delegates that each own one change from request t
   The `work` tool wakes the lead on each event below except `merged`, which wakes it only when an ask newly went stale, or the merge ends an ask and a queued ask can start.
   MUST handle a `merged` event at the next turn. MUST NOT start a `watch gh-pr` for linked PRs.
 {% else %}
-- MUST run one background watch over all the user's open PRs or reviews across the repos, with the watch command the rules name, in follow mode.
+- MUST run one background watch over all the user's open PRs or reviews across the repos, per `watch.md`, in follow mode.
   For GitHub: `llm-prompts watch gh-pr --author @me --repo <each> --follow --json --interval 300 --until merged --until ci=fail --until ci=cancelled
   --until conflicts --until comments --until approval`.
 - MUST restart the watch after a reload.

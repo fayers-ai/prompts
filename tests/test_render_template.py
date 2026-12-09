@@ -318,7 +318,7 @@ class TestPendingAsksRestateRuleIsPiCut:
             "AGENT": agent,
         }
         return substitute_variables(
-            (self.PROMPTS / "shared/rules/anti-yap.md").read_text(encoding="utf-8"),
+            (self.PROMPTS / "shared/rules/main-replies.md").read_text(encoding="utf-8"),
             variables,
         )
 
