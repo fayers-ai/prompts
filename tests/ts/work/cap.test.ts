@@ -14,3 +14,11 @@ test("the cap comes from the projects entry of forks.json that holds the cwd", a
 	assert.match(await work({ action: "add", key: "b", text: "fix b" }), /2\/2/);
 	assert.match(lastWidget()?.join("\n") ?? "", /Work \u00b7 2\/2/);
 });
+
+test("the panel renders after a reload makes the captured context stale", async () => {
+	const { work, ctx, lastWidget } = await load(2);
+	await work({ action: "add", key: "a", text: "fix a" });
+	const stale = { get: () => assert.fail("This extension ctx is stale after session replacement or reload.") };
+	Object.defineProperties(ctx, { cwd: stale, sessionManager: stale });
+	assert.match(lastWidget()?.join("\n") ?? "", /Work \u00b7 1\/2/);
+});

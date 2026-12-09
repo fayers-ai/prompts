@@ -66,12 +66,14 @@ function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 	if (!ctx.hasUI) return;
 	const rows = sessionWork(ctx);
 	const groups = workGroups(rows);
+	const { cwd } = ctx;
+	const sessionId = ctx.sessionManager.getSessionId();
 	ctx.ui.setWidget(
 		WIDGET_KEY,
 		groups.length
 			? panel((theme) => ({
 					title: "Work",
-					meta: `${active(rows)}/${workCap(ctx)}`,
+					meta: `${active(rows)}/${maxWork(undefined, cwd, sessionId)}`,
 					rows: groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => `${key}${linkBadge(rows.find((row) => row.key === key)?.links)}`) })),
 				}))
 			: undefined,
