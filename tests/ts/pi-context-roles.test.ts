@@ -429,7 +429,7 @@ describe("inline-work guard", () => {
 		return block;
 	};
 	const work = async (ext: Ext, count: number) => {
-		for (let index = 0; index < count; index++) assert.equal(await blocked(ext, "bash", { command: "ls" }), false);
+		for (let index = 0; index < count; index++) assert.equal(await blocked(ext, "bash", { command: `ls ${index}` }), false);
 	};
 
 	test("blocks the work call after the limit across user messages, until a fork, ask_user or checkpoint rewind call", async () => {
@@ -453,15 +453,16 @@ describe("inline-work guard", () => {
 	test("judges a parallel batch on the work completed before it", async () => {
 		const ext = await main();
 		await work(ext, 2);
-		const batch = ["fail", "succeed", "also-succeed"].map((toolCallId) => ({ toolName: "ls", toolCallId, input: {} }));
+		const batch = ["fail", "succeed", "also-succeed"].map((toolCallId) => ({ toolName: "ls", toolCallId, input: { path: toolCallId } }));
 		for (const call of batch) assert.equal(await ext.fire("tool_call", call), undefined, call.toolCallId);
 		for (const call of batch) await ext.fire("tool_execution_end", { ...call, isError: call.toolCallId === "fail" });
 		assert.equal(await blocked(ext, "ls"), true);
 	});
 
-	test("does not block work in a headless session", async () => {
+	test("blocks work in a headless session too", async () => {
 		const ext = await loadExtension("pi-context/index", { pi: { activeTools: ["fork"] }, ctx: { cwd: "/repo", hasUI: false } });
-		await work(ext, 6);
+		await work(ext, 3);
+		assert.equal(await blocked(ext, "ls"), true);
 	});
 
 	test("does not count exempt calls or nested calls", async () => {
@@ -489,8 +490,7 @@ describe("inline-work guard", () => {
 		await ext.fire("tool_result", { toolName: "checkpoint", details: { action: "rewind", target: "-1" }, content: [], isError: false });
 		await work(ext, 3);
 		const reason = ((await ext.fire("tool_call", { toolName: "bash", input: { command: "ls" } })) as { reason?: string } | undefined)?.reason ?? "";
-		assert.match(reason, /Delegate this work to a fork, or checkpoint rewind the finished detour, then retry\./);
-		assert.doesNotMatch(reason, /\bmark\b/);
+		assert.match(reason, /Fork one reader for this lookup and the research after it, or checkpoint rewind a finished detour\. A repeat call does not count\. A mark does not reset the count\.$/);
 	});
 
 	test("does not count reads of the agent dir's rules and skills or the loaded skill files", async () => {
@@ -515,10 +515,10 @@ describe("inline-work guard", () => {
 		await ext.fire("tool_execution_end", { toolName: "bash", toolCallId: "b1", isError: true });
 		assert.equal(await blocked(ext, "grep", {}, {}, true), false);
 		assert.equal(await blocked(ext, "grep"), false);
-		assert.equal(await blocked(ext, "grep"), true);
+		assert.equal(await blocked(ext, "grep", { pattern: "x" }), true);
 	});
 
-	test("counts repeated calls of one tool in a codemode script once", async () => {
+	test("counts a repeat of one call once until a reset, in or across codemode scripts", async () => {
 		const ext = await main();
 		await work(ext, 1);
 		const script = async (toolCallId: string, calls: [string, Record<string, unknown>][]) => {
@@ -530,7 +530,12 @@ describe("inline-work guard", () => {
 		};
 		const task = (id: number): [string, Record<string, unknown>] => ["mcp__tracker__get_task", { id }];
 		assert.deepEqual(await script("c1", Array(5).fill(task(1))), Array(5).fill(false));
-		assert.deepEqual(await script("c2", [task(1), task(1), task(2)]), [false, false, true]);
+		assert.deepEqual(await script("c2", [task(1), task(1), task(2)]), [false, false, false]);
+		assert.equal(await blocked(ext, ...task(1)), false);
+		assert.deepEqual(await script("c3", [task(3)]), [true]);
+		await blocked(ext, "fork");
+		await work(ext, 2);
+		assert.deepEqual(await script("c4", [task(1), task(2)]), [false, true]);
 	});
 
 	test("does not block when the fork tool is not active", async () => {
