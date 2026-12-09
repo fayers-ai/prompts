@@ -28,7 +28,7 @@ describe("work link wakes", () => {
 			await work({ action: "add", key: "a", text: "fix a" });
 			await work({ action: "add", key: "b", text: "fix b" });
 			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /^waiting on CI, review or merge: a\./);
-			await assert.rejects(work({ action: "wait", key: "b", on: "pr" }), /`work link b <ref>`, then `work wait`/);
+			await assert.rejects(work({ action: "wait", key: "b", on: "pr" }), /`work link b <ref>`, then `work wait b on pr`/);
 		} finally {
 			delete (globalThis as any)[registry];
 		}
