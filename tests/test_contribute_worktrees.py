@@ -472,6 +472,29 @@ def test_copying_restores_a_recorded_branch_that_is_gone_only_while_its_pr_is_op
     assert project.main_subjects() == ["feat: a"]
 
 
+@pytest.mark.parametrize("descends", [True, False])
+def test_copying_restores_a_gone_branch_at_its_pr_head_when_the_head_descends_from_the_copied_tip(
+    project: Project, descends: bool
+) -> None:
+    path = project.ready_worktree("feat/a", "feat: a")
+    tip = git(project.repo, "rev-parse", "feat/a")
+    assert copy_recorded(project) == 0
+    parent = tip if descends else f"{tip}~1"
+    head = git(
+        project.repo, "commit-tree", f"{tip}^{{tree}}", "-p", parent, "-m", "feat: b"
+    )
+    project.add_pr(7, "feat/a", headRefOid=head)
+    worktrees.save_entries(
+        project.record, [e._replace(pr=7) for e in project.entries()]
+    )
+    git(project.repo, "worktree", "remove", "--force", str(path))
+    git(project.repo, "branch", "-D", "feat/a")
+
+    copy_recorded(project)
+
+    assert git(project.repo, "rev-parse", "feat/a") == (head if descends else tip)
+
+
 def configure_sources(project: Project, test: str = "", ref: str = "") -> None:
     """Point the config at every cloned tool of ``project``, each with the test command ``test`` and the ref ``ref``."""
     test_line = f"test = {json.dumps(test)}\n" if test else ""
@@ -3694,6 +3717,17 @@ def test_an_entry_whose_worktree_is_gone_is_forgotten_and_a_merged_branch_delete
     assert git(project.repo, "branch", "--list", "feat/a") == ""
     assert git(project.repo, "branch", "--list", "feat/b") != ""
     assert "feat/b: worktree is gone; forgotten" in capsys.readouterr().out
+
+
+def test_sync_keeps_an_entry_whose_worktree_has_its_push_name_branch_checked_out(
+    pushed: Path, project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(pushed, "checkout", "-q", "-b", _remote("feat/a"))
+
+    assert project.run(apply=True) == 0
+
+    assert [e.path for e in project.entries()] == [str(pushed)]
+    assert "forgotten" not in capsys.readouterr().out
 
 
 _OWN_BODY = "## What\n\n- my own summary\n\n## Why\n\nMy reason.\n"
