@@ -81,6 +81,8 @@ export class Background {
 	private nudged = false;
 	/** Whether main's session has no UI, where AFK adds no idle or staffing nudge. */
 	headless = false;
+	/** Whether the session is shutting down, where a finished run starts no turn. */
+	closing = false;
 	/** When each live fork was last noted as running long. */
 	private checkedIn = new Map<string, { at: number; turns: number }>();
 	private pi: Pick<ExtensionAPI, "sendMessage" | "appendEntry">;
@@ -303,6 +305,7 @@ export class Background {
 
 	/** Stops every live background run and marks it lost, so the next session reports it, releases the wait of `hold`, and resolves once every run has ended. */
 	async shutdown(): Promise<void> {
+		this.closing = true;
 		for (const run of this.registry.live()) {
 			this.controllers.get(run.id)?.abort();
 			this.controllers.delete(run.id);
@@ -330,7 +333,7 @@ export class Background {
 	wake() {
 		const wakes = this.digestWakes();
 		const message = this.digestMessage();
-		if (message) sendNote(this.pi, message, wakes);
+		if (message) sendNote(this.pi, message, wakes && !this.closing);
 	}
 }
 
@@ -359,6 +362,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 	pi.on("session_start", (event, ctx) => {
 		background.sessionFile = ctx.sessionManager.getSessionFile?.();
 		background.headless = isHeadless(ctx);
+		background.closing = false;
 		stopSaving?.();
 		const entries = entriesOf(ctx.sessionManager);
 		const latest = savedRuns(entries, RUN_TYPE, runSaves);
