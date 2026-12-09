@@ -267,6 +267,18 @@ describe("rewinding to a built-in target", () => {
 		assert.match(out.entries.at(-1).content, /to "user"\] The steps since the last user message were run/);
 	});
 
+	test("user and turn skip a last user message with no work after it, such as a steer", async () => {
+		const entries = [...ENTRIES.slice(0, -1), entry("u2", { role: "user", content: "steer" }), ENTRIES.at(-1)!, rewindResult("r7", "c7", "user")];
+		const { ext, ctx } = await load(entries);
+		const long = await ext.tools.checkpoint.execute("c7", { action: "rewind", target: "user", summary: "S".repeat(2100) }, undefined, undefined, ctx);
+		assert.equal(long.details.mode, "summary");
+		const out = await endTurn(ext, ctx, entries.at(-1), { messageEntryId: "a7", resultIds: ["r7"] });
+		assert.deepEqual(nulled(out), AFTER_U1);
+		assert.match(out.entries.at(-1).content, /Their outcome:\nS/);
+		entries[entries.length - 1] = rewindResult("r7", "c7", "turn");
+		assert.deepEqual(nulled(await endTurn(ext, ctx, entries.at(-1), { messageEntryId: "a7", resultIds: ["r7"] })), ["a1", "r1", "a2", "r2", "f1", ...AFTER_U1]);
+	});
+
 	test("turn folds the previous exchange and everything after it, keeping user messages", async () => {
 		const out = await foldTo("turn");
 		assert.deepEqual(nulled(out), ["a1", "r1", "a2", "r2", "f1", ...AFTER_U1]);

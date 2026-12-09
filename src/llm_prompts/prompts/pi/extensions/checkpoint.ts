@@ -101,12 +101,24 @@ function boundary(entries: Projected[], callId: string): number {
 const lastVisible = (entries: Projected[], roles: string[], end = entries.length - 1) =>
 	entries.reduce((last, entry, index) => (index <= end && entry.messages.length > 0 && roles.includes(entry.sourceEntry.message?.role ?? "") ? index : last), -1);
 
-/** The index of the entry a rewind target keeps last, or undefined for an unknown target: `user` keeps the last user message and `turn` the one before it, or the last one where none is earlier. User messages from extensions count too, as session entries do not record who sent them. */
+/** Whether a tool other than checkpoint returned a result after the entry at `index`. */
+const workAfter = (entries: Projected[], index: number) =>
+	entries.slice(index + 1).some((entry) => entry.messages.length > 0 && entry.sourceEntry.message?.role === "toolResult" && entry.sourceEntry.message.toolName !== "checkpoint");
+
+/** The last visible user message with work after it, else the first of the user messages that have none, or -1. A steer that asks for a rewind is such a last user message. */
+function lastUser(entries: Projected[]): number {
+	let user = lastVisible(entries, ["user"]);
+	let earlier = lastVisible(entries, ["user"], user - 1);
+	while (earlier >= 0 && !workAfter(entries, user)) [user, earlier] = [earlier, lastVisible(entries, ["user"], earlier - 1)];
+	return user;
+}
+
+/** The index of the entry a rewind target keeps last, or undefined for an unknown target: `user` keeps the last user message with work after it and `turn` the one before it, or the last one where none is earlier. User messages from extensions count too, as session entries do not record who sent them. */
 function start(entries: Projected[], target: string): number | undefined {
 	const callId = resolve(entries, target);
 	if (callId) return boundary(entries, callId);
 	if (!RESERVED_NAMES.includes(target)) return;
-	const user = lastVisible(entries, ["user"]);
+	const user = lastUser(entries);
 	const index = target === "user" || user < 0 ? user : lastVisible(entries, ["user"], user - 1);
 	return index < 0 ? (user < 0 ? undefined : user) : index;
 }
@@ -122,7 +134,7 @@ const builtIns = (entries: Projected[]): string[] => {
 };
 
 const since = (entries: Projected[], target: string): string => {
-	if (target === "user" || (target === "turn" && lastVisible(entries, ["user"], lastVisible(entries, ["user"]) - 1) < 0)) return "the last user message";
+	if (target === "user" || (target === "turn" && lastVisible(entries, ["user"], lastUser(entries) - 1) < 0)) return "the last user message";
 	if (target === "turn") return "the previous user message";
 	if (visibleMarks(entries).some((mark) => mark.name === target)) return `mark "${target}"`;
 	return target.startsWith("fork:") ? `fork "${target.slice(5)}" started` : `call "${target}"`;
