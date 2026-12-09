@@ -56,6 +56,57 @@ def memory_watcher(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+WATCHER_SCOPES = ("lead", "maintenance")
+"""Where a ``[[watchers]]`` entry runs: every lead session, or maintenance mode only."""
+
+
+def watcher_errors(config: dict[str, Any]) -> list[str]:
+    """Return the problems with each ``[[watchers]]`` entry of a parsed config."""
+    entries = config.get("watchers", [])
+    if not isinstance(entries, list):
+        return ["[[watchers]] must be a list of tables"]
+    errors = []
+    names = {"maintenance", "memory"}
+    for index, entry in enumerate(entries):
+        where = f"[[watchers]] entry {index + 1}"
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            errors.append(f"{where} needs a name")
+            continue
+        if entry["name"] in names:
+            errors.append(f"{where} name {entry['name']} is already taken")
+        names.add(entry["name"])
+        flags = entry.get("flags")
+        if not (
+            isinstance(flags, dict)
+            and flags
+            and all(isinstance(text, str) for text in flags.values())
+        ):
+            errors.append(
+                f"{where} needs a flags table of reply keys to what each flags"
+            )
+        if entry.get("scope", "lead") not in WATCHER_SCOPES:
+            errors.append(f"{where} scope must be one of {', '.join(WATCHER_SCOPES)}")
+    return errors
+
+
+def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Return each ``[[watchers]]`` entry as pi-context reads it, or None with none."""
+    if watcher_errors(config):
+        return None
+    return [
+        {
+            "name": entry["name"],
+            "label": entry.get("label", f"{entry['name']} watcher"),
+            "flags": entry["flags"],
+            "model": entry.get("model", ""),
+            "budgetUsd": entry.get("budget_usd", 0),
+            "scope": entry.get("scope", "lead"),
+            "enabled": entry.get("enabled", True),
+        }
+        for entry in config.get("watchers", [])
+    ] or None
+
+
 def fork_limits_json() -> str:
     """Return the settings pi-context reads as its JSON.
 
@@ -104,6 +155,7 @@ def fork_limits_json() -> str:
         "watcherModel": configured("maintenance.watcher_model") or None,
         "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
         **memory_watcher(config),
+        "watchers": custom_watchers(config),
         "issueRepos": str(configured("work.issue_repos")).split() or None,
         "ceilingTokens": configured("context.ceiling_tokens"),
         "nudgeTokens": configured("context.nudge_tokens"),

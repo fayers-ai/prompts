@@ -8,7 +8,11 @@ from conftest import PI_FORK_DEFAULTS
 import pytest
 
 from llm_prompts.common.exit_reason import ExitReason
-from llm_prompts.pi.fork_limits import fork_limits_json, migrate_checkpoint_settings
+from llm_prompts.pi.fork_limits import (
+    fork_limits_json,
+    migrate_checkpoint_settings,
+    watcher_errors,
+)
 from llm_prompts.tools.repos import OWNER, REPO_NAMES
 
 ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
@@ -89,6 +93,30 @@ ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
                 "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "watcherModel": "cheap/small",
+            },
+        ),
+        (
+            (
+                '[[watchers]]\nname = "forgetting"\nlabel = "Forgetting watcher"\n'
+                'model = "cheap/small"\nbudget_usd = 0.5\nscope = "maintenance"\n'
+                '[watchers.flags]\nforgot_instruction = "ignored an instruction."\n'
+            ),
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "watchers": [
+                    {
+                        "name": "forgetting",
+                        "label": "Forgetting watcher",
+                        "flags": {"forgot_instruction": "ignored an instruction."},
+                        "model": "cheap/small",
+                        "budgetUsd": 0.5,
+                        "scope": "maintenance",
+                        "enabled": True,
+                    }
+                ],
             },
         ),
         (
@@ -218,3 +246,20 @@ def test_install_moves_pi_checkpoint_settings_only_into_unset_context_keys(
         [10, 2],
     )
     assert settings.read_text(encoding="utf-8") == original
+
+
+def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
+    config = {
+        "watchers": [
+            {"flags": {"a": "b"}},
+            {"name": "x", "flags": {}, "scope": "everywhere"},
+            {"name": "ok", "flags": {"a": "b"}},
+            {"name": "ok", "flags": {"a": "b"}},
+        ]
+    }
+    assert watcher_errors(config) == [
+        "[[watchers]] entry 1 needs a name",
+        "[[watchers]] entry 2 needs a flags table of reply keys to what each flags",
+        "[[watchers]] entry 2 scope must be one of lead, maintenance",
+        "[[watchers]] entry 4 name ok is already taken",
+    ]

@@ -402,6 +402,8 @@ def _afk_factor_errors(config: dict[str, Any]) -> list[str]:
 
 def config_problems(config: dict[str, Any]) -> list[str]:
     """Return every problem in a parsed config that the settings command reports."""
+    from ..pi.fork_limits import watcher_errors
+
     return (
         config_errors(config)
         + _count_errors(config)
@@ -409,6 +411,7 @@ def config_problems(config: dict[str, Any]) -> list[str]:
         + context_errors(config)
         + tuning_errors(config)
         + project_errors(config)
+        + watcher_errors(config)
     )
 
 

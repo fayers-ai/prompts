@@ -204,7 +204,29 @@ watcher_model = "<provider>/<id>"
 watcher_budget_usd = 1
 ```
 
-In pi, `/watcher` shows each watcher's state, spend and recent findings.
+In pi, each watcher's findings also show as a notice in the UI when they arrive. `/watcher` shows each watcher's state, spend and recent findings, which a reload keeps.
+
+To add a watcher, add a `[[watchers]]` table. `flags` maps each reply key to what it flags. A finding shows as the key with spaces, such as `forgot instruction`. `scope = "lead"` (the default) watches every pi lead session, and `"maintenance"` only maintenance mode. `model` and `budget_usd` work like the built-in ones. `enabled = false` turns it off. Watchers on the same model share one call per turn, and `llm-prompts settings` reports a malformed entry:
+
+```toml
+[[watchers]]
+name = "forgetting"
+label = "Forgetting watcher"
+model = "<provider>/<id>"
+budget_usd = 1
+
+[watchers.flags]
+forgot_instruction = "the agent did something the user or a rule told it not to, or asked for something it was already told."
+
+[[watchers]]
+name = "tool-use"
+label = "Tool-use watcher"
+model = "<provider>/<id>"
+scope = "maintenance"
+
+[watchers.flags]
+wasteful_tool_use = "the agent repeated a call with the same result, read a whole large file for one fact, or ran many calls where one would do."
+```
 
 ### Claude Code plugin skills in pi
 
