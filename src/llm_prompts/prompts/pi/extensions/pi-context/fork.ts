@@ -18,7 +18,7 @@ import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-l
 import { createWorktree, dropIfClean, land, PUSH_REMOTE, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
 import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, mainCheckout, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
 import { findModel, tokens } from "./live-view.ts";
-import { autoResumes, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thousands, claimStart, queueNote, FINISHED, isLive, mainToolsContext, MEMBERS_FILE, recordMainTools, registryOf, runsElsewhere, sessionFileOf, slotDeadline, type ForkMode, type Registry, type Run, type RunState } from "./registry.ts";
+import { autoResumes, restartsCold, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thousands, claimStart, queueNote, FINISHED, isLive, mainToolsContext, MEMBERS_FILE, recordMainTools, registryOf, runsElsewhere, sessionFileOf, slotDeadline, type ForkMode, type Registry, type Run, type RunState } from "./registry.ts";
 import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts";
@@ -828,13 +828,13 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	pi.registerTool(coldTool);
 	/** Restarts a lost run on its own session and worktree. */
 	async function resumeRun(ctx: ExtensionToolContext, run: Run & { files: string }, callId: string, reloaded = false, turns?: number, priority?: Priority) {
-		assertMayStart(ROLES[run.role as keyof typeof ROLES]);
+		const role = ROLES[run.role as keyof typeof ROLES]; assertMayStart(role);
 		if (run.tree) await restoreWorktree(run.tree);
-		const { queued } = run;
+		const { queued } = run, fresh = restartsCold(run);
 		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, startedAt: Date.now(), endedAt: undefined, endedBy: undefined, queued: undefined, ...(!queued && { queuedAt: undefined }), ...(turns && { turnLimit: budgetTurns(registry, run.id, turns) }), ...(priority && { priority }) });
-		const message = queued?.message ?? `${worktreeLine(run.tree)}Your session stopped before you finished. Continue the task from where you left off, and end by calling reply.`;
-		const delegate = queued ? { entries: JSON.parse(readText(path.join(run.files, QUEUED_ENTRIES)) ?? "[]") as SessionEntry[], message, resume: queued.resume, stagger: reloaded } : { message, resume: true, stagger: reloaded };
-		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${callId}`, role: ROLES[run.role as keyof typeof ROLES], tree: run.tree, target: run.target, model: queued?.model ?? run.model, files: run.files, reloaded, mode: queued?.mode ?? "resume" }, delegate);
+		const message = queued?.message ?? (fresh ? `${worktreeLine(run.tree, role.writes ? (run.target ?? homeOf(ctx)) : undefined, run.task)}Task: ${withNamedRefs(branchOf(ctx.sessionManager), run.task, [])}` : `${worktreeLine(run.tree)}Your session stopped before you finished. Continue the task from where you left off, and end by calling reply.`);
+		const delegate = queued ? { entries: JSON.parse(readText(path.join(run.files, QUEUED_ENTRIES)) ?? "[]") as SessionEntry[], message, resume: queued.resume, stagger: reloaded } : { message, resume: !fresh, stagger: reloaded };
+		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${callId}`, role, tree: run.tree, target: run.target, model: queued?.model ?? run.model, files: run.files, reloaded, mode: queued?.mode ?? (fresh ? "cold" : "resume") }, delegate);
 	}
 
 	/** Gives a finished run a new task on its own session and model, in the background: on its own role, or as a writer in a new worktree when `upgrade` is set on a reader. */

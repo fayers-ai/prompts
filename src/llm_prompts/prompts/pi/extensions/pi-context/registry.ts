@@ -193,8 +193,11 @@ export const runsElsewhere = ({ pid, pidStart }: Run): boolean => {
 	return !started || started === pidStart;
 };
 
-/** Whether a lost run that no other live pi process runs has its session still there to continue, or never started. */
-export const canResume = (run: Run): boolean => !run.stub && run.state === "lost" && !runsElsewhere(run) && Boolean(run.queued || (run.files && sessionFileOf(run.files, Boolean(run.model))));
+/** Whether a lost cold worker ended before it wrote its session, so it restarts cold from its task. */
+export const restartsCold = (run: Run): boolean => run.state === "lost" && !run.queued && Boolean(run.model && run.task && run.files && !sessionFileOf(run.files, true));
+
+/** Whether a lost run that no other live pi process runs has its session still there to continue, never started, or restarts cold from its task. */
+export const canResume = (run: Run): boolean => !run.stub && run.state === "lost" && !runsElsewhere(run) && Boolean(run.queued || (run.files && sessionFileOf(run.files, Boolean(run.model))) || restartsCold(run));
 
 const MAIN_TOOLS = Symbol.for("llm-prompts.pi-context.main-tools");
 type ToolContext = ExtensionToolContext;
