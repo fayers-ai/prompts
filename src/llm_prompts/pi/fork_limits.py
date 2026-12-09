@@ -63,6 +63,7 @@ def fork_limits_json() -> str:
         "maxReaders": configured("forks.max_readers"),
         "compactTurns": configured("session.compact_turns"),
         "compactMinutes": configured("session.compact_minutes"),
+        "compactTokens": configured("session.compact_tokens"),
         **{key: configured(name) for name, key in PROJECT_KEYS.items()},
         "testPath": TEST_PATH.pattern,
         "maxGrownFileLines": grown_limit(int(configured("quality.max_file_lines"))),

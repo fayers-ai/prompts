@@ -1,6 +1,6 @@
 // Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet.
-// Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, to compact and push more work to forks.
-// Config: compactTurns and compactMinutes in pi-context/forks.json (from `compact_turns` and `compact_minutes` under `[session]` in config.toml). Without them the note is off
+// Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens, to compact and push more work to forks.
+// Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
 // Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead instead of with an emoji)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -69,14 +69,16 @@ export default function (pi: ExtensionAPI) {
 	pi.on("tool_result", (event, ctx) => {
 		const maxTurns = installedValue("compactTurns");
 		const maxMinutes = installedValue("compactMinutes");
+		const maxTokens = installedValue("compactTokens");
 		if (event.parentToolCallId || process.env.PI_CONTEXT_CHILD || typeof maxTurns !== "number" || typeof maxMinutes !== "number") return;
 		const branch = branchOf(ctx.sessionManager);
 		const start = branch.map((entry) => entry.type).lastIndexOf("compaction");
 		const segment = branch.slice(start + 1);
 		const turns = segment.filter((entry) => entry.type === "message" && entry.message.role === "assistant").length;
 		const minutes = segment.length ? Math.floor((Date.now() - Date.parse(segment[0].timestamp)) / 60_000) : 0;
-		if ((turns < maxTurns && minutes < maxMinutes) || segment.some((entry) => entry.type === "message" && entry.message.role === "toolResult" && textOf(entry.message.content).includes(LONG_SESSION))) return;
-		const text = `${LONG_SESSION} ${turns} turns over ${minutes} minutes since its start or last compaction. Run compact_now at the next task boundary, and push more work to forks.`;
+		const tokens = ctx.getContextUsage()?.tokens ?? 0;
+		if ((turns < maxTurns && minutes < maxMinutes && (typeof maxTokens !== "number" || tokens < maxTokens)) || segment.some((entry) => entry.type === "message" && entry.message.role === "toolResult" && textOf(entry.message.content).includes(LONG_SESSION))) return;
+		const text = `${LONG_SESSION} ${turns} turns over ${minutes} minutes since its start or last compaction, and holds ${tokens} context tokens. Run compact_now at the next task boundary, and push more work to forks.`;
 		return { content: [...event.content, { type: "text" as const, text }] };
 	});
 

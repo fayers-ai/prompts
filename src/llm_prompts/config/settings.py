@@ -226,6 +226,13 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "session",
+        "compact_tokens",
+        300000,
+        "Context tokens a pi main session holds before a note tells it to compact and push more work to forks.",
+        rendered=True,
+    ),
+    Setting(
         "pi",
         "claude_plugin_skills",
         True,
@@ -347,6 +354,7 @@ COUNTS = (
     "work.afk_max_in_flight",
     "session.compact_turns",
     "session.compact_minutes",
+    "session.compact_tokens",
     *PI_COUNTS,
 )
 

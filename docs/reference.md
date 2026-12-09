@@ -159,12 +159,13 @@ issue_repos = "owner/repo other/repo"
 
 ### Long sessions
 
-In pi, a main session that has run `compact_turns` turns or `compact_minutes` minutes since its start or last compaction gets a note on its next tool result. The note tells it to compact at the next task boundary and push more work to forks. It comes once per start or compaction:
+In pi, a main session that has run `compact_turns` turns or `compact_minutes` minutes since its start or last compaction, or holds `compact_tokens` context tokens, gets a note on its next tool result. The note tells it to compact at the next task boundary and push more work to forks. It comes once per start or compaction:
 
 ```toml
 [session]
 compact_turns = 300
 compact_minutes = 120
+compact_tokens = 300000
 ```
 
 ### Maintenance mode

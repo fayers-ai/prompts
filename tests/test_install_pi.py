@@ -1850,6 +1850,7 @@ class TestPiAgents:
             "issueRepos": str(configured("work.issue_repos")).split(),
             "compactTurns": 300,
             "compactMinutes": 120,
+            "compactTokens": 300000,
             **PI_FORK_DEFAULTS,
         }
 
@@ -1869,6 +1870,7 @@ class TestPiAgents:
             "issueRepos": str(configured("work.issue_repos")).split(),
             "compactTurns": 300,
             "compactMinutes": 120,
+            "compactTokens": 300000,
             **PI_FORK_DEFAULTS,
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())

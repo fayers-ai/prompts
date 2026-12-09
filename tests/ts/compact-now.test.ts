@@ -186,13 +186,13 @@ const now = Date.now();
 const stamped = (type: string, at = now) => ({ type, timestamp: new Date(at).toISOString(), message: { role: "assistant", content: [] } });
 const turns = (count: number, at = now) => Array.from({ length: count }, () => stamped("message", at));
 
-async function rotationNudges(branches: object[][]) {
+async function rotationNudges(branches: object[][], tokens = 0) {
 	const agentDir = tempDir("compact-now-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"));
-	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ compactTurns: 3, compactMinutes: 120 }));
+	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ compactTurns: 3, compactMinutes: 120, compactTokens: 1000 }));
 	const ext = await loadExtension("compact-now", { agentDir });
 	let branch: object[] = [];
-	const ctx = ext.makeCtx({ sessionManager: { getBranch: () => branch } as any });
+	const ctx = ext.makeCtx({ sessionManager: { getBranch: () => branch } as any, getContextUsage: () => ({ tokens }) } as any);
 	const outs = [];
 	for (const next of branches) {
 		branch = next;
@@ -212,6 +212,10 @@ describe("long session nudge", () => {
 
 	test("fires past the time limit", async () => {
 		assert.deepEqual(await rotationNudges([[stamped("message", now - HOUR)], [stamped("message", now - 3 * HOUR)]]), [false, true]);
+	});
+
+	test("fires past the context token limit", async () => {
+		assert.deepEqual(await rotationNudges([turns(1)], 1000), [true]);
 	});
 
 	test("never fires in a delegate", async () => {
