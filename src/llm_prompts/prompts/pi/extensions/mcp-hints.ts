@@ -61,20 +61,41 @@ function resultShape(value: unknown): string | undefined {
 	return Array.from({ length: LIMITS.shapeDepth }, (_, i) => shapeOf(value, LIMITS.shapeDepth - i)).find((shape) => shape.length <= LIMITS.shapeChars);
 }
 
-function typeOf(schema: unknown): string | undefined {
+/** A field list such as `name*, count: number`, marking required fields with `*` and leaving out the type of a string field. */
+function fieldsOf(properties: Json, required: unknown, depth: number): string {
+	const needed = new Set(Array.isArray(required) ? required : []);
+	const entries = Object.entries(properties);
+	const listed = entries.slice(0, LIMITS.shapeKeys).map(([key, property]) => {
+		const type = typeOf(property, depth);
+		const name = needed.has(key) ? `${key}*` : key;
+		return type === undefined || type === "string" ? name : `${name}: ${type}`;
+	});
+	return [...listed, ...(entries.length > LIMITS.shapeKeys ? ["..."] : [])].join(", ");
+}
+
+/** The type of an arg, expanding nested object fields to `depth` levels and to fewer where that runs past the shape length cap. */
+function argType(schema: unknown): string | undefined {
+	const shapes = Array.from({ length: LIMITS.shapeDepth + 1 }, (_, i) => typeOf(schema, LIMITS.shapeDepth - i));
+	return shapes.find((shape) => shape === undefined || shape.length <= LIMITS.shapeChars) ?? shapes.at(-1);
+}
+
+function typeOf(schema: unknown, depth = 0): string | undefined {
 	if (!isRecord(schema)) return undefined;
 	const choices = (Array.isArray(schema.enum) ? schema.enum : []).filter((value) => typeof value === "string" || typeof value === "number");
 	if (choices.length > 0) return [...choices.slice(0, LIMITS.enumValues), ...(choices.length > LIMITS.enumValues ? ["..."] : [])].join("|");
 	const type = [schema.type].flat().find((each) => typeof each === "string" && each !== "null");
-	if (type !== undefined) return type === "array" ? `${typeOf(schema.items) ?? "any"}[]` : String(type);
+	if (type === "array") return `${typeOf(schema.items, depth) ?? "any"}[]`;
+	const properties = isRecord(schema.properties) && Object.keys(schema.properties).length > 0 ? schema.properties : undefined;
+	if (properties && depth > 0 && (type === undefined || type === "object")) return `{${fieldsOf(properties, schema.required, depth - 1)}}`;
+	if (type !== undefined) return String(type);
 	const options = [schema.anyOf, schema.oneOf].find(Array.isArray) as unknown[] | undefined;
-	return options && (options.map(typeOf).find((each) => each !== undefined) ?? "any");
+	return options && (options.map((each) => typeOf(each, depth)).find((each) => each !== undefined) ?? "any");
 }
 
 function toolLabel({ name, parameters }: Schema): string {
 	const { required, properties } = (parameters ?? {}) as { required?: unknown[]; properties?: Json };
 	const args = (Array.isArray(required) ? required : []).filter((arg) => typeof arg === "string").map((arg) => {
-		const type = typeOf(properties?.[arg]);
+		const type = argType(properties?.[arg]);
 		return type === undefined || type === "string" ? `${arg}*` : `${arg}*: ${type}`;
 	});
 	return args.length > 0 ? `${bareName(name)}(${args.join(", ")})` : bareName(name);
