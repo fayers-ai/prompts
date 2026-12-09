@@ -73,6 +73,7 @@ describe("fork tool", () => {
 				const before = git(lead, "rev-parse", "HEAD");
 				const started = await Promise.all(["w1", "w2"].map((name) => start({ task: "STUB_WRITE", role: "writer", name }, root)));
 				const landed = await Promise.all(started.map(({ tool, appended, sent }) => settle(tool, appended, sent)));
+				for (const { tool } of started) if (tool instanceof Error) throw tool;
 				for (const { details } of landed) assert.match(details.unread, /\[merge: landed [0-9a-f]{9}\]/);
 				assert.equal(git(lead, "rev-list", "--count", `${before}..HEAD`), "2");
 			});
