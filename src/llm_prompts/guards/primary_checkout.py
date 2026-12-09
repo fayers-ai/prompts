@@ -58,7 +58,7 @@ def _primary_verb(cmd: ParsedCommand) -> str | None:
     if cmd.name != "git" or is_read_only_git(cmd):
         return None
     verb = next((word for word in cmd.words if word in _PRIMARY_BLOCKED), None)
-    if verb is not None and asks_help(cmd.words, cmd.words.index(verb) + 1):
+    if verb is not None and asks_help(cmd.name, cmd.words, cmd.words.index(verb) + 1):
         return None
     if verb in _FF_ONLY and "--ff-only" in cmd.words:
         return None

@@ -1387,12 +1387,19 @@ class TestPrimaryCheckoutGuard:
         assert primary(f"git -C {other} stash && git stash pop") is not None
 
     def test_allows_help_calls(self, primary: RunHook) -> None:
-        for command in ["gh pr create --help", "gh pr create -h", "git commit --help"]:
+        for command in [
+            "gh pr create --help",
+            "gh pr create -h",
+            "gh pr create --draft --body example --help",
+            "git commit --help",
+        ]:
             assert primary(command) is None, command
 
     def test_blocks_a_help_flag_used_as_an_option_value(self, primary: RunHook) -> None:
         for command in [
             "gh pr create --title -h",
+            "gh pr create --body --help",
+            "git commit -m --help",
             "git commit -m -h",
         ]:
             assert primary(command) is not None, command
