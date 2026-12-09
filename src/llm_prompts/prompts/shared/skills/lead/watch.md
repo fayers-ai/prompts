@@ -7,8 +7,6 @@
 {% if AGENT == "pi" %}
 - A PR linked to a work ask needs no watch: the `work` tool wakes the session on its CI, blocker, comment and merge events.
 {% endif %}
-- A delegate MUST run the watch in the foreground, alone in its own shell call with no `cd`, chaining or redirect.
-- Unless a skill sets the watch's `--timeout`, it passes `--timeout 540`, and on 124 reruns at most 3 times, then hands back with the watch command.
 - GitHub's GraphQL budget (5000 points/hour per user) is shared by every agent.
   MUST wait with `llm-prompts watch gh-pr` (REST, ETag) at `--interval 300` or more, `llm-prompts watch gh-triage` at its default or more, one watch for all repos.
   SHOULD prefer `gh api` REST.

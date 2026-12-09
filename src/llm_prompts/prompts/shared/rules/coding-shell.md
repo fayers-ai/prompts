@@ -31,6 +31,8 @@ roles: lead, reasoner, worker, surveyor, reviewer
 {% endif %}
 - To wait for an external event (PR, CI or command output), MUST run `llm-prompts watch` per the `lead` skill's `watch.md`, read before the first watch, not a `sleep` poll.
   MUST NOT use `gh pr checks --watch` or loop `gh pr view`/`gh pr list`.
+- A delegate MUST run the watch in the foreground, alone in its own shell call with no `cd`, chaining or redirect.
+- Unless a skill sets the watch's `--timeout`, it passes `--timeout 540`, and on 124 reruns at most 3 times, then hands back with the watch command.
 {% if AGENT == "pi" %}
 - To run a long command (server, watcher, long build) in the background while you keep working, SHOULD use the `process` tool, not a blocking `bash`.
   A test or build run over a minute, except the full-suite gate, MUST go through `process` where other work remains.
