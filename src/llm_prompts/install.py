@@ -3937,14 +3937,18 @@ _CLAUDE_MODS_TYPES_DIR = (".claude-plugin", "types")
 
 def _claude_version() -> tuple[int, ...] | None:
     """Return the installed Claude Code version, or None where it cannot be read."""
-    binary = shutil.which("claude")
-    if binary is None:
+    if (binary := shutil.which("claude")) is None:
         return None
-    result = subprocess.run(
+    stdout = subprocess.run(
         [binary, "--version"], check=False, capture_output=True, text=True
+    ).stdout
+    if found := re.search(r"(\d+)\.(\d+)\.(\d+)", stdout):
+        return tuple(map(int, found.groups()))
+    log(
+        "warn",
+        f"[claude-code] Could not read the Claude Code version from {stdout.strip()!r}.",
     )
-    found = re.match(r"(\d+)\.(\d+)\.(\d+)", result.stdout)
-    return tuple(map(int, found.groups())) if found else None
+    return None
 
 
 def _plugin_files(plugin: Path) -> dict[Path, bytes]:
@@ -3994,8 +3998,7 @@ def _install_claude_mods(
 
     if not configured("claude.mods"):
         return set()
-    version = _claude_version()
-    if version is None:
+    if (version := _claude_version()) is None:
         return set()
     if version < _CLAUDE_MODS_MIN_VERSION:
         log(
