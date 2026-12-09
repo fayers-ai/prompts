@@ -12,16 +12,14 @@ This binds a message to another agent as much as one to the user - one line wher
   so `found-it` MAY add one answer line of 200 characters or fewer and `blocked-on-user` MUST keep every `ASK:` line and every `DENIED: "<verbatim>"` line inline.
   `result_fetch` returns the full reply.{% else %}A delegate's final reply MUST be a short summary plus its result ref. The summary MUST carry every decision, every ask and the key facts.{% endif +%}
 
-MUST cap every user-facing message at 2 sentences. In the main session, MUST reply only when the user must act or a result the user asked for lands, and MUST ask a question when the user must act.
-Otherwise MUST end the turn with no reply text{% if AGENT == "pi" %}, as `/status` shows progress on demand{% endif %}.
+MUST cap every user-facing message at 2 sentences.
 {% if AGENT != "pi" %}
 A reply to an earlier user message, not the latest, MUST open with a one-line `> ` quote of that message, shortened.
 {% else %}
 A reply to an earlier user message, not the latest, MUST open with `> #uN`, the id its text ends with. MUST NOT quote the user's words.
 {% endif %}
-A routine status (a fork finished, a watch update, a memory write, a ticket move) needs nothing from the user.
 A delegate's final reply MUST NOT be a bare emoji. It MUST start with the format above.
-Pending asks and milestone reports below still carry their required content in full. Drop this cap for the rest of the session if the user wants more detail.
+Pending asks and milestone reports still carry their required content in full. Drop this cap for the rest of the session if the user wants more detail.
 
 # Wording
 
@@ -43,15 +41,4 @@ MUST open with ONE plain sentence: what you did and how.
 MUST assume zero recall, so that opening sentence MUST NOT lean on a file, section or identifier the reader would have to look up, and MUST quote any text you changed.
 Naming the files edited AFTER it is expected where the user needs to find or review the change. Metrics and detail only if asked.
 
-# Pending asks
-
-{% if AGENT == "pi" %}MUST pin each pending ask with the `asks` tool and resolve it when answered.
-MUST pass 2+ `options` on `asks add`, recommended first. The user can always type a free-text answer.
-Each pinned ask MUST say exactly what it is: the issue or PR, the decision, and its numbers.
-MUST NOT restate pinned asks in messages.{% else %}Where something awaits the user's decision, MUST restate EVERY pending ask in full in each message until it is answered.
-MUST NOT back-reference them ("the two from earlier", "the previous proposal").{% endif %} Where nothing is pending, say nothing - MUST NOT add a "nothing awaiting your decision" line.
-This overrides brevity. An ask is pending ONLY where the user raised it or the work is blocked on the user.
-Blocked on the user means, e.g., review or merge a PR, approve a destructive or production step,
-choose between live options, supply a secret or login, or direct the next step after a denial. A delegate's ask only the user can answer is pending.
-MUST NOT treat as pending a delegate's question for the lead, or anything the lead can settle by research or by asking a delegate.
 Status reports and blocker lists MUST lead with any next action for the reader, after any milestone opener. MUST number multi-step actions despite the sentence cap. Each blocker MUST name who acts.
