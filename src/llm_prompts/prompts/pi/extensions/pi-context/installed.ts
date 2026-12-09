@@ -35,9 +35,18 @@ export function installedValue(key: string, agentDir = getAgentDir(), target?: s
 	return values ? values[key] : forks[key];
 }
 
-/** Whether `cwd` is `dir` or inside it, with a leading `~` in `dir` expanded. */
+/** `target` with its symlinks resolved, or only made absolute when it does not exist. */
+function realPath(target: string): string {
+	try {
+		return fs.realpathSync(target);
+	} catch {
+		return path.resolve(target);
+	}
+}
+
+/** Whether `cwd` is `dir` or inside it, with a leading `~` in `dir` expanded and symlinks on both sides resolved. */
 export function inside(cwd: string, dir: string): boolean {
-	return !path.relative(path.resolve(dir.replace(/^~(?=$|\/)/, os.homedir())), path.resolve(cwd)).startsWith("..");
+	return !path.relative(realPath(dir.replace(/^~(?=$|\/)/, os.homedir())), realPath(cwd)).startsWith("..");
 }
 
 /** Whether maintenance mode is on in `cwd`: `maintenance` of the installed `forks.json` is true, and `cwd` is its `maintenanceDir` or inside it when one is set. */

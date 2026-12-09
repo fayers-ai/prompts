@@ -67,7 +67,7 @@ def fork_limits_json() -> str:
         "testPath": TEST_PATH.pattern,
         "maxGrownFileLines": grown_limit(int(configured("quality.max_file_lines"))),
         "maintenance": configured("maintenance.enabled") or None,
-        "maintenanceDir": str(Path(str(dir_)).expanduser())
+        "maintenanceDir": str(Path(str(dir_)).expanduser().resolve())
         if (dir_ := configured("maintenance.dir"))
         else None,
         "maintenanceWatcher": configured("maintenance.watcher") or None,
