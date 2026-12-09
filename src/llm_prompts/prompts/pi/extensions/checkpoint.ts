@@ -1,4 +1,4 @@
-// Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. The fold keeps the text of replies already sent, marked as sent. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind folds raw instead when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
+// Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. The fold keeps the text of replies already sent, and its message says they were sent. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind folds raw instead when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
 // Also appends a short checkpoint reminder to a tool result each time another threshold of tool-result tokens builds up since the last checkpoint call, across user messages. Only the first reminder after a checkpoint call carries the advice.
 // Once per run it also names the mark or tool call to rewind to, when the run's tokens cost more to carry than a rewind costs.
 // Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
@@ -159,14 +159,15 @@ const foldRegion = (entries: Projected[], kept: number) =>
 		.filter((entry) => entry.messages.length > 0 && (entry.sourceEntry.type === "message" || entry.sourceEntry.type === "custom_message"))
 		.filter((entry) => entry.sourceEntry.type === "custom_message" || entry.sourceEntry.message?.role === "assistant" || entry.sourceEntry.message?.role === "toolResult");
 
-const SENT_MARKER = "[already sent to the user]";
+/** The marker earlier folds put before kept replies, which the model then copied into new replies. */
+const SENT_MARKER = "[already sent to the user] ";
 
-/** The text an assistant entry already showed the user, which a fold keeps so the reply is not given again. */
+/** The text an assistant entry already showed the user, which a fold keeps unmarked, as the fold message says it was sent. */
 const sentText = (entry: Projected): string => {
 	const [message] = entry.messages;
 	if (message?.role !== "assistant" || !Array.isArray(message.content)) return "";
 	const sent = message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? [block.text] : [])).join("\n");
-	return !sent || sent.startsWith(SENT_MARKER) ? sent : `${SENT_MARKER} ${sent}`;
+	return sent.startsWith(SENT_MARKER) ? sent.slice(SENT_MARKER.length) : sent;
 };
 
 const readLimits = () => ({ nudge: installedOr("nudgeTokens", DEFAULT_NUDGE_TOKENS), ceiling: installedOr("ceilingTokens", DEFAULT_CEILING_TOKENS), pace: installedOr("paceMinutes", DEFAULT_PACE_MINUTES), shape: installedOr("foldShape", "message") });
@@ -372,8 +373,10 @@ export default function (pi: ExtensionAPI) {
 		const folded = region.filter((entry) => !(inResult ? turnIds : [resultEntryId]).includes(entry.sourceEntry.id)).flatMap((entry) => entry.messages);
 		const content = mode === "raw" ? rawResults(folded) : (summary ?? "");
 		const removedMarks = removed.length ? `\n\nMarks removed with them: ${removed.join(", ")}.` : "";
-		const foldText = `[checkpoint ${mode} to "${targetName}"] The steps since ${since(entries, targetName ?? "")} were run, then removed from your context. Their outcome:\n${content}${removedMarks}\n\n${KEEP_USING_CHECKPOINTS}`;
 		const keptIds = inResult ? turnIds : [];
+		const replaced = region.filter((entry) => !keptIds.includes(entry.sourceEntry.id)).map((entry) => [entry.sourceEntry.id, sentText(entry)] as const);
+		const sentNote = replaced.some(([, sent]) => sent) ? " Your replies kept from those steps were already sent to the user." : "";
+		const foldText = `[checkpoint ${mode} to "${targetName}"] The steps since ${since(entries, targetName ?? "")} were run, then removed from your context.${sentNote} Their outcome:\n${content}${removedMarks}\n\n${KEEP_USING_CHECKPOINTS}`;
 		const edit = (targetId: string, replacement: { content: { type: "text"; text: string }[] } | null) => ({ type: "context_edit" as const, targetId, replacement });
 		const turnBlocks = entries.find((entry) => entry.sourceEntry.id === event.messageEntryId)?.sourceEntry.message?.content;
 		const isSummarized = (block: Block) => block.id === results[index].toolCallId && (block.arguments as Details | undefined)?.summary !== undefined;
@@ -383,12 +386,7 @@ export default function (pi: ExtensionAPI) {
 		return {
 			entries: [
 				...event.entries,
-				...region
-					.filter((entry) => !keptIds.includes(entry.sourceEntry.id))
-					.map((entry) => {
-						const sent = sentText(entry);
-						return edit(entry.sourceEntry.id, sent ? { content: [{ type: "text", text: sent }] } : null);
-					}),
+				...replaced.map(([id, sent]) => edit(id, sent ? { content: [{ type: "text", text: sent }] } : null)),
 				...unsummarized,
 				inResult
 					? edit(resultEntryId, { content: [{ type: "text", text: foldText }] })
