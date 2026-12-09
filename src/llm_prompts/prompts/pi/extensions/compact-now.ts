@@ -1,4 +1,4 @@
-// Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet.
+// Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message, and then the continue message quotes it.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens, to compact and push more work to forks.
 // Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
 // Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead instead of with an emoji)
@@ -18,38 +18,45 @@ const PARAMETERS = Type.Object({
 
 const CONTINUE_MESSAGE =
 	"Compaction finished. Before acting, re-read each in-progress memory `task/` entity the summary names, in the memory project the summary names for it. Then continue the task from the summary. If nothing is open, ";
-export const continueMessage = () =>
-	CONTINUE_MESSAGE + (process.env.PI_CONTEXT_CHILD ? "reply to your lead in your required format." : "reply with one emoji.");
+export const continueMessage = (unanswered?: string) =>
+	CONTINUE_MESSAGE +
+	(process.env.PI_CONTEXT_CHILD ? "reply to your lead in your required format." : "reply with one emoji.") +
+	(unanswered === undefined ? "" : ` The user's last message has no reply yet. Reply to it: ${JSON.stringify(unanswered)}`);
 
 export const COMPACT_FAILED = "Compaction failed: ";
 const LONG_SESSION = "[session] This session has run";
+const COMPACTION_NOTE = /^\[[a-z-]+\] [\s\S]*\bcompact_now\b/;
 const NO_REPLY = "Compaction refused: this turn has no reply to the user's last message yet. First write your reply to it as text, then call compact_now again.";
 
 type Entry = { type: string; message?: { role?: string; content?: unknown } };
 const parts = (content: unknown): { type?: string; text?: unknown }[] => (Array.isArray(content) ? content : [{ type: "text", text: content }]);
-const textOf = (content: unknown) => parts(content).flatMap((part) => (part?.type === "text" ? [String(part.text ?? "")] : [])).join("");
+const textsOf = (content: unknown) => parts(content).flatMap((part) => (part?.type === "text" ? [String(part.text ?? "")] : []));
+const textOf = (content: unknown) => textsOf(content).join("");
+const carriesNote = (entry: Entry) => (entry.type === "custom_message" || entry.message?.role === "toolResult") && textsOf(entry.message?.content ?? (entry as { content?: unknown }).content).some((text) => COMPACTION_NOTE.test(text));
 const isFinishedReply = (entry: Entry | undefined) => entry?.message?.role === "assistant" && !parts(entry.message.content).some((part) => part?.type === "toolCall");
 const extensionSent = (text: string) => text.startsWith(COMPACT_FAILED) || [continueMessage(), RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE].includes(text);
 
-/** Whether the run the user's last message started still has no assistant reply text. A run starts at a user message, or at a custom message that follows a finished reply (a fork result, a work notice). Custom messages sent with the user's message or steered in mid-run, and the continue messages extensions send as the user, do not count. */
-const awaitsReply = (entries: Entry[]) => {
+/** The text of the user's last message, and whether a compaction note followed it, when the run it started still has no assistant reply text, else undefined. A run starts at a user message, or at a custom message that follows a finished reply (a fork result, a work notice). Custom messages sent with the user's message or steered in mid-run, and the continue messages extensions send as the user, do not count. */
+const unansweredText = (entries: Entry[]) => {
 	const messages = entries.filter((entry) => entry.type === "message" || entry.type === "custom_message");
 	for (let index = messages.length - 1; index >= 0; index--) {
 		const { message } = messages[index];
 		if (message?.role === "user") {
-			return !extensionSent(textOf(message.content)) && !messages.slice(index + 1).some((entry) => entry.message?.role === "assistant" && textOf(entry.message.content).trim());
+			const text = textOf(message.content);
+			const later = messages.slice(index + 1);
+			return extensionSent(text) || later.some((entry) => entry.message?.role === "assistant" && textOf(entry.message.content).trim()) ? undefined : { text, noted: later.some(carriesNote) };
 		}
 		if (messages[index].type !== "custom_message") continue;
 		let before = index - 1;
 		while (before >= 0 && messages[before].type === "custom_message") before--;
-		if (before < 0 || isFinishedReply(messages[before])) return false;
+		if (before < 0 || isFinishedReply(messages[before])) return undefined;
 	}
-	return false;
+	return undefined;
 };
 
 export default function (pi: ExtensionAPI) {
 	let pendingSummary: string | undefined;
-	let requested: string | undefined;
+	let requested: { instructions: string; unanswered?: string } | undefined;
 	let callResultEntryId: string | undefined;
 	let shutDown = false;
 
@@ -104,9 +111,10 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("turn_end", (event, ctx) => {
-		const instructions = requested;
+		const request = requested;
 		const callIndex = event.toolResults.findIndex((result) => result.toolName === "compact_now");
-		if (instructions === undefined || callIndex < 0) return;
+		if (request === undefined || callIndex < 0) return;
+		const { instructions, unanswered } = request;
 		requested = undefined;
 		callResultEntryId = event.toolResultEntryIds[callIndex];
 		pendingSummary = instructions;
@@ -116,7 +124,7 @@ export default function (pi: ExtensionAPI) {
 			onComplete: () =>
 				whileLive(() => {
 					notify(ctx, "Compaction completed");
-					pi.sendUserMessage(continueMessage(), { deliverAs: "followUp" });
+					pi.sendUserMessage(continueMessage(unanswered), { deliverAs: "followUp" });
 				}),
 			onError: (error) => {
 				pendingSummary = undefined;
@@ -136,9 +144,9 @@ export default function (pi: ExtensionAPI) {
 		promptSnippet: "Compact the session context with a model-written summary",
 		parameters: PARAMETERS,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-			if (!process.env.PI_CONTEXT_CHILD && awaitsReply(branchOf(ctx.sessionManager) as unknown as Entry[]))
-				return { content: [{ type: "text", text: NO_REPLY }], details: {}, isError: true };
-			requested = params.instructions;
+			const unanswered = process.env.PI_CONTEXT_CHILD ? undefined : unansweredText(branchOf(ctx.sessionManager) as unknown as Entry[]);
+			if (unanswered && !unanswered.noted) return { content: [{ type: "text", text: NO_REPLY }], details: {}, isError: true };
+			requested = { instructions: params.instructions, unanswered: unanswered?.text };
 			return {
 				content: [{ type: "text", text: "Compaction requested. The turn ends and pi compacts now, then sends a message to continue." }],
 				details: {},
