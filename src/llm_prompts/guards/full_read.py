@@ -196,6 +196,9 @@ def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
                     unread.append((cmd, path))
     if not unread:
         return None
+    if _is_lone_full_cat(commands, unread):
+        _store.update(task_id, lambda state: _mark_all_full(state, unread))
+        return None
     rewritten = _rewrite_as_full_reads(command, commands, unread)
     if rewritten is not None:
         _store.update(task_id, lambda state: _mark_all_full(state, unread))
@@ -203,6 +206,26 @@ def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
     return HookResult(
         block="\n".join(_message(path, covered.get(str(path), 0)) for _, path in unread)
     )
+
+
+def _is_lone_full_cat(
+    commands: list[ParsedCommand], unread: list[tuple[ParsedCommand, Path]]
+) -> bool:
+    """Report a line whose only reader is one `cat` that prints its files whole to the shell output, after any `cd`."""
+    readers = [cmd for cmd in commands if cmd.name != "cd"]
+    if len(readers) != 1 or readers[0].name != "cat":
+        return False
+    cat = readers[0]
+    if cat.redirect_inputs or cat.redirect_outputs or cat.flags:
+        return False
+    if any(other is not cat for other, _ in unread):
+        return False
+    lines = [
+        line
+        for _, path in unread
+        for line in path.read_text(errors="replace").splitlines(keepends=True)
+    ]
+    return _capped_end(lines, 1) >= len(lines)
 
 
 def _file_args(cmd: ParsedCommand) -> list[str]:
