@@ -26,7 +26,10 @@ async function load(repo: string) {
 		session: {
 			root: async () => repo,
 			usage: async () => ({ context: {}, promptCache: null }),
-			append: async ({ message }: any) => appended.push(message.content.join("")),
+			append: async ({ message }: any) => {
+				if (!message.content.every((block: any) => block?.type === "text" && typeof block.text === "string")) throw new Error("$.session.append takes content as an array of text blocks");
+				appended.push(message.content.map((block: any) => block.text).join(""));
+			},
 			send: async (request: any) => (sent.push(request), { isDelivered: true }),
 		},
 	};
