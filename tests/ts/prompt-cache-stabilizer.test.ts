@@ -112,6 +112,16 @@ describe("cwd move", () => {
 			assert.ok(!systemText(outs[0]).includes("cwd"));
 		}
 	});
+
+	test("a startup turn before the first user message sends the same system text and cwd placement as the next turn", async () => {
+		const startup = [system(1, { skills: "S", cwd: cwdSection("/work") }, "base"), { role: "custom", customType: "notice", content: "n", timestamp: 2 }];
+		const first = (await handle(MID_CONVO_MODEL, startup, true))?.messages;
+		const second = (await handle(MID_CONVO_MODEL, [...startup, { role: "assistant", content: "x", timestamp: 3 }, user(4)], true))?.messages;
+		assert.ok(first && second);
+		assert.equal(systemText(first), systemText(second));
+		assert.ok(!systemText(first).includes("cwd"));
+		assert.deepEqual(second.slice(0, first.length), first);
+	});
 });
 
 describe("cwd change", () => {
