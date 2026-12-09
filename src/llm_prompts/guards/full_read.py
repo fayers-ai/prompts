@@ -110,13 +110,23 @@ def _is_loaded(path: Path, cwd: str) -> bool:
     }
 
 
-def _within_caps(path: Path) -> bool:
-    """Report a file one uncapped read returns whole."""
+def _within_caps(*paths: Path) -> bool:
+    """Report files whose joint output one uncapped read returns whole."""
     try:
-        lines = path.read_text(errors="replace").splitlines(keepends=True)
+        lines = [
+            line
+            for path in paths
+            for line in path.read_text(errors="replace").splitlines(keepends=True)
+        ]
     except OSError:
         return False
     return _capped_end(lines, 1) >= len(lines)
+
+
+def _expand(arg: str, base: str) -> list[Path]:
+    """Return the resolved paths a shell argument names, with globs expanded."""
+    matches = glob.glob(os.path.expanduser(arg), root_dir=base) or [arg]
+    return [Path(base, match).resolve() for match in matches]
 
 
 def _capped_end(lines: list[str], start: int) -> int:
@@ -186,8 +196,7 @@ def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
             continue
         base = effective_cwd(commands, index, cwd)
         for arg in [*_file_args(cmd), *cmd.redirect_inputs]:
-            matches = glob.glob(os.path.expanduser(arg), root_dir=base) or [arg]
-            for path in (Path(base, match).resolve() for match in matches):
+            for path in _expand(arg, base):
                 if (
                     str(path) not in reads.full
                     and _is_guarded(path)
@@ -196,7 +205,7 @@ def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
                     unread.append((cmd, path))
     if not unread:
         return None
-    if _is_lone_full_cat(commands, unread):
+    if _is_lone_full_cat(commands, unread, cwd):
         _store.update(task_id, lambda state: _mark_all_full(state, unread))
         return None
     rewritten = _rewrite_as_full_reads(command, commands, unread)
@@ -209,9 +218,9 @@ def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
 
 
 def _is_lone_full_cat(
-    commands: list[ParsedCommand], unread: list[tuple[ParsedCommand, Path]]
+    commands: list[ParsedCommand], unread: list[tuple[ParsedCommand, Path]], cwd: str
 ) -> bool:
-    """Report a line whose only reader is one `cat` that prints its files whole to the shell output, after any `cd`."""
+    """Report a line of one flagless `cat`, after any `cd`, whose files all fit in one shell output."""
     readers = [cmd for cmd in commands if cmd.name != "cd"]
     if len(readers) != 1 or readers[0].name != "cat":
         return False
@@ -220,12 +229,8 @@ def _is_lone_full_cat(
         return False
     if any(other is not cat for other, _ in unread):
         return False
-    lines = [
-        line
-        for _, path in unread
-        for line in path.read_text(errors="replace").splitlines(keepends=True)
-    ]
-    return _capped_end(lines, 1) >= len(lines)
+    base = effective_cwd(commands, commands.index(cat), cwd)
+    return _within_caps(*(path for arg in cat.args for path in _expand(arg, base)))
 
 
 def _file_args(cmd: ParsedCommand) -> list[str]:

@@ -262,5 +262,8 @@ def test_a_lone_cat_of_a_file_under_the_read_cap_counts_as_a_full_read(
     assert not shell("cd . && cat SKILL.md", cwd, task="u")
     assert blocked("cat SKILL.md; ls", cwd, task="v")
     assert blocked("cat SKILL.md > copy.md", cwd, task="v")
+    (cwd / "big.log").write_text("".join(f"log {n}\n" for n in range(1, 5001)))
+    assert blocked("cat SKILL.md big.log", cwd, task="x"), "the shell caps both files"
+    assert blocked("cat SKILL.md *.log", cwd, task="y"), "a glob counts toward the cap"
     skill.write_text("".join(f"line {n}\n" for n in range(1, 3001)))
     assert blocked("cat SKILL.md", cwd, task="w"), "the shell caps a long cat"
