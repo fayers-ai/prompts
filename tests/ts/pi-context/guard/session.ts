@@ -34,15 +34,17 @@ export async function guardSession(settings: object = { llmPrompts: { inlineGuar
 		return block;
 	};
 	const run = async (toolName: string, input: Record<string, unknown> = {}, tokens = 0, extra: object = {}) => Boolean((await attempt(toolName, input, tokens, extra))?.block);
-	/** Runs a codemode script whose calls have `[toolName, input, tokens]`, and returns which of them the guard blocked. */
-	const script = async (calls: [string, Record<string, unknown>, number][]) => {
+	/** Runs a codemode script whose calls have `[toolName, input, tokens]`, adds each block reason to `reasons`, and returns which of them the guard blocked. */
+	const script = async (calls: [string, Record<string, unknown>, number][], reasons: string[] = []) => {
 		const toolCallId = `cm${id++}`;
 		entries.push({ id: `a${toolCallId}`, type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: toolCallId, name: "codemode", arguments: {} }] } });
 		await call("codemode", toolCallId, {});
 		const blocks: boolean[] = [];
 		for (const [index, [toolName, input, tokens]] of calls.entries()) {
 			const nestedId = `${toolCallId}/${index}`;
-			const block = Boolean((await call(toolName, nestedId, input, toolCallId))?.block);
+			const result = await call(toolName, nestedId, input, toolCallId);
+			const block = Boolean(result?.block);
+			if (block) reasons.push(result?.reason ?? "");
 			blocks.push(block);
 			await ext.fire("tool_result", { toolName, toolCallId: nestedId, parentToolCallId: toolCallId, input, content: text(block ? 0 : tokens), isError: block });
 			await ext.fire("tool_execution_end", { toolName, toolCallId: nestedId, parentToolCallId: toolCallId, result: { content: text(block ? 0 : tokens) }, isError: block });

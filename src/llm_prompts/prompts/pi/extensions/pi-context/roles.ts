@@ -338,7 +338,7 @@ const resetsInlineWork = ({ message }: Entry) =>
 
 /**
  * In a top-level session with the fork tool active, blocks a work call once context grew by `llmPrompts.inlineGuard.tokens` tokens since the last fork, fork_resume, fork_steer or ask_user result or successful checkpoint rewind, across user messages and reloads.
- * The results of a codemode script's calls count as they land. A delegate's MCP call that main runs for it is not blocked.
+ * A codemode script's first counted call decides for all its counted calls, and its later blocked calls get a short reason. A delegate's MCP call that main runs for it is not blocked.
  * Exempt: shell commands of `commands`, with file writes before them, MCP tools of `mcp`, a result_fetch of a fork report, and a read of a file that a user message or tool result named by path since then, or that `mayReadDoc` allows.
  * Also exempt since then: a non-shell call whose input strings, other than `action`, a user message or an earlier allowed call named, and a result_fetch or result_query of a ref a tool result named.
  */
@@ -354,7 +354,7 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		for (const name of names) targets.add(name);
 	};
 	pi.on("input", ({ text, source }) => void (source !== "extension" && learn(text, words(text))));
-	const scripts = new Set<string>();
+	const scripts = new Map<string, boolean | undefined>();
 	pi.on("tool_result", ({ toolName, toolCallId, parentToolCallId, content }) => {
 		for (const part of content ?? []) if (part.type === "text") learn(part.text, resultRefs(part.text));
 		if (toolName === "codemode" && parentToolCallId === undefined) scripts.delete(toolCallId);
@@ -362,7 +362,7 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId, input }, ctx) => {
 		const scripted = parentToolCallId !== undefined && scripts.has(parentToolCallId) && !(isProxied(toolName) && isForwarded(parentToolCallId, toolName, input));
 		if (parentToolCallId !== undefined && !scripted) return undefined;
-		if (toolName === "codemode") return void scripts.add(toolCallId);
+		if (toolName === "codemode") return void scripts.set(toolCallId, undefined);
 		if (pi.getFlag("orchestrate") === true || !matches(INLINE_WORK_TOOLS, toolName) || !pi.getActiveTools().includes("fork")) return undefined;
 		const measure = growth(ctx);
 		if (measure.anchor !== anchor) for (const set of [named, targets]) set.clear();
@@ -379,8 +379,10 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		if (values.length && values.every((value) => targets.has(value))) return undefined;
 		const target = (input as { path?: unknown }).path;
 		if (toolName === "read" && typeof target === "string" && target && (mayRead(target, ctx.cwd) || [...named].some((word) => samePath(word, target, ctx.cwd)))) return undefined;
-		const tokens = typeof settings.tokens === "number" ? settings.tokens : DEFAULT_GROWTH_TOKENS;
-		if (measure.tokens >= tokens) return { block: true, reason: `~${Math.round(measure.tokens / 1000)}K tokens of context grew inline since the last fork or checkpoint rewind. Nothing in this call ran. checkpoint rewind the finished work, or fork one reader for the next lookup. A mark does not reset this.` };
+		const verdict = scripts.get(parentToolCallId ?? "");
+		const blocked = verdict ?? measure.tokens >= (typeof settings.tokens === "number" ? settings.tokens : DEFAULT_GROWTH_TOKENS);
+		if (parentToolCallId) scripts.set(parentToolCallId, blocked);
+		if (blocked) return { block: true, reason: verdict ? "Not run: an earlier call in this codemode script hit the inline-work guard." : `~${Math.round(measure.tokens / 1000)}K tokens of context grew inline since the last fork or checkpoint rewind. Nothing in this call ran. checkpoint rewind the finished work, or fork one reader for the next lookup. A mark does not reset this.` };
 		for (const value of values) targets.add(value);
 		return undefined;
 	});
