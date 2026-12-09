@@ -16,6 +16,7 @@ import { Recorder, registerRecorder } from "./ghost/recorder.ts";
 import { registerGhostRun } from "./ghost/run.ts";
 import { LiveView, registerLiveView } from "./live-view.ts";
 import { registryOf } from "./registry.ts";
+import { registerHeadlessAnswer } from "./headless/answer.ts";
 import { registerReply } from "./reply.ts";
 import { registerForkPicker } from "./transcript-view.ts";
 import { pruneKept } from "./usage-sessions.ts";
@@ -52,6 +53,7 @@ export default function (pi: ExtensionAPI) {
 		registerGhostCommand(pi, recorder);
 		trackPrefix(pi);
 		registerBackgroundHooks(pi, background);
+		registerHeadlessAnswer(pi);
 		let session: ExtensionContext | undefined;
 		const afk = registerAfkState(pi, getAgentDir(), (ctx, prompts) => afkOn([...branchOf(ctx.sessionManager), ...prompts.map((content) => ({ type: "message", message: { role: "user", content } }) as SessionEntry)]), registerAutoApprove(pi, () => registryOf().live().map((run) => run.id)));
 		background.capacity = { limit: (pool) => (pool === "reader" ? maxReaders() : maxLive()), workNote: () => (session ? workNote(session) : ""), afk: () => afk(), workFull: () => (session ? workFull(session) : false), workWakes: () => (session ? workWakes(session) : false), resumedAsk: (next, run) => session && resumedAsk(session, next, run) };
