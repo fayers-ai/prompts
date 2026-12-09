@@ -1,4 +1,4 @@
-// Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. The fold keeps the text of replies already sent, marked as sent. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind fails when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
+// Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. The fold keeps the text of replies already sent, marked as sent. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind folds raw instead when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
 // Also appends a short checkpoint reminder to a tool result each time another threshold of tool-result tokens builds up since the last checkpoint call, across user messages. Only the first reminder after a checkpoint call carries the advice.
 // Once per run it also names the mark or tool call to rewind to, when the run's tokens cost more to carry than a rewind costs.
 // Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
@@ -346,16 +346,10 @@ export default function (pi: ExtensionAPI) {
 			const mode = params.mode ?? "summary";
 			if (mode === "summary" && !params.summary) throw new Error("rewind in summary mode needs a summary");
 			if (mode === "summary") {
-				const foldedFrom = (index: number) =>
-					textTokens(...foldRegion(entries, index).filter((entry) => !callIds(entry.sourceEntry.message).includes(toolCallId)).flatMap((entry) => entry.messages.map((message) => message.content)));
-				const folded = foldedFrom(kept);
+				const folded = textTokens(...foldRegion(entries, kept).filter((entry) => !callIds(entry.sourceEntry.message).includes(toolCallId)).flatMap((entry) => entry.messages.map((message) => message.content)));
 				const summary = textTokens(params.summary);
-				if (summary > folded + SUMMARY_SLACK_TOKENS) {
-					const back = recentCalls(entries).findIndex((call) => boundary(entries, call.callId) < kept && foldedFrom(boundary(entries, call.callId)) + SUMMARY_SLACK_TOKENS >= summary);
-					const keeps = folded === 0 ? ` A rewind keeps its target's own call and result, so "${target}" folds only what came after it.` : "";
-					const fix = back < 0 ? "Shorten the summary or use mode raw." : `Rewind to "-${back + 1}" to fold more, shorten the summary or use mode raw.`;
-					throw new Error(`the summary has ~${summary} tokens, more than ${SUMMARY_SLACK_TOKENS} over the ~${folded} tokens of the steps it folds.${keeps} ${fix}`);
-				}
+				if (summary > folded + SUMMARY_SLACK_TOKENS)
+					return reply(`rewinding to "${target}" in raw mode: the summary has ~${summary} tokens, more than ${SUMMARY_SLACK_TOKENS} over the ~${folded} tokens of the steps it folds.`, { action: "rewind", target, mode: "raw" });
 			}
 			return reply(`rewinding to "${target}"`, { action: "rewind", target, mode, summary: params.summary });
 		},
@@ -381,6 +375,11 @@ export default function (pi: ExtensionAPI) {
 		const foldText = `[checkpoint ${mode} to "${targetName}"] The steps since ${since(entries, targetName ?? "")} were run, then removed from your context. Their outcome:\n${content}${removedMarks}\n\n${KEEP_USING_CHECKPOINTS}`;
 		const keptIds = inResult ? turnIds : [];
 		const edit = (targetId: string, replacement: { content: { type: "text"; text: string }[] } | null) => ({ type: "context_edit" as const, targetId, replacement });
+		const turnBlocks = entries.find((entry) => entry.sourceEntry.id === event.messageEntryId)?.sourceEntry.message?.content;
+		const isSummarized = (block: Block) => block.id === results[index].toolCallId && (block.arguments as Details | undefined)?.summary !== undefined;
+		const unsummarized = inResult && mode === "raw" && Array.isArray(turnBlocks) && turnBlocks.some(isSummarized)
+			? [edit(event.messageEntryId, { content: turnBlocks.map((block) => (isSummarized(block) ? { ...block, arguments: { ...(block.arguments as Details), summary: undefined } } : block)) as { type: "text"; text: string }[] })]
+			: [];
 		return {
 			entries: [
 				...event.entries,
@@ -390,6 +389,7 @@ export default function (pi: ExtensionAPI) {
 						const sent = sentText(entry);
 						return edit(entry.sourceEntry.id, sent ? { content: [{ type: "text", text: sent }] } : null);
 					}),
+				...unsummarized,
 				inResult
 					? edit(resultEntryId, { content: [{ type: "text", text: foldText }] })
 					: { type: "custom_message" as const, customType: FOLD_TYPE, content: foldText, display: true },

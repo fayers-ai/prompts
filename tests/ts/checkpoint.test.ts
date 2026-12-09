@@ -53,17 +53,36 @@ describe("checkpoint tool", () => {
 		assert.equal(ext.tools.checkpoint.executionMode, "sequential", "marks run one at a time so parallel marks cannot share a name");
 	});
 
-	test("a rewind defaults to the latest mark and rejects unknown or folded marks and a summary far longer than the steps it folds", async () => {
+	test("a rewind defaults to the latest mark, rejects unknown or folded marks, and folds raw when the summary is far longer than the steps it folds", async () => {
 		const { ext, ctx } = await load(TWO_MARKS, ["r3"]);
 		assert.equal((await ext.callTool("checkpoint", { action: "rewind", summary: "x".repeat(60) }, ctx)).details.target, "a");
 		await assert.rejects(ext.callTool("checkpoint", { action: "rewind", target: "b", summary: "s" }, ctx), /unknown checkpoint "b".*a/);
 		await assert.rejects(load([]).then(({ ext, ctx }) => ext.callTool("checkpoint", { action: "rewind", summary: "s" }, ctx)), /no marks to rewind to\. Target a mark \(none yet\), -N/);
 		const rewindTo = (target: string, summary: string) => ext.tools.checkpoint.execute("c5", { action: "rewind", target, summary }, undefined, undefined, ctx);
-		await assert.rejects(rewindTo("a", "x".repeat(2100)), /summary has ~525 tokens, more than 500 over the ~15 tokens of the steps it folds\. Shorten the summary or use mode raw\.$/);
-		await assert.rejects(rewindTo("-1", "x".repeat(2040)), /more than 500 over the ~0 tokens of the steps it folds\. A rewind keeps its target's own call and result, so "-1" folds only what came after it\. Rewind to "-2" to fold more, shorten the summary or use mode raw\.$/);
+		const long = await rewindTo("a", "x".repeat(2100));
+		assert.equal(long.details.mode, "raw");
+		assert.match(long.content[0].text, /^rewinding to "a" in raw mode: the summary has ~525 tokens, more than 500 over the ~15 tokens of the steps it folds\.$/);
 		await assert.rejects(rewindTo("a", ""), /needs a summary/);
 		assert.equal((await rewindTo("a", "x".repeat(400))).details.target, "a", "a summary a little longer than the steps it folds is kept");
 	});
+
+	for (const shape of [undefined, "result"])
+		test(`a raw fallback projects the raw results without the oversized summary in ${shape ?? "message"} shape`, async () => {
+			const summary = "x".repeat(2100);
+			const entries = [...TWO_MARKS.slice(0, -1), call("a5", ["c5", "checkpoint", { action: "rewind", target: "a", summary }])];
+			const { ext, ctx } = await load(entries, [], shape);
+			const { content, details } = await ext.tools.checkpoint.execute("c5", { action: "rewind", target: "a", summary }, undefined, undefined, ctx);
+			const rewind = result("r5", "c5", "checkpoint", content[0].text, details);
+			entries.push(rewind);
+			const out = await endTurn(ext, ctx, rewind, { messageEntryId: "a5", resultIds: ["r5"] });
+			const edits = new Map(out.entries.filter((e: any) => e.type === "context_edit").map((e: any) => [e.targetId, e.replacement]));
+			const projected = [
+				...entries.flatMap((e: any) => (!edits.has(e.id) ? [e.message] : edits.get(e.id) ? [{ ...e.message, ...(edits.get(e.id) as object) }] : [])),
+				...out.entries.filter((e: any) => e.type === "custom_message"),
+			];
+			assert.ok(!JSON.stringify(projected).includes(summary));
+			assert.match(JSON.stringify(projected), /checkpoint raw to .*other text/);
+		});
 
 	test("an error result is never folded", async () => {
 		const { ext, ctx } = await load([...TWO_MARKS, rewindResult("r5", "c5", "a")]);
