@@ -23,7 +23,7 @@ import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts"; import { stateDir } from "./state/dir.ts";
 import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { attachWork, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts"; import { cacheKeyOf, resumeKey, warmUp } from "./forks/cache/warmup.ts";
-import { afkActive, afkScaled } from "./afk-state.ts";
+import { installedAgents, resolveAgent } from "./forks/agent.ts"; import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedOr, installedValue } from "./installed.ts";
 
 const holdsCall = (entry: SessionEntry, toolCallId: string) =>
@@ -75,37 +75,6 @@ export function resolveModel(model: string, agentDir = getAgentDir(), available:
 	const resolved = tiers[tier] ?? (DEFAULT_TIERS.includes(tier) ? (newestOfTier(tier, available) ?? tier) : undefined);
 	if (!resolved) throw new Error(`unknown model tier ${tier}: use provider/id or one of ${Object.keys(tiers).sort().join(", ")}`);
 	return effort ? `${resolved}:${effort}` : resolved;
-}
-
-type RoleVariants = Record<string, Record<string, { model: string; efforts: Record<string, string> }>>;
-
-const listed = (names: string[]) => names.join(", ");
-
-/** The agent type, model and role an `agent` value (`role`, `role@alias` or `role@alias:effort`) names, from the installed `agent-role-variants.json` and the role's installed agent file. */
-export function resolveAgent(agent: string, agentDir = getAgentDir()): { name: string; model: string; role: "reader" | "writer" } {
-	let variants: RoleVariants;
-	try {
-		variants = JSON.parse(fs.readFileSync(path.join(agentDir, "agent-role-variants.json"), "utf8"));
-	} catch {
-		throw new Error("agent needs agent-role-variants.json in the pi agent directory, which is missing or unreadable: run llm-prompts update");
-	}
-	const [spec, effort] = agent.split(":", 2);
-	const [name, alias] = spec.split("@", 2);
-	const aliases = variants[name];
-	if (!aliases) throw new Error(`unknown agent ${name}: use one of ${listed(Object.keys(variants))}`);
-	const variant = aliases[alias ?? Object.keys(aliases)[0]];
-	if (!variant) throw new Error(`unknown alias ${alias} for ${name}: use one of ${listed(Object.keys(aliases))}`);
-	const thinking = variant.efforts[effort ?? Object.keys(variant.efforts)[0]];
-	if (!thinking) throw new Error(`unknown effort ${effort} for ${spec}: use one of ${listed(Object.keys(variant.efforts))}`);
-	let source: string;
-	try {
-		source = fs.readFileSync(path.join(agentDir, "agents", `${name}.md`), "utf8");
-	} catch {
-		throw new Error(`agent ${name} needs agents/${name}.md in the pi agent directory, which is missing or unreadable: run llm-prompts update`);
-	}
-	const excluded = /^excludeTools:(.*)$/m.exec(source);
-	if (!excluded) throw new Error(`agent ${name} needs an excludeTools line in agents/${name}.md: run llm-prompts update`);
-	return { name, model: `${variant.model}:${thinking}`, role: excluded[1].includes('"write"') ? "reader" : "writer" };
 }
 
 /** A warm fork copies the session, so one over this many tokens of context starts cold with a summary instead. A resumed fork whose prompt cache expired does so past 0.4 times that, since a warm resume would write its whole context to the cache again. */
@@ -670,7 +639,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		branch: Type.Optional(Type.String({ description: "Writer or team only: a branch for its worktree to start on, which it pushes instead of landing on the current branch. A branch already on origin, such as an open PR's, starts from its origin tip, without base" })),
 		from: Type.Optional(Type.String({ pattern: "^[a-z0-9-]{1,24}$", description: "Name of a finished fork: run on a new copy of its session, at its model and effort, instead of on this session" })),
 		model: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9][\\w./:@-]*$", description: "Run as a cold worker on this model: provider/id (optionally :thinking) or a tier name such as sol or opus. Any model starts an empty session with no context and no prompt cache from you, so the task must be self-contained" })),
-		agent: Type.Optional(Type.String({ pattern: "^[a-z][\\w-]*(@[\\w.-]+(:[\\w-]+)?)?$", description: "Run as a cold worker of this agent type: <role>, <role>@<alias> or <role>@<alias>:<effort>, such as worker or reasoner@opus:xhigh. It picks the model and, unless role is set, the role. A missing alias or effort is the first installed one. Not with model, from or mode" })),
+		agent: Type.Optional(Type.String({ pattern: "^[a-z][\\w-]*(@[\\w.-]+(:[\\w-]+)?)?$", description: `Run as a cold worker of this agent type: <role>, <role>@<alias> or <role>@<alias>:<effort>, such as worker or reasoner@opus:xhigh. It picks the model and, unless role is set, the role. A missing alias or effort is the first installed one.${installedAgents()} Not with model, from or mode` })),
 		mode: Type.Optional(Type.Literal("cold", { description: "cold, without model or from: start cold on your model with a summary of this session instead of a copy" })),
 		work: Type.Optional(Type.String({ description: "The key of the work ask this fork staffs, so the work tool counts the ask as staffed while the fork is live" })), turns: TURNS_PARAM, priority: PRIORITY_PARAM,
 	});
@@ -678,7 +647,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		name: "fork",
 		label: "Fork",
 		description:
-			"Run a delegate on a copy of this session, so it knows everything you know and reuses the prompt cache. Give it one self-contained task. A reader (the default) only reads. A writer works in its own git worktree and its commits are rebased, tested and fast-forwarded onto the current branch. A writer can only work in its own worktree, so give each branch its own writer. With branch, and optionally base (a ref, default the current branch), the writer starts on that new branch from the base, or on a kept local branch the base contains. A kept local branch with commits the base lacks is renamed to <branch>-backup. A branch already on origin without base continues from its origin tip, and the writer pushes back to it. A base equal to branch continues a kept local branch from its local tip. A pushed branch lands by that push, unpushed commits escalate, and nothing lands on the current branch. Use it for one PR per writer. target points either role at another directory. A writer whose directory is not a git checkout writes in place, and nothing lands, unless a git checkout other than a linked worktree lies within two levels below it: then the fork refuses and names those checkouts to pass as target. It returns at once and the result arrives as a message when the delegate calls reply and the work has landed. from runs on a copy of a finished fork's session instead. A session over " + warmMax() + " tokens of context starts the fork cold on the same model with a summary instead of a copy. A cold worker (model, no from) starts on a copy of a stub kept for its model, effort and role, which the first one builds. An urgent one starts without the stub while another fork builds it.",
+			`Run a delegate on a copy of this session, so it knows everything you know and reuses the prompt cache. Give it one self-contained task. A reader (the default) only reads. A writer works in its own git worktree and its commits are rebased, tested and fast-forwarded onto the current branch. A writer can only work in its own worktree, so give each branch its own writer. With branch, and optionally base (a ref, default the current branch), the writer starts on that new branch from the base, or on a kept local branch the base contains. A kept local branch with commits the base lacks is renamed to <branch>-backup. A branch already on origin without base continues from its origin tip, and the writer pushes back to it. A base equal to branch continues a kept local branch from its local tip. A pushed branch lands by that push, unpushed commits escalate, and nothing lands on the current branch. Use it for one PR per writer. target points either role at another directory. A writer whose directory is not a git checkout writes in place, and nothing lands, unless a git checkout other than a linked worktree lies within two levels below it: then the fork refuses and names those checkouts to pass as target. It returns at once and the result arrives as a message when the delegate calls reply and the work has landed. from runs on a copy of a finished fork's session instead. A session over ${warmMax()} tokens of context starts the fork cold on the same model with a summary instead of a copy. A cold worker (model, no from) starts on a copy of a stub kept for its model, effort and role, which the first one builds. An urgent one starts without the stub while another fork builds it.`,
 		promptSnippet: "Run a read-only or worktree-writing delegate on a copy of this session in the background",
 		parameters: forkParams,
 		async execute(toolCallId, params, signal, _onUpdate, ctx): Promise<AgentToolResult<unknown>> {
@@ -893,7 +862,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		name: "fork_resume",
 		label: "Fork resume",
 		description:
-			"Without task, restart a background fork that a reload, a crash or the end of the session stopped, on its own session and worktree. With task, give a finished fork (done, found-it, blocked, failed or cancelled), warm or cold, a new task on its own session, model and role, or cold on a summary of that session when it holds over " + warmMax() + " tokens, or over " + idleResumeMax() + " once its prompt cache expired: a reader works in its old directory, a writer in a new worktree from the current branch of its checkout, or its kept one. With task and role writer, a finished reader continues as a writer in a new worktree from the current branch of its checkout. Both run in the background. With task on a fork that is still running, queue one task, which the fork starts after it replies done or found-it. fork_cancel drops the queued task.",
+			`Without task, restart a background fork that a reload, a crash or the end of the session stopped, on its own session and worktree. With task, give a finished fork (done, found-it, blocked, failed or cancelled), warm or cold, a new task on its own session, model and role, or cold on a summary of that session when it holds over ${warmMax()} tokens, or over ${idleResumeMax()} once its prompt cache expired: a reader works in its old directory, a writer in a new worktree from the current branch of its checkout, or its kept one. With task and role writer, a finished reader continues as a writer in a new worktree from the current branch of its checkout. Both run in the background. With task on a fork that is still running, queue one task, which the fork starts after it replies done or found-it. fork_cancel drops the queued task.`,
 		promptSnippet: "Resume a lost background fork, give a finished fork a new task, or queue a task for a running fork",
 		promptGuidelines: [
 			"Use fork_resume with task instead of fork when a finished fork of the same role and directory already holds the context the task needs, and its prompt cache is still warm: the fork tool's result names such a fork.",
