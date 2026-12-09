@@ -605,6 +605,57 @@ class TestPrOpenedFromShell:
         sent.assert_not_called()
 
 
+class TestSkillOwnerGate:
+    """Tests for the PreToolUse gate on a skill another prompt source owns."""
+
+    @staticmethod
+    def _edit(plugin: AutoReinstallPlugin, path: Path) -> HookResult | None:
+        return plugin.on_hook(
+            "PreToolUse",
+            tool_name="write_to_file",
+            parameters={"path": str(path), "diff": _diff("", "# x\n")},
+        )
+
+    @pytest.fixture
+    def roots(self, plugin: AutoReinstallPlugin, tmp_path: Path) -> tuple[Path, Path]:
+        core = tmp_path / "core" / "src" / "llm_prompts" / "prompts"
+        overlay = tmp_path / "overlay" / "src" / "acme_prompts" / "prompts"
+        _write(core / "shared" / "skills" / "git-usage" / "SKILL.md", "# git\n")
+        _write(overlay / "shared" / "skills" / "chat-watch" / "SKILL.md", "# w\n")
+        plugin._source_dirs = [core, overlay]
+        return core, overlay
+
+    def test_edit_of_overlay_skill_in_core_is_denied(
+        self, plugin: AutoReinstallPlugin, roots: tuple[Path, Path], tmp_path: Path
+    ) -> None:
+        worktree = tmp_path / "wt" / "src" / "llm_prompts" / "prompts"
+        path = worktree / "shared" / "skills" / "chat-watch" / "SKILL.md"
+
+        result = self._edit(plugin, path)
+
+        assert result is not None
+        assert result.block is not None
+        assert "chat-watch" in result.block
+        assert str(roots[1]) in result.block
+
+    @pytest.mark.parametrize(
+        ("root", "skill"),
+        [("overlay", "chat-watch"), ("core", "git-usage"), ("core", "new-skill")],
+    )
+    def test_edit_where_no_other_source_owns_the_skill_is_allowed(
+        self,
+        plugin: AutoReinstallPlugin,
+        roots: tuple[Path, Path],
+        root: str,
+        skill: str,
+    ) -> None:
+        base = roots[0] if root == "core" else roots[1]
+
+        assert (
+            self._edit(plugin, base / "shared" / "skills" / skill / "SKILL.md") is None
+        )
+
+
 class TestPromptSizeGate:
     """Tests for the PreToolUse prompt-size gate added by `_gate_edit`."""
 
