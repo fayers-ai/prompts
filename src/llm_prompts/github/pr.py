@@ -29,6 +29,7 @@ from ..size import guard as size_guard
 from . import api as github_api
 from .contribute import (
     checkouts,
+    contribute_branch,
     first_stderr_line,
     run_ready,
     run_update,
@@ -365,7 +366,15 @@ def run_pr(repo: Path, prefix: str, number: int, tier: str) -> int:
             print(f"#{number} is {view['state'].lower()}")
             return 1
         branch = view["headRefName"]
-        linked = next((c.path for c in checkouts(repo) if c.branch == branch), None)
+        linked = next(
+            (
+                c.path
+                for c in checkouts(repo)
+                if branch
+                in {c.branch, contribute_branch(branch.split("/")[0], c.branch)}
+            ),
+            None,
+        )
         if prefix and linked is None:
             print(f"#{number}: {branch} is not checked out in a worktree of {repo}")
             return 1
