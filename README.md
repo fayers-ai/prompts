@@ -275,7 +275,7 @@
 | tests/support/run/shard.py                                               |       15 |        1 |     93% |        18 |
 | tests/support/run/test\_shard.py                                         |       25 |        0 |    100% |           |
 | tests/support/skill\_commands.py                                         |        5 |        0 |    100% |           |
-| tests/support/temp\_root.py                                              |       19 |        3 |     84% |     20-22 |
+| tests/support/temp\_root.py                                              |       43 |        7 |     84% |24-25, 36-37, 50-52 |
 | tests/support/test\_fake\_just.py                                        |       14 |        0 |    100% |           |
 | tests/telemetry/test\_release.py                                         |       15 |        0 |    100% |           |
 | tests/test\_afk.py                                                       |       23 |        0 |    100% |           |
@@ -294,7 +294,7 @@
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       41 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
-| tests/test\_conftest.py                                                  |      113 |        4 |     96% |186-188, 201 |
+| tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      508 |        0 |    100% |           |
 | tests/test\_contribute\_worktrees.py                                     |     2950 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52196** |  **938** | **98%** |           |
+| **TOTAL**                                                                | **52236** |  **942** | **98%** |           |
 
 
 ## Setup coverage badge
