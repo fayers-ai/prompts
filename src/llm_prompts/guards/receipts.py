@@ -3,17 +3,25 @@
 from __future__ import annotations
 
 import fcntl
+import contextlib
 import hashlib
+import io
 import json
 import os
 import subprocess
+import tarfile
+import tempfile
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Generator, Iterable
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .. import home
 from ..common.jsonfile import write_json_atomic
+
+if TYPE_CHECKING:
+    from .commit_guard import _TestRun
 
 PROBE_TIMEOUT_SECONDS = 5
 REVIEWED = "\0reviewed"
@@ -46,12 +54,100 @@ def _tool_version(tool: str, toplevel: Path) -> bytes | None:
     return ran.stdout + ran.stderr if ran.returncode == 0 else None
 
 
-def tree_fingerprint(toplevel: Path, tools: Iterable[str] = ()) -> str:
+def _ref_content(
+    toplevel: Path, ref: str, mode: str, sha: str, name: str
+) -> bytes | None:
+    """Return the content `tree_fingerprint` hashes for a file of a ref's tree, or None where git fails."""
+    if mode == "160000":
+        return b"commit\0" + sha.encode() + b"\n"
+    ran = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(toplevel),
+            "cat-file",
+            *(["blob", sha] if mode == "120000" else ["--filters", f"{ref}:{name}"]),
+        ],
+        capture_output=True,
+        check=False,
+    )
+    if ran.returncode:
+        return None
+    if mode == "120000":
+        return b"link\0" + ran.stdout
+    return b"file" + (b"x" if mode == "100755" else b"-") + b"\0" + ran.stdout
+
+
+def _ref_fingerprint(toplevel: Path, ref: str, tools: Iterable[str]) -> str:
+    """Hash the tree of `ref` as `tree_fingerprint` hashes a clean checkout of it."""
+    listed = _git(toplevel, "ls-tree", "-r", "-z", "--full-tree", f"{ref}^{{tree}}")
+    if listed is None:
+        return uuid.uuid4().hex
+    digest = hashlib.sha256()
+    for tool in sorted(set(tools)):
+        version = _tool_version(tool, toplevel)
+        if version is None:
+            return uuid.uuid4().hex
+        digest.update(b"tool\0" + tool.encode() + b"\0" + version + b"\0")
+    entries = []
+    for line in filter(None, listed.split("\0")):
+        meta, name = line.split("\t", 1)
+        mode, _, sha = meta.split()
+        entries.append((name, mode, sha))
+    for name, mode, sha in sorted(entries):
+        content = _ref_content(toplevel, ref, mode, sha, name)
+        if content is None:
+            return uuid.uuid4().hex
+        digest.update(os.fsencode(name) + b"\0" + hashlib.sha256(content).digest())
+    return digest.hexdigest()
+
+
+def pushed_refs(toplevel: Path, sources: set[str]) -> list[str | None]:
+    """Return each source a push sends, sources first, then None for the checked-out commit and for a source that is not a commit, without repeats."""
+    head = _git(toplevel, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+    refs: list[str | None] = []
+    for source in sorted(sources):
+        pushed = _git(toplevel, "rev-parse", "--verify", "-q", f"{source}^{{commit}}")
+        ref = source if pushed and pushed != head else None
+        if ref not in refs:
+            refs.append(ref)
+    return sorted(refs, key=lambda ref: ref is None) or [None]
+
+
+@contextlib.contextmanager
+def ref_tree(toplevel: Path, ref: str) -> Generator[Path]:
+    """Yield a temporary directory holding the files of the tree of `ref`."""
+    archive = subprocess.run(
+        ["git", "-C", str(toplevel), "archive", "--format=tar", ref],
+        capture_output=True,
+        check=False,
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        if archive.returncode == 0:
+            with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+                tar.extractall(directory, filter="tar")
+        yield Path(directory)
+
+
+def ref_gate(toplevel: Path, ref: str) -> _TestRun | None:
+    """Return the test run the tree of `ref` detects, or None."""
+    from .commit_guard import _detected_gate
+
+    with ref_tree(toplevel, ref) as tree:
+        return _detected_gate(tree, set())
+
+
+def tree_fingerprint(
+    toplevel: Path, tools: Iterable[str] = (), ref: str | None = None
+) -> str:
     """Hash the path, kind, executable bit and content of every tracked and untracked file that is not ignored, and the version of each tool.
 
     A submodule counts by the commit its checkout is on. A failed git call or tool
-    version probe gives a random hash, so no receipt ever matches it.
+    version probe gives a random hash, so no receipt ever matches it. With `ref`,
+    hash that ref's tree as a clean checkout of it would hash.
     """
+    if ref is not None:
+        return _ref_fingerprint(toplevel, ref, tools)
     staged = _git(toplevel, "ls-files", "-z", "--stage")
     others = _git(toplevel, "ls-files", "-z", "--others", "--exclude-standard")
     if staged is None or others is None:
@@ -212,6 +308,12 @@ class ReceiptStore:
     def fresh(self, toplevel: Path, fingerprint: str, command: str = "") -> bool:
         """Report whether the last passing test run in the repo, or of the command, saw this fingerprint."""
         return self.stored(toplevel, command) == fingerprint
+
+    def fresh_all(
+        self, toplevel: Path, fingerprints: list[str], command: str = ""
+    ) -> bool:
+        """Report whether the last passing test run saw every one of the fingerprints."""
+        return all(self.fresh(toplevel, f, command) for f in fingerprints)
 
 
 def gate_label(toplevel: Path) -> str:

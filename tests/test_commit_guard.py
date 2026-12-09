@@ -1464,3 +1464,78 @@ def test_import_skips_the_sync_module() -> None:
         [sys.executable, "-c", check], capture_output=True, text=True, check=True
     )
     assert completed.stdout.strip() == "False"
+
+
+@pytest.mark.real_io
+@pytest.mark.usefixtures("guards_on")
+def test_push_of_another_ref_checks_the_tests_ran_on_that_ref(
+    hook: RunHook, repo: Path
+) -> None:
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], check=True)
+    subprocess.run([*git, "branch", "other"], check=True)
+    subprocess.run([*git, "switch", "-q", "-c", "work"], check=True)
+    (repo / "a.txt").write_text("two", encoding="utf-8")
+    subprocess.run([*git, "commit", "-qam", "y"], check=True)
+    ran(hook, "just")
+    assert hook("PreShell", command="git push origin work") is None
+    blocked = hook("PreShell", command="git push origin other")
+    assert blocked is not None and "see it pass" in (blocked.block or "")
+    subprocess.run([*git, "switch", "-q", "other"], check=True)
+    ran(hook, "just")
+    subprocess.run([*git, "switch", "-q", "work"], check=True)
+    assert hook("PreShell", command="git push origin other") is None
+
+
+def _git_commit(repo: Path, *args: str) -> None:
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, *args], check=True, capture_output=True)
+
+
+@pytest.mark.real_io
+def test_ref_fingerprint_matches_the_checkout_with_a_submodule_and_eol_filters(
+    repo: Path,
+) -> None:
+    sub = repo / "sub"
+    sub.mkdir()
+    subprocess.run(["git", "init", "-q", str(sub)], check=True)
+    _git_commit(sub, "commit", "-q", "--allow-empty", "-m", "one")
+    (repo / ".gitattributes").write_text("*.txt text eol=crlf\n", encoding="utf-8")
+    (repo / "a.txt").write_text("one\n", encoding="utf-8")
+    _git_commit(repo, "add", "-A")
+    _git_commit(repo, "commit", "-qm", "x")
+    (repo / "a.txt").unlink()
+    _git_commit(repo, "checkout", "a.txt")
+    assert (repo / "a.txt").read_bytes() == b"one\r\n"
+    assert tree_fingerprint(repo, ref="HEAD") == tree_fingerprint(repo)
+
+
+@pytest.mark.real_io
+@pytest.mark.usefixtures("guards_on")
+def test_push_of_several_refs_needs_a_test_run_on_each(
+    hook: RunHook, repo: Path
+) -> None:
+    _git_commit(repo, "add", "-A")
+    _git_commit(repo, "commit", "-qm", "x")
+    _git_commit(repo, "branch", "other")
+    _git_commit(repo, "switch", "-q", "-c", "work")
+    (repo / "a.txt").write_text("two", encoding="utf-8")
+    _git_commit(repo, "commit", "-qam", "y")
+    ran(hook, "just")
+    blocked = hook("PreShell", command="git push origin work other")
+    assert blocked is not None and "see it pass" in (blocked.block or "")
+
+
+@pytest.mark.real_io
+@pytest.mark.usefixtures("guards_on")
+def test_push_of_another_ref_takes_the_test_command_from_that_ref(
+    hook: RunHook, repo: Path
+) -> None:
+    _git_commit(repo, "add", "-A")
+    _git_commit(repo, "commit", "-qm", "x")
+    _git_commit(repo, "switch", "-q", "-c", "nogate")
+    _git_commit(repo, "rm", "-q", "justfile")
+    _git_commit(repo, "commit", "-qm", "y")
+    _git_commit(repo, "switch", "-q", "-")
+    assert hook("PreShell", command="git push origin nogate") is None
