@@ -80,6 +80,7 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "issueRepos": ISSUE_REPOS,
         "compactTurns": 300,
         "compactMinutes": 120,
+        "compactTokens": 300000,
         **PI_FORK_DEFAULTS,
     }
 

@@ -87,6 +87,7 @@ def test_check_prints_values_with_defaults(
         "maintenance.watcher_budget_usd = 0.0 (default)\n"
         "session.compact_turns = 300 (default)\n"
         "session.compact_minutes = 120 (default)\n"
+        "session.compact_tokens = 300000 (default)\n"
         "pi.claude_plugin_skills = true (default)\n"
         "claude.mods = true (default)\n"
         "\n"
