@@ -34,6 +34,7 @@ def _blocks(directory: Path, command: str) -> bool:
         logger=logging.getLogger(__name__),
         workspace_roots=[str(directory)],
         command=command,
+        agent_id="fork",
     )
     return result is not None
 

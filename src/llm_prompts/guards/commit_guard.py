@@ -1144,7 +1144,7 @@ def opens_pr(cmd: ParsedCommand) -> bool:
     return (
         cmd.name == "gh"
         and cmd.words[:2] == ["pr", "create"]
-        and not asks_help(cmd.words, 2)
+        and not asks_help(cmd.name, cmd.words, 2)
     )
 
 

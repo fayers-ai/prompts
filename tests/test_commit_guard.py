@@ -1072,6 +1072,7 @@ class TestCommitGuard:
         assert blocked is not None
         assert "before submit-change send." in (blocked.block or "")
         assert tested("submit-change send --help") is None
+        assert tested("submit-change send --now --help") is None
         assert tested("submit-change list") is None
 
         ran(hook, "just")
@@ -1279,8 +1280,9 @@ def test_a_failed_file_listing_never_matches_a_receipt(tmp_path: Path) -> None:
 class TestPrimaryCheckoutGuard:
     @pytest.fixture
     def primary(self, repo: Path, monkeypatch: pytest.MonkeyPatch) -> RunHook:
-        """Return a hook runner for the primary checkout guard, with no frontend set."""
+        """Return a hook runner for the primary checkout guard in a pi fork, with no frontend set."""
         monkeypatch.delenv("CLINE_HOOKS_FRONTEND", raising=False)
+        monkeypatch.setenv("PI_CONTEXT_CHILD", "/fork/handshake.json")
         subprocess.run(
             ["git", "-C", str(repo), "remote", "add", "origin", "."], check=True
         )
@@ -1300,6 +1302,20 @@ class TestPrimaryCheckoutGuard:
     ) -> None:
         blocked = primary(command)
         assert blocked is not None and "worktree" in (blocked.block or "")
+
+    def test_blocks_only_a_fork_or_subagent(
+        self, primary: RunHook, repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("PI_CONTEXT_CHILD")
+        assert primary("git reset --hard HEAD") is None
+        subagent = PrimaryCheckoutGuard().on_hook(
+            "PreShell",
+            logger=LOGGER,
+            workspace_roots=[str(repo)],
+            command="git reset --hard HEAD",
+            agent_id="a1",
+        )
+        assert subagent is not None
 
     def test_allows_reads_fast_forwards_and_worktree_commands(
         self, primary: RunHook
@@ -1371,14 +1387,20 @@ class TestPrimaryCheckoutGuard:
         assert primary(f"git -C {other} stash && git stash pop") is not None
 
     def test_allows_help_calls(self, primary: RunHook) -> None:
-        for command in ["gh pr create --help", "gh pr create -h", "git commit --help"]:
+        for command in [
+            "gh pr create --help",
+            "gh pr create -h",
+            "gh pr create --draft --body example --help",
+            "git commit --help",
+        ]:
             assert primary(command) is None, command
 
     def test_blocks_a_help_flag_used_as_an_option_value(self, primary: RunHook) -> None:
         for command in [
             "gh pr create --title -h",
-            "git commit -m -h",
             "gh pr create --body --help",
+            "git commit -m --help",
+            "git commit -m -h",
         ]:
             assert primary(command) is not None, command
 
