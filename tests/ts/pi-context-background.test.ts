@@ -253,6 +253,14 @@ describe("hooks", () => {
 	});
 	const session = (...data: Run[]) => ({ ...ctx(), hasUI: true, sessionManager: { getEntries: () => data.map((run) => ({ type: "custom", customType: "pi-context-run", data: run })) } });
 
+	test("a session with no UI gets no staff-open-work nudge in a digest before its first settle", () => {
+		handlers.session_start({ reason: "startup" }, { ...session(), hasUI: false });
+		background.capacity = { limit: () => 4, afk: () => true };
+		registry.start(run("c"));
+		finishHeld(ctx(), "c", done(), "OUTCOME done ref:rc");
+		assert.match(handlers.before_agent_start({}, ctx())?.message.content, /^\[fork c done\] ref rc\n\d forks? still running\. \[slots: 4 writer, \d reader free\]$/);
+	});
+
 	test("the next run starts with the digest of results that did not wake main, once", () => {
 		finishHeld(ctx(), "a", done(), "OUTCOME done ref:rc");
 		assert.deepEqual(handlers.before_agent_start({}, ctx()), { message: { customType: "pi-context-results", content: "[fork a done] ref rc\n1 fork still running.", display: false, details: { forks: [{ name: "a", outcome: "done", state: "done", ref: "rc", replyRef: "rc" }], footer: "1 running", wakes: false } } });

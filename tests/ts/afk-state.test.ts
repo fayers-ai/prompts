@@ -239,6 +239,7 @@ test("a session with no UI turns AFK on at its first prompt, with the headless n
 	const result = host.fire("before_agent_start", { messageType: "user", prompt: "fix the tests" }) as any;
 	assert.match(result.message.content, /headless/);
 	assert.doesNotMatch(result.message.content, /Handover section, then/);
+	assert.match(result.message.content, /except .*fill free fork slots with open work/);
 	assert.deepEqual([host.sent, fs.existsSync(file("s1.pid")), (host.fire("tool_call", askUser) as any)?.block], [["on"], true, true]);
 	assert.equal(host.fire("before_agent_start", { messageType: "user", prompt: "next" }), undefined);
 	await host.run("afk");
