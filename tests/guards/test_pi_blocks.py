@@ -137,7 +137,12 @@ def test_commit_guard_blocks_a_push_without_a_test_run(worktree: Path) -> None:
 
 def test_primary_checkout_guard_blocks_a_commit(repo: Path) -> None:
     assert_blocked(
-        pi_call("bash", {"command": "git commit -m change"}, repo),
+        pi_call(
+            "bash",
+            {"command": "git commit -m change"},
+            repo,
+            {"PI_CONTEXT_CHILD": "/fork/handshake.json"},
+        ),
         "worktree",
     )
 

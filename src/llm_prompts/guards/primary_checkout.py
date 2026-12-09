@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, cast
 
 from cline_hooks.core.plugin import HookResult
@@ -37,7 +38,7 @@ _PRIMARY_BLOCKED = {
 _FF_ONLY = {"merge", "pull"}
 _STASH_RESTORES = {"pop", "apply"}
 _PRIMARY_MESSAGE = (
-    "MUST NOT change the primary checkout. Work in a worktree:"
+    "A fork or delegate MUST NOT change the primary checkout. Work in a worktree:"
     " `git worktree add -b <login>/<slug> ../<repo>-worktrees/<slug> origin/main`."
     " To land it, rebase it onto main there, then run `git merge --ff-only <branch>` here,"
     " then `git worktree remove <path> && git branch -d <branch>`."
@@ -46,9 +47,7 @@ _PRIMARY_MESSAGE = (
     " In llm-prompts, cline-hooks and mcp-memory, land with `llm-prompts contribute sync`."
     " To drop unpushed commits whose patches already landed upstream, run `git reset --hard @{u}` from a clean tree."
     " MUST NOT retry this command: it stays blocked."
-    " A fork or delegate works only in its own worktree."
-    " A user who means to change this checkout runs the command from their own terminal,"
-    " or runs `cline-hook plugins --disable PrimaryCheckoutGuard`."
+    " The main session may change this checkout."
 )
 
 
@@ -124,13 +123,15 @@ def _safe_change(
 
 
 class PrimaryCheckoutGuard(GatePlugin):
-    """Blocks agent changes to a repo's primary checkout, so work happens in worktrees."""
+    """Blocks a fork's or subagent's changes to a repo's primary checkout, so it works in its worktree."""
 
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
         """Block a branch-changing git or gh call in a primary checkout."""
-        if hook_name != PluginScope.PRE_SHELL:
+        if hook_name != PluginScope.PRE_SHELL or not (
+            kwargs.get("agent_id") or os.environ.get("PI_CONTEXT_CHILD")
+        ):
             return None
         roots = cast("list[str]", kwargs.get("workspace_roots") or [])
         commands = parse_line(cast("str", kwargs.get("command") or ""))
