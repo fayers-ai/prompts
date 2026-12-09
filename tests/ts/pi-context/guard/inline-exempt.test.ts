@@ -15,7 +15,7 @@ describe("inline-work guard exemptions", () => {
 	};
 	const blocked = async (ext: Ext, toolName: string, input: Record<string, unknown> = {}) => Boolean((await call(ext, toolName, input))?.block);
 	const work = async (ext: Ext) => {
-		for (let index = 0; index < 3; index++) assert.equal(await blocked(ext, "bash", { command: "ls" }), false);
+		for (let index = 0; index < 3; index++) assert.equal(await blocked(ext, "bash", { command: `ls ${index}` }), false);
 	};
 
 	test("does not count a read of a path an earlier tool result or user message named", async () => {
@@ -47,7 +47,7 @@ describe("inline-work guard exemptions", () => {
 	test("the block says nothing in the call ran and to write files with the write tool", async () => {
 		const ext = await main();
 		await work(ext);
-		const reason = (await call(ext, "bash", { command: "ls" }))?.reason ?? "";
+		const reason = (await call(ext, "bash", { command: "pwd" }))?.reason ?? "";
 		assert.match(reason, /Nothing in this call ran\./);
 		assert.match(reason, /write tool/);
 	});

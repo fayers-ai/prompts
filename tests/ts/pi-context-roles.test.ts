@@ -429,7 +429,7 @@ describe("inline-work guard", () => {
 		return block;
 	};
 	const work = async (ext: Ext, count: number) => {
-		for (let index = 0; index < count; index++) assert.equal(await blocked(ext, "bash", { command: "ls" }), false);
+		for (let index = 0; index < count; index++) assert.equal(await blocked(ext, "bash", { command: `ls ${index}` }), false);
 	};
 
 	test("blocks the work call after the limit across user messages, until a fork, ask_user or checkpoint rewind call", async () => {
@@ -453,7 +453,7 @@ describe("inline-work guard", () => {
 	test("judges a parallel batch on the work completed before it", async () => {
 		const ext = await main();
 		await work(ext, 2);
-		const batch = ["fail", "succeed", "also-succeed"].map((toolCallId) => ({ toolName: "ls", toolCallId, input: {} }));
+		const batch = ["fail", "succeed", "also-succeed"].map((toolCallId) => ({ toolName: "ls", toolCallId, input: { path: toolCallId } }));
 		for (const call of batch) assert.equal(await ext.fire("tool_call", call), undefined, call.toolCallId);
 		for (const call of batch) await ext.fire("tool_execution_end", { ...call, isError: call.toolCallId === "fail" });
 		assert.equal(await blocked(ext, "ls"), true);
@@ -515,10 +515,10 @@ describe("inline-work guard", () => {
 		await ext.fire("tool_execution_end", { toolName: "bash", toolCallId: "b1", isError: true });
 		assert.equal(await blocked(ext, "grep", {}, {}, true), false);
 		assert.equal(await blocked(ext, "grep"), false);
-		assert.equal(await blocked(ext, "grep"), true);
+		assert.equal(await blocked(ext, "grep", { pattern: "x" }), true);
 	});
 
-	test("counts repeated calls of one tool in a codemode script once", async () => {
+	test("counts a repeat of one call once until a reset, in or across codemode scripts", async () => {
 		const ext = await main();
 		await work(ext, 1);
 		const script = async (toolCallId: string, calls: [string, Record<string, unknown>][]) => {
@@ -530,7 +530,12 @@ describe("inline-work guard", () => {
 		};
 		const task = (id: number): [string, Record<string, unknown>] => ["mcp__tracker__get_task", { id }];
 		assert.deepEqual(await script("c1", Array(5).fill(task(1))), Array(5).fill(false));
-		assert.deepEqual(await script("c2", [task(1), task(1), task(2)]), [false, false, true]);
+		assert.deepEqual(await script("c2", [task(1), task(1), task(2)]), [false, false, false]);
+		assert.equal(await blocked(ext, ...task(1)), false);
+		assert.deepEqual(await script("c3", [task(3)]), [true]);
+		await blocked(ext, "fork");
+		await work(ext, 2);
+		assert.deepEqual(await script("c4", [task(1), task(2)]), [false, true]);
 	});
 
 	test("does not block when the fork tool is not active", async () => {

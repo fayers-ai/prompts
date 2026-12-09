@@ -16,7 +16,7 @@ describe("inline-work guard in codemode", () => {
 			return block;
 		};
 		const nested = (toolName: string, n: number, input: Record<string, unknown> = {}) => blocked(toolName, input, { toolCallId: `cm1/${n}`, parentToolCallId: "cm1" });
-		for (let n = 0; n < 3; n++) assert.equal(await blocked("bash", { command: "ls" }), false);
+		for (let n = 0; n < 3; n++) assert.equal(await blocked("bash", { command: `ls ${n}` }), false);
 		assert.equal(await blocked("codemode", { code: "" }, { toolCallId: "cm1" }), false);
 		assert.equal(await nested("mcp__memory__search_nodes", 1), false);
 		assert.equal(await nested("bash", 2, { command: "ls" }), true);
@@ -26,6 +26,6 @@ describe("inline-work guard in codemode", () => {
 		assert.equal(await nested("mcp__semble__search", 8), true);
 		await ext.fire("tool_result", { toolName: "codemode", toolCallId: "cm1", content: [], isError: false });
 		assert.equal(await blocked("mcp__semble__search", {}, { parentToolCallId: "cm1" }), false);
-		assert.equal(await blocked("bash", { command: "ls" }), true);
+		assert.equal(await blocked("bash", { command: "pwd" }), true);
 	});
 });
