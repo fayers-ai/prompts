@@ -211,3 +211,21 @@ test("/back keeps auto-approve on for forwarded asks until the forks live at /ba
 	host.run("back");
 	assert.deepEqual(host.sent.slice(3), ["on", "off"]);
 });
+
+test("a /skill:afk prompt turns auto-approve on once, and later prompts while AFK send nothing more", () => {
+	const { dir } = setup();
+	const host = { ...fakePi([]), sent: [] as string[] };
+	Object.assign(host.pi, { getCommands: () => [{ name: "permission-system:auto-approve" }], sendUserMessage: (text: string) => host.sent.push(text.split(" ")[1]) });
+	const prompt = (text: string) => {
+		host.fire("before_agent_start", { messageType: "user", prompt: text });
+		host.state.branch.push({ type: "message", message: { role: "user", content: text } });
+		host.fire("turn_end");
+	};
+	registerAfkState(host.pi as any, dir, (ctx: any, prompts) => afkOn([...ctx.sessionManager.getBranch(), ...prompts.map((content) => ({ type: "message", message: { role: "user", content } }))]), registerAutoApprove(host.pi as any));
+	host.fire("session_start");
+	prompt("/skill:afk fix the tests");
+	prompt("keep going");
+	assert.deepEqual(host.sent, ["on"]);
+	host.run("back");
+	assert.deepEqual(host.sent, ["on", "off"]);
+});

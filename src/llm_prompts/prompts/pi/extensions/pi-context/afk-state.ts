@@ -66,13 +66,13 @@ export function afkScaled(base: number, factor: unknown, agentDir: string): numb
 export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx: ExtensionContext, prompts: string[]) => boolean, onSwitch: (afk: boolean, byUser: boolean, ctx: ExtensionContext) => void = () => {}): () => boolean {
 	let afk = false;
 	let queued: string[] = [];
-	const sync = (ctx: ExtensionContext, prompts: string[] = [], incoming: string[] = [], byUser = false) => {
+	const sync = (ctx: ExtensionContext, prompts: string[] = [], incoming: string[] = [], byUser = false, userPrompt = false) => {
 		if (!ctx.hasPendingMessages()) queued = [];
 		queued = [...queued, ...incoming];
 		const now = isAfk(ctx, [...queued, ...prompts]);
 		if (now !== afk || now) writeAfkState(agentDir, ctx.sessionManager.getSessionId(), now);
 		ctx.ui.setStatus("afk", now ? "AFK" : undefined);
-		if (now !== afk || byUser) onSwitch(now, byUser, ctx);
+		if (now !== afk || byUser) onSwitch(now, byUser || (userPrompt && now), ctx);
 		afk = now;
 	};
 	const setAfk = (ctx: ExtensionContext, on: boolean, note = "") => {
@@ -94,7 +94,7 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		sync(ctx);
 	});
 	pi.on("tool_call", (event) => (afk && AFK_BLOCKED.includes(event.toolName) ? { block: true, reason: "The user is AFK. Do not ask them. Decide yourself and follow the afk skill." } : undefined));
-	pi.on("before_agent_start", (event, ctx) => sync(ctx, event.messageType === "user" ? [event.prompt] : []));
+	pi.on("before_agent_start", (event, ctx) => sync(ctx, event.messageType === "user" ? [event.prompt] : [], [], false, event.messageType === "user"));
 	pi.on("input", (event, ctx) => {
 		if (event.streamingBehavior) sync(ctx, [], [event.text]);
 	});
