@@ -98,7 +98,7 @@ describe("folding to the first of two marks", () => {
 		const { ext, ctx } = await fixture();
 		const out = await endTurn(ext, ctx, rewindResult("r5", "c5", "a"), { messageEntryId: "a5", resultIds: ["r5"] });
 		assert.deepEqual(nulled(out), ["a2", "r2", "a3", "r3", "a4", "r4", "a5", "r5"]);
-		assert.match(out.entries.at(-1).content, /to "a"\] The steps since mark "a" were run.*Their outcome:\nS\n\nMarks removed with them: b\.\n\nKeep using checkpoints: rewind after each detour\.$/s);
+		assert.match(out.entries.at(-1).content, /to "a"\] The steps since mark "a" were run.*Their outcome:\nS\n\nMarks removed with them: b\.\n\nKeep using checkpoints: rewind each finished task or detour, not just the last few calls\.$/s);
 		assert.equal(out.entries.at(-1).type, "custom_message");
 	});
 
@@ -161,7 +161,7 @@ test("a raw fold keeps an earlier fold's text and not its omitted raw results", 
 		mark("r1", "c1", "a"),
 		call("a2", ["c2", "read", { path: "x" }]),
 		result("r2", "c2", "read", "INNER RAW"),
-		fold("f1", "INNER FOLD"),
+		fold("f1", "INNER FOLD\n\nKeep using checkpoints: rewind after each detour."),
 		call("a3", ["c3", "read", { path: "y" }]),
 		result("r3", "c3", "read", "OUTER RAW"),
 		call("a4", ["c4", "checkpoint", {}]),
@@ -171,7 +171,7 @@ test("a raw fold keeps an earlier fold's text and not its omitted raw results", 
 	const out = await endTurn(ext, ctx, entries[8], { messageEntryId: "a4", resultIds: ["r4"] });
 	const content = out.entries.at(-1).content;
 	assert.match(content, /INNER FOLD[\s\S]*OUTER RAW/);
-	assert.doesNotMatch(content, /INNER RAW|rewinding/);
+	assert.doesNotMatch(content, /INNER RAW|rewinding|after each detour/, "the old checkpoint reminder is stripped too");
 	assert.deepEqual(nulled(out), ["f1", "a3", "r3", "a4", "r4"]);
 });
 
@@ -349,39 +349,121 @@ test("a rewind keeps the text of a reply already sent to the user, unmarked, say
 });
 
 
-const sized = (tokens: number, toolName = "bash") => ({ toolCallId: "c", toolName, input: {}, content: [{ type: "text", text: "x".repeat(tokens * 4) }], isError: false });
+for (const mode of ["summary", "raw"])
+	test(`a ${mode} rewind to a fork's start keeps the fork's results and wake notes in place`, async () => {
+		const entries = [
+			entry("u0", { role: "user", content: "go" }),
+			call("a1", ["c1", "fork", { name: "f1", task: "t" }]),
+			result("r1", "c1", "fork", "started fork f1", { name: "f1" }),
+			{ id: "w1", type: "custom_message", message: { role: "custom", customType: "pi-context-results", content: "fork f1 done ref:rc-1\nASK: which?" } },
+			call("a2", ["c2", "read", { path: "x" }]),
+			result("r2", "c2", "read", "file text"),
+			call("a3", ["c3", "checkpoint", { action: "rewind", target: "fork:f1" }]),
+			rewindResult("r3", "c3", "fork:f1", mode),
+		];
+		const { ext, ctx } = await load(entries);
+		const out = await endTurn(ext, ctx, entries.at(-1), { messageEntryId: "a3", resultIds: ["r3"] });
+		assert.deepEqual(nulled(out), ["a2", "r2", "a3", "r3"]);
+	});
+
+const sized = (tokens: number, toolName = "bash") => ({ toolName, input: {}, content: [{ type: "text", text: "x".repeat(tokens * 4) }], isError: false });
 const nudged = (out: any) => out?.content?.some((block: { text?: string }) => block.text?.startsWith("[checkpoint]")) ?? false;
+const nudgeLine = (out: any) => out?.content?.find((block: { text?: string }) => block.text?.startsWith("[checkpoint]"))?.text;
+
+/** A fake session that runs each batch of calls as pi does: every call's tool_result and tool_execution_end fire before the batch's result entries land with message_end. */
+async function session(settings: object = { nudgeTokens: 1000 }, ctxOverrides: object = {}, entries: any[] = [entry("u0", { role: "user", content: "go" })]) {
+	const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir(settings), pi: { getSettings: () => ({}) } });
+	const sessionManager = { getBranch: () => entries, getLeafId: () => entries.at(-1)?.id ?? null, buildSessionProjection: () => ({ entries: entries.map((e) => ({ sourceEntry: e, messages: e.message ? [e.message] : [] })) }) };
+	const ctx = ext.makeCtx({ sessionManager: sessionManager as any, ...ctxOverrides });
+	let count = entries.length;
+	const batch = async (events: any[]) => {
+		const ids = events.map(() => `c${++count}`);
+		entries.push(call(`a${count}`, ...ids.map((id, i): [string, string, object] => [id, events[i].toolName, events[i].input ?? {}])));
+		const outs = [];
+		for (const [i, event] of events.entries()) {
+			const out = await ext.fire("tool_result", { ...event, toolCallId: ids[i] }, ctx);
+			outs.push(out);
+			await ext.fire("tool_execution_end", { toolCallId: ids[i], toolName: event.toolName, result: { content: out?.content ?? event.content }, isError: false }, ctx);
+		}
+		for (const [i, event] of events.entries()) {
+			const message = { role: "toolResult", toolCallId: ids[i], toolName: event.toolName, content: outs[i]?.content ?? event.content, details: event.details, isError: false };
+			entries.push(entry(`r${ids[i]}`, message));
+			await ext.fire("message_end", { message }, ctx);
+		}
+		return outs;
+	};
+	const step = async (event: any) => (await batch([event]))[0];
+	const markStep = (name = "m1") => step({ ...sized(0, "checkpoint"), details: { action: "mark", name } });
+	return { ext, ctx, entries, batch, step, markStep };
+}
 
 describe("checkpoint nudge", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined, PI_HERDSMAN_MAILBOX: undefined });
 
-	test("nudges each time another threshold of result tokens builds up since the last checkpoint call once enough calls ran, keeps the result, gives the advice only in the first nudge, and keeps counting across user messages", async () => {
-		const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir({ nudgeTokens: 1000 }), pi: { getSettings: () => ({}) } });
-		await ext.fire("agent_start");
+	test("nudges each time another threshold of context growth builds up since the last checkpoint, keeps the result, gives the advice only in the first nudge, and keeps counting across user messages", async () => {
+		const s = await session();
+		await s.ext.fire("agent_start");
 		const outs = [];
-		for (let i = 0; i < 10; i++) outs.push(await ext.fire("tool_result", sized(200)));
-		assert.deepEqual(outs.map(nudged), [false, false, false, false, true, false, false, false, false, true]);
-		assert.equal(outs[4].content[0].text.length, 800);
-		assert.match(outs[4].content[1].text, /5 calls, ~1K tokens since the last checkpoint.*checkpoint rewind to the call before it, or to `user`, `turn` or `fork:<name>`, with a summary/);
-		assert.equal(outs[9].content[1].text, "[checkpoint] 10 calls, ~2K tokens since the last checkpoint.");
+		for (let i = 0; i < 4; i++) outs.push(await s.step(sized(250)));
+		s.entries.push(entry("u1", { role: "user", content: "next" }));
+		await s.ext.fire("agent_start");
+		for (let i = 0; i < 4; i++) outs.push(await s.step(sized(250)));
+		assert.deepEqual(outs.map(nudged), [false, false, false, true, false, false, false, true]);
+		assert.equal(outs[3].content[0].text.length, 1000);
+		assert.match(nudgeLine(outs[3]), /^\[checkpoint\] ~1K tokens of context since the last checkpoint\. If the work since then is finished, checkpoint rewind to its start \(`user`, `fork:<name>` or the call before it\), not just the last few calls/);
+		assert.equal(nudgeLine(outs[7]), "[checkpoint] ~2K tokens of context since the last checkpoint.");
 
-		await ext.fire("tool_result", sized(0, "checkpoint"));
-		for (let i = 0; i < 4; i++) assert.equal(nudged(await ext.fire("tool_result", sized(150))), false);
-		await ext.fire("input");
-		await ext.fire("agent_start");
-		assert.match((await ext.fire("tool_result", sized(400))).content[1].text, /5 calls, ~1K tokens.*checkpoint rewind to the call before it/);
-		await ext.fire("session_compact");
-		assert.equal(nudged(await ext.fire("tool_result", sized(5000))), false, "a threshold reached in fewer calls than a detour does not nudge");
-		for (let i = 0; i < 3; i++) await ext.fire("tool_result", sized(0));
-		assert.match((await ext.fire("tool_result", sized(0))).content[1].text, /5 calls, ~5K tokens.*checkpoint rewind to the call before it/);
+		await s.markStep();
+		for (let i = 0; i < 3; i++) assert.equal(nudged(await s.step(sized(300))), false);
+		assert.match(nudgeLine(await s.step(sized(200))), /~1K tokens.*If the work since then is finished/);
+		s.entries.push({ id: "k1", type: "compaction" });
+		assert.equal(nudged(await s.step(sized(900))), false, "a compaction starts a new count");
+		assert.match(nudgeLine(await s.step(sized(200))), /~1K tokens.*If the work since then is finished/);
+	});
+
+	test("does not count reply text a fold keeps", async () => {
+		const s = await session();
+		await s.markStep();
+		s.entries.push(entry("a-reply", { role: "assistant", content: [{ type: "text", text: "x".repeat(4000) }] }));
+		assert.equal(nudged(await s.step(sized(500))), false);
+	});
+
+	test("counts a codemode script's call results until the script's own result lands, then only that result", async () => {
+		const s = await session();
+		await s.markStep();
+		s.entries.push(call("a-cm", ["cm", "codemode", {}]));
+		await s.ext.fire("tool_execution_end", { toolCallId: "n1", toolName: "read", parentToolCallId: "cm", result: sized(2000), isError: false }, s.ctx);
+		const out = await s.ext.fire("tool_result", { ...sized(10, "codemode"), toolCallId: "cm" }, s.ctx);
+		assert.match(nudgeLine(out), /~2K tokens/);
+		const message = { role: "toolResult", toolCallId: "cm", toolName: "codemode", content: out.content, isError: false };
+		s.entries.push(entry("r-cm", message));
+		await s.ext.fire("message_end", { message }, s.ctx);
+		assert.equal(nudged(await s.step(sized(1500))), false);
+	});
+
+	test("counts the earlier results of a parallel batch before they land", async () => {
+		const s = await session();
+		await s.markStep();
+		assert.deepEqual((await s.batch([sized(400), sized(400), sized(400)])).map(nudged), [false, false, true]);
+	});
+
+	test("keeps the count from a checkpoint on the branch across a reload, and starts from the leaf without one", async () => {
+		const s = await session();
+		await s.markStep();
+		for (let i = 0; i < 3; i++) await s.step(sized(300));
+		const resumed = await session({ nudgeTokens: 1000 }, {}, s.entries);
+		await resumed.ext.fire("session_start", { reason: "reload" }, resumed.ctx);
+		assert.equal(nudged(await resumed.step(sized(200))), true);
+		const fresh = await session({ nudgeTokens: 1000 }, {}, s.entries.filter((e) => e.message?.toolName !== "checkpoint"));
+		await fresh.ext.fire("session_start", { reason: "resume" }, fresh.ctx);
+		assert.equal(nudged(await fresh.step(sized(200))), false);
 	});
 });
 
 const nudgedOnce = async () => {
-	const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir({ nudgeTokens: 1000 }), pi: { getSettings: () => ({}) } });
-	await ext.fire("agent_start");
-	for (let i = 0; i < 4; i++) await ext.fire("tool_result", sized(0));
-	return nudged(await ext.fire("tool_result", sized(1000)));
+	const s = await session();
+	await s.ext.fire("agent_start");
+	return nudged(await s.step(sized(1000)));
 };
 
 describe("checkpoint nudge in a delegate", () => {
@@ -404,13 +486,12 @@ describe("checkpoint nudge switched off in the main session", () => {
 
 const ceilingLine = (out: any) => out?.content?.some((block: { text?: string }) => block.text?.includes("compact_now")) ?? false;
 async function ceilingRun(usages: number[]) {
-	const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir({ ceilingTokens: 120_000 }), pi: { getSettings: () => ({}) } });
 	let tokens = 0;
-	const ctx = ext.makeCtx({ getContextUsage: () => ({ tokens }) } as any);
+	const s = await session({ ceilingTokens: 120_000 }, { getContextUsage: () => ({ tokens }) });
 	const outs = [];
 	for (const usage of usages) {
 		tokens = usage;
-		outs.push(ceilingLine(await ext.fire("tool_result", sized(0), ctx)));
+		outs.push(ceilingLine(await s.step(sized(0))));
 	}
 	return outs;
 }
@@ -436,37 +517,15 @@ describe("checkpoint rewind nudge", () => {
 	const model = { api: "anthropic-messages", cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } };
 	/** A provider with no cache-write price bills the summary as fresh input: a 1000-token summary needs a run of about 3500 tokens, with or without long retention. */
 	const openai = { api: "openai-responses", cost: { input: 2.5, output: 10, cacheRead: 0.25, cacheWrite: 0 } };
-	const markResult = { ...sized(0, "checkpoint"), details: { action: "mark", name: "m1" } };
 
-	/** A session where each batch is one assistant message with that many parallel bash calls, whose results fire one by one as `sized(tokens)`. */
-	async function run(batches: number[], tokens: number, opening: "mark" | "call" | "none" = "mark", activeModel: object = model, providerEnv?: Record<string, string>) {
-		const entries = [entry("u0", { role: "user", content: "go" })];
-		if (opening === "mark") entries.push(call("a0", ["c0", "checkpoint", { action: "mark" }]), mark("r0", "c0", "m1"));
-		if (opening === "call") entries.push(call("a0", ["c0", "read", {}]), result("r0", "c0", "read", "out"));
-		const fired: [number, string][] = [];
-		for (const size of batches) {
-			const ids = Array.from({ length: size }, (_, i) => `c${fired.length + i + 1}`);
-			entries.push(call(`a${fired.length + 1}`, ...ids.map((id): [string, string, object] => [id, "bash", {}])));
-			for (const id of ids) {
-				entries.push(result(`r${id}`, id, "bash", "out"));
-				fired.push([entries.length, id]);
-			}
-		}
-		let visibleEntries = entries;
-		const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir({ ceilingTokens: 120_000 }), pi: { getSettings: () => ({}) } });
-		const ctx = ext.makeCtx({
-			model: activeModel as any,
-			modelRegistry: { getApiKeyAndHeaders: async () => ({ ok: true, env: providerEnv }) } as any,
-			sessionManager: { getBranch: () => visibleEntries, buildSessionProjection: () => ({ entries: visibleEntries.map((e) => ({ sourceEntry: e, messages: [e.message] })) }) } as any,
-		});
-		await ext.fire("agent_start");
-		if (opening === "mark") await ext.fire("tool_result", markResult, ctx);
+	async function run(batches: number[], tokens: number, opening: "mark" | "call" | "none" = "mark", activeModel: object = model, providerEnv?: Record<string, string>, settings: object = { ceilingTokens: 120_000 }) {
+		const s = await session(settings, { model: activeModel as any, modelRegistry: { getApiKeyAndHeaders: async () => ({ ok: true, env: providerEnv }) } as any });
+		await s.ext.fire("agent_start");
+		if (opening === "mark") await s.markStep();
+		if (opening === "call") await s.step(sized(1, "read"));
 		const outs = [];
-		for (const [length, id] of fired) {
-			visibleEntries = entries.slice(0, length);
-			outs.push(await ext.fire("tool_result", { ...sized(tokens), toolCallId: id }, ctx));
-		}
-		return { ext, ctx, outs };
+		for (const size of batches) outs.push(...(await s.batch(Array.from({ length: size }, () => sized(tokens)))));
+		return { ...s, outs };
 	}
 	const rewindLines = (outs: any[]) => outs.map((out) => out?.content?.map((block: { text: string }) => block.text).find((text: string) => text.startsWith("[checkpoint] rewind")));
 	const fired = (outs: any[]) => rewindLines(outs).filter(Boolean);
@@ -483,21 +542,19 @@ describe("checkpoint rewind nudge", () => {
 	});
 
 	test("stays quiet without the model's prices", async () => {
-		const { ext, ctx } = await run([1], 10);
-		await ext.fire("agent_start");
-		for (let i = 0; i < 6; i++) assert.deepEqual(fired([await ext.fire("tool_result", { ...sized(5000), toolCallId: `x${i}` }, { ...ctx, model: undefined })]), []);
+		const s = await session({ ceilingTokens: 120_000 });
+		await s.markStep();
+		for (let i = 0; i < 6; i++) assert.deepEqual(fired([await s.step(sized(5000))]), []);
 	});
 
 	test("the ceiling nudge waits for the next result when the rewind nudge fires", async () => {
-		const { ext, ctx } = await run([1], 10);
 		let tokens = 0;
-		const over = { ...ctx, getContextUsage: () => ({ tokens }) };
-		await ext.fire("agent_start");
-		await ext.fire("tool_result", markResult, over);
+		const s = await session({ ceilingTokens: 120_000 }, { model: model as any, getContextUsage: () => ({ tokens }) });
+		await s.markStep();
 		const outs = [];
 		for (let i = 0; i < 6; i++) {
 			tokens = i < 4 ? 0 : 200_000;
-			outs.push(await ext.fire("tool_result", { ...sized(1000), toolCallId: `x${i}` }, over));
+			outs.push(await s.step(sized(1000)));
 		}
 		assert.deepEqual(rewindLines(outs).map(Boolean), [false, false, false, false, true, false]);
 		assert.deepEqual(outs.map(ceilingLine), [false, false, false, false, false, true]);
@@ -513,7 +570,7 @@ describe("checkpoint rewind nudge", () => {
 	});
 
 	test("resolves the target by call id when the nudge fires in the middle of a parallel batch", async () => {
-		assert.match(fired((await run([1, 1, 1, 3, 1], 1000, "call")).outs)[0], /^\[checkpoint\] rewind to "-7": 5 calls/);
+		assert.match(fired((await run([1, 1, 1, 3, 1], 1000, "call")).outs)[0], /^\[checkpoint\] rewind to "-7": 6 calls/, "the batch's calls whose results have not landed are removed too");
 	});
 
 	test("prices cache writes at the one hour rate when that retention is in use", async () => {
@@ -556,14 +613,9 @@ describe("checkpoint rewind nudge", () => {
 		assert.equal(await nudges({}), 0);
 	});
 
-	test("fires once per run and again after a new user message", async () => {
-		const { ext, ctx, outs } = await run([1, 1, 1, 1, 1, 1, 1], 1000);
-		assert.equal(fired(outs).length, 1);
-		await ext.fire("input");
-		await ext.fire("tool_result", markResult, ctx);
-		const again = [];
-		for (let i = 0; i < 6; i++) again.push(await ext.fire("tool_result", { ...sized(1000), toolCallId: `n${i}` }, ctx));
-		assert.equal(fired(again).length, 1);
+	test("fires again only after another threshold of growth", async () => {
+		const { outs } = await run(Array(12).fill(1), 1000, "mark", model, undefined, { ceilingTokens: 120_000, nudgeTokens: 5000 });
+		assert.deepEqual(rewindLines(outs).map(Boolean), [false, false, false, false, true, false, false, false, false, true, false, false]);
 	});
 });
 

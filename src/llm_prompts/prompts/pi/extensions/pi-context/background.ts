@@ -14,8 +14,9 @@ import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
 import { isHeadless } from "./headless/mode.ts";
 import { RUN_TYPE, RunSaves, savedRuns, savedRunsIn } from "./run-saves.ts";
+import { RESULTS_TYPE } from "./pace/growth.ts";
 
-export const RESULTS_TYPE = "pi-context-results";
+export { RESULTS_TYPE };
 
 const digestFork = ({ name, outcome, state, ref, work, replyRef }: Run): DigestDetails["forks"][number] => ({ name, outcome, state, ref, ...(work && { work }), ...(replyRef && { replyRef }) });
 

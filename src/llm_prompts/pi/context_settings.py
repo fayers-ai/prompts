@@ -19,8 +19,8 @@ PI_SETTINGS = (
         "nudge_tokens",
         25_000,
         (
-            "Tool-result tokens since the last checkpoint call at which a pi session"
-            " gets a checkpoint reminder."
+            "Tokens of context growth since the last checkpoint call at which"
+            " a pi session gets a checkpoint reminder."
         ),
     ),
     (

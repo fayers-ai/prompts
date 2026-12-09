@@ -5,7 +5,7 @@ import { installedOr } from "../../installed.ts";
 import { isLive, type Registry } from "../../registry.ts";
 
 export const TRIM_STEER =
-	"Your context is near the size where a resume starts cold from a summary. Now checkpoint rewind to the call before your earliest finished detour, or to `fork:<name>` or `user`, folding every finished test run, debug loop and large output since into its outcome. Keep the worktree layout and any detail the next task needs.";
+	"Your context is near the size where a resume starts cold from a summary. Now checkpoint rewind to the start of your earliest finished work (`user`, `fork:<name>` or the call before it), not just the last few calls, folding every finished test run, debug loop and large output since into its outcome. Keep the worktree layout and any detail the next task needs.";
 export const TRIM_STEP_TOKENS = 20_000;
 
 /** Steers the child of run `runId` with TRIM_STEER once an assistant turn's context reaches `limit` tokens, on each later turn until the child accepts it, then again once the context grows TRIM_STEP_TOKENS past the accepted steer's, until the run ends. */
