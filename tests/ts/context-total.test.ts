@@ -265,6 +265,28 @@ describe("publishing the footer", () => {
 	});
 });
 
+test("the footer shows the session total cache hit rate next to the latest one", async () => {
+	memory.write(join(dir, "agent/context-total.json"), '{"footer":true}');
+	const reply = (input: number, cacheRead: number, cacheWrite: number) => ({
+		type: "message",
+		message: { role: "assistant", stopReason: "stop", usage: { input, output: 0, cacheRead, cacheWrite, totalTokens: input + cacheRead + cacheWrite, cost: { total: 0 } } },
+	});
+	const entries = [reply(100, 0, 900), { type: "message", message: { role: "user" } }, reply(100, 900, 0), reply(250, 250, 500)];
+	const ctx = ext.makeCtx({
+		mode: "tui",
+		sessionManager: { getSessionId: () => "lead", getEntries: () => entries } as any,
+		modelRegistry: { find: () => undefined } as any,
+		getContextUsage: () => undefined,
+	});
+	await ext.fire("session_start", {}, ctx);
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	await ext.fire("session_shutdown", {}, ctx);
+	assert.deepEqual(
+		ctx.statuses.filter(([, text]: any) => text),
+		[["context-total", "\u03a33k 0/min cache \u03a338% last 25% $0.00/$0.00"]],
+	);
+});
+
 test("the lead tracker reads only new entries and restarts on a new session or a shorter list", () => {
 	const tracker = ext.module.createLeadTracker();
 	const entry = (cost: number) => JSON.parse(costed(cost));

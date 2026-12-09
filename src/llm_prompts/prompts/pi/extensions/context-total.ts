@@ -10,6 +10,7 @@ import { coldSessionFilesOf, forkRegistry, isLive, type Run } from "./pi-context
 import { detach } from "./core/detached.js";
 import { entriesOf } from "./pi-context/branch.ts";
 import { membersOf } from "./pi-context/live-view.ts";
+import { cacheRates, formatCacheRates, type CacheRates } from "./pi-context/usage/cache-rate.ts";
 import { PACE_EVENT, trackGrowth, type PaceSample } from "./pi-context/pace/note.ts";
 import { RUN_TYPE, RunSaves, savedRuns } from "./pi-context/run-saves.ts";
 import { formatDollars, formatTokens, trackRate } from "./core/status.js";
@@ -83,7 +84,7 @@ export type Node = {
 	percent: number | null;
 };
 
-export type Sample = { nodes: Node[]; partial: boolean; session: UsageTotals; tree: UsageTotals };
+export type Sample = { nodes: Node[]; partial: boolean; session: UsageTotals; tree: UsageTotals; cache?: CacheRates };
 
 export type SampleOptions = {
 	windowOf?: (provider: string, modelId: string) => number | undefined;
@@ -287,7 +288,7 @@ function liveTotal(lead: LeadUsage, sample: Sample): { tokens: number; sessions:
 }
 
 export function formatContext(sample: Sample, rate: number): string {
-	return `\u03a3${formatTokens(sample.tree.tokens)} ${formatTokens(rate)}/min${sample.partial ? " partial" : ""}`;
+	return `\u03a3${formatTokens(sample.tree.tokens)} ${formatTokens(rate)}/min${sample.partial ? " partial" : ""}${formatCacheRates(sample.cache)}`;
 }
 
 export function formatCost(sample: Sample): string {
@@ -371,7 +372,7 @@ export default function (pi: ExtensionAPI, { now = Date.now }: { now?: () => num
 			const root = syncLead(tracker, ctx.sessionManager.getSessionId(), entriesOf(ctx.sessionManager) as Entry[]);
 			addForkChildren(root, scans, forkRegistry()?.withArchived() ?? []);
 			const windowOf = (provider: string, modelId: string) => ctx.modelRegistry.find(provider, modelId)?.contextWindow;
-			return { lead: ctx.getContextUsage(), sampled: await sampleChildren(root, scans, { windowOf }) };
+			return { lead: ctx.getContextUsage(), sampled: { ...(await sampleChildren(root, scans, { windowOf })), cache: cacheRates(entriesOf(ctx.sessionManager) as Entry[]) } };
 		});
 		queue = run.catch(() => undefined);
 		return run;
@@ -381,7 +382,6 @@ export default function (pi: ExtensionAPI, { now = Date.now }: { now?: () => num
 		clearInterval(timer);
 		timer = undefined;
 	}
-
 	function startSampler(ctx: ExtensionContext): void {
 		stopSampler();
 		const tick = async (): Promise<void> => {
