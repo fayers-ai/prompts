@@ -711,11 +711,9 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				busy = slotsOf(role, pool).full(role.name === "team", params.priority);
 				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const cancelled = background.track(runId);
-				const cancelOnAbort = () => void background.cancelRun(runId);
-				signal?.addEventListener("abort", cancelOnAbort, { once: true });
 				const onFail = (error: unknown) => !cancelled.aborted && background.finish(ctx, runId, { state: "failed" }, error instanceof Error ? error.message : String(error));
 				let summaryUsage: Usage | undefined;
-				detach(() => summaryOf(ctx, entries, (usage) => (summaryUsage = usage)).then((summary) => launch(summary, cancelled, summaryUsage)).catch(onFail).finally(() => signal?.removeEventListener("abort", cancelOnAbort)))();
+				detach(() => summaryOf(ctx, entries, (usage) => (summaryUsage = usage)).then((summary) => launch(summary, cancelled, summaryUsage)).catch(onFail))();
 			} else queued = await launch();
 			return { content: [{ type: "text", text: [`${queued ? "queued" : "started"} ${cold ?? `fork ${name}`} (background)${queued ? `: starts when ${slotsOf(role, pool).overloaded && params.priority !== "urgent" ? "the machine load drops" : "a running fork finishes"}, at ${params.priority ?? "normal"} priority` : busy ? ": no slot is free now, so it may wait for one once its summary is built" : ""}`, hint].filter(Boolean).join("\n") }], details: { name, runId } };
 		},
