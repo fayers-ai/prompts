@@ -1,8 +1,8 @@
-// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one. A session's own file raises only that session's work limit. It blocks ask_user calls in a session and shows AFK in its footer while it is AFK.
+// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one. A session's own file raises only that session's work limit. It blocks ask_user calls in a session and shows AFK in its footer while it is AFK. A session with no UI turns AFK on at its first prompt, with a headless notice in that run, unless /afk or /back already set it.
 // Commands: /afk [note] (turn AFK on), /back (turn AFK off), ctrl+shift+y (toggle AFK)
 import fs from "node:fs";
 import path from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { branchOf } from "./branch.ts";
 import { processStart } from "./registry.ts";
 
@@ -12,6 +12,7 @@ const AFK_BLOCKED = ["ask_user"];
 export const AFK_MODE_ENTRY = "afk-mode";
 export const NOTICE_TYPE = "afk-notice";
 const AFK_SHORTCUT = "ctrl+shift+y";
+const HEADLESS_NOTICE = "This session runs headless: no user reads it until it ends. MUST read and follow the afk skill, except its Handover section and check-ins.";
 
 /** Whether `file` names a live process. Deletes it when the process is dead or the file is invalid. */
 function live(file: string): boolean {
@@ -82,8 +83,13 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		const content = on ? `The user is AFK. MUST read and follow the afk skill.${note ? ` Their note: ${note}` : ""}` : "The user is back. MUST follow the afk skill's Handover section, then stop following the afk skill.";
 		pi.sendMessage({ customType: NOTICE_TYPE, content, display: true }, { triggerTurn: true, deliverAs: "steer" });
 	};
-	pi.registerCommand("afk", { description: "Turn AFK on: the agent works unattended and asks no questions", handler: async (args, ctx) => setAfk(ctx, true, args.trim()) });
-	pi.registerCommand("back", { description: "Turn AFK off", handler: async (_args, ctx) => setAfk(ctx, false) });
+	/** Switches AFK from a command, then waits for its notice turn where there is no UI, so print and JSON mode do not exit first. */
+	const command = async (ctx: ExtensionCommandContext, on: boolean, note = "") => {
+		setAfk(ctx, on, note);
+		if (!ctx.hasUI) await ctx.waitForIdle();
+	};
+	pi.registerCommand("afk", { description: "Turn AFK on: the agent works unattended and asks no questions", handler: (args, ctx) => command(ctx, true, args.trim()) });
+	pi.registerCommand("back", { description: "Turn AFK off", handler: (_args, ctx) => command(ctx, false) });
 	pi.registerShortcut(AFK_SHORTCUT, { description: "Toggle AFK", handler: async (ctx) => setAfk(ctx, !afk) });
 	pi.on("session_start", (_event, ctx) => {
 		const hidden = branchOf(ctx.sessionManager).flatMap((entry) => (entry.type === "custom" && entry.customType === HIDDEN_ENTRY ? [(entry.data as { hidden: string[] }).hidden] : [])).pop() ?? [];
@@ -94,7 +100,12 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		sync(ctx);
 	});
 	pi.on("tool_call", (event) => (afk && AFK_BLOCKED.includes(event.toolName) ? { block: true, reason: "The user is AFK. Do not ask them. Decide yourself and follow the afk skill." } : undefined));
-	pi.on("before_agent_start", (event, ctx) => sync(ctx, event.messageType === "user" ? [event.prompt] : [], [], false, event.messageType === "user"));
+	pi.on("before_agent_start", (event, ctx) => {
+		if (ctx.hasUI || event.messageType !== "user" || afk || branchOf(ctx.sessionManager).some((entry) => entry.type === "custom" && entry.customType === AFK_MODE_ENTRY)) return void sync(ctx, event.messageType === "user" ? [event.prompt] : [], [], false, event.messageType === "user");
+		pi.appendEntry(AFK_MODE_ENTRY, { on: true });
+		sync(ctx, [event.prompt], [], true);
+		return { message: { customType: NOTICE_TYPE, content: HEADLESS_NOTICE, display: true } };
+	});
 	pi.on("input", (event, ctx) => {
 		if (event.streamingBehavior) sync(ctx, [], [event.text]);
 	});
