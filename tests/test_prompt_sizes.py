@@ -47,7 +47,9 @@ from llm_prompts.size.limits import (
     ON_DEMAND_SKILL_BODY_BYTES,
     ON_DEMAND_WORKFLOW_BYTES,
     OVERLAY_SHARE_CAP,
+    OVERLAY_SHARE_METRICS,
     PI_ROLE_PROMPT_BYTES,
+    PI_ROLE_SHARE_BYTES,
     PROMPT_LINT,
     RULE_BYTES,
     RULE_LINES,
@@ -1361,7 +1363,7 @@ class TestOverlayCollectionCredit:
 
         result = self._check(own, overlay)
 
-        assert [v.metric for v in result.violations] == [COLLECTION_SHARE_BYTES]
+        assert {v.metric for v in result.violations} == OVERLAY_SHARE_METRICS
         assert resolve_skip_set(result.violations) == ({}, frozenset())
 
     def test_an_undeclared_overlay_is_checked_against_the_overlay_cap(
@@ -1739,6 +1741,32 @@ class TestPiRolePromptBytes:
 
         assert measured["lead"] == len("# A\n\nAAA\n\n# B\n\nBBB\n")
         assert measured["helper.md"] == len("# A\n\nAAA\n\n# B\n\nBBB\n\n\nBody.")
+
+    def test_an_overlay_share_is_checked_apart_from_the_core_role_prompt(
+        self, tmp_path: Path
+    ) -> None:
+        own, overlay = tmp_path / "own", tmp_path / "overlay"
+        _make_pi_tree(own)
+        core = _pi_check(own)
+        _write(
+            own / ALLOWANCES_FILENAME,
+            json.dumps({PI_ROLE_PROMPT_BYTES: core}),
+        )
+        _write(overlay / "shared" / "rules" / "x.md", "# X\n\n" + "x" * 1_000)
+
+        with patch("llm_prompts.size.guard._own_root_dir", return_value=own):
+            result = check([own, overlay], targets=("pi",))
+
+        assert result.violations == []
+        shares = {
+            a.dest_name: (a.value > 1_000, a.allowance)
+            for a in result.artifacts
+            if a.metric == PI_ROLE_SHARE_BYTES
+        }
+        assert shares == {
+            "lead": (True, OVERLAY_SHARE_CAP),
+            "helper.md": (True, OVERLAY_SHARE_CAP),
+        }
 
     def test_unresolvable_selector_fails_the_check(self, tmp_path: Path) -> None:
         _make_pi_tree(tmp_path)

@@ -39,7 +39,11 @@ from llm_prompts.install import main as install_main
 from llm_prompts.render import manifest as manifest_module
 from llm_prompts.render.template import clear_read_cache, strip_gating_keys
 from llm_prompts.size.guard import CheckResult, Violation, check
-from llm_prompts.size.limits import PI_ROLE_PROMPT_BYTES, RULE_BYTES
+from llm_prompts.size.limits import (
+    PI_ROLE_PROMPT_BYTES,
+    PI_ROLE_SHARE_BYTES,
+    RULE_BYTES,
+)
 from llm_prompts.size.prompt_lint import CHECKS
 from llm_prompts.tools.setup import config_path
 
@@ -2927,11 +2931,10 @@ class TestPiRoleSizes:
         ):
             result = check([prompts_dir("llm_prompts"), overlay], targets=("pi",))
 
-        measured = {
-            a.dest_name: a.value
-            for a in result.artifacts
-            if a.metric == PI_ROLE_PROMPT_BYTES
-        }
+        measured: dict[str, int] = {}
+        for a in result.artifacts:
+            if a.metric in {PI_ROLE_PROMPT_BYTES, PI_ROLE_SHARE_BYTES}:
+                measured[a.dest_name] = measured.get(a.dest_name, 0) + a.value
         assert measured["lead"] == len((agent_dir / "AGENTS.md").read_bytes())
         for path in (agent_dir / "agents").glob("*.md"):
             if path.name not in measured:

@@ -19,12 +19,12 @@ from .limits import (
     ALWAYS_SKILL_FRONTMATTER_BYTES,
     BYTES_PER_TOKEN,
     COLLECTION_BYTES,
-    COLLECTION_SHARE_BYTES,
     LINE_METRICS,
     ON_DEMAND_AGENT_BODY_BYTES,
     ON_DEMAND_ROLE_RULE_BYTES,
     ON_DEMAND_SKILL_BODY_BYTES,
     ON_DEMAND_WORKFLOW_BYTES,
+    OVERLAY_SHARE_METRICS,
     PI_ROLE_PROMPT_BYTES,
     START_BYTES,
 )
@@ -413,7 +413,7 @@ def render_markdown(rows: Sequence[Row]) -> str:
             r
             for r in rows
             if r.metric not in _COLUMN_OF
-            and r.metric != COLLECTION_SHARE_BYTES
+            and r.metric not in OVERLAY_SHARE_METRICS
             and r.delta
         ),
         key=lambda r: -abs(r.delta),
