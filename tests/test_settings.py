@@ -86,6 +86,7 @@ def test_check_prints_values_with_defaults(
         "maintenance.watcher_budget_usd = 0.0 (default)\n"
         "memory.watcher = false (default)\n"
         "memory.watcher_model =  (default)\n"
+        "memory.watcher_claude_model = claude-haiku-4-5 (default)\n"
         "memory.watcher_budget_usd = 0.0 (default)\n"
         "session.compact_turns = 300 (default)\n"
         "session.compact_minutes = 120 (default)\n"

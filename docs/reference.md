@@ -228,6 +228,17 @@ scope = "maintenance"
 wasteful_tool_use = "the agent repeated a call with the same result, read a whole large file for one fact, or ran many calls where one would do."
 ```
 
+With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `memory.watcher_claude_model` (default `claude-haiku-4-5`) sets the memory watcher's model and the default for each `[[watchers]]` entry, and an entry's `claude_model` overrides it:
+
+```toml
+[memory]
+watcher_claude_model = "claude-haiku-4-5"
+
+[[watchers]]
+name = "forgetting"
+claude_model = "claude-sonnet-5"
+```
+
 ### Claude Code plugin skills in pi
 
 Pi loads the skills of every Claude Code plugin enabled in `~/.claude/settings.json` (default on). Turn it off when a pi extension adds those skills only in the repos where they apply:

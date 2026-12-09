@@ -220,6 +220,13 @@ SETTINGS = (
     ),
     Setting(
         "memory",
+        "watcher_claude_model",
+        "claude-haiku-4-5",
+        "The Claude Code model the memory watcher calls in the `fai` mods plugin, and the default `claude_model` of each `[[watchers]]` entry.",
+        rendered=True,
+    ),
+    Setting(
+        "memory",
         "watcher_budget_usd",
         0.0,
         "Most the memory watcher spends per session, in US dollars, checked like `maintenance.watcher_budget_usd`. 0 sets no cap.",
