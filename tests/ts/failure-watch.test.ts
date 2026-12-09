@@ -59,7 +59,9 @@ describe("failure-watch", () => {
 		for (const command of ["echo 'a;b && c' 2>&1 | rg foo", "test -f a", "[ -d a ]", "cd repo && rg -n foo src", "git grep -n foo", "git -C repo grep foo -- src"]) {
 			await ext.fire("tool_result", bash(command, "(no output)\n\nCommand exited with code 1"));
 		}
-		await ext.fire("tool_result", bash("ls | grep -c x", "0\n\nCommand exited with code 1"));
+		for (const command of ["ls | grep -c x", "git worktree remove a && git worktree list | grep -c resolve", "ls a; ls b | grep -c x"]) {
+			await ext.fire("tool_result", bash(command, "0\n\nCommand exited with code 1"));
+		}
 		assert.equal(await note(), undefined);
 	});
 
@@ -81,6 +83,10 @@ describe("failure-watch", () => {
 		assert.match(text!, /bash\[false\] exit 1 \(x1\)/);
 		assert.match(text!, /bash\[set\] exit 1 \(x1\)/);
 		assert.match(text!, /bash\[cd\] exit 1 \(x1\)/);
+		for (const command of ["grep -c x f && false", "git a || git b | grep -c x"]) await ext.fire("tool_result", bash(command, "3\n\nCommand exited with code 1"));
+		const counted = await note();
+		assert.match(counted!, /bash\[grep\] exit 1 \(x1\)/);
+		assert.match(counted!, /bash\[git\] exit 1 \(x1\)/);
 	});
 
 	test("labels a bash failure by its command and exit code", async () => {
