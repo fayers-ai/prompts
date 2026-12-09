@@ -65,14 +65,14 @@
 | src/llm\_prompts/common/telemetry.py                                     |      204 |        2 |     99% |   507-508 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/claude/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/config/claude/env.py                                    |       24 |        3 |     88% |     25-27 |
+| src/llm\_prompts/config/claude/env.py                                    |       28 |        3 |     89% |     23-25 |
 | src/llm\_prompts/config/edit.py                                          |       65 |        3 |     95% | 50-51, 82 |
 | src/llm\_prompts/config/editor/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/editor/projects.py                               |       67 |        8 |     88% |87, 91, 94-95, 111, 118, 121, 123 |
 | src/llm\_prompts/config/editor/rows.py                                   |      109 |        9 |     92% |61, 73, 87, 121, 151, 156-157, 187, 191 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      121 |        2 |     98% |  312, 407 |
+| src/llm\_prompts/config/settings.py                                      |      121 |        2 |     98% |  319, 414 |
 | src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |75, 105, 138-141, 151-152, 450-452, 531, 589, 593, 628, 663, 696, 703-704, 716, 725, 728, 742, 766-770, 774, 777, 800, 810-811 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
@@ -253,7 +253,7 @@
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
 | tests/handoff/test\_install\_hc.py                                       |       46 |        0 |    100% |           |
 | tests/install/test\_agent\_specific\_rules.py                            |       18 |        0 |    100% |           |
-| tests/install/test\_claude\_env.py                                       |       62 |        0 |    100% |           |
+| tests/install/test\_claude\_env.py                                       |       72 |        0 |    100% |           |
 | tests/install/test\_internal\_sources.py                                 |       56 |        0 |    100% |           |
 | tests/install/test\_maintenance\_rule.py                                 |       13 |        0 |    100% |           |
 | tests/install/test\_permission\_seed.py                                  |       13 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52250** |  **942** | **98%** |           |
+| **TOTAL**                                                                | **52264** |  **942** | **98%** |           |
 
 
 ## Setup coverage badge
