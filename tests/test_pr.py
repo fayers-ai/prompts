@@ -263,6 +263,7 @@ def _review(
     after_fix: bool = True,
     dirty: str = "",
     recorded: MagicMock | None = None,
+    shown: MagicMock | None = None,
 ) -> tuple[bool, MagicMock, MagicMock]:
     """Run the loop with the agent answering ``replies`` in turn: each review reply, then each fix reply, in call order."""
     asked = MagicMock(side_effect=replies)
@@ -279,12 +280,13 @@ def _review(
             "llm_prompts.github.pr._git",
             side_effect=lambda _p, *a: dirty if a[0] == "status" else "local diff",
         ),
-        patch("llm_prompts.github.pr._require_pr_head"),
+        patch("llm_prompts.github.pr._require_pr_head", return_value="abc123"),
         patch("llm_prompts.github.pr._ask", asked),
         patch("llm_prompts.github.pr._commit_fixes", return_value=committed),
         patch("llm_prompts.github.pr._push") as push,
         patch("llm_prompts.github.pr.review_key", return_value="fixed diff"),
         patch("llm_prompts.github.pr.add_review", recorded or MagicMock()),
+        patch("llm_prompts.github.pr._print_pushed", shown or MagicMock()),
     ):
         clean = pr.review_and_fix(Path("/wt"), 7, "feat/x", "origin/main", after)
     return clean, asked, push
@@ -359,6 +361,52 @@ def test_findings_are_fixed_reviewed_again_and_pushed_once_clean() -> None:
     assert clean
     assert "Earlier findings:\n1. a.py:1" in asked.call_args_list[2].args[2]
     push.assert_called_once_with(Path("/wt"), "feat/x")
+
+
+def test_pushed_review_fixes_are_printed_from_the_starting_head() -> None:
+    shown = MagicMock()
+    _review(["1. a.py:1 (high) fix it", "fixed", "OUTCOME review\nCLEAN"], shown=shown)
+
+    shown.assert_called_once_with(Path("/wt"), 7, "feat/x", "abc123")
+
+
+def test_unpushed_review_fixes_are_not_printed() -> None:
+    shown = MagicMock()
+    _review(["1. still"] * (2 * pr.MAX_FIX_ROUNDS + 1), shown=shown)
+
+    shown.assert_not_called()
+
+
+def test_the_pushed_header_prints_before_the_streamed_diff(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def diff(*_a: object, **_k: object) -> MagicMock:
+        print("DIFF")
+        return MagicMock(returncode=0)
+
+    with patch("llm_prompts.github.pr.subprocess.run", side_effect=diff) as run:
+        pr._print_pushed(Path("/wt"), 7, "feat/x", "abc123")
+
+    run.assert_called_once_with(
+        ["git", "-C", "/wt", "diff", "abc123", "HEAD"], check=False
+    )
+    out = capsys.readouterr()
+    assert out.out == "#7: pushed these review fixes to feat/x:\nDIFF\n"
+    assert out.err == ""
+
+
+@pytest.mark.parametrize(
+    "outcome", [MagicMock(returncode=128), OSError("no git")], ids=["exit", "oserror"]
+)
+def test_a_failed_pushed_diff_warns_without_raising(
+    outcome: object, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with patch("llm_prompts.github.pr.subprocess.run", side_effect=[outcome]):
+        pr._print_pushed(Path("/wt"), 7, "feat/x", "abc123")
+
+    out = capsys.readouterr()
+    assert out.out == "#7: pushed these review fixes to feat/x:\n"
+    assert "could not show the diff from abc123" in out.err
 
 
 def test_findings_that_survive_every_fix_round_end_not_clean_and_unpushed() -> None:

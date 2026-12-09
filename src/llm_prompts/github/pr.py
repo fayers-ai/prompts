@@ -225,6 +225,22 @@ def _push(path: Path, branch: str) -> None:
     _git(path, "push", "--force-with-lease", HEAD_REMOTE, f"HEAD:{branch}")
 
 
+def _print_pushed(path: Path, number: int, branch: str, start: str) -> None:
+    """Print the pushed fixes as ``git diff start HEAD``, streamed, warning when the diff fails."""
+    print(f"#{number}: pushed these review fixes to {branch}:", flush=True)
+    failed: int | OSError
+    try:
+        failed = subprocess.run(
+            ["git", "-C", str(path), "diff", start, "HEAD"], check=False
+        ).returncode
+    except OSError as error:
+        failed = error
+    if failed:
+        print(
+            f"warning: could not show the diff from {start}: {failed}", file=sys.stderr
+        )
+
+
 def review_and_fix(
     path: Path,
     number: int,
@@ -241,7 +257,7 @@ def review_and_fix(
         raise DirtyWorktree(
             f"{path} has uncommitted changes. Commit or stash them first."
         )
-    _require_pr_head(path, number)
+    start = _require_pr_head(path, number)
     harness = judge_harness("auto")
     agent = AGENTS[harness]
     brief = _brief(path)
@@ -283,6 +299,7 @@ def review_and_fix(
         add_review(path, review_key(path))
     if clean and rounds:
         _push(path, branch)
+        _print_pushed(path, number, branch, start)
     elif rounds:
         print("the fixes are committed locally and not pushed")
     telemetry.send_pr_review(
