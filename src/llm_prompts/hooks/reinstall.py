@@ -23,6 +23,7 @@ from ..common.python_argv import python_argv
 from ..guards.commit_guard import creates_pr
 from ..render.manifest import read_manifest
 from ..tools.setup import _CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
+from .gates.skill_owner import skill_owner_block
 from .remedies import REAPPLY_INSTRUCTION, SIZE_REMEDY
 
 logger = logging.getLogger("hooks.llm-prompts")
@@ -735,8 +736,10 @@ class AutoReinstallPlugin(HooksPlugin):
             return None
         path = Path(str(path_str))
 
-        if not _looks_like_prompt_source(path):
-            return None
+        if (
+            owner := skill_owner_block(path, self._get_source_dirs())
+        ) or not _looks_like_prompt_source(path):
+            return owner
 
         try:
             current_content = path.read_text(encoding="utf-8") if path.exists() else ""
