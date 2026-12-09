@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
 import { loadExtension } from "./helpers.ts";
@@ -84,6 +87,18 @@ test("a call to a missing tool names it and lists the tools of its server", asyn
 	const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
 	const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
 	assert.ok(hints.includes("Hint: tools.mcp__memory__find does not exist. Available mcp__memory__*: mcp__memory__create_entities, mcp__memory__search_nodes"));
+});
+
+test("a delegate's call to a tool its role blocks says the role blocks it", async (t) => {
+	const handshake = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hs-")), "handshake.json");
+	fs.writeFileSync(handshake, JSON.stringify({ role: "reader" }));
+	process.env.PI_CONTEXT_CHILD = handshake;
+	t.after(() => delete process.env.PI_CONTEXT_CHILD);
+	ext.pi.allTools = [{ name: "mcp__memory__add_observations" }] as typeof ext.pi.allTools;
+	const input = { code: "await tools.mcp__memory__create_entities({})" };
+	const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
+	const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
+	assert.ok(hints.includes("Hint: tools.mcp__memory__create_entities does not exist here: role reader may not use mcp__memory__create_entities"));
 });
 
 const MCP_HINT = "Hint: an MCP result is an object, not a string: read its fields, or JSON.stringify it first";

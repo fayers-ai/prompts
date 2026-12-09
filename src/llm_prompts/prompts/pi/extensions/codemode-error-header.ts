@@ -1,6 +1,8 @@
 // Puts the first error line of a failed codemode script into the result header,
 // and makes an MCP call whose result has isError reject with the result's text.
+// Env: PI_CONTEXT_CHILD (a delegate's handshake, whose role names why a missing tool is blocked)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { decide, readHandshake, withReadMcp } from "./pi-context/roles.ts";
 
 const FAILED_HEADER = "Script failed";
 const ERROR_MARKER = "Script error:";
@@ -53,6 +55,9 @@ function missingToolHint(error: string, code: unknown, tools: ToolInfo[]): strin
 	if (!missing) return [];
 	const scope = /^mcp__.+?__/.exec(missing)?.[0] ?? "";
 	const available = [...names].filter((name) => (scope ? name.startsWith(scope) : !name.startsWith("mcp__"))).sort();
+	const child = process.env.PI_CONTEXT_CHILD ? readHandshake(process.env.PI_CONTEXT_CHILD) : undefined;
+	const blocked = child && decide(withReadMcp(child.role, child.readMcp), missing, {});
+	if (blocked) return [`Hint: tools.${missing} does not exist here: ${blocked.reason}`];
 	return [`Hint: tools.${missing} does not exist. Available${scope ? ` ${scope}*` : ""}: ${available.join(", ") || "none"}`];
 }
 
