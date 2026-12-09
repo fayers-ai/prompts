@@ -46,10 +46,27 @@ async function backUp(repo: string, branch: string): Promise<string> {
 	return backup;
 }
 
+/** The branch ref that the paused rebase or bisect in the worktree `dir` returns to, if any. */
+async function pausedBranch(dir: string): Promise<string | undefined> {
+	const { code, out } = await git(dir, "rev-parse", "--absolute-git-dir");
+	if (code) return undefined;
+	const read = (file: string) => fs.readFileSync(path.join(out.trim(), file), "utf8").trim();
+	const paused = ["rebase-merge/head-name", "rebase-apply/head-name", "BISECT_START"].find((file) => fs.existsSync(path.join(out.trim(), file)));
+	return paused === "BISECT_START" ? `refs/heads/${read(paused)}` : paused && read(paused);
+}
+
+/** Fails, naming the worktree and the fix, when another worktree has the local branch `branch` checked out, or detached by a paused rebase or bisect of it. */
+async function refuseHeld(repo: string, branch: string): Promise<void> {
+	const ref = `refs/heads/${branch}`;
+	for (const fields of (await gitOut(repo, "worktree", "list", "--porcelain", "-z")).split("\0\0").map((entry) => entry.split("\0"))) {
+		const dir = fields[0].slice("worktree ".length);
+		if (fields.includes(`branch ${ref}`) || (fields.includes("detached") && (await pausedBranch(dir)) === ref)) throw new Error(`the local branch ${branch} is checked out in ${dir}: remove that worktree, or pick a new branch name`);
+	}
+}
+
 /** Adds a worktree on the branch `branch` from the commit `from`: a new branch, or a kept one that `from` contains, which moves to `from`. A kept branch with commits `from` lacks is renamed by `backUp` first, and its new name returned. Fails first, naming the worktree and the fix, when another worktree has `branch` checked out. A failed add deletes only the branch it made. An own branch gets the push remote branch of the same name as its upstream, so a plain `git push` works. */
 async function addBranchWorktree(repo: string, dir: string, branch: string, from: string, own: boolean): Promise<string | undefined> {
-	const holder = (await gitOut(repo, "worktree", "list", "--porcelain")).split("\n\n").find((entry) => entry.split("\n").includes(`branch refs/heads/${branch}`));
-	if (holder) throw new Error(`the local branch ${branch} is checked out in ${holder.split("\n")[0].slice("worktree ".length)}: remove that worktree, or pick a new branch name`);
+	await refuseHeld(repo, branch);
 	const backup = (await hasLocal(repo, branch)) && (await git(repo, "merge-base", "--is-ancestor", `refs/heads/${branch}`, from)).code ? await backUp(repo, branch) : undefined;
 	const made = !backup && (await hasLocal(repo, branch)) ? undefined : await git(repo, "branch", "--no-track", branch, from);
 	const added = made?.code ? made : await git(repo, "worktree", "add", ...(made ? [dir, branch] : ["-B", branch, dir, from]));
@@ -131,7 +148,10 @@ export async function restoreWorktree(tree: Worktree): Promise<void> {
 	const pushedRef = tree.pushedRef && (await resolves(tree.pushedRef)) ? tree.pushedRef : undefined;
 	const remote = `refs/remotes/${pushedRef ?? `${PUSH_REMOTE}/${tree.branch}`}`;
 	const fromRemote = tree.own && (pushedRef !== undefined || (await resolves(`${PUSH_REMOTE}/${tree.branch}`)));
-	if (await hasLocal(tree.repo, tree.branch)) await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
+	if (await hasLocal(tree.repo, tree.branch)) {
+		await refuseHeld(tree.repo, tree.branch);
+		await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
+	}
 	else await addBranchWorktree(tree.repo, tree.path, tree.branch, fromRemote ? remote : tree.base, Boolean(tree.own));
 	if (fromRemote && pushedRef) await gitOut(tree.repo, "config", `branch.${tree.branch}.merge`, `refs/heads/${pushedRef.slice(PUSH_REMOTE.length + 1)}`);
 }
