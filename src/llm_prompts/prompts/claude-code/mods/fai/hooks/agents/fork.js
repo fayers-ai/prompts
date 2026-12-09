@@ -91,7 +91,7 @@ async function privateNames($) {
 }
 
 async function postNote($, text) {
-  await $.session.append({ message: { type: 'user', name: 'fai.fork', content: [text] } })
+  await $.session.append({ message: { type: 'user', name: 'fai.fork', content: [{ type: 'text', text }] } })
 }
 
 /** Posts a fork's answer as a note once its turn ends, after landing a writer's commits. */
