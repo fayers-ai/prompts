@@ -3,7 +3,7 @@
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `cline-hook retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
-// With the maintenance watcher (maintenance mode only) or the memory watcher (any lead session) on, sends the delta of each lead user turn to a cheap model in the background at its settle, one call per model with its cost split evenly between the watchers it serves, and adds the findings over the confidence threshold to the next note. It never uses the main model. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry.
+// With the maintenance watcher (maintenance mode only) or the memory watcher (any lead session) on, sends the delta of each lead user turn to a cheap model in the background at its settle, one call per model with its cost split evenly between the watchers it serves, and adds the findings over the confidence threshold to the next note. It never uses the main model. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals.
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
@@ -164,11 +164,12 @@ const CONFIG = {
 	memory: { on: "memoryWatcher", model: "memoryWatcherModel", budget: "memoryWatcherBudgetUsd" },
 };
 
-/** Asks the watcher model about one turn for the named watchers, and returns the call's cost, token counts, the note lines of each watcher's findings, and any failure. */
-async function askWatcher(ctx: ExtensionContext, model: Model, names: WatcherName[], turn: string): Promise<WatcherCall> {
+/** Asks the watcher model about one turn for the named watchers, records the call's usage for the session totals, and returns the call's cost, token counts, the note lines of each watcher's findings, and any failure. */
+async function askWatcher(pi: ExtensionAPI, ctx: ExtensionContext, model: Model, names: WatcherName[], turn: string): Promise<WatcherCall> {
 	const answer = await ctx.modelRegistry
 		.streamSimple(model, { systemPrompt: watcherPrompt(names), messages: [{ role: "user", content: turn, timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS })
 		.result();
+	if (answer.usage) pi.appendUsage({ kind: "watcher", provider: model.provider, model: model.id, usage: answer.usage, note: names.join(", ") });
 	const usage = { cost: answer.usage?.cost?.total ?? 0, inputTokens: answer.usage?.input ?? 0, outputTokens: answer.usage?.output ?? 0 };
 	if (answer.stopReason === "error" || answer.stopReason === "aborted") return { ...usage, lines: {}, failure: answer.errorMessage ?? answer.stopReason };
 	const text = answer.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
@@ -177,9 +178,9 @@ async function askWatcher(ctx: ExtensionContext, model: Model, names: WatcherNam
 }
 
 /** Asks the watcher model about one turn like askWatcher, returns a rejected call as a failure with no cost, and reports the call for each watcher. */
-async function askAndReport(pi: ExtensionAPI, ...args: Parameters<typeof askWatcher>) {
+async function askAndReport(...args: Parameters<typeof askWatcher>) {
 	const call = await askWatcher(...args).catch((error: unknown): WatcherCall => ({ cost: 0, inputTokens: 0, outputTokens: 0, lines: {}, failure: String(error) }));
-	for (const [index, name] of args[2].entries()) reportCall(pi, name, args[1], call, index, args[2].length);
+	for (const [index, name] of args[3].entries()) reportCall(args[0], name, args[2], call, index, args[3].length);
 	return call;
 }
 

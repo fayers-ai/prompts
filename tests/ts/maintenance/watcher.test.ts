@@ -26,7 +26,8 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 		),
 	};
 	const events = makeEvents();
-	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => ({}), events }, ctx: { modelRegistry } as any });
+	const usages: unknown[] = [];
+	const ext = await loadExtension("failure-watch", { agentDir, pi: { getSettings: () => ({}), events, appendUsage: (record: unknown) => void usages.push(record) }, ctx: { modelRegistry } as any });
 	const turn = async (text: string, extra: object[] = []) => {
 		await ext.fire("message_end", { message: { role: "user", content: text } });
 		for (const message of extra) await ext.fire("message_end", { message });
@@ -41,7 +42,7 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 	};
 	const send = (message: object) => ext.fire("message_end", { message });
 	const reports = () => events.emitted.filter(([name]) => name === "maintenance-watcher:call").map(([, payload]) => payload);
-	return { calls, events, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
+	return { calls, events, usages, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
 }
 
 describe("maintenance watcher", () => {
@@ -192,8 +193,8 @@ describe("memory watcher", () => {
 		assert.deepEqual(reports(), [{ watcher: "memory", model: "cheap/small", outcome: "findings", cost: 0.01, inputTokens: 120, outputTokens: 30, findings: 1 }]);
 	});
 
-	test("shares one call with the maintenance watcher on the same model and splits its cost evenly", async () => {
-		const { calls, turn, note, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/small" });
+	test("shares one call with the maintenance watcher on the same model, splits its cost evenly and records its usage once", async () => {
+		const { calls, turn, note, reports, usages } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/small" });
 		await turn("why is this broken again");
 		assert.equal(calls.length, 1);
 		assert.match((await note())!, /frustration[\s\S]*memory candidate/);
@@ -204,6 +205,7 @@ describe("memory watcher", () => {
 				["memory", 0.005, 1],
 			],
 		);
+		assert.deepEqual(usages, [{ kind: "watcher", provider: "cheap", model: "small", usage: { input: 120, output: 30, cost: { total: 0.01 } }, note: "maintenance, memory" }]);
 	});
 
 	test("splits a shared call's tokens so the shares sum to the call's", async () => {
