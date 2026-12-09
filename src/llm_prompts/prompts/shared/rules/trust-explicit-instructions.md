@@ -13,3 +13,4 @@ it only removes the "let me verify this is right first" step for otherwise-permi
 If running it surfaces a real error, handle that as normal per `stop-on-fail.md`.
 
 Where the user names a tool, MUST use that tool - MUST NOT use a similar one.
+Where a named tool fails consistently, MAY use another tool instead. MUST say which tool you used and why.
