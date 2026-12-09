@@ -72,7 +72,7 @@
 | src/llm\_prompts/config/editor/rows.py                                   |      109 |        9 |     92% |61, 73, 87, 121, 151, 156-157, 187, 191 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      120 |        2 |     98% |  305, 400 |
+| src/llm\_prompts/config/settings.py                                      |      121 |        2 |     98% |  305, 400 |
 | src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |75, 105, 138-141, 151-152, 450-452, 531, 589, 593, 628, 663, 696, 703-704, 716, 725, 728, 742, 766-770, 774, 777, 800, 810-811 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
@@ -141,7 +141,7 @@
 | src/llm\_prompts/pi/cleanup/herdsman.py                                  |       19 |        0 |    100% |           |
 | src/llm\_prompts/pi/context\_settings.py                                 |       30 |        1 |     97% |       146 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
-| src/llm\_prompts/pi/fork\_limits.py                                      |       59 |        3 |     95% |146, 161, 180 |
+| src/llm\_prompts/pi/fork\_limits.py                                      |       85 |        5 |     94% |67, 95, 198, 213, 232 |
 | src/llm\_prompts/pi/models.py                                            |       23 |        5 |     78% |15-16, 43-44, 46 |
 | src/llm\_prompts/pi/permission\_seed.py                                  |       28 |        0 |    100% |           |
 | src/llm\_prompts/prompts/shared/skills/eagle-vision/focus.py             |      689 |       10 |     99% |111, 162, 274, 679, 693, 1217-1220, 1314 |
@@ -301,7 +301,7 @@
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |       95 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1056 |        1 |     99% |        52 |
-| tests/test\_fork\_limits.py                                              |       46 |        0 |    100% |           |
+| tests/test\_fork\_limits.py                                              |       49 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      181 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
 | tests/test\_github\_api.py                                               |      166 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52059** |  **935** | **98%** |           |
+| **TOTAL**                                                                | **52089** |  **937** | **98%** |           |
 
 
 ## Setup coverage badge
