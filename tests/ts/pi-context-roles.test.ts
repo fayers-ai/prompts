@@ -459,6 +459,11 @@ describe("inline-work guard", () => {
 		assert.equal(await blocked(ext, "ls"), true);
 	});
 
+	test("does not block work in a headless session", async () => {
+		const ext = await loadExtension("pi-context/index", { pi: { activeTools: ["fork"] }, ctx: { cwd: "/repo", hasUI: false } });
+		await work(ext, 6);
+	});
+
 	test("does not count exempt calls or nested calls", async () => {
 		const ext = await main();
 		await ext.fire("input", { text: "look at @src/x/roles.ts", source: "interactive" });

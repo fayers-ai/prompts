@@ -7,6 +7,7 @@ import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
 import { onlyRuns, pathWords, QUOTED } from "./guard/inline.ts";
+import { isHeadless } from "./headless/mode.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -331,7 +332,7 @@ type InlineGuardSettings = { limit?: unknown; commands?: unknown; mcp?: unknown 
 const stringsOr = (value: unknown, fallback: string[]) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : fallback);
 
 /**
- * In the top-level session with the fork tool active, blocks a work call once `llmPrompts.inlineGuard.limit` work calls ran without error since the last fork, fork_resume, fork_steer or ask_user call or checkpoint rewind, across user messages.
+ * In a top-level session that is not headless, with the fork tool active, blocks a work call once `llmPrompts.inlineGuard.limit` work calls ran without error since the last fork, fork_resume, fork_steer or ask_user call or checkpoint rewind, across user messages.
  * A codemode call is not counted itself: the calls its script makes are, by the same rules, with repeated calls of one tool with the same input in a script counted once. A delegate's MCP call that main runs for it is not counted.
  * Exempt: shell commands of `commands`, with file writes before them, MCP tools of `mcp`, a result_fetch of a fork report, and a read of a file that a user message or tool result named by path since then, or that `mayReadDoc` allows.
  */
@@ -357,7 +358,7 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		if (toolName === "checkpoint" && !isError && (details as { action?: string } | undefined)?.action === "rewind") reset();
 	});
 	pi.on("tool_execution_end", ({ toolCallId, isError }) => void (pending.delete(toolCallId) && !isError && calls++));
-	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId, input }, { cwd }) => {
+	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId, input }, { cwd, hasUI }) => {
 		const scripted = parentToolCallId !== undefined && scripts.has(parentToolCallId) && !(isProxied(toolName) && isForwarded(parentToolCallId, toolName, input));
 		if (parentToolCallId !== undefined && !scripted) return undefined;
 		if (toolName === "codemode") return void scripts.set(toolCallId, new Set());
@@ -365,7 +366,7 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		const key = `${toolName} ${JSON.stringify(input)}`;
 		if (seen?.has(key)) return undefined;
 		if (INLINE_RESET_TOOLS.includes(toolName)) return reset();
-		if (pi.getFlag("orchestrate") === true || !matches(INLINE_WORK_TOOLS, toolName) || !pi.getActiveTools().includes("fork")) return undefined;
+		if (pi.getFlag("orchestrate") === true || isHeadless({ hasUI }) || !matches(INLINE_WORK_TOOLS, toolName) || !pi.getActiveTools().includes("fork")) return undefined;
 		const settings = ((pi.getSettings?.() as { llmPrompts?: { inlineGuard?: InlineGuardSettings } } | undefined)?.llmPrompts?.inlineGuard ?? {}) as InlineGuardSettings;
 		if (toolName === "bash" && typeof input.command === "string" && onlyRuns(input.command, stringsOr(settings.commands, INLINE_EXEMPT_COMMANDS))) return undefined;
 		if (toolName.startsWith("mcp__") && matches(stringsOr(settings.mcp, INLINE_EXEMPT_MCP), toolName)) return undefined;
