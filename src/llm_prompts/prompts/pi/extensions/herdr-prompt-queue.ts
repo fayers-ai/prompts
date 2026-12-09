@@ -1,6 +1,7 @@
 // Queues a Herdr agent prompt or herdr-core `hc send` (a paste in its `<hc from=...>` tag) that arrives while the user has a draft, so it does not join and submit the draft. A queued prompt is sent with the next run, or as a new turn once the session is idle and the user has not typed for QUIET_MS. On shutdown, unsent prompts go back into the editor and into a notice, which a fork or quit can still discard.
 // Env: HERDR_ENV (1 when running inside Herdr), HC_TERMINAL_ID (set in a herdr-core terminal)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { detach } from "./core/detached.js";
 
 export const PASTE_WINDOW_MS = 50;
 /** `hc send` presses Enter about 200ms after its paste. */
@@ -24,10 +25,13 @@ export default function (pi: ExtensionAPI) {
 		clearTimeout(quiet);
 		quiet = undefined;
 		if (queued.length > 0)
-			quiet = setTimeout(() => {
-				quiet = undefined;
-				if (unsubscribe && queued.length > 0 && !compacting && ctx.isIdle()) send(ctx);
-			}, QUIET_MS);
+			quiet = setTimeout(
+				detach(() => {
+					quiet = undefined;
+					if (unsubscribe && queued.length > 0 && !compacting && ctx.isIdle()) send(ctx);
+				}),
+				QUIET_MS,
+			);
 	};
 	const send = (ctx: ExtensionContext) => {
 		clearTimeout(quiet);
@@ -77,7 +81,7 @@ export default function (pi: ExtensionAPI) {
 	});
 	const compacted = (_event: unknown, ctx: ExtensionContext) => {
 		compacting = false;
-		setImmediate(() => unsubscribe && sendWhenRunning(ctx));
+		setImmediate(detach(() => unsubscribe && sendWhenRunning(ctx)));
 	};
 	pi.on("session_compact", compacted);
 	pi.on("session_compact_failed", compacted);

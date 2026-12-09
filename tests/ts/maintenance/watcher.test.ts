@@ -41,7 +41,7 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 	};
 	const send = (message: object) => ext.fire("message_end", { message });
 	const reports = () => events.emitted.filter(([name]) => name === "maintenance-watcher:call").map(([, payload]) => payload);
-	return { calls, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
+	return { calls, events, turn, send, release, reports, note: async () => (await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx))?.message?.content as string | undefined };
 }
 
 describe("maintenance watcher", () => {
@@ -75,6 +75,21 @@ describe("maintenance watcher", () => {
 		const { turn, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherMemories: "suggest" });
 		await turn("why is this broken again");
 		assert.deepEqual(reports(), [{ model: "cheap/small", outcome: "findings", cost: 0.01, inputTokens: 120, outputTokens: 30, findings: 2 }]);
+	});
+
+	test("drops a call that ends after a reload instead of using the stale pi", async () => {
+		const { turn, release, events } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, true);
+		await turn("why is this broken again");
+		events.emit = () => {
+			throw new Error("This extension ctx is stale after session replacement or reload.");
+		};
+		const rejections: unknown[] = [];
+		const onRejection = (error: unknown) => rejections.push(error);
+		process.on("unhandledRejection", onRejection);
+		await release();
+		await new Promise((resolve) => setImmediate(resolve));
+		process.off("unhandledRejection", onRejection);
+		assert.deepEqual(rejections, []);
 	});
 
 	test("reports a valid empty reply as clean and a reply that is not JSON as failed", async () => {

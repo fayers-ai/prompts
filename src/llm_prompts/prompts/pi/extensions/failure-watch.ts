@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { detach } from "./core/detached.js";
 import { BUDGET_REACHED, MAX_OUTPUT_TOKENS, MISSING_MODEL, maxCallCost, WATCHER_EVENT, WATCHER_PROMPT, deltaLine, findingLines, watcherNote } from "./core/watcher.js";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
 import { expandHome } from "./pi-context/roles.ts";
@@ -221,17 +222,16 @@ function watchTurns(pi: ExtensionAPI) {
 		if (!model) return;
 		if (budget() > 0 && spent + maxCallCost(model.cost, [WATCHER_PROMPT, turn]) > budget()) return exhaust(model);
 		inFlight = true;
-		void askAndReport(pi, ctx, model, turn)
-			.then((call) => {
+		detach(() =>
+			askAndReport(pi, ctx, model, turn).then((call) => {
 				spent += call.cost;
 				if (budget() > 0 && spent >= budget()) exhaust();
 				if (call.failure) notices.push(`Maintenance watcher call failed: ${call.failure}`);
 				findings.push(...call.lines);
-			})
-			.finally(() => {
 				inFlight = false;
 				check(ctx);
-			});
+			}),
+		)();
 	};
 
 	pi.on("agent_before_settle", (_event, ctx) => {

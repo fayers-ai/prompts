@@ -3,6 +3,7 @@
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { detach } from "./core/detached.js";
 import { openAsks } from "./pending-asks.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { maxWork } from "./pi-context/fork.ts";
@@ -209,7 +210,7 @@ export default function (pi: ExtensionAPI) {
 		if (!row || !added.length) return false;
 		row.links = [...(row.links ?? []), ...added];
 		writeFile(file, rows);
-		void refreshLinks(ctx, { force: true });
+		detach(refreshLinks)(ctx, { force: true });
 		return true;
 	}
 
@@ -231,7 +232,7 @@ export default function (pi: ExtensionAPI) {
 		lastRead = 0;
 		refresh(ctx);
 		clearInterval(timer);
-		timer = setInterval(() => void refreshLinks(ctx), LINK_REFRESH_MS);
+		timer = setInterval(detach(() => refreshLinks(ctx)), LINK_REFRESH_MS);
 		timer.unref();
 		unsubscribe?.();
 		unsubscribe = forkRegistry()?.onChange((run) => {
@@ -248,7 +249,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
-		void refreshLinks(ctx);
+		detach(refreshLinks)(ctx);
 		const content = [offered ? undefined : pickup(ctx), staleLine("turn", staleAsks(ctx, true))].filter(Boolean).join("\n");
 		offered = true;
 		if (content) return { message: { customType: PICKUP_TYPE, content, display: false } };
