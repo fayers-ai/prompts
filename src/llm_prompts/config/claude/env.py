@@ -6,17 +6,15 @@ import json
 
 from llm_prompts.common.console import log
 from llm_prompts.common.jsonfile import write_text_atomic
+from llm_prompts.config.settings import configured
 from llm_prompts.home import user_home
 from llm_prompts.render.template import _read_text
 
-_CLAUDE_CODE_ENV = (
-    "CLAUDE_CODE_ENABLE_TODO_TOOLS",
-    "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE",
-)
+_CODE_MODE = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"
 
 
 def try_set_claude_code_env() -> None:
-    """Set each _CLAUDE_CODE_ENV variable to 1 in Claude settings unless already set."""
+    """Set the todo tools, and Code Mode if ``claude.code_mode``, to 1 unless set."""
     settings_path = user_home() / ".claude" / "settings.json"
     try:
         settings = (
@@ -26,7 +24,10 @@ def try_set_claude_code_env() -> None:
         log("warn", "Could not parse Claude settings, skipping the Claude Code env.")
         return
     env: dict[str, str] = settings.setdefault("env", {})
-    if added := [name for name in _CLAUDE_CODE_ENV if name not in env]:
+    wanted = ["CLAUDE_CODE_ENABLE_TODO_TOOLS"]
+    if configured("claude.code_mode"):
+        wanted.append(_CODE_MODE)
+    if added := [name for name in wanted if name not in env]:
         env.update(dict.fromkeys(added, "1"))
         names = ", ".join(added)
         try:

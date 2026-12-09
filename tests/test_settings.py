@@ -93,6 +93,7 @@ def test_check_prints_values_with_defaults(
         "session.compact_tokens = 300000 (default)\n"
         "pi.claude_plugin_skills = true (default)\n"
         "claude.mods = true (default)\n"
+        "claude.code_mode = false (default)\n"
         "\n"
         "Telemetry install id: none\n"
         "\nNo leftover files at old paths.\n"
