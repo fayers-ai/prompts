@@ -177,13 +177,24 @@ describe("/restart", () => {
 		await assert.rejects(ext.callTool("restart"), /delegate/);
 	});
 
-	test("it refuses while background forks run", async () => {
+	test("the tool warns once while background forks run, then restarts on a repeat call", async () => {
+		const key = Symbol.for("pi-context.registry");
+		(globalThis as any)[key] = { live: () => [{ name: "a" }, { name: "b" }] };
+		try {
+			const ext = await loadExtension("restart");
+			await assert.rejects(ext.callTool("restart"), /background forks a, b are still running.*resumes.*Call restart again/s);
+			assert.equal((await ext.callTool("restart")).terminate, true);
+		} finally {
+			delete (globalThis as any)[key];
+		}
+	});
+
+	test("the command does not refuse while background forks run", async () => {
 		const key = Symbol.for("pi-context.registry");
 		(globalThis as any)[key] = { live: () => [{ name: "a" }] };
 		try {
-			const { ctx, quit } = await run({});
-			assert.equal(quit, 0);
-			assert.match(ctx.notices[0][0], /background forks a are still running/);
+			const { ctx } = await run({});
+			assert.doesNotMatch(ctx.notices[0][0], /still running/);
 		} finally {
 			delete (globalThis as any)[key];
 		}
