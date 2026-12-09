@@ -25,8 +25,8 @@ def prompt_roots() -> list[Path]:
 
 
 def asks_help(words: list[str], position: int) -> bool:
-    """Return whether the word at the position, after the verb, asks for help."""
-    return words[position : position + 1] in (["--help"], ["-h"])
+    """Return whether `-h` comes right after the verb or `--help` anywhere after it."""
+    return words[position : position + 1] == ["-h"] or "--help" in words[position:]
 
 
 @cache

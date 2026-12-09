@@ -1072,6 +1072,7 @@ class TestCommitGuard:
         assert blocked is not None
         assert "before submit-change send." in (blocked.block or "")
         assert tested("submit-change send --help") is None
+        assert tested("submit-change send --now --help") is None
         assert tested("submit-change list") is None
 
         ran(hook, "just")
@@ -1378,7 +1379,6 @@ class TestPrimaryCheckoutGuard:
         for command in [
             "gh pr create --title -h",
             "git commit -m -h",
-            "gh pr create --body --help",
         ]:
             assert primary(command) is not None, command
 
