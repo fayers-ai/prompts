@@ -135,3 +135,25 @@ def test_pr_body_with_a_listed_name_is_blocked(tmp_path: Path, config: Path) -> 
 def test_pr_create_in_a_contribute_repo_is_blocked(tmp_path: Path) -> None:
     run = shell_call("gh pr create --draft --fill --repo fayers-ai/prompts", tmp_path)
     assert_blocked(run, "`llm-prompts contribute open --repo fayers-ai/prompts")
+
+
+def _issue_naming_notes(tmp_path: Path, config: Path, delimiter: str) -> str:
+    """Write a file holding a listed name, and return an issue command naming it."""
+    (config / "internal-names.txt").write_text("acme-process\n")
+    (tmp_path / "notes.md").write_text("see acme-process\n")
+    return (
+        f"gh issue create --repo a/b --title t --body-file - <<{delimiter}\n"
+        "Fix `notes.md` now.\nEOF\n"
+    )
+
+
+def test_expanding_heredoc_block_names_the_file(tmp_path: Path, config: Path) -> None:
+    run = shell_call(_issue_naming_notes(tmp_path, config, "EOF"), tmp_path)
+    assert_blocked(run, "notes.md`, whose text contains `acme-process`")
+
+
+def test_quoted_heredoc_mentioning_a_file_is_allowed(
+    tmp_path: Path, config: Path
+) -> None:
+    run = shell_call(_issue_naming_notes(tmp_path, config, "'EOF'"), tmp_path)
+    assert (run.returncode, run.stderr) == (0, ""), run
