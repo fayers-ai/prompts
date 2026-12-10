@@ -28,7 +28,9 @@ from llm_prompts.github.contribute import (
     empty_sections_message,
     pr_title,
 )
+from llm_prompts.guards.quality_scope import SINCE_FILE
 from llm_prompts.guards.receipts import add_review, review_key
+from llm_prompts.home import state_dir
 from llm_prompts.tools import repos, setup
 
 pytestmark = pytest.mark.real_io
@@ -2698,6 +2700,53 @@ def test_a_branch_whose_just_fails_is_not_pushed_and_its_output_tail_is_shown(
     assert "feat/a: not pushed, `just` failed:" in out
     assert "boom" in out
     assert "early" not in out
+
+
+def test_a_branch_sending_a_listed_name_to_a_public_remote_is_not_pushed(
+    project: Project, isolated_config_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (isolated_config_dir / "internal-names.txt").write_text(
+        "zorblax\n", encoding="utf-8"
+    )
+    origin = git(project.repo, "remote", "get-url", "origin").strip()
+    git(project.repo, "config", "url.git@github.com:o/repo.git.pushInsteadOf", origin)
+    path = project.worktree("feat/a")
+    project.commit(path, "a.txt", "uses zorblax\n", "feat: a")
+    project.run(branch="feat/a")
+    project.run(ready="feat/a")
+
+    assert project.run(apply=True) == 1
+
+    assert project.remote_branches() == []
+    assert "feat/a: not pushed, MUST NOT push to the public remote" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_branch_that_fills_a_folder_to_the_file_limit_is_not_pushed(
+    project: Project, isolated_config_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        "[quality]\nenabled = true\nagent_gate = true\n", encoding="utf-8"
+    )
+    marker = state_dir(SINCE_FILE)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("0", encoding="utf-8")
+    path = project.worktree("feat/a")
+    (path / "pkg").mkdir()
+    for index in range(8):
+        (path / "pkg" / f"m{index}.py").write_text(f"X = {index}\n", encoding="utf-8")
+    git(path, "add", "pkg")
+    git(path, "commit", "-q", "-m", "feat: a")
+    project.run(branch="feat/a")
+    project.run(ready="feat/a")
+
+    assert project.run(apply=True) == 1
+
+    out = capsys.readouterr().out
+    assert project.remote_branches() == []
+    assert "feat/a: not pushed, MUST fix these code-quality findings" in out
+    assert "pkg: folder has 8 files" in out
 
 
 def test_just_runs_on_a_clean_checkout_of_the_tip_then_bench_diff_against_the_base(

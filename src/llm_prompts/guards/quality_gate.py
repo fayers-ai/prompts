@@ -31,11 +31,13 @@ def capped(findings: list[str]) -> list[str]:
     return [*findings[:MAX_LISTED], *([f"{rest} more"] if rest > 0 else [])]
 
 
-def quality_block(toplevel: Path, gate: str) -> str | None:
-    """Return a block message ending with the order from ``gate`` where the agent gate is on and the branch's changes have findings, else None."""
+def quality_block(
+    toplevel: Path, gate: str, upstream: str = "origin/HEAD"
+) -> str | None:
+    """Return a block message ending with the order from ``gate`` where the agent gate is on and the changes since ``upstream`` have findings."""
     if not configured("quality.agent_gate", toplevel):
         return None
-    base = run_git(toplevel, "merge-base", "HEAD", "origin/HEAD").stdout.strip()
+    base = run_git(toplevel, "merge-base", "HEAD", upstream).stdout.strip()
     findings = all_findings(toplevel, base=base or "HEAD")
     if not findings:
         return None
