@@ -19,6 +19,7 @@ from conftest import PI_FORK_DEFAULTS, fake_mcp_server
 
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.config.settings import configured_list
+from llm_prompts.pi.fork_limits import contribute_setting
 from llm_prompts.install import (
     _expanded_definition,
     _linked_content,
@@ -1855,6 +1856,7 @@ class TestPiAgents:
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
             "issueRepos": configured_list("work.issue_repos"),
+            "contribute": contribute_setting(),
             "compactTurns": 300,
             "compactMinutes": 120,
             "compactTokens": 300000,
@@ -1875,6 +1877,7 @@ class TestPiAgents:
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
             "issueRepos": configured_list("work.issue_repos"),
+            "contribute": contribute_setting(),
             "compactTurns": 300,
             "compactMinutes": 120,
             "compactTokens": 300000,

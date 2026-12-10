@@ -77,3 +77,16 @@ def test_blocks_gh_in_a_registered_repo(command: str, use: str) -> None:
 )
 def test_allows_other_commands(command: str) -> None:
     assert _guard(command) is None
+
+
+def test_pi_ready_command_template_matches_the_block() -> None:
+    from llm_prompts.pi.fork_limits import contribute_setting
+
+    result = _guard("gh pr ready 3 -R fayers-ai/hooks")
+    command = str(contribute_setting()["ready"]).format(
+        repo="fayers-ai/hooks", number="<number>"
+    )
+
+    assert result
+    assert result.block
+    assert f"`{command}`" in result.block

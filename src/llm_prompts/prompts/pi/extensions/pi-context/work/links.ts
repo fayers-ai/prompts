@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { installedValue } from "../installed.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -45,15 +46,26 @@ export const LINK_SOURCES_CHANNEL = "work:link-sources";
 /** The events a link newly shows that the lead is told of without starting its turn. */
 const QUIET_EVENTS = new Set(["merged"]);
 
+/** The command that marks the PR `ref` ready, from the installed `contribute` setting, or undefined where the PR is in no repo it names. */
+function readyCommand(ref: string): string | undefined {
+	const contribute = installedValue("contribute") as { repos?: string[]; ready?: string } | undefined;
+	const [, repo, number] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(ref) ?? [];
+	if (!contribute?.ready || !repo || !contribute.repos?.some((name) => name.toLowerCase() === repo.toLowerCase())) return undefined;
+	return contribute.ready.replace("{repo}", repo).replace("{number}", number);
+}
+
 /** The text of each event the lead is told of when a link newly shows it, or undefined where its detail needs no action. */
-const WAKE_TEXT: Record<string, (detail: string) => string | undefined> = {
+const WAKE_TEXT: Record<string, (detail: string, ref: string) => string | undefined> = {
 	"ci-failed": () => "failed CI",
 	"ci-cancelled": () => "had CI cancelled",
 	approval: () => "waits on CI approval",
 	"user-approval": (head) => `waits on the user's approval at head ${head}: pin an ask for it`,
 	blocked: () => "is blocked",
 	conflicts: () => "has a merge conflict: rebase it onto its base and push",
-	dequeued: () => "left the merge queue: fix the cause and mark it ready again",
+	dequeued: (_, ref) => {
+		const ready = readyCommand(ref);
+		return ready ? `left the merge queue: fix the cause, then run \`${ready}\`` : "left the merge queue: fix the cause and mark it ready again";
+	},
 	closed: () => "closed",
 	open: () => "reopened",
 	comment: () => "has new comments",
@@ -225,9 +237,9 @@ export async function readStates(links: Link[], signal?: AbortSignal): Promise<M
 	return states;
 }
 
-const wakeText = (event: string) => {
+const wakeText = (event: string, ref: string) => {
 	const [name, ...detail] = event.split(" ");
-	return WAKE_TEXT[name]?.(detail.join(" "));
+	return WAKE_TEXT[name]?.(detail.join(" "), ref);
 };
 
 /** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` a read that ran left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read, and whether any of those is `urgent`, one not in QUIET_EVENTS. */
@@ -244,8 +256,8 @@ export function applyStates(links: Link[], states: Map<string, Read | null>, tra
 		changed ||= link.misses !== undefined;
 		delete link.misses;
 		const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];
-		woke.push(...new Set(fresh.flatMap((event) => wakeText(event) ?? []).map((text) => `${link.ref} ${text}`)));
-		urgent ||= fresh.some((event) => wakeText(event) && !QUIET_EVENTS.has(event.split(" ")[0]));
+		woke.push(...new Set(fresh.flatMap((event) => wakeText(event, link.ref) ?? []).map((text) => `${link.ref} ${text}`)));
+		urgent ||= fresh.some((event) => wakeText(event, link.ref) && !QUIET_EVENTS.has(event.split(" ")[0]));
 		changed ||= read.state !== link.state || read.comments !== link.comments || read.events.join() !== link.events?.join() || read.readAt !== link.readAt;
 		if (!link.events) link.seen ??= read.comments;
 		Object.assign(link, read);
@@ -281,9 +293,9 @@ export const prsUnread = (links: Link[] = []) => changes(links).some((link) => l
 /** Why an ask waiting on its PRs needs action, or undefined. */
 function waitingReason(links: Link[]): string | undefined {
 	const blocked = changes(links)
-		.flatMap((link) => link.events ?? [])
-		.find((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked", "findings"].includes(event.split(" ")[0]) && wakeText(event));
-	if (blocked) return `its PR ${wakeText(blocked)}`;
+		.flatMap((link) => (link.events ?? []).filter((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked", "findings"].includes(event.split(" ")[0])).map((event) => wakeText(event, link.ref)))
+		.find(Boolean);
+	if (blocked) return `its PR ${blocked}`;
 	if (changes(links).some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
 	return undefined;
 }

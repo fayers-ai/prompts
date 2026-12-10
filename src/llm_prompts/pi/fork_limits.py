@@ -9,6 +9,7 @@ from typing import Any
 from ..common.console import log
 from ..common.exit_reason import ExitReason
 from ..size.limits import BYTES_PER_TOKEN
+from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import read_config
 from .afk import afk_factor
 from .context_settings import pace_minutes
@@ -223,6 +224,16 @@ def claude_watchers_json() -> str:
     )
 
 
+def contribute_setting() -> dict[str, object]:
+    """Return the repos ``ContributeGuard`` manages and the template of its ready command, for pi's merge-queue wake note."""
+    from llm_prompts.guards.pr.contribute import contribute_command
+
+    return {
+        "repos": [f"{OWNER}/{name}" for name in REPO_NAMES],
+        "ready": contribute_command("ready", "{repo}", "{number}"),
+    }
+
+
 def fork_limits_json() -> str:
     """Return the settings pi-context reads as its JSON.
 
@@ -277,6 +288,7 @@ def fork_limits_json() -> str:
         "watcherExtensions": configured_list("pi.watcher_extensions") or None,
         "watchers": custom_watchers(config),
         "issueRepos": configured_list("work.issue_repos") or None,
+        "contribute": contribute_setting(),
         "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,
         "ceilingTokens": configured("context.ceiling_tokens"),
         "nudgeTokens": configured("context.nudge_tokens"),
