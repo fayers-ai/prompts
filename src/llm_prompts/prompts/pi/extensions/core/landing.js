@@ -1,7 +1,6 @@
 // The git steps that check a writer fork's commits and land them on the main checkout. Keep it free of pi, Claude Code and node: imports: every I/O goes through the deps given to makeLanding.
 
 export const PUSH_REMOTE = "origin";
-export const UPSTREAM = "origin/main";
 export const CANCELLED = "cancelled before landing";
 const CONTEXT_FILES = /^\?\? \.context(\/|$)/;
 const FOLD_PREFIX = /^(?:fixup|squash|amend)! /m;
@@ -53,6 +52,14 @@ const SQUASH_SUFFIX = / \(#\d+\)$/;
 /** @param {string} text */
 const escapeRegExp = (text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
 
+/** The upstream branch of `cwd`: the one `origin/HEAD` names, else the first of `origin/main`, `origin/mainline` and `origin/master` that exists, else `origin/main`. @param {(cwd: string, args: string[]) => Promise<Ran>} run @param {string} cwd */
+export async function upstreamOf(run, cwd) {
+	const head = await run(cwd, ["symbolic-ref", "--quiet", "--short", `refs/remotes/${PUSH_REMOTE}/HEAD`]);
+	if (!head.code && head.out.trim()) return head.out.trim();
+	for (const name of ["main", "mainline", "master"]) if (!(await run(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${PUSH_REMOTE}/${name}^{commit}`])).code) return `${PUSH_REMOTE}/${name}`;
+	return `${PUSH_REMOTE}/main`;
+}
+
 /**
  * The landing steps, bound to the I/O in `deps`.
  * @param {LandingDeps} deps
@@ -60,6 +67,8 @@ const escapeRegExp = (text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
 export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 	/** @param {string} cwd @param {string[]} args */
 	const git = (cwd, ...args) => run(cwd, args);
+	/** @param {string} cwd */
+	const upstream = (cwd) => upstreamOf(run, cwd);
 
 	/** @param {string} cwd @param {string[]} args */
 	async function gitOut(cwd, ...args) {
@@ -99,13 +108,14 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 
 	/** Whether HEAD sits on the commit where the base left the upstream and holds every base commit the upstream lacks, none of them a merge: by patch-id, or as a fold, a fork commit with its subject that changes all its files. @param {string} checkout @param {string} base */
 	async function rebasedOntoUpstream(checkout, base) {
-		const forkPoint = await git(checkout, "merge-base", base, UPSTREAM);
+		const up = await upstream(checkout);
+		const forkPoint = await git(checkout, "merge-base", base, up);
 		if (forkPoint.code || (await git(checkout, "merge-base", "--is-ancestor", forkPoint.out.trim(), "HEAD")).code) return false;
-		if (await gitOut(checkout, "rev-list", "--merges", "-n1", base, "^HEAD", `^${UPSTREAM}`)) return false;
-		const cherry = await git(checkout, "cherry", "HEAD", base, UPSTREAM);
+		if (await gitOut(checkout, "rev-list", "--merges", "-n1", base, "^HEAD", `^${up}`)) return false;
+		const cherry = await git(checkout, "cherry", "HEAD", base, up);
 		const missing = cherry.out.split("\n").filter((line) => line.startsWith("+ ")).map((line) => line.slice(2));
 		if (cherry.code || !missing.length) return cherry.code === 0;
-		const forkCommits = (await gitOut(checkout, "log", "--format=%H", `${UPSTREAM}..HEAD`)).split("\n").filter(Boolean);
+		const forkCommits = (await gitOut(checkout, "log", "--format=%H", `${up}..HEAD`)).split("\n").filter(Boolean);
 		const folds = await Promise.all(forkCommits.map(async (sha) => ({ subject: await subjectOf(checkout, sha), files: new Set(await filesOf(checkout, sha)) })));
 		for (const sha of missing) {
 			const [subject, files] = [await subjectOf(checkout, sha), await filesOf(checkout, sha)];
@@ -118,7 +128,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 	async function landFrom(tree) {
 		const checkout = checkoutOf(tree);
 		if ((await git(checkout, "merge-base", "--is-ancestor", tree.base, "HEAD")).code === 0) return tree.base;
-		return (await rebasedOntoUpstream(checkout, tree.base)) ? UPSTREAM : undefined;
+		return (await rebasedOntoUpstream(checkout, tree.base)) ? await upstream(checkout) : undefined;
 	}
 
 	/** Returns why the fork's commits may not land on its base, or undefined when they may. @param {Worktree} tree @param {string} [extraNames] @returns {Promise<string | undefined>} */
@@ -138,10 +148,10 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return undefined;
 	}
 
-	/** Whether `branch` holds commits that neither `onto`, when it resolves, nor a `PUSH_REMOTE` branch has, and whose patch `UPSTREAM` lacks. @param {string} repo @param {string} branch @param {string} onto */
+	/** Whether `branch` holds commits that neither `onto`, when it resolves, nor a `PUSH_REMOTE` branch has, and whose patch the upstream lacks. @param {string} repo @param {string} branch @param {string} onto */
 	async function unmerged(repo, branch, onto) {
 		if ((await gitOut(repo, "rev-list", "--count", `refs/heads/${branch}`, "--not", ...(await existing(repo, onto)), `--remotes=${PUSH_REMOTE}`)) === "0") return false;
-		const cherry = await git(repo, "cherry", UPSTREAM, `refs/heads/${branch}`);
+		const cherry = await git(repo, "cherry", await upstream(repo), `refs/heads/${branch}`);
 		return cherry.code !== 0 || /^\+ /m.test(cherry.out);
 	}
 
@@ -160,13 +170,13 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return `kept: ${lines.every((line) => line.startsWith("??")) ? "untracked files" : "uncommitted changes"}: worktree kept at ${tree.path} on branch ${tree.branch}`;
 	}
 
-	/** Whether every commit of the fork branch is on `PUSH_REMOTE`: on one of its branches, or with its patch in `UPSTREAM`. A failed fetch trusts none. @param {Worktree} tree */
+	/** Whether every commit of the fork branch is on `PUSH_REMOTE`: on one of its branches, or with its patch in the upstream. A failed fetch trusts none. @param {Worktree} tree */
 	async function onRemote(tree) {
 		const checkout = checkoutOf(tree);
 		if ((await offBranch(tree)) || (await git(checkout, "fetch", "-q", "--prune", PUSH_REMOTE)).code) return false;
 		const unpushed = await git(checkout, "rev-list", "--count", "HEAD", "--not", `--remotes=${PUSH_REMOTE}`);
 		if (unpushed.code === 0 && unpushed.out.trim() === "0") return true;
-		const cherry = await git(checkout, "cherry", UPSTREAM, "HEAD");
+		const cherry = await git(checkout, "cherry", await upstream(checkout), "HEAD");
 		return cherry.code === 0 && !/^\+ /m.test(cherry.out);
 	}
 
@@ -193,15 +203,16 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return { subject: subject.replace(SQUASH_SUFFIX, ""), time: Number(time), files: await filesOf(checkout, sha) };
 	};
 
-	/** Whether HEAD has own commits and `UPSTREAM` holds each one: by patch-id, or as a later squash merge with its subject and every file it changes, or one squash merge with the first or last own subject, made after every own commit, with every file they change. Reads the refs as they are, without a fetch. @param {string} checkout */
+	/** Whether HEAD has own commits and the upstream holds each one: by patch-id, or as a later squash merge with its subject and every file it changes, or one squash merge with the first or last own subject, made after every own commit, with every file they change. Reads the refs as they are, without a fetch. @param {string} checkout */
 	async function landedOnUpstream(checkout) {
-		if ((await gitOut(checkout, "rev-list", "--count", `${UPSTREAM}..HEAD`)) === "0") return false;
-		const cherry = await git(checkout, "cherry", UPSTREAM, "HEAD");
+		const up = await upstream(checkout);
+		if ((await gitOut(checkout, "rev-list", "--count", `${up}..HEAD`)) === "0") return false;
+		const cherry = await git(checkout, "cherry", up, "HEAD");
 		if (cherry.code) return false;
 		const own = await Promise.all(cherry.out.split("\n").filter((line) => line.startsWith("+ ")).map((line) => commitOf(checkout, line.slice(2))));
 		if (!own.length) return true;
-		const floor = await gitOut(checkout, "merge-base", UPSTREAM, "HEAD");
-		const merged = (await gitOut(checkout, "log", "--format=%H %s", `${floor}..${UPSTREAM}`)).split("\n").filter((row) => SQUASH_SUFFIX.test(row));
+		const floor = await gitOut(checkout, "merge-base", up, "HEAD");
+		const merged = (await gitOut(checkout, "log", "--format=%H %s", `${floor}..${up}`)).split("\n").filter((row) => SQUASH_SUFFIX.test(row));
 		const squashes = await Promise.all(merged.map((row) => commitOf(checkout, row.split(" ")[0])));
 		const holds = (/** @type {{ files: string[], time: number }} */ squash, /** @type {typeof own} */ commits) => commits.every(({ time, files }) => squash.time >= time && files.every((file) => squash.files.includes(file)));
 		const ends = new Set([own[0].subject, own[own.length - 1].subject]);
@@ -210,7 +221,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 
 	/** Removes a worktree and its branch when it is on that branch, has no changes besides untracked `.context` files, and `landedOnUpstream` holds. Fetch first: it reads the refs as they are. @param {Pick<Worktree, "repo" | "path" | "branch">} tree */
 	async function dropIfLanded(tree) {
-		const kept = { ...tree, base: UPSTREAM, snapshot: "" };
+		const kept = { ...tree, base: await upstream(tree.path), snapshot: "" };
 		const status = await git(tree.path, "status", "--porcelain");
 		if (status.code || status.out.split("\n").some((line) => line && !CONTEXT_FILES.test(line)) || (await offBranch(kept)) || !(await landedOnUpstream(tree.path))) return false;
 		return (await cleanup(kept, true)) === undefined;
@@ -226,7 +237,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 	/** Rebases the fork's clean worktree onto its base, only the commits after `replayed` when it is set, and leaves it as it was when the base no longer descends from the commit the fork started at, or the rebase conflicts. @param {Worktree} tree */
 	async function rebaseOntoBase(tree) {
 		const checkout = checkoutOf(tree);
-		if (!tree.start || (await git(checkout, "merge-base", "--is-ancestor", tree.start, tree.base)).code || (await offBranch(tree)) || (await gitOut(checkout, "status", "--porcelain")) !== "" || [tree.base, tree.replayed ? tree.base : UPSTREAM].includes(/** @type {string} */ (await landFrom(tree)))) return;
+		if (!tree.start || (await git(checkout, "merge-base", "--is-ancestor", tree.start, tree.base)).code || (await offBranch(tree)) || (await gitOut(checkout, "status", "--porcelain")) !== "" || [tree.base, tree.replayed ? tree.base : await upstream(checkout)].includes(/** @type {string} */ (await landFrom(tree)))) return;
 		if ((await git(checkout, "rebase", "-q", ...(tree.replayed ? ["--onto", tree.base, tree.replayed] : [tree.base]))).code) await git(checkout, "rebase", "--abort");
 	}
 
