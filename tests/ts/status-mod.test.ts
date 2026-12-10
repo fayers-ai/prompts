@@ -8,7 +8,7 @@ const ROOT = "/work/repo";
 function fakeSession() {
 	const registered: string[] = [];
 	const run = async (_argv: string[], options?: { cwd?: string }) => (options?.cwd === ROOT ? { exitCode: 0, stdout: PORCELAIN, stderr: "" } : { exitCode: 128, stdout: "", stderr: "not a git repository" });
-	const $ = { tool: { register: async () => {} }, command: { register: async ({ name }: { name: string }) => registered.push(name) }, ui: { invalidate: () => {} }, process: { run }, session: { root: async () => ROOT } };
+	const $ = { tool: { register: async () => {} }, command: { register: async ({ name }: { name: string }) => registered.push(name) }, ui: { invalidate: () => {} }, process: { run }, session: { root: async () => ROOT }, env: { get: async () => undefined }, fs: { read: async () => { throw new Error("no file"); } } };
 	return { $, registered };
 }
 

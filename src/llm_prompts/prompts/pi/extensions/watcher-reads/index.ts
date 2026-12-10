@@ -1,0 +1,39 @@
+// Registers the context sources a watcher can name: work-asks (open asks of this and other sessions), forks (live forks and the asks they staff), memory-tasks and github-issues.
+// Config: issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml)
+// Env: MCP_MEMORY_URL (the memory server for memory-tasks, else the memory server of mcp.json, else port 8000)
+import fs from "node:fs";
+import path from "node:path";
+import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { registerSource } from "../core/watcher.js";
+import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, shortlist } from "../core/readers/index.js";
+import { installedValue } from "../pi-context/installed.ts";
+import { registryOf } from "../pi-context/registry.ts";
+import { askOf } from "../pi-context/work/rows.ts";
+import { readFile, repoDir } from "../pi-context/work/store.ts";
+
+const readText = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined);
+
+export default function (pi: ExtensionAPI) {
+	let session: Pick<ExtensionContext, "cwd" | "sessionManager"> | undefined;
+	const cwd = () => session?.cwd ?? process.cwd();
+	pi.on("session_start", (_event, ctx) => {
+		session = ctx;
+	});
+
+	const openAsks = () => {
+		const dir = repoDir(cwd());
+		const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith(".json")) : [];
+		return files.flatMap((name) => readFile(path.join(dir, name)).rows).filter((row) => row.status !== "done");
+	};
+
+	registerSource("work-asks", async (delta) => shortlist(openAsks().map((row) => ({ id: row.key, title: row.text })), delta));
+	registerSource("forks", async (delta) => {
+		const rows = openAsks();
+		return shortlist(registryOf().live().map((run) => ({ id: run.name, title: `${askOf(rows, run) ?? "no ask"}: ${run.task}` })), delta);
+	});
+	registerSource("memory-tasks", memoryTasks({ cwd, call: memoryCall(memoryUrl(process.env.MCP_MEMORY_URL, readText(path.join(getAgentDir(), "mcp.json")))) }));
+	registerSource("github-issues", githubIssues({
+		repos: () => (installedValue("issueRepos") as string[] | undefined) ?? [],
+		list: async (repo) => JSON.parse((await pi.exec("gh", issueListArgs(repo), { timeout: GH_TIMEOUT_MS })).stdout),
+	}));
+}
