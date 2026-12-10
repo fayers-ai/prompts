@@ -20,6 +20,8 @@ description: Run a pipeline of delegates that each own one change from request t
   so its writers land on that branch and it pushes it.
   Where the owner fork would otherwise use another checkout, its `target` MUST be the change's repo checkout{% else %} Each can start its own delegates,
   with each writer in its own worktree or the repo's isolated workspace mechanism{% endif %}.
+- MUST start each owner and its writer on {% if AGENT == "pi" %}the Mechanical tier (`agent` `worker@sonnet` with `role` `team`){% else %}a Sonnet tier (`-mid`){% endif %},
+  and only design or review work on {% if AGENT == "pi" %}the Judgment tier{% else %}Opus{% endif %}.
 - MUST skip an issue someone has started. For a GitHub issue, check it per the `llm-prompts` skill's `issue-rules.md` Status part.
 - Each owner task MUST be self-contained: the issue, the branch, the repo's test command, that it may push and open the PR, and that it follows the `lead` skill's Owners section.
 - The lead MUST only start the owner and read its one-line result. MUST NOT run the change's review, scan, tests, push, PR or merge steps itself.
