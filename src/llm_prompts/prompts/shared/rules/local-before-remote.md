@@ -17,7 +17,7 @@ description: Check memory and known targets before guessing - ask the user rathe
   MUST NOT guess with a broad local search (`find` across unrelated directories, grepping the whole filesystem, walking directories you have no reason to think relevant).
 - Where memory's paths metadata records a source checkout for an installed tool, MUST learn the tool from its `--help` or that checkout, never its installed copy under `.venv/site-packages`.
   Where no checkout is recorded and `--help` does not answer, read the upstream source at the installed version.
-- MUST persist the resolved answer to memory per `memory.md`, so later sessions do not ask or search again.
+- MUST persist a resolved answer that took more than a one- or two-step lookup to memory per `memory.md`, so later sessions do not ask or search again.
 - Memory can be stale: treat it as a strong prior, not fact. `user-preferences/*` entities can be trusted as-is.
 - Where being wrong is costly (an action, a claim stated as fact), MUST verify the memory-recorded source before relying on it.
 - Where memory conflicts with what you observe live, MUST surface the discrepancy to the user, never silently override either side, per `verify-before-acting.md`.
