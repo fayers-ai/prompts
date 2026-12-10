@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
+import { childReplyReader, maxCallCost, registerSource, toolWatcherPrompt, watcherPrompt, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher.js";
 import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
 
 const FINDINGS = {
@@ -45,7 +46,7 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 	const shown = async () => (await ext.runCommand("watcher"), (ext.ctx as any).notices.at(-1)?.[0] as string);
 	const sent = () => ext.pi.sentMessages.splice(0) as [{ content: string }, { triggerTurn?: boolean }][];
 	const note = async () => sent().map(([message]) => message.content).join("\n") || undefined;
-	return { ext, calls, events, usages, shown, turn, send, release, reports, sent, note };
+	return { ext, agentDir, calls, events, usages, shown, turn, send, release, reports, sent, note };
 }
 
 describe("maintenance watcher", () => {
@@ -326,5 +327,231 @@ describe("watcher registry", () => {
 		const branch = [{ type: "custom", customType: saved[0], data: saved[1] }];
 		await second.ext.fire("session_start", { reason: "reload" }, { ...second.ext.ctx, sessionManager: { ...(second.ext.ctx as any).sessionManager, getBranch: () => branch } });
 		assert.match(await second.shown(), /Memory watcher: on, \$0\.0100 spent, no cap, over 1 call\n- memory candidate: "always use uv"/);
+	});
+});
+
+describe("tool watchers", () => {
+	const dir = tempDir("fake-pi");
+	const record = path.join(dir, "argv.json");
+	const fakePi = path.join(dir, "pi.mjs");
+	const added = { memory_added: [{ quote: "global/user-preferences/tooling: always use uv", confidence: 0.9 }] };
+	const events = [
+		{ type: "message_end", message: { role: "assistant", content: [{ type: "toolCall", name: "mcp__memory__search_nodes", arguments: {} }], usage: { input: 900, output: 20, cost: { total: 0.001 } } } },
+		{ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: JSON.stringify(added) }], usage: { input: 1100, output: 40, cost: { total: 0.002 } } } },
+	];
+	fs.writeFileSync(
+		fakePi,
+		`#!/usr/bin/env node\nimport fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), mcp: JSON.parse(fs.readFileSync(".pi/mcp.json", "utf8")) }));\nconst events = ${JSON.stringify(events)};\nconst turns = Number(process.env.FAKE_PI_TURNS ?? 0);\nfor (const event of turns ? Array.from({ length: turns }, () => events[0]) : events) console.log(JSON.stringify(event));\nif (process.env.FAKE_PI_START) console.log(JSON.stringify({ type: "message_start", message: { role: "assistant" } }));\nconst fail = process.env.FAKE_PI_EXIT && (!process.env.FAKE_PI_FAIL || process.cwd().endsWith(process.env.FAKE_PI_FAIL));\nif (fail) { console.error("boom"); process.exitCode = Number(process.env.FAKE_PI_EXIT); }\nif (process.env.FAKE_PI_HANG) setTimeout(() => {}, 60000);\n`,
+		{ mode: 0o755 },
+	);
+	useEnv({ PI_CONTEXT_CHILD: undefined, PI_WATCHER_PI: fakePi });
+	/** Every note sent until one shows a tool watcher's result or `until`, as the watcher's own findings come first. */
+	const settle = async (note: () => Promise<string | undefined>, until = /memory added|call failed|is spent/) => {
+		let shown = "";
+		for (let tries = 0; tries < 100 && !until.test(shown); tries++) {
+			shown = [shown, await note()].filter(Boolean).join("\n");
+			if (!until.test(shown)) await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+		return shown || undefined;
+	};
+	const withEnv = async (vars: Record<string, string>, body: () => Promise<void>) => {
+		Object.assign(process.env, vars);
+		try {
+			await body();
+		} finally {
+			for (const key of Object.keys(vars)) delete process.env[key];
+		}
+	};
+	const distill = { maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", memoryDistill: true };
+
+	test("runs the distill watcher as a child with only its memory tools on the memory watcher's findings, and sends its candidates with what it added", async () => {
+		const forks = { maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", memoryDistill: true, watcherExtensions: ["/ext/provider.ts"] };
+		const { calls, turn, note, reports, usages } = await load(forks);
+		await turn("always use uv");
+		const shown = (await settle(note, /memory candidate/))!;
+		assert.equal(calls.length, 1, "the distill watcher makes no streamSimple call");
+		assert.match(shown, /memory added: "global\/user-preferences\/tooling: always use uv"/);
+		assert.match(shown, /- memory candidate: "always use uv"[^]*memory added:/);
+		const { argv, mcp } = JSON.parse(fs.readFileSync(record, "utf8"));
+		assert.deepEqual(argv.slice(argv.indexOf("--tools"), argv.indexOf("--tools") + 2), ["--tools", "mcp__memory__get_project_for_path,mcp__memory__search_nodes,mcp__memory__get_entity_with_relations,mcp__memory__add_observations,mcp__memory__create_entities"]);
+		assert.ok(argv.includes("-ne") && argv.includes("--no-session") && argv.includes("--approve"));
+		assert.deepEqual(argv.slice(argv.indexOf("--model"), argv.indexOf("--model") + 2), ["--model", "cheap/small"]);
+		assert.ok(argv.join(" ").includes("-e /ext/provider.ts"));
+		assert.match(argv.at(-1), /^Directory: [^\n]+\nFindings:\n[^]*always use uv/);
+		assert.deepEqual(mcp, { mcpServers: { memory: { exposure: "direct" } } });
+		assert.deepEqual(reports().at(-1), { watcher: "distill", model: "cheap/small", outcome: "findings", cost: 0.003, inputTokens: 2000, outputTokens: 60, findings: 1 });
+		const { usage } = usages.at(-1) as any;
+		assert.deepEqual([usage.input, usage.output, usage.cost.total], [2000, 60, 0.003]);
+	});
+
+	test("keeps the memory candidates and notes the failure when the distill child fails", async () => {
+		const { turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", memoryDistill: true });
+		process.env.PI_WATCHER_PI = path.join(dir, "missing");
+		try {
+			await turn("always use uv");
+			const shown = (await settle(note))!;
+			assert.match(shown, /- memory candidate: "always use uv"/);
+			assert.match(shown, /Distill watcher call failed: /);
+		} finally {
+			process.env.PI_WATCHER_PI = fakePi;
+		}
+	});
+
+	test("charges a failed child's spend and notes its exit code and stderr, not its command line", async () => {
+		const { turn, note, reports, usages } = await load(distill);
+		await withEnv({ FAKE_PI_EXIT: "3" }, async () => {
+			await turn("always use uv");
+			const shown = (await settle(note))!;
+			assert.match(shown, /Distill watcher call failed: exit code 3: boom/);
+			assert.doesNotMatch(shown, /--system-prompt/);
+		});
+		assert.equal((reports().at(-1) as any).cost, 0.003);
+		assert.equal((usages.at(-1) as any).usage.cost.total, 0.003);
+	});
+
+	test("stops a child that runs over its turn cap or the rest of its budget", async () => {
+		const capped = await load(distill);
+		await withEnv({ FAKE_PI_TURNS: "12" }, async () => {
+			await capped.turn("always use uv");
+			assert.match((await settle(capped.note))!, /Distill watcher call failed: it ran over 10 turns/);
+		});
+		const budgeted = await load({ ...distill, memoryDistillBudgetUsd: 0.0015 });
+		await budgeted.turn("always use uv");
+		assert.match((await settle(budgeted.note))!, /Distill watcher call failed: it ran over its budget/);
+	});
+
+	test("skips the child when its budget cannot cover a call", async () => {
+		fs.rmSync(record, { force: true });
+		const { turn, note } = await load({ ...distill, memoryDistillBudgetUsd: 0.0015 }, false, { input: 1, output: 1 });
+		await turn("always use uv");
+		const shown = (await settle(note))!;
+		assert.match(shown, /- memory candidate: "always use uv"/);
+		assert.match(shown, /memory\.distill_budget_usd is spent/);
+		assert.ok(!fs.existsSync(record));
+	});
+
+	test("stops a running child on session shutdown", async () => {
+		fs.rmSync(record, { force: true });
+		const { ext, turn, note } = await load(distill);
+		await withEnv({ FAKE_PI_HANG: "1" }, async () => {
+			await turn("always use uv");
+			for (let tries = 0; tries < 100 && !fs.existsSync(record); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+			await ext.fire("session_shutdown", {});
+			assert.match((await settle(note))!, /Distill watcher call failed: signal SIGTERM/);
+		});
+	});
+
+	test("sends a maintenance finding and checks the next turn while a child runs", async () => {
+		fs.rmSync(record, { force: true });
+		const { ext, calls, turn, note } = await load({ ...distill, maintenance: true, maintenanceWatcher: true, watcherModel: "cheap/small" });
+		await withEnv({ FAKE_PI_HANG: "1" }, async () => {
+			await turn("why is this broken again");
+			for (let tries = 0; tries < 100 && !fs.existsSync(record); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+			assert.match((await settle(note, /frustration/))!, /frustration: "why is this broken again"/);
+			await turn("next");
+			assert.equal(calls.length, 2);
+			fs.rmSync(record);
+			await ext.fire("session_shutdown", {});
+			assert.match((await settle(note))!, /Distill watcher call failed: signal SIGTERM/);
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			assert.ok(!fs.existsSync(record), "no child starts after session shutdown");
+		});
+	});
+
+	test("charges the most cost of a message in flight when a child is stopped", async () => {
+		const { ext, turn, note, reports } = await load(distill, false, { input: 1, output: 1 });
+		fs.rmSync(record, { force: true });
+		await withEnv({ FAKE_PI_HANG: "1", FAKE_PI_START: "1" }, async () => {
+			await turn("always use uv");
+			for (let tries = 0; tries < 100 && !fs.existsSync(record); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			await ext.fire("session_shutdown", {});
+			await settle(note);
+		});
+		assert.ok((reports().at(-1) as any).cost > 0.003 + 0.001);
+	});
+
+	test("checks a child's budget against the tool watcher's own system prompt", async () => {
+		const rates = { input: 1, output: 0 };
+		const first = await load(distill, false, rates);
+		await first.turn("always use uv");
+		await settle(first.note);
+		const message = JSON.parse(fs.readFileSync(record, "utf8")).argv.at(-1);
+		const watcher = watcherRegistry((key) => (distill as Record<string, unknown>)[key]).find(({ name }) => name === "distill")!;
+		const budget = (maxCallCost(rates, [watcherPrompt([watcher]), message]) + maxCallCost(rates, [toolWatcherPrompt(watcher), message])) / 2;
+		fs.rmSync(record, { force: true });
+		const { turn, note } = await load({ ...distill, memoryDistillBudgetUsd: budget }, false, rates);
+		await turn("always use uv");
+		assert.match((await settle(note))!, /memory\.distill_budget_usd is spent/);
+		assert.ok(!fs.existsSync(record));
+	});
+
+	test("turns off the user's MCP servers that the child's tools do not name", async () => {
+		const { agentDir, turn, note } = await load(distill);
+		fs.writeFileSync(path.join(agentDir, "mcp.json"), JSON.stringify({ mcpServers: { memory: { url: "x" }, slack: { command: "y" } } }));
+		await turn("always use uv");
+		await settle(note);
+		assert.deepEqual(JSON.parse(fs.readFileSync(record, "utf8")).mcp, { mcpServers: { slack: { enabled: false }, memory: { exposure: "direct" } } });
+	});
+
+	test("keeps a tool watcher's findings when another tool watcher fails", async () => {
+		const custom = { name: "linker", flags: { memory_added: "a fact it wrote." }, tools: ["mcp__memory__search_nodes"], after: "memory", model: "cheap/small" };
+		const { turn, note } = await load({ ...distill, watchers: [custom] });
+		await withEnv({ FAKE_PI_EXIT: "3", FAKE_PI_FAIL: "linker" }, async () => {
+			await turn("always use uv");
+			const shown = (await settle(note))!;
+			assert.match(shown, /memory added: "global\/user-preferences\/tooling: always use uv"/);
+			assert.match(shown, /- memory candidate: "always use uv"/);
+			assert.match(shown, /linker watcher call failed: exit code 3/);
+		});
+	});
+
+	test("reads a child's event lines as they arrive, across chunk boundaries", () => {
+		const reader = childReplyReader();
+		const end = JSON.stringify(events[1]);
+		assert.equal(reader.push(`${JSON.stringify({ type: "message_start", message: { role: "assistant" } })}\n${end.slice(0, 10)}`).inFlight, true);
+		assert.equal(reader.push(end.slice(10, 20)).turns, 0);
+		const reply = reader.push(`${end.slice(20)}\n${JSON.stringify(events[0])}`);
+		assert.deepEqual([reply.turns, reply.inFlight, reply.usage.cost.total], [1, false, 0.002]);
+		const ended = reader.end();
+		assert.deepEqual([ended.turns, ended.usage.input, ended.text], [2, 2000, JSON.stringify(added)]);
+	});
+
+	test("runs a custom tool watcher from forks.json after the watcher it names", async () => {
+		const custom = { name: "linker", flags: { memory_added: "a fact it wrote." }, tools: ["mcp__memory__search_nodes"], after: "memory", task: "Link each candidate.", model: "cheap/small" };
+		const { turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", watchers: [custom] });
+		await turn("always use uv");
+		assert.match((await settle(note))!, /memory added: "global\/user-preferences\/tooling: always use uv"/);
+		const { argv } = JSON.parse(fs.readFileSync(record, "utf8"));
+		assert.equal(argv[argv.indexOf("--tools") + 1], "mcp__memory__search_nodes");
+		assert.match(argv[argv.indexOf("--system-prompt") + 1], /Link each candidate\./);
+	});
+
+	test("adds the text of each context source a tool watcher names to its child's message", async () => {
+		registerSource("tool-known", async () => "issue 7 tracks uv");
+		const custom = { name: "linker", flags: { memory_added: "a fact it wrote." }, tools: ["mcp__memory__search_nodes"], after: "memory", task: "Link each candidate.", model: "cheap/small", context: ["tool-known"] };
+		const { turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", watchers: [custom] });
+		await turn("always use uv");
+		await settle(note);
+		assert.match(JSON.parse(fs.readFileSync(record, "utf8")).argv.at(-1), /Findings:\n[^]*\n\nKnown work:\n[^]*issue 7 tracks uv/);
+	});
+
+	test("starts no child after session shutdown while its context sources are read", async () => {
+		fs.rmSync(record, { force: true });
+		let [asked, release] = [false, (_text: string) => {}];
+		registerSource("slow-known", () => {
+			asked = true;
+			return new Promise<string>((resolve) => {
+				release = resolve;
+			});
+		});
+		const custom = { name: "linker", flags: { memory_added: "a fact it wrote." }, tools: ["mcp__memory__search_nodes"], after: "memory", model: "cheap/small", context: ["slow-known"] };
+		const { ext, turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", watchers: [custom] });
+		await turn("always use uv");
+		for (let tries = 0; tries < 100 && !asked; tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+		await ext.fire("session_shutdown", {});
+		release("issue 7 tracks uv");
+		assert.match((await settle(note, /memory candidate/))!, /- memory candidate: "always use uv"/);
+		assert.ok(!fs.existsSync(record), "no child starts after session shutdown");
 	});
 });

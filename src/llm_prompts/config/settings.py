@@ -235,6 +235,20 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "memory",
+        "distill",
+        False,
+        "Run the distill watcher on `memory.watcher_model` in pi after each turn the memory watcher flags: it searches memory and adds each new fact it finds as an inferred observation.",
+        rendered=True,
+    ),
+    Setting(
+        "memory",
+        "distill_budget_usd",
+        0.0,
+        "Most the distill watcher spends per session, in US dollars. 0 sets no cap.",
+        rendered=True,
+    ),
+    Setting(
         "session",
         "compact_turns",
         300,
@@ -254,6 +268,12 @@ SETTINGS = (
         300000,
         "Context tokens a pi main session holds before a note tells it to compact and push more work to forks.",
         rendered=True,
+    ),
+    Setting(
+        "pi",
+        "watcher_extensions",
+        (),
+        "Extension paths a tool watcher's `pi -p` child loads, such as the provider extension of its model.",
     ),
     Setting(
         "pi",

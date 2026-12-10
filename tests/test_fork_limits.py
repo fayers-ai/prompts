@@ -126,6 +126,41 @@ ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
             },
         ),
         (
+            (
+                "[memory]\ndistill = true\ndistill_budget_usd = 0.5\n"
+                '[pi]\nwatcher_extensions = ["~/provider.ts"]\n'
+                '[[watchers]]\nname = "linker"\nafter = "memory"\ntask = "Link each."\n'
+                'tools = ["mcp__memory__search_nodes"]\n'
+                '[watchers.flags]\nlinked = "each link it made."\n'
+            ),
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "memoryDistill": True,
+                "memoryDistillBudgetUsd": 0.5,
+                "watcherExtensions": ["~/provider.ts"],
+                "watchers": [
+                    {
+                        "name": "linker",
+                        "label": "linker watcher",
+                        "flags": {"linked": "each link it made."},
+                        "model": "",
+                        "budgetUsd": 0,
+                        "scope": "lead",
+                        "enabled": True,
+                        "sessionEntry": "",
+                        "tools": ["mcp__memory__search_nodes"],
+                        "after": "memory",
+                        "task": "Link each.",
+                        "context": [],
+                        "isolate": False,
+                    }
+                ],
+            },
+        ),
+        (
             '[maintenance]\ndir = "~/maint"\n',
             {
                 "maxReaders": 10,
@@ -295,6 +330,20 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
             {"name": "ok", "flags": {"a": "b"}},
             {"name": "ok", "flags": {"a": "b"}},
             {"name": "z", "flags": {"a": "b"}, "context": "issues", "isolate": 1},
+            {"name": "distill", "flags": {"a": "b"}},
+            {"name": "t", "flags": {"a": "b"}, "tools": "x", "after": "t", "task": 1},
+            {"name": "u", "flags": {"a": "b"}, "tools": ["bash"], "after": "memory"},
+            {"name": "v", "flags": {"a": "b"}, "tools": ["mcp__memory__search_nodes"]},
+            {"name": "w", "flags": {"a": "b"}, "tools": ["mcp__m"], "after": "distill"},
+            {"name": "y", "flags": {"a": "b"}, "tools": ["mcp__m"], "after": ["m"]},
+            {"name": "s", "flags": {"a": "b"}, "after": "memory"},
+            {
+                "name": "i",
+                "flags": {"a": "b"},
+                "tools": ["mcp__m"],
+                "after": "memory",
+                "isolate": True,
+            },
         ]
     }
     assert watcher_errors(config) == [
@@ -305,6 +354,16 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
         "[[watchers]] entry 4 name ok is already taken",
         "[[watchers]] entry 5 context must be a list of source names",
         "[[watchers]] entry 5 isolate must be true or false",
+        "[[watchers]] entry 6 name distill is already taken",
+        "[[watchers]] entry 7 tools must be a list of MCP tool names",
+        "[[watchers]] entry 7 after must name a built-in or earlier watcher",
+        "[[watchers]] entry 7 task must be a string",
+        "[[watchers]] entry 8 tools must be a list of MCP tool names",
+        "[[watchers]] entry 9 after must name the watcher it runs after",
+        "[[watchers]] entry 10 after must not name a tool watcher",
+        "[[watchers]] entry 11 after must be a string",
+        "[[watchers]] entry 12 after needs tools",
+        "[[watchers]] entry 13 isolate does not apply to a tool watcher",
     ]
 
 

@@ -67,7 +67,8 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
     if not isinstance(entries, list):
         return ["[[watchers]] must be a list of tables"]
     errors = []
-    names = {"maintenance", "memory"}
+    names = {"maintenance", "memory", "distill"}
+    tooled = {"distill"}
     for index, entry in enumerate(entries):
         where = f"[[watchers]] entry {index + 1}"
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
@@ -87,6 +88,7 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
             )
         if entry.get("scope", "lead") not in WATCHER_SCOPES:
             errors.append(f"{where} scope must be one of {', '.join(WATCHER_SCOPES)}")
+        errors += _tool_errors(entry, names - {entry["name"]}, tooled, where)
         entry_type = entry.get("session_entry")
         if "session_entry" in entry and not (
             isinstance(entry_type, str) and entry_type
@@ -98,6 +100,43 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
         if not isinstance(entry.get("isolate", False), bool):
             errors.append(f"{where} isolate must be true or false")
     return errors
+
+
+def _tool_errors(
+    entry: dict[str, Any], earlier: set[str], tooled: set[str], where: str
+) -> list[str]:
+    """Return the problems with a ``[[watchers]]`` entry's tool watcher keys.
+
+    ``tooled`` names the built-in and earlier tool watchers, and gains this entry
+    when it has tools.
+    """
+    errors = []
+    tools = entry.get("tools", [])
+    if tools:
+        tooled.add(entry["name"])
+    if not (
+        isinstance(tools, list)
+        and all(isinstance(tool, str) and tool.startswith("mcp__") for tool in tools)
+    ):
+        errors.append(f"{where} tools must be a list of MCP tool names")
+    after = entry.get("after")
+    if "after" not in entry:
+        if tools:
+            errors.append(f"{where} after must name the watcher it runs after")
+    elif not isinstance(after, str):
+        errors.append(f"{where} after must be a string")
+    elif not tools:
+        errors.append(f"{where} after needs tools")
+    elif after not in earlier:
+        errors.append(f"{where} after must name a built-in or earlier watcher")
+    elif after in tooled:
+        errors.append(f"{where} after must not name a tool watcher")
+    checks = {
+        "task must be a string": "task" in entry and not isinstance(entry["task"], str),
+        "isolate does not apply to a tool watcher": bool(tools)
+        and entry.get("isolate") is True,
+    }
+    return errors + [f"{where} {text}" for text, failed in checks.items() if failed]
 
 
 def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
@@ -116,6 +155,11 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
             "sessionEntry": entry.get("session_entry", ""),
             "context": entry.get("context", []),
             "isolate": entry.get("isolate", False),
+            **{
+                key: entry[key]
+                for key in ("tools", "after", "task")
+                if key in entry and entry.get("tools")
+            },
         }
         for entry in config.get("watchers", [])
     ] or None
@@ -134,6 +178,7 @@ def claude_watchers_json() -> str:
             for each, entry in zip(
                 custom_watchers(config) or [], config.get("watchers", []), strict=False
             )
+            if "tools" not in each
         ]
         or None,
     }
@@ -191,6 +236,9 @@ def fork_limits_json() -> str:
         "watcherModel": configured("maintenance.watcher_model") or None,
         "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
         **memory_watcher(config),
+        "memoryDistill": configured("memory.distill") or None,
+        "memoryDistillBudgetUsd": configured("memory.distill_budget_usd") or None,
+        "watcherExtensions": configured_list("pi.watcher_extensions") or None,
         "watchers": custom_watchers(config),
         "issueRepos": configured_list("work.issue_repos") or None,
         "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,

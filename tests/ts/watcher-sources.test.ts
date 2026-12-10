@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { knownWork, registerSource, sourceNotes, watcherRegistry } from "../../src/llm_prompts/prompts/pi/extensions/core/watcher.js";
 import { eventually, forksAgentDir, loadExtension } from "./helpers.ts";
 
-const custom = (entries: object[]) => watcherRegistry((key) => (key === "watchers" ? entries : undefined)).slice(2);
+const custom = (entries: object[]) => watcherRegistry((key) => (key === "watchers" ? entries : undefined)).slice(-entries.length);
 const flags = { a: "b" };
 
 describe("watcher context sources", () => {
