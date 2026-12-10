@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadExtension, makeCtx, useMemoryFs } from "./helpers.ts";
@@ -123,6 +124,24 @@ test("the names list keeps only required args where the full label is too long",
 	const optional = Array.from({ length: 12 }, (_, i) => `option_${i}`);
 	const [result] = await play([ask("hi")], [tool("docs", "search", schema(["query", ...optional], ["query"]))]);
 	assert.deepEqual(names(result), ["docs: search(query*)"]);
+});
+
+test("the names list shows every arg's full nested type, without caps, for a server in the installed mcpFullSchemaServers", async () => {
+	const keys = Object.fromEntries("abcdefghij".split("").map((key) => [key, { type: "number", description: "Drop me." }]));
+	const deep = { type: "object", properties: { a: { type: "object", properties: { b: { type: "object", properties: { c: { type: "object", properties: { d: { enum: ["v1", "v2", "v3", "v4", "v5"] } } } } } } } } };
+	const parameters = { type: "object", properties: { keys: { type: "object", properties: keys }, deep, ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`option_${i}`, { type: "string" }])) }, required: ["keys"] };
+	const options = Array.from({ length: 12 }, (_, i) => `option_${i}`).join(", ");
+	fs.mkdirSync(join(agentDir, "pi-context"), { recursive: true });
+	fs.writeFileSync(join(agentDir, "pi-context", "forks.json"), JSON.stringify({ mcpFullSchemaServers: ["docs"] }));
+	try {
+		const [result] = await play([ask("hi")], [tool("docs", "do_it", parameters), tool("wiki", "do_it", parameters)]);
+		assert.deepEqual(names(result), [
+			`docs: do_it(keys*: {${"abcdefghij".split("").map((key) => `${key}: number`).join(", ")}}, deep: {a: {b: {c: {d: v1|v2|v3|v4|v5}}}}, ${options})`,
+			"wiki: do_it(keys*: {a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, ...})",
+		]);
+	} finally {
+		fs.rmSync(join(agentDir, "pi-context", "forks.json"));
+	}
 });
 
 for (const [label, property, expected] of [

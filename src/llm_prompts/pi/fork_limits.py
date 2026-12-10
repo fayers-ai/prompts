@@ -186,6 +186,8 @@ def fork_limits_json() -> str:
         **memory_watcher(config),
         "watchers": custom_watchers(config),
         "issueRepos": str(configured("work.issue_repos")).split() or None,
+        "mcpFullSchemaServers": str(configured("mcp.full_schema_servers")).split()
+        or None,
         "ceilingTokens": configured("context.ceiling_tokens"),
         "nudgeTokens": configured("context.nudge_tokens"),
         "paceMinutes": pace_minutes(configured("context.pace_minutes")),
