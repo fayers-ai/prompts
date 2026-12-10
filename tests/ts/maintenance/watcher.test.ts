@@ -272,6 +272,11 @@ describe("memory watcher", () => {
 		assert.match(text, /Memory watcher: on, \$0\.0050 spent, no cap, over 1 call\n- memory candidate: "always use uv"/);
 	});
 
+	test("tells the model to skip a fact the turn's own memory writes record", () => {
+		const watcher = watcherRegistry(() => undefined).find(({ name }) => name === "memory")!;
+		assert.match(watcherPrompt([watcher]), /memory_candidates: .*not one the turn already wrote with mcp__memory__add_observations or mcp__memory__create_entities\./);
+	});
+
 	test("/watcher shows a watcher with no model as blocked, naming the setting", async () => {
 		const { shown } = await load({ maintenance: false, memoryWatcher: true });
 		assert.match(await shown(), /Memory watcher: blocked, memory\.watcher_model is not set, /);

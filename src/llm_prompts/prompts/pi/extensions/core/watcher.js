@@ -44,7 +44,7 @@ const BUILT_IN = [
 		scope: "lead",
 		table: "memory",
 		forks: ["memoryWatcher", "memoryWatcherModel", "memoryWatcherBudgetUsd"],
-		flags: { memory_candidates: "a lasting user preference or fact a later session should remember." },
+		flags: { memory_candidates: "a lasting user preference or fact a later session should remember, not one the turn already wrote with mcp__memory__add_observations or mcp__memory__create_entities." },
 		lists: ["memory_candidates"],
 		labels: { memory_candidates: "memory candidate" },
 		sessionEntry: "memory-candidates",
