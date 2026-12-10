@@ -249,6 +249,8 @@ name = "forgetting"
 claude_model = "claude-sonnet-5"
 ```
 
+An overlay adds context sources for a watcher's `context` list. Each `<package>/prompts/watcher-sources/<name>.js` calls `registerSource(name, async (delta) => text)` from `../watcher.js`. Install merges these files over the core ones, a later name winning, into the pi extensions and the Claude Code mods plugin, and each loads them when a session starts.
+
 ### Claude Code plugin skills in pi
 
 Pi loads the skills of every Claude Code plugin enabled in `~/.claude/settings.json` (default on). Turn it off when a pi extension adds those skills only in the repos where they apply:

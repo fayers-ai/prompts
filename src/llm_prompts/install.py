@@ -85,6 +85,7 @@ from .render.template import (
 )
 from .size.prompt_lint import CHECKS
 from .tools.services import services
+from .watcher_sources import copy_core, watcher_source_files
 from .tools.setup import (
     _extract_git_url,
     _is_local_path,
@@ -3846,7 +3847,7 @@ def _install_pi_extensions(
         if path.is_dir():
             if dest.exists():
                 shutil.rmtree(dest)
-            shutil.copytree(path, dest)
+            copy_core(path, dest, source_dirs if name == _SHARED_CORE_DIR else ())
         else:
             _write_text(dest, _read_text(path))
         installed.append(str(dest))
@@ -3890,11 +3891,19 @@ def _plugin_files(plugin: Path) -> dict[Path, bytes]:
     }
 
 
-def _plugin_source_files(plugin: Path, core_dir: Path) -> dict[Path, bytes]:
-    """Map each file of a plugin source, with the shared core under ``core`` and the watcher settings as ``watchers.json``, to its bytes."""
+def _plugin_source_files(
+    plugin: Path, core_dir: Path, source_dirs: Iterable[Path] = ()
+) -> dict[Path, bytes]:
+    """Map each file of a plugin source, with the shared core and the merged watcher sources under ``core`` and the watcher settings as ``watchers.json``, to its bytes."""
     return {
         **_plugin_files(plugin),
-        **{Path("core") / path: data for path, data in _plugin_files(core_dir).items()},
+        **{
+            Path("core") / path: data
+            for path, data in {
+                **_plugin_files(core_dir),
+                **watcher_source_files(source_dirs),
+            }.items()
+        },
         Path("watchers.json"): claude_watchers_json().encode(),
     }
 
@@ -3959,11 +3968,11 @@ def _install_claude_mods(
             )
             continue
         if not dest.is_dir() or _plugin_files(dest) != _plugin_source_files(
-            source, core_dir
+            source, core_dir, source_dirs
         ):
             shutil.rmtree(dest, ignore_errors=True)
             shutil.copytree(source, dest)
-            shutil.copytree(core_dir, dest / "core")
+            copy_core(core_dir, dest / "core", source_dirs)
             (dest / "watchers.json").write_text(claude_watchers_json())
             _record_change("Installed", "mods", name)
         installed.add(name)
