@@ -249,7 +249,7 @@ test("a /skill:afk prompt turns auto-approve on once, and later prompts while AF
 	assert.deepEqual(host.sent, ["on", "off"]);
 });
 
-test("a session with no UI turns AFK on at its first prompt, with the headless notice in that run, auto-approve on and ask_user blocked, and /afk there waits for its notice turn", async () => {
+test("a session with no UI stays off AFK, gets the headless notice once with auto-approve on and ask_user blocked, and /afk there turns AFK on and waits for its notice turn", async () => {
 	const { dir, file } = setup();
 	const host = { ...fakePi(["ask_user"], [], false), sent: [] as string[] };
 	Object.assign(host.pi, { getCommands: () => [{ name: "permission-system:auto-approve" }], sendUserMessage: (text: string) => host.sent.push(text.split(" ")[1]) });
@@ -257,12 +257,13 @@ test("a session with no UI turns AFK on at its first prompt, with the headless n
 	host.fire("session_start");
 	const result = host.fire("before_agent_start", { messageType: "user", prompt: "fix the tests" }) as any;
 	assert.match(result.message.content, /^This session has no UI, and no user is watching it\. /);
-	assert.doesNotMatch(result.message.content, /Handover section, then/);
-	assert.match(result.message.content, /except .*fill free fork slots with open work/);
-	assert.deepEqual([host.sent, fs.existsSync(file("s1.pid")), (host.fire("tool_call", askUser) as any)?.block], [["on"], true, true]);
+	assert.doesNotMatch(result.message.content, /(MUST|SHOULD) (read|follow|load|run) the (afk|session-start|session-end) skill/);
+	assert.deepEqual([host.sent, fs.existsSync(file("s1.pid")), (host.fire("tool_call", askUser) as any)?.block], [["on"], false, true]);
+	host.fire("turn_end");
 	assert.equal(host.fire("before_agent_start", { messageType: "user", prompt: "next" }), undefined);
+	assert.deepEqual([fs.existsSync(file("s1.pid")), (host.fire("tool_call", askUser) as any)?.block], [false, true]);
 	await host.run("afk");
-	assert.equal(host.state.idleWaits, 1);
+	assert.deepEqual([host.state.idleWaits, fs.existsSync(file("s1.pid"))], [1, true]);
 });
 
 test("a session with a UI and PI_CONTEXT_HEADLESS=1 gets the headless notice at its first prompt", () => {
