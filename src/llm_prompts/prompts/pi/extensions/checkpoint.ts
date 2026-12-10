@@ -162,7 +162,8 @@ const readLimits = () => ({ nudge: installedOr("nudgeTokens", DEFAULT_GROWTH_TOK
 
 /**
  * Cost invariant, at the active model's effective prices: a rewind pays once the run's tokens beyond the summary, read from cache by each expected later request,
- * outweigh writing and generating the summary: `(tokens - SUMMARY_TOKENS) * EXPECTED_REMAINING_REQUESTS * cacheRead > SUMMARY_TOKENS * (cacheWrite + output)`.
+ * outweigh writing and generating the summary and writing again the messages the rewind keeps after its target, such as fork results:
+ * `(tokens - SUMMARY_TOKENS) * EXPECTED_REMAINING_REQUESTS * cacheRead > SUMMARY_TOKENS * (cacheWrite + output) + kept * (cacheWrite - cacheRead)`.
  */
 export const EXPECTED_REMAINING_REQUESTS = 20;
 export const SUMMARY_TOKENS = 1_000;
@@ -190,21 +191,21 @@ async function bedrockForcesCache(ctx: ExtensionContext, model: Model<Api>): Pro
 }
 
 /** The usage of the summary request, classified as pi does: a model that prices cache writes writes them, and any other model bills the fresh tokens as input. */
-function summaryUsage(model: Model<Api>, longRetention: boolean, forceCache: boolean): Partial<Usage> {
-	if (!(model.cost.cacheWrite > 0)) return { input: SUMMARY_TOKENS, output: SUMMARY_TOKENS };
-	return { cacheWrite: SUMMARY_TOKENS, cacheWrite1h: requestsOneHourWrites(model, longRetention, forceCache) ? SUMMARY_TOKENS : 0, output: SUMMARY_TOKENS };
+function summaryUsage(model: Model<Api>, written: number, longRetention: boolean, forceCache: boolean): Partial<Usage> {
+	if (!(model.cost.cacheWrite > 0)) return { input: written, output: SUMMARY_TOKENS };
+	return { cacheWrite: written, cacheWrite1h: requestsOneHourWrites(model, longRetention, forceCache) ? written : 0, output: SUMMARY_TOKENS };
 }
 
-/** Prices through pi's `calculateCost`, so the context-size tier and the one hour cache-write rate apply. */
-function rewindPays(model: Model<Api>, runTokens: number, contextTokens: number, longRetention: boolean, forceCache: boolean): boolean {
-	const context = Math.max(contextTokens, runTokens);
+/** Prices through pi's `calculateCost`, so the context-size tier and the one hour cache-write rate apply. The `keptTokens` after the target follow the summary, so the summary request writes them again. */
+function rewindPays(model: Model<Api>, runTokens: number, keptTokens: number, contextTokens: number, longRetention: boolean, forceCache: boolean): boolean {
+	const context = Math.max(contextTokens, runTokens + keptTokens);
 	const carried = Math.max(runTokens - SUMMARY_TOKENS, 0);
 	const carryCost = EXPECTED_REMAINING_REQUESTS * (price(model, { cacheRead: context }) - price(model, { cacheRead: context - carried }));
 	const rest = { cacheRead: context - runTokens };
-	return carryCost > price(model, { ...rest, ...summaryUsage(model, longRetention, forceCache) }) - price(model, rest);
+	return carryCost > price(model, { cacheRead: rest.cacheRead - keptTokens, ...summaryUsage(model, SUMMARY_TOKENS + keptTokens, longRetention, forceCache) }) - price(model, rest);
 }
 
-/** The rewind target for the work since the anchor at `index`: a visible mark there, else the call before the first call after it, else that first call. Calls of the target's own batch stay, so they are not counted as removed. */
+/** The rewind target for the work since the anchor at `index`: a visible mark there, else the call before the first call after it, else that first call. Calls of the target's own batch stay, so they are not counted as removed. `kept` counts the messages after the anchor that a fold keeps: user messages, fork results and sent reply text. */
 function rewindPlan(entries: Projected[], index: number, tokens: number) {
 	const calls = recentCalls(entries);
 	const after = recentCalls(entries.slice(index + 1));
@@ -216,7 +217,10 @@ function rewindPlan(entries: Projected[], index: number, tokens: number) {
 	const target = mark ?? (before && { target: `call:${before.callId}`, callId: before.callId });
 	if (!target) return;
 	const kept = callIds(entries.find((entry) => callIds(entry.sourceEntry.message).includes(target.callId))?.sourceEntry.message);
-	return { target: target.target, calls: after.filter((call) => !kept.includes(call.callId)).length, tokens };
+	const region = foldRegion(entries, index);
+	const stays = entries.slice(index + 1).filter((entry) => !region.includes(entry));
+	const keptTokens = textTokens(...stays.flatMap((entry) => entry.messages.map((message) => message.content)), ...region.map(sentText));
+	return { target: target.target, calls: after.filter((call) => !kept.includes(call.callId)).length, tokens, kept: keptTokens };
 }
 
 function nudge(pi: ExtensionAPI) {
@@ -248,7 +252,7 @@ function nudge(pi: ExtensionAPI) {
 		const longRetention = process.env.PI_CACHE_RETENTION === "long";
 		const forceCache = model && plan && plan.calls >= MIN_RUN_CALLS && longRetention && model.api === "bedrock-converse-stream" && (await bedrockForcesCache(ctx, model));
 		const contextTokens = ctx.getContextUsage?.()?.tokens ?? 0;
-		const rewindNudge = model && plan && plan.calls >= MIN_RUN_CALLS && rewindPays(model, plan.tokens, contextTokens, longRetention, forceCache === true);
+		const rewindNudge = model && plan && plan.calls >= MIN_RUN_CALLS && rewindPays(model, plan.tokens, plan.kept, contextTokens, longRetention, forceCache === true);
 		if (rewindNudge) {
 			run.suggestedAt = tokens;
 			lines.push(`[checkpoint] rewind to ${JSON.stringify(plan.target)}: ${plan.calls} calls, ~${Math.round(plan.tokens / 1000)}K tokens that every later request would carry. checkpoint rewind with a summary costs less.`);
