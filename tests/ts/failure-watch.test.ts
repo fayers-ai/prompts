@@ -44,13 +44,13 @@ describe("failure-watch", () => {
 		await ext.fire("tool_result", failed("fork", "unknown model tier opus: use provider/id or one of "));
 		await ext.fire("tool_result", failed("fork", "unknown model tier haiku: use provider/id or one of "));
 		const first = await note();
-		assert.match(first!, /NEW fork: unknown model tier _: use provider\/id or one of \(x2\)/);
+		assert.match(first!, /NEW fork: unknown model tier haiku: use provider\/id or one of \(x2\)/);
 		assert.match(first!, /MUST start an investigation fork/);
 		await ext.fire("tool_result", ok("fork", { task: "t" }));
 		assert.equal(await note(), undefined);
 		await ext.fire("tool_result", failed("fork", "unknown model tier sonnet: use provider/id or one of "));
 		const again = await note();
-		assert.match(again!, /fork: unknown model tier _.*\(x1\)/);
+		assert.match(again!, /fork: unknown model tier sonnet.*\(x1\)/);
 		assert.doesNotMatch(again!, /NEW|MUST start/);
 	});
 
@@ -116,7 +116,13 @@ describe("failure-watch", () => {
 	test("labels a failed codemode script by its error line", async () => {
 		const { ext, note } = await load(true);
 		await ext.fire("tool_result", failed("codemode", "Script failed\nWall time 0.3 seconds\n\nScript error: TypeError: cannot read property 'x' of undefined"));
-		assert.match((await note())!, /NEW codemode: TypeError: cannot read property _ of undefined \(x1\)/);
+		assert.match((await note())!, /NEW codemode: TypeError: cannot read property 'x' of undefined \(x1\)/);
+	});
+
+	test("shows the raw error line with its quoted and backtick names", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", failed("checkpoint", 'Unknown target "fork:own-x". Use `user`, `turn` or "fork:own-y".'));
+		assert.match((await note())!, /NEW checkpoint: Unknown target "fork:own-x"\. Use `user`, `turn` or "fork:own-y"\. \(x1\)/);
 	});
 
 	test("reads a codemode error from a later text block, with or without an enriched header", async () => {
@@ -136,6 +142,19 @@ describe("failure-watch", () => {
 		const text = await note();
 		assert.match(text!, /bash\[gh\] exit 1 \(x1\), not acted on/);
 		assert.match(text!, /MUST act on each failure marked not acted on/);
+	});
+
+	test("a fork task quoting a failure's raw line covers its class", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", failed("checkpoint", 'Unknown target "fork:x" after 3 marks'));
+		await ext.fire("tool_result", ok("fork", { task: 'Fix checkpoint: Unknown target "fork:x" after 3 marks' }));
+		assert.match((await note())!, /checkpoint: Unknown target "fork:x" after 3 marks \(x1\), covered/);
+	});
+
+	test("keeps digits in the tool name and caps the line, not the prefix", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", failed("mcp__s3__get", `E 42 ${"x".repeat(130)}`));
+		assert.match((await note())!, new RegExp(`NEW mcp__s3__get: E 42 ${"x".repeat(115)} \\(x1\\)`));
 	});
 
 	test("a fork that owns a failure covers its class, so a later failure of it needs no action", async () => {
@@ -213,7 +232,7 @@ describe("failure-watch", () => {
 		assert.equal(await note(), undefined);
 		await ext.fire("tool_result", { ...failed(search.toolName, "MCP error -32001: Request timed out"), input: search.input });
 		await ext.fire("tool_result", ok(search.toolName, { query: "b" }));
-		assert.match((await note())!, /NEW mcp__docs__search: MCP error -_: Request timed out \(x1\)/);
+		assert.match((await note())!, /NEW mcp__docs__search: MCP error -32001: Request timed out \(x1\)/);
 	});
 
 	test("skips a codemode failure whose failed nested call a later script repeated with success", async () => {
@@ -235,9 +254,9 @@ describe("failure-watch", () => {
 		await ext.fire("tool_result", timeout("a"));
 		await ext.fire("tool_result", timeout("b"));
 		await ext.fire("tool_result", ok("mcp__docs__search", { query: "a" }));
-		assert.match((await note())!, /search: MCP error -_: Request timed out \(x1\)/);
+		assert.match((await note())!, /search: MCP error -32001: Request timed out \(x1\)/);
 		await ext.fire("tool_result", timeout("c"));
-		assert.match((await note())!, /search: MCP error -_: Request timed out \(x1\), not acted on/);
+		assert.match((await note())!, /search: MCP error -32001: Request timed out \(x1\), not acted on/);
 		await ext.fire("tool_result", timeout("d"));
 		await ext.fire("tool_result", ok("mcp__docs__search", { query: "d" }));
 		assert.equal(await note(), undefined);
@@ -250,7 +269,7 @@ describe("failure-watch", () => {
 		await ext.fire("tool_result", timeout("a"));
 		await ext.fire("tool_result", timeout("b"));
 		await ext.fire("tool_result", ok("mcp__docs__search", { query: "a" }));
-		assert.match((await note())!, /search: MCP error -_: Request timed out \(x1\)/);
+		assert.match((await note())!, /search: MCP error -32001: Request timed out \(x1\)/);
 	});
 
 	test("keeps a failure the lead has not acted on for the next note, where an owner can cover it", async () => {
