@@ -5,8 +5,9 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 - MUST open every PR as a draft until review is clean, and make a ready PR a draft before pushing to it (`sync --apply` does, else `ready --undo`).
   MUST NOT request reviewers unasked.
 - MUST NOT rewrite an approved PR's commits. New work MUST get its own commit and PR.
-- MUST get different-model review and fix notes until re-review has none, then MUST run `contribute ready --tool NAME N --tier TIER`
-  without waiting for CI, marking it ready with squash auto-merge and `review:<tier>`. It refuses failed CI and `blocked*` labels but `blocked:dependencies`. MUST NOT use `--admin`.
+- MUST get different-model review and fix notes until re-review has none, reply to and resolve each addressed thread,
+  then MUST run `contribute ready --tool NAME N --tier TIER` without waiting for CI. It sets squash auto-merge and `review:<tier>`.
+  It refuses failed CI, `blocked*` labels but `blocked:dependencies`, and open threads the repo requires resolved. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
 - MUST use `--tier agent` unless the repo needs a human. Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless another human tier is set.
   Any other `--tier agent` PR needs a human.
@@ -21,17 +22,17 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 
 - MUST work in a `git worktree` on your own branch from `origin/main`.
   `list` shows worktree states and oversized diffs offline.
-- A change needing an unmerged same-repo change MUST join that change's worktree and PR.
+- A change needing an unmerged same-repo change MUST join its worktree and PR.
   `sync` skips a branch holding another worktree's or local `main` commits.
-- `sync --tool NAME --branch B` records the worktree: `sync` squashes it into local `main` and pulls, never pushing.
-- `sync --tool NAME --why B "TEXT"` records B's PR Why, local only, and MUST precede `--ready`. `sync` skips a PR with an empty required section.
+- `sync --tool NAME --branch B` records the worktree: `sync` squashes it into local `main` and pulls, no push.
+- `sync --tool NAME --why B "TEXT"` records B's PR Why locally and MUST precede `--ready`. `sync` skips a PR with an empty required section.
 - `sync --tool NAME --ready B` lets `sync --apply` push B as `<login>/contribute/B` and open its PR (ready with `--reviewed B`) per the template,
-  then refresh its What, and its title only if sync wrote it. `--local B` reverses it. `--forget B` drops it.
+  then refresh its What, and its title if sync wrote it. `--local B` reverses it. `--forget B` drops it.
 - `sync --rescan` records your open PRs' worktrees. `--only B` syncs B.
 - `sync` is a dry run until `--apply`. It rebases onto `origin/main` unless approved, runs CI and pushes.
   It force-pushes only a PR unchanged remotely since last sync. After a merge, `--apply` removes the worktree and branch.
 - `update --apply` rebases open PRs behind `main`, leaving auto-merge PRs to the rebase queue unless `--include-auto-merge` or `--pr` names them.
-- MUST NOT edit local `main` by hand. `update` copies ready worktrees into it and installs. On a conflict naming a worktree, MUST resolve its files, `git add`, rerun.
+- MUST NOT edit local `main` by hand. `update` copies ready worktrees into it and installs. On a worktree conflict, MUST resolve, `git add`, rerun.
 
 ## Other
 
@@ -42,8 +43,8 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 - Shared CI logic MUST live in {{ ci_repo }}. Other repos MUST import it.
 - Without `WRITE`/`MAINTAIN`/`ADMIN` in `gh repo view --json viewerPermission`, push to a `gh repo fork --remote` fork, else `git push -u origin <branch>`.
   Then `gh pr create --draft --fill` (`--head <user>:<branch>` for a fork).
-- To change your own PR, MUST fold each change into its commit via `--fixup` and an autosquash rebase, push with `--force-with-lease`
-  and edit the PR in place. MUST close only a dropped PR.
+- MUST fold each change to your PR into its commit via `--fixup` and autosquash, push with `--force-with-lease`,
+  edit the PR in place. MUST close only a dropped PR.
 
 ## Before opening
 
