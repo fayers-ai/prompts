@@ -1279,3 +1279,16 @@ def test_open_pr_with_gh_sends_pr_opened(
 
     assert url == "https://x/pull/9"
     sent.assert_called_once_with(via="contribute")
+
+
+def test_a_failed_pr_create_prints_gh_stderr(
+    fake_subprocess: FakeSubprocess,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_subprocess.on("gh", "pr", "create", returncode=1, stderr="gh: no can do\n")
+
+    with pytest.raises(subprocess.CalledProcessError):
+        contribute._open_pr(tmp_path, "origin/main", "topic", "me:", "t", [], body="b")
+
+    assert "gh: no can do" in capsys.readouterr().err

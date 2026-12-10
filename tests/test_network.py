@@ -19,6 +19,7 @@ from llm_prompts.git import network
         ("error: RPC failed; curl 56 recv failure", True),
         ("fatal: unable to access 'u': The requested URL returned error: 503", True),
         ("HTTP 502: Bad Gateway", True),
+        ("GraphQL: Something went wrong while executing your query on 2026", True),
         ("fatal: unable to access 'u': The requested URL returned error: 403", False),
         ("fatal: repository 'u' not found: HTTP 404", False),
         ("fatal: bad object 5028f1a6c0de", False),

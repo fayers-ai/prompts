@@ -5,14 +5,15 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NoReturn
 
 TRANSIENT_FAILURE = re.compile(
     r"could not resolve host|failed to connect|couldn't connect|connection reset|connection refused"
     r"|connection timed out|operation timed out|early eof|rpc failed|tls handshake"
-    r"|(?:returned error|HTTP):? 50[234]\b",
+    r"|(?:returned error|HTTP):? 50[234]\b|something went wrong while executing your query",
     re.IGNORECASE,
 )
 NETWORK_ATTEMPTS = 3
@@ -25,6 +26,12 @@ def stderr_text(error: subprocess.CalledProcessError) -> str:
     """Return a failed call's stderr as text, whether captured as str or bytes."""
     stderr = error.stderr or ""
     return stderr.decode(errors="replace") if isinstance(stderr, bytes) else stderr
+
+
+def raise_showing_stderr(error: subprocess.CalledProcessError) -> NoReturn:
+    """Print a failed call's stderr, then raise its error."""
+    sys.stderr.write(stderr_text(error))
+    raise error
 
 
 def with_retries[T](
