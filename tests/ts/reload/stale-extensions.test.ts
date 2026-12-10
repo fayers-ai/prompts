@@ -29,7 +29,7 @@ describe("stale extensions", () => {
 		later(path.join(dir, "extensions", "sub", "index.ts"));
 		await ext.fire("turn_end", {});
 		const out = await ext.fire("tool_result", result);
-		assert.match(out.content[1].text, /^\[extensions\] .*\(sub\/index\.ts\)\. .*reload_now/);
+		assert.match(out.content[1].text, /^\[extensions\] .*\(sub\/index\.ts\)\. .*Only a session already running needs a reload.*reload_now/);
 		await ext.fire("turn_end", {});
 		assert.equal(await ext.fire("tool_result", result), undefined);
 	});
