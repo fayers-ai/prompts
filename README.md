@@ -140,7 +140,7 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       38 |        3 |     92% |21, 27, 48 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      137 |        5 |     96% |47, 142, 167, 180, 219 |
-| src/llm\_prompts/install.py                                              |     2509 |      118 |     95% |235, 612, 733, 747, 751-752, 1149, 1314-1316, 1368, 1371-1373, 1388, 1416, 1651, 1660-1662, 1736, 1748, 1760, 1930-1932, 2045, 2060-2061, 2189, 2432-2433, 2501-2503, 2545, 2632-2634, 2930-2937, 2943, 3039, 3096, 3413-3415, 3499, 3502, 3652-3667, 3677-3681, 3700-3707, 3760, 3857, 3870, 3885, 3895, 4036-4037, 4039-4040, 4092, 4096, 4233, 4476, 4528-4529, 4726, 4755, 4909-4922, 5117, 5122, 5275-5277, 5309, 5460, 5522, 5531, 5551-5552, 5761, 5856, 5858, 6304, 6308, 6324 |
+| src/llm\_prompts/install.py                                              |     2510 |      118 |     95% |236, 613, 734, 748, 752-753, 1150, 1315-1317, 1369, 1372-1374, 1389, 1417, 1652, 1661-1663, 1737, 1749, 1761, 1931-1933, 2046, 2061-2062, 2190, 2433-2434, 2502-2504, 2546, 2633-2635, 2931-2938, 2944, 3040, 3097, 3414-3416, 3500, 3503, 3653-3668, 3678-3682, 3701-3708, 3761, 3858, 3871, 3886, 3898, 4045-4046, 4048-4049, 4101, 4105, 4242, 4485, 4537-4538, 4735, 4764, 4918-4931, 5126, 5131, 5284-5286, 5318, 5469, 5531, 5540, 5560-5561, 5770, 5865, 5867, 6313, 6317, 6333 |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       36 |        7 |     81% |21, 29-30, 41-42, 44-45 |
 | src/llm\_prompts/pi/cleanup/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -207,6 +207,7 @@
 | src/llm\_prompts/watch/sources/pr/runs.py                                |       22 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/suites.py                              |       14 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/rest.py                                   |       97 |        5 |     95% |30-31, 70-71, 93 |
+| src/llm\_prompts/watcher\_sources.py                                     |       17 |        0 |    100% |           |
 | tests/benchmark/\_\_init\_\_.py                                          |        0 |        0 |    100% |           |
 | tests/benchmark/conftest.py                                              |      192 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_agents.py                                   |       72 |        0 |    100% |           |
@@ -293,7 +294,7 @@
 | tests/test\_check\_reduction\_script.py                                  |       61 |        0 |    100% |           |
 | tests/test\_check\_repos\_script.py                                      |       67 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
-| tests/test\_claude\_mods.py                                              |       61 |        0 |    100% |           |
+| tests/test\_claude\_mods.py                                              |       80 |        0 |    100% |           |
 | tests/test\_cli.py                                                       |     1269 |        1 |     99% |      1523 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
@@ -394,7 +395,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52986** |  **953** | **98%** |           |
+| **TOTAL**                                                                | **53023** |  **953** | **98%** |           |
 
 
 ## Setup coverage badge
