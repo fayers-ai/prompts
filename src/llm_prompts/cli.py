@@ -42,6 +42,7 @@ from .tools import repos
 from .tools.services import restart_memory_service as _restart_memory_service
 from .tools.services import serves_another_home
 from .tools.setup import (
+    _CHANGELOG_PREFIX,
     _UPDATE_INSTRUCTION,
     CHECK_ATTEMPTS,
     CHECK_TIMEOUT,
@@ -1199,10 +1200,16 @@ def _check_for_updates() -> bool:
 
 
 def _print_update_status() -> None:
-    """Print which sources have updates, ahead of applying them."""
+    """Print which sources have updates, ahead of applying them, each release as its changelog link."""
+    from .hooks.reinstall import _shorten_for_user
+
     print("Checking for updates...", flush=True)
     try:
-        messages = [m for m in _collect_update_messages() if m != _UPDATE_INSTRUCTION]
+        messages = [
+            _shorten_for_user(m) if f"\n{_CHANGELOG_PREFIX}" in m else m
+            for m in _collect_update_messages()
+            if m != _UPDATE_INSTRUCTION
+        ]
     except Exception as error:
         messages = [f"[status unavailable: {error}]"]
     print("\n".join(messages) if messages else "No updates found.", flush=True)
