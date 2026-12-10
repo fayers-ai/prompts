@@ -11,7 +11,7 @@ from llm_prompts.config.projects import PROJECTS, project_entries, project_error
 from llm_prompts.config.settings import SETTINGS, Setting
 from llm_prompts.config.values.lists import toml_value
 
-Value = bool | int | float | str | list[str] | None
+Value = bool | int | float | str | list[str] | list[int] | None
 
 
 Projects = dict[str, dict[Setting, Value]]

@@ -185,7 +185,7 @@ def fork_limits_json() -> str:
         "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
         **memory_watcher(config),
         "watchers": custom_watchers(config),
-        "issueRepos": str(configured("work.issue_repos")).split() or None,
+        "issueRepos": configured_list("work.issue_repos") or None,
         "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,
         "ceilingTokens": configured("context.ceiling_tokens"),
         "nudgeTokens": configured("context.nudge_tokens"),
@@ -232,11 +232,10 @@ def migrate_checkpoint_settings(settings_file: Path) -> list[str]:
     notes = []
     for name, value in values.items():
         key = CHECKPOINT_KEYS[name]
-        text = " ".join(map(str, value)) if isinstance(value, list) else value
         if key not in table:
-            table[key] = text
+            table[key] = value
             notes.append(f"Moved settings.json {name} to context.{key}.")
-        elif table[key] != text:
+        elif table[key] != value:
             notes.append(
                 f"settings.json {name} ignored, config.toml context.{key} wins."
             )
