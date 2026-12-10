@@ -159,4 +159,4 @@ jobs:
     uses: fayers-ai/ci/.github/workflows/upgrade-smoke.yml@main
     with:
       repo: llm-prompts
-      macos-test: test test-ts # run macOS on this PR
+      macos-test: test test-ts
