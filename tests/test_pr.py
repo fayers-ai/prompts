@@ -261,6 +261,12 @@ def _review(
     return clean, asked, push
 
 
+def test_review_call_can_read_files_but_not_edit_them() -> None:
+    _, asked, _ = _review(["OUTCOME review\nCLEAN"])
+
+    assert asked.call_args.args[5] == ["--tools", "read,grep,find"]
+
+
 def test_findings_made_before_main_moved_are_reviewed_again_not_fixed() -> None:
     merged = iter(["old", "new"])
     main = {"tip": ""}
