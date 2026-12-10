@@ -61,6 +61,8 @@ class SessionData(TypedDict):
 
     path: str
     session_id: str
+    id: str | None
+    parent: str | None
     project: str
     title: str
     start: datetime | None
@@ -88,8 +90,11 @@ def _transcripts() -> list[Path]:
         Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent")
         / "sessions"
     )
-    files = [*claude.glob("*/*.jsonl"), *pi.rglob("*.jsonl")]
-    return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
+    return sorted(
+        [*claude.glob("*/*.jsonl"), *pi.rglob("*.jsonl")],
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
 
 
 def _is_fork(path: Path) -> bool:
@@ -102,10 +107,12 @@ def _started_in(
 ) -> list[SessionData]:
     """Parse the transcripts whose session started in [since, until)."""
     end = until or datetime.max.replace(tzinfo=UTC)
-    recent = (p for p in paths if p.stat().st_mtime >= since.timestamp())
     return [
         s
-        for s in map(parse_session, recent)
+        for s in map(
+            parse_session,
+            (p for p in paths if p.stat().st_mtime >= since.timestamp()),
+        )
         if s["start"] and since <= s["start"] < end
     ]
 
@@ -221,7 +228,7 @@ def parse_session(path: Path) -> SessionData:
     title = path.stem[:12]
     project = path.parent.name
     start: datetime | None = None
-    header_start: datetime | None = None
+    header: dict[str, Any] = {}
     cause: str | None = None
     request_ids: set[str] = set()
 
@@ -231,12 +238,11 @@ def parse_session(path: Path) -> SessionData:
         except (json.JSONDecodeError, UnicodeDecodeError):
             continue
         msg_type = obj.get("type")
-        entry_time = _time(obj.get("timestamp", ""))
         if msg_type == "session":
-            header_start = header_start or entry_time
+            header = header or obj
             project = Path(obj.get("cwd", project)).name
         else:
-            start = start or entry_time
+            start = start or _time(obj.get("timestamp", ""))
         if msg_type == "ai-title":
             title = obj.get("aiTitle", title)
         elif msg_type == "system" and obj.get("subtype") == "compact_boundary":
@@ -277,9 +283,11 @@ def parse_session(path: Path) -> SessionData:
     return {
         "path": str(path),
         "session_id": path.stem,
+        "id": header.get("id"),
+        "parent": header.get("piContextFork", {}).get("parentSessionId"),
         "project": project,
         "title": title,
-        "start": start or header_start,
+        "start": start or _time(header.get("timestamp", "")),
         "messages": messages,
         "requests": requests,
     }
@@ -538,8 +546,11 @@ def extract_recurring_failures(sessions: list[SessionData]) -> list[dict[str, An
             _add_error_texts(
                 entry, [r["error_text"] for r in failed if r["subcommand"] == key]
             )
-    recurring = [entry for entry in found.values() if entry["sessions"] >= 2]
-    return sorted(recurring, key=lambda e: (e["sessions"], e["failures"]), reverse=True)
+    return sorted(
+        [entry for entry in found.values() if entry["sessions"] >= 2],
+        key=lambda e: (e["sessions"], e["failures"]),
+        reverse=True,
+    )
 
 
 def extract_tool_patterns(session: SessionData) -> Counter[str]:
@@ -677,9 +688,13 @@ def main(argv: list[str] | None = None) -> None:
         ]
         starts = [s["start"] for s in sessions if s["start"]]
         if starts:
-            sessions += _started_in(
-                [p for p in paths if _is_fork(p)], min(starts), None
-            )
+            forks = _started_in([p for p in paths if _is_fork(p)], min(starts), None)
+            while kept := [
+                f
+                for f in forks
+                if f not in sessions and f["parent"] in {s["id"] for s in sessions}
+            ]:
+                sessions += kept
     if not sessions:
         json.dump({"error": "No transcripts found", "sessions_analysed": 0}, sys.stdout)
         return
@@ -729,7 +744,7 @@ def main(argv: list[str] | None = None) -> None:
             long_sessions.append(meta)
 
     result = {
-        "sessions_analysed": len(sessions),
+        "sessions_analysed": sum(not _is_fork(Path(s["path"])) for s in sessions),
         "corrections": all_corrections,
         "retries": all_retries,
         "long_sessions": long_sessions,
