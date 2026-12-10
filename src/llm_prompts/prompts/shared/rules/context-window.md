@@ -4,8 +4,8 @@
 - Where code (a script, hook or injected context) can do a step, MUST do it in code, deterministically, not with a model call
 {% if AGENT != "pi" %}
 - SHOULD use dedicated read/search/edit/write tools over shell commands for file operations - a dedicated tool returns only the relevant content
+- MUST NOT read or filter a whole file's contents via shell commands (e.g. `cat`, `grep`, `head`, `tail`) when a dedicated read/search tool is available
 {% endif %}
-- MUST NOT read or filter a whole file's contents via shell commands (e.g. {% if AGENT != "pi" %}`cat`, {% endif %}`grep`, `head`, `tail`) when a dedicated read/search tool is available
 - MUST NOT read an entire large file at once. MUST search it with a targeted query/pattern, or read it in bounded chunks.
   Except: MUST read a skill or workflow, and every file it links or names for the task, in full before following it - in bounded chunks where large,
   with any capped or truncated result fetched to its end. A search or partial read MUST NOT replace the full read
