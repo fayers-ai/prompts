@@ -2,39 +2,22 @@
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import json
-from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
 import pytest
-from conftest import FakeSubprocess, run_capturing_exit
+from conftest import FakeSubprocess, load_skill_script, run_capturing_exit
 
 from llm_prompts import cli
-
-_SCRIPT = (
-    Path(__file__).parent.parent
-    / "src"
-    / "llm_prompts"
-    / "prompts"
-    / "shared"
-    / "skills"
-    / "pr-review"
-    / "filter_findings.py"
-)
 
 
 @pytest.fixture
 def mod() -> ModuleType:
     """Load the filter_findings script as a module."""
-    spec = importlib.util.spec_from_file_location("filter_findings", _SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_skill_script("pr-review", "filter_findings.py")
 
 
 def _run(

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import json
 import os
@@ -19,6 +18,7 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from conftest import load_skill_script
 
 _SKILL = (
     Path(__file__).parent.parent
@@ -40,12 +40,7 @@ pytestmark = [
 @cache
 def _focus_module() -> ModuleType:
     """The focus script, loaded once so setup calls run in-process."""
-    spec = importlib.util.spec_from_file_location("focus", _SKILL / "focus.py")
-    assert spec
-    assert spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_skill_script("eagle-vision", "focus.py")
 
 
 @dataclass

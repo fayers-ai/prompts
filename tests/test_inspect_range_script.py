@@ -2,53 +2,16 @@
 
 from __future__ import annotations
 
-import importlib.util
-import json
-from pathlib import Path
 from types import ModuleType
-from unittest.mock import patch
 
 import pytest
-from conftest import FakeSubprocess
-
-_SCRIPT = (
-    Path(__file__).parent.parent
-    / "src"
-    / "llm_prompts"
-    / "prompts"
-    / "shared"
-    / "skills"
-    / "git-usage"
-    / "inspect_range.py"
-)
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("inspect_range", _SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from conftest import FakeSubprocess, load_skill_script, run_script_main
 
 
 @pytest.fixture
 def mod() -> ModuleType:
     """Load the inspect_range script as a module."""
-    return _load()
-
-
-def _run_main(
-    mod: ModuleType, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, dict[str, object]]:
-    with (
-        patch("sys.argv", ["inspect_range.py", *args]),
-        pytest.raises(SystemExit) as exc,
-    ):
-        mod.main()
-    code = exc.value.code
-    assert isinstance(code, int)
-    payload: dict[str, object] = json.loads(capsys.readouterr().out)
-    return code, payload
+    return load_skill_script("git-usage", "inspect_range.py")
 
 
 class TestMain:
@@ -75,7 +38,7 @@ class TestMain:
         )
         fake_subprocess.on("rev-list", stdout="abc123\ndef456\n")
 
-        code, result = _run_main(mod, capsys)
+        code, result = run_script_main(mod, capsys)
 
         assert code == 0
         assert result["safe_to_rewrite"] is True
@@ -98,7 +61,7 @@ class TestMain:
         fake_subprocess.on_match(lambda argv: "^@{u}" in argv, stdout="abc123\n")
         fake_subprocess.on("rev-list", stdout="abc123\n")
 
-        code, result = _run_main(mod, capsys)
+        code, result = run_script_main(mod, capsys)
 
         assert code == 1
         assert result["safe_to_rewrite"] is False
@@ -125,7 +88,7 @@ class TestMain:
         )
         fake_subprocess.on("rev-list", stdout="abc123\ndef456\n")
 
-        code, result = _run_main(mod, capsys)
+        code, result = run_script_main(mod, capsys)
 
         assert code == 1
         assert result["safe_to_rewrite"] is False
@@ -149,7 +112,7 @@ class TestMain:
         fake_subprocess.on_match(lambda argv: "^@{u}" in argv, stdout="def456\n")
         fake_subprocess.on("rev-list", stdout="abc123\ndef456\n")
 
-        code, result = _run_main(mod, capsys, "root")
+        code, result = run_script_main(mod, capsys, "root")
 
         assert code == 1
         assert result["safe_to_rewrite"] is False
@@ -176,7 +139,7 @@ class TestMain:
         )
         fake_subprocess.on("rev-list", stdout="abc123\ndef456\n")
 
-        code, result = _run_main(mod, capsys)
+        code, result = run_script_main(mod, capsys)
 
         assert code == 0
         assert result["safe_to_rewrite"] is True
@@ -193,6 +156,6 @@ class TestMain:
         fake_subprocess.on("rev-parse", "--abbrev-ref", "@{u}", returncode=128)
         fake_subprocess.on("log", "--reverse", returncode=128)
 
-        code, _ = _run_main(mod, capsys)
+        code, _ = run_script_main(mod, capsys)
 
         assert code == 2

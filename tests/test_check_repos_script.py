@@ -2,39 +2,19 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
 
 import pytest
-from conftest import FakeSubprocess
-
-_SCRIPT = (
-    Path(__file__).parent.parent
-    / "src"
-    / "llm_prompts"
-    / "prompts"
-    / "shared"
-    / "skills"
-    / "git-usage"
-    / "check_repos.py"
-)
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("check_repos", _SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from conftest import FakeSubprocess, load_skill_script
 
 
 @pytest.fixture
 def mod() -> ModuleType:
     """Load the check_repos script as a module."""
-    return _load()
+    return load_skill_script("git-usage", "check_repos.py")
 
 
 class TestInspectRepo:

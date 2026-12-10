@@ -2,39 +2,20 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from conftest import load_skill_script
 import pytest
-
-_SCRIPT = (
-    Path(__file__).parent.parent
-    / "src"
-    / "llm_prompts"
-    / "prompts"
-    / "shared"
-    / "skills"
-    / "retrospective"
-    / "extract_signals.py"
-)
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("extract_signals", _SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.fixture
 def mod() -> ModuleType:
     """Load the extract_signals script as a module."""
-    return _load()
+    return load_skill_script("retrospective", "extract_signals.py")
 
 
 def _assistant(tool_id: str, name: str, command: str = "") -> dict[str, Any]:

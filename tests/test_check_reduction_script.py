@@ -2,53 +2,16 @@
 
 from __future__ import annotations
 
-import importlib.util
-import json
-from pathlib import Path
 from types import ModuleType
-from unittest.mock import patch
 
 import pytest
-from conftest import FakeSubprocess
-
-_SCRIPT = (
-    Path(__file__).parent.parent
-    / "src"
-    / "llm_prompts"
-    / "prompts"
-    / "shared"
-    / "skills"
-    / "tidy-code"
-    / "check_reduction.py"
-)
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("check_reduction", _SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from conftest import FakeSubprocess, load_skill_script, run_script_main
 
 
 @pytest.fixture
 def mod() -> ModuleType:
     """Load the check_reduction script as a module."""
-    return _load()
-
-
-def _run_main(
-    mod: ModuleType, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, dict[str, object]]:
-    with (
-        patch("sys.argv", ["check_reduction.py", *args]),
-        pytest.raises(SystemExit) as exc,
-    ):
-        mod.main()
-    code = exc.value.code
-    assert isinstance(code, int)
-    payload: dict[str, object] = json.loads(capsys.readouterr().out)
-    return code, payload
+    return load_skill_script("tidy-code", "check_reduction.py")
 
 
 class TestParseNumstat:
@@ -100,7 +63,7 @@ class TestMain:
     ) -> None:
         fake_subprocess.on("diff", "--numstat", stdout="1\t5\tf.txt\n")
 
-        code, result = _run_main(mod, capsys)
+        code, result = run_script_main(mod, capsys)
 
         assert result["pass"] is True
         assert code == 0
@@ -113,7 +76,7 @@ class TestMain:
     ) -> None:
         fake_subprocess.on("diff", "--numstat", stdout="20\t1\tf.txt\n")
 
-        code, result = _run_main(mod, capsys)
+        code, result = run_script_main(mod, capsys)
 
         assert result["pass"] is False
         assert code == 1

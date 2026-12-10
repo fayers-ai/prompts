@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 from types import ModuleType
@@ -10,33 +9,16 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from conftest import FakeSubprocess
+from conftest import FakeSubprocess, load_skill_script, skill_script_path
 
-_SCRIPT = (
-    Path(__file__).parent.parent
-    / "src"
-    / "llm_prompts"
-    / "prompts"
-    / "shared"
-    / "skills"
-    / "git-usage"
-    / "rewrite_range.py"
-)
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("rewrite_range", _SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+_SCRIPT = skill_script_path("git-usage", "rewrite_range.py")
 
 
 @pytest.fixture
 def mod(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     """Load the rewrite_range script as a module."""
     monkeypatch.syspath_prepend(str(_SCRIPT.parent))
-    return _load()
+    return load_skill_script("git-usage", "rewrite_range.py")
 
 
 class TestBuildSequenceScript:

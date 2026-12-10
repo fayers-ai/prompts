@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import shutil
 import subprocess
@@ -17,26 +16,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from conftest import FakeSubprocess
-
-_SCRIPT = (
-    Path(__file__).parent.parent
-    / "src"
-    / "llm_prompts"
-    / "prompts"
-    / "shared"
-    / "skills"
-    / "eagle-vision"
-    / "focus.py"
-)
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("focus", _SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from conftest import FakeSubprocess, load_skill_script
 
 
 @pytest.fixture(autouse=True)
@@ -60,7 +40,7 @@ def fake_shell(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def mod() -> ModuleType:
     """Load the focus script as a module."""
-    return _load()
+    return load_skill_script("eagle-vision", "focus.py")
 
 
 class TestRenderNodeFile:
