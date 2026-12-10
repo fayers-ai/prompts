@@ -33,5 +33,5 @@ export function longFilesNote(dir: string, task: string, limit?: number, testPat
 		.filter((entry): entry is readonly [string, number, number, number] => typeof entry[2] === "number" && typeof entry[3] === "number" && entry[1] >= entry[2] - NEAR_LINES);
 	if (!long.length) return "";
 	const [, , max, grown] = long[0];
-	return `The task names files within ${NEAR_LINES} lines of their file-length limit or over it: ${long.map(([file, lines, fileMax]) => `${file} (${lines}/${fileMax})`).join(", ")}. The file-length check fails a new file over its limit. An existing file may grow up to ${Math.round((grown / max - 1) * 100)}% over its limit. Test files are exempt.\n`;
+	return `The task names files within ${NEAR_LINES} lines of their file-length limit or over it: ${long.map(([file, lines, fileMax]) => `${file} (${lines}/${fileMax})`).join(", ")}. The file-length check fails a new file over its limit. An existing file may grow up to ${Math.round((grown / max - 1) * 100)}% over its limit. Test files are exempt. Consider splitting a long file into several files, or making a new module folder for them.\n`;
 }

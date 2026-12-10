@@ -12,7 +12,7 @@ description: "Check changed code and tests against the coding rules and fix what
 
 - Each behaviour has one source of truth. A copy of existing logic MUST become a call to it.
 - Specific behaviour lives in a shared area or an overridable stub. Code is as generic as it can be.
-- A long file or function MUST be split. Near-duplicate code MUST be shared.
+- A long file or function MUST be split. For a file, consider several files or a new module folder. Near-duplicate code MUST be shared.
 - A comment MUST NOT restate the code or the description of the change. A comment is allowed only where the code would mislead without it.
 - Control flow MUST stay simple. Deep nesting and long chains of conditions MUST be flattened.
 
