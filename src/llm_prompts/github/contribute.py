@@ -1514,22 +1514,34 @@ def _current_ref(repo: Path, base: str, entry: WorktreeEntry) -> str | None:
 
 
 def _tips(repo: Path, base: str, entries: Sequence[WorktreeEntry]) -> list[Tip]:
-    """Return each entry's commits on the base, taken from its recorded remote head when that is ahead of its local branch."""
-    tips = []
-    for entry in entries:
-        if (ref := _current_ref(repo, base, entry)) is None:
-            missing = f"its remote head {entry.remote_head} could not be fetched"
-            tips.append(Tip(entry, base, [], missing))
-            continue
-        tips.append(
+    """Return each entry's commits on the base, taken from its recorded remote head when that is ahead of its local branch, skipping one whose branch went while it was read."""
+    return [_tip(repo, base, entry, entries) for entry in entries]
+
+
+def _tip(
+    repo: Path, base: str, entry: WorktreeEntry, entries: Sequence[WorktreeEntry]
+) -> Tip:
+    try:
+        return (
             Tip(
+                entry,
+                base,
+                [],
+                f"its remote head {entry.remote_head} could not be fetched",
+            )
+            if (ref := _current_ref(repo, base, entry)) is None
+            else Tip(
                 entry,
                 base,
                 _commit_shas(repo, base, ref),
                 _skip_reason(repo, base, entry, ref, entries),
             )
         )
-    return tips
+    except subprocess.CalledProcessError:
+        _refs_moved()
+        if _branch_exists(repo, entry.branch):
+            raise
+        return Tip(entry, base, [], "the branch is gone")
 
 
 _diffs: dict[tuple[Path, str, str], Diff] = {}
