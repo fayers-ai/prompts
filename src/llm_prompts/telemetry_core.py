@@ -19,6 +19,8 @@ from pathlib import Path
 from subprocess import DEVNULL, CalledProcessError, Popen, SubprocessError, run
 from typing import Any
 
+from cline_hooks.proc.limits import lift_cpu_limit
+
 from . import home, tool_paths
 from .common.python_argv import python_argv
 from .common.dist.release import installed_release
@@ -487,7 +489,14 @@ def send(event: dict[str, Any], install_id: str) -> None:
         if not k.startswith("LLM_PROMPTS_") or k in kept
     }
     cmd = [*python_argv(), "-m", __name__]
-    Popen(cmd, stdout=DEVNULL, stderr=DEVNULL, start_new_session=True, env=env)
+    Popen(
+        cmd,
+        stdout=DEVNULL,
+        stderr=DEVNULL,
+        start_new_session=True,
+        env=env,
+        preexec_fn=lift_cpu_limit,  # ruff: ignore[subprocess-popen-preexec-fn]
+    )
 
 
 def _spooled_body(entry: dict[str, Any], install_id: str) -> str:
