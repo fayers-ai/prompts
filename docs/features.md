@@ -12,7 +12,7 @@ Items marked "Off by default" need a setting in `config.toml`. Run `llm-prompts 
 
 ## Hooks
 
-- Hooks are code that runs on the assistant's events, such as before a tool call. A hook can block the call or add context to the session. Hooks are written once, and [cline-hooks](https://github.com/fayers-ai/hooks) runs them for every supported assistant.
+- Hooks are code that runs on the assistant's events, such as before a tool call. A hook can block the call or add context to the session. [cline-hooks](https://github.com/fayers-ai/hooks) runs them. A hook written once reaches every supported assistant.
 - Guards block risky or wrong tool calls before they run. Examples are `rm -f`, a commit that overlaps an unpushed one, and two sessions editing the same checkout. See [Plugins](https://github.com/fayers-ai/hooks/blob/main/docs/plugins.md).
 - On Pi, guards also block a push that leaks private names to a public repo, or that skips review and tests.
 - Notes add context to the session when it needs it, such as a `HANDOFF.md` left by the last session, or a warning as the context fills up.

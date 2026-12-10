@@ -24,7 +24,7 @@ llm-prompts --help             # all commands and flags
 
 ## Features
 
-- Write a rule or skill once, and every supported assistant gets it.
+- Write a behaviour once, as a rule, skill or hook, and it reaches every supported assistant.
 - [mcp-memory](https://github.com/fayers-ai/memory) gives the agent a memory that lasts across sessions. A memory comes up when a tool call, file or message matches it. It can also block a command it knows is wrong.
 - Dreaming cleans up stale or duplicate memories while idle. Off by default. See [Dreaming](https://github.com/fayers-ai/memory/blob/main/docs/configuration.md#dreaming).
 - Hooks run on the assistant's events, such as before a tool call. Guards use them to block risky calls like `rm -f` or two sessions editing the same checkout. See [cline-hooks](https://github.com/fayers-ai/hooks).
