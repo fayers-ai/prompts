@@ -1,5 +1,6 @@
 // Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
 import { INVALID_JSON, RECENT_FINDINGS, askGrouped, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, sourceNotes, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
+import '../../core/watcher-sources/index.js'
 
 const WATCHERS_FILE = new URL('../../watchers.json', import.meta.url).pathname
 

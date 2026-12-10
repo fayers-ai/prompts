@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -134,3 +135,47 @@ def test_claude_version_warns_when_the_output_has_no_version(
     with patch("llm_prompts.install.shutil.which", return_value="/bin/claude"):
         assert _claude_version() is None
     assert "Could not read the Claude Code version" in capsys.readouterr().err
+
+
+@pytest.mark.real_io
+def test_overlay_watcher_sources_merge_into_both_installs(
+    tmp_path: Path, isolated_config_dir: Path
+) -> None:
+    home = tmp_path / "home"
+    overlays = [tmp_path / "first", tmp_path / "second"]
+    for overlay, text in zip(overlays, ("first", "second"), strict=True):
+        (overlay / "watcher-sources").mkdir(parents=True)
+        (overlay / "watcher-sources/tickets.js").write_text(f"// {text}")
+    (overlays[0] / "watcher-sources/other.js").write_text("globalThis.loaded = true")
+    (overlays[0] / "watcher-sources/broken.js").write_text("throw new Error('boom')")
+
+    with (
+        patch("llm_prompts.install.Path.home", return_value=home),
+        patch("llm_prompts.install._claude_version", return_value=(2, 1, 336)),
+        patch("llm_prompts.install._discover_overlay_paths", return_value=overlays),
+        patch(
+            "llm_prompts.render.manifest.manifest_path",
+            return_value=tmp_path / "installed.json",
+        ),
+        patch("llm_prompts.install._running_as_installed_tool", return_value=True),
+    ):
+        install_main(["claude-code", "pi"])
+
+    cores = [home / ".claude/skills/fai/core", *home.glob(".pi/agent/extensions/core")]
+    assert len(cores) == 2
+    for core in cores:
+        assert (core / "watcher-sources/tickets.js").read_text() == "// second"
+        result = subprocess.run(
+            [  # ruff: ignore[start-process-with-partial-path]
+                "node",
+                "--input-type=module",
+                "-e",
+                "await import(process.argv[1]); console.log(globalThis.loaded)",
+                str(core / "watcher-sources/index.js"),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.stdout.strip() == "true"
+        assert "watcher source broken.js skipped" in result.stderr
