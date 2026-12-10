@@ -5347,3 +5347,15 @@ def test_pending_conflicts_ignore_unpushed_commits_on_unselected_branches(
     assert project.run(apply=True, only="feat/a") == 0
 
     assert "conflicts with PR #101" not in capsys.readouterr().out
+
+
+def test_an_open_pr_branch_whose_worktree_is_gone_is_kept_and_copied_into_main(
+    project: Project, pushed: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(project.repo, "worktree", "remove", "--force", str(pushed))
+
+    assert project.run(apply=True) == 0
+
+    assert [e.branch for e in project.entries()] == ["feat/a"]
+    assert project.main_subjects() == ["feat: a"]
+    assert "worktree is gone; forgotten" not in capsys.readouterr().out
