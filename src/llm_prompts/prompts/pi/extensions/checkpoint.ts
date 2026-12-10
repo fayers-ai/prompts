@@ -78,13 +78,15 @@ function forkStarts(entries: Projected[]): { callId: string; names: string[] }[]
 	});
 }
 
-/** The call id a rewind target names: a mark, `-N` (the Nth call back), `<tool>#<n>` (the nth call of that tool back) or `fork:<name>` (the latest call that started that fork). */
+/** The call id a rewind target names: a mark, `-N` (the Nth call back), `<tool>#<n>` (the nth call of that tool back), `call:<toolCallId>` (that exact call) or `fork:<name>` (the latest call that started that fork). */
 function resolve(entries: Projected[], target: string): string | undefined {
 	const mark = visibleMarks(entries).find((candidate) => candidate.name === target);
 	if (mark) return mark.callId;
 	const calls = recentCalls(entries);
 	const fork = /^fork:(.+)$/.exec(target);
 	if (fork) return forkStarts(entries).find((start) => start.names.includes(fork[1]))?.callId;
+	const exact = /^call:(.+)$/.exec(target);
+	if (exact) return calls.find((call) => call.callId === exact[1])?.callId;
 	const back = /^-([1-9]\d*)$/.exec(target);
 	if (back) return calls[Number(back[1]) - 1]?.callId;
 	const named = /^([^#]+)#([1-9]\d*)$/.exec(target);
@@ -211,7 +213,7 @@ function rewindPlan(entries: Projected[], index: number, tokens: number) {
 	const mark = isCheckpointResult(anchor, "mark") && entries[index].messages.length > 0 ? { target: anchor?.details?.name ?? "", callId: anchor?.toolCallId ?? "" } : undefined;
 	const at = first ? calls.findIndex((call) => call.callId === first.callId) : -1;
 	const before = at < 0 ? undefined : (calls[at + 1] ?? calls[at]);
-	const target = mark ?? (before && { target: `-${calls.indexOf(before) + 1}`, callId: before.callId });
+	const target = mark ?? (before && { target: `call:${before.callId}`, callId: before.callId });
 	if (!target) return;
 	const kept = callIds(entries.find((entry) => callIds(entry.sourceEntry.message).includes(target.callId))?.sourceEntry.message);
 	return { target: target.target, calls: after.filter((call) => !kept.includes(call.callId)).length, tokens };
@@ -289,7 +291,7 @@ export default function (pi: ExtensionAPI) {
 		label: "Checkpoint",
 		executionMode: "sequential",
 		description:
-			"mark: remember this point and return its id (call alone, optional name). rewind (call alone): fold everything after `target` (a mark, default the latest, a tool call: `-N` for the Nth call back, `<tool>#<n>` for the nth call of that tool back, or a built-in: `user` for the last user message, `turn` for the previous exchange, `fork:<name>` for the start of a fork) into `summary` (mode summary) or the raw tool results (mode raw). User messages and the text of replies already sent stay. Later marks and earlier folds inside that region are removed too. The summary must cover the marks and replaces earlier folds in the region, so it must keep their outcomes. The transcript tool still shows them. A raw fold keeps earlier folds' text. Rewinds in place on the same branch, unlike /tree.",
+			"mark: remember this point and return its id (call alone, optional name). rewind (call alone): fold everything after `target` (a mark, default the latest, a tool call: `-N` for the Nth call back, `<tool>#<n>` for the nth call of that tool back, `call:<id>` for an exact call, or a built-in: `user` for the last user message, `turn` for the previous exchange, `fork:<name>` for the start of a fork) into `summary` (mode summary) or the raw tool results (mode raw). User messages and the text of replies already sent stay. Later marks and earlier folds inside that region are removed too. The summary must cover the marks and replaces earlier folds in the region, so it must keep their outcomes. The transcript tool still shows them. A raw fold keeps earlier folds' text. Rewinds in place on the same branch, unlike /tree.",
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("mark"), Type.Literal("rewind")]),
 			name: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_.-]{1,40}$" })),
@@ -313,13 +315,14 @@ export default function (pi: ExtensionAPI) {
 			const target = params.target ?? visible.at(-1);
 			const kept = target === undefined ? undefined : start(entries, target);
 			if (!target || kept === undefined) {
-				const calls = recentCalls(entries)
+				const visibleCalls = recentCalls(entries);
+				const calls = visibleCalls
 					.slice(0, RECENT_CALLS)
-					.map((call, index) => `-${index + 1} ${call.name} ${JSON.stringify(call.args)}`);
+					.map((call, index) => `-${index + 1} call:${call.callId} ${call.name} ${JSON.stringify(call.args)}`);
 				const marks = visible.length ? `a mark (${visible.join(", ")})` : "a mark (none yet)";
 				const reason = target && RESERVED_NAMES.includes(target) ? " (no user message)" : "";
 				throw new Error(
-					`${target ? `unknown checkpoint "${target}"${reason}` : "no marks to rewind to"}. Target ${[marks, ...builtIns(entries)].join(", ")}, -N for the Nth tool call back, or <tool>#<n> for the nth call of that tool back.${calls.length ? `\nRecent calls:\n${calls.join("\n")}` : ""}`,
+					`${target ? `unknown checkpoint "${target}"${reason}` : "no marks to rewind to"}. Target ${[marks, ...builtIns(entries)].join(", ")}, -N for the Nth tool call back, <tool>#<n> for the nth call of that tool back, or call:<id> for an exact call (only ${visibleCalls.length} ${visibleCalls.length === 1 ? "call" : "calls"} visible).${calls.length ? `\nRecent calls:\n${calls.join("\n")}` : ""}`,
 				);
 			}
 			const mode = params.mode ?? "summary";

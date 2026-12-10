@@ -219,6 +219,16 @@ describe("rewinding to a tool call", () => {
 		assert.match(out.entries.at(-1).content, /to "bash#2"\] The steps since call "bash#2" were run/);
 	});
 
+	test("a call:<id> target keeps naming that call after more calls", async () => {
+		const more = [...CALLS.slice(0, -1), call("a5", ["c5", "bash", { command: "ls" }]), result("r5", "c5", "bash", "x"), CALLS.at(-1)!];
+		const { ext, ctx } = await load(more);
+		assert.equal((await rewind(ext, ctx, "call:c3")).details.target, "call:c3");
+		assert.equal((await rewind(ext, ctx, "call:c2")).details.target, "call:c2");
+		const entries = [...more, rewindResult("r4", "c4", "call:c2")];
+		const out = await endTurn((await load(entries)).ext, (await load(entries)).ctx, entries.at(-1), { messageEntryId: "a4", resultIds: ["r4"] });
+		assert.deepEqual(nulled(out), ["a3", "r3", "a5", "r5", "a4", "r4"]);
+	});
+
 	test("a system-prompt update entry in the region is kept, not nulled", async () => {
 		const entries = [...CALLS.slice(0, 5), entry("s1", { role: "system", content: "", toolsAdded: [] }), ...CALLS.slice(5), rewindResult("r4", "c4", "-2")];
 		const { ext, ctx } = await load(entries);
@@ -228,7 +238,9 @@ describe("rewinding to a tool call", () => {
 
 	test("an unknown target lists the forms and the recent calls, and no marks gives a clear error", async () => {
 		const { ext, ctx } = await load(CALLS);
-		await assert.rejects(rewind(ext, ctx, "-9"), /-N.*<tool>#<n>[\s\S]*-1 bash \{"command":"pwd"\}[\s\S]*-3 bash/);
+		await assert.rejects(rewind(ext, ctx, "-9"), /-N.*<tool>#<n>.*call:<id>[\s\S]*-1 call:c3 bash \{"command":"pwd"\}[\s\S]*-3 call:c1 bash/);
+		await assert.rejects(rewind(ext, ctx, "-9"), /only 3 calls visible/);
+		await assert.rejects(rewind(ext, ctx, "call:c"), /unknown checkpoint "call:c"/);
 		await assert.rejects(rewind(ext, ctx, "read#2"), /unknown checkpoint "read#2"/);
 		await assert.rejects(rewind(ext, ctx), /no marks/);
 	});
@@ -573,16 +585,21 @@ describe("checkpoint rewind nudge", () => {
 	});
 
 	test("names the call before the run when no mark opened it", async () => {
-		assert.match(fired((await run([1, 1, 1, 1, 1], 1000, "call")).outs)[0], /^\[checkpoint\] rewind to "-6": 5 calls/);
+		const { outs, ext, ctx, step } = await run([1, 1, 1, 1, 1], 1000, "call");
+		assert.match(fired(outs)[0], /^\[checkpoint\] rewind to "call:c2": 5 calls/);
+		await step(sized(1000));
+		await step(sized(1000));
+		const rewound = await ext.tools.checkpoint.execute("cx", { action: "rewind", target: "call:c2", summary: "S" }, undefined, undefined, ctx);
+		assert.equal(rewound.details.target, "call:c2");
 	});
 
 	test("prices only the calls after the rewind boundary, not the first batch that a rewind to its call keeps", async () => {
 		assert.deepEqual(fired((await run([3, 1, 1, 1], 1000, "none")).outs), []);
-		assert.match(fired((await run([3, 1, 1, 1, 1, 1], 1000, "none")).outs)[0], /^\[checkpoint\] rewind to "-8": 5 calls/);
+		assert.match(fired((await run([3, 1, 1, 1, 1, 1], 1000, "none")).outs)[0], /^\[checkpoint\] rewind to "call:c2": 5 calls/);
 	});
 
 	test("resolves the target by call id when the nudge fires in the middle of a parallel batch", async () => {
-		assert.match(fired((await run([1, 1, 1, 3, 1], 1000, "call")).outs)[0], /^\[checkpoint\] rewind to "-7": 6 calls/, "the batch's calls whose results have not landed are removed too");
+		assert.match(fired((await run([1, 1, 1, 3, 1], 1000, "call")).outs)[0], /^\[checkpoint\] rewind to "call:c2": 6 calls/, "the batch's calls whose results have not landed are removed too");
 	});
 
 	test("prices cache writes at the one hour rate when that retention is in use", async () => {
