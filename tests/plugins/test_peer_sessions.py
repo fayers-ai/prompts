@@ -57,9 +57,10 @@ def _fake_run(
     outputs: dict[str, object],
 ) -> Callable[..., subprocess.CompletedProcess[str]]:
     def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
-        if command[0] not in outputs:
+        key = next((k for k in (" ".join(command), command[0]) if k in outputs), None)
+        if key is None:
             raise FileNotFoundError(command[0])
-        return subprocess.CompletedProcess(command, 0, json.dumps(outputs[command[0]]))
+        return subprocess.CompletedProcess(command, 0, json.dumps(outputs[key]))
 
     return run
 
@@ -92,6 +93,27 @@ class TestPeerSessionsBlock:
             "terminal | agent | status | cwd | where\n"
             "t2 | claude | idle | /repo/b | b / 1"
         )
+
+    def test_hc_shows_the_agents_foreground_cwd(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("HERDR_ENV", raising=False)
+        monkeypatch.setenv("HC_TERMINAL_ID", "t1")
+        get = {"cwd": "/repo/b", "foreground": {"name": "claude", "cwd": "/moved"}}
+
+        body = _body(monkeypatch, {"hc ls --json": _HC_LS, "hc get t2 --json": get})
+
+        assert body.splitlines()[-1] == "t2 | claude | idle | /moved | b / 1"
+
+    def test_hc_falls_back_to_the_launch_cwd_when_hc_get_fails(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("HERDR_ENV", raising=False)
+        monkeypatch.setenv("HC_TERMINAL_ID", "t1")
+
+        body = _body(monkeypatch, {"hc ls --json": _HC_LS})
+
+        assert body.splitlines()[-1] == "t2 | claude | idle | /repo/b | b / 1"
 
     def test_herdr_lists_other_panes_by_name(
         self, monkeypatch: pytest.MonkeyPatch

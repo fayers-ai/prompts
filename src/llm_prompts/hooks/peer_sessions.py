@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from typing import TYPE_CHECKING
 
 from cline_hooks.core.plugin import HooksPlugin, hookimpl
@@ -19,14 +20,18 @@ _FIELD_MAX = 80
 _UNSAFE = re.compile(r"[\x00-\x1f\x7f|]+")
 
 
-def _run_json(command: list[str]) -> dict[str, object] | None:
+def _run_json(
+    command: list[str], timeout: float = _LIST_TIMEOUT_S
+) -> dict[str, object] | None:
     """Return a command's parsed JSON object output, or None when it fails."""
+    if timeout <= 0:
+        return None
     try:
         done = subprocess.run(
             command,
             capture_output=True,
             text=True,
-            timeout=_LIST_TIMEOUT_S,
+            timeout=timeout,
             check=True,
         )
         output = json.loads(done.stdout)
@@ -69,18 +74,37 @@ def _herdr_rows(own_pane: str) -> list[str] | None:
     ]
 
 
+def _agent_cwd(terminal: dict[str, object], deadline: float) -> object:
+    """Return the cwd of a terminal's foreground agent, else its launch cwd."""
+    output = _run_json(
+        ["hc", "get", str(terminal["address"]), "--json"], deadline - time.monotonic()
+    )
+    foreground = output.get("foreground") if output else None
+    cwd = foreground.get("cwd") if isinstance(foreground, dict) else None
+    return cwd or terminal.get("cwd")
+
+
 def _hc_rows(own_terminal: str) -> list[str] | None:
     """Return one row per other live terminal that hc detects an agent in."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    deadline = time.monotonic() + _LIST_TIMEOUT_S
     output = _run_json(["hc", "ls", "--json"])
     if output is None:
         return None
-    return [
-        _row(t["address"], t.get("agent"), t["status"], t.get("cwd"), t.get("where"))
+    terminals = [
+        t
         for t in _items(output, "terminals")
         if t.get("address")
         and str(t["address"]) != own_terminal
         and t.get("state") == "live"
         and t.get("status")
+    ]
+    with ThreadPoolExecutor() as pool:
+        cwds = list(pool.map(lambda t: _agent_cwd(t, deadline), terminals))
+    return [
+        _row(t["address"], t.get("agent"), t["status"], cwd, t.get("where"))
+        for t, cwd in zip(terminals, cwds, strict=True)
     ]
 
 
