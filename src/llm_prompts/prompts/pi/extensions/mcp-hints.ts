@@ -1,4 +1,4 @@
-// Helps codemode scripts call MCP tools: parses JSON results, lists tool names and schemas, learns result shapes, and points a direct call to a codemode-only tool at codemode.
+// Helps codemode scripts call MCP tools: parses JSON results, lists tool names and schemas, learns result shapes or reads a declared output schema, and points a direct call to a codemode-only tool at codemode.
 // Config: mcpFullSchemaServers in pi-context/forks.json (from `full_schema_servers` under `[mcp]` in config.toml): the MCP servers whose tools the names list shows with every arg and its full nested type, uncapped
 // Cache: mcp-hints-cache.json in the pi agent directory, holding the schemas and result shapes seen in earlier sessions
 import fs from "node:fs";
@@ -20,7 +20,7 @@ const UNCAPPED = { shapeKeys: Infinity, enumValues: Infinity, shapeDepth: 32 };
 type Caps = { shapeKeys: number; enumValues: number };
 
 type Json = Record<string, unknown>;
-type Schema = { name: string; description: string; parameters?: unknown; resultShape?: string; exposure?: string };
+type Schema = { name: string; description: string; parameters?: unknown; outputSchema?: unknown; resultShape?: string; exposure?: string };
 type Cache = Record<string, Schema>;
 
 const serverOf = (name: string) => MCP_NAME.exec(name)?.[1];
@@ -129,7 +129,9 @@ function listLabel(tool: Schema, full: unknown[]): string {
 }
 
 function hintText(tool: Schema): string | undefined {
-	const shape = tool.resultShape === undefined ? "" : ` Script result .structuredContent: ${tool.resultShape}`;
+	const declared = (tool.outputSchema as { properties?: Json } | undefined)?.properties?.structuredContent;
+	const result = (declared && Object.keys(declared).length ? argType(declared) : undefined) ?? tool.resultShape;
+	const shape = result === undefined ? "" : ` Script result .structuredContent: ${result}`;
 	const full = `Schema of ${tool.name}: ${tool.description} Parameters (JSON Schema): ${JSON.stringify(tool.parameters)}${shape}`;
 	if (full.length <= LIMITS.noteChars) return full;
 	const head = `Schema of ${tool.name}:`;
@@ -166,7 +168,7 @@ function loadCache(live: Schema[]): Cache {
 	const saved = readCache();
 	const servers = new Set(live.map(({ name }) => serverOf(name)));
 	const kept = Object.entries(saved).filter(([name]) => !servers.has(serverOf(name)));
-	const seen = live.map(({ name, description, parameters }) => [name, { name, description, parameters: parameters ?? saved[name]?.parameters, resultShape: saved[name]?.resultShape }] as const);
+	const seen = live.map(({ name, description, parameters, outputSchema }) => [name, { name, description, parameters: parameters ?? saved[name]?.parameters, outputSchema, resultShape: saved[name]?.resultShape }] as const);
 	const next = Object.fromEntries([...kept, ...seen]);
 	if (JSON.stringify(saved) !== JSON.stringify(next)) writeCache(next);
 	return next;

@@ -207,6 +207,25 @@ for (const [label, observations, shape] of [
 	});
 }
 
+const callToolResult = (structuredContent: unknown) => ({ type: "object", properties: { content: { type: "array" }, structuredContent, isError: { type: "boolean" } }, required: ["content"] });
+const DECLARED = { ...SEARCH, outputSchema: callToolResult({ type: "object", properties: { hits: { type: "array", items: { type: "object", properties: { id: { type: "string" }, score: { type: "number" } } } }, total: { type: "number" } } }) };
+
+for (const [label, steps] of [
+	["first-session", [use]],
+	["over-an-observed-shape", [observed({ other: 1 }), ["load", [DECLARED]], use]],
+] as [string, Step[]][]) {
+	test(`a declared output schema gives the note's result shape: ${label}`, async () => {
+		const [note] = notes((await play(steps, [DECLARED])).at(-1));
+		assert.equal(note.split(SHAPE)[1], "{hits: {id, score: number}[], total: number}");
+	});
+}
+
+test("a tool whose server declares no output schema keeps its observed shape", async () => {
+	const undeclared = { ...SEARCH, outputSchema: callToolResult({}) };
+	const [note] = notes((await play([observed({ other: 1 }), ["load", [undeclared]], use], [undeclared])).at(-1));
+	assert.equal(note.split(SHAPE)[1], "{other: number}");
+});
+
 const missing = (toolName: string, isError = true) => ({ message: { role: "toolResult", toolCallId: "t1", toolName, content: [text(`Tool ${toolName} not found`)], isError } });
 
 for (const [label, event, exposure, codemode] of [
