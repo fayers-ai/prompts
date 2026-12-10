@@ -29,7 +29,7 @@ Items marked "Off by default" need a setting in `config.toml`. Run `llm-prompts 
 
 ## Pi
 
-- Forks run tasks in the background. A fork starts from a copy of the session and reuses its prompt cache, so starting one is cheap. Writer forks get their own git worktree. See [Forks](pi.md#forks).
+- Forks run tasks in the background. A fork starts from a copy of the session and reuses its prompt cache, so a side task or research costs less than a whole new agent. Writer forks get their own git worktree. See [Forks](pi.md#forks).
 - The lead tracks each fork's PRs, and wakes when CI fails, a comment lands or a PR merges. See [Work limit](reference.md#work-limit).
 - Finished test runs and long logs shrink to short summaries, so the context stays small. See [Extensions](pi.md#extensions).
 - `/ghost save <name>` saves a run's tool calls, and `ghost_run` replays them without the model.

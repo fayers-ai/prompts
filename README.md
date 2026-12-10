@@ -25,9 +25,11 @@ llm-prompts --help             # all commands and flags
 ## Features
 
 - Write a rule or skill once, and every supported assistant gets it.
-- [mcp-memory](https://github.com/fayers-ai/memory) gives the agent a memory that lasts across sessions. A memory comes up when a tool call, file or message matches it.
+- [mcp-memory](https://github.com/fayers-ai/memory) gives the agent a memory that lasts across sessions. A memory comes up when a tool call, file or message matches it. It can also block a command it knows is wrong.
+- Dreaming cleans up stale or duplicate memories while idle. Off by default. See [Dreaming](https://github.com/fayers-ai/memory/blob/main/docs/configuration.md#dreaming).
 - Hooks run on the assistant's events, such as before a tool call. Guards use them to block risky calls like `rm -f` or two sessions editing the same checkout. See [cline-hooks](https://github.com/fayers-ai/hooks).
-- On Pi, forks run tasks in the background and reuse the session's prompt cache, so starting one is cheap. See [Forks](docs/pi.md#forks).
+- On Pi, forks run tasks in the background and reuse the session's prompt cache, so a side task or research costs less than a whole new agent. See [Forks](docs/pi.md#forks).
+- On Pi, watchers are cheap models that read each turn and flag what you describe, like the agent ignoring an instruction. See [Watchers](docs/reference.md#maintenance-mode).
 - Updates install themselves at session start.
 
 See [Features](docs/features.md) for the full list.
