@@ -1,6 +1,7 @@
-/** The AFK slots-note nudge to staff open work, naming the queued work asks first so main starts them before memory tasks. */
-export const staffNudge = (queued: readonly string[]): string => {
+/** The AFK line that tells main to staff each free writer slot, naming the queued work asks first so main starts them before memory tasks. */
+export const staffLine = (free: number, queued: readonly string[]): string => {
 	const [first, ...rest] = queued;
-	if (!first) return "with a writer slot free, staff open work per the afk skill, such as planned or in-progress memory tasks no fork owns";
-	return `with a writer slot free, start queued work ask ${first} with \`work start\` and a fork${rest.length ? `, then ${rest.join(", ")}` : ""}, before staffing other open work per the afk skill, such as planned or in-progress memory tasks no fork owns`;
+	const memory = "planned or in-progress `task/` entities no fork owns";
+	const what = first ? `start queued work ask ${first} with \`work start\` and a fork${rest.length ? `, then ${rest.join(", ")}` : ""}, before other open work such as ${memory.replace(" `", " memory `")}` : `search memory for ${memory} and start a fork on each`;
+	return `MUST staff ${free} free writer slot${free === 1 ? "" : "s"} while AFK: ${what}, or say why none can start.`;
 };
