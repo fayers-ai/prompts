@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { skipsTurn, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher.js";
+import { skipsTurn, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
 
 const FOUND = JSON.stringify({ new_ask: { quote: "fix the cache crash", confidence: 0.9 }, overlap_ask: null, overlap_issue: null, overlap_fork: null });

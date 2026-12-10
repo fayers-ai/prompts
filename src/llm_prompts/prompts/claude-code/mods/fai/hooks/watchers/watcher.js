@@ -1,5 +1,5 @@
 // Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
-import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, skipsTurn, sourceNotes, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
+import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, skipsTurn, sourceNotes, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher/index.js'
 import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, shortlist } from '../../core/readers/index.js'
 import '../../core/watcher-sources/index.js'
 import { forkTasks } from '../agents/fork.js'

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { knownWork } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher.js";
+import { knownWork } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { registryOf } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { fileOf, writeFile } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/store.ts";
 import { forksAgentDir, loadExtension, tempDir, useEnv } from "../helpers.ts";
@@ -68,7 +68,7 @@ describe("watcher readers", () => {
 
 describe("watcher source map", () => {
 	test("a source registered through one import of the core is read through another", async () => {
-		const core = "../../../src/llm_prompts/prompts/pi/extensions/core/watcher.js";
+		const core = "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 		const writer = await import(`${core}?writer`);
 		const reader = await import(`${core}?reader`);
 		writer.registerSource("shared", async () => "seen");

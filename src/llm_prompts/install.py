@@ -3932,7 +3932,7 @@ def _install_claude_mods(
 
     Returns:
         Names of the installed plugins; a later source wins on a name collision.
-        Each plugin also gets ``watchers.json``, the watcher settings ``core/watcher.js`` reads.
+        Each plugin also gets ``watchers.json``, the watcher settings ``core/watcher/index.js`` reads.
     """
     from .config.settings import configured
 

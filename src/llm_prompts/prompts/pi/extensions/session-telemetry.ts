@@ -7,7 +7,7 @@ import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { SAVED_EVENT } from "./context-dedupe.ts";
-import { WATCHER_EVENT } from "./core/watcher.js";
+import { WATCHER_EVENT } from "./core/watcher/index.js";
 
 type Clock = { inference?: number; tools: number; userTools: number; prompts: number; last: number; idleSince?: number; prCalls: Set<string> };
 type Totals = { model: string; calls: number; cost: number; context: number; peak: number; cacheRead: number; inputTokens: number; outputTokens: number; cacheWriteTokens: number; toolMs: Record<string, number>; shellMs: Record<string, number>; compactions: number; dedupeChars: number; inferenceMs: number; commandMs: number; userMs: number; startedAt: number; clock: Clock };
