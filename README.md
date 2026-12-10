@@ -244,7 +244,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      305 |        1 |     99% |       547 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       69 |        0 |    100% |           |
-| tests/conftest.py                                                        |      548 |       26 |     95% |186, 339-340, 343, 346, 349, 360, 416, 499-510, 515-517, 535-536, 550, 619-623, 718, 953, 993, 1003, 1190, 1217 |
+| tests/conftest.py                                                        |      565 |       26 |     95% |190, 384-385, 388, 391, 394, 405, 461, 544-555, 560-562, 580-581, 595, 664-668, 763, 998, 1038, 1048, 1235, 1262 |
 | tests/contribute/test\_any\_repo.py                                      |      117 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_guard.py                                          |       19 |        0 |    100% |           |
@@ -292,9 +292,9 @@
 | tests/test\_agent\_levels.py                                             |       16 |        0 |    100% |           |
 | tests/test\_artifact\_text.py                                            |       43 |        0 |    100% |           |
 | tests/test\_auto\_update.py                                              |      382 |        0 |    100% |           |
-| tests/test\_build\_wave.py                                               |      282 |        1 |     99% |       112 |
-| tests/test\_check\_reduction\_script.py                                  |       61 |        0 |    100% |           |
-| tests/test\_check\_repos\_script.py                                      |       67 |        0 |    100% |           |
+| tests/test\_build\_wave.py                                               |      277 |        1 |     99% |       107 |
+| tests/test\_check\_reduction\_script.py                                  |       43 |        0 |    100% |           |
+| tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |       85 |        0 |    100% |           |
 | tests/test\_cli.py                                                       |     1269 |        1 |     99% |      1523 |
@@ -307,10 +307,10 @@
 | tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      508 |        0 |    100% |           |
 | tests/test\_contribute\_worktrees.py                                     |     2966 |        0 |    100% |           |
-| tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
+| tests/test\_e2e\_git.py                                                  |      449 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
-| tests/test\_filter\_findings\_script.py                                  |       95 |        0 |    100% |           |
-| tests/test\_focus.py                                                     |     1067 |        1 |     99% |        52 |
+| tests/test\_filter\_findings\_script.py                                  |       88 |        0 |    100% |           |
+| tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
 | tests/test\_fork\_limits.py                                              |       71 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      182 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
@@ -319,7 +319,7 @@
 | tests/test\_home.py                                                      |      112 |        0 |    100% |           |
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
 | tests/test\_hooks.py                                                     |     1105 |        0 |    100% |           |
-| tests/test\_inspect\_range\_script.py                                    |       89 |        0 |    100% |           |
+| tests/test\_inspect\_range\_script.py                                    |       71 |        0 |    100% |           |
 | tests/test\_install.py                                                   |     1842 |        0 |    100% |           |
 | tests/test\_install\_agents.py                                           |      681 |        0 |    100% |           |
 | tests/test\_install\_antigravity.py                                      |       62 |        4 |     94% |     20-23 |
@@ -354,9 +354,9 @@
 | tests/test\_quality\_scope.py                                            |       88 |        0 |    100% |           |
 | tests/test\_removed\_agents\_notice.py                                   |       29 |        0 |    100% |           |
 | tests/test\_render\_template.py                                          |      186 |        0 |    100% |           |
-| tests/test\_retrospective\_extract.py                                    |      215 |        0 |    100% |           |
+| tests/test\_retrospective\_extract.py                                    |      208 |        0 |    100% |           |
 | tests/test\_review\_limit.py                                             |      111 |        0 |    100% |           |
-| tests/test\_rewrite\_range\_script.py                                    |       96 |        0 |    100% |           |
+| tests/test\_rewrite\_range\_script.py                                    |       89 |        0 |    100% |           |
 | tests/test\_services.py                                                  |       34 |        0 |    100% |           |
 | tests/test\_session\_start\_checklist.py                                 |       38 |        0 |    100% |           |
 | tests/test\_settings.py                                                  |      196 |        0 |    100% |           |
@@ -373,7 +373,7 @@
 | tests/test\_telemetry.py                                                 |      717 |        0 |    100% |           |
 | tests/test\_telemetry\_core.py                                           |      275 |        1 |     99% |       130 |
 | tests/test\_telemetry\_dedupe.py                                         |        8 |        0 |    100% |           |
-| tests/test\_todos\_script.py                                             |       88 |        0 |    100% |           |
+| tests/test\_todos\_script.py                                             |       82 |        0 |    100% |           |
 | tests/test\_tool\_paths.py                                               |       43 |        0 |    100% |           |
 | tests/test\_tool\_settings.py                                            |      149 |        0 |    100% |           |
 | tests/test\_uninstall.py                                                 |      186 |        0 |    100% |           |
@@ -397,7 +397,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **53203** |  **952** | **98%** |           |
+| **TOTAL**                                                                | **53132** |  **952** | **98%** |           |
 
 
 ## Setup coverage badge
