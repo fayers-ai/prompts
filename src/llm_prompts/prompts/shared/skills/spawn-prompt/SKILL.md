@@ -28,7 +28,7 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 - where others edit the same files: its own paths, and that it MUST NOT touch or repair theirs, even half-written.
 - lint/format/test conventions: package config outranks memory/global preferences - MUST match the file edited.
 - where the prompt pins a shape (signature, return type, format) and says match a sibling, MUST reconcile them.
-- for code/prose, the output-size limit - minimal diff, no unrequested comments/refactors/reformatting, terse report.
+- for code/prose, the output-size limit - minimal diff, no unrequested refactors or reformatting, no comment that restates the code or the change description, terse report.
 - for a UI/visual change: test-runs.md's rendered check, reported as seen - MUST NOT accept "done" from a test pass or "folded into another slice".
 - for a shell-restricted delegate: name {% if AGENT == "pi" %}`read`/`grep`/`find`{% else %}Read/Grep/Glob{% endif %} to investigate and the exact command it MAY run,
   never implicit {% if AGENT == "pi" %}`bash`{% else %}Bash{% endif %}.
