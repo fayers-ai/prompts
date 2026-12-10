@@ -12,7 +12,6 @@ from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
 from ..pi.context_settings import PI_COUNTS, PI_SETTINGS
-from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import config_path, read_config, redact_credentials
 from .projects import PROJECTS, project_entries, project_value
 from .values.lists import as_list, parse_list, toml_value
@@ -149,7 +148,7 @@ SETTINGS = (
     Setting(
         "work",
         "issue_repos",
-        tuple(f"{OWNER}/{name}" for name in REPO_NAMES),
+        (),
         "`owner/repo` names whose work a GitHub issue tracks. A pi fork or `work start` on an ask in one of them with no linked issue gets a note naming the `work link` fix. Empty turns the note off.",
         rendered=True,
     ),
