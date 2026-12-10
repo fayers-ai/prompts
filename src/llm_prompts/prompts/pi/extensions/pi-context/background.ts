@@ -246,7 +246,7 @@ export class Background {
 		const capacity = this.capacity;
 		if (!capacity) return "";
 		const [writer, reader] = POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (typeof run.stub === "string" ? run.stub : ROLES[run.role as keyof typeof ROLES]?.writes ? "writer" : "reader") === pool).length)));
-		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() && !this.headless ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ": with a writer slot free, staff open work per the afk skill") : ""}]`;
+		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() && !this.headless ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ": with a writer slot free, staff open work per the afk skill, such as planned or in-progress memory tasks no fork owns") : ""}]`;
 	}
 
 	/** One line per live fork whose turns passed a further multiple of `turnLimit` (0 for none), or that ran `intervalMs` (0 for none) since it started or was last noted, with its turns and last tool call. A queued fork, or one with an `llm-prompts watch` call still running, is skipped. Undefined when none. */

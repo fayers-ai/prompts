@@ -29,7 +29,7 @@ test("while AFK is on with no fork live and a writer slot free, main's settle ca
 	registry.start(run("a"));
 	assert.equal(await settle(), undefined);
 	background.cancel("a");
-	const nudge = { entries: [{ type: "custom_message", customType: "pi-context-results", content: "0 forks running while AFK. [slots: 2 writer, 2 reader free: with a writer slot free, staff open work per the afk skill]", display: false }], continue: true };
+	const nudge = { entries: [{ type: "custom_message", customType: "pi-context-results", content: "0 forks running while AFK. [slots: 2 writer, 2 reader free: with a writer slot free, staff open work per the afk skill, such as planned or in-progress memory tasks no fork owns]", display: false }], continue: true };
 	assert.deepEqual(await settle(), nudge);
 	assert.equal(await settle(), undefined);
 	userWrites();
@@ -54,7 +54,7 @@ test("while AFK is on, a digest that would reach an idle main quietly continues 
 	void background.hold();
 	background.finish({ isIdle: () => true } as any, "a", { state: "done", outcome: "done", ref: "rc" }, "OUTCOME done ref:https://github.com/o/r/pull/7");
 	const settled = await settle();
-	assert.deepEqual([settled.continue, settled.entries[0].content], [true, "[fork a done] ref rc\n0 forks still running. [slots: 2 writer, 2 reader free: with a writer slot free, staff open work per the afk skill]"]);
+	assert.deepEqual([settled.continue, settled.entries[0].content], [true, "[fork a done] ref rc\n0 forks still running. [slots: 2 writer, 2 reader free: with a writer slot free, staff open work per the afk skill, such as planned or in-progress memory tasks no fork owns]"]);
 	assert.match((await settle()).entries[0].content, /^0 forks running while AFK\./);
 });
 
