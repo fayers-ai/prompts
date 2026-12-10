@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import json
 import os
-import subprocess
 import sys
 from typing import TYPE_CHECKING
 
 from cline_hooks.state.files.disabled_plugins import disable
 import pytest
 from support.git_repo import git
+from support.hooks.agent_call import assert_blocked, pi_call
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,37 +33,6 @@ def pi_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
     disable("SkillGuardPlugin")
-
-
-def pi_call(
-    tool_name: str,
-    tool_input: dict[str, object],
-    cwd: Path,
-    env: dict[str, str] | None = None,
-) -> subprocess.CompletedProcess[str]:
-    """Run the hook binary on a pi `tool_call` event, as the pi bridge does."""
-    payload = {
-        "hook_event_name": "tool_call",
-        "tool_name": tool_name,
-        "tool_input": tool_input,
-        "cwd": str(cwd),
-        "session_id": "s",
-    }
-    return subprocess.run(
-        [sys.executable, "-m", "cline_hooks"],
-        input=json.dumps(payload) + "\n",
-        env={**os.environ, **(env or {})},
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-
-
-def assert_blocked(run: subprocess.CompletedProcess[str], reason: str) -> None:
-    """Assert a pi block: exit 2, the reason on stderr and no note on stdout."""
-    assert (run.returncode, run.stdout) == (2, ""), run
-    assert reason in run.stderr
 
 
 @pytest.fixture

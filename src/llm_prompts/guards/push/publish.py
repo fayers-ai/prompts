@@ -24,6 +24,7 @@ _ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})|\\(.)", re.DOTALL)
 _MAX_PATH = 4096
 _CHUNK = 1 << 20
 _EXPANDS = re.compile(r"\$\(|`")
+_FILE_FIX = "Remove it, or quote the delimiter of a heredoc that only names the file"
 
 
 def _without_text_heredocs(command: str) -> str:
@@ -138,6 +139,7 @@ def publish_block(
         return None
     tokens = _tokens(command)
     found = _text_hit(command, tokens, names)
+    source, fix = "its text contains", "Remove it"
     if not found:
         pattern = name_pattern(names)
         overlap = max(len(name) for name, _ in names)
@@ -151,11 +153,13 @@ def publish_block(
                     f" cannot read. Use a readable file, then run the call again."
                 )
             if found:
+                source = f"it names `{path}`, whose text contains"
+                fix = _FILE_FIX
                 break
     if not found:
         return None
     name, listing = matched(names, found)
     return (
-        f"MUST NOT send this gh call: its text contains `{name}`, a name listed"
-        f" in {listing}. Remove it, then run the call again."
+        f"MUST NOT send this gh call: {source} `{name}`, a name listed"
+        f" in {listing}. {fix}, then run the call again."
     )
