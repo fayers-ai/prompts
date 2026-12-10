@@ -1031,6 +1031,7 @@ _GATING_FRONTMATTER_KEYS = {
     "audience",
     "generate_variants",
     "load_when",
+    "read_when",
     "roles",
     "rules",
     *_TARGET_GATING_KEYS,
@@ -1124,8 +1125,8 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
             not ``main`` or ``writer``, or is combined with ``paths``, or ``load_when`` is
             empty, has ``env:`` or ``tool:`` without a value, is combined with
             ``paths`` or ``audience: writer``, or has more than one other condition, or one with
-            ``roles`` other than ``lead``. A ``<target>_load_when`` follows
-            the same rules, and may also be ``[]``.
+            ``roles`` other than ``lead``. A ``read_when`` or ``<target>_load_when``
+            follows the same rules, and may also be ``[]``.
     """
     if removed := sorted(k for k in declared if _REMOVED_GATE in k):
         raise ValueError(
@@ -1141,7 +1142,7 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
     if audience and "paths" in declared:
         raise ValueError(f"{label}: audience cannot be combined with paths")
     overrides = [_override_key(t, "load_when") for t in AGENT_CLASSES]
-    for key in (k for k in ("load_when", *overrides) if k in declared):
+    for key in (k for k in ("load_when", "read_when", *overrides) if k in declared):
         if key != "load_when" and declared[key] == ["[]"]:
             continue
         conditions = _conditions(declared[key])
@@ -1928,6 +1929,22 @@ def _materialize_builtin_skill(
     )
 
 
+def _accepts_skill(skill_path: Path, agent_name: str) -> bool:
+    skill_md = skill_path / "SKILL.md"
+    if not skill_md.is_file():
+        return False
+    if not _passes_gate(skill_md, target=agent_name):
+        log(
+            "debug",
+            f"Skipping skill '{skill_path.name}': requires gate not satisfied.",
+        )
+        return False
+    if not _targets_agent(skill_md, agent_name):
+        log("debug", f"Skipping skill '{skill_path.name}': excluded for {agent_name}.")
+        return False
+    return True
+
+
 def _install_skills(
     candidate_dirs: list[Path],
     skills_parent: Path,
@@ -1953,29 +1970,15 @@ def _install_skills(
     """
     dest_root = skills_parent / "skills"
 
-    def gate(skill_path: Path) -> bool:
-        skill_md = skill_path / "SKILL.md"
-        if not skill_md.is_file():
-            return False
-        if not _passes_gate(skill_md, target=agent_name):
-            log(
-                "debug",
-                f"Skipping skill '{skill_path.name}': requires gate not satisfied.",
-            )
-            return False
-        if not _targets_agent(skill_md, agent_name):
-            log(
-                "debug",
-                f"Skipping skill '{skill_path.name}': excluded for {agent_name}.",
-            )
-            return False
-        return True
-
     log("debug", "[shared] Installing skills...")
     managed: set[str] = set()
-    resolved = _resolve_skill_dirs(candidate_dirs, gate)
+    resolved = _resolve_skill_dirs(
+        candidate_dirs, partial(_accepts_skill, agent_name=agent_name)
+    )
     for name, src in resolved:
-        layers = _skill_layers(candidate_dirs, name, gate)
+        layers = _skill_layers(
+            candidate_dirs, name, partial(_accepts_skill, agent_name=agent_name)
+        )
         _materialize_builtin_skill(
             src,
             dest_root / name,
@@ -5801,7 +5804,30 @@ def main(
         skills_dir = skills_parent / "skills"
         skill_owner.prune(skills_dir, managed, _record_change, only is None and trusted)
         _check_unmanaged(skills_dir, managed, f"{skill_agent} skills", is_dir=True)
-        installed_files[skill_agent].extend(str(skills_dir / s) for s in managed)
+        installed_files[skill_agent].extend(
+            str(skills_dir / s)
+            for s in (
+                *managed,
+                *skill_owner.write_commands(
+                    skills_dir,
+                    [
+                        *(
+                            (name, src / "SKILL.md")
+                            for name, src in _resolve_skill_dirs(
+                                skill_dirs,
+                                partial(_accepts_skill, agent_name=skill_agent),
+                            )
+                        ),
+                        *(
+                            (name, src / "SKILL.md")
+                            for name, src, _ in plugin_skill_pairs
+                            if name in plugin_managed
+                        ),
+                    ],
+                    _write_if_changed,
+                ),
+            )
+        )
         if _CODEX_REVIEW_SKILL in managed and skill_agent != "pi":
             review_targets.append(skill_agent)
 

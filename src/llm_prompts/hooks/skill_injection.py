@@ -11,20 +11,7 @@ from cline_hooks.plugins.startup_blocks import StartupBlock
 
 from ..render.manifest import read_manifest
 
-_FLAG = "inject_at_start: true"
 _RELATIVE_PATH = re.compile(r"(?<![\w./])\./")
-
-
-def _flagged(frontmatter: list[str]) -> bool:
-    """Return whether the frontmatter sets the start-up flag under ``metadata``."""
-    in_metadata = False
-    for line in frontmatter:
-        if line.startswith((" ", "\t")):
-            if in_metadata and line.strip() == _FLAG:
-                return True
-        else:
-            in_metadata = line.rstrip() == "metadata:"
-    return False
 
 
 def _skill_block(skill_dir: Path) -> StartupBlock | None:
@@ -32,13 +19,14 @@ def _skill_block(skill_dir: Path) -> StartupBlock | None:
     skill_file = skill_dir / "SKILL.md"
     if not skill_file.is_file():
         return None
+    from ..render.skill_owner import metadata_flag
     from ..render.template import split_frontmatter
 
     split = split_frontmatter(skill_file.read_text(encoding="utf-8"))
     if split is None:
         return None
     frontmatter, body = split
-    if not _flagged(frontmatter):
+    if not metadata_flag(frontmatter, "inject_at_start"):
         return None
     name = skill_dir.name
     return StartupBlock(

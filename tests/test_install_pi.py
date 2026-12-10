@@ -2548,6 +2548,8 @@ class TestRoles:
             "load_when: env:A\npaths: x",
             "audience: main\npaths: x",
             "audience: writer\nload_when: env:A",
+            "read_when: tool:",
+            'read_when: ""',
         ],
     )
     def test_invalid_condition_is_rejected(self, frontmatter: str) -> None:
@@ -2749,6 +2751,44 @@ class TestPiLoadWhenRules:
             "paths:**/*.toml": ["zz_paths.md"],
             "paths:docs/**": ["zz_paths.md"],
         }
+
+
+@pytest.mark.usefixtures("core_tree")
+def test_install_lists_the_skills_each_command_needs_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+    skills = tmp_path / "overlay" / "shared" / "skills"
+    for name, frontmatter in {
+        "zz-blocking": "read_when: tool:sh\nmetadata:\n  block_command: true",
+        "zz-attached": "read_when: [tool:sh, tool:git]",
+        "zz-not-for-pi": "read_when: tool:sh\nexclude_targets: pi",
+        "zz-load-gated": "load_when: tool:sh",
+    }.items():
+        (skills / name).mkdir(parents=True)
+        (skills / name / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: Test.\n{frontmatter}\n---\n\n# {name}\n",
+            encoding="utf-8",
+        )
+    home = tmp_path / "home"
+    _install(home, tmp_path / "installed.json", [tmp_path / "overlay"])
+
+    installed = home / ".pi/agent/skills"
+    listed = json.loads((installed / "skill-commands.json").read_text(encoding="utf-8"))
+    assert {
+        command: entries
+        for command, skill_entries in listed.items()
+        if (entries := [e for e in skill_entries if e["skill"].startswith("zz-")])
+    } == {
+        "git": [{"skill": "zz-attached", "block": False}],
+        "sh": [
+            {"skill": "zz-attached", "block": False},
+            {"skill": "zz-blocking", "block": True},
+        ],
+    }
+    assert "read_when" not in (installed / "zz-attached/SKILL.md").read_text(
+        encoding="utf-8"
+    )
 
 
 class TestPiReaderRules:
