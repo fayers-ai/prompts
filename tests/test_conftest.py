@@ -250,7 +250,8 @@ def test_a_temp_dir_a_test_process_makes_is_removed_when_it_exits() -> None:
 def test_a_temp_dir_a_test_process_makes_is_removed_when_it_is_terminated() -> None:
     script = (
         "import sys, tempfile, time; from support.temp_root import isolate_temp_root; "
-        "isolate_temp_root(); print(tempfile.mkdtemp(prefix='leak-'), flush=True); time.sleep(60)"
+        "isolate_temp_root(); print(tempfile.mkdtemp(prefix='leak-'), flush=True)\n"
+        "while True: time.sleep(0.05)"
     )
     with subprocess.Popen(
         [sys.executable, "-c", script],
