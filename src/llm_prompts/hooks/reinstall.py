@@ -26,6 +26,7 @@ from ..render.manifest import read_manifest
 from ..tools.setup import _CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
 from .gates.skill_owner import skill_owner_block
 from .remedies import REAPPLY_INSTRUCTION, SIZE_REMEDY
+from .update.notice import UpdateNoticeMixin
 
 logger = logging.getLogger("hooks.llm-prompts")
 
@@ -535,7 +536,7 @@ def _send_session_end(state_key: str) -> None:
         logger.warning("Failed to send the session end event")
 
 
-class AutoReinstallPlugin(HooksPlugin):
+class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
     """Auto-runs ``llm-prompts update`` when an installed prompt file is edited."""
 
     def __init__(self) -> None:
@@ -649,7 +650,7 @@ class AutoReinstallPlugin(HooksPlugin):
             ],
         )
 
-    def on_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
+    def _handle_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
         """Dispatch TaskStart update checks, session end events, the PreToolUse size gate, and PostToolUse auto-reinstalls.
 
         Args:
