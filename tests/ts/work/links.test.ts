@@ -81,6 +81,17 @@ describe("work link wakes", () => {
 		assert.doesNotMatch(dequeued.content, /failed CI|is blocked/);
 	});
 
+	test("a dequeued PR in a repo that has a contribute command gets the ready command with its repo and number", async () => {
+		const { work, wakes, agentDir } = await lead();
+		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2, contribute: { repos: ["acme/widgets"], ready: "acme ready --repo {repo} --tier <tier> {number}" } }));
+		pr({});
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		pr({ dequeued: "true" });
+		const [dequeued] = await wakes(1);
+		assert.match(dequeued.content, /a: acme\/widgets#5 left the merge queue: fix the cause, then run `acme ready --repo acme\/widgets --tier <tier> 5`/);
+		assert.doesNotMatch(dequeued.content, /gh |fai/);
+	});
+
 	for (const [waits, fields] of [
 		["a review GitHub requires", { review_required: "true" }],
 		["the approval label", { review_required: "false", labels: "pending:approval,tests" }],

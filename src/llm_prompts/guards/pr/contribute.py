@@ -70,6 +70,13 @@ def _action(command: ParsedCommand) -> tuple[str, str | None] | None:
     return None
 
 
+def contribute_command(action: str, repo: str, number: str = "<number>") -> str:
+    """Return the `contribute` command for ``action`` on a PR in ``repo``."""
+    return f"llm-prompts contribute {action} --repo {repo}" + (
+        f" --tier <tier> {number}" if action == "ready" else ""
+    )
+
+
 def contribute_block(command: ParsedCommand, cwd: str) -> str | None:
     """Return the block for a `gh` call that opens or readies a registered repo PR."""
     if command.name != "gh" or not (found := _action(command)):
@@ -79,9 +86,7 @@ def contribute_block(command: ParsedCommand, cwd: str) -> str | None:
     owner, _, name = (repo or "").partition("/")
     if owner != OWNER or name not in REPO_NAMES:
         return None
-    use = f"llm-prompts contribute {action} --repo {repo}" + (
-        " --tier <tier> <number>" if action == "ready" else ""
-    )
+    use = contribute_command(action, str(repo))
     return (
         f"MUST NOT use `gh` to {action} a PR in {repo}. MUST run `{use}`,"
         " which follows the PR template and the repo's checks."
