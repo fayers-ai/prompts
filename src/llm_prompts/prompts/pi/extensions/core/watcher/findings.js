@@ -33,7 +33,7 @@ export function deltaLine(message) {
 	if (!WATCHED_ROLES.has(message.role)) return undefined;
 	const blocks = typeof message.content === "string" ? [{ type: "text", text: message.content }] : Array.isArray(message.content) ? message.content : [];
 	const parts = blocks.flatMap((block) =>
-		block.type === "text" && block.text ? [cap(block.text)] : block.type === "toolCall" ? [`call ${block.name} ${cap(JSON.stringify(block.arguments ?? {}))}`] : [],
+		block.type === "text" && typeof block.text === "string" && block.text ? [cap(block.text)] : block.type === "toolCall" ? [`call ${block.name} ${cap(JSON.stringify(block.arguments ?? {}))}`] : [],
 	);
 	if (!parts.length) return undefined;
 	if (message.role !== "toolResult") return `${message.role}: ${parts.join("\n")}`;
