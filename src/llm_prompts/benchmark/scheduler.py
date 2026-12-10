@@ -36,6 +36,7 @@ from llm_prompts.benchmark.fail_fast import (
 from llm_prompts.benchmark.live_view import LiveView
 from llm_prompts.benchmark.paths import cell_mount
 from llm_prompts.benchmark.runner import process
+from llm_prompts.benchmark.runner.cache_gate import CacheGate
 from llm_prompts.benchmark.runner.process import reset_stop
 from llm_prompts.benchmark.runner.sandbox import SandboxPolicy, remaps_paths
 from llm_prompts.benchmark.scenarios.checks import evaluate, failed_test_runs
@@ -51,6 +52,7 @@ from llm_prompts.benchmark.types import (
     ResultRow,
     Scenario,
     Session,
+    Tokens,
     Trace,
     Variant,
 )
@@ -263,7 +265,7 @@ def _execute(
     cell: Cell,
     settings: Settings,
     on_tool: Callable[[str], None],
-    on_reply: Callable[[], None] | None,
+    on_reply: Callable[[Tokens], None] | None,
     session: Session | None,
     cost_offset: float = 0.0,
     base_trace: Trace | None = None,
@@ -338,7 +340,7 @@ def _run_cell(
     cell: Cell,
     settings: Settings,
     on_tool: Callable[[str], None],
-    on_reply: Callable[[], None] | None,
+    on_reply: Callable[[Tokens], None] | None,
     session: Session | None,
     record: Record,
     after: AfterBase | None,
@@ -492,18 +494,15 @@ class ChainRunner:
         self._lock = threading.Lock()
         self._stopped = threading.Event()
         self._children: dict[str, list[Cell]] = defaultdict(list)
-        self._gates: dict[tuple[str, Agent], threading.Event] = {}
-        self._leaders: dict[tuple[str, Agent], str] = {}
+        self._gates: dict[tuple[str, Agent], CacheGate] = {}
         for base, follow_ups in chains:
-            key = (base.variant.key, base.agent)
-            self._gates.setdefault(key, threading.Event())
-            self._leaders.setdefault(key, base.id)
+            self._gates.setdefault((base.variant.key, base.agent), CacheGate())
             for cell in follow_ups:
                 self._children[cast("str", cell.base_id)].append(cell)
 
     def _release_gates(self) -> None:
         for gate in self._gates.values():
-            gate.set()
+            gate.open()
 
     def stop(self) -> None:
         """Stop starting cells and release the chains waiting on a gate."""
@@ -647,10 +646,7 @@ class ChainRunner:
 
     def run_chain(self, base: Cell, follow_ups: list[Cell]) -> None:
         """Run a base cell, then its follow-ups, recording a row for each."""
-        key = (base.variant.key, base.agent)
-        gate, leads = self._gates[key], self._leaders[key] == base.id
-        if not leads:
-            gate.wait()
+        leave = self._gates[base.variant.key, base.agent].enter()
         try:
             if reason := self.tracker.skip_reason(base):
                 self._skip(base, reason)
@@ -664,7 +660,7 @@ class ChainRunner:
                     base,
                     self.settings,
                     self._tool(base),
-                    gate.set if leads else None,
+                    leave,
                     Session(BASE_SESSION) if follow_ups else None,
                     self._record,
                     self._follow_of(base),
@@ -678,8 +674,7 @@ class ChainRunner:
             self.stop()
             raise
         finally:
-            if leads:
-                gate.set()
+            leave(None)
         for cell in follow_ups:
             if cell.id not in self.rows:
                 self._settle_failed(cell, BASE_FAILED + "ended early")

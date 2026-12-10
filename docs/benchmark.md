@@ -17,6 +17,10 @@ With `--absolute`, only ref B runs. The gate checks each scenario's pass rate ag
 - `1`: a regression, or in an `--absolute` run a pass rate below the minimum.
 - `2`: the run stopped, every run errored, or one side only had startup errors.
 
+## Parallel runs
+
+The runs of one side and agent share one agent setup. Their first turns start one at a time, each after the one before ends its first model call, until a call reads a warm prompt cache. A warm call reads from the cache and writes under half its prompt to it. The rest then run in parallel. They also run in parallel after 3 first turns, or 10 minutes after the first one started.
+
 ## Output
 
 A run ends with a table comparing A and B per scenario and agent. The run folder under `~/.local/state/llm-prompts/benchmark/runs/` holds `results.jsonl` (one row per run), `report.md` and `report.json` (the comparison and gate result), and one folder per run with its agent log, trace, memory and workspace.

@@ -23,6 +23,7 @@ from llm_prompts.benchmark.types import (
     PreparedCell,
     Scenario,
     Session,
+    Tokens,
     ToolCall,
     Variant,
 )
@@ -444,11 +445,11 @@ def test_on_reply_fires_once_at_the_first_assistant_line(
 ) -> None:
     prepared, scenario = cell
     popen.lines = ["out\n", TOOL_LINE, TOOL_LINE]
-    replies: list[int] = []
+    replies: list[Tokens] = []
 
-    process.execute(prepared, scenario, "m", None, on_reply=lambda: replies.append(1))
+    process.execute(prepared, scenario, "m", None, on_reply=replies.append)
 
-    assert replies == [1]
+    assert replies == [Tokens()]
 
 
 def test_on_tool_fires_at_each_tool_line(

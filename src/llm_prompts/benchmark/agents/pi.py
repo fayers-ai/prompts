@@ -439,15 +439,18 @@ class PiAdapter:
             fork_calls=tuple(fork_calls),
         )
 
-    def replied(self, line: str) -> bool:
+    def reply_usage(self, line: str) -> Tokens | None:
         event = parse_line(line)
         message = event.get("message") if event else None
-        return (
-            event is not None
-            and event.get("type") == "message_end"
-            and isinstance(message, dict)
-            and message.get("role") == "assistant"
-        )
+        if (
+            event is None
+            or event.get("type") != "message_end"
+            or not isinstance(message, dict)
+            or message.get("role") != "assistant"
+        ):
+            return None
+        usage = message.get("usage")
+        return Tokens(*(count(usage, key) for key in USAGE_KEYS))
 
     def tool_started(self, line: str) -> list[str]:
         event = parse_line(line)

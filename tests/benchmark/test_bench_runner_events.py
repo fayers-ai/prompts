@@ -11,7 +11,7 @@ from llm_prompts.benchmark.agents.claude import ClaudeAdapter
 from llm_prompts.benchmark.agents.pi import PiAdapter
 from llm_prompts.benchmark.scenarios.checks import evaluate
 from llm_prompts.benchmark.scenarios.checks.context import CheckContext
-from llm_prompts.benchmark.types import CheckSpec
+from llm_prompts.benchmark.types import CheckSpec, Tokens
 
 Lines = list[tuple[float, str]]
 
@@ -148,21 +148,31 @@ def test_pi_adds_the_cache_warming_requests_to_tokens_and_cost() -> None:
 @pytest.mark.parametrize(
     ("runner", "reply", "other"),
     [
-        (ClaudeAdapter(), {"type": "assistant"}, {"type": "system"}),
+        (
+            ClaudeAdapter(),
+            {
+                "type": "assistant",
+                "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": 3}},
+            },
+            {"type": "system"},
+        ),
         (
             PiAdapter(),
-            {"type": "message_end", "message": {"role": "assistant"}},
+            {
+                "type": "message_end",
+                "message": {"role": "assistant", "usage": {"input": 1, "cacheRead": 3}},
+            },
             {"type": "message_end", "message": {"role": "user"}},
         ),
     ],
     ids=["claude", "pi"],
 )
-def test_replied_is_true_only_for_an_assistant_reply(
+def test_reply_usage_is_only_for_an_assistant_reply(
     runner: ClaudeAdapter | PiAdapter, reply: dict[str, Any], other: dict[str, Any]
 ) -> None:
-    assert runner.replied(json.dumps(reply))
-    assert not runner.replied(json.dumps(other))
-    assert not runner.replied("not json")
+    assert runner.reply_usage(json.dumps(reply)) == Tokens(input=1, cache_read=3)
+    assert runner.reply_usage(json.dumps(other)) is None
+    assert runner.reply_usage("not json") is None
 
 
 @pytest.mark.parametrize(

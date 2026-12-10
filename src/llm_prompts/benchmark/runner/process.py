@@ -21,6 +21,7 @@ from llm_prompts.benchmark.types import (
     PreparedCell,
     Scenario,
     Session,
+    Tokens,
     Trace,
 )
 
@@ -124,7 +125,7 @@ def execute(
     model: str,
     policy: SandboxPolicy | None,
     on_tool: Callable[[str], None] | None = None,
-    on_reply: Callable[[], None] | None = None,
+    on_reply: Callable[[Tokens], None] | None = None,
     session: Session | None = None,
 ) -> Trace:
     """Run the agent for a cell, optionally inside the OS sandbox, and return its trace."""
@@ -164,9 +165,9 @@ def execute(
                 replied = False
                 for line in process.stdout:
                     lines.append((time.time(), line))
-                    if on_reply and not replied and runner.replied(line):
+                    if on_reply and not replied and (usage := runner.reply_usage(line)):
                         replied = True
-                        on_reply()
+                        on_reply(usage)
                     if on_tool:
                         for name in runner.tool_started(line):
                             on_tool(name)
