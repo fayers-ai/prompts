@@ -49,7 +49,7 @@ describe("work", () => {
 		assert.equal(widgets.at(-1), undefined);
 	});
 
-	test("start of a queued ask at the cap fails, wait frees the slot, and start of a waiting ask at the cap queues it first", async () => {
+	test("start of a queued ask at the cap fails, wait frees the slot, and start of a waiting ask closes it out outside the cap", async () => {
 		const { work, lastWidget, pin } = await load(1);
 		await work({ action: "add", key: "a", text: "fix a" });
 		await work({ action: "add", key: "b", text: "fix b" });
@@ -59,8 +59,11 @@ describe("work", () => {
 		assert.match(await work({ action: "wait", key: "a" }), /waiting on the user: a\. Next queued: b/);
 		await work({ action: "start", key: "b" });
 		assert.deepEqual(lastWidget(), ["Work \u00b7 1/1", " doing    b", " queued   c", " waiting  a"]);
-		assert.equal(await work({ action: "start", key: "a" }), "We're already working on 1 things: b. I've queued a and will start it when one finishes.");
-		assert.match(await work({ action: "done", key: "b" }), /done b\. Next queued: a/);
+		assert.equal(await work({ action: "start", key: "a" }), "started a to close it out, outside the cap (1/1)");
+		assert.deepEqual(lastWidget(), ["Work \u00b7 1/1", " doing    b", " closing  a", " queued   c"]);
+		assert.equal(await work({ action: "add", key: "d", text: "fix d" }), "We're already working on 1 things: b. I've queued d and will start it when one finishes.");
+		assert.match(await work({ action: "done", key: "a" }), /done a\.$/);
+		assert.match(await work({ action: "done", key: "b" }), /done b\. Next queued: c/);
 	});
 
 	test("drop of a doing ask names the next queued ask, and done of a queued ask at the cap names none", async () => {

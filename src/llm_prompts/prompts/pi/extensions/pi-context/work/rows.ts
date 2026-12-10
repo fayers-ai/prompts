@@ -15,11 +15,13 @@ export const askOf = (rows: WorkRow[], fork: Fork) => {
 };
 
 export const keysOf = (rows: WorkRow[], status: Status) => rows.filter((row) => row.status === status).map((row) => row.key);
-export const active = (rows: WorkRow[]) => keysOf(rows, "doing").length;
+/** The doing asks that count toward the cap: all but those restarted from waiting to close them out. */
+export const counted = (rows: WorkRow[]) => rows.filter((row) => row.status === "doing" && !row.closeout).map((row) => row.key);
+export const active = (rows: WorkRow[]) => counted(rows).length;
 
 /** The status an ask shows: `approval` for a waiting one with a linked PR that waits on the user's approval, else its status. */
-export const shownStatus = (row: WorkRow) => (row.status === "waiting" && awaitsApproval(row.links) ? "approval" : row.status);
+export const shownStatus = (row: WorkRow) => (row.closeout && row.status === "doing" ? "closing" : row.status === "waiting" && awaitsApproval(row.links) ? "approval" : row.status);
 
 /** The asks grouped by the status they show, leaving out empty groups. */
 export const workGroups = (rows: WorkRow[]) =>
-	[...STATUSES, "approval" as const].map((status) => [status, rows.filter((row) => shownStatus(row) === status).map((row) => row.key)] as const).filter(([, keys]) => keys.length);
+	(["doing", "closing", ...STATUSES.slice(1), "approval"] as const).map((status) => [status, rows.filter((row) => shownStatus(row) === status).map((row) => row.key)] as const).filter(([, keys]) => keys.length);

@@ -13,7 +13,7 @@ import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, useLinkSources } from "./pi-context/work/links.ts";
-import { active, askOf, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
+import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 
@@ -34,10 +34,10 @@ export const resumedAsk = (ctx: Session, next: Fork, run: Fork) => {
 	return askOf(rows, next) ?? run.work ?? askOf(rows, run);
 };
 
-const STATUS_COLOR = { doing: "accent", queued: "dim", waiting: "warning", approval: "error" } as const;
+const STATUS_COLOR = { doing: "accent", closing: "accent", queued: "dim", waiting: "warning", approval: "error" } as const;
 
 const capLine = (rows: WorkRow[], key: string) =>
-	`We're already working on ${active(rows)} things: ${keysOf(rows, "doing").join(", ")}. I've queued ${key} and will start it when one finishes.`;
+	`We're already working on ${active(rows)} things: ${counted(rows).join(", ")}. I've queued ${key} and will start it when one finishes.`;
 
 /** The work cap of the session of `ctx`. */
 export const workCap = (ctx: Session) => maxWork(undefined, ctx.cwd, ctx.sessionManager.getSessionId());
@@ -371,7 +371,8 @@ export default function (pi: ExtensionAPI) {
 			if (refusal) throw new Error(refusal);
 			if (params.action === "drop") rows.splice(rows.indexOf(row), 1);
 			else if (params.action === "start") {
-				if (row.status !== "doing" && active(rows) >= cap) {
+				if (row.status === "waiting") row.closeout = true;
+				else if (row.status !== "doing" && active(rows) >= cap) {
 					if (row.status === "queued") throw new Error(`at the cap of ${cap}: finish or wait an ask first`);
 					rows.splice(rows.indexOf(row), 1);
 					const first = rows.findIndex((candidate) => candidate.status === "queued");
@@ -380,14 +381,17 @@ export default function (pi: ExtensionAPI) {
 					return reply(capLine(rows, key));
 				}
 				row.status = "doing";
-			} else row.status = params.action === "done" ? "done" : "waiting";
+			} else {
+				row.status = params.action === "done" ? "done" : "waiting";
+				delete row.closeout;
+			}
 			if (params.action === "wait" && params.on === "pr") row.on = "pr";
 			else delete row.on;
 			if (params.action === "wait") for (const link of row.links ?? []) link.seen = link.comments;
 			row.at = Date.now();
 			const landed = params.action === "wait" ? landAsks(rows, ctx) : "";
 			save();
-			if (params.action === "start") return reply(`started ${key} (${active(rows)}/${cap})`);
+			if (params.action === "start") return reply(`started ${key}${row.closeout ? " to close it out, outside the cap" : ""} (${active(rows)}/${cap})`);
 			return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx)}`);
 		},
 	});
