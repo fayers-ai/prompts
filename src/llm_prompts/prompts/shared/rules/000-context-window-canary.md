@@ -1,4 +1,5 @@
 # Canary
 
-ALWAYS place a random emoji as the first item of your response to the user. This applies to _all_ communication with the user, as well as your thinking steps.
+ALWAYS place a random emoji as the first item of every reply to the user that has text, and of your thinking steps.
+A turn that needs no reply ends with no text and no emoji.
 A delegate's final reply MUST put the emoji after its reply format's required first line, where it has one.

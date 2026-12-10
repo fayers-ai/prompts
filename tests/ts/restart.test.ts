@@ -4,7 +4,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
-import { paneAgentName, restartScript, systemdArgv } from "../../src/llm_prompts/prompts/pi/extensions/restart.ts";
+import { CONTINUE_MESSAGE, paneAgentName, restartScript, systemdArgv } from "../../src/llm_prompts/prompts/pi/extensions/restart.ts";
 
 const bin = tempDir("restart-test");
 for (const name of ["herdr", "systemd-run"]) {
@@ -18,6 +18,10 @@ const PLAN = { pid: 42, log: "/t/r.log", pane: "w1:p2", name: "lead", args: ["--
 const idle = { isIdle: () => true };
 
 describe("restartScript", () => {
+	test("continues with no reply text when nothing is open", () => {
+		assert.equal(CONTINUE_MESSAGE, "Restart finished. Continue the task. If nothing is open, end the turn with no reply text.");
+	});
+
 	test("quotes every value", () => {
 		assert.match(restartScript(PLAN), /agent start 'lead' --kind pi --pane 'w1:p2' -- '--session' '\/s\/it'\\''s\.jsonl'/);
 	});

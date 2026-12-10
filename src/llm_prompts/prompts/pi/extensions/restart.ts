@@ -9,7 +9,7 @@ import { CONFIG_DIR_NAME, type ExtensionAPI, type ExtensionContext, getAgentDir,
 import { Type } from "typebox";
 import { forkRegistry } from "./pi-context/registry.ts";
 
-export const CONTINUE_MESSAGE = "Restart finished. Continue the task. If nothing is open, reply with one emoji.";
+export const CONTINUE_MESSAGE = "Restart finished. Continue the task. If nothing is open, end the turn with no reply text.";
 const MANAGED_MESSAGE = "A delegate cannot restart pi. Report the change to your lead instead.";
 const PASSED_ENV = /^(PATH|HERDR_.*)$/;
 const START_ATTEMPTS = 30;

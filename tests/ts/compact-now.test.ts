@@ -30,10 +30,10 @@ const beforeCompact = (ext: any, branchEntries: any[], firstKeptEntryId: string)
 useEnv({ PI_CONTEXT_CHILD: "" });
 
 describe("compact_now", () => {
-	test("tells the main session to reply with one emoji when nothing is open", async () => {
+	test("tells the main session to end the turn with no reply text when nothing is open", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
-		assert.match(String(ext.pi.sent[0][0]), /If nothing is open, reply with one emoji\.$/);
+		assert.match(String(ext.pi.sent[0][0]), /If nothing is open, end the turn with no reply text\.$/);
 	});
 
 	test("has the summary name each task's memory project and the session re-read the task there", async () => {
@@ -199,14 +199,14 @@ describe("compact_now", () => {
 			assert.equal(await refused([sent(text), said("")]), false, text);
 	});
 
-	const deferred = async (refusedBranch: unknown[], endBranch: unknown[]) => {
+	const deferred = async (refusedBranch: unknown[], endBranch: unknown[], endMessages: unknown[] = []) => {
 		const compacts: { customInstructions: string }[] = [];
 		let branch = refusedBranch;
 		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: any) => (compacts.push(options), options.onComplete()) } });
 		const result = await ext.callTool("compact_now", { instructions: "later summary" });
 		branch = endBranch;
-		await ext.fire("agent_end", { messages: [] });
-		await ext.fire("agent_end", { messages: [] });
+		await ext.fire("agent_end", { messages: endMessages });
+		await ext.fire("agent_end", { messages: endMessages });
 		return { ext, result, compacts };
 	};
 
@@ -218,9 +218,17 @@ describe("compact_now", () => {
 		assert.doesNotMatch(String(ext.pi.sent[0][0]), /no reply yet/);
 	});
 
-	test("drops a queued compaction when the run ends with no reply text", async () => {
-		const { compacts } = await deferred([user, said("")], [user, said("", false)]);
-		assert.deepEqual(compacts, []);
+	test("runs a queued compaction when the run ends with no reply text, without asking for a reply", async () => {
+		const { ext, compacts } = await deferred([user, said("")], [user, said("", false)]);
+		assert.deepEqual(compacts.map((options) => options.customInstructions), ["later summary"]);
+		assert.doesNotMatch(String(ext.pi.sent[0][0]), /no reply yet/);
+	});
+
+	test("drops a queued compaction when the run ends aborted or errored", async () => {
+		for (const stopReason of ["aborted", "error"]) {
+			const { compacts } = await deferred([user, said("")], [user, said("", false)], [{ role: "assistant", stopReason }]);
+			assert.deepEqual(compacts, [], stopReason);
+		}
 	});
 
 	test("drops a queued compaction when a later compact_now call goes through", async () => {
