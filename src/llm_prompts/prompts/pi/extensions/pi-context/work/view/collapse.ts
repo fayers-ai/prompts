@@ -1,10 +1,10 @@
-// Collapses the work widget to one summary line, as the forks widget does, and expands it with a key. Key: ctrl+shift+w.
+// Collapses the work widget to one summary line, as the forks widget does, and expands it with a key. Key: ctrl+shift+l.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { DOT } from "../../panel.ts";
 import { shownStatus } from "../rows.ts";
 import type { WorkRow } from "../store.ts";
 
-export const WORK_COLLAPSE_SHORTCUT = "ctrl+shift+w";
+export const WORK_COLLAPSE_SHORTCUT = "ctrl+shift+l";
 
 /** The CI states of a linked PR that need the lead's attention, named on the collapsed line. */
 const FAILED = new Set(["ci-failed", "ci-cancelled"]);
