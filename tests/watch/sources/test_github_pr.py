@@ -20,6 +20,14 @@ from llm_prompts.watch.sources.github_pr import GithubPrDiscovery, GithubPrSourc
 from llm_prompts.watch.sources.rest import now
 
 
+pytestmark = pytest.mark.usefixtures("no_open_threads")
+
+
+@pytest.fixture
+def no_open_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(contribute, "thread_blockers", lambda _slug, _number: [])
+
+
 class FakeGithub:
     """Serves ``gh api -i`` reads by path, answering a matching ETag with a 304."""
 
