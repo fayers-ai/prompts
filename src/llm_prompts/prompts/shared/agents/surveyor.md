@@ -5,7 +5,6 @@ disallowedTools: Agent, Write, Edit, NotebookEdit{{ ", ask_user, source_check" i
 mcp_read_only: [memory]
 {% if AGENT == "pi" %}
 pi_skills: git-usage
-extensions: [pi-web-access?]
 {% endif %}
 generate_variants: sonnet-low,sonnet-medium,sonnet-high,haiku-low,haiku-medium,haiku-high
 pi_extra_variants: terra-low,terra-medium,terra-high,luna-medium,luna-high

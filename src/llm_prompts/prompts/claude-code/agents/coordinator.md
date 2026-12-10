@@ -10,7 +10,6 @@ description: >-
 tools: Agent, ToolSearch, TaskCreate, TaskGet, TaskList, TaskUpdate, SendMessage, mcp__memory__*{{ ", codemode" if AGENT == "pi" else "" }}
 mcp_read_only: [memory]
 {% if AGENT == "pi" %}
-extensions: []
 {% if AGENT == "pi" and TOOL_AGENT == "delegate_agent" %}
 allowed_subagents: Explore, worker, surveyor, reasoner, reviewer
 {% else %}
