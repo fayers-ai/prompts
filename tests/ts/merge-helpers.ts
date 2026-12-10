@@ -5,7 +5,7 @@ import path from "node:path";
 import { after } from "node:test";
 import { type Event, createWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 
-export const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-merge-"));
+export const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-merge-")));
 after(() => fs.rmSync(scratch, { recursive: true }));
 
 export const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
