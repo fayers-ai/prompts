@@ -15,6 +15,7 @@ pi_load_when: cwd:{{ setting("maintenance.dir") }}
 - MUST keep the local install current while this mode is on. Rely on auto-update where it works. Otherwise run `llm-prompts update` after each of your PRs merges.
 {% if AGENT == "pi" %}
   Then call `reload_now` where the change touches the running agent.
+  MUST NOT ask the user to run `/reload` or `llm-prompts update`. Run the update and call `reload_now` yourself.
 {% endif %}
 - MUST NOT dismiss an agent setup problem. MAY open a GitHub issue in the repo that owns it without asking, and MUST tell the user afterwards.
   This setup ships only {{ shipped() | join(", ") }}. A fix for any other tool goes to the user's own config or an overlay, never to these repos.
