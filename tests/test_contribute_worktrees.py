@@ -1659,6 +1659,17 @@ def test_a_resolve_worktree_without_its_merge_named_stays(
     assert (work / "related.txt").read_text(encoding="utf-8") == "fix\n"
 
 
+def test_an_unresolved_copy_the_rebuild_no_longer_replays_is_dropped(
+    project: Project,
+) -> None:
+    squash = stopped_copy(project)
+
+    rebuilt = main_sync.rebuild_local(project.repo, squash.floor, {}, (), {}, [])
+
+    assert rebuilt.mode == "rebuilt"
+    assert not main_sync.resolve_worktree(project.repo).exists()
+
+
 def test_a_hand_resolution_stays_in_its_worktree_until_its_merge_comes_up(
     project: Project, hand_staged: main_sync.Squash
 ) -> None:
