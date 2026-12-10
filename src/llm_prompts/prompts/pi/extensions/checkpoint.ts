@@ -1,6 +1,7 @@
 // Adds the checkpoint tool: mark a point, then rewind to replace the work since a mark, an earlier tool call, the last user message, the previous exchange or a fork's start with a summary or the raw tool results. The fold keeps the text of replies already sent, and its message says they were sent. A new summary fold replaces earlier folds it removes, and a raw fold keeps their text. A fold shows collapsed to one line until expanded or clicked. A summary rewind folds raw instead when its summary has more than SUMMARY_SLACK_TOKENS tokens over the steps it folds.
 // Also appends a short checkpoint reminder to a tool result each time another threshold of context growth builds up since the last checkpoint call or compaction, across user messages and reloads. Only the first reminder after a checkpoint call carries the advice.
 // It also names the mark or tool call to rewind to, when that growth costs more to carry than a rewind costs, again after each further threshold.
+// A rewind whose cache writes cost more than carrying the work it folds fails unless `force` is true. Once the cache at the target has lapsed, the cost counts every message before the target as written again.
 // A fold keeps fork results and wake notes in place.
 // Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
 // Config: config.toml [context] nudge_tokens (tokens of context growth per nudge, default 25000)
@@ -8,7 +9,7 @@
 // Config: config.toml [context] pace_minutes (minutes left before the context limit at which a main session gets a pace note, default [15, 5]. The limit is the lower of ceiling_tokens and the window minus compaction.reserveTokens)
 // A pace note also reports a 50% or larger change of the session tree's token rate, at most once per 10 minutes. Its numbers come from context-total's "llm-prompts:pace" event, and the ceiling reminder replaces it in the same result.
 // Env: PI_CONTEXT_CHECKPOINT_NUDGE (off stops the reminders in delegates, which PI_CONTEXT_CHILD marks), PI_CACHE_RETENTION (long prices cache writes at the one hour rate), AWS_BEDROCK_FORCE_CACHE (1 gives Bedrock models with no Claude name cache points)
-import { calculateCost, type Api, type Model, type Usage } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
@@ -18,6 +19,7 @@ import { recordMainTools } from "./pi-context/registry.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
 import { clickToOpen, forgetClick } from "./pi-context/click-open.ts";
 import { DEFAULT_GROWTH_TOKENS, foldRegion, growthTracker, sentText, textTokens, type Block, type Details, type Entry, type Message, type Projected } from "./pi-context/pace/growth.ts";
+import { bedrockForcesCache, EXPECTED_REMAINING_REQUESTS, rewindCosts, rewindShape, SUMMARY_TOKENS } from "./pi-context/pace/rewind-cost.ts";
 
 type Mark = { name: string; resultEntryId: string; callId: string };
 type Call = { name: string; callId: string; args: unknown };
@@ -160,52 +162,9 @@ export const DEFAULT_CEILING_TOKENS = 160_000;
 
 const readLimits = () => ({ nudge: installedOr("nudgeTokens", DEFAULT_GROWTH_TOKENS), ceiling: installedOr("ceilingTokens", DEFAULT_CEILING_TOKENS), pace: installedOr("paceMinutes", DEFAULT_PACE_MINUTES), shape: installedOr("foldShape", "message") });
 
-/**
- * Cost invariant, at the active model's effective prices: a rewind pays once the run's tokens beyond the summary, read from cache by each expected later request,
- * outweigh writing and generating the summary and writing again the messages the rewind keeps after its target, such as fork results:
- * `(tokens - SUMMARY_TOKENS) * EXPECTED_REMAINING_REQUESTS * cacheRead > SUMMARY_TOKENS * (cacheWrite + output) + kept * (cacheWrite - cacheRead)`.
- */
-export const EXPECTED_REMAINING_REQUESTS = 20;
-export const SUMMARY_TOKENS = 1_000;
 export const MIN_RUN_CALLS = 5;
 
-const price = (model: Model<Api>, usage: Partial<Usage>) =>
-	calculateCost(model, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, ...usage, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }).total;
-
-/** Bedrock models that pi gives cache points, as its own `supportsPromptCaching` decides: Claude 3.5 Haiku, 3.7 Sonnet, 4.x and 5. */
-const BEDROCK_CACHE_POINT_MODEL = /fable-5|opus-5|sonnet-5|haiku-5|-4-|claude-3-7-sonnet|claude-3-5-haiku/;
-
-/** Whether pi asks this model for one hour cache writes under long retention: always on Anthropic unless its compat turns it off, and on Bedrock only for the models that get cache points, which a model with no Claude name gets when AWS_BEDROCK_FORCE_CACHE is 1, in the provider's env or the process env. */
-function requestsOneHourWrites(model: Model<Api>, longRetention: boolean, forceCache: boolean): boolean {
-	if (!longRetention) return false;
-	if (model.api === "anthropic-messages") return (model.compat as { supportsLongCacheRetention?: boolean } | undefined)?.supportsLongCacheRetention !== false;
-	const names = [model.id, model.name].map((name) => name?.toLowerCase().replace(/[\s_.:]+/g, "-") ?? "");
-	if (model.api !== "bedrock-converse-stream") return false;
-	return names.some((name) => name.includes("claude")) ? names.some((name) => BEDROCK_CACHE_POINT_MODEL.test(name)) : forceCache;
-}
-
-/** AWS_BEDROCK_FORCE_CACHE as pi's Bedrock provider reads it: the model provider's own env from `auth.json` first, then the process env. */
-async function bedrockForcesCache(ctx: ExtensionContext, model: Model<Api>): Promise<boolean> {
-	const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
-	return ((auth.ok ? auth.env?.AWS_BEDROCK_FORCE_CACHE : undefined) || process.env.AWS_BEDROCK_FORCE_CACHE) === "1";
-}
-
-/** The usage of the summary request, classified as pi does: a model that prices cache writes writes them, and any other model bills the fresh tokens as input. */
-function summaryUsage(model: Model<Api>, written: number, longRetention: boolean, forceCache: boolean): Partial<Usage> {
-	if (!(model.cost.cacheWrite > 0)) return { input: written, output: SUMMARY_TOKENS };
-	return { cacheWrite: written, cacheWrite1h: requestsOneHourWrites(model, longRetention, forceCache) ? written : 0, output: SUMMARY_TOKENS };
-}
-
-/** Prices through pi's `calculateCost`, so the context-size tier and the one hour cache-write rate apply. The `keptTokens` after the target follow the summary, so the summary request writes them again. */
-function rewindPays(model: Model<Api>, runTokens: number, keptTokens: number, contextTokens: number, longRetention: boolean, forceCache: boolean): boolean {
-	const context = Math.max(contextTokens, runTokens + keptTokens);
-	const carried = Math.max(runTokens - SUMMARY_TOKENS, 0);
-	const carryCost = EXPECTED_REMAINING_REQUESTS * (price(model, { cacheRead: context }) - price(model, { cacheRead: context - carried }));
-	const rest = { cacheRead: context - runTokens };
-	return carryCost > price(model, { cacheRead: rest.cacheRead - keptTokens, ...summaryUsage(model, SUMMARY_TOKENS + keptTokens, longRetention, forceCache) }) - price(model, rest);
-}
-
-/** The rewind target for the work since the anchor at `index`: a visible mark there, else the call before the first call after it, else that first call. Calls of the target's own batch stay, so they are not counted as removed. `kept` counts the messages after the anchor that a fold keeps: user messages, fork results and sent reply text. */
+/** The rewind target for the work since the anchor at `index`: a visible mark there, else the call before the first call after it, else that first call. Calls of the target's own batch stay, so they are not counted as removed. */
 function rewindPlan(entries: Projected[], index: number, tokens: number) {
 	const calls = recentCalls(entries);
 	const after = recentCalls(entries.slice(index + 1));
@@ -217,11 +176,19 @@ function rewindPlan(entries: Projected[], index: number, tokens: number) {
 	const target = mark ?? (before && { target: `call:${before.callId}`, callId: before.callId });
 	if (!target) return;
 	const kept = callIds(entries.find((entry) => callIds(entry.sourceEntry.message).includes(target.callId))?.sourceEntry.message);
-	const region = foldRegion(entries, index);
-	const stays = entries.slice(index + 1).filter((entry) => !region.includes(entry));
-	const keptTokens = textTokens(...stays.flatMap((entry) => entry.messages.map((message) => message.content)), ...region.map(sentText));
-	return { target: target.target, calls: after.filter((call) => !kept.includes(call.callId)).length, tokens, kept: keptTokens };
+	return { target: target.target, calls: after.filter((call) => !kept.includes(call.callId)).length, tokens, shape: rewindShape(entries, index) };
 }
+
+/** The active model's prices with the cache retention pi requests for it, or undefined without a model. */
+async function pricing(ctx: ExtensionContext) {
+	const model = ctx.model as Model<Api> | undefined;
+	if (!model) return;
+	const longRetention = process.env.PI_CACHE_RETENTION === "long";
+	const forceCache = longRetention && model.api === "bedrock-converse-stream" && (await bedrockForcesCache(ctx, model));
+	return { model, longRetention, forceCache, context: ctx.getContextUsage?.()?.tokens ?? 0 };
+}
+
+const usd = (cost: number) => `$${cost.toFixed(2)}`;
 
 function nudge(pi: ExtensionAPI) {
 	let limits = readLimits();
@@ -246,13 +213,12 @@ function nudge(pi: ExtensionAPI) {
 			run.nudgedAt = tokens;
 			lines.push(`[checkpoint] ~${Math.round(tokens / 1000)}K tokens of context since the last checkpoint.${advice}`);
 		}
-		const model = ctx.model as Model<Api> | undefined;
 		const due = run.suggestedAt === undefined || tokens - run.suggestedAt >= limits.nudge;
-		const plan = due && model ? rewindPlan(measure.entries, measure.index, tokens) : undefined;
-		const longRetention = process.env.PI_CACHE_RETENTION === "long";
-		const forceCache = model && plan && plan.calls >= MIN_RUN_CALLS && longRetention && model.api === "bedrock-converse-stream" && (await bedrockForcesCache(ctx, model));
+		const plan = due && ctx.model ? rewindPlan(measure.entries, measure.index, tokens) : undefined;
+		const prices = plan && plan.calls >= MIN_RUN_CALLS ? await pricing(ctx) : undefined;
 		const contextTokens = ctx.getContextUsage?.()?.tokens ?? 0;
-		const rewindNudge = model && plan && plan.calls >= MIN_RUN_CALLS && rewindPays(model, plan.tokens, plan.kept, contextTokens, longRetention, forceCache === true);
+		const costs = plan && prices && rewindCosts(prices.model, { run: plan.tokens, shape: plan.shape, context: contextTokens, summary: SUMMARY_TOKENS, output: SUMMARY_TOKENS }, prices.longRetention, prices.forceCache);
+		const rewindNudge = plan && costs && costs.carry > costs.rewrite;
 		if (rewindNudge) {
 			run.suggestedAt = tokens;
 			lines.push(`[checkpoint] rewind to ${JSON.stringify(plan.target)}: ${plan.calls} calls, ~${Math.round(plan.tokens / 1000)}K tokens that every later request would carry. checkpoint rewind with a summary costs less.`);
@@ -295,13 +261,14 @@ export default function (pi: ExtensionAPI) {
 		label: "Checkpoint",
 		executionMode: "sequential",
 		description:
-			"mark: remember this point and return its id (call alone, optional name). rewind (call alone): fold everything after `target` (a mark, default the latest, a tool call: `-N` for the Nth call back, `<tool>#<n>` for the nth call of that tool back, `call:<id>` for an exact call, or a built-in: `user` for the last user message, `turn` for the previous exchange, `fork:<name>` for the start of a fork) into `summary` (mode summary) or the raw tool results (mode raw). User messages and the text of replies already sent stay. Later marks and earlier folds inside that region are removed too. The summary must cover the marks and replaces earlier folds in the region, so it must keep their outcomes. The transcript tool still shows them. A raw fold keeps earlier folds' text. Rewinds in place on the same branch, unlike /tree.",
+			"mark: remember this point and return its id (call alone, optional name). rewind (call alone): fold everything after `target` (a mark, default the latest, a tool call: `-N` for the Nth call back, `<tool>#<n>` for the nth call of that tool back, `call:<id>` for an exact call, or a built-in: `user` for the last user message, `turn` for the previous exchange, `fork:<name>` for the start of a fork) into `summary` (mode summary) or the raw tool results (mode raw). User messages and the text of replies already sent stay. Later marks and earlier folds inside that region are removed too. The summary must cover the marks and replaces earlier folds in the region, so it must keep their outcomes. The transcript tool still shows them. A raw fold keeps earlier folds' text. Rewinds in place on the same branch, unlike /tree. A rewind that costs more in cache writes than it saves fails unless `force` is true.",
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("mark"), Type.Literal("rewind")]),
 			name: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_.-]{1,40}$" })),
 			target: Type.Optional(Type.String()),
 			mode: Type.Optional(Type.Union([Type.Literal("summary"), Type.Literal("raw")])),
 			summary: Type.Optional(Type.String()),
+			force: Type.Optional(Type.Boolean()),
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
@@ -329,15 +296,24 @@ export default function (pi: ExtensionAPI) {
 					`${target ? `unknown checkpoint "${target}"${reason}` : "no marks to rewind to"}. Target ${[marks, ...builtIns(entries)].join(", ")}, -N for the Nth tool call back, <tool>#<n> for the nth call of that tool back, or call:<id> for an exact call (only ${visibleCalls.length} ${visibleCalls.length === 1 ? "call" : "calls"} visible).${calls.length ? `\nRecent calls:\n${calls.join("\n")}` : ""}`,
 				);
 			}
-			const mode = params.mode ?? "summary";
+			let mode = params.mode ?? "summary";
 			if (mode === "summary" && !params.summary) throw new Error("rewind in summary mode needs a summary");
-			if (mode === "summary") {
-				const folded = textTokens(...foldRegion(entries, kept).filter((entry) => !callIds(entry.sourceEntry.message).includes(toolCallId)).flatMap((entry) => entry.messages.map((message) => message.content)));
-				const summary = textTokens(params.summary);
-				if (summary > folded + SUMMARY_SLACK_TOKENS)
-					return reply(`rewinding to "${target}" in raw mode: the summary has ~${summary} tokens, more than ${SUMMARY_SLACK_TOKENS} over the ~${folded} tokens of the steps it folds.`, { action: "rewind", target, mode: "raw" });
+			const region = foldRegion(entries, kept).filter((entry) => !callIds(entry.sourceEntry.message).includes(toolCallId));
+			const folded = textTokens(...region.flatMap((entry) => entry.messages.map((message) => message.content)));
+			let note = "";
+			const summary = textTokens(params.summary);
+			if (mode === "summary" && summary > folded + SUMMARY_SLACK_TOKENS) {
+				mode = "raw";
+				note = ` in raw mode: the summary has ~${summary} tokens, more than ${SUMMARY_SLACK_TOKENS} over the ~${folded} tokens of the steps it folds.`;
 			}
-			return reply(`rewinding to "${target}"`, { action: "rewind", target, mode, summary: params.summary });
+			const prices = params.force ? undefined : await pricing(ctx);
+			const written = mode === "raw" ? textTokens(rawResults(region.flatMap((entry) => entry.messages))) : summary;
+			const costs = prices && rewindCosts(prices.model, { run: folded, shape: rewindShape(entries, kept), context: prices.context, summary: written, output: 0 }, prices.longRetention, prices.forceCache);
+			if (costs && costs.rewrite > costs.carry) {
+				const why = costs.cold ? ", as the cache before the target has lapsed" : "";
+				throw new Error(`rewind to "${target}" costs more than it saves: it writes ~${Math.round(costs.written / 1000)}K tokens to the cache again${why} (~${usd(costs.rewrite)}), and folding ~${Math.round(folded / 1000)}K tokens saves ~${usd(costs.carry)} over the next ${EXPECTED_REMAINING_REQUESTS} requests. Keep working, or pass force: true to rewind anyway.`);
+			}
+			return reply(`rewinding to "${target}"${note}`, mode === "raw" && note ? { action: "rewind", target, mode } : { action: "rewind", target, mode, summary: params.summary });
 		},
 	});
 
