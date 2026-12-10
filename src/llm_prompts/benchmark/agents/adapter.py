@@ -6,7 +6,14 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Protocol
 
-from llm_prompts.benchmark.types import PreparedCell, Scenario, Session, Trace
+from llm_prompts.benchmark.types import (
+    PreparedCell,
+    Scenario,
+    Session,
+    StartupPhase,
+    Tokens,
+    Trace,
+)
 from llm_prompts.common.python_argv import python_argv
 
 GUARD_ARGV = [*python_argv(), "-m", "llm_prompts.benchmark.guard.claude"]
@@ -81,8 +88,11 @@ class AgentAdapter(Protocol):
     def add_delegates(self, trace: Trace, home: Path, since: float) -> Trace:
         """Return ``trace`` with the usage and tool calls of the delegates that the agent in ``home`` ran outside its own output since ``since``."""
 
-    def replied(self, line: str) -> bool:
-        """Return whether a streamed output line is an assistant reply."""
+    def reply_usage(self, line: str) -> Tokens | None:
+        """Return the usage of the model call that a streamed reply line ends, else None."""
+
+    def startup_phase(self, line: str) -> StartupPhase | None:
+        """Return the startup phase a streamed output line ends, else None."""
 
     def tool_started(self, line: str) -> list[str]:
         """Return the names of the tools a streamed output line starts."""

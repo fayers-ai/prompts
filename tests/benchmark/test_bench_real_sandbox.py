@@ -78,6 +78,9 @@ class _StubRunner:
     def add_delegates(self, trace: Trace, home: Path, since: float) -> Trace:
         return trace
 
+    def startup_phase(self, line: str) -> None:
+        return None
+
 
 @pytest.fixture
 def prepared(fake_variant: Variant, tmp_path: Path) -> Iterator[PreparedCell]:

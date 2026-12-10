@@ -19,6 +19,7 @@ from llm_prompts.benchmark.agents.adapter import (
     ModelNotSet,
     user_config,
 )
+from llm_prompts.benchmark.agents import pi_stream
 from llm_prompts.benchmark.agents.files import (
     copy_login,
     read_json,
@@ -26,6 +27,7 @@ from llm_prompts.benchmark.agents.files import (
     write_json,
 )
 from llm_prompts.benchmark.cell.env import host_env
+from llm_prompts.benchmark.agents.pi_stream import USAGE_KEYS
 from llm_prompts.benchmark.paths import live_home
 from llm_prompts.benchmark.runner.events import (
     CallLog,
@@ -75,7 +77,6 @@ PERMISSION_CONFIG = Path(".pi/agent/extensions/pi-permission-system/config.json"
 PATH_EDIT_TOOLS = ("edit", "write", "path_write")
 FORK_FILES = Path(".pi/agent/pi-context")
 SUMMARY_USAGE = "summary-usage.json"
-USAGE_KEYS = ("input", "output", "cacheRead", "cacheWrite")
 CONTEXT_KEYS = ("input", "cacheRead", "cacheWrite")
 
 
@@ -439,15 +440,8 @@ class PiAdapter:
             fork_calls=tuple(fork_calls),
         )
 
-    def replied(self, line: str) -> bool:
-        event = parse_line(line)
-        message = event.get("message") if event else None
-        return (
-            event is not None
-            and event.get("type") == "message_end"
-            and isinstance(message, dict)
-            and message.get("role") == "assistant"
-        )
+    reply_usage = staticmethod(pi_stream.reply_usage)
+    startup_phase = staticmethod(pi_stream.startup_phase)
 
     def tool_started(self, line: str) -> list[str]:
         event = parse_line(line)

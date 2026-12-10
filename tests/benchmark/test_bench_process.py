@@ -1,13 +1,16 @@
+import itertools
 import json
 import os
 import signal
 import subprocess
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import CancelledError
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -23,6 +26,7 @@ from llm_prompts.benchmark.types import (
     PreparedCell,
     Scenario,
     Session,
+    Tokens,
     ToolCall,
     Variant,
 )
@@ -197,6 +201,48 @@ def test_execute_reports_the_peak_resident_memory_of_the_agent_and_its_descendan
     trace = process.execute(prepared, scenario, "m", None)
 
     assert trace.peak_rss_kb == 3500
+
+
+def test_execute_records_how_long_each_startup_phase_of_the_turn_took(
+    popen: FakePopen,
+    cell: tuple[PreparedCell, Scenario],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prepared, scenario = cell
+    popen.lines = [
+        '{"type": "system", "subtype": "hook_response"}\n',
+        '{"type": "system", "subtype": "init"}\n',
+        TOOL_LINE,
+        TOOL_LINE,
+    ]
+    clock = itertools.chain([100.0, 100.5, 101.25, 103.0], itertools.repeat(104.0))
+    monkeypatch.setattr(
+        process,
+        "time",
+        SimpleNamespace(time=lambda: next(clock), monotonic=time.monotonic),
+    )
+
+    trace = process.execute(prepared, scenario, "m", None)
+
+    assert (
+        trace.session_start_ms,
+        trace.prompt_accepted_ms,
+        trace.first_token_ms,
+    ) == (500, 1250, 3000)
+
+
+def test_a_turn_with_no_output_leaves_its_startup_phases_unknown(
+    popen: FakePopen, cell: tuple[PreparedCell, Scenario]
+) -> None:
+    popen.lines = []
+
+    trace = process.execute(*cell, "m", None)
+
+    assert (trace.session_start_ms, trace.prompt_accepted_ms, trace.first_token_ms) == (
+        None,
+        None,
+        None,
+    )
 
 
 @pytest.mark.filterwarnings("error::pytest.PytestUnhandledThreadExceptionWarning")
@@ -444,11 +490,11 @@ def test_on_reply_fires_once_at_the_first_assistant_line(
 ) -> None:
     prepared, scenario = cell
     popen.lines = ["out\n", TOOL_LINE, TOOL_LINE]
-    replies: list[int] = []
+    replies: list[Tokens] = []
 
-    process.execute(prepared, scenario, "m", None, on_reply=lambda: replies.append(1))
+    process.execute(prepared, scenario, "m", None, on_reply=replies.append)
 
-    assert replies == [1]
+    assert replies == [Tokens()]
 
 
 def test_on_tool_fires_at_each_tool_line(

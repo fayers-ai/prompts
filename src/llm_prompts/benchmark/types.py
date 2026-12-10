@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 Level = Literal["light", "medium", "heavy"]
 Agent = Literal["claude", "pi"]
+StartupPhase = Literal["prompt_accepted", "first_token"]
 
 DEFAULT_FAIL_FAST_AFTER = 3
 WORKTREE = ":worktree"
@@ -215,6 +216,9 @@ class Trace:
     fork_costs_usd: tuple[float | None, ...] = ()
     fork_calls: tuple[int, ...] = ()
     peak_rss_kb: int = 0
+    session_start_ms: int | None = None
+    prompt_accepted_ms: int | None = None
+    first_token_ms: int | None = None
     user_tokens: int = 0
     user_cost_usd: float | None = None
 
@@ -274,6 +278,9 @@ class ResultRow:
     fork_costs_usd: tuple[float | None, ...] = ()
     fork_calls: tuple[int, ...] = ()
     peak_rss_kb: int = 0
+    session_start_ms: int | None = None
+    prompt_accepted_ms: int | None = None
+    first_token_ms: int | None = None
     cost_usd: float | None = None
     turns: int = 0
     tool_calls: int = 0

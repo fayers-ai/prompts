@@ -27,6 +27,7 @@ from llm_prompts.benchmark.types import (
     PreparedCell,
     Scenario,
     Session,
+    Tokens,
     ToolCall,
     Trace,
     Variant,
@@ -169,6 +170,7 @@ class _Script:
     reply_delay: float = 0.0
     files: Mapping[str, str] = field(default_factory=dict)
     replies: bool = True
+    reply_usage: Tokens = field(default_factory=Tokens)
     entities: tuple[MemoryEntity, ...] = ()
 
 
@@ -193,7 +195,7 @@ class FakeAgent:
         model: str,
         policy: SandboxPolicy | None,
         on_tool: Callable[[str], None] | None = None,
-        on_reply: Callable[[], None] | None = None,
+        on_reply: Callable[[Tokens], None] | None = None,
         session: Session | None = None,
     ) -> Trace:
         self.executed.append(prepared)
@@ -216,8 +218,8 @@ class FakeAgent:
             on_tool("Bash")
         time.sleep(script.reply_delay)
         if on_reply and script.replies:
-            on_reply()
             self.events.append(("reply", prepared.cell.id))
+            on_reply(script.reply_usage)
         if script.raises is not None:
             raise script.raises
         attempt = self._runs[scenario.id] - 1

@@ -146,19 +146,17 @@ def test_linux_sandbox_shows_every_cell_at_the_same_path(
     assert first.env["HOME"] == second.env["HOME"] == str(paths.cell_mount() / "home")
 
 
-def test_later_cells_of_a_variant_and_agent_wait_for_the_first_reply(
+def test_first_turns_start_one_at_a_time_until_the_sequential_limit(
     go: Go, fake_agent: FakeAgent
 ) -> None:
-    fake_agent.script("first", trace=trace(), reply_delay=0.2)
-    fake_agent.script("second", trace=trace())
+    names = ("a", "b", "c", "d", "e")
+    for name in names:
+        fake_agent.script(name, trace=trace(), reply_delay=0.1)
 
-    scheduler.run(go.cells("first", "second"), 2, DEFAULT_MODELS, go.run_dir, False)
+    scheduler.run(go.cells(*names), len(names), DEFAULT_MODELS, go.run_dir, False)
 
-    assert fake_agent.events == [
-        ("start", "a-claude-first-0"),
-        ("reply", "a-claude-first-0"),
-        ("start", "a-claude-second-0"),
-    ]
+    kinds = [kind for kind, _ in fake_agent.events]
+    assert kinds[:8] == ["start", "reply"] * 3 + ["start", "start"]
 
 
 def test_later_cells_start_when_the_first_cell_ends_without_a_reply(
