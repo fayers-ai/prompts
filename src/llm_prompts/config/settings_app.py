@@ -6,7 +6,7 @@ import copy
 import dataclasses
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import tomlkit
 from rich.text import Text
@@ -117,8 +117,7 @@ def _edited(
 
 
 def _describe(setting: Setting, value: Value) -> str:
-    shown = setting.default if value is None else value
-    text = str(shown).lower() if isinstance(shown, bool) else str(shown)
+    text = plain(setting.default if value is None else value)
     return f"{setting.table}.{setting.key} = {text}" + (
         " (default)" if value is None else ""
     )
@@ -438,7 +437,8 @@ class SettingsApp(App[bool]):
         for value in (self._values(item).get(setting), self._own[setting]):
             if value is not None:
                 return value
-        return setting.default
+        default = setting.default
+        return list(default) if isinstance(default, tuple) else default
 
     def _fill_table(self, node: TreeNode[Item]) -> None:
         """Rebuild the entries of a table line, keeping open the entries that were open."""
@@ -663,7 +663,9 @@ class SettingsApp(App[bool]):
             raise ValueError("Enter a repo that is not listed yet, as owner/repo")
         limit = next(s for s in SETTINGS if s.key == "max_in_flight")
         value = self._own[limit]
-        self._repos[scope] = value if isinstance(value, int) else int(limit.default)
+        self._repos[scope] = (
+            value if isinstance(value, int) else cast("int", limit.default)
+        )
         node = self._find(repos)
         if node is not None:
             self._fill_repos(node)

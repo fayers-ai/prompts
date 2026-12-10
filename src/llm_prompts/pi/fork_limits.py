@@ -146,7 +146,7 @@ def fork_limits_json() -> str:
     from cline_hooks.quality.file_length import TEST_PATH, grown_limit
 
     from ..config.projects import project_overrides
-    from ..config.settings import configured
+    from ..config.settings import configured, configured_list
 
     config = read_config()
     limit = config.get("forks", {}).get("max_live")
@@ -186,8 +186,7 @@ def fork_limits_json() -> str:
         **memory_watcher(config),
         "watchers": custom_watchers(config),
         "issueRepos": str(configured("work.issue_repos")).split() or None,
-        "mcpFullSchemaServers": str(configured("mcp.full_schema_servers")).split()
-        or None,
+        "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,
         "ceilingTokens": configured("context.ceiling_tokens"),
         "nudgeTokens": configured("context.nudge_tokens"),
         "paceMinutes": pace_minutes(configured("context.pace_minutes")),
