@@ -87,6 +87,13 @@ const isNoMatch = (command: string, text: string, prefix: string) =>
 
 /** The tool and its error line (a codemode script's `Script error:` line, else the first line past its header) with quoted names, a name after `tier`, `tool` or `name`, and numbers cut out, so one fault gives one class. */
 export function failureClass(toolName: string, content: Block[]): string {
+	return `${toolName}: ${failureLine(content).replace(VARIABLE_PART, (part) => (/^[a-z]+ /.test(part) ? `${part.split(" ")[0]} _` : "_")).slice(0, CLASS_CHARS)}`;
+}
+
+const texts = (value: unknown): string[] => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(texts) : []);
+
+/** The raw error line, as the note shows it. */
+function failureLine(content: Block[]): string {
 	const text = textOf(content);
 	const line =
 		/^Script error:\s*(.+)$/m.exec(text)?.[1] ??
@@ -94,15 +101,15 @@ export function failureClass(toolName: string, content: Block[]): string {
 		text.split("\n").find((each) => each.trim() && !/^(Script (failed|error|completed)|Wall time|Output:)/.test(each.trim())) ??
 		text.split("\n")[0] ??
 		"";
-	return `${toolName}: ${line.trim().replace(VARIABLE_PART, (part) => (/^[a-z]+ /.test(part) ? `${part.split(" ")[0]} _` : "_")).slice(0, CLASS_CHARS)}`;
+	return line.trim();
 }
 
-type Entry = { failure: string; count: number; isNew: boolean; open: boolean; covered: boolean };
+type Entry = { failure: string; shown: string; count: number; isNew: boolean; open: boolean; covered: boolean };
 
 const noteText = (entries: Entry[]) =>
 	[
 		"Maintenance mode: failed tool calls since the last turn:",
-		...entries.map(({ failure, count, isNew, open, covered }) => `- ${isNew ? "NEW " : ""}${failure} (x${count})${open ? ", not acted on" : covered ? ", covered" : ""}`),
+		...entries.map(({ shown, count, isNew, open, covered }) => `- ${isNew ? "NEW " : ""}${shown} (x${count})${open ? ", not acted on" : covered ? ", covered" : ""}`),
 		...(entries.some(({ isNew }) => isNew)
 			? [
 					"MUST start an investigation fork for each NEW class, `work add` it, and track it to a fix. Do not only record it. Where a fork or ask already owns the class, `fork_steer` that fork or `work link` that ask instead, which marks the class covered.",
@@ -357,7 +364,7 @@ function watchTurns(pi: ExtensionAPI) {
 }
 
 /** Failures by class, with how often each exact call, by hash, failed. */
-type Pending = Map<string, { count: number; isNew: boolean; call: string; exact: Map<string, number>; open: boolean; noted: boolean }>;
+type Pending = Map<string, { shown: string; count: number; isNew: boolean; call: string; exact: Map<string, number>; open: boolean; noted: boolean }>;
 
 /** Drops each unnoted failure of these exact calls, and a class left with none, as the calls now work. */
 function dropRetried(pending: Pending, known: Set<string>, exacts: string[]) {
@@ -382,11 +389,11 @@ export default function (pi: ExtensionAPI) {
 
 	const actOn = (toolName: string, input: Record<string, unknown> | undefined, details: unknown) => {
 		dropRetried(pending, known, [exactCall(toolName, input), ...nestedCalls(details, "ok")]);
-		const owned = owns(toolName, input) ? JSON.stringify(input) : "";
+		const owned = owns(toolName, input) ? texts(input).join("\n") : "";
 		const wrote = MEMORY_WRITE.test(toolName);
 		const call = callOf(toolName, input);
 		for (const [failure, each] of pending) {
-			const covers = owned.includes(failure);
+			const covers = [failure, each.shown].some((text) => owned.includes(text));
 			if (covers) covered.add(failure);
 			if (!(covers || wrote || each.call === call)) continue;
 			each.open = false;
@@ -395,12 +402,12 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	/** Adds a failure to its class, counting a class an earlier note showed afresh. */
-	const record = (failure: string, call: string, exact: string) => {
+	const record = (failure: string, shown: string, call: string, exact: string) => {
 		const seen = pending.get(failure);
 		const fresh = seen?.noted ? undefined : seen;
 		const repeats = new Map(fresh?.exact);
 		repeats.set(exact, (repeats.get(exact) ?? 0) + 1);
-		pending.set(failure, { count: (fresh?.count ?? 0) + 1, isNew: seen?.isNew ?? !known.has(failure), call, exact: repeats, open: !covered.has(failure), noted: false });
+		pending.set(failure, { shown, count: (fresh?.count ?? 0) + 1, isNew: seen?.isNew ?? !known.has(failure), call, exact: repeats, open: !covered.has(failure), noted: false });
 		known.add(failure);
 	};
 
@@ -413,7 +420,8 @@ export default function (pi: ExtensionAPI) {
 		const text = textOf(event.content as Block[]);
 		if (isNoMatch(command, text, pi.getSettings().shellCommandPrefix ?? "")) return;
 		const failure = command ? bashClass(command, text) : failureClass(event.toolName, event.content as Block[]);
-		record(failure, call, nestedCalls(event.details, "error")[0] ?? exactCall(event.toolName, input));
+		const shown = command ? failure : `${event.toolName}: ${failureLine(event.content as Block[]).slice(0, CLASS_CHARS)}`;
+		record(failure, shown, call, nestedCalls(event.details, "error")[0] ?? exactCall(event.toolName, input));
 	});
 
 	pi.on("before_agent_start", () => {
