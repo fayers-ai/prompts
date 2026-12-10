@@ -83,5 +83,5 @@ export const findingLine = (watcher) => (/** @type {Finding} */ { kind, quote })
  */
 export const watcherNote = (lines) =>
 	lines.length
-		? ["Watcher: a cheap model flagged these in recent turns:", ...lines.filter((line) => line.startsWith("- ")), "MUST check each one. Fix a real problem or track it. A memory candidate is a suggestion: write it only after the memory rules' search.", ...new Set(lines.filter((line) => !line.startsWith("- ")))].join("\n")
+		? ["Watcher: a cheap model flagged these in recent turns:", ...lines.filter((line) => line.startsWith("- ")), "MUST check each one. Fix a real problem or track it. A memory candidate or new work is a suggestion: write it only after the memory rules' search, unless the distill watcher already added it.", ...new Set(lines.filter((line) => !line.startsWith("- ")))].join("\n")
 		: undefined;

@@ -461,6 +461,17 @@ describe("tool watchers", () => {
 		assert.deepEqual([usage.input, usage.output, usage.cost.total], [2000, 60, 0.003]);
 	});
 
+	test("runs the distill child on a turn whose only finding is new work, passing it the work", async () => {
+		fs.rmSync(record, { force: true });
+		const work = JSON.stringify({ memory_candidates: [], new_work: [{ quote: "add a dark mode toggle", confidence: 0.9 }] });
+		const { turn, note } = await load(distill, false, undefined, work);
+		await turn("add a dark mode toggle");
+		const shown = (await settle(note))!;
+		assert.match(shown, /- new work: "add a dark mode toggle"/);
+		const { argv } = JSON.parse(fs.readFileSync(record, "utf8"));
+		assert.match(argv.at(-1), /Findings:\n[^]*new work: "add a dark mode toggle"/);
+	});
+
 	test("keeps the memory candidates and notes the failure when the distill child fails", async () => {
 		const { turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", memoryDistill: true });
 		process.env.PI_WATCHER_PI = path.join(dir, "missing");
