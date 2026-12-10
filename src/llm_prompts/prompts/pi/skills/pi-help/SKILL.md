@@ -34,7 +34,7 @@ Guided tour of this pi setup. Plain words.
   A delegate MUST report the change to its lead instead.
 - `pi/agent-models.json` `{tier: provider/model}` maps a tier to a model. An exact ID stays pinned. A `*` for the version, as in `provider/name-*-tier`, picks the newest listed match.
 - `pi/mcp-stdio-wrapper.json` `["cmd", "arg", ...]` runs each synced stdio MCP server as `cmd arg ... <command>` when `cmd` is on PATH.
-- `pi/agent-additions.json` `{agent: {key: [t]}}` adds `pi_skills`, `extensions`, variants to an agent.
+- `pi/agent-additions.json` `{agent: {key: [t]}}` adds `pi_skills` and variants to an agent.
 - MUST NOT describe net-guard as a security boundary.
 - MUST explain `promptMaxRows` and `promptFieldMaxWidth` of 1000000 as making the permission prompt start expanded.
 - MUST explain `forwardingTimeoutMs` at its maximum as a permission ask that never times out.
