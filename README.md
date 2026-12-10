@@ -133,7 +133,7 @@
 | src/llm\_prompts/hooks/gates/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/gates/skill\_owner.py                             |       23 |        1 |     96% |        51 |
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
-| src/llm\_prompts/hooks/peer\_sessions.py                                 |       55 |        1 |     98% |        58 |
+| src/llm\_prompts/hooks/peer\_sessions.py                                 |       68 |        2 |     97% |    28, 63 |
 | src/llm\_prompts/hooks/reinstall.py                                      |      440 |       29 |     93% |82-83, 89-91, 140, 245, 258-259, 521, 524-525, 553-554, 580-582, 665, 704-705, 730, 738, 748-749, 824-825, 852-854 |
 | src/llm\_prompts/hooks/remedies.py                                       |        8 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       14 |        0 |    100% |           |
@@ -264,7 +264,7 @@
 | tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
 | tests/plugins/test\_command\_skill\_refresh\_hook.py                     |        9 |        0 |    100% |           |
 | tests/plugins/test\_command\_skills.py                                   |       65 |        0 |    100% |           |
-| tests/plugins/test\_peer\_sessions.py                                    |       43 |        0 |    100% |           |
+| tests/plugins/test\_peer\_sessions.py                                    |       55 |        0 |    100% |           |
 | tests/settings/test\_lists.py                                            |       25 |        0 |    100% |           |
 | tests/settings/test\_nested\_tables.py                                   |       32 |        0 |    100% |           |
 | tests/settings/test\_sections.py                                         |       27 |        0 |    100% |           |
@@ -390,7 +390,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52491** |  **945** | **98%** |           |
+| **TOTAL**                                                                | **52516** |  **946** | **98%** |           |
 
 
 ## Setup coverage badge
