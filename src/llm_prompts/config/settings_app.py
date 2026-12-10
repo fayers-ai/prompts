@@ -364,7 +364,11 @@ class SettingsApp(App[bool]):
                 continue
             tool, loaded = entry
             values = shown_values(*entry)
-            group = tree.root.add("", Item("group", tool.name))
+            group = tree.root.add(
+                "",
+                Item("group", tool.name),
+                expand=tool.name in ("cline-hooks", "mcp-memory"),
+            )
             group.add_leaf(
                 Text(str(tool.config_file), style="dim"),
                 Item("info", help="The config file."),
