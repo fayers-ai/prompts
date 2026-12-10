@@ -27,7 +27,7 @@ describe("inline-work guard in codemode", () => {
 		const reads = [0, 1, 2, 3].map((n): [string, Record<string, unknown>, number] => ["mcp__web__read", { inputs: [`https://code.example/${n}`] }, 0]);
 		assert.deepEqual(await s.script(reads, reasons), [true, true, true, true]);
 		assert.match(reasons[0], /^~1K tokens of context grew inline/);
-		assert.deepEqual(reasons.slice(1), Array(3).fill("Not run: an earlier call in this codemode script hit the inline-work guard."));
+		assert.deepEqual(reasons.slice(1), Array(3).fill("Not run: the inline-work guard blocked this codemode script. checkpoint rewind the finished work, then rerun the script, or fork one reader for it."));
 	});
 
 	test("does not block a delegate's forwarded call or a nested call outside a script", async () => {
