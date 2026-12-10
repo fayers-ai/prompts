@@ -28,7 +28,7 @@ roles: lead
 {% else %}
 - 2+ asks: MUST create one memory `task/` entity and `work add` one ask each before starting.
 - MUST track each user ask with the `work` tool. It caps the asks doing at once in this session, with a higher cap while AFK.
-  A follow-up on a doing ask joins it.
+  A follow-up on a doing ask joins it. To close out a waiting ask (a review follow-up, wrap-up after a merge), `work start` it: it does not count toward the cap.
 - MUST `work link` an ask to its issue, PR or ticket, where one exists and its fork's ref did not link it.
 - `work add` of any other new ask at the cap queues it: MUST reply with the line it returns, and MUST NOT start the ask.
 - On finishing an ask, MUST `work done` it in the same turn. Where an ask waits on the user, or its fork ended and its PR waits only on CI, review or merge, MUST `work wait` it.

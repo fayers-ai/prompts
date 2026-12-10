@@ -9,8 +9,8 @@ const DONE_KEEP_MS = 24 * 60 * 60 * 1000;
 export const STATUSES = ["doing", "queued", "waiting"] as const;
 
 export type Status = (typeof STATUSES)[number] | "done";
-/** A waiting ask waits on the user, or with `on: "pr"` only on its PR's CI, review or merge. */
-export type WorkRow = { key: string; text: string; task?: string; status: Status; at: number; on?: "pr"; links?: Link[] };
+/** A waiting ask waits on the user, or with `on: "pr"` only on its PR's CI, review or merge. A doing ask with `closeout` was restarted from waiting to finish it, and does not count toward the cap. */
+export type WorkRow = { key: string; text: string; task?: string; status: Status; at: number; on?: "pr"; closeout?: true; links?: Link[] };
 export type WorkFile = { pid: number; rows: WorkRow[] };
 
 const toplevels = new Map<string, string>();
