@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { makeLanding, PUSH_REMOTE, UPSTREAM, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
+import { expandHome } from "./roles.ts";
 
 export type { Event, Landing, LandOptions, Worktree } from "../core/landing.js";
 export { PUSH_REMOTE };
@@ -101,7 +102,7 @@ const COPY_TRAILER = "Contribute-Copy";
 /** The file where `llm-prompts contribute` records its worktree branches. */
 const contributeRecord = () =>
 	process.env.LLM_PROMPTS_CONTRIBUTE_RECORD ||
-	path.join(process.env.LLM_PROMPTS_HOME ? path.join(process.env.LLM_PROMPTS_HOME, "llm-prompts", "data") : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "llm-prompts"), "contribute-worktrees.json");
+	path.join(process.env.LLM_PROMPTS_HOME ? path.join(expandHome(process.env.LLM_PROMPTS_HOME), "llm-prompts", "data") : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "llm-prompts"), "contribute-worktrees.json");
 
 /** The author time and subject of the first commit of each branch the contribute record says it copied into `repo`'s main. None when the record cannot be read. */
 function recordedCopies(repo: string): Set<string> {
