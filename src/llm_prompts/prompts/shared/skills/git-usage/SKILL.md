@@ -31,12 +31,12 @@ These rules MUST override others.
   MUST make a new commit instead, except each change to your own PR branch (see `llm-prompts` skill `contribute.md`).
   With no upstream the check fails (exit 128): MUST check `git -P log --oneline HEAD --not --remotes` instead. A failed check is not empty output.
 - If using a focus chain, the last task MUST be committing the changes.
-- MUST work in a worktree, never the primary checkout or a fresh clone: `git worktree add -b <login>/<slug> ../<repo>-worktrees/<slug> origin/main`.
-  Land: rebase onto `main`, `git merge --ff-only` on main, then drop the worktree and branch. llm-prompts, cline-hooks, mcp-memory: land via `llm-prompts contribute sync`.
+- MUST work in a worktree, never the primary checkout or a fresh clone: `git worktree add -b <login>/<slug> ../<repo>-worktrees/<slug> origin/HEAD`.
+  Land through the repo's PR or review flow. Where the repo or user opts in to local landing: rebase onto the default branch, `git merge --ff-only` on it, then drop the worktree and branch.
 - MUST keep history linear, no merge commits. MUST fold one branch into another via `git rebase` or fast-forward. `git merge` only for an already-pushed/shared branch you can't rewrite.
   MUST rebase away an accidental unpushed merge commit.
 - MUST resolve conflicts with `git checkout <ref> -- <file>`, MUST NOT `--ours`/`--theirs` - `--ours` = base in `git rebase` but current branch in `git merge`.
-  Name the ref (e.g. `origin/main`) instead.
+  Name the ref (e.g. `origin/HEAD`) instead.
 
 Before making a commit, MUST tell the user: "I am following the predefined git rules".
 

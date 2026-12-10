@@ -36,11 +36,11 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 ## Other
 
 - `contribute` uses GH_TOKEN/GITHUB_TOKEN without gh.
-- MUST keep each primary checkout on `main`, work in a worktree, never a fresh clone.
-- Every PR SHOULD target `main`. Link cross-repo PRs only via `sync --depends-on` (`TOOL:BRANCH`/`owner/repo#N`).
+- MUST keep primary checkouts on `main`, land from a worktree via `contribute sync`, never a fresh clone.
+- PRs SHOULD target `main`. Link cross-repo PRs only via `sync --depends-on` (`TOOL:BRANCH`/`owner/repo#N`).
   MUST NOT copy another PR's commits or add rebase notes.
 - Shared CI logic MUST live in {{ ci_repo }}. Other repos MUST import it.
-- Check push access: `gh repo view --json viewerPermission`. Without `WRITE`/`MAINTAIN`/`ADMIN`, push to a fork from `gh repo fork --remote`, else `git push -u origin <branch>`.
+- Without `WRITE`/`MAINTAIN`/`ADMIN` in `gh repo view --json viewerPermission`, push to a `gh repo fork --remote` fork, else `git push -u origin <branch>`.
   Then `gh pr create --draft --fill` (`--head <user>:<branch>` for a fork).
 - To change your own PR, MUST fold each change into its commit via `--fixup` and an autosquash rebase, push with `--force-with-lease`
   and edit the PR in place. MUST close only a dropped PR.

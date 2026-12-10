@@ -39,16 +39,34 @@ _FF_ONLY = {"merge", "pull"}
 _STASH_RESTORES = {"pop", "apply"}
 _PRIMARY_MESSAGE = (
     "A fork or delegate MUST NOT change the primary checkout. Work in a worktree:"
-    " `git worktree add -b <login>/<slug> ../<repo>-worktrees/<slug> origin/main`."
-    " To land it, rebase it onto main there, then run `git merge --ff-only <branch>` here,"
+    " `git worktree add -b <login>/<slug> ../<repo>-worktrees/<slug> origin/HEAD`."
+    " Land it through the repo's PR or review flow."
+    " Where the repo or user opts in to local landing, rebase it onto the default branch there,"
+    " then run `git merge --ff-only <branch>` here,"
     " then `git worktree remove <path> && git branch -d <branch>`."
     " Where this checkout has uncommitted changes, wrap the merge in one shell line:"
     " `git stash push -u && git merge --ff-only <branch> && git stash pop`."
-    " In llm-prompts, cline-hooks and mcp-memory, land with `llm-prompts contribute sync`."
+)
+_SYNC = " In llm-prompts, cline-hooks and mcp-memory, land with `llm-prompts contribute sync`."
+_PRIMARY_TAIL = (
     " To drop unpushed commits whose patches already landed upstream, run `git reset --hard @{u}` from a clean tree."
     " MUST NOT retry this command: it stays blocked."
     " The main session may change this checkout."
 )
+
+
+def _primary_message(toplevel: Path) -> str:
+    """Return the block, naming `contribute sync` only in a repo it manages."""
+    from llm_prompts.common.exit_reason import ExitReason
+    from llm_prompts.github.api import base_repo
+    from llm_prompts.tools.repos import OWNER, REPO_NAMES
+
+    try:
+        owner, name = base_repo(toplevel)
+    except ExitReason:
+        owner = name = ""
+    managed = owner == OWNER and name in REPO_NAMES
+    return _PRIMARY_MESSAGE + (_SYNC if managed else "") + _PRIMARY_TAIL
 
 
 def _primary_verb(cmd: ParsedCommand) -> str | None:
@@ -146,5 +164,5 @@ class PrimaryCheckoutGuard(GatePlugin):
                 continue
             if _safe_change(verb, commands, index, roots):
                 continue
-            return HookResult(block=_PRIMARY_MESSAGE)
+            return HookResult(block=_primary_message(toplevel))
         return None
