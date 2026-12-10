@@ -81,6 +81,43 @@ WATCHER_SCOPES = ("lead", "maintenance")
 """Where a ``[[watchers]]`` entry runs: every lead session, or maintenance mode only."""
 
 
+FINDINGS_ERROR = (
+    "needs one [[watchers.findings]] table per finding, each with a name and"
+    " a look_for text, or a [watchers.flags] table of finding names to what each"
+    " looks for"
+)
+"""The problem with a ``[[watchers]]`` entry that lists no valid findings."""
+
+
+def watcher_flags(entry: dict[str, Any]) -> dict[str, str] | None:
+    """Return a ``[[watchers]]`` entry's finding names mapped to what each looks for, or None when malformed.
+
+    The entry lists them as ``[[watchers.findings]]`` tables, or as a ``[watchers.flags]`` table.
+    """
+    findings = entry.get("findings")
+    if findings is None:
+        flags = entry.get("flags")
+    elif "flags" in entry or not (
+        isinstance(findings, list)
+        and all(
+            isinstance(each, dict)
+            and isinstance(each.get("name"), str)
+            and isinstance(each.get("look_for"), str)
+            for each in findings
+        )
+    ):
+        return None
+    else:
+        flags = {each["name"]: each["look_for"] for each in findings}
+    if not (
+        isinstance(flags, dict)
+        and flags
+        and all(isinstance(text, str) for text in flags.values())
+    ):
+        return None
+    return flags
+
+
 def watcher_errors(config: dict[str, Any]) -> list[str]:
     """Return the problems with each ``[[watchers]]`` entry of a parsed config."""
     entries = config.get("watchers", [])
@@ -97,15 +134,8 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
         if entry["name"] in names:
             errors.append(f"{where} name {entry['name']} is already taken")
         names.add(entry["name"])
-        flags = entry.get("flags")
-        if not (
-            isinstance(flags, dict)
-            and flags
-            and all(isinstance(text, str) for text in flags.values())
-        ):
-            errors.append(
-                f"{where} needs a flags table of reply keys to what each flags"
-            )
+        if watcher_flags(entry) is None:
+            errors.append(f"{where} {FINDINGS_ERROR}")
         if entry.get("scope", "lead") not in WATCHER_SCOPES:
             errors.append(f"{where} scope must be one of {', '.join(WATCHER_SCOPES)}")
         errors += _tool_errors(entry, names - {entry["name"]}, tooled, where)
@@ -170,7 +200,7 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
         {
             "name": entry["name"],
             "label": entry.get("label", f"{entry['name']} watcher"),
-            "flags": entry["flags"],
+            "flags": watcher_flags(entry),
             "model": entry.get("model", ""),
             "budgetUsd": entry.get("budget_usd", 0),
             "scope": entry.get("scope", "lead"),

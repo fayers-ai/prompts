@@ -4,15 +4,16 @@ Settings go in `~/.config/llm-prompts/config.toml`. Run `llm-prompts update` aft
 
 ## Custom watchers
 
-You can add your own watchers without code. A watcher sends each pi turn to a cheap model in the background and shows what it flags. Add a `[[watchers]]` table, with a `[watchers.flags]` table that names each thing to flag:
+You can add your own watchers without code. A watcher sends each pi turn to a cheap model in the background and shows what it flags. Add a `[[watchers]]` table, with a `[[watchers.findings]]` table for each thing to flag. `name` is a name you choose for the finding, and `look_for` says what the watcher looks for:
 
 ```toml
 [[watchers]]
 name = "forgetting"
 model = "<provider>/<id>"
 
-[watchers.flags]
-forgot_instruction = "the agent did something it was told not to."
+[[watchers.findings]]
+name = "forgot_instruction"
+look_for = "the agent did something it was told not to."
 ```
 
 See [Maintenance mode](reference.md#maintenance-mode).
