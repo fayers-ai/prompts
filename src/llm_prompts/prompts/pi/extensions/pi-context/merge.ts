@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { makeLanding, PUSH_REMOTE, UPSTREAM, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
+import { makeLanding, PUSH_REMOTE, upstreamOf, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
 import { errorMessage } from "../core/value/index.js";
 import { expandHome } from "./roles.ts";
 
@@ -25,6 +25,7 @@ const run = (command: string, args: string[], cwd: string, signal?: AbortSignal,
 	});
 
 const git = (cwd: string, ...args: string[]) => run("git", args, cwd);
+const upstream = (repo: string) => upstreamOf((cwd, args) => git(cwd, ...args), repo);
 
 /** A short key naming a repository by its directory name and path. */
 export const repoKey = (repo: string) => `${path.basename(repo)}-${createHash("sha1").update(repo).digest("hex").slice(0, 8)}`;
@@ -116,17 +117,18 @@ function recordedCopies(repo: string): Set<string> {
 	}
 }
 
-/** Where a plain writer on `base` starts when `base` holds commits `UPSTREAM` lacks that `COPY_TRAILER` marks, or whose author time and subject the contribute record holds as a copy: `floor`, the commit where `base` left `UPSTREAM`, and `from`, its other commits replayed on `floor` in order, leaving out those that end up empty. Undefined when there is no such copy or no `UPSTREAM`. `held`, why the copies stay, when one of those commits is a merge, or a replay conflicts or fails. */
+/** Where a plain writer on `base` starts when `base` holds commits the upstream lacks that `COPY_TRAILER` marks, or whose author time and subject the contribute record holds as a copy: `floor`, the commit where `base` left the upstream, and `from`, its other commits replayed on `floor` in order, leaving out those that end up empty. Undefined when there is no such copy or no upstream. `held`, why the copies stay, when one of those commits is a merge, or a replay conflicts or fails. */
 async function withoutCopies(repo: string, base: string): Promise<{ floor: string; from: string } | { held: string } | undefined> {
-	const listed = await git(repo, "log", "--reverse", `--format=%H %P%x09%(trailers:key=${COPY_TRAILER},valueonly,separator=%x2C)%x09%at%x09%s`, `${UPSTREAM}..${base}`);
+	const up = await upstream(repo);
+	const listed = await git(repo, "log", "--reverse", `--format=%H %P%x09%(trailers:key=${COPY_TRAILER},valueonly,separator=%x2C)%x09%at%x09%s`, `${up}..${base}`);
 	const recorded = recordedCopies(repo);
 	const rows = (listed.code ? [] : listed.out.split("\n").filter(Boolean)).map((row) => {
 		const [ids, trailer, ...identity] = row.split("\t");
 		return { ids: ids.split(" ").filter(Boolean), copy: Boolean(trailer) || recorded.has(identity.join("\t")) };
 	});
 	if (!rows.some(({ copy }) => copy)) return undefined;
-	if (rows.some(({ ids }) => ids.length > 2)) return { held: `${base} holds a merge commit that ${UPSTREAM} lacks` };
-	const floor = await gitOut(repo, "merge-base", base, UPSTREAM);
+	if (rows.some(({ ids }) => ids.length > 2)) return { held: `${base} holds a merge commit that ${up} lacks` };
+	const floor = await gitOut(repo, "merge-base", base, up);
 	let from = floor;
 	for (const [sha] of rows.filter(({ copy }) => !copy).map(({ ids }) => ids)) {
 		const merged = await git(repo, "merge-tree", "--write-tree", `--merge-base=${sha}^`, from, sha);
@@ -160,7 +162,7 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 	const local = own?.base === branch ? (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`)).out.trim() : undefined;
 	const fetchedTip = fetched ? remoteTip : undefined;
 	if (local === "") throw new Error(`base ${branch} names no local branch ${branch}${fetchedTip ? `: leave out base to continue ${fetchedTip}` : ""}`);
-	const base = local ? (fetchedTip ?? UPSTREAM) : (own?.base ?? remoteTip ?? (await gitOut(repo, "symbolic-ref", "--short", "HEAD")));
+	const base = local ? (fetchedTip ?? (await upstream(repo))) : (own?.base ?? remoteTip ?? (await gitOut(repo, "symbolic-ref", "--short", "HEAD")));
 	const snapshot = await mainSnapshot(repo);
 	const copies = own?.branch ? undefined : await withoutCopies(repo, base);
 	const left = copies && "from" in copies ? copies : undefined;
@@ -228,7 +230,7 @@ export async function resumeWorktree(tree: Worktree, root: string, name: string)
 async function resumeFromTip(tree: Worktree, tip: string, root: string, name: string): Promise<Worktree> {
 	await git(tree.repo, "fetch", "-q", "--prune", PUSH_REMOTE);
 	if ((await git(tree.repo, "cat-file", "-e", `${tip}^{commit}`)).code) throw new Error(`the pushed work of ${tree.branch} at ${tip} is gone from ${PUSH_REMOTE} and this repository`);
-	if ((await git(tree.repo, "merge-base", "--is-ancestor", tip, UPSTREAM)).code === 0) return createWorktree(tree.repo, root, name);
+	if ((await git(tree.repo, "merge-base", "--is-ancestor", tip, await upstream(tree.repo))).code === 0) return createWorktree(tree.repo, root, name);
 	const free = !fs.existsSync(tree.path) && !(await hasLocal(tree.repo, tree.branch));
 	const resumed = free ? tree : await createWorktree(tree.repo, root, name);
 	if (free) await addBranchWorktree(tree.repo, tree.path, tree.branch, tip, false);

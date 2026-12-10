@@ -8,12 +8,14 @@ import { commit, done, git, newRepo, scratch, writer } from "./merge-helpers.ts"
 describe("landing", () => {
 	describe("a fork whose commits were pushed to another remote branch", () => {
 		let remoteCount = 0;
-		async function pushedFork(name: string, moveMain = true) {
+		async function pushedFork(name: string, moveMain = true, branch = "main") {
 			const repo = newRepo();
 			const remote = path.join(scratch, `remote${remoteCount++}.git`);
 			git(scratch, "init", "-q", "--bare", remote);
 			git(repo, "remote", "add", "origin", remote);
-			git(repo, "push", "-q", "origin", "main");
+			if (branch !== "main") git(repo, "branch", "-m", "main", branch);
+			git(repo, "push", "-q", "origin", branch);
+			git(repo, "remote", "set-head", "origin", branch);
 			const tree = await writer(repo, name);
 			commit(tree.path, "a.txt", "1", "pushed work");
 			git(tree.path, "push", "-q", "origin", "HEAD:pr-branch");
@@ -142,8 +144,8 @@ describe("landing", () => {
 		});
 
 		describe("escalating after the push", () => {
-			const escalated = async (name: string, setup: (tree: Awaited<ReturnType<typeof writer>>, repo: string) => void) => {
-				const { repo, tree } = await pushedFork(name);
+			const escalated = async (name: string, setup: (tree: Awaited<ReturnType<typeof writer>>, repo: string) => void, branch = "main") => {
+				const { repo, tree } = await pushedFork(name, true, branch);
 				setup(tree, repo);
 				return { repo, tree, landing: await land({ tree, first: done }) };
 			};
@@ -164,6 +166,18 @@ describe("landing", () => {
 					git(repo, "push", "-q", "origin", "main");
 					notes(tree);
 				});
+				assert.equal(landing.removed, true);
+				assert.ok(!fs.existsSync(tree.path));
+				assert.equal(git(repo, "branch", "--list", tree.branch), "");
+			});
+
+			test("removes them when the default branch that origin/HEAD names holds the same patches", async () => {
+				const { repo, tree, landing } = await escalated("on-trunk", (tree, repo) => {
+					git(tree.path, "push", "-q", "origin", "--delete", "pr-branch");
+					git(repo, "cherry-pick", tree.branch);
+					git(repo, "push", "-q", "origin", "trunk");
+					notes(tree);
+				}, "trunk");
 				assert.equal(landing.removed, true);
 				assert.ok(!fs.existsSync(tree.path));
 				assert.equal(git(repo, "branch", "--list", tree.branch), "");
