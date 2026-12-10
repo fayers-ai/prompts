@@ -8,12 +8,14 @@ const text = (tokens: number) => [{ type: "text", text: "x".repeat(tokens * BYTE
 /** Loads pi-context on a fake branch that lands each call as pi does: tool_call, tool_result, tool_execution_end, then the result entry with message_end. */
 export async function guardSession(settings: object = { llmPrompts: { inlineGuard: { tokens: 1000 } } }, options: Options = {}) {
 	const entries: any[] = options.entries ?? [{ id: "u0", type: "message", message: { role: "user", content: "go" } }];
+	/** Projected messages that replace an entry's own, as a checkpoint fold's context edits do. */
+	const edits = new Map<string, object[]>();
 	const sessionManager = {
 		getSessionId: () => "s",
 		getBranch: () => entries,
 		getEntries: () => entries,
 		getLeafId: () => entries.at(-1)?.id ?? null,
-		buildSessionProjection: () => ({ entries: entries.map((e) => ({ sourceEntry: e, messages: e.message ? [e.message] : [] })) }),
+		buildSessionProjection: () => ({ entries: entries.map((e) => ({ sourceEntry: e, messages: edits.get(e.id) ?? (e.message ? [e.message] : []) })) }),
 	};
 	const ctx = { cwd: options.cwd ?? "/repo", sessionManager, ...(options.hasUI === false && { hasUI: false }) };
 	const ext = await loadExtension("pi-context/index", { ...(options.agentDir && { agentDir: options.agentDir }), pi: { getSettings: () => settings, activeTools: options.activeTools ?? ["fork"] }, ctx: ctx as any });
@@ -56,5 +58,5 @@ export async function guardSession(settings: object = { llmPrompts: { inlineGuar
 	const work = async (count: number, tokens = 400) => {
 		for (let index = 0; index < count; index++) if (await run("bash", { command: `ls ${index}` }, tokens)) throw new Error(`work call ${index} was blocked`);
 	};
-	return { ext, entries, attempt, run, script, work };
+	return { ext, entries, edits, sessionManager, call, land, attempt, run, script, work };
 }

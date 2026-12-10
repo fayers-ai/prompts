@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
-import { loadExtension, tempDir, useEnv } from "./helpers.ts";
+import { forksAgentDir, loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { guardSession } from "./pi-context/guard/session.ts";
 import { ROLES, UPGRADE_HINT, checkReadMcp, decide, forwardCall, readOnlyMcp, rewriteForWorktree, withReadMcp } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 
@@ -456,13 +456,41 @@ describe("inline-work guard", () => {
 		assert.deepEqual(blocks, [false, false, true]);
 	});
 
-	test("does not count a delegate's call forwarded under a fork call that ended in a finished codemode script", async () => {
+	test("a real checkpoint fold resets the count, and a delegate's call forwarded after it under a finished fork call does not count", async () => {
 		const s = await guardSession();
 		await s.script([["fork", {}, 0]]);
 		const forkId = `${s.entries.filter((e: any) => e.message?.toolName === "codemode").at(-1).message.toolCallId}/0`;
+		await s.work(2);
+		const checkpoint = await loadExtension("checkpoint", { agentDir: forksAgentDir(), pi: { getSettings: () => ({}) } });
+		const ctx = checkpoint.makeCtx({ sessionManager: s.sessionManager as any });
+		const input = { action: "rewind", target: "user", summary: "S" };
+		s.entries.push({ id: "acp", type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "cp", name: "checkpoint", arguments: input }] } });
+		assert.equal((await s.call("checkpoint", "cp", input))?.block, undefined);
+		const result = await checkpoint.tools.checkpoint.execute("cp", input, undefined, undefined, ctx);
+		await s.land("checkpoint", "cp", input, result.content, false, { details: result.details });
+		const fold = await checkpoint.fire("turn_end", { toolResults: [s.entries.at(-1).message], toolResultEntryIds: ["rcp"], messageEntryId: "acp", entries: [] }, ctx);
+		for (const edit of fold.entries) {
+			if (edit.type === "context_edit") s.edits.set(edit.targetId, edit.replacement ? [{ ...s.entries.find((e) => e.id === edit.targetId).message, ...edit.replacement }] : []);
+			else s.entries.push({ id: "fold", type: "custom_message", message: { role: "custom", customType: edit.customType, content: edit.content } });
+		}
+		assert.ok(s.edits.get("rcp")?.length === 0 && s.entries.at(-1).id === "fold");
 		await s.ext.fire("tool_execution_end", { toolName: "mcp__semble__search", toolCallId: "fwd1", parentToolCallId: forkId, result: { content: [{ type: "text", text: "x".repeat(6000) }] }, isError: false });
-		await s.run("checkpoint", { action: "rewind" }, 0, { details: { action: "rewind", target: "-1" } });
-		assert.equal(await s.run("ls"), false);
+		await s.work(2);
+		assert.equal(await s.run("ls", {}, 400), false);
+		assert.equal(await s.run("ls"), true);
+	});
+
+	test("counts a live script's results when its call id repeats an id that already landed", async () => {
+		const s = await guardSession();
+		for (const toolName of ["bash", "codemode"]) {
+			s.entries.push({ id: `a-${toolName}`, type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "dup", name: toolName, arguments: {} }] } });
+			await s.ext.fire("tool_execution_start", { toolName, toolCallId: "dup", args: {} });
+			await s.call(toolName, "dup", {});
+			if (toolName === "bash") await s.land("bash", "dup", {}, [{ type: "text", text: "" }], false);
+		}
+		await s.ext.fire("tool_execution_start", { toolName: "bash", toolCallId: "dup/1", parentToolCallId: "dup", args: {} });
+		await s.ext.fire("tool_execution_end", { toolName: "bash", toolCallId: "dup/1", parentToolCallId: "dup", result: { content: [{ type: "text", text: "x".repeat(6000) }] }, isError: false });
+		assert.equal((await s.call("bash", "dup/2", { command: "ls" }, "dup"))?.block, true);
 	});
 
 	test("blocks work in a headless session too", async () => {
