@@ -10,6 +10,7 @@ import pytest
 
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.pi.fork_limits import (
+    FINDINGS_ERROR,
     fork_limits_json,
     migrate_checkpoint_settings,
     watcher_errors,
@@ -385,7 +386,7 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
     }
     assert watcher_errors(config) == [
         "[[watchers]] entry 1 needs a name",
-        "[[watchers]] entry 2 needs a flags table of reply keys to what each flags",
+        f"[[watchers]] entry 2 {FINDINGS_ERROR}",
         "[[watchers]] entry 2 scope must be one of lead, maintenance",
         "[[watchers]] entry 2 session_entry must be a non-empty string",
         "[[watchers]] entry 4 name ok is already taken",
@@ -403,6 +404,33 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
         "[[watchers]] entry 13 isolate does not apply to a tool watcher",
         "[[watchers]] entry 14 name work is already taken",
         "[[watchers]] entry 14 dry_run must be true or false",
+    ]
+
+
+def test_watcher_findings_tables_reach_pi_as_flags(isolated_config_dir: Path) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        '[[watchers]]\nname = "forgetting"\n'
+        '[[watchers.findings]]\nname = "forgot_instruction"\n'
+        'look_for = "ignored an instruction."\n'
+        '[[watchers.findings]]\nname = "repeated_ask"\nlook_for = "asked twice."\n',
+        encoding="utf-8",
+    )
+    assert json.loads(fork_limits_json())["watchers"][0]["flags"] == {
+        "forgot_instruction": "ignored an instruction.",
+        "repeated_ask": "asked twice.",
+    }
+
+
+def test_watcher_errors_name_a_malformed_findings_list() -> None:
+    config = {
+        "watchers": [
+            {"name": "a", "findings": [{"name": "x"}]},
+            {"name": "b", "findings": [{"name": "x", "look_for": "y"}], "flags": {}},
+            {"name": "c", "findings": []},
+        ]
+    }
+    assert watcher_errors(config) == [
+        f"[[watchers]] entry {n} {FINDINGS_ERROR}" for n in (1, 2, 3)
     ]
 
 
