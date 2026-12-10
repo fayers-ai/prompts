@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 import sys
@@ -10,31 +9,15 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from conftest import load_skill_script, skill_script_path
 
-_SCRIPT = (
-    Path(__file__).parent.parent
-    / "src"
-    / "llm_prompts"
-    / "prompts"
-    / "shared"
-    / "skills"
-    / "todos"
-    / "find_todos.py"
-)
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("find_todos", _SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+_SCRIPT = skill_script_path("todos", "find_todos.py")
 
 
 @pytest.fixture
 def mod() -> ModuleType:
     """Load the find_todos script as a module."""
-    return _load()
+    return load_skill_script("todos", "find_todos.py")
 
 
 class TestScanFile:

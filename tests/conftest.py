@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import faulthandler
+import importlib.util
 import io
 import json
 import os
@@ -16,7 +17,7 @@ import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from email.message import Message
 from pathlib import Path
-from typing import Any, Self, cast
+from typing import Any, Self, cast, TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -44,6 +45,9 @@ from llm_prompts.github import api as github_api
 from llm_prompts.github.contribute import Pr
 from llm_prompts.size.guard import CheckResult
 from llm_prompts.tools import clones, setup
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 isolate_temp_root()
 
@@ -268,6 +272,47 @@ def fake_subprocess(monkeypatch: pytest.MonkeyPatch) -> FakeSubprocess:
     )
     monkeypatch.setattr(subprocess, "run", fake.run)
     return fake
+
+
+def skill_script_path(skill: str, filename: str) -> Path:
+    """The path of a script shipped in a shared skill."""
+    return (
+        Path(__file__).parent.parent
+        / "src"
+        / "llm_prompts"
+        / "prompts"
+        / "shared"
+        / "skills"
+        / skill
+        / filename
+    )
+
+
+def load_skill_script(skill: str, filename: str) -> ModuleType:
+    """Load a shared skill's script as a module named after its file."""
+    spec = importlib.util.spec_from_file_location(
+        Path(filename).stem, skill_script_path(skill, filename)
+    )
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_script_main(
+    mod: ModuleType, capsys: pytest.CaptureFixture[str], *args: str
+) -> tuple[int, dict[str, object]]:
+    """Run a loaded script's main() and return its exit code and JSON output."""
+    with (
+        patch("sys.argv", [f"{mod.__name__}.py", *args]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        mod.main()
+    code = exc.value.code
+    assert isinstance(code, int)
+    payload: dict[str, object] = json.loads(capsys.readouterr().out)
+    return code, payload
 
 
 def run_capturing_exit(func: Callable[[], int | None]) -> int | str | None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import shutil
@@ -13,22 +12,14 @@ from types import ModuleType
 from typing import Any, Literal
 
 import pytest
+from conftest import load_skill_script, skill_script_path
 
 from llm_prompts import cli
 from llm_prompts.git import main_sync
 from llm_prompts.hooks import remedies
 from llm_prompts.tools import plugins, setup
 
-_SCRIPT = (
-    Path(__file__).parent.parent
-    / "src"
-    / "llm_prompts"
-    / "prompts"
-    / "shared"
-    / "skills"
-    / "git-usage"
-    / "rewrite_range.py"
-)
+_SCRIPT = skill_script_path("git-usage", "rewrite_range.py")
 
 
 pytestmark = pytest.mark.real_io
@@ -138,11 +129,7 @@ class TestRewriteRangeE2E:
     def mod(self, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
         """Load the rewrite_range script as a module."""
         monkeypatch.syspath_prepend(str(_SCRIPT.parent))
-        spec = importlib.util.spec_from_file_location("rewrite_range", _SCRIPT)
-        assert spec and spec.loader
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
+        return load_skill_script("git-usage", "rewrite_range.py")
 
     def test_e2e_reorders_and_squashes_real_commits(
         self,
