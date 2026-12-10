@@ -28,3 +28,21 @@ def saved_conflict_notes(repo: Path, name: str) -> list[str]:
 
     lines = [f"[{name}] {line}" for line in saved_conflicts(repo)]
     return [*lines, REAPPLY_INSTRUCTION] if lines else []
+
+
+def reinstall_failure_note(
+    *, returncode: int | None, stdout: str, stderr: str, error: Exception | None = None
+) -> str:
+    """Return the note for a failed auto-reinstall, naming the error or exit code and its output."""
+    if isinstance(error, FileNotFoundError):
+        return "Failed to auto-reinstall prompt files: llm-prompts was not found"
+    if error is not None:
+        return (
+            "Failed to auto-reinstall prompt files:"
+            " llm-prompts update timed out after 30 seconds"
+        )
+    output = stderr.strip() or stdout.strip()
+    if stderr.strip():
+        return f"Failed to auto-reinstall prompt files:\n{output}"
+    note = f"Failed to auto-reinstall prompt files: llm-prompts update exited with {returncode}"
+    return f"{note}:\n{output}" if output else note
