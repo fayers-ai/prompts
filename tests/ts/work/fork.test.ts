@@ -15,7 +15,7 @@ test("fork and fork_resume with a work key that names no ask fail and list the o
 	registerFork(pi, [process.execPath], new Background(pi));
 	const cwd = addAsks(agentDir, tempDir("fork-work-repo"), ["real-ask"]);
 	const ctx = { cwd, model: { provider: "prov", id: "mod" }, sessionManager: { getSessionId: () => "main-id" } };
-	const unknown = /unknown ask "just-slow"\. Open asks: real-ask/;
+	const unknown = /unknown ask "just-slow"\. Open asks: real-ask\. Run work add with key "just-slow" first, then fork again\./;
 	await assert.rejects(tools.fork.execute("c", { task: "t", work: "just-slow" }, undefined, undefined, ctx), unknown);
 	await assert.rejects(tools.fork_resume.execute("c", { name: "x", task: "t", work: "just-slow" }, undefined, undefined, ctx), unknown);
 	assert.deepEqual(registryOf().all(), []);
