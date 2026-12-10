@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.22.0](https://github.com/fayers-ai/prompts/compare/v0.21.0...v0.22.0) (2026-12-10)
+
+
+### Features
+
+#### install
+
+* list the skills each command needs read ([#2274](https://github.com/fayers-ai/prompts/issues/2274)) ([86d2359](https://github.com/fayers-ai/prompts/commit/86d2359d7c1849c83dd9609e972e62a3d0599409))
+
+#### mcp-hints
+
+* list optional args in the codemode MCP tool list ([#2255](https://github.com/fayers-ai/prompts/issues/2255)) ([35b3a91](https://github.com/fayers-ai/prompts/commit/35b3a914e9ca29299b288cb6a5f507433970b26b))
+* show full nested arg types for chosen MCP servers ([#2261](https://github.com/fayers-ai/prompts/issues/2261)) ([55df356](https://github.com/fayers-ai/prompts/commit/55df356f710904b5e5f0f795bc2ad88a7148f9eb))
+
+#### pi-context
+
+* load main's skills in cold workers without an agent type ([#2257](https://github.com/fayers-ai/prompts/issues/2257)) ([9ba1c7d](https://github.com/fayers-ai/prompts/commit/9ba1c7d5e572239201052f3de8a270a6a2f39e1b))
+* load the skills an agent type lists in cold workers (+1 more) ([#2254](https://github.com/fayers-ai/prompts/issues/2254)) ([381d148](https://github.com/fayers-ai/prompts/commit/381d1484743c988e601a2b7e814fde499f6fcc66))
+
+#### prompts
+
+* name the skill in a delegate task instead of its text ([#2258](https://github.com/fayers-ai/prompts/issues/2258)) ([3ab8a26](https://github.com/fayers-ai/prompts/commit/3ab8a266727c005519743b8a580d21b70c875958))
+
+#### settings
+
+* take a TOML list for mcp.full_schema_servers ([#2265](https://github.com/fayers-ai/prompts/issues/2265)) ([018b0a2](https://github.com/fayers-ai/prompts/commit/018b0a26554bdb4e08f05f48a8b8ba74ce0ec183))
+* take TOML lists for work.issue_repos and context.pace_minutes ([#2276](https://github.com/fayers-ai/prompts/issues/2276)) ([a8994d6](https://github.com/fayers-ai/prompts/commit/a8994d62396673dacaeef0d027e5e7f485467166))
+
+
+### Bug Fixes
+
+* use generic review wording in the work tool and tests ([#2266](https://github.com/fayers-ai/prompts/issues/2266)) ([727abc0](https://github.com/fayers-ai/prompts/commit/727abc0041573b8d1e3abb004fe20b7f6d489c43))
+
+#### failure-watch
+
+* skip a no-match rg or grep that ends a command list ([#2281](https://github.com/fayers-ai/prompts/issues/2281)) ([0c352fa](https://github.com/fayers-ai/prompts/commit/0c352fab79d0eb53b3bbe8b3741c820895ee34d1))
+
+#### guards
+
+* skip source names shorter than 4 characters in the leak names list ([#2267](https://github.com/fayers-ai/prompts/issues/2267)) ([3c64df3](https://github.com/fayers-ai/prompts/commit/3c64df3d23fd960e28c59deb76d384a7568082f8))
+
+#### hooks
+
+* lift the hook CPU limit for the update check and telemetry flush ([#2251](https://github.com/fayers-ai/prompts/issues/2251)) ([c036a95](https://github.com/fayers-ai/prompts/commit/c036a955ec63e5311b35020afa264b0e0e0de50f))
+
+#### peer-sessions
+
+* show each hc agent's foreground cwd ([#2288](https://github.com/fayers-ai/prompts/issues/2288)) ([73e667e](https://github.com/fayers-ai/prompts/commit/73e667e38e80e2c3b16fb1514ff3d7d7ace6346c))
+
+#### prompts
+
+* drop extensions from the pi-help agent-additions line ([#2262](https://github.com/fayers-ai/prompts/issues/2262)) ([6decfc3](https://github.com/fayers-ai/prompts/commit/6decfc3f01c61b0a10b17bf42d7e99947e1cc7d8))
+* drop the unused extensions agent field ([#2259](https://github.com/fayers-ai/prompts/issues/2259)) ([231f326](https://github.com/fayers-ai/prompts/commit/231f3261933be68f3a631390f137a2c88051e91c))
+
+#### tests
+
+* resolve symlinked temp dirs in worktree path tests ([#2285](https://github.com/fayers-ai/prompts/issues/2285)) ([5a9b5d7](https://github.com/fayers-ai/prompts/commit/5a9b5d7ca310bf03501ec295c102d7cf02bf61c1))
+
+#### update
+
+* skip the unrecorded branch check for a repo with no remote ([#2203](https://github.com/fayers-ai/prompts/issues/2203)) ([f4c6fee](https://github.com/fayers-ai/prompts/commit/f4c6feeef79c9a1e3d2f3fd5ca9e5ffe2b56b968))
+
 ## [0.21.0](https://github.com/fayers-ai/prompts/compare/v0.20.0...v0.21.0) (2026-12-10)
 
 
