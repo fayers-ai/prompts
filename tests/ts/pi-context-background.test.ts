@@ -111,11 +111,11 @@ describe("Background", () => {
 		assert.equal(slots("writer", 4), "[fork writer done] ref rc\n3 forks still running. [slots: 2 writer, 3 reader free]");
 	});
 
-	test("while AFK is on, the slots note tells main to staff open work while a writer slot is free, or at the work cap to free asks that wait on CI", () => {
+	test("while AFK is on, the digest ends with a line telling main it must staff each free writer slot, or at the work cap to free asks that wait on CI", () => {
 		const note = (name: string, capacity: typeof background.capacity) => ((background.capacity = capacity), registry.get(name) ?? registry.start(run(name)), finishHeld(ctx(), name, done(), "OUTCOME done ref:rc"), background.digestMessage()?.content);
-		assert.equal(note("a", { limit: () => 4, afk: () => true }), "[fork a done] ref rc\n1 fork still running. [slots: 4 writer, 3 reader free: with a writer slot free, staff open work per the afk skill, such as planned or in-progress memory tasks no fork owns]");
+		assert.equal(note("a", { limit: () => 4, afk: () => true }), "[fork a done] ref rc\n1 fork still running. [slots: 4 writer, 3 reader free]\nMUST staff 4 free writer slots while AFK: search memory for planned or in-progress `task/` entities no fork owns and start a fork on each, or say why none can start.");
 		assert.equal(note("b", { limit: (pool) => (pool === "writer" ? 0 : 4), afk: () => true }), "[fork b done] ref rc\n0 forks still running. [slots: 0 writer, 4 reader free]");
-		assert.equal(note("d", { limit: () => 4, afk: () => true, queuedAsks: () => ["x", "y"] }), "[fork d done] ref rc\n0 forks still running. [slots: 4 writer, 4 reader free: with a writer slot free, start queued work ask x with `work start` and a fork, then y, before staffing other open work per the afk skill, such as planned or in-progress memory tasks no fork owns]");
+		assert.equal(note("d", { limit: () => 4, afk: () => true, queuedAsks: () => ["x", "y"] }), "[fork d done] ref rc\n0 forks still running. [slots: 4 writer, 4 reader free]\nMUST staff 4 free writer slots while AFK: start queued work ask x with `work start` and a fork, then y, before other open work such as planned or in-progress memory `task/` entities no fork owns, or say why none can start.");
 		const full = "[slots: 4 writer, 4 reader free, work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge]";
 		assert.equal(note("c", { limit: () => 4, afk: () => true, workFull: () => true }), `[fork c done] ref rc\n0 forks still running. ${full}`);
 	});
