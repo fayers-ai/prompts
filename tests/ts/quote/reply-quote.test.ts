@@ -138,6 +138,14 @@ describe("reply-quote", () => {
 		assert.equal(render(words), "> now the docs\n\nSure.");
 	});
 
+	test("a quote naming a message id mid-message renders as that user message", async () => {
+		const branch = [user("u1", "fix the build\n\n[#u1]"), assistant("a1", "Fixed."), user("u2", "now the docs\n\n[#u2]")];
+		const { ext, ctx, render } = await setup(branch);
+		const written = "Done.\n\n> #u1\n\nAlso fixed.";
+		await ext.fire("message_end", { message: assistant("a2", written).message }, ctx);
+		assert.equal(render(written), "> now the docs\n\nDone.\n\n> fix the build\n\nAlso fixed.");
+	});
+
 	test("a user message is quoted once: a later reply on it shows no quote unless the model names it", async () => {
 		const forked = [user("u1", "review the PR"), toolCall("a1", "fork", { name: "rev", task: "review" }), toolResult("t1"), assistant("a2", "Started.")];
 		const { ext, ctx, render } = await setup([...forked, wake("w1", "[fork rev done]")]);
