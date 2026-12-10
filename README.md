@@ -88,7 +88,7 @@
 | src/llm\_prompts/github/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/any\_repo.py                                     |      109 |       11 |     90% |149-150, 160-161, 170-172, 224-225, 237-244 |
 | src/llm\_prompts/github/api.py                                           |      151 |        5 |     97% |87, 323-324, 331-335 |
-| src/llm\_prompts/github/contribute.py                                    |     1687 |       66 |     96% |147, 289-290, 552-553, 784, 969-971, 994, 1252, 1255, 1312, 1323, 1433-1434, 1490, 1543, 1606, 1652-1653, 1666, 2101, 2109, 2111, 2121-2122, 2164-2165, 2352-2353, 2374, 2390-2391, 2400-2401, 2421, 2434-2435, 2512, 2741-2746, 2750, 2791-2797, 2920, 2976-2977, 3011, 3069, 3155, 3214-3236, 3349, 3494 |
+| src/llm\_prompts/github/contribute.py                                    |     1687 |       66 |     96% |147, 289-290, 557-558, 789, 974-976, 999, 1257, 1260, 1317, 1328, 1438-1439, 1495, 1548, 1611, 1657-1658, 1671, 2106, 2114, 2116, 2126-2127, 2169-2170, 2357-2358, 2379, 2395-2396, 2405-2406, 2426, 2439-2440, 2517, 2746-2751, 2755, 2796-2802, 2925, 2981-2982, 3016, 3074, 3160, 3219-3241, 3354, 3499 |
 | src/llm\_prompts/github/pr.py                                            |      199 |        9 |     95% |130-146, 173, 415-416 |
 | src/llm\_prompts/github/ready\_wait.py                                   |       52 |        2 |     96% |   102-103 |
 | src/llm\_prompts/github/state/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
@@ -287,7 +287,7 @@
 | tests/test\_check\_repos\_script.py                                      |       67 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |       61 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1251 |        1 |     99% |      1518 |
+| tests/test\_cli.py                                                       |     1252 |        1 |     99% |      1519 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      794 |        7 |     99% |502-503, 517, 1258-1259, 1270-1271 |
@@ -296,7 +296,7 @@
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
 | tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      508 |        0 |    100% |           |
-| tests/test\_contribute\_worktrees.py                                     |     2962 |        0 |    100% |           |
+| tests/test\_contribute\_worktrees.py                                     |     2966 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |       95 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52353** |  **946** | **98%** |           |
+| **TOTAL**                                                                | **52358** |  **946** | **98%** |           |
 
 
 ## Setup coverage badge
