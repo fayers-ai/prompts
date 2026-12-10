@@ -1,4 +1,4 @@
-// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one. A session's own file raises only that session's work limit. It blocks ask_user calls in a session and shows AFK in its footer while it is AFK. It also blocks ask_user in a headless session, which stays off AFK and gets a headless notice and auto-approve at its first prompt, unless /afk or /back already set AFK.
+// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one. A session's own file raises only that session's work limit. It blocks ask_user calls in a session and shows AFK in its footer while it is AFK. The AFK notice carries the afk skill text unless the session context already holds it. It also blocks ask_user in a headless session, which stays off AFK and gets a headless notice and auto-approve at its first prompt, unless /afk or /back already set AFK.
 // Commands: /afk [note] (turn AFK on), /back (turn AFK off), ctrl+shift+y (toggle AFK)
 // Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
 import fs from "node:fs";
@@ -7,6 +7,7 @@ import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@e
 import { branchOf } from "./branch.ts";
 import { isHeadless } from "./headless/mode.ts";
 import { processStart } from "./registry.ts";
+import { giveSkill } from "./seen/skill.ts";
 import { stateDir } from "./state/dir.ts";
 
 const afkDir = (agentDir: string) => stateDir(agentDir, "afk");
@@ -84,7 +85,8 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		pi.appendEntry(AFK_MODE_ENTRY, { on });
 		queued = [];
 		sync(ctx, [], [], true);
-		const content = on ? `The user is AFK. MUST read and follow the afk skill.${note ? ` Their note: ${note}` : ""}` : "The user is back. MUST follow the afk skill's Handover section, then stop following the afk skill.";
+		const lead = on ? `The user is AFK. MUST read and follow the afk skill.${note ? ` Their note: ${note}` : ""}` : "The user is back. MUST follow the afk skill's Handover section, then stop following the afk skill.";
+		const content = giveSkill(ctx.sessionManager, agentDir, "afk", lead);
 		pi.sendMessage({ customType: NOTICE_TYPE, content, display: true }, { triggerTurn: true, deliverAs: "steer" });
 	};
 	/** Switches AFK from a command, then waits for its notice turn where there is no UI, so print and JSON mode do not exit first. */

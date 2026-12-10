@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { tempDir } from "./helpers.ts";
 import { afkActive, registerAfkState, writeAfkState } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/afk-state.ts";
 import { registerAutoApprove } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/permission/auto-approve.ts";
@@ -58,7 +59,7 @@ test("a pid whose start time differs is not AFK", { skip: !fs.existsSync("/proc/
 	assert.equal(afkActive(dir), false);
 });
 
-const fakePi = (active: string[], branch: unknown[] = [], hasUI = true) => {
+const fakePi = (active: string[], branch: unknown[] = [], hasUI = true, manager?: SessionManager) => {
 	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 	const commands = new Map<string, (args: string, ctx: unknown) => void>();
 	const state = { active, branch, status: undefined as string | undefined, sent: [] as unknown[], setTools: 0, idleWaits: 0 };
@@ -69,9 +70,9 @@ const fakePi = (active: string[], branch: unknown[] = [], hasUI = true) => {
 		sendMessage: (message: unknown) => state.sent.push(message),
 		getActiveTools: () => state.active,
 		setActiveTools: (tools: string[]) => ((state.setTools += 1), (state.active = tools)),
-		appendEntry: (customType: string, data: unknown) => state.branch.push({ type: "custom", customType, data }),
+		appendEntry: (customType: string, data: unknown) => (manager ? manager.appendCustomEntry(customType, data) : state.branch.push({ type: "custom", customType, data })),
 	};
-	const ctx = { hasUI, waitForIdle: async () => void (state.idleWaits += 1), sessionManager: { getSessionId: () => "s1", getBranch: () => state.branch }, hasPendingMessages: () => queued, ui: { setStatus: (_key: string, text?: string) => (state.status = text) } };
+	const ctx = { hasUI, waitForIdle: async () => void (state.idleWaits += 1), sessionManager: manager ?? { getSessionId: () => "s1", getBranch: () => state.branch }, hasPendingMessages: () => queued, ui: { setStatus: (_key: string, text?: string) => (state.status = text) } };
 	let queued = false;
 	return { pi, state, fire: (name: string, event = {}): unknown => handlers.get(name)!(event, ctx), run: (name: string, args = "") => commands.get(name)!(args, ctx), queue: (on: boolean) => (queued = on) };
 };
@@ -303,4 +304,22 @@ test("PI_CONTEXT_STATE_DIR moves the AFK state files and worktrees out of the ag
 	} finally {
 		delete process.env.PI_CONTEXT_STATE_DIR;
 	}
+});
+
+test("the AFK notice carries the afk skill text unless the session context already holds it", () => {
+	const { dir } = setup();
+	fs.mkdirSync(path.join(dir, "skills", "afk"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "skills", "afk", "SKILL.md"), "---\nname: afk\n---\n# AFK\nKeep working.\n");
+	const manager = SessionManager.inMemory();
+	const { pi, state, run } = fakePi([], [], true, manager);
+	registerAfkState(pi as any, dir, (ctx: any) => afkOn(ctx.sessionManager.getBranch()));
+	const notice = () => (state.sent.at(-1) as any).content as string;
+	run("afk");
+	assert.match(notice(), /^The user is AFK\. MUST read and follow the afk skill\.\n\n<skill name="afk" location="[^"]+">\nReferences are relative to [^\n]+\.\n\n# AFK\nKeep working\.\n<\/skill>$/);
+	const skillMessage = manager.appendMessage({ role: "user", content: notice(), timestamp: 0 });
+	run("back");
+	assert.match(notice(), new RegExp(`^The user is back\\..*Handover section.*\\n\\nThe afk skill text is in context above \\(entry ${skillMessage}\\)\\.$`));
+	manager.appendCompaction("summary", manager.appendMessage({ role: "user", content: "later", timestamp: 0 }), 1);
+	run("afk");
+	assert.match(notice(), /<skill name="afk"/);
 });
