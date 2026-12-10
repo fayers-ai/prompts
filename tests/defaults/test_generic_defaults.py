@@ -37,7 +37,6 @@ _ALLOWED: dict[str, tuple[str, ...]] = {
         "prompts/claude-code/rules/background-agents.md",
         # an example ref in a tool description
         "prompts/pi/extensions/pi-context/fork.ts",
-        "prompts/pi/extensions/core/landing.js",
     ),
 }
 

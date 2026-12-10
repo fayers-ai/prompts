@@ -52,7 +52,7 @@ const SQUASH_SUFFIX = / \(#\d+\)$/;
 /** @param {string} text */
 const escapeRegExp = (text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
 
-/** The upstream branch of `cwd`: the one `origin/HEAD` names, else the first of `origin/main`, `origin/mainline` and `origin/master` that exists, else `origin/main`. @param {(cwd: string, args: string[]) => Promise<Ran>} run @param {string} cwd */
+/** The upstream branch of `cwd`: the one `origin/HEAD` names, else the first of `main`, `mainline` and `master` on the push remote that exists, else its `main`. @param {(cwd: string, args: string[]) => Promise<Ran>} run @param {string} cwd */
 export async function upstreamOf(run, cwd) {
 	const head = await run(cwd, ["symbolic-ref", "--quiet", "--short", `refs/remotes/${PUSH_REMOTE}/HEAD`]);
 	if (!head.code && head.out.trim()) return head.out.trim();
