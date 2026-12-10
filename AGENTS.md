@@ -43,4 +43,5 @@ Rules, skills, workflows and agents live under `src/llm_prompts/prompts/`.
 
 ## Benchmark scenarios
 
+- A PR that changes agent behaviour SHOULD add a scenario that proves the change, when the benchmark cost is acceptable.
 - Copy an existing file in `src/llm_prompts/benchmark/scenarios/`. `src/llm_prompts/benchmark/types.py` defines the fields, and `src/llm_prompts/benchmark/scenarios/checks/` the check kinds.
