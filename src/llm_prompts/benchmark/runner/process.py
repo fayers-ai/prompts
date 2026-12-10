@@ -14,8 +14,10 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import CancelledError
 from contextlib import contextmanager, suppress
 from types import FrameType
+from typing import TypedDict
 
 from llm_prompts.benchmark.agents import AGENTS
+from llm_prompts.benchmark.agents.adapter import AgentAdapter
 from llm_prompts.benchmark.runner.sandbox import SandboxPolicy, wrap
 from llm_prompts.benchmark.types import (
     PreparedCell,
@@ -183,5 +185,31 @@ def execute(
         raise TimeoutError(f"{prepared.cell.id} exceeded {scenario.timeout_s}s")
     trace = runner.add_delegates(runner.parse(lines, wall_s), prepared.home, since)
     return dataclasses.replace(
-        trace, exit_code=returncode or trace.exit_code, peak_rss_kb=peak_rss_kb[0]
+        trace,
+        exit_code=returncode or trace.exit_code,
+        peak_rss_kb=peak_rss_kb[0],
+        **_startup_ms(runner, lines, since),
+    )
+
+
+class _StartupMs(TypedDict):
+    session_start_ms: int | None
+    prompt_accepted_ms: int | None
+    first_token_ms: int | None
+
+
+def _startup_ms(
+    runner: AgentAdapter, lines: list[tuple[float, str]], since: float
+) -> _StartupMs:
+    """Return the ms from ``since`` to the first output line and to the end of each startup phase, or None for one the output never reached."""
+    ms: dict[str, int] = {}
+    for received, line in lines:
+        after = round((received - since) * 1000)
+        ms.setdefault("session_start_ms", after)
+        if phase := runner.startup_phase(line):
+            ms.setdefault(f"{phase}_ms", after)
+    return _StartupMs(
+        session_start_ms=ms.get("session_start_ms"),
+        prompt_accepted_ms=ms.get("prompt_accepted_ms"),
+        first_token_ms=ms.get("first_token_ms"),
     )

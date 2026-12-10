@@ -6,7 +6,14 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Protocol
 
-from llm_prompts.benchmark.types import PreparedCell, Scenario, Session, Tokens, Trace
+from llm_prompts.benchmark.types import (
+    PreparedCell,
+    Scenario,
+    Session,
+    StartupPhase,
+    Tokens,
+    Trace,
+)
 from llm_prompts.common.python_argv import python_argv
 
 GUARD_ARGV = [*python_argv(), "-m", "llm_prompts.benchmark.guard.claude"]
@@ -83,6 +90,9 @@ class AgentAdapter(Protocol):
 
     def reply_usage(self, line: str) -> Tokens | None:
         """Return the usage of the model call that a streamed reply line ends, else None."""
+
+    def startup_phase(self, line: str) -> StartupPhase | None:
+        """Return the startup phase a streamed output line ends, else None."""
 
     def tool_started(self, line: str) -> list[str]:
         """Return the names of the tools a streamed output line starts."""

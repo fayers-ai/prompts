@@ -176,6 +176,36 @@ def test_reply_usage_is_only_for_an_assistant_reply(
 
 
 @pytest.mark.parametrize(
+    ("runner", "accepted", "token", "other"),
+    [
+        (
+            ClaudeAdapter(),
+            {"type": "system", "subtype": "init"},
+            {"type": "assistant", "message": {}},
+            {"type": "system", "subtype": "hook_response"},
+        ),
+        (
+            PiAdapter(),
+            {"type": "agent_start"},
+            {"type": "message_update", "assistantMessageEvent": {}},
+            {"type": "session"},
+        ),
+    ],
+    ids=["claude", "pi"],
+)
+def test_startup_phase_names_the_line_that_accepts_the_prompt_or_streams_a_token(
+    runner: ClaudeAdapter | PiAdapter,
+    accepted: dict[str, Any],
+    token: dict[str, Any],
+    other: dict[str, Any],
+) -> None:
+    assert runner.startup_phase(json.dumps(accepted)) == "prompt_accepted"
+    assert runner.startup_phase(json.dumps(token)) == "first_token"
+    assert runner.startup_phase(json.dumps(other)) is None
+    assert runner.startup_phase("not json") is None
+
+
+@pytest.mark.parametrize(
     ("runner", "events"),
     [(ClaudeAdapter(), _claude), (PiAdapter(), _pi)],
     ids=["claude", "pi"],

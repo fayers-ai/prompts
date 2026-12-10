@@ -42,6 +42,7 @@ from llm_prompts.benchmark.types import (
     PreparedCell,
     Scenario,
     Session,
+    StartupPhase,
     Tokens,
     Trace,
 )
@@ -261,6 +262,14 @@ class ClaudeAdapter:
             count(usage, "cache_read_input_tokens"),
             count(usage, "cache_creation_input_tokens"),
         )
+
+    def startup_phase(self, line: str) -> StartupPhase | None:
+        event = parse_line(line)
+        if event is None:
+            return None
+        if event.get("type") == "system" and event.get("subtype") == "init":
+            return "prompt_accepted"
+        return "first_token" if event.get("type") == "assistant" else None
 
     def tool_started(self, line: str) -> list[str]:
         event = parse_line(line)

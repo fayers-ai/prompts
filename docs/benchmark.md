@@ -25,6 +25,8 @@ The runs of one side and agent share one agent setup. Their first turns start on
 
 A run ends with a table comparing A and B per scenario and agent. The run folder under `~/.local/state/llm-prompts/benchmark/runs/` holds `results.jsonl` (one row per run), `report.md` and `report.json` (the comparison and gate result), and one folder per run with its agent log, trace, memory and workspace.
 
+Each row in `results.jsonl` times how the agent started, in ms from the agent process start. `session_start_ms` is the agent's first output, `prompt_accepted_ms` is when the agent took the prompt, and `first_token_ms` is the first streamed reply. Claude Code streams whole messages, so its `first_token_ms` is its first reply message.
+
 ## Scenarios
 
 Each scenario is a TOML file in `src/llm_prompts/benchmark/scenarios/`, with its workspace in `fixtures/`. The existing files show the format. `src/llm_prompts/benchmark/types.py` defines the fields and gate defaults, and `scenarios/checks/` the check kinds.

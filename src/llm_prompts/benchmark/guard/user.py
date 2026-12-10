@@ -18,7 +18,8 @@ from llm_prompts.benchmark.agents.claude import (
     login_settings,
 )
 from llm_prompts.benchmark.agents.files import write_json
-from llm_prompts.benchmark.agents.pi import USAGE_KEYS, USER_USAGE, PiAdapter
+from llm_prompts.benchmark.agents.pi import USER_USAGE, PiAdapter
+from llm_prompts.benchmark.agents.pi_stream import USAGE_KEYS
 from llm_prompts.install import pi_provider_extensions
 
 TIMEOUT_S = 120
