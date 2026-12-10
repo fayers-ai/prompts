@@ -49,7 +49,7 @@ Files live in the `llm-prompts` folder of `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, 
 
 `llm-prompts settings --check` also lists files that llm-prompts, cline-hooks and mcp-memory left at their old paths, such as `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}`. Nothing reads them. The command deletes none of them.
 
-`<config>/internal-names.txt`, `<config>/internal-sources.txt` and each overlay's `internal-names.txt` list names that must not reach a public remote, one per line. `CommitGuard` blocks a push or a gh call that sends one. See [pi.md](pi.md).
+`<config>/internal-names.txt`, `<config>/internal-sources.txt` and each overlay's `internal-names.txt` list names that must not reach a public remote, one per line. A name in `internal-sources.txt` shorter than 4 characters is skipped. `CommitGuard` blocks a push or a gh call that sends one. See [pi.md](pi.md).
 
 `<config>/config.toml` lists the tools `setup` installs:
 

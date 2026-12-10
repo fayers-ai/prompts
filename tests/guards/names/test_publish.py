@@ -158,6 +158,16 @@ def test_names_come_from_overlays_and_the_sources_file(
     assert str(sources) in sources_block
 
 
+def test_a_short_source_name_is_skipped_but_a_short_listed_name_blocks(
+    repo: Path, isolated_config_dir: Path
+) -> None:
+    (isolated_config_dir / "internal-names.txt").write_text("xyz\n", encoding="utf-8")
+    (isolated_config_dir / "internal-sources.txt").write_text("abc\n", encoding="utf-8")
+
+    assert _block(repo, "gh issue comment 1 --body 'abc'") is None
+    assert _block(repo, "gh issue comment 1 --body 'xyz'") is not None
+
+
 def test_an_unreadable_name_list_blocks_with_its_path(
     repo: Path, isolated_config_dir: Path
 ) -> None:
