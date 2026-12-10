@@ -86,7 +86,7 @@
 | src/llm\_prompts/git/squash\_subject.py                                  |        6 |        0 |    100% |           |
 | src/llm\_prompts/git/worktrees.py                                        |      102 |        3 |     97% |129, 158-159 |
 | src/llm\_prompts/github/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
-| src/llm\_prompts/github/any\_repo.py                                     |      108 |       11 |     90% |139-140, 150-151, 156-158, 210-211, 223-230 |
+| src/llm\_prompts/github/any\_repo.py                                     |      109 |       11 |     90% |149-150, 160-161, 170-172, 224-225, 237-244 |
 | src/llm\_prompts/github/api.py                                           |      151 |        5 |     97% |87, 323-324, 331-335 |
 | src/llm\_prompts/github/contribute.py                                    |     1687 |       66 |     96% |147, 289-290, 552-553, 784, 969-971, 994, 1252, 1255, 1312, 1323, 1433-1434, 1490, 1543, 1606, 1652-1653, 1666, 2101, 2109, 2111, 2121-2122, 2164-2165, 2352-2353, 2374, 2390-2391, 2400-2401, 2421, 2434-2435, 2512, 2741-2746, 2750, 2791-2797, 2920, 2976-2977, 3011, 3069, 3155, 3214-3236, 3349, 3494 |
 | src/llm\_prompts/github/pr.py                                            |      199 |        9 |     95% |130-146, 173, 415-416 |
@@ -235,7 +235,7 @@
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       69 |        0 |    100% |           |
 | tests/conftest.py                                                        |      548 |       26 |     95% |186, 339-340, 343, 346, 349, 360, 416, 499-510, 515-517, 535-536, 550, 619-623, 718, 953, 993, 1003, 1190, 1217 |
-| tests/contribute/test\_any\_repo.py                                      |      111 |        0 |    100% |           |
+| tests/contribute/test\_any\_repo.py                                      |      117 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_guard.py                                          |       19 |        0 |    100% |           |
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52473** |  **943** | **98%** |           |
+| **TOTAL**                                                                | **52480** |  **943** | **98%** |           |
 
 
 ## Setup coverage badge
