@@ -204,13 +204,15 @@ const now = Date.now();
 const stamped = (type: string, at = now) => ({ type, timestamp: new Date(at).toISOString(), message: { role: "assistant", content: [] } });
 const turns = (count: number, at = now) => Array.from({ length: count }, () => stamped("message", at));
 
-async function rotationNudges(branches: object[][], tokens = 0) {
+const DEFAULT_TOKENS = 300_000;
+
+async function rotationNudges(branches: object[][], tokens = 0, contextWindow?: number, compactTokens = 1000) {
 	const agentDir = tempDir("compact-now-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"));
-	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ compactTurns: 3, compactMinutes: 120, compactTokens: 1000 }));
+	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ compactTurns: 3, compactMinutes: 120, compactTokens }));
 	const ext = await loadExtension("compact-now", { agentDir });
 	let branch: object[] = [];
-	const ctx = ext.makeCtx({ sessionManager: { getBranch: () => branch } as any, getContextUsage: () => ({ tokens }) } as any);
+	const ctx = ext.makeCtx({ sessionManager: { getBranch: () => branch } as any, getContextUsage: () => ({ tokens, contextWindow }) } as any);
 	const outs = [];
 	for (const next of branches) {
 		branch = next;
@@ -234,6 +236,16 @@ describe("long session nudge", () => {
 
 	test("fires past the context token limit", async () => {
 		assert.deepEqual(await rotationNudges([turns(1)], 1000), [true]);
+	});
+
+	test("fires at 3/4 of a context window smaller than the token limit", async () => {
+		assert.deepEqual(await rotationNudges([turns(1)], 149_999, 200_000, DEFAULT_TOKENS), [false]);
+		assert.deepEqual(await rotationNudges([turns(1)], 150_000, 200_000, DEFAULT_TOKENS), [true]);
+	});
+
+	test("keeps the token limit on a large context window", async () => {
+		assert.deepEqual(await rotationNudges([turns(1)], 299_999, 1_000_000, DEFAULT_TOKENS), [false]);
+		assert.deepEqual(await rotationNudges([turns(1)], DEFAULT_TOKENS, 1_000_000, DEFAULT_TOKENS), [true]);
 	});
 
 	test("never fires in a delegate", async () => {

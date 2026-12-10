@@ -1,5 +1,5 @@
 // Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message, and then the continue message quotes it.
-// Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens, to compact and push more work to forks.
+// Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
 // Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
 // Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead instead of with an emoji)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -25,6 +25,8 @@ export const continueMessage = (unanswered?: string) =>
 
 export const COMPACT_FAILED = "Compaction failed: ";
 const LONG_SESSION = "[session] This session has run";
+/** Part of the context window the token limit stays under, so the note fires before pi auto-compacts at the window less its 16384-token reserve. */
+const WINDOW_FRACTION = 0.75;
 const COMPACTION_NOTE = /^\[[a-z-]+\] [\s\S]*\bcompact_now\b/;
 const NO_REPLY = "Compaction refused: this turn has no reply to the user's last message yet. First write your reply to it as text, then call compact_now again.";
 
@@ -83,8 +85,10 @@ export default function (pi: ExtensionAPI) {
 		const segment = branch.slice(start + 1);
 		const turns = segment.filter((entry) => entry.type === "message" && entry.message.role === "assistant").length;
 		const minutes = segment.length ? Math.floor((Date.now() - Date.parse(segment[0].timestamp)) / 60_000) : 0;
-		const tokens = ctx.getContextUsage()?.tokens ?? 0;
-		if ((turns < maxTurns && minutes < maxMinutes && (typeof maxTokens !== "number" || tokens < maxTokens)) || segment.some((entry) => entry.type === "message" && entry.message.role === "toolResult" && textOf(entry.message.content).includes(LONG_SESSION))) return;
+		const usage = ctx.getContextUsage();
+		const tokens = usage?.tokens ?? 0;
+		const tokenLimit = typeof maxTokens === "number" && usage?.contextWindow ? Math.min(maxTokens, usage.contextWindow * WINDOW_FRACTION) : maxTokens;
+		if ((turns < maxTurns && minutes < maxMinutes && (typeof tokenLimit !== "number" || tokens < tokenLimit)) || segment.some((entry) => entry.type === "message" && entry.message.role === "toolResult" && textOf(entry.message.content).includes(LONG_SESSION))) return;
 		const text = `${LONG_SESSION} ${turns} turns over ${minutes} minutes since its start or last compaction, and holds ${tokens} context tokens. Run compact_now at the next task boundary, and push more work to forks.`;
 		return { content: [...event.content, { type: "text" as const, text }] };
 	});
