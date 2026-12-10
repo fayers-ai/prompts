@@ -1,4 +1,4 @@
-// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. A `> #u7` line later in a message, outside code fences, shows as that user message's quote, or is hidden when no message has that id. Each typed user message ends with its id, such as `[#u7]`, which the quote and the user message display leave out. Apart from that id, this is display only: the session and model context are unchanged.
+// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote, which may follow a leading emoji, picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. A `> #u7` line later in a message, outside code fences, shows as that user message's quote, or is hidden when no message has that id. Each typed user message ends with its id, such as `[#u7]`, which the quote and the user message display leave out. Apart from that id, this is display only: the session and model context are unchanged.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { RESULTS_TYPE } from "../pi-context/background.ts";
 import { NOTICE_TYPE } from "../pi-context/afk-state.ts";
@@ -19,6 +19,8 @@ function text(content: unknown): string {
 }
 
 const ID_TAG = /\s*\[#u(\d+)\]\s*$/;
+const LEAD = String.raw`^\s*(\p{Extended_Pictographic}[^\s>]*\s*)?`;
+const QUOTE_START = new RegExp(`${LEAD}>(.*)`, "u");
 const normal = (raw: string) => raw.replace(/\s+/g, " ").trim();
 const idOf = (entry: Entry) => (role(entry) === "user" ? ID_TAG.exec(text(entry.message?.content))?.[1] : undefined);
 const role = (entry?: Entry) => (entry?.type === "message" ? entry.message?.role : undefined);
@@ -74,7 +76,7 @@ const hasText = (entry: Entry) => role(entry) === "assistant" && text(entry.mess
 
 /** The index of the user message a reply at `entries[end]` that starts with `first` answers, or -1. A default quote counts only on a turn's first text reply. */
 function target(entries: Entry[], end: number, first: string): number {
-	const chosen = /^\s*>(.*)/.exec(first)?.[1];
+	const chosen = QUOTE_START.exec(first)?.[2];
 	if (chosen !== undefined) {
 		const id = /^\s*#u(\d+)\b/.exec(chosen)?.[1];
 		if (id) return lastIndex(entries, (entry) => idOf(entry) === id, end);
@@ -90,7 +92,7 @@ function target(entries: Entry[], end: number, first: string): number {
 export function quoteFor(entries: Entry[], first = ""): string | undefined {
 	const asked = target(entries, entries.length, first);
 	if (asked < 0) return undefined;
-	const quoted = !first.trimStart().startsWith(">") && entries.some((entry, i) => i > asked && hasText(entry) && target(entries, i, firstText(entry.message?.content) ?? "") === asked);
+	const quoted = !QUOTE_START.test(first) && entries.some((entry, i) => i > asked && hasText(entry) && target(entries, i, firstText(entry.message?.content) ?? "") === asked);
 	return quoted ? undefined : quoteOf(entries[asked]);
 }
 
@@ -99,7 +101,7 @@ function firstText(content: unknown): string | undefined {
 	return content.find((part) => part?.type === "text" && part.text.trim())?.text.trim();
 }
 
-const withoutLeadingQuote = (markdown: string) => markdown.replace(/^\s*(?:>.*(?:\n|$))+(?:[ \t]*\n)?/, "");
+const withoutLeadingQuote = (markdown: string) => markdown.replace(new RegExp(`${LEAD}(?:>.*(?:\n|$))+(?:[ \t]*\n)?`, "u"), "$1");
 
 /** Renders each finished `> #uN` line outside code fences as the quote of user message N, and drops one naming no message. */
 function midQuoted(markdown: string, entries: () => Entry[], isStreaming: boolean): string {
@@ -144,7 +146,7 @@ function showQuotes(pi: ExtensionAPI) {
 	let streaming: { entries: Entry[]; quotes: Map<string, string | undefined>; first?: string } | undefined;
 	const streamedQuote = (markdown: string) => {
 		if (!streaming) return undefined;
-		const key = /^\s*>.*/.exec(markdown)?.[0] ?? "";
+		const key = QUOTE_START.exec(markdown)?.[0] ?? "";
 		if (!streaming.quotes.has(key)) streaming.quotes.set(key, quoteFor(streaming.entries, key));
 		return streaming.quotes.get(key);
 	};
