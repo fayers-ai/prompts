@@ -48,7 +48,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      243 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |      998 |       61 |     94% |142-143, 169-170, 177-190, 298-299, 323, 736, 739, 776, 801, 807, 846, 854, 893, 1053, 1234, 1271-1273, 1286-1289, 1353-1362, 1926-1928, 1931-1937, 1949-1951, 1962-1968, 1978, 1983, 1995, 2245-2246, 2251 |
+| src/llm\_prompts/cli.py                                                  |      999 |       61 |     94% |143-144, 170-171, 178-191, 299-300, 324, 737, 740, 777, 802, 808, 847, 855, 894, 1054, 1241, 1278-1280, 1293-1296, 1360-1369, 1933-1935, 1938-1944, 1956-1958, 1969-1975, 1985, 1990, 2002, 2252-2253, 2258 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/parser.py                                    |       13 |        0 |    100% |           |
@@ -291,7 +291,7 @@
 | tests/test\_check\_repos\_script.py                                      |       67 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |       61 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1263 |        1 |     99% |      1523 |
+| tests/test\_cli.py                                                       |     1269 |        1 |     99% |      1523 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      794 |        7 |     99% |502-503, 517, 1258-1259, 1270-1271 |
@@ -390,7 +390,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52649** |  **948** | **98%** |           |
+| **TOTAL**                                                                | **52656** |  **948** | **98%** |           |
 
 
 ## Setup coverage badge
