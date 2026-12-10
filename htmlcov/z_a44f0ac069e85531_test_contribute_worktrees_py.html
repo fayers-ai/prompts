@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">3031 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">3031<span class="text"> run</span></button>
+            <span class="text">3037 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">3037<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_e2e_git_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 23:50 +0000
+            created at 2026-12-10 23:53 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -5429,6 +5429,18 @@
     <p class="run"><span class="n"><a id="t5347" href="#t5347">5347</a></span><span class="t">    <span class="key">assert</span> <span class="nam">project</span><span class="op">.</span><span class="nam">run</span><span class="op">(</span><span class="nam">apply</span><span class="op">=</span><span class="key">True</span><span class="op">,</span> <span class="nam">only</span><span class="op">=</span><span class="str">&quot;feat/a&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="num">0</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t5348" href="#t5348">5348</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t5349" href="#t5349">5349</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;conflicts with PR #101&quot;</span> <span class="key">not</span> <span class="key">in</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">out</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5350" href="#t5350">5350</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5351" href="#t5351">5351</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5352" href="#t5352">5352</a></span><span class="t"><span class="key">def</span> <span class="nam">test_an_open_pr_branch_whose_worktree_is_gone_is_kept_and_copied_into_main</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5353" href="#t5353">5353</a></span><span class="t">    <span class="nam">project</span><span class="op">:</span> <span class="nam">Project</span><span class="op">,</span> <span class="nam">pushed</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">capsys</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">CaptureFixture</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t5354" href="#t5354">5354</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5355" href="#t5355">5355</a></span><span class="t">    <span class="nam">git</span><span class="op">(</span><span class="nam">project</span><span class="op">.</span><span class="nam">repo</span><span class="op">,</span> <span class="str">&quot;worktree&quot;</span><span class="op">,</span> <span class="str">&quot;remove&quot;</span><span class="op">,</span> <span class="str">&quot;--force&quot;</span><span class="op">,</span> <span class="nam">str</span><span class="op">(</span><span class="nam">pushed</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5356" href="#t5356">5356</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5357" href="#t5357">5357</a></span><span class="t">    <span class="key">assert</span> <span class="nam">project</span><span class="op">.</span><span class="nam">run</span><span class="op">(</span><span class="nam">apply</span><span class="op">=</span><span class="key">True</span><span class="op">)</span> <span class="op">==</span> <span class="num">0</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t5358" href="#t5358">5358</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5359" href="#t5359">5359</a></span><span class="t">    <span class="key">assert</span> <span class="op">[</span><span class="nam">e</span><span class="op">.</span><span class="nam">branch</span> <span class="key">for</span> <span class="nam">e</span> <span class="key">in</span> <span class="nam">project</span><span class="op">.</span><span class="nam">entries</span><span class="op">(</span><span class="op">)</span><span class="op">]</span> <span class="op">==</span> <span class="op">[</span><span class="str">&quot;feat/a&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5360" href="#t5360">5360</a></span><span class="t">    <span class="key">assert</span> <span class="nam">project</span><span class="op">.</span><span class="nam">main_subjects</span><span class="op">(</span><span class="op">)</span> <span class="op">==</span> <span class="op">[</span><span class="str">&quot;feat: a&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t5361" href="#t5361">5361</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;worktree is gone; forgotten&quot;</span> <span class="key">not</span> <span class="key">in</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">out</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -5438,7 +5450,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_e2e_git_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 23:50 +0000
+            created at 2026-12-10 23:53 +0000
         </p>
     </div>
 </footer>
