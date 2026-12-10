@@ -139,7 +139,7 @@
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       14 |        0 |    100% |           |
 | src/llm\_prompts/hooks/skill\_injection.py                               |       38 |        3 |     92% |21, 27, 48 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
-| src/llm\_prompts/hooks/update/notice.py                                  |      137 |        5 |     96% |47, 142, 167, 180, 219 |
+| src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |47, 154, 158, 199, 226, 258 |
 | src/llm\_prompts/install.py                                              |     2510 |      118 |     95% |236, 613, 734, 748, 752-753, 1150, 1315-1317, 1369, 1372-1374, 1389, 1417, 1652, 1661-1663, 1737, 1749, 1761, 1931-1933, 2046, 2061-2062, 2190, 2433-2434, 2502-2504, 2546, 2633-2635, 2931-2938, 2944, 3040, 3097, 3414-3416, 3500, 3503, 3653-3668, 3678-3682, 3701-3708, 3761, 3858, 3871, 3886, 3898, 4045-4046, 4048-4049, 4101, 4105, 4242, 4485, 4537-4538, 4735, 4764, 4918-4931, 5126, 5131, 5284-5286, 5318, 5469, 5531, 5540, 5560-5561, 5770, 5865, 5867, 6313, 6317, 6333 |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       36 |        7 |     81% |21, 29-30, 41-42, 44-45 |
@@ -384,7 +384,7 @@
 | tests/update/test\_lock\_wait.py                                         |       48 |        0 |    100% |           |
 | tests/update/test\_old\_layout.py                                        |      156 |        2 |     99% |  155, 159 |
 | tests/update/test\_plugin\_load.py                                       |       13 |        0 |    100% |           |
-| tests/update/test\_update\_notice.py                                     |      146 |        1 |     99% |       248 |
+| tests/update/test\_update\_notice.py                                     |      161 |        1 |     99% |       248 |
 | tests/watch/sources/test\_github\_issue.py                               |       84 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr.py                                  |      430 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_checks\_label.py                   |       40 |        0 |    100% |           |
@@ -395,7 +395,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **53079** |  **950** | **98%** |           |
+| **TOTAL**                                                                | **53112** |  **951** | **98%** |           |
 
 
 ## Setup coverage badge
