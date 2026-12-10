@@ -287,7 +287,7 @@ def parse_session(path: Path) -> SessionData:
         "parent": header.get("piContextFork", {}).get("parentSessionId"),
         "project": project,
         "title": title,
-        "start": start or _time(header.get("timestamp", "")),
+        "start": _time(header.get("timestamp", "")) or start,
         "messages": messages,
         "requests": requests,
     }

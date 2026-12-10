@@ -740,3 +740,26 @@ def test_session_count_takes_only_forks_of_chosen_sessions(
 
     assert result["sessions_analysed"] == 1
     assert sorted(result["usage"]["by_model"]) == ["member", "opus", "team"]
+
+
+def test_date_window_picks_forks_by_their_own_start(
+    mod: ModuleType, homes: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, pi = homes
+    parent = [_pi_start("p", "2026-11-20"), _pi_turn("p1", 1, day="2026-11-20")]
+    _write_jsonl(pi / "r" / "p.jsonl", parent)
+    _write_jsonl(
+        pi / "pi-context" / "fork.jsonl",
+        [
+            {
+                **_pi_start("f", "2026-11-25"),
+                "piContextFork": {"parentSessionId": "p"},
+            },
+            *parent[1:],
+            _pi_turn("f1", 2, model="fork", day="2026-11-25"),
+        ],
+    )
+
+    result = _run(mod, capsys, "--since", "2026-11-21", "--until", "2026-11-30")
+
+    assert list(result["usage"]["by_model"]) == ["opus", "fork"]
