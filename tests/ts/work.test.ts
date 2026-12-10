@@ -49,6 +49,14 @@ describe("work", () => {
 		assert.equal(widgets.at(-1), undefined);
 	});
 
+	test("add on an open key names the next step for its state", async () => {
+		const { work } = await load(1);
+		await work({ action: "add", key: "a", text: "fix a" });
+		await work({ action: "add", key: "b", text: "fix b" });
+		await assert.rejects(work({ action: "add", key: "a", text: "again" }), /a is already doing\. A follow-up joins it/);
+		await assert.rejects(work({ action: "add", key: "b", text: "again" }), /b is already queued\. Run `work start b`/);
+	});
+
 	test("start of a queued ask at the cap fails, wait frees the slot, and start of a waiting ask closes it out outside the cap", async () => {
 		const { work, lastWidget, pin } = await load(1);
 		await work({ action: "add", key: "a", text: "fix a" });

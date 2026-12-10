@@ -303,7 +303,7 @@ export default function (pi: ExtensionAPI) {
 				});
 			if (params.action === "add") {
 				if (!params.text) throw new Error("add needs text");
-				if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}`);
+				if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}. ${["doing", "closing"].includes(row.status) ? "A follow-up joins it" : `Run \`work start ${key}\` to claim it`}, or add under a new key`);
 				const status = active(rows) < cap ? "doing" : "queued";
 				const resolved = params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined;
 				const link = resolved instanceof Promise ? await resolved : resolved;
