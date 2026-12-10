@@ -81,8 +81,12 @@ test("a resumed writer gets the new task and its worktree back, and its next com
 });
 
 test("a reader fork may not edit files, while the main session and its other tools may", async () => {
-	const { use, fork } = await load(newRepo());
+	const { spawned, use, fork } = await load(newRepo());
 	await fork({ name: "look", task: "Read it." });
+	assert.equal(spawned[0].subagentType, "fai:reader");
+	const reader = fs.readFileSync(new URL("../../../src/llm_prompts/prompts/claude-code/mods/fai/agents/reader.md", import.meta.url), "utf8");
+	assert.match(reader, /^name: reader$/m);
+	assert.match(reader, /^disallowedTools: .*\bWrite\b/m);
 	assert.match((await use({ tool: "Write", file_path: "x", agentId: "agent1" })).deny, /role reader may not use Write/);
 	assert.match((await use({ tool: "mcp__memory__write_note", agentId: "agent1" })).deny, /role reader may not use/);
 	assert.equal((await use({ tool: "Read", file_path: "x", agentId: "agent1" })).result, "unhandled");
