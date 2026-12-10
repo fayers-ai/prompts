@@ -1,6 +1,7 @@
 // Tracks background fork runs: wakes an idle main session when one finishes, unless every finished run ended done or found-it and linked a PR to the work ask it staffs, outside a team and AFK, delivers results that arrive during a run at the end of its turn, holds a headless session until they finish and notes a fork that runs long.
 // Config: llmPrompts.forks.checkInMinutes in pi settings (minutes a fork runs before the next tool result names it, default 15; 0 turns the note off) and llmPrompts.forks.checkInTurns (the next tool result names a fork each time its turns pass a multiple of this, default 25; 0 turns the note off)
 // Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
+import { staffNudge } from "./work/nudge.ts";
 import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { clickToOpen, forgetClick } from "./click-open.ts";
@@ -46,7 +47,7 @@ export type Pool = "writer" | "reader";
 const POOLS: Pool[] = ["writer", "reader"];
 
 /** Each pool's fork limit, the forks running in it in the whole delegate tree when known, the work note, whether AFK is on, for the digest's slots note, and the work ask a resumed fork staffs. */
-export type Capacity = { limit: (pool: Pool) => number; live?: (pool: Pool) => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; workWakes?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
+export type Capacity = { limit: (pool: Pool) => number; live?: (pool: Pool) => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; queuedAsks?: () => string[]; workWakes?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
 
 const AFK_SKILL_READ = /(^|\/)afk\/SKILL\.md$/;
 const AFK_SKILL_COMMAND = /^(<skill name="afk"|\/skill:afk(\s|$))/;
@@ -246,7 +247,7 @@ export class Background {
 		const capacity = this.capacity;
 		if (!capacity) return "";
 		const [writer, reader] = POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (typeof run.stub === "string" ? run.stub : ROLES[run.role as keyof typeof ROLES]?.writes ? "writer" : "reader") === pool).length)));
-		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() && !this.headless ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ": with a writer slot free, staff open work per the afk skill, such as planned or in-progress memory tasks no fork owns") : ""}]`;
+		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() && !this.headless ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : `: ${staffNudge(capacity.queuedAsks?.() ?? [])}`) : ""}]`;
 	}
 
 	/** One line per live fork whose turns passed a further multiple of `turnLimit` (0 for none), or that ran `intervalMs` (0 for none) since it started or was last noted, with its turns and last tool call. A queued fork, or one with an `llm-prompts watch` call still running, is skipped. Undefined when none. */
