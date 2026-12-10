@@ -1,4 +1,4 @@
-"""The gate for every guard: the pi frontend."""
+"""The gate for every guard: the pi or Claude Code frontend."""
 
 from __future__ import annotations
 
@@ -20,10 +20,16 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
+_GUARDED_FRONTENDS = frozenset({"pi", "claude-code"})
+_AGENT_SHELL_ENV = {"PI_CODING_AGENT": "pi", "CLAUDECODE": "claude-code"}
+
+
 def guards_active() -> bool:
-    """Report whether the guards run: the pi frontend, or a shell that pi started."""
-    in_pi = "pi" if os.environ.get("PI_CODING_AGENT") else ""
-    return (os.environ.get(FRONTEND_ENV_KEY) or in_pi) == "pi"
+    """Report whether the guards run: pi or Claude Code, or a shell one started."""
+    started = next(
+        (name for key, name in _AGENT_SHELL_ENV.items() if os.environ.get(key)), ""
+    )
+    return (os.environ.get(FRONTEND_ENV_KEY) or started) in _GUARDED_FRONTENDS
 
 
 def _update_running() -> bool:
