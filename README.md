@@ -64,17 +64,21 @@
 | src/llm\_prompts/common/session/watcher.py                               |       12 |        0 |    100% |           |
 | src/llm\_prompts/common/telemetry.py                                     |      204 |        2 |     99% |   511-512 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
+| src/llm\_prompts/config/checks/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
+| src/llm\_prompts/config/checks/problems.py                               |       33 |        1 |     97% |        38 |
 | src/llm\_prompts/config/claude/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/claude/env.py                                    |       28 |        3 |     89% |     23-25 |
 | src/llm\_prompts/config/edit.py                                          |       65 |        3 |     95% | 50-51, 82 |
 | src/llm\_prompts/config/editor/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/config/editor/projects.py                               |       67 |        8 |     88% |87, 91, 94-95, 111, 118, 121, 123 |
+| src/llm\_prompts/config/editor/projects.py                               |       68 |        8 |     88% |88, 92, 95-96, 112, 119, 122, 124 |
 | src/llm\_prompts/config/editor/rows.py                                   |      109 |        9 |     92% |61, 73, 87, 121, 151, 156-157, 187, 191 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      121 |        2 |     98% |  326, 421 |
-| src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |75, 105, 138-141, 151-152, 450-452, 531, 589, 593, 628, 663, 696, 703-704, 716, 725, 728, 742, 766-770, 774, 777, 800, 810-811 |
+| src/llm\_prompts/config/settings.py                                      |      102 |        1 |     99% |       335 |
+| src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |75, 105, 137-140, 150-151, 450-452, 531, 589, 593, 628, 663, 698, 705-706, 718, 727, 730, 744, 768-772, 776, 779, 802, 812-813 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
+| src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
+| src/llm\_prompts/config/values/lists.py                                  |       32 |        0 |    100% |           |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
@@ -141,7 +145,7 @@
 | src/llm\_prompts/pi/cleanup/herdsman.py                                  |       19 |        0 |    100% |           |
 | src/llm\_prompts/pi/context\_settings.py                                 |       30 |        1 |     97% |       146 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
-| src/llm\_prompts/pi/fork\_limits.py                                      |       95 |        5 |     95% |68, 101, 230, 245, 264 |
+| src/llm\_prompts/pi/fork\_limits.py                                      |       95 |        5 |     95% |68, 101, 229, 244, 263 |
 | src/llm\_prompts/pi/models.py                                            |       23 |        5 |     78% |15-16, 43-44, 46 |
 | src/llm\_prompts/pi/permission\_seed.py                                  |       28 |        0 |    100% |           |
 | src/llm\_prompts/prompts/shared/skills/eagle-vision/focus.py             |      689 |       10 |     99% |111, 162, 274, 679, 693, 1217-1220, 1314 |
@@ -349,7 +353,7 @@
 | tests/test\_rewrite\_range\_script.py                                    |       96 |        0 |    100% |           |
 | tests/test\_services.py                                                  |       34 |        0 |    100% |           |
 | tests/test\_session\_start\_checklist.py                                 |       38 |        0 |    100% |           |
-| tests/test\_settings.py                                                  |      143 |        0 |    100% |           |
+| tests/test\_settings.py                                                  |      162 |        0 |    100% |           |
 | tests/test\_settings\_app.py                                             |      381 |        0 |    100% |           |
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      651 |        0 |    100% |           |
@@ -386,7 +390,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52362** |  **946** | **98%** |           |
+| **TOTAL**                                                                | **52428** |  **946** | **98%** |           |
 
 
 ## Setup coverage badge
