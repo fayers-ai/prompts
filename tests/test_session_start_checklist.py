@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import runpy
+import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.real_io
+
+GIT = shutil.which("git") or "git"
 _SCRIPT = (
     Path(__file__).parent.parent
     / "src/llm_prompts/prompts/shared/skills/session-start/checklist.py"
@@ -90,3 +95,41 @@ def test_everywhere_searches_every_project(
     (search, *_) = checklist("--agent", "pi", "--everywhere")
 
     assert "projects=" not in search
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        [GIT, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """Create a git repo whose `main` branch holds one commit."""
+    _git(tmp_path, "init", "-b", "main")
+    _git(tmp_path, "commit", "--allow-empty", "-m", "base")
+    return tmp_path
+
+
+def test_unmerged_branches_are_listed_in_the_step(
+    checklist: Callable[..., list[str]], repo: Path
+) -> None:
+    _git(repo, "switch", "-c", "feature")
+    _git(repo, "commit", "--allow-empty", "-m", "wip")
+    _git(repo, "switch", "main")
+
+    step = "\n".join(checklist("--agent", "pi"))
+
+    assert step.startswith("1. These branches")
+    assert "feature" in step
+    assert "wip" in step
+    assert "run `git branch" not in step
+
+
+def test_no_branch_step_is_printed_where_every_branch_is_merged(
+    checklist: Callable[..., list[str]], repo: Path
+) -> None:
+    assert checklist("--agent", "pi") == []

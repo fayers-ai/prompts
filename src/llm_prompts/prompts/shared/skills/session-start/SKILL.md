@@ -3,21 +3,24 @@ name: session-start
 description: Start-up checks. Load only when no start-up blocks were injected.
 metadata:
   inject_at_start: true
+  inject_script: checklist.py --agent {{AGENT}}
 ---
 
 # session-start
 
-Before the first reply, run this once. Then do each printed step in order:
+Do each step of the `Script result` below in order, with no script call. Without that result, run this once before the first reply:
 
 ```bash
 python3 "{{SKILL_DIR}}/checklist.py" --agent {{AGENT}} [--outstanding] [--everywhere] [--updates]
 ```
 
+Add a flag only where it applies, rerunning the script:
+
 - `--outstanding`: the opening message asks about outstanding work.
 - `--everywhere`: it asks what is outstanding everywhere.
 - `--updates`: the injected session-start context has a source-update note naming updates.
 
-If the script prints nothing, reply as normal.
+If there are no steps, reply as normal.
 
 Call memory tools (`read_graph`, `search_all_projects`, `search_nodes`, etc.) directly{% if AGENT == "pi" %} - they are MCP tools, which pi runs in codemode. Call them through it{% else %} -
 ordinary tools in your catalog{% if AGENT == "claude-code" and env_set("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE") %}, or `REPL` globals where Code Mode

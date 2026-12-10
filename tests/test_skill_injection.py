@@ -106,6 +106,42 @@ class TestSkillStartupBlocks:
 
         assert block.body(None) == f'run "{copy}/x.py"'
 
+    @pytest.mark.real_io
+    def test_the_injected_script_result_follows_the_body(
+        self, tmp_path: Path, install: Callable[[list[Path]], None]
+    ) -> None:
+        skill = write_skill(
+            tmp_path,
+            "alpha",
+            "metadata:\n  inject_at_start: true\n  inject_script: run.py one two\n",
+            "BODY",
+        )
+        (skill / "run.py").write_text(
+            "import os, sys\nprint(os.getcwd(), *sys.argv[1:])\n", encoding="utf-8"
+        )
+        install([skill])
+
+        (block,) = SkillStartupBlocks().startup_blocks([str(tmp_path)])
+
+        assert block.body(None) == f"BODY\n\nScript result:\n{tmp_path} one two"
+
+    @pytest.mark.real_io
+    def test_a_failing_script_leaves_the_body_alone(
+        self, tmp_path: Path, install: Callable[[list[Path]], None]
+    ) -> None:
+        skill = write_skill(
+            tmp_path,
+            "alpha",
+            "metadata:\n  inject_at_start: true\n  inject_script: run.py\n",
+            "BODY",
+        )
+        (skill / "run.py").write_text("raise SystemExit(1)\n", encoding="utf-8")
+        install([skill])
+
+        (block,) = SkillStartupBlocks().startup_blocks([str(tmp_path)])
+
+        assert block.body(None) == "BODY"
+
     def test_nothing_is_contributed_without_a_frontend(
         self,
         tmp_path: Path,

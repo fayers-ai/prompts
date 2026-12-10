@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import shutil
+import subprocess
 
 HOOKED_AGENTS = frozenset({"claude-code", "pi"})
 SEARCH = (
@@ -32,6 +34,13 @@ BRANCHES = (
     "If one looks like real work (not throwaway), mention it with the memory "
     "tasks and let the user decide. A tip far behind main is likely stale - say so."
 )
+UNMERGED = (
+    "These branches are not merged into `{main}`:\n{listing}\n"
+    "If one looks like real work (not throwaway), mention it with the memory "
+    "tasks and let the user decide. A tip far behind main is likely stale - say so."
+)
+GIT = shutil.which("git") or "git"
+GIT_TIMEOUT = 10
 
 
 def git_root() -> Path | None:
@@ -45,6 +54,46 @@ def git_root() -> Path | None:
         ),
         None,
     )
+
+
+def git_output(root: Path, *args: str) -> str | None:
+    """Return the stdout of a git command in `root`, or None where it fails."""
+    try:
+        run = subprocess.run(
+            [GIT, *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return run.stdout.strip()
+
+
+def main_branch(root: Path) -> str | None:
+    """Return the repo's main branch name, or None where it has none."""
+    head = git_output(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    if head:
+        return head
+    return next(
+        (
+            name
+            for name in ("main", "master")
+            if git_output(root, "rev-parse", "--verify", "-q", name)
+        ),
+        None,
+    )
+
+
+def branches_step(root: Path) -> str:
+    """Return the unmerged-branch step, listing the branches where git can."""
+    main = main_branch(root)
+    listing = main and git_output(root, "branch", "-v", "--no-merged", main)
+    if listing is None or main is None:
+        return BRANCHES
+    return UNMERGED.format(main=main, listing=listing) if listing else ""
 
 
 def find_in_workspace(name: str) -> Path | None:
@@ -81,8 +130,9 @@ def build_steps(args: argparse.Namespace) -> list[str]:
         steps.append(UPDATES)
     if args.outstanding or args.everywhere:
         steps.append(TODOS)
-    if git_root():
-        steps.append(BRANCHES)
+    root = git_root()
+    if root and (branches := branches_step(root)):
+        steps.append(branches)
     return steps
 
 
