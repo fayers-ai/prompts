@@ -627,6 +627,34 @@ def test_gh_pr_ci_stays_pending_while_a_machine_status_is_pending(
     assert GithubPrSource("o/r", 7, None).poll()["ci"] == "pending"
 
 
+@pytest.mark.parametrize(
+    ("workflow_run", "ci"),
+    [
+        ({"status": "in_progress", "run_started_at": now()}, "pending"),
+        ({"status": "queued", "run_started_at": now()}, "pending"),
+        ({"status": "in_progress", "run_started_at": "2000-01-01T00:00:00Z"}, "stuck"),
+        ({"status": "completed"}, "fail"),
+        (None, "fail"),
+    ],
+)
+def test_gh_pr_ci_fails_only_once_the_failed_jobs_workflow_run_completes(
+    github: FakeGithub, workflow_run: dict[str, str] | None, ci: str
+) -> None:
+    github.pr(
+        [
+            {
+                "status": "completed",
+                "conclusion": "failure",
+                "details_url": "https://github.com/o/r/actions/runs/5/job/1",
+            }
+        ]
+    )
+    if workflow_run:
+        github.bodies["repos/o/r/actions/runs/5"] = {"id": 5, **workflow_run}
+
+    assert GithubPrSource("o/r", 7, None).poll()["ci"] == ci
+
+
 def test_gh_pr_ci_fails_on_a_failed_run_on_a_later_page(github: FakeGithub) -> None:
     github.pr([{"status": "completed", "conclusion": "success"}])
     first = "repos/o/r/commits/abc123/check-runs?filter=all&per_page=100"
