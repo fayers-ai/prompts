@@ -1,4 +1,5 @@
 // Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message, and then the continue message quotes it. The continue message also lists the last reload, restart and directory change the session finished.
+// A call refused for a missing reply is queued and runs when the run ends with reply text.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
 // Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
 // Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead instead of with an emoji)
@@ -29,7 +30,7 @@ const LONG_SESSION = "[session] This session has run";
 /** Part of the context window the token limit stays under, so the note fires before pi auto-compacts at the window less its 16384-token reserve. */
 const WINDOW_FRACTION = 0.75;
 const COMPACTION_NOTE = /^\[[a-z-]+\] [\s\S]*\bcompact_now\b/;
-const NO_REPLY = "Compaction refused: this turn has no reply to the user's last message yet. First write your reply to it as text, then call compact_now again.";
+const NO_REPLY = "Compaction refused: this turn has no reply to the user's last message yet. First write your reply to it as text. The compaction is queued and runs when this run ends, so do not call compact_now again.";
 
 type Entry = { type: string; timestamp?: string; message?: { role?: string; content?: unknown } };
 
@@ -82,6 +83,7 @@ const unansweredText = (entries: Entry[]) => {
 export default function (pi: ExtensionAPI) {
 	let pendingSummary: string | undefined;
 	let requested: { instructions: string; unanswered?: string; done: string[] } | undefined;
+	let deferred: string | undefined;
 	let callResultEntryId: string | undefined;
 	let shutDown = false;
 
@@ -137,13 +139,7 @@ export default function (pi: ExtensionAPI) {
 		};
 	});
 
-	pi.on("turn_end", (event, ctx) => {
-		const request = requested;
-		const callIndex = event.toolResults.findIndex((result) => result.toolName === "compact_now");
-		if (request === undefined || callIndex < 0) return;
-		const { instructions, unanswered, done } = request;
-		requested = undefined;
-		callResultEntryId = event.toolResultEntryIds[callIndex];
+	const startCompaction = (ctx: ExtensionContext, { instructions, unanswered, done }: { instructions: string; unanswered?: string; done: string[] }) => {
 		pendingSummary = instructions;
 		notify(ctx, "Compaction started");
 		ctx.compact({
@@ -161,6 +157,26 @@ export default function (pi: ExtensionAPI) {
 				});
 			},
 		});
+	};
+
+	pi.on("turn_end", (event, ctx) => {
+		const request = requested;
+		const callIndex = event.toolResults.findIndex((result) => result.toolName === "compact_now");
+		if (request === undefined || callIndex < 0) return;
+		requested = undefined;
+		callResultEntryId = event.toolResultEntryIds[callIndex];
+		startCompaction(ctx, request);
+	});
+
+	/** Runs a compaction that was refused for a missing reply, once the run ends with reply text. */
+	pi.on("agent_end", (_event, ctx) => {
+		const instructions = deferred;
+		deferred = undefined;
+		if (instructions === undefined) return;
+		const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
+		if (unansweredText(branch)) return;
+		callResultEntryId = undefined;
+		startCompaction(ctx, { instructions, done: doneActions(branch) });
 	});
 
 	pi.registerTool({
@@ -173,7 +189,11 @@ export default function (pi: ExtensionAPI) {
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 			const unanswered = process.env.PI_CONTEXT_CHILD ? undefined : unansweredText(branch);
-			if (unanswered && !unanswered.noted) return { content: [{ type: "text", text: NO_REPLY }], details: {}, isError: true };
+			deferred = undefined;
+			if (unanswered && !unanswered.noted) {
+				deferred = params.instructions;
+				return { content: [{ type: "text", text: NO_REPLY }], details: {}, isError: true };
+			}
 			requested = { instructions: params.instructions, unanswered: unanswered?.text, done: doneActions(branch) };
 			return {
 				content: [{ type: "text", text: "Compaction requested. The turn ends and pi compacts now, then sends a message to continue." }],
