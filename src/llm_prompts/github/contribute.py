@@ -60,6 +60,7 @@ from .state.pull_requests import PrState as PrState
 from .state.pull_requests import pending_warnings
 from .state.unrecorded import without_open_prs
 from . import api as github_api
+from .branch_move import move_branch, open_branch_kept
 from .ready_wait import not_ready, note_pending, post_local_review, thread_blockers
 
 _DEPENDS_PREFIX = "Depends on "
@@ -2404,12 +2405,7 @@ class _RepoSync:
         if not self.apply:
             self.say(entry, "would pull the remote branch into the worktree")
             return entry
-        done = subprocess.run(
-            ["git", "-C", entry.path, "reset", "--keep", head],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        done = move_branch(self.repo, entry.branch, entry.path, head, "--keep")
         _refs_moved()
         if done.returncode != 0:
             self.fail(entry, f"not pulled ({done.stderr.strip()})")
@@ -2497,8 +2493,18 @@ class _RepoSync:
         """
         checked_out = {c.branch: c.path for c in checkouts(self.repo)}
         for entry in list(filter(self.chosen, self.entries)):
-            if path := checked_out.get(entry.branch) or checked_out.get(
-                self.remote_name(entry)
+            if path := (
+                checked_out.get(entry.branch)
+                or checked_out.get(self.remote_name(entry))
+                or (
+                    entry.path
+                    if open_branch_kept(
+                        self.repo,
+                        entry.branch,
+                        pr.state if (pr := self.prs.get(entry.pr or 0)) else None,
+                    )
+                    else None
+                )
             ):
                 self.update(entry, path=str(path))
                 continue
@@ -3145,12 +3151,13 @@ class _RepoSync:
                 )
                 if done.returncode == 0:
                     step = f"moving {entry.path} to the rebased tip"
-                    done = subprocess.run(
-                        ["git", "-C", entry.path, "reset", "--quiet", "--keep"]
-                        + [_git("rev-parse", "HEAD", repo=work)],
-                        capture_output=True,
-                        text=True,
-                        check=False,
+                    done = move_branch(
+                        self.repo,
+                        entry.branch,
+                        entry.path,
+                        _git("rev-parse", "HEAD", repo=work),
+                        "--quiet",
+                        "--keep",
                     )
             finally:
                 _git("worktree", "remove", "--force", str(work), repo=self.repo)
