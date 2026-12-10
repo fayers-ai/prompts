@@ -1,4 +1,4 @@
-// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. Each typed user message ends with its id, such as `[#u7]`, which the quote and the user message display leave out. Apart from that id, this is display only: the session and model context are unchanged.
+// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. A `> #u7` line later in a message, outside code fences, shows as that user message's quote, or is hidden when no message has that id. Each typed user message ends with its id, such as `[#u7]`, which the quote and the user message display leave out. Apart from that id, this is display only: the session and model context are unchanged.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { RESULTS_TYPE } from "../pi-context/background.ts";
 import { NOTICE_TYPE } from "../pi-context/afk-state.ts";
@@ -101,6 +101,22 @@ function firstText(content: unknown): string | undefined {
 
 const withoutLeadingQuote = (markdown: string) => markdown.replace(/^\s*(?:>.*(?:\n|$))+(?:[ \t]*\n)?/, "");
 
+/** Renders each finished `> #uN` line outside code fences as the quote of user message N, and drops one naming no message. */
+function midQuoted(markdown: string, entries: () => Entry[], isStreaming: boolean): string {
+	const line = isStreaming ? /^ {0,3}> ?#u(\d+)[ \t]*\n/gm : /^ {0,3}> ?#u(\d+)[ \t]*(?:\n|$)/gm;
+	return markdown
+		.split(/(^ {0,3}```[^\n]*$[\s\S]*?(?:^ {0,3}```[ \t]*$|(?![\s\S])))/m)
+		.map((part, i) =>
+			i % 2
+				? part
+				: part.replace(line, (_line, id) => {
+						const quote = quoteFor(entries(), `> #u${id}`);
+						return quote ? `> ${quote}\n` : "";
+					}),
+		)
+		.join("");
+}
+
 type Head = { first?: string; quote?: string };
 
 /** Ends each typed user message with the next id, such as `[#u7]`. A prompt template command gets no id. */
@@ -178,7 +194,7 @@ function showQuotes(pi: ExtensionAPI) {
 		(markdown, { isStreaming, messageId, messageType }) => {
 			if (messageType === "user") return markdown.replace(ID_TAG, "");
 			const { isFirst, quote } = headOf(markdown, isStreaming, messageId);
-			const body = isFirst ? withoutLeadingQuote(markdown) : markdown;
+			const body = midQuoted(isFirst ? withoutLeadingQuote(markdown) : markdown, () => streaming?.entries ?? branch(), isStreaming);
 			return isFirst && quote ? `> ${quote}\n\n${body}` : body;
 		},
 		{ messageTypes: ["assistant", "user"] },
