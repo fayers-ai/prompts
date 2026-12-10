@@ -27,6 +27,7 @@ packages = ["src/llm_prompts"]
 llm-prompts = "llm_prompts.hooks.reinstall:AutoReinstallPlugin"
 llm-prompts-skill-injection = "llm_prompts.hooks.skill_injection:SkillStartupBlocks"
 llm-prompts-handoff = "llm_prompts.hooks.handoff_block:HandoffBlock"
+llm-prompts-headless = "llm_prompts.hooks.headless_block:HeadlessBlock"
 llm-prompts-peer-sessions = "llm_prompts.hooks.peer_sessions:PeerSessionsBlock"
 llm-prompts-removed-agents = "llm_prompts.hooks.removed_agents_notice:RemovedAgentsNotice"
 llm-prompts-commit-guard = "llm_prompts.guards.commit_guard:CommitGuard"
