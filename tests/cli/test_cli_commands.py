@@ -173,7 +173,9 @@ def test_ready_without_tier_or_undo_is_refused(
 
 def test_ready_help_shows_a_tier_example(
     capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("COLUMNS", "200")
     with patch("sys.argv", ["llm-prompts", "contribute", "ready", "--help"]):
         assert run_capturing_exit(main) == 0
     assert "llm-prompts contribute ready <number> --tool NAME --tier agent --wait" in (
