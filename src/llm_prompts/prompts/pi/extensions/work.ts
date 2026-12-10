@@ -1,5 +1,5 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead to pin an ask for the user's approval. A merge alone does not start the lead's turn.
-// Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in one of these repos and has no linked issue gets a note naming the `work link` fix. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
+// Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork, `work add` or `work start` on an ask whose work is in one of these repos and has no linked issue gets a note naming the `work link` fix, and the work note lists such asks. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -10,7 +10,7 @@ import { maxWork } from "./pi-context/fork.ts";
 import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
-import { useIssueNotes } from "./pi-context/work/issue-note.ts";
+import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, useLinkSources } from "./pi-context/work/links.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
@@ -60,7 +60,8 @@ export function workNote(ctx: Session): string {
 	if (!rows.some((row) => row.status !== "done")) return "";
 	const queued = keysOf(rows, "queued");
 	const stale = staleNote(ctx, true);
-	return `[work: ${active(rows)}/${workCap(ctx)}${queued.length ? ` | queued: ${queued.join(", ")}` : ""}${stale ? ` | stale: ${stale}` : ""}]`;
+	const unlinked = keysMissingIssue(rows, ctx.cwd);
+	return `[work: ${active(rows)}/${workCap(ctx)}${queued.length ? ` | queued: ${queued.join(", ")}` : ""}${stale ? ` | stale: ${stale}` : ""}${unlinked.length ? ` | no issue: ${unlinked.join(", ")}` : ""}]`;
 }
 
 function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
@@ -311,7 +312,8 @@ export default function (pi: ExtensionAPI) {
 				save();
 				const note = link ? await verify(link, true, `. ${key} was added without the link`) : "";
 				if (link) await refreshLinks(ctx, { force: true, wake: false });
-				return reply(`${status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key)}${note}`);
+				const missing = missingIssueNote(rows.find((added) => added.key === key)!, ctx.cwd);
+				return reply(`${status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key)}${note}${missing && `\n${missing}`}`);
 			}
 			const source = row || params.action === "wait" || params.action === "move" ? undefined : endedWork(ctx).find((ended) => ended.rows.some((candidate) => candidate.key === key && candidate.status !== "done"));
 			if (source) {

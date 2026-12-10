@@ -88,4 +88,21 @@ describe("work issue note", () => {
 		link("a", [{ ref: "acme/tool#7", kind: "issue" }]);
 		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
 	});
+
+	test("work add without a ref in a tracked repo names the link fix, and the work note lists the asks until an issue is linked", async () => {
+		const { work, ext, ctx, link } = await setup();
+		assert.match(await work({ action: "add", key: "a", text: "fix a" }), /started a[^]*has no linked issue[^]*`work link a acme\/tool#<n> issue`/);
+		assert.match(await work({ action: "add", key: "b", text: "fix b" }), /has no linked issue/);
+		assert.match(await work({ action: "add", key: "c", text: "fix c" }), /queued c[^]*has no linked issue/);
+		assert.match(ext.module.workNote(ctx), /\| no issue: a, b, c\]$/);
+		link("a", [{ ref: "acme/tool#7", kind: "issue" }]);
+		assert.match(ext.module.workNote(ctx), /\| no issue: b, c\]$/);
+	});
+
+	test("work add in an untracked repo gets no note", async () => {
+		const { work, ext, ctx, agentDir } = await setup();
+		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2 }));
+		assert.doesNotMatch(await work({ action: "add", key: "a", text: "fix a" }), NOTE);
+		assert.doesNotMatch(ext.module.workNote(ctx), /no issue/);
+	});
 });
