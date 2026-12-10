@@ -345,6 +345,22 @@ class TestChecksSection:
         mod.cmd_add(base, "widget", {})
         assert "- pytest" in mod.plan_path(base).read_text()
 
+    def test_regenerate_plan_keeps_custom_sections_after_known(
+        self, mod: ModuleType, tmp_path: Path
+    ) -> None:
+        base = tmp_path / "plan"
+        mod.cmd_init(base)
+        plan = mod.plan_path(base)
+        title, rest = plan.read_text().split("\n", 1)
+        plan.write_text(
+            f"{title}\n\n## Risks\n\nslow disks\n{rest}\n## Notes\n\nask ops\n"
+        )
+        mod.cmd_add(base, "widget", {})
+        sections = mod.parse_sections(plan.read_text())
+        assert list(sections)[-2:] == ["Risks", "Notes"]
+        assert sections["Risks"] == "slow disks"
+        assert sections["Notes"] == "ask ops"
+
 
 class TestNodeTestCommand:
     """Tests for reading a node's test command from front matter."""
