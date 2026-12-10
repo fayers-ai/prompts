@@ -19,8 +19,9 @@ export const maxCallCost = (cost, request) => {
 };
 const WATCHED_ROLES = new Set(["user", "assistant", "toolResult"]);
 /**
- * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], after?: string, task?: string }} Watcher
+ * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], dry: boolean, skip?: string, after?: string, task?: string }} Watcher
  * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, its model and budget setting names, the custom type of the session entry that saves its findings, if any, whether its findings wake an idle lead, the names of the context sources it reads, and whether its call is its own, not shared with other watchers on its model.
+ * A dry watcher logs each action as "would: ..." and takes none, and a turn whose delta matches its `skip` pattern is not watched.
  * A tool watcher also has the MCP tools it may call, the watcher whose findings it acts on in place of the turn's own call, and its task.
  */
 /** The built-in watchers, each with its pi-context/forks.json on, model and budget keys and its config.toml table. */
@@ -71,15 +72,33 @@ const BUILT_IN = [
 			"Add each new fact with add_observations to that entity, with provenance 'inferred'. Where no entity fits, create one with create_entities.",
 		].join(" "),
 	},
+	{
+		name: "work",
+		label: "Work watcher",
+		scope: "lead",
+		table: "work",
+		forks: ["workWatcher", "workWatcherModel", "workWatcherBudgetUsd"],
+		dryKey: "workWatcherDryRun",
+		flagsKey: "workWatcherFlags",
+		skip: '^(assistant: )?call work .*"action":"add"',
+		context: ["work-asks", "forks", "memory-tasks", "github-issues"],
+		flags: {
+			new_ask: "the turn starts work that has no work ask yet.",
+			overlap_ask: "the turn's work overlaps an existing work ask.",
+			overlap_issue: "the turn's work overlaps an open issue.",
+			overlap_fork: "the turn's work overlaps a live fork.",
+		},
+		labels: { new_ask: "work add", overlap_ask: "work link ask", overlap_issue: "work link issue", overlap_fork: "work link fork" },
+	},
 ];
 
 /**
  * A watcher entry from its flags, each flag key a reply key whose note label is the key with spaces, unless `labels` names one, and whose reply is a list where `lists` names it.
- * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], after?: string, task?: string }} spec
- * @param {{ on: boolean, model: string, budget: number, settings: { model: string, budget: string } }} config
+ * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], skip?: string, after?: string, task?: string, dryKey?: string, flagsKey?: string }} spec
+ * @param {{ on: boolean, model: string, budget: number, dry: boolean, settings: { model: string, budget: string } }} config
  * @returns {Watcher}
  */
-const watcherOf = ({ flags, lists = [], labels = {}, ...spec }, config) => ({
+const watcherOf = ({ flags, lists = [], labels = {}, dryKey, ...spec }, config) => ({
 	wakes: true,
 	context: [],
 	isolate: false,
@@ -105,17 +124,25 @@ const toolKeys = (entry) => {
 	return tools.length ? { tools, after: text(entry.after), task: text(entry.task) } : {};
 };
 
+/** The spec with only the flags its `flagsKey` object names, labelled by its values, and no work-asks source, else the spec. @param {any} spec @param {(key: string) => unknown} read */
+const onlyFlags = (spec, read) => {
+	const named = spec.flagsKey ? read(spec.flagsKey) : undefined;
+	if (!named || typeof named !== "object") return spec;
+	return { ...spec, flags: Object.fromEntries(Object.entries(spec.flags).filter(([key]) => key in named)), labels: named, context: spec.context.filter((/** @type {string} */ each) => each !== "work-asks") };
+};
+
 /**
  * The built-in watchers, then each valid `watchers` entry of pi-context/forks.json whose name is new, from `read`, which returns a forks.json value by key.
  * @param {(key: string) => unknown} read
  * @returns {Watcher[]}
  */
 export function watcherRegistry(read) {
-	const builtIn = BUILT_IN.map((spec) => {
+	const builtIn = BUILT_IN.map((full) => {
+		const spec = onlyFlags(full, read);
 		const [on, model, budget] = spec.forks.map(read);
 		const [modelKey, budgetKey] = spec.settingKeys ?? ["watcher_model", "watcher_budget_usd"];
 		const settings = { model: `${spec.table}.${modelKey}`, budget: `${spec.table}.${budgetKey}` };
-		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), settings });
+		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), dry: spec.dryKey ? read(spec.dryKey) !== false : false, settings });
 	});
 	const names = new Set(builtIn.map(({ name }) => name));
 	const custom = [read("watchers") ?? []].flat().flatMap((/** @type {any} */ entry) => {
@@ -124,7 +151,7 @@ export function watcherRegistry(read) {
 		names.add(entry.name);
 		const settings = { model: `watchers.${entry.name}.model`, budget: `watchers.${entry.name}.budget_usd` };
 		const spec = { name: entry.name, label: String(entry.label ?? `${entry.name} watcher`), scope: entry.scope === "maintenance" ? "maintenance" : "lead", flags: entry.flags, sessionEntry: entry.sessionEntry || undefined, context: [entry.context ?? []].flat().filter((/** @type {unknown} */ each) => typeof each === "string"), isolate: entry.isolate === true, ...toolKeys(entry) };
-		return [watcherOf(/** @type {any} */ (spec), { on: entry.enabled !== false, model: String(entry.model ?? ""), budget: Number(entry.budgetUsd ?? 0), settings })];
+		return [watcherOf(/** @type {any} */ (spec), { on: entry.enabled !== false, model: String(entry.model ?? ""), budget: Number(entry.budgetUsd ?? 0), dry: entry.dryRun === true, settings })];
 	});
 	return [...builtIn, ...custom];
 }
@@ -357,7 +384,9 @@ export function watcherFindings(reply, watchers) {
  * The note line formatter for a watcher's findings.
  * @param {Watcher} watcher
  */
-export const findingLine = (watcher) => (/** @type {Finding} */ { kind, quote }) => `- ${new Map(watcher.kinds).get(kind)}: ${JSON.stringify(quote)}`;
+export const findingLine = (watcher) => (/** @type {Finding} */ { kind, quote }) => `- ${watcher.dry ? "would: " : ""}${new Map(watcher.kinds).get(kind)}: ${JSON.stringify(quote)}`;
+/** Whether the watcher skips the turn, as its delta matches the watcher's `skip` pattern. @param {Watcher} watcher @param {string} turn */
+export const skipsTurn = ({ skip }, turn) => !!skip && new RegExp(skip, "m").test(turn);
 
 /**
  * The note text for the watchers' lines, or undefined with none.
@@ -397,3 +426,13 @@ export function savedStates(branch) {
  * @param {number} count
  */
 export const shareOf = (value, index, count, part = (/** @type {number} */ each) => each) => (index < count - 1 ? part(value / count) : value - part(value / count) * (count - 1));
+
+/**
+ * A watcher's status word for `/watcher`.
+ * @param {Watcher} watcher
+ * @param {boolean} exhausted
+ * @param {boolean} watching
+ * @param {string | undefined} problem
+ */
+export const watcherStatus = ({ dry }, exhausted, watching, problem) =>
+	exhausted ? "budget spent" : !watching ? "off" : problem ? `blocked, ${problem}` : dry ? "on (dry run)" : "on";

@@ -55,6 +55,38 @@ ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
         ),
         (
             (
+                '[work]\nwatcher = true\nwatcher_model = "cheap/small"\n'
+                "watcher_budget_usd = 0.5\nwatcher_dry_run = false\n"
+                '[[watchers]]\nname = "w"\ndry_run = true\n[watchers.flags]\na = "b"\n'
+            ),
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "workWatcher": True,
+                "workWatcherModel": "cheap/small",
+                "workWatcherBudgetUsd": 0.5,
+                "workWatcherDryRun": False,
+                "watchers": [
+                    {
+                        "name": "w",
+                        "label": "w watcher",
+                        "flags": {"a": "b"},
+                        "model": "",
+                        "budgetUsd": 0,
+                        "scope": "lead",
+                        "enabled": True,
+                        "sessionEntry": "",
+                        "context": [],
+                        "isolate": False,
+                        "dryRun": True,
+                    }
+                ],
+            },
+        ),
+        (
+            (
                 '[maintenance]\nwatcher_model = "cheap/small"\n'
                 'watcher_memories = "suggest"\nwatcher_budget_usd = 2.5\n'
             ),
@@ -344,6 +376,7 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
                 "after": "memory",
                 "isolate": True,
             },
+            {"name": "work", "flags": {"a": "b"}, "dry_run": "yes"},
         ]
     }
     assert watcher_errors(config) == [
@@ -364,6 +397,8 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
         "[[watchers]] entry 11 after must be a string",
         "[[watchers]] entry 12 after needs tools",
         "[[watchers]] entry 13 isolate does not apply to a tool watcher",
+        "[[watchers]] entry 14 name work is already taken",
+        "[[watchers]] entry 14 dry_run must be true or false",
     ]
 
 

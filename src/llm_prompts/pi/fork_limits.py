@@ -57,6 +57,25 @@ def memory_watcher(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+CLAUDE_WORK_FLAGS = {
+    "overlap_issue": "link the issue",
+    "overlap_fork": "reuse the fork",
+}
+"""The work watcher flags the fai mod keeps, each with the action a Claude Code agent takes, as it has no work asks."""
+
+
+def work_watcher(model: str | None = None) -> dict[str, Any]:
+    """Return the work watcher's ``forks.json`` keys, with ``model`` in place of ``work.watcher_model`` where given."""
+    from ..config.settings import configured
+
+    return {
+        "workWatcher": configured("work.watcher") or None,
+        "workWatcherModel": model or configured("work.watcher_model") or None,
+        "workWatcherBudgetUsd": configured("work.watcher_budget_usd") or None,
+        "workWatcherDryRun": None if configured("work.watcher_dry_run") else False,
+    }
+
+
 WATCHER_SCOPES = ("lead", "maintenance")
 """Where a ``[[watchers]]`` entry runs: every lead session, or maintenance mode only."""
 
@@ -67,7 +86,7 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
     if not isinstance(entries, list):
         return ["[[watchers]] must be a list of tables"]
     errors = []
-    names = {"maintenance", "memory", "distill"}
+    names = {"maintenance", "memory", "distill", "work"}
     tooled = {"distill"}
     for index, entry in enumerate(entries):
         where = f"[[watchers]] entry {index + 1}"
@@ -97,8 +116,11 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
         context = entry.get("context", [])
         if not (isinstance(context, list) and all(isinstance(n, str) for n in context)):
             errors.append(f"{where} context must be a list of source names")
-        if not isinstance(entry.get("isolate", False), bool):
-            errors.append(f"{where} isolate must be true or false")
+        errors += [
+            f"{where} {key} must be true or false"
+            for key in ("isolate", "dry_run")
+            if not isinstance(entry.get(key, False), bool)
+        ]
     return errors
 
 
@@ -160,6 +182,7 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
                 for key in ("tools", "after", "task")
                 if key in entry and entry.get("tools")
             },
+            **({"dryRun": True} if entry.get("dry_run") else {}),
         }
         for entry in config.get("watchers", [])
     ] or None
@@ -171,18 +194,29 @@ def claude_watchers_json() -> str:
 
     config = read_config()
     claude_model = configured("memory.watcher_claude_model")
-    values = memory_watcher(config) | {
-        "memoryWatcherModel": claude_model,
-        "watchers": [
-            each | {"model": entry.get("claude_model", claude_model)}
-            for each, entry in zip(
-                custom_watchers(config) or [], config.get("watchers", []), strict=False
-            )
-            if "tools" not in each
-        ]
-        or None,
-        "issueRepos": configured_list("work.issue_repos") or None,
-    }
+    values = (
+        memory_watcher(config)
+        | work_watcher(str(claude_model))
+        | {
+            "workWatcherFlags": CLAUDE_WORK_FLAGS
+            if configured("work.watcher")
+            else None
+        }
+        | {
+            "memoryWatcherModel": claude_model,
+            "watchers": [
+                each | {"model": entry.get("claude_model", claude_model)}
+                for each, entry in zip(
+                    custom_watchers(config) or [],
+                    config.get("watchers", []),
+                    strict=False,
+                )
+                if "tools" not in each
+            ]
+            or None,
+            "issueRepos": configured_list("work.issue_repos") or None,
+        }
+    )
     return (
         json.dumps({key: value for key, value in values.items() if value is not None})
         + "\n"
@@ -237,6 +271,7 @@ def fork_limits_json() -> str:
         "watcherModel": configured("maintenance.watcher_model") or None,
         "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
         **memory_watcher(config),
+        **work_watcher(),
         "memoryDistill": configured("memory.distill") or None,
         "memoryDistillBudgetUsd": configured("memory.distill_budget_usd") or None,
         "watcherExtensions": configured_list("pi.watcher_extensions") or None,

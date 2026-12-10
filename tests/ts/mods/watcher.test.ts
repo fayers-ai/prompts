@@ -102,3 +102,23 @@ test("the memory-tasks source calls the memory server that ~/.claude.json names"
 	assert.ok(calls.length && urls.length);
 	assert.ok(urls.every((url) => url.startsWith("http://localhost:9123/api/call/")));
 });
+
+test("a dry work watcher logs its finding as would: in /watcher, adds no note and skips a turn with a work add", async () => {
+	const mod = await loadMod("index.js");
+	const { $, calls, messages } = fakeSession({ workWatcher: true, workWatcherModel: "haiku", workWatcherDryRun: true });
+	$.model.complete = async (request: any) => (calls.push(request), { isAnswered: true, text: '{"new_ask": {"quote": "I always want tabs", "confidence": 0.9}}' });
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = (async () => ({ ok: true, json: async () => ({}) })) as any;
+	await Promise.all(mod.fire("session.start", $, {}));
+	await Promise.all(mod.fire("turn.complete", $, { agentId: "main" }));
+	await settle();
+	const [submitted] = await Promise.all(mod.fire("prompt.submit", $, { text: "next" }));
+	assert.equal(submitted.context, undefined);
+	const [shown] = await Promise.all(mod.fire("command.run", $, { command: "watcher" }));
+	assert.match(shown.text, /Work watcher: haiku \(dry run\), 1 calls\n- would: work add: "I always want tabs"/);
+	messages.splice(0, messages.length, { role: "user", text: "again", toolUses: [{ tool: "work", input: { action: "add", text: "x" }, text: "ok" }] });
+	await Promise.all(mod.fire("turn.complete", $, { agentId: "main" }));
+	await settle();
+	globalThis.fetch = realFetch;
+	assert.equal(calls.length, 1);
+});
