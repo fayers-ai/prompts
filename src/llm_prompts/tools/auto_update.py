@@ -29,6 +29,7 @@ from .setup import _expand, _is_local_path, config_path, read_config
 
 _CHECKOUT_LOCKS = get_data_dir() / "checkout-locks.json"
 LOCK_FD_ENV = "LLM_PROMPTS_UPDATE_LOCK_FD"
+UPSTREAM_ENV = "LLM_PROMPTS_UPDATE_UPSTREAM"
 UPDATED_EXCEPT = "Updated except: "
 UPDATE_RUNNING = "Another llm-prompts update is running. Rerun once it finishes."
 UPDATE_CHECKING = "An llm-prompts update check is running. Rerun in a few seconds."
@@ -49,12 +50,25 @@ def _failure_file() -> Path:
     return state_dir() / "auto-update-failed.json"
 
 
-def record_failure(fingerprint: str, reason: str) -> None:
-    """Remember that the automatic update failed at these installed versions."""
+def record_failure(fingerprint: str, reason: str, upstream: str = "") -> None:
+    """Remember that the automatic update failed at these installed versions and this upstream."""
     state_dir().mkdir(parents=True, exist_ok=True)
     _failure_file().write_text(
-        json.dumps({"fingerprint": fingerprint, "reason": reason}), encoding="utf-8"
+        json.dumps(
+            {"fingerprint": fingerprint, "reason": reason, "upstream": upstream}
+        ),
+        encoding="utf-8",
     )
+
+
+def clear_stale_failure(upstream: str) -> None:
+    """Remove the failure record when the upstream has moved since that update failed."""
+    try:
+        record = json.loads(_failure_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if upstream and record.get("upstream") and record["upstream"] != upstream:
+        _failure_file().unlink(missing_ok=True)
 
 
 def failure(fingerprint: str) -> str | None:
@@ -330,6 +344,7 @@ def run(hold: Sequence[str] = ()) -> None:
             record_failure(
                 _fingerprint(),
                 lines[-1] if lines else f"The update {status}.",
+                os.environ.get(UPSTREAM_ENV, ""),
             )
         else:
             _failure_file().unlink(missing_ok=True)
@@ -344,13 +359,14 @@ def _script() -> str:
 
 
 def start(
-    fingerprint: str, hold: Sequence[str] = ()
+    fingerprint: str, hold: Sequence[str] = (), upstream: str = ""
 ) -> tuple[str, list[tuple[str, str]]]:
     """Start ``run`` in a detached process unless something blocks it, holding each checkout it must leave alone.
 
     Returns:
         ``started``, or the blocker's kind, and the kind and hold name of each held checkout.
     """
+    clear_stale_failure(upstream)
     if (blocked := blocker(fingerprint)) is not None:
         _log_blocker(blocked, fingerprint)
         return blocked, []
@@ -365,6 +381,7 @@ def start(
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        env={**os.environ, UPSTREAM_ENV: upstream},
         start_new_session=True,
         preexec_fn=lift_cpu_limit,  # ruff: ignore[subprocess-popen-preexec-fn]
     )

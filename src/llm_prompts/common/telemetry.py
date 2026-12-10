@@ -19,7 +19,7 @@ from ..home import is_rooted
 from ..render.manifest import read_manifest
 from ..tools.setup import read_config
 from .console import log
-from .exit_reason import STOPPED_REASONS, ExitReason
+from .exit_reason import STOPPED_REASONS, ExitReason, error_kind, failure_fields
 from .session.speed import speed_properties, usage_properties
 from .session.watcher import model_tier, watcher_properties
 
@@ -81,46 +81,6 @@ _SESSION_START_SOURCES = {
     "resume": "resume",
     "compact": "compact",
 }
-
-
-_ERROR_KIND_PATTERNS = (
-    ("timeout", re.compile(r"timed out", re.IGNORECASE)),
-    (
-        "auth",
-        re.compile(
-            r"authenticat|permission denied|could not read username|\b40[13]\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "network",
-        re.compile(
-            r"could not resolve|unable to access|connection|network", re.IGNORECASE
-        ),
-    ),
-    ("dirty", re.compile(r"local edits")),
-)
-_REASON_ERROR_KINDS = {
-    "source_merge_failed": "conflict",
-    "copy_failed": "conflict",
-    "copy_blocked": "dirty",
-    "source_edits_held": "dirty",
-    "size_guard_failed": "size_guard",
-    "pi_package_failed": "npm_exit",
-}
-
-
-def error_kind(reason: str, detail: str = "") -> str:
-    """Return the fixed kind of a failure, from its reason code and its output.
-
-    Args:
-        reason: The failure's reason code.
-        detail: The failure's output, matched for timeout, auth, network and dirty causes.
-    """
-    return next(
-        (kind for kind, pattern in _ERROR_KIND_PATTERNS if pattern.search(detail)),
-        _REASON_ERROR_KINDS.get(reason, "other"),
-    )
 
 
 SESSION_START_ENV = "LLM_PROMPTS_SESSION_START_MS"
@@ -392,6 +352,7 @@ class Run(AbstractContextManager["Run"]):
         self.check_failed_source: str | None = None
         self.pi_failed: str | None = None
         self.error_kind: str | None = None
+        self.failure: dict[str, Any] = {}
         self.subcommand: str | None = None
         self._installed_version = installed_version
         self._begun: dict[str, Any] | None = None
@@ -400,6 +361,7 @@ class Run(AbstractContextManager["Run"]):
         """Report an install ``failure``, naming its failed pi step by a fixed code."""
         self.outcome = str(failure)
         self.error_kind = error_kind(str(failure))
+        self.failure["size_guard_files"] = list(getattr(failure, "files", ())) or None
         if step := getattr(failure, "pi_step", None):
             self.pi_failed = (
                 step if step in (*_PUBLIC_PI_PACKAGES, "cline-hooks") else "other"
@@ -499,6 +461,7 @@ class Run(AbstractContextManager["Run"]):
                 if isinstance(exc, ExitReason)
                 else ("other", self.error_kind)
             )
+            self.failure |= failure_fields(exc, telemetry_core.TRACKED)
         if failed and self.outcome == "ok":
             self.outcome = (
                 "stopped"
@@ -542,6 +505,10 @@ class Run(AbstractContextManager["Run"]):
             "check_failed_source": self.check_failed_source,
             "pi_failed": self.pi_failed,
             "error_kind": self.error_kind,
+            "failure_detail": (detail := self.failure.get("failure_detail"))
+            and telemetry_core.scrub(detail, config),
+            "size_guard_files": self.failure.get("size_guard_files"),
+            "failed_env": self.failure.get("failed_env"),
             "subcommand": self.subcommand
             and (
                 self.subcommand

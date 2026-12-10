@@ -181,6 +181,24 @@ def test_a_failed_run_blocks_a_rerun_until_the_versions_move(
     assert auto_update.failure("v2") is None
 
 
+def test_a_new_upstream_release_clears_a_failure_so_the_update_retries(
+    tmp_path: Path, isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spawned: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        subprocess, "Popen", lambda argv, **kwargs: spawned.append(kwargs)
+    )
+    monkeypatch.setattr(auto_update, "held_checkouts", list)
+    monkeypatch.setattr(auto_update, "state_dir", lambda: tmp_path)
+    _config(isolated_config_dir, Path("git+https://example.invalid/x.git"))
+    auto_update.record_failure("v1", "could not fetch", upstream="u1")
+    assert auto_update.start("v1", upstream="u1") == ("failed", [])
+    assert auto_update.start("v1", upstream="u2") == ("started", [])
+    assert auto_update.failure("v1") is None
+    env = spawned[0]["env"]
+    assert isinstance(env, dict) and env[auto_update.UPSTREAM_ENV] == "u2"
+
+
 def test_start_spawns_a_detached_update_only_when_nothing_blocks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -220,6 +238,16 @@ def test_a_failed_network_call_records_the_reason_and_logs_the_output(
     assert "could not fetch\n\nThe update exited with status 1.\n" in (
         unblocked / "auto-update.log"
     ).read_text(encoding="utf-8")
+
+
+def test_a_failed_run_records_the_upstream_it_tried(
+    unblocked: Path, fake_subprocess: FakeSubprocess, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(auto_update.UPSTREAM_ENV, "u1")
+    fake_subprocess.on_match(_is_update, stdout="could not fetch\n", returncode=1)
+    auto_update.run()
+    auto_update.clear_stale_failure("u2")
+    assert auto_update.failure("v2") is None
 
 
 def test_a_partial_update_is_recorded_and_not_retried_at_its_new_versions(

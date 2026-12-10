@@ -1632,6 +1632,28 @@ class TestMainRunsSizeGuard:
         ]
         assert any(violation_source.name in line for line in logged_error)
 
+    def test_skipped_prompts_named_on_the_failure(self, tmp_path: Path) -> None:
+        from llm_prompts.install import prompts_dir
+        from llm_prompts.size.guard import CheckResult
+
+        home = tmp_path / "home"
+        home.mkdir()
+        core = prompts_dir("llm_prompts") / "rules" / "synthetic.md"
+        failing_result = CheckResult(
+            passed=False,
+            artifacts=[],
+            violations=[self._violation(core), self._violation(tmp_path / "a.md")],
+            report="failed",
+        )
+        with (
+            patch("llm_prompts.install.Path.home", return_value=home),
+            patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
+            patch("llm_prompts.size.guard.check", return_value=failing_result),
+        ):
+            skipped = install_main(["claude-code"])
+
+        assert getattr(skipped, "files", None) == ("overlay", "rules/synthetic.md")
+
     def test_skipped_prompt_stays_carried_forward_across_repeated_runs(
         self, tmp_path: Path
     ) -> None:

@@ -51,6 +51,7 @@ _AUTO_UPDATE_STARTED = (
 )
 _AUTO_UPDATE_SKIPPED = {
     "check-failed": "its update check failed. Run `llm-prompts update`.",
+    "failed": "the last automatic update failed ({reason}). Run `llm-prompts update`.",
 }
 _AUTO_UPDATE_HELD = {
     "session": "a live agent session holds its checkout. "
@@ -429,7 +430,10 @@ def refresh_update_check(stamp: str) -> None:
                 if not isinstance(m, UpdateCheckFailure) and m != _UPDATE_INSTRUCTION
             ]
             if failures:
-                run.check_failed_source = _reported_source(failures[0].source)
+                run.check_failed_source, run.failure["failure_detail"] = (
+                    _reported_source(failures[0].source),
+                    str(failures[0]),
+                )
             blocked_source = ""
             holds: list[tuple[str, str]] = []
             if failures and (not updates or not all(f.source for f in failures)):
@@ -439,12 +443,16 @@ def refresh_update_check(stamp: str) -> None:
                 blocked_source = names.pop() if len(names) == 1 else ""
             elif messages:
                 held = sorted({_hold_name(f.source) for f in failures})
-                run.auto_update, holds = _start_auto_update(fingerprint, held)
+                run.auto_update, holds = _start_auto_update(
+                    fingerprint, held, "\n".join(updates)
+                )
             else:
                 run.auto_update = "no-update"
             if run.auto_update == "started":
                 messages = [*messages, _AUTO_UPDATE_STARTED]
-            elif reason := _AUTO_UPDATE_SKIPPED.get(run.auto_update):
+            elif reason := _AUTO_UPDATE_SKIPPED.get(run.auto_update, "").format(
+                reason=_auto_update_failure(fingerprint)
+            ):
                 note = (
                     f"[{blocked_source}] auto-update skipped: {reason}"
                     if blocked_source
@@ -476,16 +484,18 @@ def _reported_source(identity: list[str]) -> str:
 
 
 def _start_auto_update(
-    fingerprint: str, held: list[str]
+    fingerprint: str, held: list[str], upstream: str
 ) -> tuple[str, list[tuple[str, str]]]:
     """Start the automatic update, holding the ``held`` sources at their installed versions.
+
+    A failure recorded at another ``upstream`` (the available updates) no longer blocks it.
 
     Returns ``started`` or what blocked it, with the kind and name of each checkout it held, logging instead of raising.
     """
     from ..tools import auto_update
 
     try:
-        return auto_update.start(fingerprint, held)
+        return auto_update.start(fingerprint, held, upstream)
     except (Exception, SystemExit):
         logger.warning("Failed to start the automatic llm-prompts update")
         return "error", []
@@ -609,13 +619,18 @@ class AutoReinstallPlugin(HooksPlugin):
 
         if reason := _auto_update_failure(fingerprint):
             outcome = (
-                f"The automatic update finished. {reason}"
+                f"The automatic update stopped. {reason}"
                 if reason.startswith(auto_update.UPDATED_EXCEPT)
                 else f"The automatic update failed: {reason}"
             )
             messages = [
-                *(m for m in messages if m != _AUTO_UPDATE_STARTED),
-                f"{outcome}\nRun `llm-prompts update` to see why.",
+                *(
+                    m
+                    for m in messages
+                    if m != _AUTO_UPDATE_STARTED
+                    and "the last automatic update failed (" not in str(m)
+                ),
+                f"{outcome}\nAuto-update stays off until you run `llm-prompts update`, which shows why.",
             ]
         if not messages:
             return None
