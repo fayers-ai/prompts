@@ -23,16 +23,22 @@ LEGACY_SKILLS = frozenset(
 )
 
 
-def metadata_flag(frontmatter_lines: list[str], key: str) -> bool:
-    """Return whether a skill's frontmatter sets ``key: true`` under ``metadata``."""
+def metadata_value(frontmatter_lines: list[str], key: str) -> str | None:
+    """Return a skill's ``metadata`` value for ``key``, or None where it is unset."""
     in_metadata = False
+    prefix = f"{key}:"
     for line in frontmatter_lines:
         if line.startswith((" ", "\t")):
-            if in_metadata and line.strip() == f"{key}: true":
-                return True
+            if in_metadata and line.strip().startswith(prefix):
+                return line.strip().removeprefix(prefix).strip()
         else:
             in_metadata = line.rstrip() == "metadata:"
-    return False
+    return None
+
+
+def metadata_flag(frontmatter_lines: list[str], key: str) -> bool:
+    """Return whether a skill's frontmatter sets ``key: true`` under ``metadata``."""
+    return metadata_value(frontmatter_lines, key) == "true"
 
 
 def write_commands(
