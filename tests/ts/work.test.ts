@@ -279,6 +279,7 @@ describe("work", () => {
 		fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> ${ghCalls}\n[ "$1" = repo ] && { cat ${repoNames}; exit; }\n[ -f ${down} ] && { echo 'error connecting to api.github.com' >&2; exit 1; }\nrepo=\${2%/issues/*}\ngrep -qxF "$repo" ${missing} 2>/dev/null && { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }\nkind=$(grep -F "$repo " ${kinds} 2>/dev/null | cut -d' ' -f2)\n[ -n "$kind" ] && echo https://github.com/\${repo#repos/}/$kind/\${2##*/} || echo ok\n`, { mode: 0o755 });
 		useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 		const prLine = (ref: string, fields: object) => JSON.stringify({ source: `gh-pr ${ref}`, condition: "timeout", fields: { state: "OPEN", merged: "false", draft: "false", conflicts: "false", ci: "pending", approved: "false", comments: "", ...fields } });
+		const issueLine = (ref: string, closed: string) => JSON.stringify({ source: `gh-issue ${ref}`, condition: "timeout", fields: { state: "OPEN", closed, comments: "", prs: "" } });
 		const report = (...out: string[]) => (fs.writeFileSync(lines, `${out.join("\n")}\n`), fs.writeFileSync(calls, ""));
 		const merged = { state: "CLOSED", merged: "true" };
 		const reset = () => fs.rmSync(delay, { force: true });
@@ -405,6 +406,23 @@ describe("work", () => {
 			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /^waiting on CI, review or merge: a\./);
 			pin("a2");
 			assert.match(await work({ action: "wait", key: "a" }), /^waiting on the user: a\./);
+		});
+
+		test("wait on pr parks an ask whose only links are open issues, refuses a closed one, and flags the ask when its issue closes", async () => {
+			const sent: any[] = [];
+			const { ext, work, ctx } = await load(1, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
+			report(issueLine("u/up#5", "false"), issueLine("u/up#6", "true"));
+			await work({ action: "add", key: "a", text: "fix a" });
+			await work({ action: "link", key: "a", ref: "u/up#6", kind: "issue" });
+			await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /needs linked PRs/);
+			await work({ action: "unlink", key: "a", ref: "u/up#6" });
+			await work({ action: "link", key: "a", ref: "u/up#5", kind: "issue" });
+			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /^waiting on CI, review or merge: a\./);
+			report(issueLine("u/up#5", "true"));
+			await ext.fire("session_start", { reason: "reload" }, ctx);
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			await waitForEntry(() => sent, () => true, 5000);
+			assert.match(await work({ action: "list" }), /a \(its issue closed\)/);
 		});
 
 		test("wait on a merged PR and unlink of the last unmerged PR end the ask at once", async () => {
