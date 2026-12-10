@@ -1130,6 +1130,7 @@ _KEPT_CORE = {
         "coding-python.md",
         "delegation.md",
         "git.md",
+        "main-replies.md",
         "no-yap.md",
         "test-runs.md",
     ),

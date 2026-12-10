@@ -210,8 +210,8 @@ class TestPiInstallLayout:
         main = (agent_dir / "AGENTS.md").read_text(encoding="utf-8")
         delegate = (agent_dir / "AGENTS.delegate.md").read_text(encoding="utf-8")
 
-        assert "# Asking the user" in main
-        assert "# Asking the user" not in delegate
+        assert "# Main-session replies" in main
+        assert "# Main-session replies" not in delegate
         assert "# Testing guidelines" in delegate
 
     @pytest.mark.usefixtures("core_tree")
@@ -1753,8 +1753,8 @@ class TestPiWording:
 
     @pytest.mark.usefixtures("core_tree")
     def test_rules_carry_pi_question_tools(self, pi_home: Path) -> None:
-        rules = (pi_home / ".pi" / "agent" / "AGENTS.md").read_text(encoding="utf-8")
-        assert "`ask_user`" in rules
+        rule = pi_home / ".pi" / "agent" / "rules" / "ask-user.md"
+        assert "`ask_user`" in rule.read_text(encoding="utf-8")
 
 
 class TestPiAgents:
@@ -2923,7 +2923,15 @@ class TestPiRoleSelection:
         assert _references(agents / "isolated.md") == []
         assert _references(agents / "Explore.md") == []
         custom = _references(agents / "custom.md")
-        assert custom == sorted(p.name for p in (agent_dir / "rules").glob("*.md"))
+        deferred = json.loads(
+            (agent_dir / "conditional-rules.json").read_text(encoding="utf-8")
+        )
+        main_only = set(deferred.get("audience:main", []))
+        assert custom == sorted(
+            p.name
+            for p in (agent_dir / "rules").glob("*.md")
+            if p.name not in main_only
+        )
 
     @pytest.mark.usefixtures("core_tree")
     def test_installs_under_a_custom_agent_directory(
