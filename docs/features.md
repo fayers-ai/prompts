@@ -1,55 +1,57 @@
 # Features
 
-Settings go in `~/.config/llm-prompts/config.toml`. Run `llm-prompts update` after you edit it.
+Items marked "Off by default" need a setting in `config.toml`. Run `llm-prompts settings` to turn them on, or see [Config](reference.md#config).
 
-## Custom watchers
+## Every assistant
 
-You can add your own watchers without code. A watcher sends each pi turn to a cheap model in the background and shows what it flags. Add a `[[watchers]]` table, with a `[[watchers.findings]]` table for each thing to flag. `name` is a name you choose for the finding, and `look_for` says what the watcher looks for:
+- Write a rule or skill once, and every supported assistant gets it. A rule can change its text per assistant, or load only when a tool is installed.
+- `llm-prompts watch` waits on a PR's CI, reviews and comments, so the agent doesn't poll. See [Reference](reference.md).
+- Overlays add your own rules, skills and agents on top of the core ones. See [Overlays](reference.md#overlays).
+- Updates install themselves at session start. See [Automatic updates](reference.md#automatic-updates).
+- `llm-prompts dev benchmark` runs the same tasks on two versions of the prompts and compares the results. See [Benchmark](benchmark.md).
 
-```toml
-[[watchers]]
-name = "forgetting"
-model = "<provider>/<id>"
+## Hooks
 
-[[watchers.findings]]
-name = "forgot_instruction"
-look_for = "the agent did something it was told not to."
-```
+- Hooks are code that runs on the assistant's events, such as before a tool call. A hook can block the call or add context to the session. [cline-hooks](https://github.com/fayers-ai/hooks) runs them. A hook written once reaches every supported assistant.
+- Guards block risky or wrong tool calls before they run. Examples are `rm -f`, a commit that overlaps an unpushed one, and two sessions editing the same checkout. See [Plugins](https://github.com/fayers-ai/hooks/blob/main/docs/plugins.md).
+- On Pi, guards also block a push that leaks private names to a public repo, or that skips review and tests.
+- Notes add context to the session when it needs it, such as a `HANDOFF.md` left by the last session, or a warning as the context fills up.
+- On Pi, code quality checks flag changed code that fails ruff, eslint or pylint, or runs too long. Off by default. See [Code quality checks](reference.md#code-quality-checks).
 
-See [Maintenance mode](reference.md#maintenance-mode).
+## Memory
 
-## Memory watcher
+- [mcp-memory](https://github.com/fayers-ai/memory) gives the agent a memory that lasts across sessions. It keeps memories in a graph, so each one links to related ones.
+- A memory comes up when a tool call, file or message matches it. It can also block a command it knows is wrong. See [Triggers](https://github.com/fayers-ai/memory/blob/main/docs/tools.md#triggers).
+- Each memory records whether the user said it, the agent saw it or the agent guessed it. See [Provenance](https://github.com/fayers-ai/memory/blob/main/docs/tools.md#provenance).
+- Memories belong to a project, and groups share them across projects. See [Projects](https://github.com/fayers-ai/memory/blob/main/docs/tools.md#projects).
+- A web page shows the memory graph. See [Visualiser](https://github.com/fayers-ai/memory/blob/main/docs/commands.md#visualiser).
+- Dreaming cleans up stale or duplicate memories while idle. Off by default. See [Dreaming](https://github.com/fayers-ai/memory/blob/main/docs/configuration.md#dreaming).
 
-In pi, the memory watcher lists the lasting preferences and facts a turn shows, and the lead saves them to memory. Turn it on with `watcher = true` and a `watcher_model` under `[memory]`. See [Maintenance mode](reference.md#maintenance-mode).
+## Pi
 
-## Maintenance mode
+- Forks run tasks in the background. A fork starts from a copy of the session and reuses its prompt cache, so a side task or research costs less than a whole new agent. Writer forks get their own git worktree. See [Forks](pi.md#forks).
+- The lead tracks each fork's PRs, and wakes when CI fails, a comment lands or a PR merges. See [Work limit](reference.md#work-limit).
+- Finished test runs and long logs shrink to short summaries, so the context stays small. See [Extensions](pi.md#extensions).
+- `/ghost save <name>` saves a run's tool calls, and `ghost_run` replays them without the model.
+- Watchers are cheap models that read each turn and flag what you describe in `config.toml`. The agent gets each finding by its name, like `forgot instruction`. See [Watchers](reference.md#maintenance-mode).
 
-The lead handles every PR watch, runs retrospectives and looks for fixes to the agent setup. In pi, it starts an investigation fork for each new kind of failed tool call. Turn it on with `enabled = true` under `[maintenance]`. See [Maintenance mode](reference.md#maintenance-mode).
+  ```toml
+  [[watchers]]
+  name = "forgetting"
+  model = "<provider>/<id>"
 
-## AFK mode
+  # Each finding has a name. Its look_for text tells the model what to look for.
+  [[watchers.findings]]
+  name = "forgot_instruction"
+  look_for = "the agent did something the user or a rule told it not to."
+  ```
 
-Run `/afk` in pi, or press ctrl+shift+y, before you leave a session. It approves every permission ask and lets more work run at once. `/back` turns it off. See [Review limit](reference.md#review-limit).
+- A built-in watcher picks out facts worth saving to memory. Off by default. See [Maintenance mode](reference.md#maintenance-mode).
 
-## Work limit
+## Claude Code
 
-Each pi session works on at most 3 of your asks at once and queues the rest. Change it with `max_in_flight` under `[work]`. See [Work limit](reference.md#work-limit).
+- The `fai` plugin adds a status line with context, cache and cost. It also adds a [fork](pi.md#forks) tool with reader and writer worktrees, and `/watcher` to show [watchers](reference.md#maintenance-mode). See [Claude Code mods](reference.md#claude-code-mods).
 
-## Forks
+## Other settings
 
-A pi agent hands work to forks that run in parallel. A warm fork copies the session, so it starts with what the lead knows. A writer fork works in its own git worktree. See [Forks](pi.md#forks).
-
-## Checkpoint rewind
-
-A pi agent folds a finished detour, such as a test run or a large log, into a short summary, so its context stays small. See [Extensions](pi.md#extensions).
-
-## No-yap mode
-
-Say "use no-yap" and the agent tells you only what you must decide, answer or do. Turn it on for every session with `no_yap = true` under `[output]`. See [No-yap mode](reference.md#no-yap-mode).
-
-## Per-directory settings
-
-A `[projects."<path>".<table>]` table, such as `[projects."~/work".work]`, changes the work limit, review limit and code checks for one folder. See [Per-directory settings](reference.md#per-directory-settings).
-
-## Overlays
-
-An overlay is a Python package that adds your own rules, skills and agents on top of the core set. See [Overlays](reference.md#overlays).
+[Maintenance mode](reference.md#maintenance-mode), [AFK mode](reference.md#review-limit), [no-yap mode](reference.md#no-yap-mode) and [per-directory settings](reference.md#per-directory-settings). Maintenance and no-yap mode are off by default.

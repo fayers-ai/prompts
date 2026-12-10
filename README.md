@@ -2,8 +2,6 @@
 
 Installs one shared set of rules, skills, workflows and agents into several LLM coding assistants: Kiro, Claude Code, Codex, Antigravity, OpenCode and Pi.
 
-See [Features](docs/features.md) for what it can do that you might not find on your own.
-
 ## Install
 
 ```bash
@@ -24,6 +22,18 @@ llm-prompts settings set telemetry.enabled=false   # change one setting (`get` r
 llm-prompts --help             # all commands and flags
 ```
 
+## Features
+
+- Write a behaviour once, as a rule, skill or hook, and it reaches every supported assistant.
+- [mcp-memory](https://github.com/fayers-ai/memory) gives the agent a memory that lasts across sessions. A memory comes up when a tool call, file or message matches it. It can also block a command it knows is wrong.
+- Dreaming cleans up stale or duplicate memories while idle. Off by default. See [Dreaming](https://github.com/fayers-ai/memory/blob/main/docs/configuration.md#dreaming).
+- Hooks run on the assistant's events, such as before a tool call. Guards use them to block risky calls like `rm -f` or two sessions editing the same checkout. See [cline-hooks](https://github.com/fayers-ai/hooks).
+- On Pi, forks run tasks in the background and reuse the session's prompt cache, so a side task or research costs less than a whole new agent. See [Forks](docs/pi.md#forks).
+- On Pi, watchers are cheap models that read each turn and flag what you describe, like the agent ignoring an instruction. See [Watchers](docs/reference.md#maintenance-mode).
+- Updates install themselves at session start.
+
+See [Features](docs/features.md) for the full list.
+
 ## Config
 
 `~/.config/llm-prompts/config.toml` lists the tools and plugins to install. `llm-prompts settings` edits it. See [Config](docs/reference.md#config).
@@ -32,7 +42,7 @@ Telemetry is anonymous. Turn it off with `DO_NOT_TRACK=1` or `LLM_PROMPTS_NO_TEL
 
 ## Docs
 
-- [Features](docs/features.md): notable features, in short.
+- [Features](docs/features.md): the full feature list.
 - [Reference](docs/reference.md): commands, config, plugins, overlays, Kiro.
 - [Pi](docs/pi.md): extensions and settings.
 - [Telemetry](docs/telemetry.md): what is sent.
