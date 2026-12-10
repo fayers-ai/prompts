@@ -10,7 +10,11 @@ import json
 import os
 from typing import TYPE_CHECKING, Any
 
-from cline_hooks.core.plugin import HookResult, UserFacingNote
+from cline_hooks.core.plugin import (
+    HookResult,
+    UserFacingNote,
+    is_subagent as _hooks_is_subagent,
+)
 
 from llm_prompts import home
 from llm_prompts.common.jsonfile import write_json_atomic, write_text_atomic
@@ -106,9 +110,8 @@ def settle_changes(
 def is_subagent(kwargs: dict[str, object]) -> bool:
     """Return True for a hook from a subagent, teammate or pi delegate."""
     return bool(
-        kwargs.get("agent_type")
-        or kwargs.get("agent_id")
-        or kwargs.get("is_teammate")
+        _hooks_is_subagent(kwargs)
+        or kwargs.get("agent_type")
         or os.environ.get("PI_CONTEXT_CHILD")
     )
 

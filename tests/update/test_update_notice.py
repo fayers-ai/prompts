@@ -124,6 +124,17 @@ def test_a_pi_delegate_gets_no_note(
     assert _tool_call(plugin) == []
 
 
+def test_a_session_the_hooks_library_calls_a_subagent_gets_no_note(
+    plugin: AutoReinstallPlugin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _frontend(monkeypatch, "pi")
+    monkeypatch.setattr(notice, "_hooks_is_subagent", lambda _kwargs: True)
+    _start(plugin)
+    _install(("pi", "Updated", "rules", "git"))
+
+    assert _tool_call(plugin) == []
+
+
 def test_the_next_user_prompt_gets_the_note_when_no_tool_runs(
     plugin: AutoReinstallPlugin, monkeypatch: pytest.MonkeyPatch
 ) -> None:
