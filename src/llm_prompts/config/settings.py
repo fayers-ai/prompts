@@ -326,7 +326,8 @@ SETTINGS = (
 )
 
 SECTIONS = {
-    "General": ("update", "telemetry", "output", "maintenance", "memory"),
+    "General": ("update", "telemetry", "output", "maintenance"),
+    "Memory": ("memory",),
     "Reviews and work": ("reviews", "forks", "work", "afk", "context", "benchmark"),
     "Code quality": ("quality",),
     "Agents": ("session", "pi", "claude", "mcp"),
