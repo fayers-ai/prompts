@@ -15,6 +15,7 @@ Rules shared by every repo, such as commits, PRs and Copilot review, are in [.gi
 Rules, skills, workflows and agents live under `src/llm_prompts/prompts/`.
 
 - Every line under `src/llm_prompts/prompts/` MUST hold for any repo, tool and user. Put anything specific in memory.
+- `tests/defaults/test_generic_defaults.py` fails on a fai repo name, a fai-only `llm-prompts` skill part or `origin/main` in prompts and guards, and on a setting default that names the fai repos. Scope the line to the fai repos through config, else allowlist it there with its reason.
 - `tests/test_prompt_sizes.py` enforces a size budget per file. The auto-reinstall hook also blocks a write that pushes a file over its budget. Compress the wording. Do not split the file or raise the budget.
 - A `no_long_lines` block names a prose line over the length limit: wrap it.
 - A `no_lazy_continuations` block names a column-0 line right after a list item: indent it under the item.
