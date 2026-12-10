@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import { tempDir, useEnv, waitForEntry } from "./helpers.ts";
+import { LINK_REFRESH_MS } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { load, storedFile } from "./work/helpers.ts";
 
 describe("work", () => {
@@ -405,6 +406,29 @@ describe("work", () => {
 				await waitForEntry(() => [lastWidget()], (lines) => lines?.join("").includes("#3 ci-pass"), 5000);
 			} finally {
 				fs.rmSync(rc);
+			}
+		});
+
+		test("the timer's read clears a conflict note once the PR reads clean, even right after a read at another phase", async () => {
+			const { ext, work, ctx } = await load(1, tempDir("work-agent"), { sendMessage: () => {} });
+			report(prLine("o/r#1", { conflicts: "true" }));
+			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
+			await work({ action: "wait", key: "a", on: "pr" });
+			assert.match(await work({ action: "list" }), /o\/r#1 conflicts/);
+			mock.timers.enable({ apis: ["setInterval", "Date"], now: Date.now() });
+			try {
+				await ext.fire("session_start", { reason: "startup" }, ctx);
+				mock.timers.tick(1000);
+				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+				for (let i = 0; i < 250 && !fs.readFileSync(calls, "utf8").includes("o/r#1"); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+				await new Promise((resolve) => setTimeout(resolve, 300));
+				report(prLine("o/r#1", {}));
+				mock.timers.tick(LINK_REFRESH_MS - 1000);
+				for (let i = 0; i < 250 && !fs.readFileSync(calls, "utf8").includes("o/r#1"); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+				for (let i = 0; i < 100 && /o\/r#1 conflicts/.test(await work({ action: "list" })); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+				assert.doesNotMatch(await work({ action: "list" }), /o\/r#1 conflicts/);
+			} finally {
+				mock.timers.reset();
 			}
 		});
 

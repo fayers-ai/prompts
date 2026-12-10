@@ -164,8 +164,8 @@ export default function (pi: ExtensionAPI) {
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let unsubscribe: (() => void) | undefined;
 
-	/** Reads the state of this session's tracked links at most every LINK_REFRESH_MS, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged, tells the lead once of the wake events links newly show, with force of each link the read showed no state for, and with wake also of new stale asks, starting its turn unless the events are all QUIET_EVENTS and no queued ask can start. */
-	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true } = {}): Promise<void> {
+	/** Reads the state of this session's tracked links at most every LINK_REFRESH_MS, with tick (the refresh timer) whenever it fires, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged, tells the lead once of the wake events links newly show, with force of each link the read showed no state for, and with wake also of new stale asks, starting its turn unless the events are all QUIET_EVENTS and no queued ask can start. */
+	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true, tick = false } = {}): Promise<void> {
 		const started = generation;
 		if (reading) {
 			if (force)
@@ -175,7 +175,7 @@ export default function (pi: ExtensionAPI) {
 				});
 			return followUp ?? reading;
 		}
-		if (!force && Date.now() - lastRead < LINK_REFRESH_MS) return Promise.resolve();
+		if (!force && !tick && Date.now() - lastRead < LINK_REFRESH_MS) return Promise.resolve();
 		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => !force || !link.events);
 		if (!tracked.length) return Promise.resolve();
 		if (!force) lastRead = Date.now();
@@ -236,7 +236,7 @@ export default function (pi: ExtensionAPI) {
 		lastRead = 0;
 		refresh(ctx);
 		clearInterval(timer);
-		timer = setInterval(detach(() => refreshLinks(ctx)), LINK_REFRESH_MS);
+		timer = setInterval(detach(() => refreshLinks(ctx, { tick: true })), LINK_REFRESH_MS);
 		timer.unref();
 		unsubscribe?.();
 		unsubscribe = forkRegistry()?.onChange((run) => {
