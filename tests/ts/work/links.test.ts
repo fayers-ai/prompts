@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { applyStates, LINK_SOURCES_CHANNEL, linkReason } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
+import { applyStates, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { tempDir, useEnv, waitForEntry } from "../helpers.ts";
 import { load } from "./helpers.ts";
 
@@ -64,7 +64,7 @@ describe("work link wakes", () => {
 		await work({ action: "link", key: "b", ref: "https://github.com/acme/widgets/pull/6" });
 		fs.writeFileSync(lines, `${line(5)}\n${line(6)}\n`);
 		await work({ action: "wait", key: "a", on: "pr" });
-		assert.match((await work({ action: "list" })) as string, /acme\/widgets#6 ci-pending/);
+		assert.match((await work({ action: "list" })) as string, /\[acme\/widgets#6\]\([^)]*\) ci-pending/);
 	});
 
 	test("a PR in any repo wakes the lead once when its CI fails, and again once it leaves the merge queue", async () => {
@@ -104,10 +104,10 @@ describe("work link wakes", () => {
 		const [message] = await wakes(1);
 		assert.match(message.content, /a: acme\/widgets#5 waits on the user's approval at head 4e4f59e: pin an ask for it/);
 		assert.match(await work({ action: "wait", key: "a", on: "pr" }), /^waiting on the user's approval: a\./);
-		assert.match((await work({ action: "list" })) as string, /^approval a: fix a\n {2}acme\/widgets#5 approval$/);
+		assert.match((await work({ action: "list" })) as string, /^approval a: fix a\n {2}\[acme\/widgets#5\]\([^)]*\) approval$/);
 		pin();
 		assert.match(await work({ action: "wait", key: "a" }), /^waiting on the user's approval: a\./);
-		assert.match((await work({ action: "list" })) as string, /^approval a: fix a\n {2}acme\/widgets#5 approval$/);
+		assert.match((await work({ action: "list" })) as string, /^approval a: fix a\n {2}\[acme\/widgets#5\]\([^)]*\) approval$/);
 	});
 
 	test("a PR merge conflict wakes the lead to rebase it, not as blocked", async () => {
@@ -254,7 +254,7 @@ describe("work link wakes", () => {
 			await ext.fire("session_start", { reason: "startup" }, ctx);
 			end("https://github.com/acme/widgets/pull/5");
 			const [message, options] = await waitForEntry(() => sent, ([message]) => /acme\/widgets#5/.test(message.content), 5000);
-			assert.match(message.content, /^work: a: could not read acme\/widgets#5\.$/);
+			assert.match(message.content, /^work: a: could not read \[acme\/widgets#5\]\([^)]*\)\.$/);
 			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 		} finally {
 			delete (globalThis as any)[Symbol.for("pi-context.registry")];
@@ -306,5 +306,28 @@ describe("work link stale reasons", () => {
 		const { woke, urgent } = applyStates([link], new Map([["pr acme/widgets#5", { state: "open", events: ["open", "findings 0"], readAt: "2026-01-01T00:00:00Z" }]]));
 		assert.deepEqual({ woke, urgent }, { woke: [], urgent: false });
 		assert.equal(waiting(["open", "findings 0"]), undefined);
+	});
+});
+
+describe("clickable links", () => {
+	const pull = { ref: "o/r#12", kind: "pr", state: "ci-pass" };
+
+	test("linkUrl names the page of a GitHub ref or URL and nothing for other text", () => {
+		assert.equal(linkUrl(pull), "https://github.com/o/r/pull/12");
+		assert.equal(linkUrl({ ref: "o/r#3", kind: "issue" }), "https://github.com/o/r/issues/3");
+		assert.equal(linkUrl({ ref: "https://example.com/t/1", kind: "link" }), "https://example.com/t/1");
+		assert.equal(linkUrl({ ref: "TICKET-123", kind: "link" }), undefined);
+	});
+
+	test("linkMarkdown links the ref, and leaves plain text where there is no URL or it is over 2000 characters", () => {
+		assert.equal(linkMarkdown(pull), "[o/r#12](https://github.com/o/r/pull/12)");
+		assert.equal(linkMarkdown({ ref: "TICKET-123", kind: "link" }), "TICKET-123");
+		const long = `https://example.com/${"a".repeat(2000)}`;
+		assert.equal(linkMarkdown({ ref: long, kind: "link" }), long);
+	});
+
+	test("linkBadge wraps the number in a terminal hyperlink only when asked", () => {
+		assert.equal(linkBadge([pull]), " #12 ci-pass");
+		assert.equal(linkBadge([pull], true), " \x1b]8;;https://github.com/o/r/pull/12\x1b\\#12\x1b]8;;\x1b\\ ci-pass");
 	});
 });

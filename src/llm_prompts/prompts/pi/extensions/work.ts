@@ -12,7 +12,7 @@ import { forkRegistry } from "./pi-context/registry.ts";
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { sendNote } from "./pi-context/wake.ts";
-import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, useLinkSources } from "./pi-context/work/links.ts";
+import { applyStates, checkLink, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, useLinkSources } from "./pi-context/work/links.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
@@ -75,7 +75,7 @@ function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 			? panel((theme) => ({
 					title: "Work",
 					meta: `${active(rows)}/${maxWork(undefined, cwd, sessionId)}`,
-					rows: groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => `${key}${linkBadge(rows.find((row) => row.key === key)?.links)}`) })),
+					rows: groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => `${key}${linkBadge(rows.find((row) => row.key === key)?.links, true)}`) })),
 				}))
 			: undefined,
 	);
@@ -187,7 +187,7 @@ export default function (pi: ExtensionAPI) {
 			const rows = readFile(file).rows;
 			const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states, tracked) }));
 			const changed = applied.some((row) => row.changed);
-			const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${link.ref}`)) : [];
+			const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${linkMarkdown(link)}`)) : [];
 			const woke = [...applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)), ...missed].join(", ");
 			const waited = waitAsks(rows);
 			const landed = landAsks(rows, ctx);
@@ -283,7 +283,7 @@ export default function (pi: ExtensionAPI) {
 				const stale = staleLine("reply", staleAsks(ctx));
 				return { content: [{ type: "text" as const, text: stale ? `${text}\n${stale}` : text }], details: {} };
 			};
-			if (params.action === "list") return reply(rows.map((row) => [`${shownStatus(row)} ${row.key}: ${row.text}`, ...(row.links ?? []).map((link) => `  ${link.ref}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
+			if (params.action === "list") return reply(rows.map((row) => [`${shownStatus(row)} ${row.key}: ${row.text}`, ...(row.links ?? []).map((link) => `  ${linkMarkdown(link)}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
 			const key = params.key ?? "";
 			if (!KEY_PATTERN.test(key)) throw new Error(`key must match ${KEY_PATTERN}`);
 			let row = rows.find((candidate) => candidate.key === key);
@@ -342,7 +342,7 @@ export default function (pi: ExtensionAPI) {
 				save();
 				const note = params.action === "link" ? await verify(link, added) : "";
 				if (params.action === "link") await refreshLinks(ctx, { force: true, wake: false });
-				return reply(`${params.action === "link" ? "linked" : "unlinked"} ${key} ${params.action === "link" ? "to" : "from"} ${link.ref}${note}${landed && `\n${landed}`}`);
+				return reply(`${params.action === "link" ? "linked" : "unlinked"} ${key} ${params.action === "link" ? "to" : "from"} ${linkMarkdown(link)}${note}${landed && `\n${landed}`}`);
 			}
 			if (params.action === "move") {
 				const queued = (name: string) => {
