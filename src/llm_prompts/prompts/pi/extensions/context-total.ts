@@ -9,6 +9,7 @@ import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@e
 import { coldSessionFilesOf, forkRegistry, isLive, type Run } from "./pi-context/registry.ts";
 import { detach } from "./core/detached.js";
 import { entriesOf } from "./pi-context/branch.ts";
+import { bytesToTokens, utf8Bytes } from "./pi-context/tokens.ts";
 import { membersOf } from "./pi-context/live-view.ts";
 import { cacheRates, formatCacheRates, type CacheRates } from "./pi-context/usage/cache-rate.ts";
 import { PACE_EVENT, trackGrowth, type PaceSample } from "./pi-context/pace/note.ts";
@@ -17,7 +18,6 @@ import { formatDollars, formatTokens, trackRate } from "./core/status.js";
 
 export { trackRate };
 
-const BYTES_PER_TOKEN = 4;
 const MESSAGE_LINE_START = '{"type":"message"';
 const CONFIG_FILE = "context-total.json";
 const STATUS_KEY = "context-total";
@@ -147,18 +147,18 @@ export function listChildren(scan: Scan): Child[] {
 
 export function feedLine(scan: Scan, line: string): void {
 	if (!INTERESTING_LINE.test(line)) {
-		if (line.startsWith(MESSAGE_LINE_START)) scan.trailingBytes += line.length;
+		if (line.startsWith(MESSAGE_LINE_START)) scan.trailingBytes += utf8Bytes(line);
 		return;
 	}
 	try {
-		feedEntry(scan, JSON.parse(line) as Entry, line.length);
+		feedEntry(scan, JSON.parse(line) as Entry, utf8Bytes(line));
 	} catch {
 		scan.partial = true;
 	}
 }
 
 export function scanTokens(scan: Scan): number | null {
-	return scan.compacted || scan.offset === 0 ? null : scan.usageTokens + Math.ceil(scan.trailingBytes / BYTES_PER_TOKEN);
+	return scan.compacted || scan.offset === 0 ? null : scan.usageTokens + bytesToTokens(scan.trailingBytes);
 }
 
 export async function readNew(scan: Scan, file: string): Promise<void> {

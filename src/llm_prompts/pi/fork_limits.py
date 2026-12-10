@@ -8,6 +8,7 @@ from typing import Any
 
 from ..common.console import log
 from ..common.exit_reason import ExitReason
+from ..size.limits import BYTES_PER_TOKEN
 from ..tools.setup import read_config
 from .afk import afk_factor
 from .context_settings import pace_minutes
@@ -194,6 +195,7 @@ def fork_limits_json() -> str:
         "trimStepTokens": configured("tuning.trim_step_tokens"),
         "maxLoadPerCore": configured("tuning.max_load_per_core"),
         "cacheMissTokens": configured("tuning.cache_miss_tokens"),
+        "bytesPerToken": BYTES_PER_TOKEN,
         "projects": projects or None,
     }
     return (

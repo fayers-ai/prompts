@@ -25,6 +25,7 @@ import { retainSession } from "./usage-sessions.ts"; import { stateDir } from ".
 import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { attachWork, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts"; import { cacheKeyOf, resumeKey, warmUp } from "./forks/cache/warmup.ts";
 import { installedAgents, resolveAgent } from "./forks/agent.ts"; import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedOr, installedValue } from "./installed.ts";
+import { bytesToTokens, utf8Bytes } from "./tokens.ts";
 
 const holdsCall = (entry: SessionEntry, toolCallId: string) =>
 	entry.type === "message" && entry.message.role === "assistant" && entry.message.content.some((block) => block.type === "toolCall" && block.id === toolCallId);
@@ -426,7 +427,6 @@ export function rehomeSession(session: string, cwd: string): void {
 }
 
 const PER_MILLION_TOKENS = 1_000_000;
-const CHARS_PER_TOKEN = 4;
 
 type Price = { input: number; cacheRead: number; cacheWrite: number };
 /** The prices of a cold worker's model, or of the session's model for a warm fork. Undefined where the registry does not know them. */
@@ -469,7 +469,7 @@ function freshStartCost(ctx: ExtensionContext, role: Role, task: string, model?:
 		const context = ctx.getContextUsage()?.tokens ?? 0;
 		return (Math.min(context * readPrice(price), (context + COLD_START_TOKENS) * writePrice(price))) / PER_MILLION_TOKENS;
 	}
-	return (Math.ceil((COLD_CARD.length + role.duty.length + task.length) / CHARS_PER_TOKEN) * price.input) / PER_MILLION_TOKENS;
+	return (bytesToTokens(utf8Bytes(COLD_CARD + role.duty + task)) * price.input) / PER_MILLION_TOKENS;
 }
 
 /** Lines naming every finished fork `fork_resume` would pick by name, of `role` in `dir`, with at most `WARM_FORK_MAX_TOKENS` of context, whose prompt cache is still warm and whose context costs less to read from the cache, at its own model's price, than `freshCost`, newest first, each with its context size and cache time left, or undefined. */

@@ -54,10 +54,9 @@ WORST_CASE_ON_DEMAND_METRICS = (
     ON_DEMAND_SKILL_BODY_BYTES,
     ON_DEMAND_WORKFLOW_BYTES,
 )
-# Rough bytes per token for the size report's token estimates. A new pi
-# session's system prompt measured 28.7k tokens for 80,671 bytes (2.81), and an
-# earlier measurement gave 2.64, so 2.8 is used. An estimate, not a tokenizer.
-BYTES_PER_TOKEN = 2.8
+# Rough bytes per token for token estimates, here and in the pi extensions,
+# measured on real pi sessions. An estimate, not a tokenizer.
+BYTES_PER_TOKEN = 2.5
 FRONTMATTER_VALID = "frontmatter_valid"
 NO_UNSUBSTITUTED_PLACEHOLDERS = "no_unsubstituted_placeholders"
 NO_LONG_LINES = "no_long_lines"

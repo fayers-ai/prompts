@@ -1,13 +1,13 @@
 // Shows a repeated hook note, schema hint or 80+ char tool-result paragraph in full once, then as a receipt naming the entry that holds it, and drops an older checkpoint or inline-guard nudge that a newer copy followed in the same request. After a context-fold idle fold it reruns on the folded messages, so no receipt names a folded entry. Reports the chars it saves in each run through session telemetry.
-// Env: CONTEXT_DEDUPE (on to send the shortened context, dry to only count the chars it would save, off to do nothing; default dry), CONTEXT_DEDUPE_REFRESH_TOKENS (tokens, at 4 chars each, after the last full copy at which a repeat is sent in full again; default 50000)
+// Env: CONTEXT_DEDUPE (on to send the shortened context, dry to only count the chars it would save, off to do nothing; default dry), CONTEXT_DEDUPE_REFRESH_TOKENS (tokens after the last full copy at which a repeat is sent in full again; default 50000)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { receipt } from "./already-seen.ts";
 import { IDLE_FOLD_EVENT } from "./context-fold.ts";
 import { projectedOf } from "./pi-context/branch.ts";
+import { bytesPerToken, utf8Bytes } from "./pi-context/tokens.ts";
 
 export const SAVED_EVENT = "context-dedupe:saved";
 const DEFAULT_REFRESH_TOKENS = 50_000;
-const CHARS_PER_TOKEN = 4;
 const MIN_PARAGRAPH_CHARS = 80;
 const DROPPED = "[a newer copy of this note follows]";
 /** Custom messages whose repeats become receipts. */
@@ -21,7 +21,7 @@ type Block = { type: string; text?: string };
 type Message = { role: string; customType?: string; content?: string | Block[]; toolName?: string; toolCallId?: string; timestamp?: number; isError?: boolean };
 type Projected = { sourceEntry: { id: string }; messages: Message[] }[];
 
-export type DedupeOptions = { idOf: (message: Message) => string | undefined; refreshChars: number };
+export type DedupeOptions = { idOf: (message: Message) => string | undefined; refreshBytes: number };
 
 export const noteReceipt = (entryId: string): string => `[same note as entry ${entryId}, still in context above]`;
 const textOf = (message: Message) => (typeof message.content === "string" ? message.content : (message.content ?? []).map((block) => block.text ?? "").join(""));
@@ -47,18 +47,18 @@ function staleNudges(messages: Message[]): Set<string> {
 }
 
 /**
- * Returns `messages` with repeats shortened and the chars that saves. The first copy of a note stays in full and a later copy becomes a receipt, until the last full copy is `refreshChars` back.
+ * Returns `messages` with repeats shortened and the chars that saves. The first copy of a note stays in full and a later copy becomes a receipt, until the last full copy is `refreshBytes` back.
  * Each choice depends only on the messages before it, so a request prefix already sent never changes.
  */
-export function dedupe(messages: Message[], { idOf, refreshChars }: DedupeOptions): { messages: Message[]; savedChars: number } {
+export function dedupe(messages: Message[], { idOf, refreshBytes }: DedupeOptions): { messages: Message[]; savedChars: number } {
 	const stale = staleNudges(messages);
 	const seen = new Map<string, { id: string; at: number }>();
-	let chars = 0;
-	/** Returns `shortened` for a repeat of `text` still within `refreshChars` when it is shorter, and otherwise records this copy as the last full one. */
+	let bytes = 0;
+	/** Returns `shortened` for a repeat of `text` still within `refreshBytes` when it is shorter, and otherwise records this copy as the last full one. */
 	const repeat = (text: string, id: string | undefined, shortened: (first: string) => string): string | undefined => {
 		const first = seen.get(text);
-		if (first && chars - first.at <= refreshChars) return shortened(first.id).length < text.length ? shortened(first.id) : undefined;
-		if (id) seen.set(text, { id, at: chars });
+		if (first && bytes - first.at <= refreshBytes) return shortened(first.id).length < text.length ? shortened(first.id) : undefined;
+		if (id) seen.set(text, { id, at: bytes });
 		return undefined;
 	};
 	const out = messages.map((message, at) => {
@@ -74,7 +74,7 @@ export function dedupe(messages: Message[], { idOf, refreshChars }: DedupeOption
 			});
 			content = kept.length ? kept : [{ type: "text", text: DROPPED }];
 		}
-		chars += textOf(message).length;
+		bytes += utf8Bytes(textOf(message));
 		return content === message.content ? message : { ...message, content };
 	});
 	const savedChars = messages.reduce((sum, message, at) => sum + textOf(message).length - textOf(out[at]).length, 0);
@@ -85,7 +85,7 @@ export function dedupe(messages: Message[], { idOf, refreshChars }: DedupeOption
 function optionsFor(sessionManager: Parameters<typeof projectedOf>[0]): DedupeOptions {
 	const byKey = new Map<string, string>();
 	for (const entry of projectedOf(sessionManager) as unknown as Projected) for (const message of entry.messages) if (!byKey.has(keyOf(message))) byKey.set(keyOf(message), entry.sourceEntry.id);
-	return { idOf: (message) => (message.role === "system" ? undefined : byKey.get(keyOf(message))), refreshChars: (Number(process.env.CONTEXT_DEDUPE_REFRESH_TOKENS) || DEFAULT_REFRESH_TOKENS) * CHARS_PER_TOKEN };
+	return { idOf: (message) => (message.role === "system" ? undefined : byKey.get(keyOf(message))), refreshBytes: (Number(process.env.CONTEXT_DEDUPE_REFRESH_TOKENS) || DEFAULT_REFRESH_TOKENS) * bytesPerToken() };
 }
 
 export default function (pi: ExtensionAPI) {

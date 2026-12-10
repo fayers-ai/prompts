@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 
 from cline_hooks.quality.file_length import TEST_PATH
 from conftest import PI_FORK_DEFAULTS
@@ -13,6 +14,7 @@ from llm_prompts.pi.fork_limits import (
     migrate_checkpoint_settings,
     watcher_errors,
 )
+from llm_prompts.size.limits import BYTES_PER_TOKEN
 from llm_prompts.tools.repos import OWNER, REPO_NAMES
 
 ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
@@ -266,3 +268,51 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
         "[[watchers]] entry 2 session_entry must be a non-empty string",
         "[[watchers]] entry 4 name ok is already taken",
     ]
+
+
+EXTENSIONS = Path(__file__).parents[1] / "src/llm_prompts/prompts/pi/extensions"
+TOKENS_TS = EXTENSIONS / "pi-context/tokens.ts"
+OWN_RATIO = re.compile(
+    r"(?i)(chars|bytes)_?per_?token\s*=|(0\)|\.length\)?|chars|bytes)\s*/\s*\d"
+    r"|tokens\s*\*\s*\d"
+)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "const CHARS_PER_TOKEN = 4;",
+        "const charsPerToken = 4;",
+        "Math.ceil(task.length / 4)",
+        "Math.ceil((a.length + b.length) / 4)",
+        "reduce((sum, c) => sum + c, 0) / 4",
+        "refreshChars: refreshTokens * 4",
+        "Math.ceil(bytes / 3)",
+    ],
+)
+def test_bytes_per_token_guard_flags_a_hardcoded_ratio(line: str) -> None:
+    assert OWN_RATIO.search(line)
+
+
+@pytest.mark.parametrize(
+    "line", ["bytesToTokens(utf8Bytes(text))", "(read / tokens) * 100", "width / 2"]
+)
+def test_bytes_per_token_guard_passes_other_arithmetic(line: str) -> None:
+    assert not OWN_RATIO.search(line)
+
+
+def test_pi_extensions_take_the_bytes_per_token_ratio_from_one_source() -> None:
+    """The TS fallback equals Python's ratio, and no other extension sets its own."""
+    fallback = re.search(
+        r"export const BYTES_PER_TOKEN = ([\d.]+);", TOKENS_TS.read_text()
+    )
+    hardcoded = [
+        f"{path.relative_to(EXTENSIONS)}:{number}"
+        for path in EXTENSIONS.rglob("*.ts")
+        if path != TOKENS_TS and not path.name.endswith(".test.ts")
+        for number, line in enumerate(path.read_text().splitlines(), 1)
+        if OWN_RATIO.search(line)
+    ]
+    assert fallback
+    assert float(fallback[1]) == BYTES_PER_TOKEN
+    assert not hardcoded

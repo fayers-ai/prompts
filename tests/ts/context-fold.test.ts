@@ -5,6 +5,7 @@ import path from "node:path";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { receipt as readReceipt } from "../../src/llm_prompts/prompts/pi/extensions/already-seen.ts";
 import { fileOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/store.ts";
+import { BYTES_PER_TOKEN } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/tokens.ts";
 
 type Raw = { id: string; type: string; message?: any; customType?: string; data?: any };
 const entry = (id: string, message: object): Raw => ({ id, type: "message", message });
@@ -16,7 +17,7 @@ const text = (value: string) => ({ type: "text", text: value });
 const thinking = (value: string) => ({ type: "thinking", thinking: value });
 const result = (id: string, callId: string, toolName: string, body: string, extra: object = {}) =>
 	entry(id, { role: "toolResult", toolCallId: callId, toolName, content: [text(body)], isError: false, ...extra });
-const BIG = "x".repeat(4000);
+const BIG = "x".repeat(1000 * BYTES_PER_TOKEN);
 
 /** Projection of the raw entries, with an edit replacing an entry's content or (null) omitting it. */
 const project = (entries: Raw[], edits: Record<string, object[] | null> = {}) =>
@@ -39,7 +40,7 @@ describe("agent_before_settle", () => {
 		const { added } = await settle(OLD_RESULTS);
 		const edit = added.find((draft) => draft.type === "context_edit");
 		assert.equal(edit.targetId, "r1");
-		assert.equal(edit.replacement.content[0].text, '[folded: bash {"command":"ls"} -> 4000 chars; result_fetch({ref:"fold-c1"}) resends it, transcript() shows the steps around it]');
+		assert.equal(edit.replacement.content[0].text, `[folded: bash {"command":"ls"} -> ${BIG.length} chars; result_fetch({ref:"fold-c1"}) resends it, transcript() shows the steps around it]`);
 		assert.deepEqual(added.find((draft) => draft.customType === "result-cap").data, { ref: "fold-c1", text: BIG });
 		assert.deepEqual(added.find((draft) => draft.customType === "context-fold").data.targets, ["r1"]);
 		assert.equal(added.filter((draft) => draft.type === "context_edit").length, 1);

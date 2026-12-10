@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, beforeEach, describe, mock, test } from "node:test";
 import { loadExtension, makeEvents, restoreMocks, useMemoryFs } from "./helpers.ts";
+import { BYTES_PER_TOKEN } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/tokens.ts";
 
-const BYTES_PER_TOKEN = 4;
 const line = (entry: object) => JSON.stringify(entry) + "\n";
 const usage = (total: number) => ({ input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: total });
 const assistant = (total: number, stopReason = "stop") =>
@@ -43,10 +43,10 @@ beforeEach(async () => {
 after(restoreMocks);
 
 test("context estimate is the last usage plus trailing bytes, ignoring failed replies until compaction", async () => {
-	const trailing = toolResult("x".repeat(100));
+	const trailing = toolResult("\u00e9\u4e2d".repeat(50));
 	writeFileSync(session(), assistant(1000) + assistant(9000, "aborted") + assistant(9000, "error") + trailing);
 	await read();
-	const trailingBytes = 2 * assistant(9000, "error").trim().length + trailing.trim().length;
+	const trailingBytes = 2 * assistant(9000, "error").length + Buffer.byteLength(trailing);
 	assert.equal(ext.module.scanTokens(scan), 1000 + Math.ceil(trailingBytes / BYTES_PER_TOKEN));
 	appendFileSync(session(), line({ type: "compaction", summary: "s" }));
 	await read();

@@ -8,12 +8,13 @@ import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, type Exte
 import { Type } from "typebox";
 import contextFold from "../../src/llm_prompts/prompts/pi/extensions/context-fold.ts";
 import { useEnv } from "./helpers.ts";
+import { BYTES_PER_TOKEN } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/tokens.ts";
 
 const AGENT_DIR = "/agent";
 
 useEnv({ PI_CODING_AGENT_DIR: AGENT_DIR, CONTEXT_FOLD: "run-end", CONTEXT_FOLD_PENDING_TOKENS: "100", CONTEXT_FOLD_KEEP_TOKENS: "1200", PI_CONTEXT_CHILD: undefined, CONTEXT_FOLD_IDLE: undefined, CONTEXT_FOLD_IDLE_MIN_TOKENS: "100", PI_CACHE_RETENTION: undefined });
 
-const BIG = "z".repeat(4000);
+const BIG = "z".repeat(1000 * BYTES_PER_TOKEN);
 
 async function start(responses: FauxResponseStep[], extensions: ExtensionFactory[] = []) {
 	const dir = mkdtempSync(join(tmpdir(), "context-fold-"));
@@ -56,7 +57,7 @@ test("pi accepts a run-end fold and the next request holds the stub, no later th
 	assert.deepEqual(entries.filter((entry) => entry.type === "custom" && entry.customType === "context-fold").map((entry: any) => entry.data.mode), ["run-end"]);
 	const messages: any[] = requests.at(-1).messages;
 	const sent = JSON.stringify(messages);
-	assert.ok(/\[folded: big \{\} -> 4000 chars; result_fetch\(\{ref:\\"fold-[^"\\]+\\"\}\) resends it, transcript\(\) shows the steps around it\]/.test(sent));
+	assert.ok(new RegExp(String.raw`\[folded: big \{\} -> ${BIG.length} chars; result_fetch\(\{ref:\\"fold-[^"\\]+\\"\}\) resends it, transcript\(\) shows the steps around it\]`).test(sent));
 	assert.equal(sent.split(BIG).length - 1, 1);
 	const thinking = messages.flatMap((message) => (message.role === "assistant" ? message.content.filter((block: any) => block.type === "thinking").map((block: any) => block.thinking) : []));
 	assert.deepEqual(thinking, ["T1"]);
