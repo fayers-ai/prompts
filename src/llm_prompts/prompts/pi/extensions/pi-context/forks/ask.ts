@@ -5,5 +5,5 @@ import { sessionWork } from "../../work.ts";
 export function assertWorkAsk(ctx: ExtensionToolContext, key?: string) {
 	if (key === undefined || process.env.PI_CONTEXT_CHILD) return;
 	const rows = sessionWork(ctx);
-	if (!rows.some((row) => row.key === key)) throw new Error(`unknown ask "${key}". Open asks: ${rows.filter((row) => row.status !== "done").map((row) => row.key).join(", ") || "none"}`);
+	if (!rows.some((row) => row.key === key)) throw new Error(`unknown ask "${key}". Open asks: ${rows.filter((row) => row.status !== "done").map((row) => row.key).join(", ") || "none"}. Run work add with key "${key}" first, then fork again.`);
 }
