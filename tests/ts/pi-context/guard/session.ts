@@ -1,8 +1,9 @@
 import { loadExtension } from "../../helpers.ts";
+import { BYTES_PER_TOKEN } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/tokens.ts";
 
 type Options = { agentDir?: string; cwd?: string; hasUI?: boolean; activeTools?: string[]; entries?: any[] };
 let id = 0;
-const text = (tokens: number) => [{ type: "text", text: "x".repeat(tokens * 4) }];
+const text = (tokens: number) => [{ type: "text", text: "x".repeat(tokens * BYTES_PER_TOKEN) }];
 
 /** Loads pi-context on a fake branch that lands each call as pi does: tool_call, tool_result, tool_execution_end, then the result entry with message_end. */
 export async function guardSession(settings: object = { llmPrompts: { inlineGuard: { tokens: 1000 } } }, options: Options = {}) {

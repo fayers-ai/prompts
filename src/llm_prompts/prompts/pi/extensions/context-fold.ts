@@ -5,6 +5,7 @@ import { receiptEntryId } from "./already-seen.ts";
 import { parseOutcome } from "./pi-context/outcome.ts";
 import { HANDOFF_LINE } from "./result-cap.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
+import { bytesToTokens as tokens, utf8Bytes } from "./pi-context/tokens.ts";
 import { RESULTS_TYPE } from "./pi-context/background.ts";
 import type { DigestDetails } from "./pi-context/wake.ts";
 import { foldDoneReports } from "./pi-context/work/report-fold.ts";
@@ -28,7 +29,6 @@ export const IDLE_FOLD_EVENT = "context-fold:idle";
 
 /** How long a prompt cache with `retention` lives: an hour for long, otherwise five minutes. */
 export const cacheLifetimeMs = (retention = process.env.PI_CACHE_RETENTION): number => (retention === "long" ? LONG_CACHE_MS : CACHE_MS);
-const CHARS_PER_TOKEN = 4;
 const NEVER_FOLDED = new Set(["checkpoint", "asks", "ask_user", "compact_now", "fork", "reload_now", "transcript"]);
 const MIN_RESULT_CHARS = 800;
 const ARGS_CHARS = 120;
@@ -39,12 +39,11 @@ const NO_TEXT = "(reasoning omitted)";
 const FORK_REF = /^rc-fork-/;
 
 const edit = (targetId: string, text: string): SessionBoundaryDraft => ({ type: "context_edit", targetId, replacement: { content: [{ type: "text", text }] } });
-const tokens = (chars: number): number => Math.ceil(chars / CHARS_PER_TOKEN);
 const blocks = (message: Message): Block[] => (Array.isArray(message.content) ? message.content : []);
 const textOf = (message: Message): string => blocks(message).map((block) => block.text ?? "").join("");
 const envNumber = (name: string, fallback: number): number => Number(process.env[name]) || fallback;
-const charsOf = (content: unknown): number => JSON.stringify(content ?? "", (key, value) => (key === "thinkingSignature" ? undefined : value)).length;
-const sizeOf = ({ messages }: Projected): number => tokens(messages.reduce((sum, message) => sum + charsOf(message.content), 0));
+const bytesOf = (content: unknown): number => utf8Bytes(JSON.stringify(content ?? "", (key, value) => (key === "thinkingSignature" ? undefined : value)));
+const sizeOf = ({ messages }: Projected): number => tokens(messages.reduce((sum, message) => sum + bytesOf(message.content), 0));
 
 const unedited = ({ sourceEntry, messages }: Projected): Message | undefined =>
 	messages.length === 1 && JSON.stringify(messages[0].content) === JSON.stringify(sourceEntry.message?.content ?? sourceEntry.content) ? messages[0] : undefined;
@@ -90,7 +89,7 @@ function planFold(entries: Projected[], branch: Entry[], { keepTokens, skip = ne
 			edited.add(id);
 			plan.targets.push(id);
 		}
-		plan.savedTokens += tokens(JSON.stringify(blocks(message)).length - stub.length) + results.reduce((sum, { size }) => sum + size, 0);
+		plan.savedTokens += tokens(utf8Bytes(JSON.stringify(blocks(message))) - utf8Bytes(stub)) + results.reduce((sum, { size }) => sum + size, 0);
 		plan.argChars += used.reduce((sum, block) => sum + JSON.stringify(block.arguments).length, 0);
 	}
 	for (const entry of entries.slice(0, keepStart)) {
@@ -104,7 +103,7 @@ function planFold(entries: Projected[], branch: Entry[], { keepTokens, skip = ne
 		plan.targets.push(entry.sourceEntry.id);
 		refs.set(entry.sourceEntry.id, ref);
 		edited.add(entry.sourceEntry.id);
-		plan.savedTokens += tokens(textOf(message).length - stub.length);
+		plan.savedTokens += tokens(utf8Bytes(textOf(message)) - utf8Bytes(stub));
 		plan.argChars += args.length;
 	}
 	for (const { sourceEntry, messages } of plan.targets.length ? entries : []) {
@@ -120,7 +119,7 @@ function planFold(entries: Projected[], branch: Entry[], { keepTokens, skip = ne
 		const kept = blocks(message).filter((block) => block.type !== "thinking");
 		if (kept.length === blocks(message).length) continue;
 		plan.drafts.push(kept.length ? { type: "context_edit", targetId: sourceEntry.id, replacement: { content: kept as unknown as ContextEditableContent } } : edit(sourceEntry.id, NO_TEXT));
-		plan.savedTokens += tokens(charsOf(blocks(message)) - charsOf(kept));
+		plan.savedTokens += tokens(bytesOf(blocks(message)) - bytesOf(kept));
 	}
 	return plan;
 }
@@ -170,7 +169,7 @@ function planAll(entries: Projected[], branch: Entry[], done: ReadonlySet<string
 	const reports = [...foldReports(entries, branch), ...foldDoneAsks(entries, done)].filter((draft) => draft.type !== "context_edit" || !skip.has(draft.targetId));
 	const targets = reports.flatMap((draft) => (draft.type === "context_edit" ? [draft.targetId] : []));
 	const plan = planFold(entries, branch, { keepTokens, skip: new Set([...skip, ...targets]) });
-	const saved = reports.reduce((sum, draft) => sum + (draft.type === "context_edit" ? (sizes.get(draft.targetId) ?? 0) - tokens(charsOf(draft.replacement?.content)) : 0), 0);
+	const saved = reports.reduce((sum, draft) => sum + (draft.type === "context_edit" ? (sizes.get(draft.targetId) ?? 0) - tokens(bytesOf(draft.replacement?.content)) : 0), 0);
 	return { drafts: [...reports, ...plan.drafts], targets: [...targets, ...plan.targets], savedTokens: plan.savedTokens + saved, argChars: plan.argChars };
 }
 

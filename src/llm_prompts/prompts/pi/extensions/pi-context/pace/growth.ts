@@ -1,6 +1,7 @@
 // Measures context growth since an anchor entry on the session branch: the text a checkpoint rewind folds after it, less the sent replies a fold keeps, plus the results of calls whose entries have not landed yet.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { projectedOf } from "../branch.ts";
+import { bytesToTokens, utf8Bytes } from "../tokens.ts";
 
 export type Block = { type: string; id?: string; name?: string; text?: string; arguments?: unknown };
 export type Details = { action?: "mark" | "rewind"; name?: string; target?: string; mode?: "summary" | "raw"; summary?: string };
@@ -19,11 +20,11 @@ export const DEFAULT_GROWTH_TOKENS = 25_000;
 /** The custom message type of fork results and wake notes, which a fold keeps in place. */
 export const RESULTS_TYPE = "pi-context-results";
 
-const contentChars = (content: Message["content"]): number =>
+const contentBytes = (content: Message["content"]): number =>
 	typeof content === "string"
-		? content.length
-		: (content ?? []).reduce((sum, block) => sum + (block.type === "text" ? (block.text?.length ?? 0) : block.type === "toolCall" ? JSON.stringify(block.arguments ?? {}).length : 0), 0);
-export const textTokens = (...contents: Message["content"][]) => Math.ceil(contents.reduce((sum, content) => sum + contentChars(content), 0) / 4);
+		? utf8Bytes(content)
+		: (content ?? []).reduce((sum, block) => sum + (block.type === "text" ? utf8Bytes(block.text ?? "") : block.type === "toolCall" ? utf8Bytes(JSON.stringify(block.arguments ?? {})) : 0), 0);
+export const textTokens = (...contents: Message["content"][]) => bytesToTokens(contents.reduce((sum, content) => sum + contentBytes(content), 0));
 
 /** The entries a rewind to the entry at `kept` folds: the visible assistant turns, tool results and custom messages after it, except fork results. */
 export const foldRegion = (entries: Projected[], kept: number) =>

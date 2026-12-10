@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { renderFold } from "../../src/llm_prompts/prompts/pi/extensions/checkpoint.ts";
+import { BYTES_PER_TOKEN } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/tokens.ts";
 import { forksAgentDir, loadExtension, useEnv } from "./helpers.ts";
 
 type Details = Record<string, unknown>;
@@ -61,7 +62,7 @@ describe("checkpoint tool", () => {
 		const rewindTo = (target: string, summary: string) => ext.tools.checkpoint.execute("c5", { action: "rewind", target, summary }, undefined, undefined, ctx);
 		const long = await rewindTo("a", "x".repeat(2100));
 		assert.equal(long.details.mode, "raw");
-		assert.match(long.content[0].text, /^rewinding to "a" in raw mode: the summary has ~525 tokens, more than 500 over the ~15 tokens of the steps it folds\.$/);
+		assert.match(long.content[0].text, /^rewinding to "a" in raw mode: the summary has ~840 tokens, more than 500 over the ~24 tokens of the steps it folds\.$/);
 		await assert.rejects(rewindTo("a", ""), /needs a summary/);
 		assert.equal((await rewindTo("a", "x".repeat(400))).details.target, "a", "a summary a little longer than the steps it folds is kept");
 	});
@@ -270,7 +271,7 @@ describe("rewinding to a built-in target", () => {
 	test("user and turn skip a last user message with no work after it, such as a steer", async () => {
 		const entries = [...ENTRIES.slice(0, -1), entry("u2", { role: "user", content: "steer" }), ENTRIES.at(-1)!, rewindResult("r7", "c7", "user")];
 		const { ext, ctx } = await load(entries);
-		const long = await ext.tools.checkpoint.execute("c7", { action: "rewind", target: "user", summary: "S".repeat(2100) }, undefined, undefined, ctx);
+		const long = await ext.tools.checkpoint.execute("c7", { action: "rewind", target: "user", summary: "S".repeat(1300) }, undefined, undefined, ctx);
 		assert.equal(long.details.mode, "summary");
 		const out = await endTurn(ext, ctx, entries.at(-1), { messageEntryId: "a7", resultIds: ["r7"] });
 		assert.deepEqual(nulled(out), AFTER_U1);
@@ -378,7 +379,7 @@ for (const mode of ["summary", "raw"])
 		assert.deepEqual(nulled(out), ["a2", "r2", "a3", "r3"]);
 	});
 
-const sized = (tokens: number, toolName = "bash") => ({ toolName, input: {}, content: [{ type: "text", text: "x".repeat(tokens * 4) }], isError: false });
+const sized = (tokens: number, toolName = "bash") => ({ toolName, input: {}, content: [{ type: "text", text: "x".repeat(tokens * BYTES_PER_TOKEN) }], isError: false });
 const nudged = (out: any) => out?.content?.some((block: { text?: string }) => block.text?.startsWith("[checkpoint]")) ?? false;
 const nudgeLine = (out: any) => out?.content?.find((block: { text?: string }) => block.text?.startsWith("[checkpoint]"))?.text;
 
@@ -421,7 +422,7 @@ describe("checkpoint nudge", () => {
 		await s.ext.fire("agent_start");
 		for (let i = 0; i < 4; i++) outs.push(await s.step(sized(250)));
 		assert.deepEqual(outs.map(nudged), [false, false, false, true, false, false, false, true]);
-		assert.equal(outs[3].content[0].text.length, 1000);
+		assert.equal(outs[3].content[0].text.length, 250 * BYTES_PER_TOKEN);
 		assert.match(nudgeLine(outs[3]), /^\[checkpoint\] ~1K tokens of context since the last checkpoint\. If the work since then is finished, checkpoint rewind to its start \(`user`, `fork:<name>` or the call before it\), not just the last few calls/);
 		assert.equal(nudgeLine(outs[7]), "[checkpoint] ~2K tokens of context since the last checkpoint.");
 

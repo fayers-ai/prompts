@@ -1227,5 +1227,6 @@ PI_FORK_DEFAULTS = {
     "trimStepTokens": 20_000,
     "maxLoadPerCore": 1.5,
     "cacheMissTokens": 20_000,
+    "bytesPerToken": 2.5,
 }
-"""The ``forks.json`` values of the ``[context]`` and ``[tuning]`` defaults."""
+"""The ``forks.json`` values of the ``[context]`` and ``[tuning]`` defaults, and the bytes-per-token ratio."""
