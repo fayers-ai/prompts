@@ -95,6 +95,15 @@ describe("work", () => {
 		await assert.rejects(work({ action: "move", key: "b", before: "b" }), /itself/);
 	});
 
+	test("move of a doing ask is a no-op that says it is already doing", async () => {
+		const { work } = await load(1);
+		await work({ action: "add", key: "a", text: "fix a" });
+		await work({ action: "add", key: "b", text: "fix b" });
+		assert.equal(await work({ action: "move", key: "a" }), "a is already doing");
+		assert.equal(await work({ action: "move", key: "b" }), "queue: b");
+		await assert.rejects(work({ action: "move", key: "b", before: "a" }), /a is doing, not queued/);
+	});
+
 	test("the cap is per session", async () => {
 		const { work, ctxFor } = await load(1);
 		await work({ action: "add", key: "a", text: "fix a" });

@@ -352,6 +352,7 @@ export default function (pi: ExtensionAPI) {
 					if (found?.status !== "queued") throw new Error(found ? `${name} is ${found.status}, not queued` : `unknown ask "${name}"`);
 					return found;
 				};
+				if (row.status === "doing") return reply(`${key} is already doing`);
 				queued(key);
 				if (params.before === key) throw new Error("cannot move an ask before itself");
 				const anchor = params.before ? queued(params.before) : rows.find((candidate) => candidate.status === "queued")!;
