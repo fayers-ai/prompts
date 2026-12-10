@@ -44,21 +44,37 @@ export const sentText = (entry: Projected): string => {
 	return sent.startsWith(SENT_MARKER) ? sent.slice(SENT_MARKER.length) : sent;
 };
 
-/** Measures growth since the last branch entry `isAnchor` matches, else since the leaf at session start or tree navigation. Results of calls still running, and of a codemode script's calls until its own result lands, count as they end. */
+/** Measures growth since the last branch entry `isAnchor` matches, else since the leaf at session start or tree navigation. Results of calls still running, and of a codemode script's calls until its own result lands, count as they end. A nested result whose top-level call's result already landed, such as a delegate's call forwarded under a finished fork call, does not count. */
 export function growthTracker(pi: ExtensionAPI, isAnchor: (entry: Entry) => boolean) {
 	let start: string | null | undefined;
 	const inFlight = new Map<string, number>();
+	const landed = new Set<string>();
+	const parents = new Map<string, string>();
 	const begin = (_event: unknown, ctx: ExtensionContext) => {
 		start = ctx.sessionManager.getLeafId?.();
 		inFlight.clear();
+		landed.clear();
+		parents.clear();
 	};
+	const rootOf = (id: string): string => {
+		const parent = parents.get(id);
+		return parent === undefined ? id : rootOf(parent);
+	};
+	const recordParent = ({ toolCallId, parentToolCallId }: { toolCallId: string; parentToolCallId?: string }) => void (parentToolCallId && parents.set(toolCallId, parentToolCallId));
 	pi.on("session_start", begin);
 	pi.on("session_tree", begin);
-	pi.on("tool_execution_end", ({ toolCallId, parentToolCallId, result }) => {
-		const key = parentToolCallId ?? toolCallId;
-		inFlight.set(key, (inFlight.get(key) ?? 0) + textTokens((result as { content?: Message["content"] } | undefined)?.content));
+	pi.on("tool_execution_start", recordParent);
+	pi.on("tool_execution_end", (event) => {
+		recordParent(event);
+		const key = rootOf(event.toolCallId);
+		if (landed.has(key)) return;
+		inFlight.set(key, (inFlight.get(key) ?? 0) + textTokens((event.result as { content?: Message["content"] } | undefined)?.content));
 	});
-	pi.on("message_end", ({ message }) => void (message.role === "toolResult" && inFlight.delete(message.toolCallId)));
+	pi.on("message_end", ({ message }) => {
+		if (message.role !== "toolResult") return;
+		inFlight.delete(message.toolCallId);
+		landed.add(message.toolCallId);
+	});
 	return (ctx: ExtensionContext) => {
 		const entries = projectedOf(ctx.sessionManager) as unknown as Projected[];
 		const found = entries.reduce((last, entry, index) => (isAnchor(entry.sourceEntry) ? index : last), -1);
