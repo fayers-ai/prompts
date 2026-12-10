@@ -19,8 +19,9 @@ export const maxCallCost = (cost, request) => {
 };
 const WATCHED_ROLES = new Set(["user", "assistant", "toolResult"]);
 /**
- * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean }} Watcher
+ * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], after?: string, task?: string }} Watcher
  * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, its model and budget setting names, the custom type of the session entry that saves its findings, if any, whether its findings wake an idle lead, the names of the context sources it reads, and whether its call is its own, not shared with other watchers on its model.
+ * A tool watcher also has the MCP tools it may call, the watcher whose findings it acts on in place of the turn's own call, and its task.
  */
 /** The built-in watchers, each with its pi-context/forks.json on, model and budget keys and its config.toml table. */
 const BUILT_IN = [
@@ -48,11 +49,33 @@ const BUILT_IN = [
 		sessionEntry: "memory-candidates",
 		wakes: false,
 	},
+	{
+		name: "distill",
+		label: "Distill watcher",
+		scope: "lead",
+		table: "memory",
+		forks: ["memoryDistill", "memoryWatcherModel", "memoryDistillBudgetUsd"],
+		settingKeys: ["watcher_model", "distill_budget_usd"],
+		flags: { memory_added: 'each fact you added, as "<project>/<entity>: <the fact in a few words>".' },
+		lists: ["memory_added"],
+		labels: { memory_added: "memory added" },
+		wakes: false,
+		tools: ["mcp__memory__get_project_for_path", "mcp__memory__search_nodes", "mcp__memory__get_entity_with_relations", "mcp__memory__add_observations", "mcp__memory__create_entities"],
+		after: "memory",
+		task: [
+			"Each memory candidate quotes a turn of the session.",
+			"Find the durable fact in each: a decision with its why, a gotcha, a preference or where something lives. Skip chatter, task progress and anything the code or git history already shows.",
+			"Never record secrets, credentials, tokens or personal data.",
+			"Find the turn's project with get_project_for_path on its directory.",
+			"Search that project and global for the entity each fact belongs to, and skip a fact memory already holds, even in other words.",
+			"Add each new fact with add_observations to that entity, with provenance 'inferred'. Where no entity fits, create one with create_entities.",
+		].join(" "),
+	},
 ];
 
 /**
  * A watcher entry from its flags, each flag key a reply key whose note label is the key with spaces, unless `labels` names one, and whose reply is a list where `lists` names it.
- * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean }} spec
+ * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], after?: string, task?: string }} spec
  * @param {{ on: boolean, model: string, budget: number, settings: { model: string, budget: string } }} config
  * @returns {Watcher}
  */
@@ -60,6 +83,7 @@ const watcherOf = ({ flags, lists = [], labels = {}, ...spec }, config) => ({
 	wakes: true,
 	context: [],
 	isolate: false,
+	tools: [],
 	...spec,
 	...config,
 	kinds: Object.keys(flags).map((key) => [key, labels[key] ?? key.replaceAll("_", " ")]),
@@ -72,6 +96,16 @@ const watcherOf = ({ flags, lists = [], labels = {}, ...spec }, config) => ({
 });
 
 /**
+ * A custom entry's tool watcher keys, none without tools.
+ * @param {any} entry
+ */
+const toolKeys = (entry) => {
+	const tools = [entry.tools ?? []].flat().filter((tool) => typeof tool === "string");
+	const text = (/** @type {unknown} */ value) => (typeof value === "string" ? value : undefined);
+	return tools.length ? { tools, after: text(entry.after), task: text(entry.task) } : {};
+};
+
+/**
  * The built-in watchers, then each valid `watchers` entry of pi-context/forks.json whose name is new, from `read`, which returns a forks.json value by key.
  * @param {(key: string) => unknown} read
  * @returns {Watcher[]}
@@ -79,7 +113,8 @@ const watcherOf = ({ flags, lists = [], labels = {}, ...spec }, config) => ({
 export function watcherRegistry(read) {
 	const builtIn = BUILT_IN.map((spec) => {
 		const [on, model, budget] = spec.forks.map(read);
-		const settings = { model: `${spec.table}.watcher_model`, budget: `${spec.table}.watcher_budget_usd` };
+		const [modelKey, budgetKey] = spec.settingKeys ?? ["watcher_model", "watcher_budget_usd"];
+		const settings = { model: `${spec.table}.${modelKey}`, budget: `${spec.table}.${budgetKey}` };
 		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), settings });
 	});
 	const names = new Set(builtIn.map(({ name }) => name));
@@ -88,7 +123,7 @@ export function watcherRegistry(read) {
 		if (!valid) return [];
 		names.add(entry.name);
 		const settings = { model: `watchers.${entry.name}.model`, budget: `watchers.${entry.name}.budget_usd` };
-		const spec = { name: entry.name, label: String(entry.label ?? `${entry.name} watcher`), scope: entry.scope === "maintenance" ? "maintenance" : "lead", flags: entry.flags, sessionEntry: entry.sessionEntry || undefined, context: [entry.context ?? []].flat().filter((/** @type {unknown} */ each) => typeof each === "string"), isolate: entry.isolate === true };
+		const spec = { name: entry.name, label: String(entry.label ?? `${entry.name} watcher`), scope: entry.scope === "maintenance" ? "maintenance" : "lead", flags: entry.flags, sessionEntry: entry.sessionEntry || undefined, context: [entry.context ?? []].flat().filter((/** @type {unknown} */ each) => typeof each === "string"), isolate: entry.isolate === true, ...toolKeys(entry) };
 		return [watcherOf(/** @type {any} */ (spec), { on: entry.enabled !== false, model: String(entry.model ?? ""), budget: Number(entry.budgetUsd ?? 0), settings })];
 	});
 	return [...builtIn, ...custom];
@@ -164,6 +199,114 @@ export const watcherPrompt = (watchers) =>
 		`Reply with only JSON: {${watchers.map(({ keys }) => keys).join(", ")}}, where each F is null or {"quote": "<exact text from the turn>", "confidence": <0 to 1>}.`,
 		...watchers.map(({ meaning }) => meaning),
 	].join("\n");
+
+/**
+ * The system prompt of a tool watcher: its task, then the reply keys of its findings.
+ * @param {Watcher} watcher
+ */
+export const toolWatcherPrompt = ({ task, keys, meaning }) =>
+	[
+		"You act on the findings another watcher made about one turn of a coding agent's session, with the tools you are given.",
+		...(task ? [task] : []),
+		`When done, reply with only JSON: {${keys}}, where each F is null or {"quote": "<what you did>", "confidence": <0 to 1>}.`,
+		meaning,
+	].join("\n");
+
+/**
+ * The user message of a tool watcher: the turn's directory, the findings it acts on and the turn they came from.
+ * @param {string} cwd the turn's working directory
+ * @param {string[]} lines the finding lines of the watcher it runs after
+ * @param {string} turn
+ */
+export const toolWatcherMessage = (cwd, lines, turn) => [`Directory: ${cwd}`, "Findings:", ...lines, "Turn:", turn].join("\n");
+
+/**
+ * The `pi -p` arguments of a tool watcher's child: no session, discovered resources or context files, trusted project-local files, only the watcher's tools, and the MCP extension then each of `extensions`.
+ * @param {Watcher} watcher
+ * @param {string} model `<provider>/<id>`
+ * @param {string[]} extensions extension paths the child loads after the MCP extension, such as a provider
+ * @param {string} message
+ */
+export const toolWatcherArgs = (watcher, model, extensions, message) => [
+	"-p",
+	"--no-session",
+	"-ne",
+	"-ns",
+	"-np",
+	"-nc",
+	"--approve",
+	"--mode",
+	"json",
+	"--model",
+	model,
+	"--tools",
+	watcher.tools.join(","),
+	"--system-prompt",
+	toolWatcherPrompt(watcher),
+	"-e",
+	"builtin:mcp",
+	...extensions.flatMap((extension) => ["-e", extension]),
+	message,
+];
+
+/**
+ * The MCP servers a tool watcher's tools name (`mcp__<server>__<tool>`), each with direct exposure, and each other user-level server turned off, as a `.pi/mcp.json` object.
+ * @param {Watcher} watcher
+ * @param {string[]} userServers the server names of the user's `mcp.json`
+ */
+export const toolWatcherMcp = ({ tools }, userServers = []) => {
+	const named = new Set(tools.flatMap((tool) => /^mcp__(.+?)__/.exec(tool)?.slice(1) ?? []));
+	const off = userServers.filter((server) => !named.has(server)).map((server) => [server, { enabled: false }]);
+	return { mcpServers: Object.fromEntries([...off, ...[...named].map((server) => [server, { exposure: "direct" }])]) };
+};
+
+/**
+ * Adds an ended assistant message's usage, turn and text to the reader's running reply.
+ * @param {{ usage: any, text: string, turns: number, inFlight: boolean }} reply
+ * @param {any} message
+ */
+function endMessage(reply, message) {
+	reply.inFlight = false;
+	reply.turns += 1;
+	for (const key of /** @type {const} */ (["input", "output", "cacheRead", "cacheWrite", "totalTokens"])) reply.usage[key] += message.usage?.[key] ?? 0;
+	for (const key of /** @type {const} */ (["input", "output", "cacheRead", "cacheWrite", "total"])) reply.usage.cost[key] += message.usage?.cost?.[key] ?? 0;
+	const said = [message.content ?? []].flat().flatMap((/** @type {any} */ block) => (block?.type === "text" && block.text ? [block.text] : [])).join("");
+	if (said) reply.text = said;
+}
+
+/**
+ * A reader of a child's `--mode json` event lines as they arrive. `push` takes a chunk and `end` the last partial line, and each returns the running totals: the usage summed over the ended assistant messages, the last assistant text, the number of ended assistant messages, and whether an assistant message has started but not ended.
+ */
+export function childReplyReader() {
+	const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+	const reply = { usage, text: "", turns: 0, inFlight: false };
+	let tail = "";
+	const take = (/** @type {string} */ line) => {
+		/** @type {any} */
+		let event;
+		try {
+			event = JSON.parse(line);
+		} catch {
+			return;
+		}
+		if (event?.message?.role !== "assistant") return;
+		if (event.type === "message_start") reply.inFlight = true;
+		if (event.type === "message_end") endMessage(reply, event.message);
+	};
+	return {
+		push(/** @type {string} */ chunk) {
+			const parts = (tail + chunk).split("\n");
+			tail = parts.pop() ?? "";
+			for (const line of parts) take(line);
+			return reply;
+		},
+		end() {
+			take(tail);
+			tail = "";
+			return reply;
+		},
+	};
+}
 
 /** @param {string} text */
 const cap = (text) => (text.length > MAX_PART_CHARS ? `${text.slice(0, MAX_PART_CHARS)}...` : text);
@@ -246,3 +389,10 @@ export function savedStates(branch) {
 		]),
 	);
 }
+
+/** The `index`th of `count` even shares of `value`, each cut by `part`, the last taking the remainder so the shares sum to `value`.
+ * @param {number} value
+ * @param {number} index
+ * @param {number} count
+ */
+export const shareOf = (value, index, count, part = (/** @type {number} */ each) => each) => (index < count - 1 ? part(value / count) : value - part(value / count) * (count - 1));

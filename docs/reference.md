@@ -238,6 +238,31 @@ scope = "maintenance"
 wasteful_tool_use = "the agent repeated a call with the same result, read a whole large file for one fact, or ran many calls where one would do."
 ```
 
+A tool watcher acts on another watcher's findings with MCP tools. `tools` lists the `mcp__<server>__<tool>` tools it may call, `after` names the watcher whose findings it acts on, which must not be a tool watcher, and `task` says what to do with them. When that watcher flags a turn, pi runs the tool watcher as a `pi -p` child with only those tools and its MCP servers exposed directly, in its own directory under `pi-context/tool-watcher`. The child turns off the user's other MCP servers. The text of each context source in its `context` goes into the child's message. `isolate` does not apply to a tool watcher, which always runs alone, and setting it fails the config check. The other watcher's findings are held until its tool watchers end, then sent with their findings in one session message, or alone when they find nothing or fail. Tool watchers run one at a time. The child is stopped after 2 minutes, 10 turns, or once it spends the rest of its budget, and on session shutdown. Its spend counts against its budget even when it fails, and a stopped child is charged the most a message in flight can cost. When the child fails, a note says so, and other tool watchers keep their findings. `pi.watcher_extensions` lists extension paths the child loads, such as the provider extension of its model.
+
+The built-in distill watcher is a tool watcher after the memory watcher. `memory.distill = true` turns it on, on `memory.watcher_model`, and `memory.distill_budget_usd` caps its spend. For each memory candidate it finds the project with `get_project_for_path`, searches memory, skips a fact memory already holds, adds each new fact with provenance `inferred`, creating an entity where none fits, and lists each fact it added as `memory added`:
+
+```toml
+[memory]
+distill = true
+distill_budget_usd = 1
+
+[pi]
+watcher_extensions = ["~/path/to/provider-extension"]
+
+[[watchers]]
+name = "linker"
+after = "memory"
+tools = ["mcp__memory__search_nodes", "mcp__memory__create_relations"]
+task = "Relate each memory candidate's entity to the feature it concerns."
+model = "<provider>/<id>"
+
+[watchers.flags]
+linked = "each relation you created."
+```
+
+The `fai` mods plugin runs no tool watchers.
+
 With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `memory.watcher_claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watchers]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`:
 
 ```toml

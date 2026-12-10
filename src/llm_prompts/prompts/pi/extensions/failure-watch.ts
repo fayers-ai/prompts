@@ -3,17 +3,18 @@
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `cline-hook retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
-// Runs the watchers of the registry in core/watcher.js: the built-in maintenance watcher (maintenance mode only) and memory watcher (any lead session), and each custom one from `[[watchers]]` in config.toml. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model (or per watcher with `isolate`) with its cost split evenly between the watchers it serves, adding the text of each context source a watcher names, and asking an unparsable shared reply again for each watcher alone, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and sends them at once as a saved session message, which wakes an idle lead for a maintenance finding and waits for the next turn for a memory candidate. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals.
+// Runs the watchers of the registry in core/watcher.js: the built-in maintenance watcher (maintenance mode only) and memory watcher (any lead session), the built-in distill watcher, and each custom one from `[[watchers]]` in config.toml. A tool watcher (one with tools and an after watcher) runs as a `pi -p` child with only its MCP tools on each turn its after watcher flagged, and that watcher's findings are held and sent with its findings, or alone when it finds nothing. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model (or per watcher with `isolate`) with its cost split evenly between the watchers it serves, adding the text of each context source a watcher names, and asking an unparsable shared reply again for each watcher alone, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and sends them at once as a saved session message, which wakes an idle lead for a maintenance finding and waits for the next turn for a memory candidate. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals.
 // Commands: /watcher (each watcher's state, spend and recent findings)
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
-// Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, and watchers (each custom watcher's name, label, flags, scope, enabled, model, budgetUsd, context and isolate), in pi-context/forks.json
+// Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, enabled, model, budgetUsd, context, isolate, tools, after and task), in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
-// Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched)
+// Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched), PI_WATCHER_PI (the command a tool watcher's child runs in place of pi, for tests)
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { detach } from "./core/detached.js";
-import { INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, watcherNote, watcherFindings, watcherPrompt, watcherRegistry } from "./core/watcher.js";
+import { toolFollowUp } from "./core/watch/tool-watcher.js";
+import { INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, watcherPrompt, watcherRegistry } from "./core/watcher.js";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
 import { expandHome } from "./pi-context/roles.ts";
@@ -203,10 +204,6 @@ async function askTurn(pi: ExtensionAPI, ctx: ExtensionContext, { affordable }: 
 	return kept.length ? askGrouped(send, kept) : [];
 }
 
-/** The `index`th of `count` even shares of `value`, each cut by `part`, the last taking the remainder so the shares sum to `value`. */
-const shareOf = (value: number, index: number, count: number, part = (each: number) => each) =>
-	index < count - 1 ? part(value / count) : value - part(value / count) * (count - 1);
-
 /** Emits the `index`th watcher's share of a call (its model, outcome code, cost and counts split across the `count` watchers it served), never its turn or finding text. No call means the budget skipped it. */
 function reportCall(pi: ExtensionAPI, watcher: string, model: { provider: string; id: string }, call?: WatcherCall, index = 0, count = 1) {
 	const { cost = 0, inputTokens = 0, outputTokens = 0, found = {}, failure = undefined } = call ?? {};
@@ -276,20 +273,20 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 	};
 	const watching = (ctx: ExtensionContext, watcher: Watcher) => watcher.on && (watcher.scope === "lead" || maintenanceOn(ctx.cwd)) && !stateOf(watcher.name).exhausted;
 
-	/** The watchers whose even share of the call's most cost fits their budget, stopping each other one. */
-	const affordable = (model: Model, watchers: Watcher[], turn: string, known: string): Watcher[] => {
-		const most = maxCallCost(model.cost, [watcherPrompt(watchers) + known, turn]) / watchers.length;
+	/** The watchers whose even share of the call's most cost, with `prompt` or their own system prompt plus `known`, fits their budget, stopping each other one. */
+	const affordable = (model: Model, watchers: Watcher[], turn: string, known = "", prompt?: string): Watcher[] => {
+		const most = maxCallCost(model.cost, [(prompt ?? watcherPrompt(watchers)) + known, turn]) / watchers.length;
 		const over = watchers.filter((each) => each.budget > 0 && stateOf(each.name).spent + most > each.budget);
 		for (const each of over) exhaust(each, model);
 		const kept = watchers.filter((each) => !over.includes(each));
-		return over.length && kept.length ? affordable(model, kept, turn, known) : kept;
+		return over.length && kept.length ? affordable(model, kept, turn, known, prompt) : kept;
 	};
 
 	/** The calls to make for one turn: one per group, each with the watchers on it that are on. */
 	const callsFor = (ctx: ExtensionContext) => {
 		const byModel = new Map<string, { model: Model; watchers: Watcher[] }>();
 		for (const watcher of registry()) {
-			const model = watching(ctx, watcher) ? watcherModel(ctx, watcher) : undefined, key = groupKey(watcher);
+			const model = !watcher.after && watching(ctx, watcher) ? watcherModel(ctx, watcher) : undefined, key = groupKey(watcher);
 			if (model) byModel.set(key, { model, watchers: [...(byModel.get(key)?.watchers ?? []), watcher] });
 		}
 		return [...byModel.values()];
@@ -309,23 +306,21 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 		return lines;
 	};
 
-	return { stateOf, charge, callsFor, affordable, watching };
+	return { stateOf, charge, callsFor, affordable, watching, watcherModel };
 }
 
 /** Sends each lead user turn's delta in the background to each watcher that is on, one call per model, shows each call's findings in the UI, and sends them to the lead as a session message, waking an idle lead for a finding of a watcher that wakes. */
 function watchTurns(pi: ExtensionAPI) {
 	const delta: string[] = [];
 	let [userSpoke, settledSpoke, inFlight, settled, wakes] = [false, false, false, 0, false];
-	const findings: string[] = [];
-	const notices: string[] = [];
+	const [findings, notices]: string[][] = [[], []];
 	const budgets = watcherBudgets(pi, notices);
-	const { charge, callsFor } = budgets;
+	const { charge, callsFor } = budgets, followUp = toolFollowUp(pi, budgets, registry, reportCall, () => ({ agentDir: getAgentDir(), extensions: [installedValue("watcherExtensions") ?? []].flat().map((each) => expandHome(String(each))) }));
 	watcherCommand(pi, budgets);
 
 	pi.on("message_end", (event) => {
-		const message = event.message as { role: string };
+		const message = event.message as { role: string }, line = deltaLine(message);
 		if (message.role === "user") userSpoke = true;
-		const line = deltaLine(message);
 		if (line) delta.push(line);
 	});
 
@@ -336,13 +331,18 @@ function watchTurns(pi: ExtensionAPI) {
 		wakes = false;
 	};
 
-	/** Charges a call to its watchers and keeps their findings, and a failure unless the call is asked again. */
-	const take = (ctx: ExtensionContext, group: Watcher[], call: WatcherCall, retried: boolean) => {
+	/** Keeps a watcher's finding lines, shows them in the UI and returns them. */
+	const keep = (ctx: ExtensionContext, watcher: Watcher, lines: string[]) => {
+		findings.push(...lines);
+		wakes ||= watcher.wakes && lines.length > 0;
+		if (lines.length && ctx.hasUI) ctx.ui.notify([`${watcher.label} flagged:`, ...lines].join("\n"), "warning");
+		return lines;
+	};
+	/** Charges a call to its watchers and keeps their findings, and a failure unless the call is asked again. A watcher with tool watchers after it has its findings held, then sent with what those find in the background, or alone if they find nothing. */
+	const take = (ctx: ExtensionContext, group: Watcher[], call: WatcherCall, retried: boolean, turn: string) => {
 		for (const [index, watcher] of group.entries()) {
 			const lines = charge(watcher, call, index, group.length);
-			findings.push(...lines);
-			wakes ||= watcher.wakes && lines.length > 0;
-			if (lines.length && ctx.hasUI) ctx.ui.notify([`${watcher.label} flagged:`, ...lines].join("\n"), "warning");
+			if (!lines.length || !followUp.follows(ctx, watcher).length) keep(ctx, watcher, lines); else detach(() => followUp(ctx, watcher, lines, turn, notices).then((ran) => { for (const each of [{ watcher, lines }, ...ran]) keep(ctx, each.watcher, each.lines); deliver(); }))();
 		}
 		if (call.failure && !retried) notices.push(`${group.map(({ label }) => label).join(" and ")} call failed: ${call.failure}`);
 	};
@@ -356,7 +356,7 @@ function watchTurns(pi: ExtensionAPI) {
 		if (!calls.length) return deliver();
 		inFlight = true;
 		detach(() =>
-			Promise.all(calls.map((call) => askTurn(pi, ctx, budgets, call, turn).then((results) => { for (const { watchers: group, call: result, retried } of results) take(ctx, group, result, retried); }))).then(() => {
+			Promise.all(calls.map((call) => askTurn(pi, ctx, budgets, call, turn).then((results) => { for (const { watchers: group, call: result, retried } of results) take(ctx, group, result, retried, turn); }))).then(() => {
 				inFlight = false;
 				deliver();
 				check(ctx);

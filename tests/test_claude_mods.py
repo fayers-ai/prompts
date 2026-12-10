@@ -85,6 +85,8 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
         '[watchers.flags]\nforgot = "a forgotten instruction."\n'
         '[[watchers]]\nname = "tools"\nclaude_model = "claude-sonnet-5"\n'
         '[watchers.flags]\nslow = "a slow tool."\n'
+        '[[watchers]]\nname = "linker"\ntools = ["mcp__memory__search_nodes"]\nafter = "memory"\n'
+        '[watchers.flags]\nlinked = "a link."\n'
     )
 
     _install(home, tmp_path / "installed.json")
