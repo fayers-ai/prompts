@@ -26,21 +26,9 @@ LOCAL_REVIEW = {
 }
 
 
-def post_local_review(repo: Path, owner: str, name: str, number: int) -> list[str]:
-    """Post ``local-review`` on PR ``number``'s head if a clean review covers it.
-
-    Returns:
-        Why a pi session may not ready the PR, if it may not.
-
-    Raises:
-        CalledProcessError: The status post failed other than with HTTP 403.
-    """
-    url = f"https://github.com/{owner}/{name}.git"
+def _fetch(repo: Path, url: str, ref: str) -> str:
     try:
-        for args in (
-            ["fetch", "-q", url, f"refs/pull/{number}/head"],
-            ["rev-parse", "FETCH_HEAD"],
-        ):
+        for args in (["fetch", "-q", url, ref], ["rev-parse", "FETCH_HEAD"]):
             sha = subprocess.run(
                 [GIT, "-C", str(repo), *args],
                 capture_output=True,
@@ -48,7 +36,36 @@ def post_local_review(repo: Path, owner: str, name: str, number: int) -> list[st
                 check=True,
             ).stdout.strip()
     except subprocess.CalledProcessError:
-        sha = ""
+        return ""
+    return sha
+
+
+def _fetch_head(repo: Path, owner: str, name: str, number: int, head: str) -> str:
+    """Fetch PR ``number``'s head, by ``head`` while GitHub lacks its pull ref.
+
+    Returns:
+        The head sha, or "" if neither fetch works.
+    """
+    url = f"https://github.com/{owner}/{name}.git"
+    return _fetch(repo, url, f"refs/pull/{number}/head") or (
+        head and _fetch(repo, url, head)
+    )
+
+
+def post_local_review(
+    repo: Path, owner: str, name: str, number: int, head: str = ""
+) -> list[str]:
+    """Post ``local-review`` on PR ``number``'s head if a clean review covers it.
+
+    ``head`` is the head sha the PR API gives, fetched while GitHub has no pull ref yet.
+
+    Returns:
+        Why a pi session may not ready the PR, if it may not.
+
+    Raises:
+        CalledProcessError: The status post failed other than with HTTP 403.
+    """
+    sha = _fetch_head(repo, owner, name, number, head)
     if not reviewed(repo, sha or "refs/pull/unfetched"):
         if guards_active() and configured("reviews.require_local_review"):
             return [review_block("readying the PR", gate_label(repo))]
