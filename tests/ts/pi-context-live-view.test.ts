@@ -360,6 +360,13 @@ describe("check-in note", () => {
 		assert.match(notes()?.[0], /after 30m/);
 	});
 
+	test("a note skips a codemode-nested call and keeps structuredContent on a top-level result", () => {
+		mock.timers.setTime(115 * MINUTE);
+		const structuredContent = { output: "out", exit_code: 0 };
+		assert.equal(handlers.tool_result({ content: [{ type: "text", text: "out" }], structuredContent, parentToolCallId: "p" }, { isIdle: () => true }), undefined);
+		assert.deepEqual(handlers.tool_result({ content: [{ type: "text", text: "out" }], structuredContent }, { isIdle: () => true })?.structuredContent, structuredContent);
+	});
+
 	test("a fork is named each time its turns pass a multiple of the 25-turn default, before the time interval", () => {
 		mock.timers.setTime(102 * MINUTE);
 		turn(23);

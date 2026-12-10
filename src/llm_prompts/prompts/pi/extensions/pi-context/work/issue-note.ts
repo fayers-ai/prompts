@@ -41,6 +41,6 @@ export function useIssueNotes(pi: ExtensionAPI, sessionWork: (ctx: ExtensionCont
 		const key = event.toolName === "work" ? (input.action === "start" ? input.key : undefined) : ["fork", "fork_resume"].includes(event.toolName) ? input.work : undefined;
 		const row = key && !event.isError ? sessionWork(ctx).find((candidate) => candidate.key === key) : undefined;
 		const note = row?.status === "doing" && missingIssueNote(row, path.resolve(ctx.cwd, input.target ?? ""));
-		if (note) return { content: [...event.content, { type: "text" as const, text: note }] };
+		if (note) return { content: [...event.content, { type: "text" as const, text: note }], structuredContent: event.structuredContent };
 	});
 }

@@ -137,6 +137,19 @@ describe("work", () => {
 		assert.match((await ext.fire("before_agent_start", { prompt: "three" }, ctx))?.message.content, /Stale asks.*a \(no live fork or process on it\), b \(no/);
 	});
 
+	test("start of a queued ask at the cap names the doing asks whose forks finished", async () => {
+		const { work } = await load(1);
+		const registry = Symbol.for("pi-context.registry");
+		(globalThis as any)[registry] = { all: () => [{ name: "a", state: "done", task: "", endedAt: Date.now() }], live: () => [] };
+		try {
+			await work({ action: "add", key: "a", text: "fix a" });
+			await work({ action: "add", key: "b", text: "fix b" });
+			await assert.rejects(work({ action: "start", key: "b" }), /at the cap of 1: finish or wait an ask first\. Doing asks whose forks finished, so `work wait` or `work done` them: a/);
+		} finally {
+			delete (globalThis as any)[registry];
+		}
+	});
+
 	test("a live background process that names an ask backs it, and a finished one does not", async () => {
 		let processes = [{ name: "a", command: "sleep 9", status: "running" }];
 		const events = { emit: (_event: string, payload: any) => payload?.reply(processes), on: () => () => {} };
