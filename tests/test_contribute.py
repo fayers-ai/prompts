@@ -252,6 +252,7 @@ class TestRunReady:
         slug: str | None = None,
         conflicts: str = "false",
         pull: dict[str, Any] | None = AUTO_MERGE_PULL,
+        threads: tuple[str, ...] = (),
     ) -> int:
         fake_subprocess.on("remote", "get-url", "upstream", returncode=2)
         fake_subprocess.on(
@@ -283,7 +284,29 @@ class TestRunReady:
                     "auto_merge": "false",
                 }
             )
-            return contribute.run_ready(tmp_path, 7, tier, slug)
+            with patch(
+                "llm_prompts.github.contribute.thread_blockers",
+                return_value=[f"unresolved review threads: {', '.join(threads)}"]
+                * bool(threads),
+            ):
+                return contribute.run_ready(tmp_path, 7, tier, slug)
+
+    def test_unresolved_review_threads_block_ready(
+        self,
+        fake_subprocess: FakeSubprocess,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        assert (
+            self._run(fake_subprocess, tmp_path, threads=("https://x/1", "https://x/2"))
+            == 1
+        )
+
+        assert capsys.readouterr().out == (
+            "#7: not marked ready (blocked by unresolved review threads:"
+            " https://x/1, https://x/2)\n"
+        )
+        assert not any(verb.startswith("gh pr") for verb in fake_subprocess.verbs)
 
     @pytest.mark.parametrize(
         ("ci", "pr_labels", "conflicts", "reason"),

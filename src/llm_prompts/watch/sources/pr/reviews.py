@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
+
+from llm_prompts.watch.sources.github_triage import _gh
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -53,3 +56,57 @@ def review_required(
             default=0,
         )
     )
+
+
+def thread_resolution_required(rules: list[dict[str, Any]] | None) -> bool:
+    """Read whether the branch rules require every review thread resolved before merge.
+
+    Returns:
+        Whether a ``pull_request`` rule sets ``required_review_thread_resolution``.
+    """
+    return any(
+        rule["parameters"].get("required_review_thread_resolution")
+        for rule in rules or []
+        if rule.get("type") == "pull_request"
+    )
+
+
+_THREADS_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!) {"
+    " repository(owner: $owner, name: $name) { pullRequest(number: $number) {"
+    " baseRefName reviewThreads(first: 100) { nodes { isResolved"
+    " comments(first: 1) { nodes { url } } } } } } }"
+)
+
+
+def unresolved_threads(slug: str, number: int) -> list[str]:
+    """Read the open review threads of PR ``number`` of ``slug`` that block its merge.
+
+    Returns:
+        The first comment URL of each unresolved review thread, or none where
+        the base branch rules do not require threads resolved.
+    """
+    owner, name = slug.split("/", 1)
+    pull = json.loads(
+        _gh(
+            "api",
+            "graphql",
+            "-f",
+            f"query={_THREADS_QUERY}",
+            "-F",
+            f"owner={owner}",
+            "-F",
+            f"name={name}",
+            "-F",
+            f"number={number}",
+        )
+    )["data"]["repository"]["pullRequest"]
+    threads = [
+        thread["comments"]["nodes"][0]["url"]
+        for thread in pull["reviewThreads"]["nodes"]
+        if not thread["isResolved"]
+    ]
+    rules = threads and json.loads(
+        _gh("api", f"repos/{slug}/rules/branches/{pull['baseRefName']}")
+    )
+    return threads if thread_resolution_required(rules) else []

@@ -15,6 +15,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+pytestmark = pytest.mark.usefixtures("no_open_threads")
+
+
+@pytest.fixture
+def no_open_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(contribute, "thread_blockers", lambda _slug, _number: [])
+
+
 @pytest.mark.real_io
 @pytest.mark.parametrize("ci", ["pending", "approval", "none"])
 def test_unfinished_ci_still_marks_the_pr_ready_and_names_the_watch_when_pending(

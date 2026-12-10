@@ -12,6 +12,8 @@ from llm_prompts.config.settings import configured
 from llm_prompts.git.network import stderr_text, with_retries
 from llm_prompts.guards.gate import guards_active
 from llm_prompts.guards.receipts import gate_label, review_block, reviewed
+from llm_prompts.watch.core.source import WatchError
+from llm_prompts.watch.sources.pr.reviews import unresolved_threads
 
 from . import api as github_api
 
@@ -122,6 +124,20 @@ def _rerun_pr_event(owner: str, name: str, number: int, sha: str) -> None:
             " Its codeowner-review may wait for the next PR event.",
             file=sys.stderr,
         )
+
+
+def thread_blockers(slug: str, number: int) -> list[str]:
+    """Read why PR ``number`` of ``slug`` waits on its review threads.
+
+    Returns:
+        Its unresolved review threads that the base branch rules require
+        resolved, or why they could not be read, as one reason, else none.
+    """
+    try:
+        threads = unresolved_threads(slug, number)
+    except WatchError as error:
+        return [f"unreadable review threads ({error})"]
+    return [f"unresolved review threads: {', '.join(threads)}"] * bool(threads)
 
 
 def not_ready(number: int, blocked: list[str], ci: str) -> str:

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from test_github_pr import FakeGithub
 
 from llm_prompts.watch.sources.github_pr import GithubPrSource
+from llm_prompts.watch.sources.pr.reviews import unresolved_threads
 
 if TYPE_CHECKING:
     from conftest import FakeSubprocess
@@ -104,3 +106,39 @@ def test_review_required_reads_github_review_state(
     github.bodies[RULES] = rules
 
     assert GithubPrSource("o/r", 7, None).poll()["review_required"] == required
+
+
+THREADS = [
+    {"isResolved": True, "comments": {"nodes": [{"url": "https://x/1"}]}},
+    {"isResolved": False, "comments": {"nodes": [{"url": "https://x/2"}]}},
+]
+
+
+@pytest.mark.parametrize(
+    ("required", "unresolved"), [(True, ["https://x/2"]), (False, [])]
+)
+def test_unresolved_threads_lists_open_threads_where_rules_require_resolution(
+    fake_subprocess: FakeSubprocess, required: bool, unresolved: list[str]
+) -> None:
+    pull = {"baseRefName": "main", "reviewThreads": {"nodes": THREADS}}
+    fake_subprocess.on(
+        "gh",
+        "api",
+        "graphql",
+        stdout=json.dumps({"data": {"repository": {"pullRequest": pull}}}),
+    )
+    fake_subprocess.on(
+        "gh",
+        "api",
+        RULES,
+        stdout=json.dumps(
+            [
+                {
+                    "type": "pull_request",
+                    "parameters": {"required_review_thread_resolution": required},
+                }
+            ]
+        ),
+    )
+
+    assert unresolved_threads("o/r", 7) == unresolved

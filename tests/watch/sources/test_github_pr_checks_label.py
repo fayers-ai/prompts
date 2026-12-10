@@ -20,6 +20,14 @@ if TYPE_CHECKING:
 PASSED = [{"status": "completed", "conclusion": "success"}]
 
 
+pytestmark = pytest.mark.usefixtures("no_open_threads")
+
+
+@pytest.fixture
+def no_open_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(contribute, "thread_blockers", lambda _slug, _number: [])
+
+
 @pytest.fixture
 def github(fake_subprocess: FakeSubprocess) -> FakeGithub:
     return FakeGithub(fake_subprocess)
