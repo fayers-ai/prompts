@@ -1,4 +1,5 @@
 - MUST put independent reads in one script.
+- MUST run at most 8 parallel calls to one server or API in a script. Batch the rest.
 - MUST chain a dependent call in the same script where its input follows from the previous result.
 - When a result is truncated, MUST find the tool's paging or filter docs, then fetch every page in one script.
 - MUST NOT `.slice()` a result you have not seen, nor return a web/page/doc read (any tool fetching a page or URL) whole - filter by match.

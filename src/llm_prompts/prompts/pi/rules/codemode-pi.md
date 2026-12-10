@@ -5,7 +5,9 @@ roles: all
 # Codemode - pi-specific
 
 {% include "shared/includes/codemode-common.md" %}
-- Where a schema hint shows a result shape, MUST read `r.structuredContent`, not `JSON.parse(r.content[0].text)`. Where it is absent, search the text by match.
+- Where a schema hint shows a result shape, MUST read `r.structuredContent`, not `JSON.parse(r.content[0].text)`.
+  Where it is absent and the text is JSON, `JSON.parse` it and filter in the same script.
+  Search the text by match only where parsing fails.
 - Where a memory write is due, SHOULD put it in the next codemode script you run.
   MUST NOT add a memory write, checkpoint or file write after a one- or two-step task is answered, unless it found a lasting fact, decision or gotcha.
 - MUST NOT declare a codemode script variable named `tools`.
