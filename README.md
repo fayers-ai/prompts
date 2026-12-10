@@ -98,13 +98,13 @@
 | src/llm\_prompts/github/unready.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/guards/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/artifact\_text.py                                |       85 |        0 |    100% |           |
-| src/llm\_prompts/guards/commit\_guard.py                                 |      539 |       20 |     96% |305, 409, 742, 749, 773, 823, 843, 851, 855, 882, 886, 891, 896, 898, 903, 1004, 1054, 1066, 1118, 1123 |
+| src/llm\_prompts/guards/commit\_guard.py                                 |      535 |       20 |     96% |304, 408, 741, 748, 772, 822, 842, 850, 854, 881, 885, 890, 895, 897, 902, 1000, 1050, 1062, 1114, 1119 |
 | src/llm\_prompts/guards/full\_read.py                                    |      194 |        7 |     96% |121-122, 187-188, 263, 347, 366 |
-| src/llm\_prompts/guards/gate.py                                          |       37 |        2 |     95% |     35-36 |
+| src/llm\_prompts/guards/gate.py                                          |       56 |        2 |     96% |     39-40 |
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/options.py                                       |       37 |        3 |     92% |34, 37, 41 |
 | src/llm\_prompts/guards/pr/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/pr/contribute.py                                 |       53 |        4 |     92% |     51-54 |
+| src/llm\_prompts/guards/pr/contribute.py                                 |       54 |        4 |     93% |     52-55 |
 | src/llm\_prompts/guards/pr/draft.py                                      |       27 |        2 |     93% |    37, 39 |
 | src/llm\_prompts/guards/primary\_checkout.py                             |       65 |        0 |    100% |           |
 | src/llm\_prompts/guards/push/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
@@ -120,7 +120,7 @@
 | src/llm\_prompts/guards/quality\_ruff.py                                 |       63 |        3 |     95% | 46-47, 79 |
 | src/llm\_prompts/guards/quality\_scope.py                                |       43 |        2 |     95% |     27-28 |
 | src/llm\_prompts/guards/receipts.py                                      |      187 |       12 |     94% |75, 77, 85, 88-91, 100, 173, 181, 280-281 |
-| src/llm\_prompts/guards/review\_limit.py                                 |       93 |        8 |     91% |53-54, 128-129, 162, 170-171, 185 |
+| src/llm\_prompts/guards/review\_limit.py                                 |       93 |        8 |     91% |52-53, 127-128, 161, 169-170, 184 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell\_rules.py                                  |      148 |        7 |     95% |133, 189, 199-200, 221-222, 266 |
@@ -354,7 +354,7 @@
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      651 |        0 |    100% |           |
 | tests/test\_shared\_tool\_paths.py                                       |       66 |        0 |    100% |           |
-| tests/test\_shell\_rules.py                                              |       87 |        0 |    100% |           |
+| tests/test\_shell\_rules.py                                              |       92 |        0 |    100% |           |
 | tests/test\_size\_guard.py                                               |      168 |        0 |    100% |           |
 | tests/test\_size\_report.py                                              |      254 |        0 |    100% |           |
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52448** |  **943** | **98%** |           |
+| **TOTAL**                                                                | **52469** |  **943** | **98%** |           |
 
 
 ## Setup coverage badge
