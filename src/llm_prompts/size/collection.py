@@ -162,6 +162,7 @@ def _counted_files(
     variables = {
         **_builtin_skill_vars(vars_path),
         "SKILL_DIR": MEASURED_SKILL_DIR,
+        "SKILL_ABS_DIR": MEASURED_SKILL_DIR,
     }
 
     candidate_dirs = [
