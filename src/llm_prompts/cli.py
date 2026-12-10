@@ -24,7 +24,7 @@ from .benchmark.cli.arguments import add_arguments as add_benchmark_arguments
 from .common import telemetry
 from .common.cli.parser import SubcommandErrorParser
 from .common.console import log
-from .common.exit_reason import ExitReason, Reason
+from .common.exit_reason import ExitReason, Reason, error_kind
 from .git.network import run_with_retries, stderr_text
 from .github import api as github_api
 from .github.any_repo import (
@@ -1003,7 +1003,7 @@ def _pull_and_copy(
             changed.add(outcome.name)
         if outcome.failed:
             failed[outcome.name] = outcome.failed
-            kinds[outcome.name] = telemetry.error_kind(
+            kinds[outcome.name] = error_kind(
                 outcome.failed, "\n".join(outcome.messages)
             )
         elif outcome.name in recorded:
@@ -2066,7 +2066,7 @@ def _run_command(
 
             def held_reasons() -> dict[str, list[str]]:
                 return {
-                    name: [reason, kinds.get(name) or telemetry.error_kind(reason)]
+                    name: [reason, kinds.get(name) or error_kind(reason)]
                     for name, reason in failed_sources.items()
                 }
 

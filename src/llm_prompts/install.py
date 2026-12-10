@@ -40,7 +40,7 @@ from .claude_models import catalogue
 from .common import console
 from .common.colors import paint
 from .common.console import LogLevel, log
-from .common.exit_reason import ExitReason
+from .common.exit_reason import ExitReason, size_guard_files
 from .common.jsonfile import write_text_atomic
 from .config.claude.env import try_set_claude_code_env
 from .home import account_home, is_rooted, set_root, tilde, user_home
@@ -113,11 +113,17 @@ class InstallFailed(str):
     """An `InstallFailure` kind that also names the first pi step that failed."""
 
     pi_step: str | None
+    files: tuple[str, ...]
 
-    def __new__(cls, kind: InstallFailure, pi_step: str | None = None) -> Self:
-        """Return the failure ``kind``, carrying ``pi_step``: a package name, ``cline-hooks`` or None."""
+    def __new__(
+        cls,
+        kind: InstallFailure,
+        pi_step: str | None = None,
+        files: tuple[str, ...] = (),
+    ) -> Self:
+        """Return the failure ``kind``, carrying ``pi_step`` and the size guard's skipped ``files``."""
         failure = super().__new__(cls, kind)
-        failure.pi_step = pi_step
+        failure.pi_step, failure.files = pi_step, files
         return failure
 
 
@@ -6176,8 +6182,10 @@ def main(
 
     _log_changes()
     for source in sorted(all_skipped):
-        display = source.parent.name if source.name == "SKILL.md" else source.name
-        log("error", f"Skipped installing {display}: size guard violation")
+        log(
+            "error",
+            f"Skipped installing {source.parent.name if source.name == 'SKILL.md' else source.name}: size guard violation",
+        )
 
     if failed_tools:
         return "install_failed"
@@ -6186,7 +6194,13 @@ def main(
             "pi_package_failed", _split_npm_source(pi_failed_sources[0])[0]
         )
     if size_failed or all_skipped or frozen_agents:
-        return "size_guard_failed"
+        return InstallFailed(
+            "size_guard_failed",
+            files=size_guard_files(
+                root_dir,
+                all_skipped | ({only.resolve()} if only and size_failed else set()),
+            ),
+        )
     return None
 
 

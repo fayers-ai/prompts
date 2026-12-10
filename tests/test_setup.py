@@ -1060,6 +1060,25 @@ class TestRunSetup:
             setup.run_setup("cli", held={})
 
         assert getattr(raised.value, "reason", None) == "tool_install_failed"
+        assert getattr(raised.value, "env", None) == "core"
+        assert getattr(raised.value, "detail", None) == "boom"
+
+    def test_a_broken_updated_env_names_itself_on_the_failure(
+        self,
+        tools_dir: Path,
+        fake_subprocess: FakeSubprocess,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self.fail_install(tools_dir, fake_subprocess, monkeypatch, None)
+        fake_subprocess.on("uv", "tool", "install", returncode=0)
+        monkeypatch.setattr(setup, "saved_env_problem", lambda env_dir: "broken")
+
+        with pytest.raises(SystemExit) as raised:
+            setup.run_setup("cli", held={})
+
+        assert getattr(raised.value, "reason", None) == "tool_install_failed"
+        assert getattr(raised.value, "env", None) == "core"
+        assert getattr(raised.value, "detail", None) == "broken"
 
     def test_named_tool_forces_a_full_reinstall_of_the_shared_env(
         self, tools_dir: Path, fake_subprocess: FakeSubprocess

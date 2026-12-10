@@ -1582,6 +1582,24 @@ class TestUpdateCheckOnTaskStart:
             source,
         )
 
+    def test_refresh_reports_the_scrubbed_check_failure_reason(
+        self,
+        tmp_path: Path,
+        telemetry_popen: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(
+            "llm_prompts.cli._get_installed_version", lambda _: (None, None, False)
+        )
+        reason = "update check failed: git fetch https://example.com/x timed out"
+        messages = [UpdateCheckFailure(reason, ["cline-hooks", "d", "", "tool"])]
+        with patch("llm_prompts.cli._collect_update_messages", return_value=messages):
+            refresh_update_check(str(tmp_path / "update-stamp"))
+        properties = spooled_events(telemetry_popen)[-1]["properties"]
+        assert properties["failure_detail"] == (
+            "update check failed: git fetch <redacted> timed out"
+        )
+
     @pytest.mark.parametrize(
         ("identity", "reported", "held"),
         [
@@ -1719,6 +1737,44 @@ class TestUpdateCheckOnTaskStart:
             refresh_update_check(str(stamp))
         notice = _ReinstallDebouncer(stamp).cached_notice()
         assert notice[-1].startswith(note)
+
+    def test_refresh_names_the_failure_that_skipped_the_update(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "llm_prompts.cli._get_installed_version", lambda _: (None, None, False)
+        )
+        stamp = tmp_path / "update-stamp"
+        with (
+            patch(
+                "llm_prompts.cli._collect_update_messages",
+                return_value=["[pkg] update available:\n- did a thing"],
+            ),
+            patch("llm_prompts.tools.auto_update.start", return_value=("failed", [])),
+            patch("llm_prompts.tools.auto_update.failure", return_value="boom"),
+        ):
+            refresh_update_check(str(stamp))
+        notice = _ReinstallDebouncer(stamp).cached_notice()
+        assert notice[-1] == (
+            "Auto-update skipped: the last automatic update failed (boom). "
+            "Run `llm-prompts update`."
+        )
+
+    def test_refresh_passes_the_available_updates_as_the_upstream(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "llm_prompts.cli._get_installed_version", lambda _: (None, None, False)
+        )
+        update = "[pkg] update available:\n- did a thing"
+        with (
+            patch("llm_prompts.cli._collect_update_messages", return_value=[update]),
+            patch(
+                "llm_prompts.tools.auto_update.start", return_value=("started", [])
+            ) as start,
+        ):
+            refresh_update_check(str(tmp_path / "update-stamp"))
+        assert start.call_args.args[2] == update
 
     def test_refresh_reports_a_crashed_check(
         self,
@@ -1933,8 +1989,27 @@ class TestUpdateCheckOnTaskStart:
                 "TaskStart", task_id="t1", workspace_roots=[], source="compact"
             )
         assert result is not None
-        assert f"The automatic update finished. {held}" in result.notes[-1]
+        assert f"The automatic update stopped. {held}" in result.notes[-1]
+        assert "until you run `llm-prompts update`" in result.notes[-1]
         assert "failed" not in result.notes[-1]
+
+    def test_a_failure_note_replaces_the_skipped_line(self, tmp_path: Path) -> None:
+        stamp = tmp_path / "update-stamp"
+        _ReinstallDebouncer(stamp).mark_run()
+        skipped = (
+            "Auto-update skipped: the last automatic update failed (boom). "
+            "Run `llm-prompts update`."
+        )
+        _ReinstallDebouncer(stamp).store_notice(
+            ["[pkg] update available", skipped], "a"
+        )
+        with (
+            patch("llm_prompts.cli._installed_fingerprint", return_value="a"),
+            patch("llm_prompts.tools.auto_update.failure", return_value="boom"),
+        ):
+            result = self._fresh_start(stamp)
+        assert result is not None
+        assert [n for n in result.notes if "boom" in n] == [result.notes[-1]]
 
     def _fresh_start(self, stamp: Path) -> HookResult | None:
         plugin = AutoReinstallPlugin()

@@ -19,7 +19,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote, urlparse
 
 from .. import home, telemetry_core
-from ..common.exit_reason import ExitReason, Reason, exception_type
+from ..common.exit_reason import ExitReason, Reason, ToolInstallFailed, exception_type
 from ..common.python_argv import python_argv
 from ..config.file import config_path, load_config
 from ..git.network import run_with_retries
@@ -991,7 +991,7 @@ def _last_good(env: SharedEnv, *, dry_run: bool) -> Iterator[Callable[[], None]]
     ):
         print(f"[{env.name}] The updated env is broken ({problem}).", file=sys.stderr)
         _restore(env, env_dir, snapshot)
-        raise ExitReason("tool_install_failed")
+        raise ToolInstallFailed(env.name, problem)
     _drop_snapshot(env_dir, snapshot)
 
 
@@ -1131,7 +1131,7 @@ def _run_install(env: SharedEnv, held: dict[str, Reason] | None = None) -> bool:
         or not (env_dir / "bin" / "python").exists()
         or _env_problem(env, env_dir) is not None
     ):
-        raise ExitReason("tool_install_failed")
+        raise ToolInstallFailed(env.name, result.stderr.strip()[-500:])
     held[env.name] = "tool_install_failed"
     return False
 

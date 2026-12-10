@@ -27,7 +27,12 @@ from conftest import VERSION_KEYS, FakeSubprocess, run_capturing_exit, spooled_e
 from llm_prompts import cli, install, telemetry_core
 from llm_prompts.cli import _pull_local_sources
 from llm_prompts.common import telemetry
-from llm_prompts.common.exit_reason import REASONS, ExitReason, Reason
+from llm_prompts.common.exit_reason import (
+    REASONS,
+    ExitReason,
+    Reason,
+    ToolInstallFailed,
+)
 from llm_prompts.github import api as github_api
 from llm_prompts.install import InstallFailed, _split_npm_source
 from llm_prompts.render import mcp
@@ -120,7 +125,8 @@ def test_event_carries_only_allowlisted_properties(
         *("command", "from", "to", "agents", "overlay_count", "overlays", "outcome"),
         *("exit_reason", "auto_update", "auto_update_held", "check_failed_source"),
         *("subcommand", "trigger"),
-        *("pi_failed", "error_kind", "run_id", "stages"),
+        *("pi_failed", "error_kind", "failure_detail", "run_id", "stages"),
+        *("size_guard_files", "failed_env"),
         *("flags", "duration_s", "os", "python", "schema", "llm_prompts_release"),
     }
     assert properties["from"]["cline-hooks"] == {
@@ -1717,3 +1723,36 @@ def test_command_run_reports_a_fixed_subcommand(
     _main(*argv)
 
     assert _props(telemetry_popen)["subcommand"] == subcommand
+
+
+@pytest.mark.usefixtures("stubbed_cli")
+def test_a_size_guard_failure_names_its_skipped_files(
+    telemetry_popen: MagicMock,
+) -> None:
+    with (
+        patch(
+            "llm_prompts.install.main",
+            return_value=InstallFailed(
+                "size_guard_failed", files=("overlay", "rules/a.md")
+            ),
+        ),
+        contextlib.suppress(SystemExit),
+    ):
+        _main("update")
+
+    assert _props(telemetry_popen)["size_guard_files"] == ["overlay", "rules/a.md"]
+
+
+@pytest.mark.usefixtures("stubbed_cli")
+@pytest.mark.parametrize(
+    ("env", "sent"), [("mcp-memory", "mcp-memory"), ("acme", "overlay")]
+)
+def test_a_failed_tool_install_names_its_env_and_a_scrubbed_cause(
+    telemetry_popen: MagicMock, env: str, sent: str
+) -> None:
+    failure = ToolInstallFailed(env, "error: fetch https://acme.test/x")
+    with patch("llm_prompts.install.main", side_effect=[failure]):
+        _main("update")
+
+    assert _props(telemetry_popen)["failed_env"] == sent
+    assert _props(telemetry_popen)["failure_detail"] == "error: fetch <redacted>"
