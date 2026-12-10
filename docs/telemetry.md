@@ -38,4 +38,48 @@ Each event waits in a `telemetry-spool` folder in the llm-prompts state folder u
 
 Each command run with agents installed and without `--root` writes `telemetry.json` to `~/.local/state/llm-prompts`. It holds your opt-out choice, its time, the install id and the overlays found public. mcp-memory reads it, so it follows the same opt-out and install id. The file is never sent. `llm-prompts settings --check` prints the install id, which PostHog shows as the person's distinct ID. That person also holds the coarse location PostHog derives.
 
+## Query the telemetry
+
+Run HogQL with the `execute-sql` tool of the PostHog MCP. Read-only `SELECT` queries are enough.
+
+- Start with `SELECT` or `WITH`. A statement such as `SHOW TABLES` fails with `HogQL parsing error: this query isn't valid HogQL`. List tables and columns from `system.information_schema` instead.
+- Add a `timestamp` condition to every query on `events`.
+- Read a property as `properties.name`. Never filter, sort or group on `properties` alone. That fails with `Can't filter, sort or calculate on the whole properties column`.
+- `from` and `to` hold the tool versions. Read one with a path such as ``properties.to.`llm-prompts`.release``. Quote a name that has a dash.
+- `stages` holds the seconds of each `update` stage, such as `properties.stages.pull`. Wrap it in `toFloat()` to compare it with a number, such as ``toFloat(properties.stages.pull) > 1``. A bare comparison fails with a common type error.
+- Name each expression with `AS`. Group by the alias, never by a raw property you also select.
+- `person_id` counts installs. `distinct_id` is the install id that `llm-prompts settings --check` prints.
+
+Recent `command_run` events for one install:
+
+```sql
+SELECT timestamp, properties.command AS command, properties.trigger AS trigger, properties.outcome AS outcome, properties.exit_reason AS exit_reason, properties.duration_s AS duration_s
+FROM events
+WHERE event = 'command_run' AND timestamp > now() - INTERVAL 7 DAY AND distinct_id = '<install id>'
+ORDER BY timestamp DESC
+LIMIT 20
+```
+
+Failed updates by exit reason:
+
+```sql
+SELECT properties.exit_reason AS exit_reason, properties.error_kind AS error_kind, count() AS runs
+FROM events
+WHERE event = 'command_run' AND properties.command = 'update' AND properties.outcome != 'ok' AND timestamp > now() - INTERVAL 7 DAY
+GROUP BY exit_reason, error_kind
+ORDER BY runs DESC
+LIMIT 20
+```
+
+Installs per llm-prompts release:
+
+```sql
+SELECT properties.to.`llm-prompts`.release AS release, uniq(person_id) AS installs
+FROM events
+WHERE event = 'command_run' AND timestamp > now() - INTERVAL 7 DAY
+GROUP BY release
+ORDER BY installs DESC
+LIMIT 20
+```
+
 [Public totals](https://eu.posthog.com/shared/qdUBSB6XFctcGy5jzZ4TCqeNN3UXcQ)
