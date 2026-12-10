@@ -2415,20 +2415,18 @@ class _RepoSync:
 
     def blocker(self, entry: WorktreeEntry, tip: str) -> str | None:
         """Return why a merged worktree must stay, or None when it holds nothing the PR lacks."""
-        pr = self.prs[entry.pr or 0]
-        if tip != pr.head_sha:
+        if tip != self.prs[entry.pr or 0].head_sha:
             return "the branch has commits the PR lacks"
         if _git("status", "--porcelain", repo=Path(entry.path)):
             return "the worktree has uncommitted changes"
-        stashed_on = {
+        if Path.cwd().resolve().is_relative_to(Path(entry.path).resolve()):
+            return "it is the current directory"
+        if {
             line.split()[0]
             for line in _git(
                 "stash", "list", "--format=%P", repo=self.repo
             ).splitlines()
-        }
-        if stashed_on & set(
-            _git("rev-list", f"{self.base}..{tip}", repo=self.repo).split()
-        ):
+        } & set(_git("rev-list", f"{self.base}..{tip}", repo=self.repo).split()):
             return "a stash is based on the branch"
         return None
 
