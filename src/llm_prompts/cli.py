@@ -716,6 +716,7 @@ def _sync_local_source(
         Whether the source moved, and message lines describing the pull outcome.
     """
     from .git import worktrees
+    from .git.replay.rebuild import rebuild_local
     from .git.main_sync import (
         GIT_TIMED_OUT,
         PRE_SYNC_REF,
@@ -724,7 +725,6 @@ def _sync_local_source(
         empty_merged_copies,
         keep_edits,
         point_upstream,
-        rebuild_local,
         run_git,
         sync_diverged,
         unreleased,
@@ -782,7 +782,8 @@ def _sync_local_source(
                 failed="source_release_failed",
             )
         moved = [
-            f"[{name}] moved to release {release}; left {len(drops)} unreleased commit(s); undo with: git reset --keep {PRE_SYNC_REF}"
+            f"[{name}] moved to release {release}; left {len(drops)} unreleased commit(s); undo with: git reset --keep {PRE_SYNC_REF}",
+            *(f"[{name}] {note}" for note in synced.notes),
         ]
         if test:
             moved += _source_test_warnings(name, repo, test)
@@ -813,7 +814,9 @@ def _sync_local_source(
                 failed="source_cleanup_failed",
             )
         dropped = f"[{name}] dropped {len(empty)} empty copies of merged commits; undo with: git reset --keep {PRE_SYNC_REF}"
-        return _PullOutcome(name, True, [dropped])
+        return _PullOutcome(
+            name, True, [dropped, *(f"[{name}] {note}" for note in synced.notes)]
+        )
     pull = run_git(repo, "merge", "--ff-only", "--quiet", UPSTREAM)
     if pull.returncode == 0:
         return _PullOutcome(name, True, [f"[{name}] pulled {count} new commit(s)"])

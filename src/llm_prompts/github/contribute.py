@@ -32,6 +32,7 @@ from ..common import telemetry
 from ..common.exit_reason import ExitReason
 from ..common.jsonfile import write_json_atomic
 from ..git import main_sync, worktrees
+from ..git.replay import rebuild
 from ..git.conflict.base import base_conflict
 from ..git.network import (
     raise_showing_stderr,
@@ -2886,7 +2887,7 @@ class _RepoSync:
                 },
             ),
         }
-        result = None
+        result = main_sync.SyncResult("rebuilt")
         if self.apply and (
             swaps
             or drops
@@ -2894,7 +2895,7 @@ class _RepoSync:
             or merged
             or not _contains(self.repo, self.main_base, "refs/heads/main")
         ):
-            result = main_sync.rebuild_local(
+            result = rebuild.rebuild_local(
                 self.repo,
                 self.main_base,
                 swaps,
@@ -2910,19 +2911,28 @@ class _RepoSync:
                 earlier,
             )
             _refs_moved()
-            if result.mode in ("failed", "stopped"):
+            if result.mode == "failed" or (
+                not result.skipped and result.mode == "stopped"
+            ):
                 print(f"{self.label}main not updated: {result.detail}")
                 if result.mode == "failed" or fail_stopped:
                     self.status = 1
                 return False
+            self.status |= rebuild.report(
+                result, fail_stopped, lambda line: print(f"{self.label}{line}")
+            )
         for tip in usable:
-            if tip.commits[-1] in changed:
-                verb = "copied" if self.apply else "would copy"
-                self.say(tip.entry, f"{verb} into main")
+            if tip.commits[-1] in changed or tip.commits[0] in result.skipped:
+                self.say(
+                    tip.entry,
+                    "not copied into main: it conflicts"
+                    if tip.commits[0] in result.skipped
+                    else f"{'copied' if self.apply else 'would copy'} into main",
+                )
         if self.apply:
-            placed = set(result.copied) if result else set()
+            placed = set(result.copied)
             for tip in usable:
-                if (
+                if tip.commits[0] in result.skipped or (
                     tip.entry.copied
                     and tip.commits[-1] in changed
                     and tip.commits[0] not in placed
