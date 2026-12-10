@@ -1,4 +1,4 @@
-// Helps codemode scripts call MCP tools: parses JSON results, lists tool names and schemas, learns result shapes, and points a direct call to a codemode-only tool at codemode.
+// Helps codemode scripts call MCP tools: parses JSON results, lists tool names and schemas, learns result shapes, adds a fix hint to a HogQL error in a posthog result, and points a direct call to a codemode-only tool at codemode.
 // Config: mcpFullSchemaServers in pi-context/forks.json (from `full_schema_servers` under `[mcp]` in config.toml): the MCP servers whose tools the names list shows with every arg and its full nested type, uncapped
 // Cache: mcp-hints-cache.json in the pi agent directory, holding the schemas and result shapes seen in earlier sessions
 import fs from "node:fs";
@@ -13,6 +13,19 @@ const SHAPE_KEY = /^[A-Za-z_$][\w$]{0,39}$/;
 const DISTINCTIVE_NAME = /_|[a-z][A-Z]/;
 const MESSAGE_TYPE = "mcp-hints";
 const CODE_FENCE = /```[\s\S]*?(```|$)/g;
+const HOGQL_FIXES: [string, string][] = [
+	["HogQL parsing error: this query isn't valid HogQL", "HogQL takes only SELECT or WITH. List tables from system.information_schema.tables."],
+	["Can't filter, sort or calculate on th", "Use properties.<name>, not the whole properties column."],
+	["ClickHouse couldn't find a common type", "Wrap JSON properties in toFloat() or toString() so both sides share a type."],
+	["A selected expression uses a column outside an aggregate", "Alias the selected expression and GROUP BY the alias."],
+];
+const HOGQL_DOC = "Query guide: https://github.com/fayers-ai/prompts/blob/main/docs/telemetry.md#query-the-telemetry";
+const hogqlFixes = (name: string, result: unknown): string[] => {
+	const said = serverOf(name) === "posthog" ? JSON.stringify(result) : "";
+	const fixes = HOGQL_FIXES.filter(([error]) => said.includes(JSON.stringify(error).slice(1, -1))).map(([, fix]) => fix);
+	return fixes.length ? [[...fixes, HOGQL_DOC].join(" ")] : [];
+};
+const joinHints = (first: string[] = [], second: string[] = []) => (first.length + second.length ? [...first, ...second] : undefined);
 const LIMITS = { bareName: 8, notes: 3, noteChars: 8000, enumValues: 4, shapeKeys: 8, shapeDepth: 3, shapeChars: 300, labelChars: 120 };
 /** The caps a full-schema server's names list entry uses in place of the LIMITS ones. Depth stops only a malformed, self-nesting schema. */
 const UNCAPPED = { shapeKeys: Infinity, enumValues: Infinity, shapeDepth: 32 };
@@ -209,9 +222,9 @@ export default function (pi: ExtensionAPI) {
 		state.seen.add(toolName);
 	});
 	pi.on("tool_result", (event) => {
-		const hints = state.pending.get(event.toolCallId);
-		state.pending.delete(event.toolCallId);
 		const server = event.structuredContent;
+		const hints = joinHints(state.pending.get(event.toolCallId), hogqlFixes(event.toolName, [event.content, server]));
+		state.pending.delete(event.toolCallId);
 		const scripted = event.parentToolCallId !== undefined && serverOf(event.toolName) !== undefined && isRecord(server) && Array.isArray(server.content) ? server : undefined;
 		const next = scripted && scriptValue(scripted);
 		const shape = event.isError ? undefined : resultShape((next ?? scripted)?.structuredContent);
