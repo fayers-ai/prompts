@@ -77,6 +77,25 @@ def test_ready_with_a_stale_conflicts_label_marks_the_pr_ready(
         assert contribute.run_ready(tmp_path, 7, "agent", "octo/widgets") == 0
 
 
+def _pr_clone(tmp_path: Path, *, pull_ref: bool) -> tuple[Path, str]:
+    """Clone a remote with PR 7's head on feat, and its pull ref if ``pull_ref``."""
+    remote = tagged_remote(tmp_path)
+    git(remote, "checkout", "-q", "-b", "feat")
+    (remote / "feat.txt").write_text("feat\n")
+    git(remote, "add", "feat.txt")
+    git(remote, "commit", "-q", "-m", "feat")
+    head = git(remote, "rev-parse", "HEAD")
+    if pull_ref:
+        git(remote, "update-ref", "refs/pull/7/head", head)
+    git(remote, "checkout", "-q", "main")
+    repo = tmp_path / "repo"
+    git(tmp_path, "clone", "-q", str(remote), str(repo))
+    git(
+        repo, "config", f"url.{remote}.insteadOf", "https://github.com/octo/widgets.git"
+    )
+    return repo, head
+
+
 @pytest.mark.real_io
 @pytest.mark.parametrize("pi_env", ["CLINE_HOOKS_FRONTEND", "PI_CODING_AGENT"])
 def test_a_pi_session_readies_only_a_reviewed_pr_head_and_posts_local_review(
@@ -87,19 +106,7 @@ def test_a_pi_session_readies_only_a_reviewed_pr_head_and_posts_local_review(
 ) -> None:
     monkeypatch.delenv("CLINE_HOOKS_FRONTEND", raising=False)
     monkeypatch.setenv(pi_env, "pi")
-    remote = tagged_remote(tmp_path)
-    git(remote, "checkout", "-q", "-b", "feat")
-    (remote / "feat.txt").write_text("feat\n")
-    git(remote, "add", "feat.txt")
-    git(remote, "commit", "-q", "-m", "feat")
-    head = git(remote, "rev-parse", "HEAD")
-    git(remote, "update-ref", "refs/pull/7/head", head)
-    git(remote, "checkout", "-q", "main")
-    repo = tmp_path / "repo"
-    git(tmp_path, "clone", "-q", str(remote), str(repo))
-    git(
-        repo, "config", f"url.{remote}.insteadOf", "https://github.com/octo/widgets.git"
-    )
+    repo, head = _pr_clone(tmp_path, pull_ref=True)
 
     def ready() -> int:
         with (
@@ -134,6 +141,23 @@ def test_a_pi_session_readies_only_a_reviewed_pr_head_and_posts_local_review(
             "context": "local-review",
             "description": "A clean pr-review covers this head's diff",
         },
+    )
+
+
+@pytest.mark.real_io
+def test_ready_fetches_the_api_head_before_github_makes_the_pull_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PI_CODING_AGENT", "pi")
+    repo, head = _pr_clone(tmp_path, pull_ref=False)
+    add_review(repo, review_key(repo, head))
+    with patch(
+        "llm_prompts.github.api.request", return_value={"workflow_runs": []}
+    ) as request:
+        assert ready_wait.post_local_review(repo, "octo", "widgets", 7, head) == []
+    assert (
+        call("POST", f"/repos/octo/widgets/statuses/{head}", ready_wait.LOCAL_REVIEW)
+        in request.call_args_list
     )
 
 

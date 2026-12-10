@@ -1109,7 +1109,7 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
         fields["labels"].split(","),
         fields["conflicts"] == "true",
         not (failed := fields["ci"] in {"fail", "cancelled"}),
-    ) + post_local_review(repo, owner, name, number)
+    ) + post_local_review(repo, owner, name, number, fields.get("head", ""))
     if blocked or failed:
         print(not_ready(number, blocked, fields["ci"]))
         return 1
