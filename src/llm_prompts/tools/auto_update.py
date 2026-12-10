@@ -275,7 +275,7 @@ def run(hold: Sequence[str] = ()) -> None:
     """Run ``llm-prompts update --auto`` once, logging its output and recording a failure.
 
     Reports what stopped it when it does not run, and logs the exit status of a failed run.
-    A run killed by a signal clears the failure record, so the next session start retries it.
+    A run killed by a signal records the signal as the failure reason.
 
     Args:
         hold: Names of sources whose update check failed, kept at their installed versions
@@ -324,7 +324,7 @@ def run(hold: Sequence[str] = ()) -> None:
             encoding="utf-8",
         )
         if result.returncode:
-            lines = output.strip().splitlines()
+            lines = [] if result.returncode < 0 else output.strip().splitlines()
             if result.returncode == PARTIAL_UPDATE_EXIT:
                 lines = [x for x in lines if x.startswith(UPDATED_EXCEPT)] or lines
             record_failure(
