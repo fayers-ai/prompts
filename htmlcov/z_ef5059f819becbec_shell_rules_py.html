@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_e0ac35ffd7a69d64_home_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 23:11 +0000
+            created at 2026-12-10 23:22 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -94,7 +94,7 @@
     <p class="run"><span class="n"><a id="t12" href="#t12">12</a></span><span class="t"><span class="key">from</span> <span class="nam">cline_hooks</span><span class="op">.</span><span class="nam">core</span><span class="op">.</span><span class="nam">vocabulary</span> <span class="key">import</span> <span class="nam">PluginScope</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t13" href="#t13">13</a></span><span class="t"><span class="key">from</span> <span class="nam">cline_hooks</span><span class="op">.</span><span class="nam">handlers</span><span class="op">.</span><span class="nam">commands</span> <span class="key">import</span> <span class="nam">CommandRule</span><span class="op">,</span> <span class="nam">ParsedCommand</span><span class="op">,</span> <span class="nam">extract_commands</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t14" href="#t14">14</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t15" href="#t15">15</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">gate</span> <span class="key">import</span> <span class="nam">ShellGuard</span><span class="op">,</span> <span class="nam">guards_active</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t15" href="#t15">15</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">gate</span> <span class="key">import</span> <span class="nam">GatePlugin</span><span class="op">,</span> <span class="nam">guards_active</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t16" href="#t16">16</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">git_directory</span> <span class="key">import</span> <span class="nam">git_directory</span><span class="op">,</span> <span class="nam">is_linked_worktree</span><span class="op">,</span> <span class="nam">subcommand_at</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t17" href="#t17">17</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t18" href="#t18">18</a></span><span class="t"><span class="nam">_PI_VARS</span> <span class="op">=</span> <span class="nam">Path</span><span class="op">(</span><span class="nam">__file__</span><span class="op">)</span><span class="op">.</span><span class="nam">parents</span><span class="op">[</span><span class="num">1</span><span class="op">]</span> <span class="op">/</span> <span class="str">&quot;prompts&quot;</span> <span class="op">/</span> <span class="str">&quot;pi&quot;</span> <span class="op">/</span> <span class="str">&quot;vars.json&quot;</span>&nbsp;</span><span class="r"></span></p>
@@ -318,7 +318,7 @@
     <p class="run run2"><span class="n"><a id="t236" href="#t236">236</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t237" href="#t237">237</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t238" href="#t238">238</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t239" href="#t239">239</a></span><span class="t"><span class="key">class</span> <span class="nam">ShellRules</span><span class="op">(</span><span class="nam">ShellGuard</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t239" href="#t239">239</a></span><span class="t"><span class="key">class</span> <span class="nam">ShellRules</span><span class="op">(</span><span class="nam">GatePlugin</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t240" href="#t240">240</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts and `git stash` in a linked worktree, and drops `-e` from `set`.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t241" href="#t241">241</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t242" href="#t242">242</a></span><span class="t">    <span class="key">def</span> <span class="nam">on_hook</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -377,7 +377,7 @@
             <a class="nav" href="z_e0ac35ffd7a69d64_home_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 23:11 +0000
+            created at 2026-12-10 23:22 +0000
         </p>
     </div>
 </footer>
