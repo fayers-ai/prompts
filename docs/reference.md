@@ -271,6 +271,18 @@ look_for = "each relation you created."
 
 The `fai` mods plugin runs no tool watchers.
 
+An action watcher checks a tool call before it runs. `before` lists the pi tool names it checks, such as `bash` or `write`. It sees the tool name and input, not the turn, and does not run after turns. A call over 20000 characters fails the check. A finding over the confidence threshold, or a check that fails, asks the user to allow the call once. In a headless session, or when the user says no, pi blocks the call. The agent cannot allow it. With `dry_run = true` it only shows a notice. `budget_usd` does not apply to an action watcher. An overlay can add watchers in a `watchers.toml` file of `[[watchers]]` tables at its prompt root. A `config.toml` entry with the same name replaces it:
+
+```toml
+[[watchers]]
+name = "secrets"
+before = ["bash", "write", "edit"]
+model = "<provider>/<id>"
+
+[watchers.flags]
+secret = "the call writes or prints a credential or private key."
+```
+
 The built-in work watcher checks each lead turn against the work asks, open issues, live forks and memory tasks. `work.watcher = true` turns it on, on `work.watcher_model`, and `work.watcher_budget_usd` caps its spend. It flags work that has no ask (`new_ask`) and work that overlaps an existing ask, open issue or live fork (`overlap_ask`, `overlap_issue`, `overlap_fork`). A turn that already holds a `work add` is not sent to it. `work.watcher_dry_run` defaults to true. In dry run the watcher sees the same prompt and tools. Each action it finds is only logged, as `would: work add: "..."`. The log is in `/watcher`, the saved watcher state and the watcher telemetry event (outcome `would`). No note goes to the agent. Set it to false to send each finding to the agent as a note. A `[[watchers]]` entry takes `dry_run = true` for the same behaviour. The `fai` mod runs the work watcher too, without work asks to compare against:
 
 ```toml

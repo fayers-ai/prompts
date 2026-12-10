@@ -480,3 +480,52 @@ def test_pi_extensions_take_the_bytes_per_token_ratio_from_one_source() -> None:
     assert fallback
     assert float(fallback[1]) == BYTES_PER_TOKEN
     assert not hardcoded
+
+
+def test_an_overlay_adds_action_watchers_that_the_user_config_overrides(
+    isolated_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    overlay = tmp_path / "overlay"
+    overlay.mkdir()
+    entry = (
+        '[[watchers]]\nname = "{0}"\nbefore = ["bash"]\n[watchers.flags]\na = "{0}"\n'
+    )
+    (overlay / "watchers.toml").write_text(
+        entry.format("x") + entry.format("y"), "utf-8"
+    )
+    (isolated_config_dir / "config.toml").write_text(
+        entry.format("y").replace("bash", "web_search"), "utf-8"
+    )
+    monkeypatch.setattr(
+        "llm_prompts.install._discover_overlay_paths", lambda **_: [overlay]
+    )
+
+    watchers = json.loads(fork_limits_json())["watchers"]
+
+    assert [(each["name"], each["before"]) for each in watchers] == [
+        ("x", ["bash"]),
+        ("y", ["web_search"]),
+    ]
+    assert watcher_errors(
+        {"watchers": [{"name": "b", "flags": {"a": "b"}, "before": "bash"}]}
+    ) == ["[[watchers]] entry 1 before must be a list of tool names"]
+
+
+def test_an_overlay_tool_watcher_may_run_after_an_earlier_overlay_watcher(
+    isolated_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    overlay = tmp_path / "overlay"
+    overlay.mkdir()
+    (overlay / "watchers.toml").write_text(
+        '[[watchers]]\nname = "x"\n[watchers.flags]\na = "x"\n'
+        '[[watchers]]\nname = "y"\nafter = "x"\ntools = ["mcp__s__t"]\n'
+        '[watchers.flags]\na = "y"\n',
+        "utf-8",
+    )
+    monkeypatch.setattr(
+        "llm_prompts.install._discover_overlay_paths", lambda **_: [overlay]
+    )
+
+    watchers = json.loads(fork_limits_json())["watchers"]
+
+    assert [each["name"] for each in watchers] == ["x", "y"]

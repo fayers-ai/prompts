@@ -13,6 +13,7 @@ from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import read_config
 from .afk import afk_factor
 from .context_settings import pace_minutes
+from .watchers.overlay import with_overlay_watchers
 
 PROJECT_KEYS = {
     "work.max_in_flight": "maxWork",
@@ -147,12 +148,23 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
         context = entry.get("context", [])
         if not (isinstance(context, list) and all(isinstance(n, str) for n in context)):
             errors.append(f"{where} context must be a list of source names")
+        errors += _before_errors(entry, where)
         errors += [
             f"{where} {key} must be true or false"
             for key in ("isolate", "dry_run")
             if not isinstance(entry.get(key, False), bool)
         ]
     return errors
+
+
+def _before_errors(entry: dict[str, Any], where: str) -> list[str]:
+    """Return the problems with a ``[[watchers]]`` entry's ``before`` tool names."""
+    before = entry.get("before", [])
+    if not (isinstance(before, list) and all(isinstance(t, str) and t for t in before)):
+        return [f"{where} before must be a list of tool names"]
+    if before and entry.get("tools"):
+        return [f"{where} before does not apply to a tool watcher"]
+    return []
 
 
 def _tool_errors(
@@ -214,6 +226,7 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
                 if key in entry and entry.get("tools")
             },
             **({"dryRun": True} if entry.get("dry_run") else {}),
+            **({"before": entry["before"]} if entry.get("before") else {}),
         }
         for entry in config.get("watchers", [])
     ] or None
@@ -223,7 +236,7 @@ def claude_watchers_json() -> str:
     """Return the memory and ``[[watchers]]`` keys of ``forks.json`` with each model a Claude Code one, as JSON."""
     from ..config.settings import configured, configured_list
 
-    config = read_config()
+    config = with_overlay_watchers(read_config())
     claude_model = configured("memory.watcher_claude_model")
     values = (
         memory_watcher(config)
@@ -242,7 +255,7 @@ def claude_watchers_json() -> str:
                     config.get("watchers", []),
                     strict=False,
                 )
-                if "tools" not in each
+                if "tools" not in each and "before" not in each
             ]
             or None,
             "issueRepos": configured_list("work.issue_repos") or None,
@@ -276,7 +289,7 @@ def fork_limits_json() -> str:
     from ..config.projects import project_overrides
     from ..config.settings import configured, configured_list
 
-    config = read_config()
+    config = with_overlay_watchers(read_config())
     limit = config.get("forks", {}).get("max_live")
     projects = {
         str(root): pi

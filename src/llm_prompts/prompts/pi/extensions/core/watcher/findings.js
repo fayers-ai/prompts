@@ -40,6 +40,15 @@ export function deltaLine(message) {
 	return cap(`${`result ${message.toolName ?? ""}`.trim()}: ${parts.join("\n")}`);
 }
 
+/** The JSON object in a watcher's reply, or undefined when it holds none. @param {string} reply @returns {Record<string, any> | undefined} */
+export function replyObject(reply) {
+	try {
+		return JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "");
+	} catch {
+		return undefined;
+	}
+}
+
 /**
  * @typedef {{ kind: string, quote: string }} Finding
  * A finding: its reply key and the quote from the turn.
@@ -51,12 +60,8 @@ export function deltaLine(message) {
  * @returns {Record<string, Finding[]> | undefined}
  */
 export function watcherFindings(reply, watchers) {
-	let findings;
-	try {
-		findings = JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "");
-	} catch {
-		return undefined;
-	}
+	const findings = replyObject(reply);
+	if (!findings) return undefined;
 	/** @param {any} finding */
 	const strong = (finding) => finding && typeof finding.quote === "string" && Number(finding.confidence) >= MIN_CONFIDENCE;
 	/** @param {string} key */
