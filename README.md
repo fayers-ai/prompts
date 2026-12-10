@@ -4,14 +4,23 @@ Installs one shared set of rules, skills, workflows and agents into several LLM 
 
 ## Features
 
-- One source serves every assistant. Each rule and skill adapts to the assistant, the tools you have installed and your settings.
-- Hooks are written once. [cline-hooks](https://github.com/fayers-ai/hooks) plugins only see a shared hook and tool format, and a small adapter per assistant converts its events to that format. So the same hook runs unchanged in Claude Code, Codex, Kiro, OpenCode, Pi and Antigravity. See [Frontends](https://github.com/fayers-ai/hooks/blob/main/docs/frontends.md).
-- Guards block common mistakes before they happen. A push to a public repo gets scanned for private names. A tool call is blocked until the agent reads the skill for that tool. Parallel agents stay out of each other's checkouts.
-- Memory shows up when it matters. [mcp-memory](https://github.com/fayers-ai/memory) can show a memory by blocking the first tool call that matches a pattern, or on the first read or edit of a matching file. It can also show one before an edit to lines from a given commit. Each message also gets the memories that strongly match it, with no search call. See [Triggers](https://github.com/fayers-ai/memory/blob/main/docs/tools.md#triggers).
-- Memory cleans itself up. While idle, a dream pass downvotes stale memories, merges duplicates and resolves tasks whose PR merged. It never deletes, trims, merges or downvotes what you said. See [Dreaming](https://github.com/fayers-ai/memory/blob/main/docs/configuration.md#dreaming).
-- Forks run work in parallel. In Pi, a warm fork copies the session, so it starts with what the main agent knows. A writer fork works in its own git worktree. See [Forks](docs/pi.md#forks).
-- Watchers need no code. A cheap model checks each turn in the background and flags the things you list in a `[[watchers]]` table in the config. A built-in memory watcher finds the facts worth saving. See [Watchers](docs/reference.md#maintenance-mode).
-- Context stays small. In Pi, the agent folds a finished detour, such as a test run or a large log, into a short summary. See [Extensions](docs/pi.md#extensions).
+- Each rule and skill is written once and installed into every assistant. A rule can change its text per assistant, or load only when a tool is on your PATH.
+- Hooks are written once too. A [cline-hooks](https://github.com/fayers-ai/hooks) plugin handles one shared event format, and each assistant gets a small adapter to it. See [Frontends](https://github.com/fayers-ai/hooks/blob/main/docs/frontends.md).
+- Guards stop common mistakes, like pushing private names to a public repo or using a tool before reading its skill.
+- [mcp-memory](https://github.com/fayers-ai/memory) shows a memory when a tool call, file or message matches it. While idle, it cleans up stale and duplicate memories. See [Triggers](https://github.com/fayers-ai/memory/blob/main/docs/tools.md#triggers) and [Dreaming](https://github.com/fayers-ai/memory/blob/main/docs/configuration.md#dreaming).
+- In Pi, forks run tasks in the background. A fork starts with a copy of the session, and a writer fork gets its own git worktree. See [Forks](docs/pi.md#forks).
+- A watcher is a cheap model that checks each turn for the things you list in `config.toml`, with no code. A built-in memory watcher finds facts worth saving. See [Watchers](docs/reference.md#maintenance-mode).
+
+  ```toml
+  [[watchers]]
+  name = "forgetting"
+  model = "<provider>/<id>"
+
+  [watchers.flags]
+  forgot_instruction = "the agent did something the user or a rule told it not to."
+  ```
+
+- In Pi, the agent folds a finished test run or long log into a short summary. See [Extensions](docs/pi.md#extensions).
 - Overlays add your own rules, skills and agents on top of the core set. See [Overlays](docs/reference.md#overlays).
 - More settings: [maintenance mode](docs/reference.md#maintenance-mode), [AFK mode](docs/reference.md#review-limit), [work limit](docs/reference.md#work-limit), [no-yap mode](docs/reference.md#no-yap-mode) and [per-directory settings](docs/reference.md#per-directory-settings).
 
