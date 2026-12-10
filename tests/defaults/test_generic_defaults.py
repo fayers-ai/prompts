@@ -36,7 +36,7 @@ _ALLOWED: dict[str, tuple[str, ...]] = {
         # names the default-branch equivalent
         "prompts/claude-code/rules/background-agents.md",
         # an example ref in a tool description
-        "prompts/pi/extensions/pi-context/fork.ts",
+        "prompts/pi/extensions/pi-context/forks/params.ts",
     ),
 }
 

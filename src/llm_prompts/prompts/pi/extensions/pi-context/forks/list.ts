@@ -1,7 +1,7 @@
 // Adds the fork_list tool, which lists the session's running, queued and finished forks, one line each.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { assertMayFork } from "../fork.ts";
+import { assertMayFork } from "./session.ts";
 import { elapsed, shortModel, tilde, tokens, type LiveView } from "../live-view.ts";
 import { cacheLeftMs, cacheText, isLive, recordMainTools, registryOf, type Registry, type Run } from "../registry.ts";
 

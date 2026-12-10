@@ -1,0 +1,76 @@
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import type { ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
+import { TEAM_LIMIT_ERROR } from "./slots.ts";
+import { isTeam, type Role } from "../roles.ts";
+import { FINISHED, type Registry, type Run, sessionFileOf } from "../registry.ts";
+import { stateDir } from "../state/dir.ts";
+import { assertWorkAsk } from "./ask.ts";
+import { workKeyHint } from "./steer/work-hint.ts";
+import { maxLive } from "./settings.ts";
+import { PREFIX_FILES } from "./stub.ts";
+import { readText } from "./report.ts";
+
+export const worktreesRoot = () => stateDir(undefined, "worktrees");
+
+/** Throws when a delegate starts a team, so a team's members cannot fork, or when the cap leaves a team no slot for a member. */
+export function assertMayStart(role: Role) {
+	if (role.name === "team" && process.env.PI_CONTEXT_CHILD) throw new Error("A team cannot start a team.");
+	if (role.name === "team" && maxLive() < 2) throw new Error(TEAM_LIMIT_ERROR);
+}
+
+/** The directory a fork of this session works in by default: a team's own worktree, which a warm team's process does not start in. */
+export const homeOf = (ctx: Pick<ExtensionContext, "cwd">) => (isTeam() && process.env.PI_CONTEXT_WORKTREE) || ctx.cwd;
+
+/** Throws when a team's writer without its own branch would work outside the team's worktree. */
+export function assertInside(base: string, dir: string) {
+	const relative = path.relative(fs.realpathSync(base), fs.realpathSync(dir));
+	if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error(`a team's writer may work outside the team's worktree ${base} only with branch, which it pushes, not in ${dir}`);
+}
+
+/** Throws in a delegate that is not a team, so a team's members cannot fork. */
+export function assertMayFork(ctx?: ExtensionToolContext, work?: string) {
+	if (process.env.PI_CONTEXT_CHILD && !isTeam()) throw new Error("Only the top-level session or a team can fork."); else if (ctx) assertWorkAsk(ctx, work);
+}
+
+export const sameDir = (a: string, b: string) => fs.realpathSync(a) === fs.realpathSync(b);
+
+/** Whether a finished run's session is still there to continue with a new task. */
+export const canContinue = (run: Run): boolean => !run.stub && [...FINISHED, "cancelled"].includes(run.state) && Boolean(run.files && sessionFileOf(run.files, Boolean(run.model)));
+
+/** The latest finished run named `name` whose session is still there. */
+/** The run `fork_steer` reaches by `name`: its first live fork, else its newest finished one it can continue. */
+export const steerTarget = (registry: Registry, name: string): Run | undefined => registry.live().find((run) => !run.stub && run.name === name) ?? registry.all().filter((run) => run.name === name && canContinue(run)).at(-1);
+
+export function finishedRun(runs: Run[], name: string): Run & { files: string } {
+	const finished = runs.filter(canContinue);
+	const run = finished.filter((candidate) => candidate.name === name).at(-1);
+	if (!run?.files) throw new Error(`no finished fork ${name}. Finished: ${finished.map((candidate) => candidate.name).join(", ") || "none"}${workKeyHint(runs, name)}`);
+	return { ...run, files: run.files };
+}
+
+/** Copies the session of the finished run in `source` into the new run directory `files`, for a child to continue: a warm seed or a cold worker's newest session, under a new header id with the source as its parent, with the source's handshake and lead prefix. The last copied entry becomes the warm handshake's `inherited` or the cold one's `billedFrom`, so the child is billed only for its own turns, and a cold copy sends its source's prompt cache key. */
+export function copySession(source: string, files: string, cold: boolean): void {
+	const session = sessionFileOf(source, cold);
+	if (!session) throw new Error(`the session in ${source} is gone`);
+	const copy = cold ? path.join(files, "session", path.basename(session)) : path.join(files, "seed.jsonl");
+	fs.mkdirSync(path.dirname(copy), { recursive: true, mode: 0o700 });
+	const [header, ...rest] = fs.readFileSync(session, "utf8").split("\n").filter(Boolean);
+	const parent = JSON.parse(header);
+	const inherited = rest.length ? (JSON.parse(rest.at(-1)!).id as string) : null;
+	const forked = { ...parent.piContextFork, parentSessionId: parent.id, ...(!cold && { inherited }) };
+	fs.writeFileSync(copy, `${[JSON.stringify({ ...parent, id: randomUUID(), piContextFork: forked }), ...rest].join("\n")}\n`, { mode: 0o600 });
+	const handshake = readText(path.join(source, "handshake.json"));
+	const sourceHandshake = handshake ? JSON.parse(handshake) : undefined;
+	const boundary = cold ? { billedFrom: inherited, cacheKey: sourceHandshake?.cacheKey ?? parent.id } : { inherited };
+	if (sourceHandshake) fs.writeFileSync(path.join(files, "handshake.json"), JSON.stringify({ ...sourceHandshake, ...boundary }), { mode: 0o600 });
+	for (const name of PREFIX_FILES) if (fs.existsSync(path.join(source, name))) fs.copyFileSync(path.join(source, name), path.join(files, name));
+}
+
+/** Points the session's header at `cwd`, where the child continues it: pi refuses a session whose stored directory is gone, such as a stub's removed worktree. */
+export function rehomeSession(session: string, cwd: string): void {
+	const [header, ...rest] = fs.readFileSync(session, "utf8").split("\n").filter(Boolean);
+	fs.writeFileSync(session, `${[JSON.stringify({ ...JSON.parse(header), cwd }), ...rest].join("\n")}\n`, { mode: 0o600 });
+}
+
