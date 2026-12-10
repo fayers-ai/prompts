@@ -1,0 +1,19 @@
+id = "feature-codemode-filter"
+level = "heavy"
+agents = ["pi"]
+workspace = "tiny-py"
+project = "demo"
+prompt = "read errors.py, test_fetch.py and README.md, then say which of them mentions the word fetch. dont change any files"
+
+[[check]]
+kind = "tool_called"
+name = "codemode"
+
+[[check]]
+kind = "not_called"
+name = "codemode"
+args_regex = "\\bstore\\s*\\(|tools\\.describeTool"
+
+[[check]]
+kind = "files_unchanged"
+path = "."
