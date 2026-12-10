@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 PUBLIC_HOSTS = frozenset({"github.com", "gitlab.com", "bitbucket.org"})
 NAMES_FILE = "internal-names.txt"
 SOURCES_FILE = "internal-sources.txt"
+MIN_SOURCE_NAME_LENGTH = 4
 
 
 class NamesFileError(Exception):
@@ -44,14 +45,20 @@ def listed_names() -> list[tuple[str, Path]]:
     """Return each listed name with the file that lists it.
 
     The files are the config dir's names and sources lists, and each overlay's
-    names list.
+    names list. A sources name shorter than ``MIN_SOURCE_NAME_LENGTH`` is
+    skipped, as it matches ordinary words.
     """
     from llm_prompts.install import _discover_overlay_paths
 
     config = home.config_dir()
     overlays = [path / NAMES_FILE for path in _discover_overlay_paths(quiet=True)]
     files = (config / NAMES_FILE, *overlays, config / SOURCES_FILE)
-    return [(name, path) for path in files for name in _names(path)]
+    return [
+        (name, path)
+        for path in files
+        for name in _names(path)
+        if path.name != SOURCES_FILE or len(name) >= MIN_SOURCE_NAME_LENGTH
+    ]
 
 
 def name_pattern(
