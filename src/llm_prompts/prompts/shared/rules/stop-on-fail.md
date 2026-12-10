@@ -11,6 +11,7 @@ description: Stop and ask for help when a task or tool fails
 - MUST NOT reissue a call a hook or guard blocked unchanged unless the block's message explicitly asks for a retry.
   Where the blocked call was filler (e.g. a standalone `echo`), MUST drop it and make the next real call. MUST NOT send a stand-in that does nothing.
 - After a write is blocked or fails, MUST NOT pass the file's path to a delegate or command as input, or claim the file exists, until a read shows the intended content.
+- A guard or hook block that names a remedy you can follow, such as running a skill, is not a permission denial. Follow the remedy.
 - A permission denial is a hard stop for a delegate. A subagent or teammate whose tool call is denied MUST stop that work. MUST NOT retry it, work around it or take another approach.
   It MUST send its lead the denial's reason text verbatim in quotes (or state that none was given), never paraphrased or summarised.
   Each relay hop MUST pass the quote on unchanged. Main MUST show it to the user verbatim and wait for their direction on that step.
