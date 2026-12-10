@@ -147,6 +147,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
       - if: github.event_name != 'merge_group'
+        continue-on-error: true
         uses: py-cov-action/python-coverage-comment-action@v4.7
         with:
           GITHUB_TOKEN: ${{ github.token }}
