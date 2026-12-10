@@ -47,6 +47,8 @@ Files live in the `llm-prompts` folder of `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, 
 
 `llm-prompts update` moves each tool's files from `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}` into its current folders. A file already in the current folder stays, and so does its old copy. SQLite databases, and folders holding one, stay. `mcp-memory utils migrate-db` moves the memory database from there, unless the current memory database already exists. A failed move makes the update exit non-zero. Nothing moves with `$LLM_PROMPTS_HOME` or `--root`.
 
+`llm-prompts settings get TABLE.KEY` prints a setting's value, else its default. `llm-prompts settings set TABLE.KEY=VALUE` writes one setting to the config file and keeps its other content. After a `set`, run `llm-prompts update` to apply it.
+
 `llm-prompts settings --check` also lists files that llm-prompts, cline-hooks and mcp-memory left at their old paths, such as `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}`. Nothing reads them. The command deletes none of them.
 
 `<config>/internal-names.txt`, `<config>/internal-sources.txt` and each overlay's `internal-names.txt` list names that must not reach a public remote, one per line. A name in `internal-sources.txt` shorter than 4 characters is skipped. `CommitGuard` blocks a push or a gh call that sends one. See [pi.md](pi.md).

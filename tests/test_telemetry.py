@@ -1756,3 +1756,7 @@ def test_a_failed_tool_install_names_its_env_and_a_scrubbed_cause(
 
     assert _props(telemetry_popen)["failed_env"] == sent
     assert _props(telemetry_popen)["failure_detail"] == "error: fetch <redacted>"
+
+
+def test_notice_suggests_the_settings_command() -> None:
+    assert "llm-prompts settings set telemetry.enabled=false" in telemetry._NOTICE

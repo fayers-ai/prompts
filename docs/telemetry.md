@@ -4,7 +4,7 @@ llm-prompts sends anonymous events to PostHog (EU). PostHog derives a coarse loc
 
 ## Turn it off
 
-Set `DO_NOT_TRACK=1`, `LLM_PROMPTS_NO_TELEMETRY=1` or `CI`, or set `enabled = false` under `[telemetry]` in `config.toml`.
+Run `llm-prompts settings set telemetry.enabled=false`, or set `DO_NOT_TRACK=1`, `LLM_PROMPTS_NO_TELEMETRY=1` or `CI`.
 
 - Nothing is sent, written or printed while no agents are installed, or with `--root`.
 - The first run with an agent installed sends nothing and prints a notice.

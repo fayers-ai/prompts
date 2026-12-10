@@ -20,6 +20,7 @@ llm-prompts install <agent>    # set up a new agent (`llm-prompts install --help
 llm-prompts update             # pull new versions and apply changes
 llm-prompts uninstall <agent>  # remove installed files
 llm-prompts settings --check   # print the config and list files left at old paths
+llm-prompts settings set telemetry.enabled=false   # change one setting (`get` reads it)
 llm-prompts --help             # all commands and flags
 ```
 

@@ -39,8 +39,9 @@ _SERVICES = {
 }
 _NOTICE = (
     "llm-prompts sends anonymous usage telemetry after each command. "
-    "Nothing is sent on this run. To opt out, set DO_NOT_TRACK=1 or "
-    "LLM_PROMPTS_NO_TELEMETRY=1, or add `[telemetry]` with `enabled = false` to config.toml. "
+    "Nothing is sent on this run. To opt out, run "
+    "`llm-prompts settings set telemetry.enabled=false`, or set DO_NOT_TRACK=1 or "
+    "LLM_PROMPTS_NO_TELEMETRY=1. "
     "See the README for what is sent."
 )
 
