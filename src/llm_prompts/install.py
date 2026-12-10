@@ -3232,7 +3232,7 @@ def _pi_agent_dialect(
     Args:
         root_dir: This package's own prompts directory.
         overlay_dirs: Overlay prompts directories in priority order.
-        strict_skills: Whether a ``pi_skills`` or ``extensions`` entry that resolves
+        strict_skills: Whether a ``pi_skills`` entry that resolves
             nowhere fails and an ``mcp_read_only`` server is queried for its tools.
 
     Returns:

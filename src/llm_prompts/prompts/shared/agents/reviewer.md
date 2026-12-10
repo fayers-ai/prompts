@@ -4,7 +4,6 @@ description: Read-only reviewer of a finished diff, plan or implementation for c
 disallowedTools: Agent, Write, Edit, NotebookEdit{{ ", ask_user, source_check" if AGENT == "pi" else "" }}
 {% if AGENT == "pi" %}
 pi_skills: git-usage
-extensions: []
 {% endif %}
 mcp_read_only: [memory]
 generate_variants: opus-medium,opus-high

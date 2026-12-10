@@ -5,7 +5,6 @@ disallowedTools: Agent{{ ", ask_user, source_check" if AGENT == "pi" else "" }}
 mcp_read_only: [memory]
 {% if AGENT == "pi" %}
 pi_skills: git-usage, tdd, pi-processes?
-extensions: [@aliou/pi-processes?]
 {% endif %}
 generate_variants: sonnet-low,sonnet-medium,sonnet-high,haiku-low,haiku-medium,haiku-high
 pi_extra_variants: terra-low,terra-medium,terra-high,luna-medium,luna-high
