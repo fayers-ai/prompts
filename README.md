@@ -4,12 +4,12 @@ Installs one shared set of rules, skills, workflows and agents into several LLM 
 
 ## Features
 
-- Each rule and skill is written once and installed into every assistant. A rule can change its text per assistant, or load only when a tool is on your PATH.
-- Hooks are written once too. A [cline-hooks](https://github.com/fayers-ai/hooks) plugin handles one shared event format, and each assistant gets a small adapter to it. See [Frontends](https://github.com/fayers-ai/hooks/blob/main/docs/frontends.md).
-- Guards stop common mistakes, like pushing private names to a public repo or using a tool before reading its skill.
-- [mcp-memory](https://github.com/fayers-ai/memory) shows a memory when a tool call, file or message matches it. While idle, it cleans up stale and duplicate memories. See [Triggers](https://github.com/fayers-ai/memory/blob/main/docs/tools.md#triggers) and [Dreaming](https://github.com/fayers-ai/memory/blob/main/docs/configuration.md#dreaming).
-- In Pi, forks run tasks in the background. A fork starts with a copy of the session, and a writer fork gets its own git worktree. See [Forks](docs/pi.md#forks).
-- A watcher is a cheap model that checks each turn for the things you list in `config.toml`, with no code. A built-in memory watcher finds facts worth saving. See [Watchers](docs/reference.md#maintenance-mode).
+- Rules and skills are written once and installed into every supported assistant. A rule can change its text per assistant, or only load when a tool is installed.
+- Hooks are written once too. [cline-hooks](https://github.com/fayers-ai/hooks) plugins use one shared event format, and each assistant gets a small adapter. See [Frontends](https://github.com/fayers-ai/hooks/blob/main/docs/frontends.md).
+- Guards block common mistakes, like pushing private names to a public repo or using a tool before reading its skill.
+- [mcp-memory](https://github.com/fayers-ai/memory) brings up a memory when a tool call, file or message matches it, and cleans up stale or duplicate memories while idle. See [Triggers](https://github.com/fayers-ai/memory/blob/main/docs/tools.md#triggers) and [Dreaming](https://github.com/fayers-ai/memory/blob/main/docs/configuration.md#dreaming).
+- In Pi, forks run tasks in the background. Each fork gets a copy of the session, and writer forks get their own git worktree. See [Forks](docs/pi.md#forks).
+- Watchers are cheap models that check each turn for things you list in `config.toml`, no code needed. A built-in one picks out facts worth saving to memory. See [Watchers](docs/reference.md#maintenance-mode).
 
   ```toml
   [[watchers]]
@@ -20,9 +20,9 @@ Installs one shared set of rules, skills, workflows and agents into several LLM 
   forgot_instruction = "the agent did something the user or a rule told it not to."
   ```
 
-- In Pi, the agent folds a finished test run or long log into a short summary. See [Extensions](docs/pi.md#extensions).
-- Overlays add your own rules, skills and agents on top of the core set. See [Overlays](docs/reference.md#overlays).
-- More settings: [maintenance mode](docs/reference.md#maintenance-mode), [AFK mode](docs/reference.md#review-limit), [work limit](docs/reference.md#work-limit), [no-yap mode](docs/reference.md#no-yap-mode) and [per-directory settings](docs/reference.md#per-directory-settings).
+- In Pi, the agent swaps finished test runs and long logs for a short summary. See [Extensions](docs/pi.md#extensions).
+- Overlays add your own rules, skills and agents on top of the core ones. See [Overlays](docs/reference.md#overlays).
+- Other settings: [maintenance mode](docs/reference.md#maintenance-mode), [AFK mode](docs/reference.md#review-limit), [work limit](docs/reference.md#work-limit), [no-yap mode](docs/reference.md#no-yap-mode) and [per-directory settings](docs/reference.md#per-directory-settings).
 
 ## Install
 
