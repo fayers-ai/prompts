@@ -1,4 +1,5 @@
 - MUST get the repo's GitHub `owner/name` from its checkout, never guess it: `llm-prompts source {{AGENT}}` gives the path, then `git -C <path> remote get-url origin`.
+- This setup ships only {{ shipped() | join(", ") }}. A problem in any other tool is out of scope. Its fix goes to the user's own config or an overlay.
 - Another overlay's repo is in scope. Its source is the `source` of its `[[tools]]` entry in `${XDG_CONFIG_HOME:-~/.config}/llm-prompts/config.toml` (`$LLM_PROMPTS_HOME/llm-prompts/config/` when set).
 - MUST detect the remote host from that source (or `git remote get-url origin` of its checkout), never from its name.
 - Host is not github.com -> MUST NOT use `gh`. File with that host's own issue tooling only if its docs or `--help` confirm how. Otherwise MUST ask the user how to file there.

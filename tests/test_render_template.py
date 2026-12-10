@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator
+from importlib.metadata import EntryPoint
 from pathlib import Path
+from types import SimpleNamespace
 from typing import ClassVar
 from unittest.mock import patch
 
@@ -13,6 +15,7 @@ import pytest
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 from jinja2 import TemplateSyntaxError
 
+from llm_prompts import install
 from llm_prompts.render.template import (
     _JINJA_ENV,
     _read_text,
@@ -90,6 +93,32 @@ class TestSubstituteVariables:
             == "https://github.com/fayers-ai/memory"
             " https://github.com/fayers-ai/ci fayers-ai/ci"
         )
+
+    @pytest.mark.real_prompts
+    def test_shipped_lists_core_tools_pi_packages_and_overlay_additions(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        overlay = tmp_path / "prompts"
+        (overlay / "pi").mkdir(parents=True)
+        (overlay / "pi" / "settings.json").write_text(
+            json.dumps({"packages": ["npm:@acme/pi-extra@1.0.0"]}), encoding="utf-8"
+        )
+        scripts = [EntryPoint("acme-mcp", "acme_prompts.mcp:main", "console_scripts")]
+        dist = SimpleNamespace(name="acme-prompts", entry_points=scripts)
+        point = SimpleNamespace(name="acme", value="acme_prompts", dist=dist)
+        monkeypatch.setattr(
+            "llm_prompts.render.shipped.entry_points", lambda **_: [point]
+        )
+        core = install.prompts_dir
+        monkeypatch.setattr(
+            "llm_prompts.install.prompts_dir",
+            lambda module: overlay if module == point.value else core(module),
+        )
+
+        names = substitute_variables('{{ shipped() | join(",") }}', {}).split(",")
+
+        overlay_names = {"@acme/pi-extra", "acme", "acme-prompts", "acme-mcp"}
+        assert {*repos.TOOLS, "pi-ask-user", *overlay_names} <= {*names}
 
     def test_review_instructions_copy_states_the_file_structure_limit(self) -> None:
         instructions = (
