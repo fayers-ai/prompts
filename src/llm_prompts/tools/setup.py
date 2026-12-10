@@ -19,7 +19,7 @@ from typing import Any, NamedTuple
 from urllib.parse import unquote, urlparse
 
 from .. import home, telemetry_core
-from ..common.exit_reason import ExitReason, Reason
+from ..common.exit_reason import ExitReason, Reason, exception_type
 from ..common.python_argv import python_argv
 from ..config.file import config_path, load_config
 from ..git.network import run_with_retries
@@ -830,7 +830,7 @@ def _repair_unstartable(env: SharedEnv) -> bool:
             "Update every source checkout, then rerun `llm-prompts update`.",
             file=sys.stderr,
         )
-        raise ExitReason("tool_unstartable")
+        raise ExitReason("tool_unstartable", kind=exception_type(problem))
     return True
 
 

@@ -959,6 +959,35 @@ def test_only_a_fixed_reason_code_is_sent_for_an_exit(
 
 @pytest.mark.usefixtures("stubbed_cli")
 @pytest.mark.parametrize(
+    ("problem", "kind"),
+    [
+        ("ModuleNotFoundError: No module named 'acme_secret'", "ModuleNotFoundError"),
+        ("acme_pkg.AcmeError: acme_secret", "other"),
+        ("exit 3", "other"),
+    ],
+)
+def test_an_unstartable_env_sends_only_its_builtin_exception_type(
+    telemetry_popen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    problem: str,
+    kind: str,
+) -> None:
+    monkeypatch.setattr(setup, "_startup_problem", lambda _: problem)
+    monkeypatch.setattr(setup, "run_keeping_scripts", lambda *_: None)
+    env = setup.SharedEnv("core", [], [], [], [])
+    with patch(
+        "llm_prompts.install.main",
+        side_effect=lambda *_, **__: setup._repair_unstartable(env),
+    ):
+        _main("update")
+
+    assert _props(telemetry_popen)["exit_reason"] == "tool_unstartable"
+    assert _props(telemetry_popen)["error_kind"] == kind
+    assert "acme" not in json.dumps(_events(telemetry_popen))
+
+
+@pytest.mark.usefixtures("stubbed_cli")
+@pytest.mark.parametrize(
     ("reason", "outcome"),
     [
         ("record_locked", "stopped"),

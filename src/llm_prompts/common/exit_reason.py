@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 from typing import Literal, get_args
 
 Reason = Literal[
@@ -63,7 +64,11 @@ class ExitReason(SystemExit):
     """A non-zero exit that names why the command stopped."""
 
     def __init__(
-        self, reason: Reason, message: str | None = None, code: int = 1
+        self,
+        reason: Reason,
+        message: str | None = None,
+        code: int = 1,
+        kind: str | None = None,
     ) -> None:
         """Exit with `code`, or exit 1 with `message` printed to stderr when given.
 
@@ -71,6 +76,16 @@ class ExitReason(SystemExit):
             reason: The fixed code telemetry reports.
             message: Optional text shown to the user, never sent.
             code: The exit status when no message is given.
+            kind: Optional fixed kind of the cause, sent as the error kind.
         """
         super().__init__(message or code)
         self.reason = reason
+        self.kind = kind
+
+
+def exception_type(line: str) -> str:
+    """Return the builtin exception class that starts `line`, else "other"."""
+    name = line.partition(":")[0].strip()
+    builtin = getattr(builtins, name, None)
+    is_exception = isinstance(builtin, type) and issubclass(builtin, BaseException)
+    return name if is_exception else "other"

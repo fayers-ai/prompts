@@ -494,7 +494,11 @@ class Run(AbstractContextManager["Run"]):
         """Report the outcome of the finished command."""
         failed = exc is not None and not (isinstance(exc, SystemExit) and not exc.code)
         if failed and isinstance(exc, SystemExit):
-            self.exit_reason = exc.reason if isinstance(exc, ExitReason) else "other"
+            self.exit_reason, self.error_kind = (
+                (exc.reason, exc.kind or self.error_kind)
+                if isinstance(exc, ExitReason)
+                else ("other", self.error_kind)
+            )
         if failed and self.outcome == "ok":
             self.outcome = (
                 "stopped"
