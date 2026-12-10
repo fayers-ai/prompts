@@ -48,7 +48,7 @@ _LOCK_POLL_SECONDS = 0.05
 _DEBOUNCED_TASK_START_SOURCES = frozenset({"resume", "compact"})
 _AUTO_UPDATE_STARTED = (
     "llm-prompts is updating in the background. "
-    "Reload once it finishes to use the new version."
+    "Reload once it finishes to use the new version. Only sessions already running need it. A new session loads it."
 )
 _AUTO_UPDATE_SKIPPED = {
     "check-failed": "its update check failed. Run `llm-prompts update`.",

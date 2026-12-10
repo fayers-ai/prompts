@@ -115,7 +115,8 @@ def is_subagent(kwargs: dict[str, object]) -> bool:
 
 def _advice(frontend: str) -> str:
     return (
-        "Run reload_now at a safe point. With a large context, rewind or "
+        "Only a session already running needs a reload. A new session loads "
+        "them. Run reload_now at a safe point. With a large context, rewind or "
         "compact_now first, as a reload breaks the prompt cache."
         if frontend == "pi"
         else "Start a new session to load them."

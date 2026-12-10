@@ -1308,7 +1308,7 @@ class TestUpdateCheckOnTaskStart:
         assert result is not None
         assert result.notes[-1] == _AUTO_UPDATE_STARTED
         assert "updating in the background" in result.user_notes[0].user_text
-        assert "Reload once it finishes" in _AUTO_UPDATE_STARTED
+        assert "Only sessions already running need it" in _AUTO_UPDATE_STARTED
 
     def test_task_start_does_not_auto_update_after_a_failed_check(
         self, tmp_path: Path

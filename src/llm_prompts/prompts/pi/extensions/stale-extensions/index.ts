@@ -66,7 +66,7 @@ export default function (pi: ExtensionAPI) {
 		if (!changed.length || key === noted) return;
 		noted = key;
 		const names = changed.slice(0, 5).join(", ") + (changed.length > 5 ? `, and ${changed.length - 5} more` : "");
-		pending = `[extensions] The installed pi extensions changed on disk since this session loaded them (${names}). This session still runs the old code. Run reload_now at a safe point. With a large context, rewind or compact_now first, as a reload breaks the prompt cache.`;
+		pending = `[extensions] The installed pi extensions changed on disk since this session loaded them (${names}). This session still runs the old code. Only a session already running needs a reload, as a new session loads them. Run reload_now at a safe point. With a large context, rewind or compact_now first, as a reload breaks the prompt cache.`;
 	});
 	pi.on("before_agent_start", () => {
 		if (!pending) return;
