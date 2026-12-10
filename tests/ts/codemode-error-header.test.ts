@@ -67,6 +67,7 @@ for (const [label, output, code, hint, tools = []] of [
 	["structured-content-read", `Script error:\n${UNDEFINED_READ}`, "return r.structuredContent.slice(0, 5)", "read r.content[0].text"],
 	["mcp-not-a-function", "Script error:\nTypeError: not a function", "return (await tools.mcp__srv__search({})).slice(0, 5)", "an MCP result is an object"],
 	["mcp-not-found", "Script error:\nError: Entity 'task/x' not found in project p", "await tools.mcp__memory__get_entity_with_relations({})", "a search or list result"],
+	["memory-missing-target", "Script error:\nError: Target entity 'feature/afk-mode' not found in project p", "await tools.mcp__memory__create_entities({})", "search_nodes for the feature/ name, or create it in the same call"],
 	["other-error", `Script error:\nError: boom`, "return r.structuredContent.id"],
 	["validation-known-tool", `Script error:\n${VALIDATION}`, "", "ReadActions args: action: string, stage: string | string[], mode, ids: string[] (required: action)", [READ_ACTIONS]],
 	["object-printed", "a :: [object Object]", "", "a value printed as [object Object]"],

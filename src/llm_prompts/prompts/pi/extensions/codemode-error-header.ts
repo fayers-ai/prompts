@@ -15,6 +15,7 @@ const HINTS = [
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bALL_TOOLS\s*\.\s*\w+\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*(?:\{[^}]*?)?\b\1` + STRING_CALL), hint: ITEM_HINT },
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bfor\s*\(\s*(?:const|let|var)\s+(\w+)\s+of\s+ALL_TOOLS\s*\)[^}]*?\b\1` + STRING_CALL), hint: ITEM_HINT },
 	{ error: /^TypeError: .*not a function/, code: /\btools\.mcp__/, hint: "Hint: an MCP result is an object, not a string: read its fields, or JSON.stringify it first" },
+	{ error: /^Error: Target entity .* not found/, code: /\btools\.mcp__memory__create_entities\b/, hint: "Hint: a relation target does not exist: search_nodes for the feature/ name, or create it in the same call" },
 	{ error: /^Error: .*\bnot found\b/i, code: /\btools\.mcp__/, hint: "Hint: take each name or ID from a search or list result, or the server's list or tools command - never guess it" },
 	{ error: /MCP request timed out/, hint: "Hint: MCP call timed out: retry it inside this script (loop with a short backoff), not in a new turn" },
 ];
