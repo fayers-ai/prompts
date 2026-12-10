@@ -8,6 +8,7 @@ import net from "node:net";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { readJson } from "./pi-context/installed.ts";
 
 type Mode = "block" | "log";
 type Plugin = { name: string; root: string };
@@ -31,14 +32,6 @@ let extensionRoots: string[] = [];
 let notifyContext: ExtensionContext | undefined;
 const notified = new Set<string>();
 const patchedDispatchers = new WeakSet<object>();
-
-function readJson(file: string): Record<string, unknown> {
-	try {
-		return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
-	} catch {
-		return {};
-	}
-}
 
 function readConfig(): { config: Record<string, unknown>; problem?: string } {
 	try {

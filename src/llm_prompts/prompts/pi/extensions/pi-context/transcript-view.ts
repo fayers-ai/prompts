@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Input, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { errorMessage } from "../core/value/index.js";
 import { RESULTS_TYPE } from "./background.ts";
 import { steerTarget } from "./fork.ts";
 import { membersOf, type LiveView } from "./live-view.ts";
@@ -122,7 +123,7 @@ async function openForks(pi: ExtensionAPI, ctx: ExtensionContext, registry: Regi
 						status = theme.fg("success", outcome);
 						pi.sendMessage({ customType: RESULTS_TYPE, content: `the user sent fork ${name}: ${JSON.stringify(text)}. ${outcome}`, display: true }, { deliverAs: "nextTurn" });
 					},
-					(error: unknown) => (status = theme.fg("error", `refused: ${error instanceof Error ? error.message : String(error)}`)),
+					(error: unknown) => (status = theme.fg("error", `refused: ${errorMessage(error)}`)),
 				).finally(() => tui.requestRender());
 			};
 			const refresh = () => {

@@ -22,6 +22,11 @@ export function projectPath(target: string): string {
 	return path.join(root, path.relative(dir, path.resolve(target)));
 }
 
+/** The JSON object in `file`, or `{}` when it is missing or invalid. */
+export function readJson(file: string): Record<string, unknown> {
+	try { return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>; } catch { return {}; }
+}
+
 /** One value of the installed `pi-context/forks.json`, or undefined when the file or key is missing. With `target`, the value under the longest key of its `projects` map that holds `projectPath(target)` and sets `key` comes first. */
 export function installedValue(key: string, agentDir = getAgentDir(), target?: string): unknown {
 	let forks: { projects?: Record<string, Record<string, unknown>> } & Record<string, unknown>;
