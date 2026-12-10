@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">508 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">508<span class="text"> run</span></button>
+            <span class="text">513 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">513<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_contribute_worktrees_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 17:28 +0000
+            created at 2026-12-10 17:31 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -1361,6 +1361,19 @@
     <p class="pln"><span class="n"><a id="t1279" href="#t1279">1279</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1280" href="#t1280">1280</a></span><span class="t">    <span class="key">assert</span> <span class="nam">url</span> <span class="op">==</span> <span class="str">&quot;https://x/pull/9&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1281" href="#t1281">1281</a></span><span class="t">    <span class="nam">sent</span><span class="op">.</span><span class="nam">assert_called_once_with</span><span class="op">(</span><span class="nam">via</span><span class="op">=</span><span class="str">&quot;contribute&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1282" href="#t1282">1282</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1283" href="#t1283">1283</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1284" href="#t1284">1284</a></span><span class="t"><span class="key">def</span> <span class="nam">test_a_failed_pr_create_prints_gh_stderr</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1285" href="#t1285">1285</a></span><span class="t">    <span class="nam">fake_subprocess</span><span class="op">:</span> <span class="nam">FakeSubprocess</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1286" href="#t1286">1286</a></span><span class="t">    <span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1287" href="#t1287">1287</a></span><span class="t">    <span class="nam">capsys</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">CaptureFixture</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1288" href="#t1288">1288</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1289" href="#t1289">1289</a></span><span class="t">    <span class="nam">fake_subprocess</span><span class="op">.</span><span class="nam">on</span><span class="op">(</span><span class="str">&quot;gh&quot;</span><span class="op">,</span> <span class="str">&quot;pr&quot;</span><span class="op">,</span> <span class="str">&quot;create&quot;</span><span class="op">,</span> <span class="nam">returncode</span><span class="op">=</span><span class="num">1</span><span class="op">,</span> <span class="nam">stderr</span><span class="op">=</span><span class="str">&quot;gh: no can do\n&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1290" href="#t1290">1290</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1291" href="#t1291">1291</a></span><span class="t">    <span class="key">with</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">raises</span><span class="op">(</span><span class="nam">subprocess</span><span class="op">.</span><span class="nam">CalledProcessError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1292" href="#t1292">1292</a></span><span class="t">        <span class="nam">contribute</span><span class="op">.</span><span class="nam">_open_pr</span><span class="op">(</span><span class="nam">tmp_path</span><span class="op">,</span> <span class="str">&quot;origin/main&quot;</span><span class="op">,</span> <span class="str">&quot;topic&quot;</span><span class="op">,</span> <span class="str">&quot;me:&quot;</span><span class="op">,</span> <span class="str">&quot;t&quot;</span><span class="op">,</span> <span class="op">[</span><span class="op">]</span><span class="op">,</span> <span class="nam">body</span><span class="op">=</span><span class="str">&quot;b&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1293" href="#t1293">1293</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1294" href="#t1294">1294</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;gh: no can do&quot;</span> <span class="key">in</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">err</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -1370,7 +1383,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_contribute_worktrees_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 17:28 +0000
+            created at 2026-12-10 17:31 +0000
         </p>
     </div>
 </footer>
