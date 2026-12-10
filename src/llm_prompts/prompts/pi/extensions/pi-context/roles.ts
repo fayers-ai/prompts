@@ -382,7 +382,7 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		const verdict = scripts.get(parentToolCallId ?? "");
 		const blocked = verdict ?? measure.tokens >= (typeof settings.tokens === "number" ? settings.tokens : DEFAULT_GROWTH_TOKENS);
 		if (parentToolCallId) scripts.set(parentToolCallId, blocked);
-		if (blocked) return { block: true, reason: verdict ? "Not run: an earlier call in this codemode script hit the inline-work guard." : `~${Math.round(measure.tokens / 1000)}K tokens of context grew inline since the last fork or checkpoint rewind. Nothing in this call ran. checkpoint rewind the finished work, or fork one reader for the next lookup. A mark does not reset this.` };
+		if (blocked) return { block: true, reason: verdict ? "Not run: the inline-work guard blocked this codemode script. checkpoint rewind the finished work, then rerun the script, or fork one reader for it." : `~${Math.round(measure.tokens / 1000)}K tokens of context grew inline since the last fork or checkpoint rewind. Nothing in this call ran. checkpoint rewind the finished work, then retry this call, or fork one reader for the next lookup. A mark does not reset this.` };
 		for (const value of values) targets.add(value);
 		return undefined;
 	});

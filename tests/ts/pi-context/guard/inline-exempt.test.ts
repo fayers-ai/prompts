@@ -52,6 +52,6 @@ describe("inline-work guard exemptions", () => {
 		const s = await guardSession();
 		await s.work(3);
 		const reason = (await s.attempt("bash", { command: "pwd" }))?.reason ?? "";
-		assert.match(reason, /^~1K tokens of context grew inline since the last fork or checkpoint rewind\. Nothing in this call ran\. checkpoint rewind the finished work, or fork one reader for the next lookup\. A mark does not reset this\.$/);
+		assert.match(reason, /^~1K tokens of context grew inline since the last fork or checkpoint rewind\. Nothing in this call ran\. checkpoint rewind the finished work, then retry this call, or fork one reader for the next lookup\. A mark does not reset this\.$/);
 	});
 });
