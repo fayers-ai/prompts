@@ -1,5 +1,5 @@
-// Shows context use, the prompt cache, the tokens billed since Claude Code started with their pace, the cost, and the pending asks as rows of the status line, adds the asks tool to pin and resolve them, and answers /asks and /state without a model turn.
-import { askEvent, askLines, listAsks, openAsks } from '../core/asks.js'
+// Shows context use, the prompt cache, the tokens billed since Claude Code started with their pace, the cost, and the pending asks as rows of the status line, adds the asks tool to pin and resolve them, and answers /asks and /state without a model turn, and /answer to resolve an ask and send its answer.
+import { answerEvent, askEvent, askLines, listAsks, openAsks } from '../core/asks.js'
 import { askRows, formatGit, GIT_STATUS_ARGS, group, paceLabel, trackRate, usageRow } from '../core/status.js'
 
 const BILLED_TOKEN_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']
@@ -48,11 +48,23 @@ export async function registerTools($) {
     },
   })
   await $.command.register({ name: 'asks', description: 'List the pending asks' })
+  await $.command.register({ name: 'answer', description: 'Answer a pending ask: /answer <id> <text>' })
   await $.command.register({ name: 'state', description: 'Show the git branch and the pending asks' })
 }
 
 export function register(on) {
   on('command.run', { command: 'asks' }, async () => ({ text: listAsks(events) }))
+  on('command.run', { command: 'answer' }, async ($, e) => {
+    try {
+      const { event, message } = answerEvent(events, e.args)
+      events.push(event)
+      $.ui.invalidate('ui.render')
+      await $.session.append({ message: { type: 'user', name: 'fai.answer', content: [{ type: 'text', text: message }] } })
+      return { text: `answered ${event.id}` }
+    } catch (error) {
+      return { text: error.message }
+    }
+  })
   on('command.run', { command: 'state' }, async ($) => ({ text: await stateView($) }))
 
   on('tool.call', { tool: 'mcp__fai__asks' }, async ($, e) => {

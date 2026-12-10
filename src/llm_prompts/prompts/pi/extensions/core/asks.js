@@ -55,3 +55,19 @@ export function askEvent(events, { action, id = "", text, options }) {
 	}
 	return { event: { action, id }, confirmation: `ask ${id} resolved` };
 }
+
+/**
+ * Check a `/answer <id> <text>` call against the log. It builds the event that resolves the ask and the message that carries the answer.
+ * @param {AskEvent[]} events
+ * @param {string} args
+ * @returns {{ event: AskEvent & { id: string }, message: string }}
+ * @throws {Error} where there is no open ask, the id is unknown or the text is missing
+ */
+export function answerEvent(events, args) {
+	const open = openAsks(events);
+	if (!open.length) throw new Error("no pending asks");
+	const [, id = "", text = ""] = args.trim().match(/^(\S*)\s*([\s\S]*)$/) ?? [];
+	if (!id || !text) throw new Error(`usage: /answer <id> <text>. Open asks: ${askLines(open).join(" | ")}`);
+	if (!open.some((ask) => ask.id === id)) throw new Error(`unknown ask "${id}". Open asks: ${open.map((ask) => ask.id).join(", ")}`);
+	return { event: { action: "resolve", id }, message: `Answer to ${id}: ${text}` };
+}

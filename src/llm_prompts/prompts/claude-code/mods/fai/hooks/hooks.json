@@ -1,4 +1,4 @@
 {
-  "description": "Shows context use, prompt cache, token total and pace, and pending asks under the prompt, keeps the no-yap mode, adds the consult tool and the fork and fork_resume tools, whose reader agents may not edit files and whose writer agents land their commits on the main checkout, hides the tools that wait on a user from a session nothing draws, sends each main turn to the configured watchers and adds their findings to the next prompt, and answers /asks, /state and /watcher.",
+  "description": "Shows context use, prompt cache, token total and pace, and pending asks under the prompt, keeps the no-yap mode, adds the consult tool and the fork and fork_resume tools, whose reader agents may not edit files and whose writer agents land their commits on the main checkout, hides the tools that wait on a user from a session nothing draws, sends each main turn to the configured watchers and adds their findings to the next prompt, and answers /asks, /answer, /state and /watcher.",
   "modules": ["./index.js"]
 }

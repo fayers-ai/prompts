@@ -8,19 +8,32 @@ const ROOT = "/work/repo";
 function fakeSession() {
 	const registered: string[] = [];
 	const run = async (_argv: string[], options?: { cwd?: string }) => (options?.cwd === ROOT ? { exitCode: 0, stdout: PORCELAIN, stderr: "" } : { exitCode: 128, stdout: "", stderr: "not a git repository" });
-	const $ = { tool: { register: async () => {} }, command: { register: async ({ name }: { name: string }) => registered.push(name) }, ui: { invalidate: () => {} }, process: { run }, session: { root: async () => ROOT }, env: { get: async () => undefined }, fs: { read: async () => { throw new Error("no file"); } } };
-	return { $, registered };
+	const appended: unknown[] = [];
+	const $ = { session: { root: async () => ROOT, append: async (m: unknown) => appended.push(m) }, tool: { register: async () => {} }, command: { register: async ({ name }: { name: string }) => registered.push(name) }, ui: { invalidate: () => {} }, process: { run }, env: { get: async () => undefined }, fs: { read: async () => { throw new Error("no file"); } } };
+	return { $, registered, appended };
 }
 
 test("the asks command lists the pinned asks", async () => {
 	const mod = await loadMod("index.js");
 	const { $, registered } = fakeSession();
 	await Promise.all(mod.fire("session.start", $, {}));
-	assert.deepEqual(registered, ["asks", "state", "watcher"]);
+	assert.deepEqual(registered, ["asks", "answer", "state", "watcher"]);
 	const run = async () => (await Promise.all(mod.fire("command.run", $, { command: "asks", args: "" })))[0].text;
 	assert.equal(await run(), "no pending asks");
 	await Promise.all(mod.fire("tool.call", $, { action: "add", text: "ok to push?" }));
 	assert.equal(await run(), "a1: ok to push?");
+});
+
+test("the answer command resolves the ask and sends the answer as a user message", async () => {
+	const mod = await loadMod("index.js");
+	const { $, appended } = fakeSession();
+	const run = async (args: string) => (await Promise.all(mod.fire("command.run", $, { command: "answer", args })))[0].text;
+	await Promise.all(mod.fire("tool.call", $, { action: "add", text: "ok to push?" }));
+	assert.match(await run("zz hi"), /unknown ask "zz"/);
+	assert.deepEqual(appended, []);
+	assert.equal(await run("a1 yes"), "answered a1");
+	assert.deepEqual(appended, [{ message: { type: "user", name: "fai.answer", content: [{ type: "text", text: "Answer to a1: yes" }] } }]);
+	assert.equal((await Promise.all(mod.fire("command.run", $, { command: "asks", args: "" })))[0].text, "no pending asks");
 });
 
 test("the state command shows git and the pinned asks without a model turn", async () => {
