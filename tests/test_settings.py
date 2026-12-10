@@ -12,7 +12,7 @@ from support.git_repo import git
 from llm_prompts import telemetry_core
 from llm_prompts.cli import main
 from llm_prompts.config import tool_settings
-from llm_prompts.config.settings import configured
+from llm_prompts.config.settings import SETTINGS, configured, parse_value
 
 
 @pytest.fixture(autouse=True)
@@ -69,7 +69,7 @@ def test_check_prints_values_with_defaults(
         "work.max_in_flight = 3 (default)\n"
         "work.afk_max_in_flight = 10 (default)\n"
         f"work.issue_repos = {configured('work.issue_repos')} (default)\n"
-        "mcp.full_schema_servers =  (default)\n"
+        "mcp.full_schema_servers = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
         "context.ceiling_tokens = 160000 (default)\n"
         "context.nudge_tokens = 25000 (default)\n"
@@ -440,3 +440,62 @@ def test_check_lists_project_overrides_and_rejects_bad_ones(
         'projects."~/git/b".forks.max_readers is not a per-project setting',
         'projects."git/c" must be an absolute path or start with ~',
     ]
+
+
+def test_check_shows_a_list_setting_as_a_toml_list(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    isolated_config_dir: Path,
+) -> None:
+    _write_config(
+        isolated_config_dir,
+        '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
+        '[mcp]\nfull_schema_servers = ["memory", "docs"]\n',
+    )
+
+    assert _run(monkeypatch, "--check") in (None, 0)
+
+    assert 'mcp.full_schema_servers = ["memory", "docs"]\n' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", ["[1]", "3", '["memory", 2]'])
+def test_check_rejects_a_list_setting_that_is_not_names(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    isolated_config_dir: Path,
+    value: str,
+) -> None:
+    _write_config(
+        isolated_config_dir,
+        '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
+        f"[mcp]\nfull_schema_servers = {value}\n",
+    )
+
+    assert _run(monkeypatch, "--check") == 1
+
+    error = capsys.readouterr().err
+    assert "mcp.full_schema_servers must be a list of strings" in error
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('["memory", "docs"]', ["memory", "docs"]),
+        ("memory, docs", ["memory", "docs"]),
+        ("memory docs", ["memory", "docs"]),
+    ],
+)
+def test_parse_value_reads_a_list_as_a_toml_array_or_separated_names(
+    text: str, expected: list[str]
+) -> None:
+    setting = next(s for s in SETTINGS if s.key == "full_schema_servers")
+
+    assert parse_value(setting, text) == expected
+
+
+@pytest.mark.parametrize("text", ["[1]", "[oops"])
+def test_parse_value_rejects_a_list_that_is_not_names(text: str) -> None:
+    setting = next(s for s in SETTINGS if s.key == "full_schema_servers")
+
+    with pytest.raises(ValueError, match="must be a list of strings"):
+        parse_value(setting, text)

@@ -199,7 +199,14 @@ def test_fork_limits_hold_the_issue_repos_setting(
 
 
 @pytest.mark.parametrize(
-    ("value", "expected"), [('"memory  docs"', ["memory", "docs"]), ('""', None)]
+    ("value", "expected"),
+    [
+        ('["memory", "docs"]', ["memory", "docs"]),
+        ("[]", None),
+        ('"memory  docs"', ["memory", "docs"]),
+        ('"memory, docs"', ["memory", "docs"]),
+        ('""', None),
+    ],
 )
 def test_fork_limits_hold_the_full_schema_servers_setting(
     isolated_config_dir: Path, value: str, expected: list[str] | None

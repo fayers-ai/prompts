@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from cline_hooks.plugins.file_structure import MAX_FILE_LINES
 
@@ -15,6 +15,7 @@ from ..pi.context_settings import PI_COUNTS, PI_SETTINGS
 from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import config_path, read_config, redact_credentials
 from .projects import PROJECTS, project_entries, project_value
+from .values.lists import as_list, parse_list, toml_value
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,12 +30,16 @@ def at_least_one(name: str, value: int) -> int:
     return value
 
 
+Value = bool | int | float | str | tuple[str, ...]
+"""A setting's default: a scalar, or a tuple for a setting that holds a list of strings."""
+
+
 class Setting(NamedTuple):
-    """One scalar config key, the value used when the file leaves it out, what it does, and whether installed prompts read it."""
+    """One config key, the value used when the file leaves it out, what it does, and whether installed prompts read it."""
 
     table: str
     key: str
-    default: bool | int | float | str
+    default: Value
     description: str
     rendered: bool = False
     per_project: bool = False
@@ -151,8 +156,8 @@ SETTINGS = (
     Setting(
         "mcp",
         "full_schema_servers",
-        "",
-        "Space-separated MCP server names whose tools the pi codemode MCP tool list shows with every arg and its full nested type, uncapped. Each listed server makes the base context larger.",
+        (),
+        "MCP server names whose tools the pi codemode MCP tool list shows with every arg and its full nested type, uncapped. Each listed server makes the base context larger.",
         rendered=True,
     ),
     Setting(
@@ -283,7 +288,7 @@ SECTIONS = {
 
 
 def configured(name: str, path: str | Path | None = None) -> bool | int | float | str:
-    """Return a setting's value for ``path`` from ``[projects]``, else from its table in the config file, else its default.
+    """Return a scalar setting's value for ``path`` from ``[projects]``, else from its table in the config file, else its default.
 
     Args:
         name: The setting as ``table.key``.
@@ -295,23 +300,37 @@ def configured(name: str, path: str | Path | None = None) -> bool | int | float 
     setting = {f"{s.table}.{s.key}": s for s in SETTINGS}[name]
     config = read_config()
     if path is not None:
-        value = project_value(name, path, config)
-        if value is not None:
-            return value
+        override = project_value(name, path, config)
+        if override is not None:
+            return override
     table = config.get(setting.table)
-    return (
+    value = (
         table.get(setting.key, setting.default)
         if isinstance(table, dict)
         else setting.default
     )
+    return cast("bool | int | float | str", value)
 
 
-def parse_value(setting: Setting, text: str) -> int | float | str:
-    """Return ``text`` as the value ``setting`` takes: itself for a text setting, else a number.
+def configured_list(name: str) -> list[str]:
+    """Return a list setting's value from its table in the config file, else its default.
 
     Raises:
-        ValueError: When the text is not that kind of number.
+        KeyError: When no setting has that name.
     """
+    return as_list(configured(name))
+
+
+def parse_value(setting: Setting, text: str) -> int | float | str | list[str]:
+    """Return ``text`` as the value ``setting`` takes: itself for a text setting, a list for a list setting, else a number.
+
+    A list is a TOML array or names split by commas or spaces.
+
+    Raises:
+        ValueError: When the text is not that kind of value.
+    """
+    if isinstance(setting.default, tuple):
+        return parse_list(f"{setting.table}.{setting.key}", text)
     if isinstance(setting.default, str):
         return text
     whole = type(setting.default) is int
@@ -320,10 +339,6 @@ def parse_value(setting: Setting, text: str) -> int | float | str:
     except ValueError:
         kind = "whole number" if whole else "number"
         raise ValueError(f"{setting.table}.{setting.key} must be a {kind}") from None
-
-
-def _toml_value(value: Any) -> str:
-    return str(value).lower() if isinstance(value, bool) else str(value)
 
 
 def _entries(title: str, entries: Any) -> list[str]:
@@ -353,18 +368,18 @@ def report(config: dict[str, Any]) -> list[str]:
         table = table if isinstance(table, dict) else {}
         name = f"{setting.table}.{setting.key}"
         if setting.key in table:
-            lines.append(f"{name} = {_toml_value(table[setting.key])}")
+            lines.append(f"{name} = {toml_value(table[setting.key])}")
         else:
-            lines.append(f"{name} = {_toml_value(setting.default)} (default)")
+            lines.append(f"{name} = {toml_value(setting.default)} (default)")
         if name == "reviews.max_in_flight" and isinstance(table.get("repos"), dict):
             lines.extend(
-                f"reviews.repos.{scope} = {_toml_value(limit)}"
+                f"reviews.repos.{scope} = {toml_value(limit)}"
                 for scope, limit in table["repos"].items()
             )
     return [
         *lines,
         *(
-            f'{PROJECTS}."{key}".{name} = {_toml_value(value)}'
+            f'{PROJECTS}."{key}".{name} = {toml_value(value)}'
             for key, name, value in project_entries(config)
         ),
         "",

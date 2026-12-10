@@ -72,7 +72,7 @@ test = "just test"  # optional, local checkouts: run after update rebases local 
 - When a reinstall leaves the tools unable to start or missing a script, `setup` and `update` put back the previous install. While they reinstall, the tool scripts, such as `cline-hook`, run that previous install. If an update is killed before it ends, run `llm-prompts-recover` to put it back.
 - `test` runs after `update` changes a local main. A failure or a timeout only prints a warning with how to undo it.
 - `llm-prompts settings --check` prints every key with its default and the telemetry install id.
-- `llm-prompts settings` runs full screen in the terminal's own text and background colours and shows the settings as one list, with each `reviews.repos` repo, each `projects` path with its per-project settings, and each `[[tools]]` and `[[plugins]]` entry on its own lines. A per-project setting left empty shows the global value. Enter switches a true/false setting or edits a value, `a` adds a repo, a path or an entry, `d` resets a value or removes a repo, a path or an entry, shift+up and shift+down move an entry, and ctrl+s reviews and saves.
+- `llm-prompts settings` runs full screen in the terminal's own text and background colours and shows the settings as one list, with each `reviews.repos` repo, each `projects` path with its per-project settings, and each `[[tools]]` and `[[plugins]]` entry on its own lines. A per-project setting left empty shows the global value. Enter switches a true/false setting or edits a value, with a list written as a TOML array or as names split by commas or spaces, `a` adds a repo, a path or an entry, `d` resets a value or removes a repo, a path or an entry, shift+up and shift+down move an entry, and ctrl+s reviews and saves.
 - `llm-prompts settings` also shows and edits the settings of cline-hooks and mcp-memory, and saves each to that tool's own config file. A tool lists its settings through an `llm_prompts.settings` entry point named after it. That entry point returns `{"config_file": ..., "schema": ...}`, where `schema` is the JSON schema of its settings. A tool without one shows `<tool>: update it to show its settings`. It edits top-level booleans, numbers, strings and lists of those, with list items separated by commas or written as a TOML array. It shows a table or a field of several types as not editable here, and marks a file value its schema rejects as invalid.
 
 ### Automatic updates
@@ -159,11 +159,11 @@ issue_repos = "owner/repo other/repo"
 
 ### MCP tool list
 
-In pi, the codemode MCP tool list shows each tool's required args, and its optional args where the entry stays short. For each server in `full_schema_servers`, it shows every arg with its full nested type and no caps. Each listed server makes the base context larger. The default is empty:
+In pi, the codemode MCP tool list shows each tool's required args, and its optional args where the entry stays short. For each server in `full_schema_servers`, it shows every arg with its full nested type and no caps. Each listed server makes the base context larger. The value is a list of server names, and a string of names split by commas or spaces also works. The default is empty:
 
 ```toml
 [mcp]
-full_schema_servers = "memory docs"
+full_schema_servers = ["memory", "docs"]
 ```
 
 ### Long sessions

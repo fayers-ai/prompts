@@ -9,8 +9,9 @@ from tomlkit import TOMLDocument
 
 from llm_prompts.config.projects import PROJECTS, project_entries, project_errors
 from llm_prompts.config.settings import SETTINGS, Setting
+from llm_prompts.config.values.lists import toml_value
 
-Value = bool | int | float | str | None
+Value = bool | int | float | str | list[str] | None
 
 
 Projects = dict[str, dict[Setting, Value]]
@@ -23,8 +24,8 @@ PATH_HINT = "~/path"
 
 
 def plain(value: object) -> str:
-    """Return ``value`` as the editor shows it, with booleans in TOML case."""
-    return str(value).lower() if isinstance(value, bool) else str(value)
+    """Return ``value`` as the editor shows it, as the settings report does."""
+    return toml_value(value)
 
 
 def project_settings(config: dict[str, Any]) -> Projects:
