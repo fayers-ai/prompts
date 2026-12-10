@@ -43,3 +43,27 @@ export function resolveAgent(agent: string, agentDir = getAgentDir()): { name: s
 	if (!excluded) throw new Error(`agent ${name} needs an excludeTools line in agents/${name}.md: run llm-prompts update`);
 	return { name, model: `${variant.model}:${thinking}`, role: excluded[1].includes('"write"') ? "reader" : "writer" };
 }
+
+/** The skill directories, relative to the agent dir's `skills` directory, of the skills that `agents/<name>.md` lists by name: each from `skills/<skill>`, else from an installed pi package. A skill found nowhere, or a missing or unreadable file, gives none. */
+export function agentSkills(name: string | undefined, agentDir = getAgentDir()): string[] {
+	if (!name) return [];
+	let listed: string[];
+	try {
+		listed = JSON.parse(/^skills:(.*)$/m.exec(fs.readFileSync(path.join(agentDir, "agents", `${name}.md`), "utf8"))?.[1] ?? "[]");
+	} catch {
+		return [];
+	}
+	const skills = path.join(agentDir, "skills"), modules = path.join(agentDir, "npm", "node_modules");
+	const names = (dir: string): string[] => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+	const installed = names(modules).flatMap((pkg) => (pkg.startsWith("@") ? names(path.join(modules, pkg)).map((sub) => path.join(pkg, sub)) : [pkg])).sort();
+	return listed.flatMap((skill) => {
+		const found = [path.join(skills, skill), ...installed.map((pkg) => path.join(modules, pkg, "skills", skill))].find((dir) => fs.existsSync(path.join(dir, "SKILL.md")));
+		return found ? [path.relative(skills, found)] : [];
+	});
+}
+
+/** The role with the skills of agent type `name` added after its own. */
+export const withAgentSkills = <R extends { skills: string[] }>(role: R, name: string | undefined): R => {
+	const skills = agentSkills(name);
+	return skills.length ? { ...role, skills: [...new Set([...role.skills, ...skills])] } : role;
+};

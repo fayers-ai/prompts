@@ -25,9 +25,7 @@ from llm_prompts.install import (
     _parse_roles,
     _passes_gate,
     _pi_agent_dir,
-    _pi_core_base_extensions,
     _pi_extension_settings,
-    _pi_package_dir,
     _PiRuleBundle,
     _split_npm_source,
     _validate_rule_conditions,
@@ -754,20 +752,14 @@ class TestPiExtensions:
         source = overlay / "pi" / "extensions" / "acme-guard.ts"
         source.parent.mkdir(parents=True)
         source.write_text("pi.registerProvider(x)\n", encoding="utf-8")
-        agent = overlay / "shared" / "agents" / "a.md"
-        agent.parent.mkdir(parents=True)
-        agent.write_text("---\nname: a\nextensions: []\n---\n\nb\n", encoding="utf-8")
         installed = home / ".pi" / "agent" / "extensions" / "acme-guard.ts"
-        listed = home / ".pi" / "agent" / "agents" / "a.md"
 
         _install(home, manifest, [overlay])
         assert installed.read_text(encoding="utf-8") == "pi.registerProvider(x)\n"
-        assert str(installed) in _frontmatter(listed)["extensions"]
 
         source.unlink()
         _install(home, manifest, [overlay])
         assert not installed.exists()
-        assert str(installed) not in _frontmatter(listed)["extensions"]
 
     def test_core_net_guard_extension_is_installed(self, pi_home: Path) -> None:
         source = _CORE_FRAGMENT.parent / "extensions" / "net-guard.ts"
@@ -1778,7 +1770,6 @@ class TestPiAgents:
         path = pi_home / ".pi" / "agent" / "agents" / "Explore.md"
         explore = _frontmatter(path)
         assert "bash" not in explore["tools"]
-        assert explore["inheritProjectContext"] is False
         assert explore["model"] == "haiku"
         assert "thinking: off\n" in path.read_text(encoding="utf-8")
 
@@ -2177,9 +2168,6 @@ class TestHerdsmanAgents:
             "codemode",
         ]
         assert coordinator["thinking"] == "low"
-        assert coordinator["inheritGlobalContext"] is False
-        assert coordinator["inheritProjectContext"] is True
-        assert coordinator["systemPromptMode"] == "append"
 
         reasoner = _frontmatter(agents / "reasoner.md")
         assert reasoner["excludeTools"] == ["write", "edit", "mcp__memory__*"]
@@ -2187,14 +2175,10 @@ class TestHerdsmanAgents:
         assert worker["excludeTools"][0] == "agent"
         checker = _frontmatter(agents / "eagle-vision-checker-haiku-low.md")
         explore = _frontmatter(agents / "Explore.md")
-        for omitting in (checker, explore):
-            assert omitting["inheritGlobalContext"] is False
-            assert omitting["inheritProjectContext"] is False
-        for inheriting in (coordinator, reasoner, worker):
-            assert inheriting["inheritGlobalContext"] is False
-            assert inheriting["inheritProjectContext"] is True
+        dead = {"extensions", "noExtensions", "inheritSkills", "systemPromptMode"}
+        dead |= {"inheritGlobalContext", "inheritProjectContext"}
         for frontmatter in (coordinator, reasoner, worker, checker, explore):
-            assert frontmatter["systemPromptMode"] == "append"
+            assert not dead & frontmatter.keys()
         for frontmatter in (coordinator, reasoner, worker, checker, explore):
             assert (
                 not {
@@ -2222,26 +2206,17 @@ class TestHerdsmanAgents:
         agent_dir = home / ".pi" / "agent"
         agents = agent_dir / "agents"
 
-        def skill(name: str) -> str:
-            return str(agent_dir / "skills" / name / "SKILL.md")
-
-        assert _frontmatter(agents / "reasoner.md")["inheritSkills"] is True
         worker = _frontmatter(agents / "worker.md")
-        assert worker["inheritSkills"] is True
-        assert worker["skills"] == [
-            skill("git-usage"),
-            skill("tdd"),
-            str(packaged / "skills" / "pi-processes" / "SKILL.md"),
-        ]
+        assert worker["skills"] == ["git-usage", "tdd", "pi-processes"]
         assert {"agent", "ask_user", "source_check"} <= set(worker["excludeTools"])
         assert "process" not in worker["excludeTools"]
         surveyor = _frontmatter(agents / "surveyor.md")
-        assert surveyor["skills"] == [skill("git-usage")]
+        assert surveyor["skills"] == ["git-usage"]
         assert {"write", "edit", "ask_user"} <= set(surveyor["excludeTools"])
         assert "process" not in surveyor["excludeTools"]
         assert "NotebookEdit" not in surveyor["excludeTools"]
         reviewer = _frontmatter(agents / "reviewer.md")
-        assert reviewer["skills"] == [skill("git-usage")]
+        assert reviewer["skills"] == ["git-usage"]
         assert reviewer["excludeTools"][:3] == ["agent", "write", "edit"]
         assert "process" not in reviewer["excludeTools"]
 
@@ -2268,101 +2243,6 @@ class TestHerdsmanAgents:
         assert _install(tmp_path / "home", tmp_path / "installed.json", [overlay])
         assert "mystery" in capsys.readouterr().err
 
-    @pytest.mark.parametrize("v", ["[x, y]", "[\"x\", 'y']"])
-    def test_extensions_list_limits_extensions(self, tmp_path: Path, v: str) -> None:
-        agents = tmp_path / "o/shared/agents"
-        agents.mkdir(parents=True)
-        (agents / "a.md").write_text(f"---\nname: a\nextensions: {v}\n---\n\nb\n")
-        extensions = tmp_path / "h/.pi/agent/extensions"
-        extensions.mkdir(parents=True)
-        (extensions / "x.ts").touch()
-        (extensions / "y").mkdir()
-        _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o"])
-        fm = _frontmatter(tmp_path / "h/.pi/agent/agents/a.md")
-        assert fm["noExtensions"] is True
-        assert fm["extensions"][:2] == [str(extensions / "x.ts"), str(extensions / "y")]
-
-    def test_missing_extension_fails_unless_optional(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        agents = tmp_path / "o/shared/agents"
-        agents.mkdir(parents=True)
-        (agents / "a.md").write_text("---\nname: a\nextensions: gone?\n---\n\nb\n")
-        _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o"])
-        assert "gone" not in (tmp_path / "h/.pi/agent/agents/a.md").read_text()
-        (agents / "a.md").write_text("---\nname: a\nextensions: gone\n---\n\nb\n")
-        assert _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o"])
-        assert "gone" in capsys.readouterr().err
-
-    def test_base_extensions_join_every_list_once(self, tmp_path: Path) -> None:
-        (tmp_path / "o/pi").mkdir(parents=True)
-        (tmp_path / "o/pi/agent-extensions.json").write_text('["base", "builtin:a"]')
-        agents = tmp_path / "o/shared/agents"
-        agents.mkdir(parents=True)
-        (agents / "a.md").write_text("---\nname: a\nextensions: builtin:a\n---\n\nb\n")
-        extensions = tmp_path / "h/.pi/agent/extensions"
-        extensions.mkdir(parents=True)
-        (extensions / "base.ts").touch()
-        _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o"])
-        fm = _frontmatter(tmp_path / "h/.pi/agent/agents/a.md")
-        assert fm["extensions"].count("builtin:a") == 1
-        assert str(extensions / "base.ts") in fm["extensions"]
-
-    def test_provider_entries_of_configured_packages_join_every_list(
-        self, tmp_path: Path
-    ) -> None:
-        agents = tmp_path / "o/shared/agents"
-        agents.mkdir(parents=True)
-        (agents / "a.md").write_text("---\nname: a\nextensions: []\n---\n\nb\n")
-        agent_dir = tmp_path / "h/.pi/agent"
-        provider = "pi.registerProvider(x)"
-        manifest = '{"pi": {"extensions": ["./src/i.ts"]}}'
-        for package, source in (
-            ("npm/node_modules/prov", provider),
-            ("npm/node_modules/plain", "x"),
-            ("git/github.com/o/g", provider),
-            ("git/github.com/o/h", provider),
-            ("local", provider),
-        ):
-            (agent_dir / package / "src").mkdir(parents=True)
-            (agent_dir / package / "package.json").write_text(manifest)
-            (agent_dir / package / "src/i.ts").write_text(source)
-        (agent_dir / "npm/node_modules/plain/other.ts").write_text(provider)
-        (agent_dir / "npm/node_modules/bare/extensions").mkdir(parents=True)
-        (agent_dir / "npm/node_modules/bare/extensions/e.ts").write_text(provider)
-        (agent_dir / "extensions").mkdir()
-        (agent_dir / "extensions/p.ts").write_text(provider)
-        sources = [
-            "npm:prov@1",
-            "npm:plain",
-            "npm:bare",
-            "git:https://github.com/o/g",
-            "git:github.com/o/h@feat/x",
-            "./local",
-        ]
-        (agent_dir / "settings.json").write_text(json.dumps({"packages": sources}))
-        _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o"])
-        fm = _frontmatter(agent_dir / "agents/a.md")
-        assert fm["extensions"][-5:] == [
-            str(agent_dir / "npm/node_modules/prov/src/i.ts"),
-            str(agent_dir / "git/github.com/o/g/src/i.ts"),
-            str(agent_dir / "git/github.com/o/h/src/i.ts"),
-            str(agent_dir / "local/src/i.ts"),
-            str(agent_dir / "extensions/p.ts"),
-        ]
-
-    def test_fresh_install_resolves_extensions_it_installs(
-        self, tmp_path: Path
-    ) -> None:
-        agents = tmp_path / "o/shared/agents"
-        agents.mkdir(parents=True)
-        (agents / "a.md").write_text("---\nname: a\nextensions: net-guard\n---\n\nb\n")
-        _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o"])
-        fm = _frontmatter(tmp_path / "h/.pi/agent/agents/a.md")
-        assert fm["extensions"][0] == str(
-            tmp_path / "h/.pi/agent/extensions/net-guard.ts"
-        )
-
     @pytest.mark.parametrize(
         ("models", "made"), [('{"zeta": "p/z"}', True), ("{}", False)]
     )
@@ -2384,18 +2264,7 @@ class TestHerdsmanAgents:
         _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o"])
         assert (agents / "a.md").exists()
         skills = _frontmatter(agents / "a.md")["skills"]
-        assert [Path(s).parent.name for s in skills] == ["git-usage", "tdd"]
-
-    def test_additions_keep_extension_brackets_without_duplicates(
-        self, tmp_path: Path
-    ) -> None:
-        agents = _install_with_additions(
-            tmp_path,
-            "extensions: [builtin:x]",
-            {"extensions": ["builtin:x", "builtin:z"]},
-        )
-        extensions = _frontmatter(agents / "a.md")["extensions"]
-        assert extensions[:2] == ["builtin:x", "builtin:z"]
+        assert skills == ["git-usage", "tdd"]
 
     @pytest.mark.usefixtures("core_tree")
     def test_additions_variants_stay_managed_when_the_size_guard_skips_the_agent(
@@ -2422,7 +2291,7 @@ class TestHerdsmanAgents:
             )
         _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o", tmp_path / "p"])
         worker = tmp_path / "h/.pi/agent/agents/worker.md"
-        skills = [Path(s).parent.name for s in _frontmatter(worker)["skills"]]
+        skills = _frontmatter(worker)["skills"]
         assert skills == ["git-usage", "tdd", "pickup", "todos"]
 
 
@@ -2796,14 +2665,6 @@ class TestPiRoleRules:
         )
         assert "@../rules/zz_core.md" in text.split("---\n", 2)[2].splitlines()
 
-    @pytest.mark.usefixtures("core_tree")
-    def test_global_context_is_not_inherited_but_project_context_is(
-        self, herdsman_home: Path
-    ) -> None:
-        worker = _frontmatter(herdsman_home / "agents" / "worker.md")
-        assert worker["inheritGlobalContext"] is False
-        assert worker["inheritProjectContext"] is True
-
 
 class TestPiLoadWhenRules:
     @pytest.fixture
@@ -3019,13 +2880,10 @@ class TestPiRoleSelection:
     def test_explicit_rules_isolated_and_custom_sources(self, agent_dir: Path) -> None:
         agents = agent_dir / "agents"
         assert _references(agents / "explicit.md") == ["zz_core.md"]
-        assert _frontmatter(agents / "explicit.md")["inheritProjectContext"] is False
         assert _references(agents / "isolated.md") == []
-        assert _frontmatter(agents / "isolated.md")["inheritProjectContext"] is False
         assert _references(agents / "Explore.md") == []
         custom = _references(agents / "custom.md")
         assert custom == sorted(p.name for p in (agent_dir / "rules").glob("*.md"))
-        assert _frontmatter(agents / "custom.md")["inheritProjectContext"] is True
 
     @pytest.mark.usefixtures("core_tree")
     def test_installs_under_a_custom_agent_directory(
@@ -3347,7 +3205,6 @@ class TestPiPackageInstallFailure:
     def overlay(self, tmp_path: Path) -> Path:
         """Return an overlay whose agent needs the extension of a declared package."""
         root = _overlay(tmp_path / "overlay", ["npm:acme-ext@1.0.0"])
-        (root / "pi" / "agent-extensions.json").write_text('["acme-ext"]')
         (root / "pi" / "seed").mkdir()
         (root / "pi" / "seed" / "acme.json").write_text('{"seeded": true}')
         (root / "shared" / "agents").mkdir(parents=True)
@@ -3471,7 +3328,7 @@ class TestToolInstallIsolation:
         overlay = _overlay(tmp_path / "overlay", [])
         (overlay / "shared" / "agents").mkdir(parents=True)
         (overlay / "shared" / "agents" / "a.md").write_text(
-            "---\nname: a\nextensions: gone\n---\n\nb\n"
+            "---\nname: a\npi_skills: gone\n---\n\nb\n"
         )
         (overlay / "shared" / "rules").mkdir()
         (overlay / "shared" / "rules" / "r.md").write_text("rule\n")
@@ -3630,14 +3487,6 @@ class TestPiPackageRemoval:
         assert "npm:acme-ext" in removed
         assert "npm:user-ext" not in removed
         assert "`pi remove npm:acme-ext`" in capsys.readouterr().err
-
-
-def test_permission_system_is_optional_until_its_package_is_on_disk() -> None:
-    package = "@gotgenes/pi-permission-system"
-    root_dir = prompts_dir("llm_prompts")
-    assert f"{package}?" in _pi_core_base_extensions(root_dir)
-    _pi_package_dir(package).mkdir(parents=True)
-    assert package in _pi_core_base_extensions(root_dir)
 
 
 class TestOnlyExtension:
