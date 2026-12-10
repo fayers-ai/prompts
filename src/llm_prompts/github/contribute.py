@@ -491,16 +491,21 @@ def unrecorded_warning(repo: Path, entries: Sequence[WorktreeEntry]) -> str | No
     """Warn about the unrecorded local branches whose content has not landed on the base, newest first.
 
     Only a branch checked out in a worktree or with a commit in the last ``UNRECORDED_DAYS`` days counts, and ``backup/`` branches and branches with an open PR never do.
+    A repo with no remote has no base, so it never warns.
     """
     base = base_ref(repo)
-    rows = _git(
-        "for-each-ref",
-        f"--no-merged={base}",
-        "--sort=-committerdate",
-        "--format=%(committerdate:unix)%09%(objectname)%09%(refname:short)",
-        "refs/heads",
-        repo=repo,
-    ).splitlines()
+    rows = (
+        _git(
+            "for-each-ref",
+            f"--no-merged={base}",
+            "--sort=-committerdate",
+            "--format=%(committerdate:unix)%09%(objectname)%09%(refname:short)",
+            "refs/heads",
+            repo=repo,
+        ).splitlines()
+        if _git_cached(repo, "remote")
+        else []
+    )
     if not rows:
         return None
     key = _repo_key(repo)
