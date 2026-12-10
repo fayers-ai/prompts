@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.23.0](https://github.com/fayers-ai/prompts/compare/v0.22.0...v0.23.0) (2026-12-10)
+
+
+### Features
+
+#### compact-now
+
+* list finished reloads, restarts and directory changes after compaction ([#2296](https://github.com/fayers-ai/prompts/issues/2296)) ([ad5a9b5](https://github.com/fayers-ai/prompts/commit/ad5a9b5883dd59685edacdaed87156e73a762acc))
+
+#### install
+
+* tell running sessions what an update changed ([#2306](https://github.com/fayers-ai/prompts/issues/2306)) ([1d82364](https://github.com/fayers-ai/prompts/commit/1d82364bdb2c679a6c215410a668b024504e535e))
+
+#### mcp-hints
+
+* add a fix hint to a HogQL error in a posthog result ([#2302](https://github.com/fayers-ai/prompts/issues/2302)) ([64b7caa](https://github.com/fayers-ai/prompts/commit/64b7caa984a75c092a034b1a2c156417c95a1186))
+
+#### setup
+
+* install a tool with the extras its [[tools]] entry lists ([#2303](https://github.com/fayers-ai/prompts/issues/2303)) ([7916812](https://github.com/fayers-ai/prompts/commit/79168125f58f51c0ec1d5763dba941820c28124f))
+
+#### watcher
+
+* add context sources and isolate option ([#2298](https://github.com/fayers-ai/prompts/issues/2298)) ([f455464](https://github.com/fayers-ai/prompts/commit/f455464abf64c449c2262db4710ea8c0cfcf2aaa))
+* let an overlay add watcher context sources ([#2307](https://github.com/fayers-ai/prompts/issues/2307)) ([542b2ce](https://github.com/fayers-ai/prompts/commit/542b2ce067f9e9b7ad15cbc39cfd068ffde9e517))
+
+#### watchers
+
+* let watchers call MCP tools and add a distill watcher ([#2283](https://github.com/fayers-ai/prompts/issues/2283), fayers-ai/memory[#506](https://github.com/fayers-ai/prompts/issues/506)) ([#2308](https://github.com/fayers-ai/prompts/issues/2308)) ([6c30377](https://github.com/fayers-ai/prompts/commit/6c30377eaa330675a58898323606ca9fec68bed4))
+
+
+### Bug Fixes
+
+#### afk-state
+
+* keep a headless session off AFK ([#2305](https://github.com/fayers-ai/prompts/issues/2305)) ([7f4f74c](https://github.com/fayers-ai/prompts/commit/7f4f74c26e6e0659ceca78137fc840705dc37821))
+
+#### auto-update
+
+* name why an update failed and retry it on a new release ([#2295](https://github.com/fayers-ai/prompts/issues/2295)) ([e601513](https://github.com/fayers-ai/prompts/commit/e6015138c0b7745cbf0b60ef365d098aaa2c95e8))
+
+#### reply-quote
+
+* render a mid-message reply quote ([#2291](https://github.com/fayers-ai/prompts/issues/2291)) ([bb44173](https://github.com/fayers-ai/prompts/commit/bb441739c792d2175cb5180541d2b45bebf3949c))
+
+#### update
+
+* show each release as its changelog link ([#2304](https://github.com/fayers-ai/prompts/issues/2304)) ([08ea768](https://github.com/fayers-ai/prompts/commit/08ea768559b069efdd9e695eee45f4f9a90facd1))
+* skip restarting an unloaded mcp-memory service ([#2294](https://github.com/fayers-ai/prompts/issues/2294)) ([c5d14a2](https://github.com/fayers-ai/prompts/commit/c5d14a2f4b3eb6038a05eca48cf96512474cff9b))
+
 ## [0.22.0](https://github.com/fayers-ai/prompts/compare/v0.21.0...v0.22.0) (2026-12-10)
 
 
