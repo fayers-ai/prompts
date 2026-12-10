@@ -87,7 +87,7 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
         '[watchers.flags]\nslow = "a slow tool."\n'
         '[[watchers]]\nname = "linker"\ntools = ["mcp__memory__search_nodes"]\nafter = "memory"\n'
         '[watchers.flags]\nlinked = "a link."\n'
-        '[work]\nissue_repos = ["acme/app"]\n'
+        '[work]\nissue_repos = ["acme/app"]\nwatcher = true\nwatcher_model = "p/cheap"\n'
     )
 
     _install(home, tmp_path / "installed.json")
@@ -97,6 +97,13 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
     assert values["memoryWatcher"] is True
     assert values["memoryWatcherModel"] == "haiku"
     assert values["memoryWatcherBudgetUsd"] == 1
+    assert values["workWatcher"] is True
+    assert values["workWatcherModel"] == "haiku"
+    assert "workWatcherDryRun" not in values
+    assert values["workWatcherFlags"] == {
+        "overlap_issue": "link the issue",
+        "overlap_fork": "reuse the fork",
+    }
     assert [(each["name"], each["model"]) for each in values["watchers"]] == [
         ("forgetting", "haiku"),
         ("tools", "claude-sonnet-5"),

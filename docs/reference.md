@@ -263,6 +263,15 @@ linked = "each relation you created."
 
 The `fai` mods plugin runs no tool watchers.
 
+The built-in work watcher checks each lead turn against the work asks, open issues, live forks and memory tasks. `work.watcher = true` turns it on, on `work.watcher_model`, and `work.watcher_budget_usd` caps its spend. It flags work that has no ask (`new_ask`) and work that overlaps an existing ask, open issue or live fork (`overlap_ask`, `overlap_issue`, `overlap_fork`). A turn that already holds a `work add` is not sent to it. `work.watcher_dry_run` defaults to true. In dry run the watcher sees the same prompt and tools, but each action it finds is only logged, as `would: work add: "..."`, in `/watcher`, the saved watcher state and the watcher telemetry event (outcome `would`), and no note goes to the agent. Set it to false to send each finding to the agent as a note. A `[[watchers]]` entry takes `dry_run = true` for the same behaviour. The `fai` mod runs the work watcher too, without work asks to compare against:
+
+```toml
+[work]
+watcher = true
+watcher_model = "<provider>/<id>"
+watcher_dry_run = false
+```
+
 With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `memory.watcher_claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watchers]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`:
 
 ```toml

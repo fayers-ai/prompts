@@ -101,7 +101,7 @@ export function toolFollowUp(pi, { watching, watcherModel, charge, affordable, s
 		ended = true;
 		for (const child of children) child.kill();
 	});
-	const toolWatchers = (/** @type {C} */ ctx, /** @type {Watcher} */ after) => registry().filter((each) => each.after === after.name && watching(ctx, each));
+	const toolWatchers = (/** @type {C} */ ctx, /** @type {Watcher} */ after) => registry().filter((each) => each.after === after.name && !each.dry && watching(ctx, each));
 	/** @type {(ctx: C, after: Watcher, lines: string[], turn: string, failures: string[]) => Promise<{ watcher: Watcher, lines: string[] }[]>} */
 	const followUp = async (ctx, after, lines, turn, failures) => {
 		const tooled = lines.length && !ended ? toolWatchers(ctx, after) : [];

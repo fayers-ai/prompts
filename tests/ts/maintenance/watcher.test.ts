@@ -527,6 +527,15 @@ describe("tool watchers", () => {
 		assert.match(argv[argv.indexOf("--system-prompt") + 1], /Link each candidate\./);
 	});
 
+	test("starts no child for a dry run tool watcher", async () => {
+		const custom = { name: "linker", flags: { memory_added: "a fact it wrote." }, tools: ["mcp__memory__search_nodes"], after: "memory", model: "cheap/small", dryRun: true };
+		fs.rmSync(record, { force: true });
+		const { turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", watchers: [custom] });
+		await turn("always use uv");
+		await settle(note);
+		assert.ok(!fs.existsSync(record));
+	});
+
 	test("adds the text of each context source a tool watcher names to its child's message", async () => {
 		registerSource("tool-known", async () => "issue 7 tracks uv");
 		const custom = { name: "linker", flags: { memory_added: "a fact it wrote." }, tools: ["mcp__memory__search_nodes"], after: "memory", task: "Link each candidate.", model: "cheap/small", context: ["tool-known"] };

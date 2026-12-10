@@ -1,5 +1,5 @@
 // Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
-import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, sourceNotes, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
+import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, skipsTurn, sourceNotes, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
 import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, shortlist } from '../../core/readers/index.js'
 import '../../core/watcher-sources/index.js'
 import { forkTasks } from '../agents/fork.js'
@@ -36,7 +36,7 @@ async function ask($, model, group, turn) {
       const lines = (call.found?.[watcher.name] ?? []).map(findingLine(watcher))
       state.calls++
       state.recent = [...state.recent, ...lines].slice(-RECENT_FINDINGS)
-      findings.push(...lines)
+      if (!watcher.dry) findings.push(...lines)
     }
   }
   $.ui.invalidate('ui.render')
@@ -54,8 +54,9 @@ export async function watchTurn($, e) {
   seen = messages.length
   inFlight = true
   const turn = turnLines(fresh).join('\n')
-  const keys = [...new Set(live.map(groupKey))]
-  Promise.all(keys.map((key) => live.filter((watcher) => groupKey(watcher) === key)).map((group) => ask($, group[0].model, group, turn))).finally(() => {
+  const run = live.filter((watcher) => !skipsTurn(watcher, turn))
+  const keys = [...new Set(run.map(groupKey))]
+  Promise.all(keys.map((key) => run.filter((watcher) => groupKey(watcher) === key)).map((group) => ask($, group[0].model, group, turn))).finally(() => {
     inFlight = false
   })
 }
@@ -71,7 +72,7 @@ async function readConfig($) {
 
 const summary = (watcher) =>
   [
-    `${watcher.label}: ${watcher.on ? watcher.model || 'no model' : 'off'}, ${states.get(watcher.name).calls} calls`,
+    `${watcher.label}: ${watcher.on ? (watcher.model || 'no model') + (watcher.dry ? ' (dry run)' : '') : 'off'}, ${states.get(watcher.name).calls} calls`,
     ...states.get(watcher.name).recent,
     ...sourceNotes(watcher),
   ].join('\n')
