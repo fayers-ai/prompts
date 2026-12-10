@@ -9,7 +9,6 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar, Self
 
-from ...telemetry_core import read_config
 from ..core.source import Fields, WatchError
 from . import rest
 from .dequeues import Dequeues
@@ -20,6 +19,7 @@ from .pr.blockers import (
     merge_blockers,
 )
 from .pr.reviews import approved, review_required
+from .pr.jobs import ADVISORY_JOBS, advisory_job, ignored_statuses, workflow_run_id
 from .pr.runs import current_runs
 from .pr.suites import copilot_review, required_checks, settle_ci
 from .github_triage import is_expected
@@ -28,31 +28,10 @@ from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare, ut
 FAILED_CONCLUSIONS = frozenset(
     {"failure", "timed_out", "action_required", "startup_failure"}
 )
-ADVISORY_JOBS = {
-    ".github/workflows/project-automation.yml": "automate / rebase-queue",
-    ".github/workflows/pr-event.yml": "record",
-}
-DEFAULT_IGNORED_STATUSES = ("codeowner-review",)
 UNBLOCKED_STATUS = "unblocked"
 STATUS_REPOST_SECONDS = 300
 STUCK_SECONDS = 3600
 REVIEW_CONFIG = ".github/review.json"
-
-
-def _advisory_job(workflow_run: dict[str, Any]) -> str | None:
-    """The name of the job that runs outside CI in workflow_run's workflow, if any."""
-    return ADVISORY_JOBS.get(str(workflow_run.get("path", "")).split("@")[0])
-
-
-def _ignored_statuses() -> set[str]:
-    """The commit status contexts that wait on a person, from `ignore_statuses` under `[watch]`."""
-    watch = read_config().get("watch")
-    names = watch.get("ignore_statuses") if isinstance(watch, dict) else None
-    if names is None:
-        return set(DEFAULT_IGNORED_STATUSES)
-    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
-        raise WatchError("`ignore_statuses` under `[watch]` must be a list of strings.")
-    return set(names)
 
 
 def _ci(
@@ -71,15 +50,20 @@ def _ci(
             for run in current
         )
         for item in failed
-    ) or any(run["conclusion"] in FAILED_CONCLUSIONS for run in current):
+    ) or any(
+        run["conclusion"] in FAILED_CONCLUSIONS and "workflow_started" not in run
+        for run in current
+    ):
         return "fail"
     if any(
         run["status"] != "completed"
         and (run.get("started_at") or now()) < now(STUCK_SECONDS)
         for run in current
+    ) or any(
+        (run.get("workflow_started") or now()) < now(STUCK_SECONDS) for run in current
     ):
         return "stuck"
-    ignored = _ignored_statuses() | (
+    ignored = ignored_statuses() | (
         {UNBLOCKED_STATUS}
         if DEPENDENCY_LABEL in labels
         and not set(blocking_labels(labels)) - {CHECKS_LABEL}
@@ -88,7 +72,9 @@ def _ci(
     machine = [item for item in statuses if item["context"] not in ignored]
     if (
         failed
-        or any(run["status"] != "completed" for run in current)
+        or any(
+            run["status"] != "completed" or "workflow_started" in run for run in current
+        )
         or any(item["state"] == "pending" for item in machine)
     ):
         return "pending"
@@ -266,19 +252,28 @@ class GithubPrSource(CachedRest):
         """Whether run is the rebase-queue job of the project automation workflow or the PR event record job."""
         return (
             run["name"] in ADVISORY_JOBS.values()
-            and _advisory_job(self._workflow_run(run) or {}) == run["name"]
+            and advisory_job(self._workflow_run(run) or {}) == run["name"]
         )
 
     def _workflow_run(self, run: dict[str, Any]) -> dict[str, Any] | None:
         """The workflow run behind run, or None where it cannot be read."""
-        ids = re.search(r"/actions/runs/(\d+)/", run.get("details_url") or "")
-        if not ids:
+        run_id = workflow_run_id(run)
+        if not run_id:
             return None
         try:
-            data, _ = self._get(f"repos/{self._repo}/actions/runs/{ids[1]}")
+            data, _ = self._get(f"repos/{self._repo}/actions/runs/{run_id}")
         except WatchError:
             return None
         return data if isinstance(data, dict) else None
+
+    def _with_workflow_status(self, run: dict[str, Any]) -> dict[str, Any]:
+        """Tag a failed run whose workflow run has not completed with when that run started."""
+        if run["conclusion"] not in FAILED_CONCLUSIONS:
+            return run
+        data = self._workflow_run(run)
+        if not data or data.get("status") in {None, "completed"}:
+            return run
+        return {**run, "workflow_started": data.get("run_started_at") or ""}
 
     def _concluded(self, suite: dict[str, Any], conclusion: str) -> bool:
         """Whether suite ended with conclusion, outside the project automation and PR event workflows and Copilot review runs."""
@@ -291,7 +286,7 @@ class GithubPrSource(CachedRest):
         except WatchError:
             return True
         return not any(
-            _advisory_job(run) or copilot_review(run)
+            advisory_job(run) or copilot_review(run)
             for run in data.get("workflow_runs", [])
         )
 
@@ -344,7 +339,7 @@ class GithubPrSource(CachedRest):
             optional=True,
         )
         return any(run.get("workflow_unknown") for run in runs) or any(
-            run.get("status") != "completed" and not _advisory_job(run)
+            run.get("status") != "completed" and not advisory_job(run)
             for run in (workflow_runs or {}).get("workflow_runs", [])
         )
 
@@ -386,6 +381,7 @@ class GithubPrSource(CachedRest):
                 if not self._is_advisory(run)
             ]
         )
+        runs = [self._with_workflow_status(run) for run in runs]
         statuses = self._get_all(f"{commit}/status{PAGE}", "statuses")
         ci = _ci(runs, statuses, labels, pull.get("updated_at") or "")
         if (ci == "cancelled" and self._rerun_may_follow(sha, runs)) or (
@@ -394,7 +390,7 @@ class GithubPrSource(CachedRest):
             ci = "pending"
         missing = (
             required_checks(self._rules(pull))
-            - _ignored_statuses()
+            - ignored_statuses()
             - {run["name"] for run in runs}
             - {item["context"] for item in statuses}
             if ci in {"pass", "none"}
