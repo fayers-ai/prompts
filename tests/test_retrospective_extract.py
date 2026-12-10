@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -543,7 +544,11 @@ def test_usage_counts_each_entry_once_per_model(
     _write_jsonl(
         pi / "pi-context" / "fork.jsonl",
         [
-            {**_pi_start("f"), "timestamp": "2026-12-01T10:00:00.000Z"},
+            {
+                **_pi_start("f"),
+                "timestamp": "2026-12-01T10:00:00.000Z",
+                "piContextFork": {"parentSessionId": "p"},
+            },
             *parent[1:],
             _pi_turn("f1", 2, model="haiku", cost=0.25),
             {
@@ -710,3 +715,28 @@ def test_recurring_failures_do_not_repeat_first_session_errors(
         "first failure",
         "second failure",
     ]
+
+
+def test_session_count_takes_only_forks_of_chosen_sessions(
+    mod: ModuleType, homes: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, pi = homes
+    forks = {"team": "chosen", "member": "team", "other-fork": "other"}
+    for name in ("other", "chosen"):
+        _write_jsonl(
+            pi / "r" / f"{name}.jsonl", [_pi_start(name), _pi_turn(f"{name}1", 1)]
+        )
+    for name, parent in forks.items():
+        _write_jsonl(
+            pi / "pi-context" / f"{name}.jsonl",
+            [
+                {**_pi_start(name), "piContextFork": {"parentSessionId": parent}},
+                _pi_turn(f"{name}1", 2, model=name),
+            ],
+        )
+    os.utime(pi / "r" / "other.jsonl", (0, 0))
+
+    result = _run(mod, capsys, "--sessions", "1")
+
+    assert result["sessions_analysed"] == 1
+    assert sorted(result["usage"]["by_model"]) == ["member", "opus", "team"]
