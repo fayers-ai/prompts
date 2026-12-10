@@ -456,6 +456,15 @@ describe("inline-work guard", () => {
 		assert.deepEqual(blocks, [false, false, true]);
 	});
 
+	test("does not count a delegate's call forwarded under a fork call that ended in a finished codemode script", async () => {
+		const s = await guardSession();
+		await s.script([["fork", {}, 0]]);
+		const forkId = `${s.entries.filter((e: any) => e.message?.toolName === "codemode").at(-1).message.toolCallId}/0`;
+		await s.ext.fire("tool_execution_end", { toolName: "mcp__semble__search", toolCallId: "fwd1", parentToolCallId: forkId, result: { content: [{ type: "text", text: "x".repeat(6000) }] }, isError: false });
+		await s.run("checkpoint", { action: "rewind" }, 0, { details: { action: "rewind", target: "-1" } });
+		assert.equal(await s.run("ls"), false);
+	});
+
 	test("blocks work in a headless session too", async () => {
 		const s = await guardSession(undefined, { hasUI: false });
 		await s.work(3);
