@@ -29,13 +29,18 @@ Items marked "Off by default" need a setting in `config.toml`. Run `llm-prompts 
 ### Every assistant
 
 - Write a rule or skill once, and every supported assistant gets it. A rule can change its text per assistant, or load only when a tool is installed.
-- Guards stop common agent mistakes. They block a push that leaks private names to a public repo or skips review and tests, and two sessions editing the same checkout. See [Plugins](https://github.com/fayers-ai/hooks/blob/main/docs/plugins.md).
-- Hooks are written once too, and each assistant runs them through a small adapter. See [cline-hooks](https://github.com/fayers-ai/hooks).
 - `llm-prompts watch` waits on a PR's CI, reviews and comments, so the agent doesn't poll. See [Reference](docs/reference.md).
-- Code quality checks flag changed code that fails ruff, eslint or pylint, or runs too long. Off by default. See [Code quality checks](docs/reference.md#code-quality-checks).
 - Overlays add your own rules, skills and agents on top of the core ones. See [Overlays](docs/reference.md#overlays).
 - Updates install themselves at session start. See [Automatic updates](docs/reference.md#automatic-updates).
 - `llm-prompts dev benchmark` runs the same tasks on two versions of the prompts and compares the results. See [Benchmark](docs/benchmark.md).
+
+### Hooks
+
+- Hooks are written once, and [cline-hooks](https://github.com/fayers-ai/hooks) runs them for every supported assistant.
+- Guards block risky or wrong tool calls before they run. Examples are `rm -f`, a commit that overlaps an unpushed one, and two sessions editing the same checkout. See [Plugins](https://github.com/fayers-ai/hooks/blob/main/docs/plugins.md).
+- On Pi, guards also block a push that leaks private names to a public repo, or that skips review and tests.
+- Notes add context to the session when it needs it, such as a `HANDOFF.md` left by the last session, or a warning as the context fills up.
+- On Pi, code quality checks flag changed code that fails ruff, eslint or pylint, or runs too long. Off by default. See [Code quality checks](docs/reference.md#code-quality-checks).
 
 ### Memory
 
