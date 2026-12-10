@@ -1,11 +1,12 @@
 // The watcher registry: the built-in watchers and the custom ones of pi-context/forks.json, the call each joins and the turns each skips. Keep it free of pi imports.
 
 /**
- * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], actions: string[], dry: boolean, skip?: string, after?: string, task?: string, afkQuiet?: boolean, run?: number, act?: string }} Watcher
+ * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], actions: string[], dry: boolean, trigger: "turn" | "user_message", skip?: string, after?: string, task?: string, afkQuiet?: boolean, run?: number, act?: string }} Watcher
  * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, its model and budget setting names, the custom type of the session entry that saves its findings, if any, whether its findings wake an idle lead, the names of the context sources it reads, and whether its call is its own, not shared with other watchers on its model.
  * An `afkQuiet` watcher is not watching while its session is AFK, and a watcher with a `run` is asked only once that many user turns passed since its session start or its last finding.
  * A dry watcher logs each action as "would: ..." and takes none, and a turn whose delta matches its `skip` pattern is not watched.
  * An action watcher checks each call of its `actions` tools before it runs, in place of the turn's delta.
+ * Its `trigger` is "turn" to watch each turn's delta at its end, or "user_message" to watch each user message as it arrives.
  * A tool watcher also has the MCP tools it may call, the watcher whose findings it acts on in place of the turn's own call, and its task.
  */
 /** The built-in watchers, each with its pi-context/forks.json on, model and budget keys and its config.toml table. */
@@ -28,6 +29,7 @@ const BUILT_IN = [
 		table: "frustration",
 		forks: ["frustrationWatcher", "frustrationWatcherModel", "frustrationWatcherBudgetUsd"],
 		flags: { frustration: "the user is annoyed or repeats a correction." },
+		trigger: "user_message",
 		act: "A frustration flag: MUST stop, re-read the user's latest ask, then change course or track a fix.",
 	},
 	{
@@ -101,7 +103,7 @@ const BUILT_IN = [
 
 /**
  * A watcher entry from its flags, each flag key a reply key whose note label is the key with spaces, unless `labels` names one, and whose reply is a list where `lists` names it.
- * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], skip?: string, after?: string, task?: string, act?: string, dryKey?: string, flagsKey?: string, afkQuiet?: boolean, run?: number }} spec
+ * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], trigger?: "turn" | "user_message", skip?: string, after?: string, task?: string, act?: string, dryKey?: string, flagsKey?: string, afkQuiet?: boolean, run?: number }} spec
  * @param {{ on: boolean, model: string, budget: number, dry: boolean, settings: { model: string, budget: string } }} config
  * @returns {Watcher}
  */
@@ -111,6 +113,7 @@ const watcherOf = ({ flags, lists = [], labels = {}, dryKey, ...spec }, config) 
 	isolate: false,
 	tools: [],
 	actions: [],
+	trigger: "turn",
 	...spec,
 	...config,
 	kinds: Object.keys(flags).map((key) => [key, labels[key] ?? key.replaceAll("_", " ")]),
@@ -158,7 +161,7 @@ export function watcherRegistry(read) {
 		if (!valid) return [];
 		names.add(entry.name);
 		const settings = { model: `watchers.${entry.name}.model`, budget: `watchers.${entry.name}.budget_usd` };
-		const spec = { name: entry.name, label: String(entry.label ?? `${entry.name} watcher`), scope: entry.scope === "maintenance" ? "maintenance" : "lead", flags: entry.flags, sessionEntry: entry.sessionEntry || undefined, context: [entry.context ?? []].flat().filter((/** @type {unknown} */ each) => typeof each === "string"), isolate: entry.isolate === true, actions: [entry.before ?? []].flat().filter((/** @type {unknown} */ each) => typeof each === "string"), ...toolKeys(entry) };
+		const spec = { name: entry.name, label: String(entry.label ?? `${entry.name} watcher`), scope: entry.scope === "maintenance" ? "maintenance" : "lead", flags: entry.flags, sessionEntry: entry.sessionEntry || undefined, context: [entry.context ?? []].flat().filter((/** @type {unknown} */ each) => typeof each === "string"), isolate: entry.isolate === true, trigger: entry.trigger === "user_message" ? "user_message" : "turn", actions: [entry.before ?? []].flat().filter((/** @type {unknown} */ each) => typeof each === "string"), ...toolKeys(entry) };
 		return [watcherOf(/** @type {any} */ (spec), { on: entry.enabled !== false, model: String(entry.model ?? ""), budget: Number(entry.budgetUsd ?? 0), dry: entry.dryRun === true, settings })];
 	});
 	return [...builtIn, ...custom];

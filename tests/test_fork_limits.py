@@ -96,6 +96,7 @@ CONTRIBUTE = {
                         "model": "",
                         "budgetUsd": 0,
                         "scope": "lead",
+                        "trigger": "turn",
                         "enabled": True,
                         "sessionEntry": "",
                         "context": [],
@@ -169,6 +170,7 @@ CONTRIBUTE = {
                         "model": "cheap/small",
                         "budgetUsd": 0.5,
                         "scope": "maintenance",
+                        "trigger": "turn",
                         "enabled": True,
                         "sessionEntry": "forgetting-findings",
                         "context": [],
@@ -201,6 +203,7 @@ CONTRIBUTE = {
                         "model": "",
                         "budgetUsd": 0,
                         "scope": "lead",
+                        "trigger": "turn",
                         "enabled": True,
                         "sessionEntry": "",
                         "tools": ["mcp__memory__search_nodes"],
@@ -397,6 +400,7 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
                 "isolate": True,
             },
             {"name": "work", "flags": {"a": "b"}, "dry_run": "yes"},
+            {"name": "frustration", "flags": {"a": "b"}, "trigger": "always"},
         ]
     }
     assert watcher_errors(config) == [
@@ -419,6 +423,8 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
         "[[watchers]] entry 13 isolate does not apply to a tool watcher",
         "[[watchers]] entry 14 name work is already taken",
         "[[watchers]] entry 14 dry_run must be true or false",
+        "[[watchers]] entry 15 name frustration is already taken",
+        "[[watchers]] entry 15 trigger must be one of turn, user_message",
     ]
 
 
@@ -434,6 +440,17 @@ def test_watcher_findings_tables_reach_pi_as_flags(isolated_config_dir: Path) ->
         "forgot_instruction": "ignored an instruction.",
         "repeated_ask": "asked twice.",
     }
+
+
+def test_watcher_trigger_reaches_pi(isolated_config_dir: Path) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        '[[watchers]]\nname = "tone"\ntrigger = "user_message"\n'
+        '[watchers.flags]\nangry = "the user is angry."\n'
+        '[[watchers]]\nname = "plain"\n[watchers.flags]\nx = "y."\n',
+        encoding="utf-8",
+    )
+    watchers = json.loads(fork_limits_json())["watchers"]
+    assert [w["trigger"] for w in watchers] == ["user_message", "turn"]
 
 
 def test_watcher_errors_name_a_malformed_findings_list() -> None:

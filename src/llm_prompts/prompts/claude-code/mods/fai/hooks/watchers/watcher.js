@@ -87,7 +87,7 @@ const summary = (watcher) =>
 /** Reads the watcher settings and adds /watcher. */
 export async function loadWatchers($) {
   const config = await readConfig($)
-  watchers = watcherRegistry((key) => config[key]).filter(({ scope }) => scope === 'lead')
+  watchers = watcherRegistry((key) => config[key]).filter(({ scope, trigger }) => scope === 'lead' && trigger === 'turn')
   for (const watcher of watchers) states.set(watcher.name, freshState())
   notices.push(...watchers.filter((watcher) => watcher.on && !watcher.model).map(missingModel))
   const cwd = await $.session.root()

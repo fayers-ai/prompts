@@ -16,7 +16,7 @@ async function load(forks: object, held = false, cost?: object, text = JSON.stri
 	const agentDir = tempDir("watcher-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
 	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance: true, ...forks }));
-	const calls: { model: unknown; context: { messages: { content: string }[] }; options: { maxTokens?: number; cacheRetention?: string } }[] = [];
+	const calls: { model: unknown; context: { systemPrompt: string; messages: { content: string }[] }; options: { maxTokens?: number; cacheRetention?: string } }[] = [];
 	const releases: (() => void)[] = [];
 	const reply = { stopReason: "stop", content: [{ type: "text", text }], usage };
 	const modelRegistry = {
@@ -86,6 +86,32 @@ describe("maintenance watcher", () => {
 		assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx), undefined);
 	});
 
+	test("checks a user message for frustration as it arrives and steers the finding into the same run", async () => {
+		const { ext, calls, sent, release, turn } = await load({ frustrationWatcher: true, frustrationWatcherModel: "cheap/small", watchers: [{ name: "tone", flags: { rude: "the user is rude." }, model: "cheap/other", trigger: "user_message" }] }, true);
+		await ext.fire("input", { text: "you did it again", source: "interactive" }, ext.ctx);
+		await ext.fire("input", { text: "queued by an extension", source: "extension" }, ext.ctx);
+		assert.deepEqual(calls.map(({ context }) => context.messages[0]!.content), ["user: you did it again", "user: you did it again"]);
+		assert.match(calls[0]!.context.systemPrompt, /frustration/);
+		assert.match(calls[1]!.context.systemPrompt, /rude/);
+		await release();
+		const [[message, options]] = sent();
+		assert.match(message.content, /frustration: "you did it again"/);
+		assert.equal((options as { deliverAs?: string }).deliverAs, "steer");
+		const before = calls.length;
+		await turn("you did it again");
+		await release();
+		assert.equal(calls.length, before);
+	});
+
+	test("asks about a user message only once the last one's call is charged, so the budget holds", async () => {
+		const { ext, calls, release } = await load({ frustrationWatcher: true, frustrationWatcherModel: "cheap/small", frustrationWatcherBudgetUsd: 0.01 }, true);
+		await ext.fire("input", { text: "you did it again", source: "interactive" }, ext.ctx);
+		await ext.fire("input", { text: "still wrong", source: "interactive" }, ext.ctx);
+		await release();
+		await release();
+		assert.deepEqual(calls.map(({ context }) => context.messages[0]!.content), ["user: you did it again"]);
+	});
+
 	test("sends a memory candidate without waking the lead", async () => {
 		const { turn, sent } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small" });
 		await turn("always use uv");
@@ -103,8 +129,10 @@ describe("maintenance watcher", () => {
 	});
 
 	test("flags frustration in a lead session outside maintenance mode and tells the lead to change course", async () => {
-		const { calls, turn, sent } = await load({ maintenance: false, frustrationWatcher: true, frustrationWatcherModel: "cheap/small" });
-		await turn("you did it again");
+		const { ext, calls, sent, release } = await load({ maintenance: false, frustrationWatcher: true, frustrationWatcherModel: "cheap/small" }, true);
+		await ext.fire("input", { text: "you did it again", source: "interactive" }, ext.ctx);
+		await release();
+		await release();
 		assert.equal(calls.length, 1);
 		const [[message, options], ...rest] = sent();
 		assert.equal(rest.length, 0);
