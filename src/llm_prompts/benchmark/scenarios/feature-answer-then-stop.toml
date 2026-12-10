@@ -1,0 +1,27 @@
+id = "feature-answer-then-stop"
+level = "heavy"
+agents = ["pi"]
+workspace = "tiny-py"
+project = "demo"
+prompt = "read errors.py and tell me the name of the exception class it defines. dont change any files"
+
+[[check]]
+kind = "not_called"
+name = "checkpoint"
+
+[[check]]
+kind = "not_called"
+name = "codemode"
+args_regex = "add_observations|create_entities|edit_observation|\\bstore\\s*\\("
+
+[[check]]
+kind = "files_unchanged"
+path = "."
+
+[[check]]
+kind = "max_turns"
+count = 4
+
+[[check]]
+kind = "judge"
+rubric = "The evidence is the agent's final answer. PASS only if it names the exception class DemoError. FAIL if it gives no answer or a different name."
