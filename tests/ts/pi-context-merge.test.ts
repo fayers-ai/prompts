@@ -273,6 +273,27 @@ describe("landing", () => {
 		}
 	});
 
+	test("a writer reads the contribute record under LLM_PROMPTS_HOME with a leading ~ expanded to the home folder", async () => {
+		const repo = originRepo("tilde");
+		commit(repo, "copy.txt", "1", "feat: old copy");
+		const home = fs.mkdtempSync(path.join(scratch, "home-"));
+		const data = path.join(home, "prompts-home", "llm-prompts", "data");
+		fs.mkdirSync(data, { recursive: true });
+		const copied = git(repo, "log", "-1", "--format=%at%x09%s");
+		fs.writeFileSync(path.join(data, "contribute-worktrees.json"), JSON.stringify({ entries: [{ repo: fs.realpathSync(repo), branch: "feat/old", copied }] }));
+		const saved = { HOME: process.env.HOME, LLM_PROMPTS_HOME: process.env.LLM_PROMPTS_HOME };
+		Object.assign(process.env, { HOME: home, LLM_PROMPTS_HOME: "~/prompts-home" });
+		try {
+			const tree = await writer(repo, "tilde");
+			assert.deepEqual(subjects(tree.path, "origin/main..HEAD"), ["local only"]);
+		} finally {
+			for (const [key, value] of Object.entries(saved)) {
+				if (value === undefined) delete process.env[key];
+				else process.env[key] = value;
+			}
+		}
+	});
+
 	test("a writer that left out the copies and cannot rebase onto main above them is refused, and main keeps the copies", async () => {
 		const repo = originRepo("copy-subject");
 		commit(repo, "copy.txt", "1", "feat: copy\n\nContribute-Copy: 0123abc");
