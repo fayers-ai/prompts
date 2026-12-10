@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { tempDir, useEnv } from "../helpers.ts";
 import { addAsks } from "./asks.ts";
+import { load } from "./helpers.ts";
 import { Background } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { registerFork } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import { registryOf } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
@@ -46,4 +47,11 @@ test("fork_steer with a work key attaches a running fork with no work key to tha
 	await assert.rejects(tools.fork_steer.execute("s", { name: "loose", message: "m", work: "nope" }, undefined, undefined, ctx), /unknown ask "nope"/);
 	await tools.fork_steer.execute("s", { name: "loose", message: "m", work: "attach-ask" }, undefined, undefined, ctx);
 	assert.equal(registryOf().get("loose1")?.work, "attach-ask");
+});
+
+test("work given a fork name as the key names the ask that fork works", async () => {
+	const { work } = await load();
+	await work({ action: "add", key: "real-ask", text: "fix it" });
+	registryOf().start({ id: "named1", name: "scribe", role: "writer", state: "running", task: "t", work: "real-ask", startedAt: 1 });
+	await assert.rejects(work({ action: "wait", key: "scribe", on: "pr" }), /unknown ask "scribe"\. scribe is a fork name, not an ask key\. Fork scribe works ask real-ask\./);
 });
