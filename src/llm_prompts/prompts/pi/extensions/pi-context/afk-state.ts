@@ -1,4 +1,4 @@
-// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one. A session's own file raises only that session's work limit. It blocks ask_user calls in a session and shows AFK in its footer while it is AFK. A headless session turns AFK on at its first prompt, with a headless notice in that run, unless /afk or /back already set it.
+// Records which pi sessions are AFK as files in `pi-context/afk` of the pi agent directory, which scale the fork and review limits by `afkFactor` of `pi-context/forks.json` while a live process has one. A session's own file raises only that session's work limit. It blocks ask_user calls in a session and shows AFK in its footer while it is AFK. It also blocks ask_user in a headless session, which stays off AFK and gets a headless notice and auto-approve at its first prompt, unless /afk or /back already set AFK.
 // Commands: /afk [note] (turn AFK on), /back (turn AFK off), ctrl+shift+y (toggle AFK)
 // Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
 import fs from "node:fs";
@@ -15,7 +15,8 @@ const AFK_BLOCKED = ["ask_user"];
 export const AFK_MODE_ENTRY = "afk-mode";
 export const NOTICE_TYPE = "afk-notice";
 const AFK_SHORTCUT = "ctrl+shift+y";
-const HEADLESS_NOTICE = "This session has no UI, and no user is watching it. No user reads it until it ends. MUST read and follow the afk skill, except its Handover section, its check-ins and its step to fill free fork slots with open work. MUST NOT take on work beyond the given task.";
+const HEADLESS_ENTRY = "headless-notice";
+const HEADLESS_NOTICE = "This session has no UI, and no user is watching it. No user reads it until it ends, so its last message is its whole output. MUST NOT ask the user anything. Decide each choice yourself. MUST NOT take on work beyond the given task, such as open work, follow-ups, or the session-start and session-end skills.";
 
 /** Whether `file` names a live process. Deletes it when the process is dead or the file is invalid. */
 function live(file: string): boolean {
@@ -102,11 +103,13 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		}
 		sync(ctx);
 	});
-	pi.on("tool_call", (event) => (afk && AFK_BLOCKED.includes(event.toolName) ? { block: true, reason: "The user is AFK. Do not ask them. Decide yourself and follow the afk skill." } : undefined));
+	pi.on("tool_call", (event, ctx) => (AFK_BLOCKED.includes(event.toolName) && (afk || isHeadless(ctx)) ? { block: true, reason: afk ? "The user is AFK. Do not ask them. Decide yourself and follow the afk skill." : "No user watches this session. Do not ask. Decide yourself." } : undefined));
 	pi.on("before_agent_start", (event, ctx) => {
-		if (!isHeadless(ctx) || event.messageType !== "user" || afk || branchOf(ctx.sessionManager).some((entry) => entry.type === "custom" && entry.customType === AFK_MODE_ENTRY)) return void sync(ctx, event.messageType === "user" ? [event.prompt] : [], [], false, event.messageType === "user");
-		pi.appendEntry(AFK_MODE_ENTRY, { on: true });
-		sync(ctx, [event.prompt], [], true);
+		const user = event.messageType === "user";
+		sync(ctx, user ? [event.prompt] : [], [], false, user);
+		if (!isHeadless(ctx) || !user || afk || branchOf(ctx.sessionManager).some((entry) => entry.type === "custom" && (entry.customType === AFK_MODE_ENTRY || entry.customType === HEADLESS_ENTRY))) return;
+		pi.appendEntry(HEADLESS_ENTRY, {});
+		onSwitch(true, true, ctx);
 		return { message: { customType: NOTICE_TYPE, content: HEADLESS_NOTICE, display: true } };
 	});
 	pi.on("input", (event, ctx) => {
