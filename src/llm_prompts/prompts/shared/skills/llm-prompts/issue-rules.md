@@ -45,3 +45,6 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: the same
 - MUST set `In progress` when work on it starts, `Done` when it closes as completed, and `Not planned` when it closes as dropped.
 - MUST NOT pick an issue for work where `gh api repos/<owner>/<repo>/issues/<n> --jq '.status.category, .assignees[].login'` shows category `started` or an assignee,
   or where an open PR links it. Our own linked PR moves an issue to `In progress`, so MUST check before opening a PR, not after.
+- MUST rerun this check right before each push or PR creation for the issue. List its open linked PRs with
+  `gh api repos/<owner>/<repo>/issues/<n>/timeline --paginate --jq '.[] | select(.event == "cross-referenced") | .source.issue | select(.pull_request and .state == "open") | .html_url'`.
+  Where an open PR already covers the change, MUST NOT push. MUST report that PR to the lead or user instead.
