@@ -71,7 +71,7 @@
 | src/llm\_prompts/config/edit.py                                          |       65 |        3 |     95% | 50-51, 82 |
 | src/llm\_prompts/config/editor/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/editor/projects.py                               |       68 |        8 |     88% |88, 92, 95-96, 112, 119, 122, 124 |
-| src/llm\_prompts/config/editor/rows.py                                   |      109 |        9 |     92% |61, 73, 87, 121, 151, 156-157, 187, 191 |
+| src/llm\_prompts/config/editor/rows.py                                   |      109 |        9 |     92% |62, 74, 88, 122, 152, 157-158, 188, 192 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
 | src/llm\_prompts/config/settings.py                                      |      102 |        1 |     99% |       337 |
@@ -179,12 +179,13 @@
 | src/llm\_prompts/tools/auto\_update.py                                   |      207 |        5 |     98% |46, 191-194 |
 | src/llm\_prompts/tools/clones.py                                         |      248 |       11 |     96% |75, 93-94, 167, 169, 200-201, 211, 316-318 |
 | src/llm\_prompts/tools/env/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
+| src/llm\_prompts/tools/env/extras.py                                     |       28 |        0 |    100% |           |
 | src/llm\_prompts/tools/env/last\_good.py                                 |      111 |        6 |     95% |150-151, 189-190, 268-271 |
 | src/llm\_prompts/tools/env/plugin\_load.py                               |       16 |        1 |     94% |        30 |
 | src/llm\_prompts/tools/plugins.py                                        |      198 |       14 |     93% |48, 135-136, 140-141, 165-169, 185, 215, 244, 304, 314, 422, 478 |
 | src/llm\_prompts/tools/repos.py                                          |       18 |        0 |    100% |           |
 | src/llm\_prompts/tools/services.py                                       |       86 |        4 |     95% |67, 87-88, 162 |
-| src/llm\_prompts/tools/setup.py                                          |      554 |       20 |     96% |216, 341, 344, 365-366, 412-413, 657-658, 802-803, 873-874, 1106-1109, 1158-1159, 1163 |
+| src/llm\_prompts/tools/setup.py                                          |      555 |       20 |     96% |216, 341, 344, 365-366, 415-416, 673-674, 821-822, 892-893, 1126-1129, 1178-1179, 1183 |
 | src/llm\_prompts/tools/skills/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/commands.py                                |       61 |        2 |     97% |     75-76 |
 | src/llm\_prompts/watch/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
@@ -358,7 +359,7 @@
 | tests/test\_settings.py                                                  |      174 |        0 |    100% |           |
 | tests/test\_settings\_app.py                                             |      381 |        0 |    100% |           |
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
-| tests/test\_setup.py                                                     |      662 |        0 |    100% |           |
+| tests/test\_setup.py                                                     |      675 |        0 |    100% |           |
 | tests/test\_shared\_tool\_paths.py                                       |       66 |        0 |    100% |           |
 | tests/test\_shell\_rules.py                                              |       92 |        0 |    100% |           |
 | tests/test\_size\_guard.py                                               |      168 |        0 |    100% |           |
@@ -393,7 +394,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52944** |  **953** | **98%** |           |
+| **TOTAL**                                                                | **52986** |  **953** | **98%** |           |
 
 
 ## Setup coverage badge
