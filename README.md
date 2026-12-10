@@ -56,13 +56,13 @@
 | src/llm\_prompts/common/console.py                                       |       18 |        1 |     94% |        48 |
 | src/llm\_prompts/common/dist/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/dist/release.py                                  |        8 |        0 |    100% |           |
-| src/llm\_prompts/common/exit\_reason.py                                  |        9 |        0 |    100% |           |
+| src/llm\_prompts/common/exit\_reason.py                                  |       16 |        0 |    100% |           |
 | src/llm\_prompts/common/jsonfile.py                                      |       27 |        0 |    100% |           |
 | src/llm\_prompts/common/python\_argv.py                                  |        5 |        0 |    100% |           |
 | src/llm\_prompts/common/session/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/session/speed.py                                 |       33 |        0 |    100% |           |
 | src/llm\_prompts/common/session/watcher.py                               |       12 |        0 |    100% |           |
-| src/llm\_prompts/common/telemetry.py                                     |      204 |        2 |     99% |   507-508 |
+| src/llm\_prompts/common/telemetry.py                                     |      204 |        2 |     99% |   511-512 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/claude/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/claude/env.py                                    |       28 |        3 |     89% |     23-25 |
@@ -300,7 +300,7 @@
 | tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |       95 |        0 |    100% |           |
-| tests/test\_focus.py                                                     |     1056 |        1 |     99% |        52 |
+| tests/test\_focus.py                                                     |     1067 |        1 |     99% |        52 |
 | tests/test\_fork\_limits.py                                              |       66 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      182 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
@@ -360,7 +360,7 @@
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
 | tests/test\_skill\_injection.py                                          |       49 |        0 |    100% |           |
 | tests/test\_squash\_subject.py                                           |        7 |        0 |    100% |           |
-| tests/test\_telemetry.py                                                 |      689 |        0 |    100% |           |
+| tests/test\_telemetry.py                                                 |      700 |        0 |    100% |           |
 | tests/test\_telemetry\_core.py                                           |      275 |        1 |     99% |       130 |
 | tests/test\_telemetry\_dedupe.py                                         |        8 |        0 |    100% |           |
 | tests/test\_todos\_script.py                                             |       88 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52382** |  **944** | **98%** |           |
+| **TOTAL**                                                                | **52411** |  **944** | **98%** |           |
 
 
 ## Setup coverage badge
