@@ -14,7 +14,7 @@
   "markdown": { "mermaid": "streaming" },
   "extensions": ["-extensions/herdr-agent-state.ts"],
   "packages": [
-    "npm:@earendil-works/pi-coding-agent@1.8.0",
+    "npm:@earendil-works/pi-coding-agent@1.9.0",
     "npm:pi-ask-user@0.17.2",
     "npm:pi-notify@1.5.0",
     "npm:@gotgenes/pi-permission-system@47.0.0",
