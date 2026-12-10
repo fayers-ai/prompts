@@ -146,6 +146,27 @@ describe("work link wakes", () => {
 		assert.match((await wakes(1))[0].content, /a: REVIEW-42 has unresolved review findings[^]*a \(its PR has unresolved review findings/);
 	});
 
+	test("a link source whose whole read fails counts no misses on its links", async () => {
+		let reads = 0;
+		const review = { kind: "review", change: true, match: (ref: string) => (/^REVIEW-\d+$/.test(ref) ? ref : undefined), read: async (refs: string[]) => {
+			if (reads++) throw new Error("offline");
+			return new Map(refs.map((ref) => [ref, {}]));
+		}, state: () => "open", events: () => ["open"] };
+		const events = { on: () => () => {}, emit: (channel: string, data: { reply: (source: object) => void }) => channel === LINK_SOURCES_CHANNEL && data.reply(review) };
+		const { ext, ctx, sent, work } = await lead({ events });
+		await work({ action: "add", key: "a", text: "fix a", ref: "REVIEW-42" });
+		await work({ action: "wait", key: "a", on: "pr" });
+		const deadline = Date.now() + 10_000;
+		while (reads < 6 && Date.now() < deadline) {
+			await ext.fire("session_start", { reason: "reload" }, ctx);
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		}
+		assert.ok(reads >= 6);
+		assert.deepEqual(sent, []);
+		assert.doesNotMatch(ext.module.workNote(ctx), /stale/);
+	});
+
 	test("a PR read again counts merge queue removals since the last read", async () => {
 		const { work, wakes } = await lead();
 		pr({});
