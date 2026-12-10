@@ -274,7 +274,9 @@ describe("work", () => {
 		const down = path.join(bin, "down");
 		const kinds = path.join(bin, "kinds");
 		const ghCalls = path.join(bin, "gh.log");
-		fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> ${ghCalls}\ncase "$2" in repos/{owner}/{repo}/*) echo https://github.com/o/real/pull/\${2##*/}; exit;; esac\n[ -f ${down} ] && { echo 'error connecting to api.github.com' >&2; exit 1; }\nrepo=\${2%/issues/*}\ngrep -qxF "$repo" ${missing} 2>/dev/null && { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }\nkind=$(grep -F "$repo " ${kinds} 2>/dev/null | cut -d' ' -f2)\n[ -n "$kind" ] && echo https://github.com/\${repo#repos/}/$kind/\${2##*/} || echo ok\n`, { mode: 0o755 });
+		const repoNames = path.join(bin, "repo-names");
+		fs.writeFileSync(repoNames, "real\nmemory\nprompts\n");
+		fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> ${ghCalls}\n[ "$1" = repo ] && { cat ${repoNames}; exit; }\n[ -f ${down} ] && { echo 'error connecting to api.github.com' >&2; exit 1; }\nrepo=\${2%/issues/*}\ngrep -qxF "$repo" ${missing} 2>/dev/null && { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }\nkind=$(grep -F "$repo " ${kinds} 2>/dev/null | cut -d' ' -f2)\n[ -n "$kind" ] && echo https://github.com/\${repo#repos/}/$kind/\${2##*/} || echo ok\n`, { mode: 0o755 });
 		useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 		const prLine = (ref: string, fields: object) => JSON.stringify({ source: `gh-pr ${ref}`, condition: "timeout", fields: { state: "OPEN", merged: "false", draft: "false", conflicts: "false", ci: "pending", approved: "false", comments: "", ...fields } });
 		const report = (...out: string[]) => (fs.writeFileSync(lines, `${out.join("\n")}\n`), fs.writeFileSync(calls, ""));
@@ -293,12 +295,14 @@ describe("work", () => {
 			assert.match(await work({ action: "list" }), /doing a: fix a\n {2}\[o\/r#12\]\([^)]*\) ci-pass\n {2}TICKET-123/);
 		});
 
-		test("link and add refuse a PR that does not exist and name the session repo's match, and link one GitHub cannot be read as unverified", async () => {
+		test("link and add refuse a PR that does not exist and name a similarly named repo of the owner, and link one GitHub cannot be read as unverified", async () => {
 			const { work } = await load();
 			report(prLine("o/r#7", {}));
-			fs.writeFileSync(missing, "repos/o/old\n");
+			fs.writeFileSync(missing, "repos/o/old\nrepos/o/x-memory\n");
 			await work({ action: "add", key: "a", text: "fix a" });
-			await assert.rejects(work({ action: "link", key: "a", ref: "o/old#7", kind: "pr" }), /o\/old#7 does not exist or GitHub cannot read it\. Did you mean o\/real#7\?/);
+			await assert.rejects(work({ action: "link", key: "a", ref: "o/x-memory#7", kind: "pr" }), /o\/x-memory#7 does not exist or GitHub cannot read it\. Did you mean o\/memory#7\?/);
+			await assert.rejects(work({ action: "link", key: "a", ref: "o/x-memory#7" }), (error: Error) => /o\/x-memory#7 does not exist.*o\/memory#7/.test(error.message) && !/Say kind/.test(error.message));
+			await assert.rejects(work({ action: "link", key: "a", ref: "o/old#7", kind: "pr" }), (error: Error) => /o\/old#7 does not exist or GitHub cannot read it$/.test(error.message));
 			await assert.rejects(work({ action: "add", key: "b", text: "fix b", ref: "https://github.com/o/old/pull/7" }), /o\/old#7 does not exist.*\. b was added without the link/);
 			assert.doesNotMatch(await work({ action: "list" }), /o\/old/);
 			fs.writeFileSync(down, "");
