@@ -7,10 +7,11 @@
 | src/llm\_prompts/\_\_init\_\_.py                                         |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/\_\_init\_\_.py                               |        1 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/agents/\_\_init\_\_.py                        |       18 |        2 |     89% |    25, 31 |
-| src/llm\_prompts/benchmark/agents/adapter.py                             |       43 |        0 |    100% |           |
-| src/llm\_prompts/benchmark/agents/claude.py                              |      187 |        3 |     98% |76, 178-179 |
+| src/llm\_prompts/benchmark/agents/adapter.py                             |       44 |        0 |    100% |           |
+| src/llm\_prompts/benchmark/agents/claude.py                              |      198 |        3 |     98% |77, 179-180 |
 | src/llm\_prompts/benchmark/agents/files.py                               |       53 |        1 |     98% |        32 |
-| src/llm\_prompts/benchmark/agents/pi.py                                  |      279 |        2 |     99% |  330, 389 |
+| src/llm\_prompts/benchmark/agents/pi.py                                  |      278 |        2 |     99% |  331, 390 |
+| src/llm\_prompts/benchmark/agents/pi\_stream.py                          |       15 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/cell/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/cell/audit.py                                 |      102 |        2 |     98% |     80-81 |
 | src/llm\_prompts/benchmark/cell/env.py                                   |       34 |        0 |    100% |           |
@@ -25,7 +26,7 @@
 | src/llm\_prompts/benchmark/fail\_fast.py                                 |       54 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/guard/\_\_init\_\_.py                         |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/guard/claude.py                               |       26 |        1 |     96% |        64 |
-| src/llm\_prompts/benchmark/guard/user.py                                 |       55 |        1 |     98% |       107 |
+| src/llm\_prompts/benchmark/guard/user.py                                 |       56 |        1 |     98% |       108 |
 | src/llm\_prompts/benchmark/live\_view.py                                 |      114 |        1 |     99% |       176 |
 | src/llm\_prompts/benchmark/paths.py                                      |       62 |        2 |     97% |    29, 84 |
 | src/llm\_prompts/benchmark/report/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
@@ -35,8 +36,9 @@
 | src/llm\_prompts/benchmark/report/terminal.py                            |       49 |        1 |     98% |       145 |
 | src/llm\_prompts/benchmark/reuse.py                                      |       69 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/runner/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
+| src/llm\_prompts/benchmark/runner/cache\_gate.py                         |       52 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/runner/events.py                              |       77 |        1 |     99% |        52 |
-| src/llm\_prompts/benchmark/runner/process.py                             |      119 |        3 |     97% |117-118, 134 |
+| src/llm\_prompts/benchmark/runner/process.py                             |      133 |        3 |     98% |120-121, 137 |
 | src/llm\_prompts/benchmark/runner/sandbox.py                             |       61 |        2 |     97% |     47-48 |
 | src/llm\_prompts/benchmark/saved.py                                      |       35 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/scenarios/\_\_init\_\_.py                     |        0 |        0 |    100% |           |
@@ -44,9 +46,9 @@
 | src/llm\_prompts/benchmark/scenarios/checks/context.py                   |       44 |        1 |     98% |        92 |
 | src/llm\_prompts/benchmark/scenarios/checks/judge.py                     |       93 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/scenarios/loader.py                           |      150 |        0 |    100% |           |
-| src/llm\_prompts/benchmark/scheduler.py                                  |      354 |        6 |     98% |540, 547, 641, 643, 658, 685 |
+| src/llm\_prompts/benchmark/scheduler.py                                  |      348 |        6 |     98% |542, 549, 643, 645, 657, 683 |
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
-| src/llm\_prompts/benchmark/types.py                                      |      243 |        0 |    100% |           |
+| src/llm\_prompts/benchmark/types.py                                      |      250 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
 | src/llm\_prompts/cli.py                                                  |      999 |       61 |     94% |144-145, 171-172, 179-192, 300-301, 325, 738, 741, 778, 803, 809, 848, 856, 895, 1055, 1242, 1279-1281, 1294-1297, 1361-1370, 1930-1932, 1935-1941, 1953-1955, 1966-1972, 1982, 1987, 1999, 2247-2248, 2253 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
@@ -213,7 +215,9 @@
 | src/llm\_prompts/watch/sources/rest.py                                   |       97 |        5 |     95% |30-31, 70-71, 93 |
 | src/llm\_prompts/watcher\_sources.py                                     |       17 |        0 |    100% |           |
 | tests/benchmark/\_\_init\_\_.py                                          |        0 |        0 |    100% |           |
-| tests/benchmark/conftest.py                                              |      192 |        0 |    100% |           |
+| tests/benchmark/conftest.py                                              |      193 |        0 |    100% |           |
+| tests/benchmark/runner/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
+| tests/benchmark/runner/test\_cache\_gate.py                              |       48 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_agents.py                                   |       72 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_audit.py                                    |       81 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_cell.py                                     |      249 |        4 |     98% |218, 342, 347, 459 |
@@ -232,14 +236,14 @@
 | tests/benchmark/test\_bench\_memory\_metrics.py                          |       31 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_memory\_server.py                           |       87 |        1 |     99% |        86 |
 | tests/benchmark/test\_bench\_paths.py                                    |       18 |        0 |    100% |           |
-| tests/benchmark/test\_bench\_process.py                                  |      235 |        0 |    100% |           |
-| tests/benchmark/test\_bench\_real\_sandbox.py                            |       59 |       36 |     39% |40, 72, 75-76, 79, 84-91, 97-111, 117-135 |
+| tests/benchmark/test\_bench\_process.py                                  |      249 |        0 |    100% |           |
+| tests/benchmark/test\_bench\_real\_sandbox.py                            |       61 |       37 |     39% |40, 72, 75-76, 79, 82, 87-94, 100-114, 120-138 |
 | tests/benchmark/test\_bench\_repo\_checks.py                             |      112 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_report.py                                   |      311 |        0 |    100% |           |
-| tests/benchmark/test\_bench\_runner\_events.py                           |      110 |        0 |    100% |           |
+| tests/benchmark/test\_bench\_runner\_events.py                           |      116 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_sandbox\_policy.py                          |       78 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_scenarios.py                                |      161 |        0 |    100% |           |
-| tests/benchmark/test\_bench\_scheduler.py                                |      361 |        0 |    100% |           |
+| tests/benchmark/test\_bench\_scheduler.py                                |      363 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_tool\_dirs.py                               |       36 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_types.py                                    |       21 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_user.py                                     |      265 |        2 |     99% |   158-159 |
@@ -403,7 +407,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **53438** |  **955** | **98%** |           |
+| **TOTAL**                                                                | **53605** |  **956** | **98%** |           |
 
 
 ## Setup coverage badge
