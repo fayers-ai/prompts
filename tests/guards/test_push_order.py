@@ -28,6 +28,12 @@ def test_a_review_block_starts_the_order_with_the_gate_it_receives() -> None:
     assert "Order: git commit, `make check`, pr-review" in block
 
 
+@pytest.mark.parametrize("action", ["git push", "the push", "readying the PR"])
+def test_a_review_block_says_it_is_not_a_permission_denial(action: str) -> None:
+    block = review_block(action, "`just`")
+    assert "not a permission denial: run the skill yourself" in block
+
+
 @pytest.mark.real_io
 def test_a_repo_without_a_gate_starts_the_order_with_the_tests(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
