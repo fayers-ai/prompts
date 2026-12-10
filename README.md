@@ -123,7 +123,7 @@
 | src/llm\_prompts/guards/push/contribute.py                               |       21 |        0 |    100% |           |
 | src/llm\_prompts/guards/push/leak\_names.py                              |      108 |        3 |     97% |71, 176-177 |
 | src/llm\_prompts/guards/push/names.py                                    |       37 |        0 |    100% |           |
-| src/llm\_prompts/guards/push/publish.py                                  |      105 |        2 |     98% |     45-46 |
+| src/llm\_prompts/guards/push/publish.py                                  |      109 |        2 |     98% |     46-47 |
 | src/llm\_prompts/guards/push/submission.py                               |       43 |        1 |     98% |        49 |
 | src/llm\_prompts/guards/quality\_eslint.py                               |       26 |        2 |     92% |     41-42 |
 | src/llm\_prompts/guards/quality\_files.py                                |       51 |        1 |     98% |        29 |
@@ -265,6 +265,7 @@
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
 | tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       105 |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
+| tests/guards/e2e/test\_gates.py                                          |       95 |        0 |    100% |           |
 | tests/guards/edits/test\_pi\_edit\_gates.py                              |       41 |        0 |    100% |           |
 | tests/guards/names/test\_publish.py                                      |       88 |        1 |     99% |        24 |
 | tests/guards/primary/test\_message.py                                    |       24 |        0 |    100% |           |
@@ -272,7 +273,7 @@
 | tests/guards/test\_draft\_pr.py                                          |       29 |        0 |    100% |           |
 | tests/guards/test\_fails\_closed.py                                      |       39 |        0 |    100% |           |
 | tests/guards/test\_leak\_names.py                                        |      155 |        0 |    100% |           |
-| tests/guards/test\_pi\_blocks.py                                         |       77 |        0 |    100% |           |
+| tests/guards/test\_pi\_blocks.py                                         |       70 |        0 |    100% |           |
 | tests/guards/test\_primary\_push.py                                      |       71 |        0 |    100% |           |
 | tests/guards/test\_push\_order.py                                        |       42 |        0 |    100% |           |
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
@@ -294,6 +295,7 @@
 | tests/support/claude/binary.py                                           |        5 |        0 |    100% |           |
 | tests/support/git\_repo.py                                               |       14 |        0 |    100% |           |
 | tests/support/hooks/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
+| tests/support/hooks/agent\_call.py                                       |       18 |        1 |     94% |        72 |
 | tests/support/hooks/data\_dir.py                                         |       13 |        0 |    100% |           |
 | tests/support/just\_stub.py                                              |       20 |        1 |     95% |        34 |
 | tests/support/run/\_\_init\_\_.py                                        |        0 |        0 |    100% |           |
@@ -412,7 +414,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **53780** |  **955** | **98%** |           |
+| **TOTAL**                                                                | **53890** |  **956** | **98%** |           |
 
 
 ## Setup coverage badge
