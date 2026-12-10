@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">208 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">208<span class="text"> run</span></button>
+            <span class="text">215 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">215<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_review_limit_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 02:18 +0000
+            created at 2026-12-10 02:27 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -822,6 +822,29 @@
     <p class="pln"><span class="n"><a id="t740" href="#t740">740</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t741" href="#t741">741</a></span><span class="t">    <span class="key">assert</span> <span class="nam">result</span><span class="op">[</span><span class="str">&quot;sessions_analysed&quot;</span><span class="op">]</span> <span class="op">==</span> <span class="num">1</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t742" href="#t742">742</a></span><span class="t">    <span class="key">assert</span> <span class="nam">sorted</span><span class="op">(</span><span class="nam">result</span><span class="op">[</span><span class="str">&quot;usage&quot;</span><span class="op">]</span><span class="op">[</span><span class="str">&quot;by_model&quot;</span><span class="op">]</span><span class="op">)</span> <span class="op">==</span> <span class="op">[</span><span class="str">&quot;member&quot;</span><span class="op">,</span> <span class="str">&quot;opus&quot;</span><span class="op">,</span> <span class="str">&quot;team&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t743" href="#t743">743</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t744" href="#t744">744</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t745" href="#t745">745</a></span><span class="t"><span class="key">def</span> <span class="nam">test_date_window_picks_forks_by_their_own_start</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t746" href="#t746">746</a></span><span class="t">    <span class="nam">mod</span><span class="op">:</span> <span class="nam">ModuleType</span><span class="op">,</span> <span class="nam">homes</span><span class="op">:</span> <span class="nam">tuple</span><span class="op">[</span><span class="nam">Path</span><span class="op">,</span> <span class="nam">Path</span><span class="op">]</span><span class="op">,</span> <span class="nam">capsys</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">CaptureFixture</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t747" href="#t747">747</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t748" href="#t748">748</a></span><span class="t">    <span class="nam">_</span><span class="op">,</span> <span class="nam">pi</span> <span class="op">=</span> <span class="nam">homes</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t749" href="#t749">749</a></span><span class="t">    <span class="nam">parent</span> <span class="op">=</span> <span class="op">[</span><span class="nam">_pi_start</span><span class="op">(</span><span class="str">&quot;p&quot;</span><span class="op">,</span> <span class="str">&quot;2026-11-20&quot;</span><span class="op">)</span><span class="op">,</span> <span class="nam">_pi_turn</span><span class="op">(</span><span class="str">&quot;p1&quot;</span><span class="op">,</span> <span class="num">1</span><span class="op">,</span> <span class="nam">day</span><span class="op">=</span><span class="str">&quot;2026-11-20&quot;</span><span class="op">)</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t750" href="#t750">750</a></span><span class="t">    <span class="nam">_write_jsonl</span><span class="op">(</span><span class="nam">pi</span> <span class="op">/</span> <span class="str">&quot;r&quot;</span> <span class="op">/</span> <span class="str">&quot;p.jsonl&quot;</span><span class="op">,</span> <span class="nam">parent</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t751" href="#t751">751</a></span><span class="t">    <span class="nam">_write_jsonl</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t752" href="#t752">752</a></span><span class="t">        <span class="nam">pi</span> <span class="op">/</span> <span class="str">&quot;pi-context&quot;</span> <span class="op">/</span> <span class="str">&quot;fork.jsonl&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t753" href="#t753">753</a></span><span class="t">        <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t754" href="#t754">754</a></span><span class="t">            <span class="op">{</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t755" href="#t755">755</a></span><span class="t">                <span class="op">**</span><span class="nam">_pi_start</span><span class="op">(</span><span class="str">&quot;f&quot;</span><span class="op">,</span> <span class="str">&quot;2026-11-25&quot;</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t756" href="#t756">756</a></span><span class="t">                <span class="str">&quot;piContextFork&quot;</span><span class="op">:</span> <span class="op">{</span><span class="str">&quot;parentSessionId&quot;</span><span class="op">:</span> <span class="str">&quot;p&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t757" href="#t757">757</a></span><span class="t">            <span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t758" href="#t758">758</a></span><span class="t">            <span class="op">*</span><span class="nam">parent</span><span class="op">[</span><span class="num">1</span><span class="op">:</span><span class="op">]</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t759" href="#t759">759</a></span><span class="t">            <span class="nam">_pi_turn</span><span class="op">(</span><span class="str">&quot;f1&quot;</span><span class="op">,</span> <span class="num">2</span><span class="op">,</span> <span class="nam">model</span><span class="op">=</span><span class="str">&quot;fork&quot;</span><span class="op">,</span> <span class="nam">day</span><span class="op">=</span><span class="str">&quot;2026-11-25&quot;</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t760" href="#t760">760</a></span><span class="t">        <span class="op">]</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t761" href="#t761">761</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t762" href="#t762">762</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t763" href="#t763">763</a></span><span class="t">    <span class="nam">result</span> <span class="op">=</span> <span class="nam">_run</span><span class="op">(</span><span class="nam">mod</span><span class="op">,</span> <span class="nam">capsys</span><span class="op">,</span> <span class="str">&quot;--since&quot;</span><span class="op">,</span> <span class="str">&quot;2026-11-21&quot;</span><span class="op">,</span> <span class="str">&quot;--until&quot;</span><span class="op">,</span> <span class="str">&quot;2026-11-30&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t764" href="#t764">764</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t765" href="#t765">765</a></span><span class="t">    <span class="key">assert</span> <span class="nam">list</span><span class="op">(</span><span class="nam">result</span><span class="op">[</span><span class="str">&quot;usage&quot;</span><span class="op">]</span><span class="op">[</span><span class="str">&quot;by_model&quot;</span><span class="op">]</span><span class="op">)</span> <span class="op">==</span> <span class="op">[</span><span class="str">&quot;opus&quot;</span><span class="op">,</span> <span class="str">&quot;fork&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -831,7 +854,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_review_limit_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 02:18 +0000
+            created at 2026-12-10 02:27 +0000
         </p>
     </div>
 </footer>

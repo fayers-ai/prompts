@@ -149,7 +149,7 @@
 | src/llm\_prompts/prompts/shared/skills/git-usage/inspect\_range.py       |       57 |        3 |     95% |62-63, 109 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/rewrite\_range.py       |       90 |        3 |     97% |64, 67, 204 |
 | src/llm\_prompts/prompts/shared/skills/pr-review/filter\_findings.py     |       75 |        3 |     96% |45-46, 104 |
-| src/llm\_prompts/prompts/shared/skills/retrospective/extract\_signals.py |      359 |       29 |     92% |122, 133, 141, 145, 147, 156, 158, 179, 238-239, 247, 249, 313-322, 331-332, 422, 453, 464, 467, 476, 564, 582-583, 679, 699-700, 744, 768 |
+| src/llm\_prompts/prompts/shared/skills/retrospective/extract\_signals.py |      359 |       28 |     92% |122, 133, 141, 145, 147, 156, 158, 179, 238-239, 247, 249, 313-322, 331-332, 422, 453, 464, 467, 476, 564, 582-583, 679, 699-700, 768 |
 | src/llm\_prompts/prompts/shared/skills/session-start/checklist.py        |       51 |        1 |     98% |        98 |
 | src/llm\_prompts/prompts/shared/skills/tidy-code/check\_reduction.py     |       42 |        1 |     98% |       100 |
 | src/llm\_prompts/prompts/shared/skills/todos/find\_todos.py              |       44 |        7 |     84% |96-98, 103-105, 109 |
@@ -344,7 +344,7 @@
 | tests/test\_quality\_scope.py                                            |       88 |        0 |    100% |           |
 | tests/test\_removed\_agents\_notice.py                                   |       29 |        0 |    100% |           |
 | tests/test\_render\_template.py                                          |      186 |        0 |    100% |           |
-| tests/test\_retrospective\_extract.py                                    |      208 |        0 |    100% |           |
+| tests/test\_retrospective\_extract.py                                    |      215 |        0 |    100% |           |
 | tests/test\_review\_limit.py                                             |      111 |        0 |    100% |           |
 | tests/test\_rewrite\_range\_script.py                                    |       96 |        0 |    100% |           |
 | tests/test\_services.py                                                  |       34 |        0 |    100% |           |
@@ -386,7 +386,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52441** |  **944** | **98%** |           |
+| **TOTAL**                                                                | **52448** |  **943** | **98%** |           |
 
 
 ## Setup coverage badge

@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">359 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">330<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">29<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">331<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">28<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_59bf7c495c54c6fc_checklist_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 02:18 +0000
+            created at 2026-12-10 02:27 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -369,7 +369,7 @@
     <p class="run run2"><span class="n"><a id="t287" href="#t287">287</a></span><span class="t">        <span class="str">&quot;parent&quot;</span><span class="op">:</span> <span class="nam">header</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&quot;piContextFork&quot;</span><span class="op">,</span> <span class="op">{</span><span class="op">}</span><span class="op">)</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&quot;parentSessionId&quot;</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t288" href="#t288">288</a></span><span class="t">        <span class="str">&quot;project&quot;</span><span class="op">:</span> <span class="nam">project</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t289" href="#t289">289</a></span><span class="t">        <span class="str">&quot;title&quot;</span><span class="op">:</span> <span class="nam">title</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t290" href="#t290">290</a></span><span class="t">        <span class="str">&quot;start&quot;</span><span class="op">:</span> <span class="nam">start</span> <span class="key">or</span> <span class="nam">_time</span><span class="op">(</span><span class="nam">header</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&quot;timestamp&quot;</span><span class="op">,</span> <span class="str">&quot;&quot;</span><span class="op">)</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t290" href="#t290">290</a></span><span class="t">        <span class="str">&quot;start&quot;</span><span class="op">:</span> <span class="nam">_time</span><span class="op">(</span><span class="nam">header</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&quot;timestamp&quot;</span><span class="op">,</span> <span class="str">&quot;&quot;</span><span class="op">)</span><span class="op">)</span> <span class="key">or</span> <span class="nam">start</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t291" href="#t291">291</a></span><span class="t">        <span class="str">&quot;messages&quot;</span><span class="op">:</span> <span class="nam">messages</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t292" href="#t292">292</a></span><span class="t">        <span class="str">&quot;requests&quot;</span><span class="op">:</span> <span class="nam">requests</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t293" href="#t293">293</a></span><span class="t">    <span class="op">}</span>&nbsp;</span><span class="r"></span></p>
@@ -823,7 +823,7 @@
     <p class="run"><span class="n"><a id="t741" href="#t741">741</a></span><span class="t">        <span class="nam">tool_totals</span> <span class="op">+=</span> <span class="nam">extract_tool_patterns</span><span class="op">(</span><span class="nam">session</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t742" href="#t742">742</a></span><span class="t">        <span class="nam">meta</span> <span class="op">=</span> <span class="nam">compute_session_meta</span><span class="op">(</span><span class="nam">session</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t743" href="#t743">743</a></span><span class="t">        <span class="key">if</span> <span class="nam">meta</span><span class="op">[</span><span class="str">&quot;turns&quot;</span><span class="op">]</span> <span class="op">&gt;=</span> <span class="num">50</span> <span class="key">or</span> <span class="nam">meta</span><span class="op">[</span><span class="str">&quot;duration_minutes&quot;</span><span class="op">]</span> <span class="op">&gt;=</span> <span class="num">60</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t744" href="#t744">744</a></span><span class="t">            <span class="nam">long_sessions</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">meta</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t744" href="#t744">744</a></span><span class="t">            <span class="nam">long_sessions</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">meta</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t745" href="#t745">745</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t746" href="#t746">746</a></span><span class="t">    <span class="nam">result</span> <span class="op">=</span> <span class="op">{</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t747" href="#t747">747</a></span><span class="t">        <span class="str">&quot;sessions_analysed&quot;</span><span class="op">:</span> <span class="nam">sum</span><span class="op">(</span><span class="key">not</span> <span class="nam">_is_fork</span><span class="op">(</span><span class="nam">Path</span><span class="op">(</span><span class="nam">s</span><span class="op">[</span><span class="str">&quot;path&quot;</span><span class="op">]</span><span class="op">)</span><span class="op">)</span> <span class="key">for</span> <span class="nam">s</span> <span class="key">in</span> <span class="nam">sessions</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -857,7 +857,7 @@
             <a class="nav" href="z_59bf7c495c54c6fc_checklist_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 02:18 +0000
+            created at 2026-12-10 02:27 +0000
         </p>
     </div>
 </footer>
