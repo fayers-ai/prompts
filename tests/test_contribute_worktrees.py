@@ -2787,6 +2787,21 @@ def test_a_merged_worktree_with_uncommitted_work_is_kept(
     )
 
 
+def test_a_merged_worktree_the_sync_runs_in_is_kept(
+    project: Project,
+    pushed: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _merge(project, 100, git(pushed, "rev-parse", "HEAD"), land=True)
+    monkeypatch.chdir(pushed)
+
+    assert project.run(apply=True) == 0
+
+    assert pushed.exists()
+    assert "feat/a: merged, but it is the current directory" in capsys.readouterr().out
+
+
 def test_all_recorded_prs_are_looked_up_in_one_query(project: Project) -> None:
     project.worktree("feat/a", "feat: a")
     project.worktree("feat/b", "feat: b")
