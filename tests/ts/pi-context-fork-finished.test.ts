@@ -259,8 +259,10 @@ describe("fork tool", () => {
 			fs.renameSync(path.join(stubs, published), aside);
 			const open = fs.openSync;
 			fs.openSync = ((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => {
-				fs.openSync = open;
-				if (String(file).endsWith(".lock")) fs.renameSync(aside, path.join(stubs, published));
+				if (String(file).endsWith(".lock")) {
+					fs.openSync = open;
+					fs.renameSync(aside, path.join(stubs, published));
+				}
 				return open(file, flags, mode);
 			}) as typeof fs.openSync;
 			try {
