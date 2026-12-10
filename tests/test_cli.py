@@ -47,7 +47,11 @@ from llm_prompts.github.contribute import SyncOptions
 from llm_prompts.hooks.reinstall import _ReinstallDebouncer
 from llm_prompts.size.guard import ALLOWANCES_FILENAME, CHECKED_TARGETS, Artifact
 from llm_prompts.size.limits import FINALS, RULE_BYTES
-from llm_prompts.tools.services import RESTART_TIMEOUT_SECONDS, restart_memory_service
+from llm_prompts.tools.services import (
+    RESTART_TIMEOUT_SECONDS,
+    restart_memory_service,
+    services,
+)
 from llm_prompts.tools.setup import (
     _UPDATE_INSTRUCTION,
     SHIPPED_PATHS,
@@ -1748,6 +1752,33 @@ class TestRestartMemoryService:
         restart_memory_service()
 
         assert fake_subprocess.commands == [[str(user_bin / "mcp-memory"), "restart"]]
+
+    @pytest.mark.parametrize("platform", ["darwin", "linux"])
+    @pytest.mark.parametrize("returncode", [113, 0])
+    def test_restarts_only_a_loaded_service(
+        self,
+        fake_subprocess: FakeSubprocess,
+        capsys: pytest.CaptureFixture[str],
+        platform: str,
+        returncode: int,
+    ) -> None:
+        with (
+            patch.object(sys, "platform", platform),
+            patch("shutil.which", return_value="/usr/local/bin/mcp-memory"),
+        ):
+            unit = services().memory_unit
+            unit.parent.mkdir(parents=True, exist_ok=True)
+            unit.touch()
+            fake_subprocess.on(
+                "launchctl" if platform == "darwin" else "systemctl",
+                returncode=returncode,
+            )
+            restart_memory_service()
+
+        assert (
+            ["/usr/local/bin/mcp-memory", "restart"] in fake_subprocess.commands
+        ) is (returncode == 0)
+        assert capsys.readouterr().err == ""
 
     def test_does_nothing_when_the_binary_is_not_installed(
         self, fake_subprocess: FakeSubprocess
