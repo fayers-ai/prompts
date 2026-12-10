@@ -11,20 +11,10 @@ from cline_hooks.plugins.file_structure import MAX_FILE_LINES
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
-from ..pi.context_settings import (
-    PI_COUNTS,
-    PI_SETTINGS,
-    context_errors,
-    tuning_errors,
-)
+from ..pi.context_settings import PI_COUNTS, PI_SETTINGS
 from ..tools.repos import OWNER, REPO_NAMES
-from ..tools.setup import (
-    config_errors,
-    config_path,
-    read_config,
-    redact_credentials,
-)
-from .projects import PROJECTS, project_entries, project_errors, project_value
+from ..tools.setup import config_path, read_config, redact_credentials
+from .projects import PROJECTS, project_entries, project_value
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -394,48 +384,6 @@ COUNTS = (
 )
 
 
-def _count_errors(config: dict[str, Any]) -> list[str]:
-    errors = []
-    for name in COUNTS:
-        table_name, key = name.split(".")
-        if table_name not in config:
-            continue
-        table = config[table_name]
-        if not isinstance(table, dict):
-            errors.append(f"[{table_name}] must be a table")
-        elif key in table:
-            try:
-                at_least_one(name, table[key])
-            except ValueError as error:
-                errors.append(str(error))
-    return errors
-
-
-def _afk_factor_errors(config: dict[str, Any]) -> list[str]:
-    table = config.get("afk")
-    if not isinstance(table, dict) or "limit_factor" not in table:
-        return []
-    factor = table["limit_factor"]
-    if isinstance(factor, bool) or not isinstance(factor, (int, float)) or factor <= 0:
-        return [f"afk.limit_factor must be a number above 0, got {factor}"]
-    return []
-
-
-def config_problems(config: dict[str, Any]) -> list[str]:
-    """Return every problem in a parsed config that the settings command reports."""
-    from ..pi.fork_limits import watcher_errors
-
-    return (
-        config_errors(config)
-        + _count_errors(config)
-        + _afk_factor_errors(config)
-        + context_errors(config)
-        + tuning_errors(config)
-        + project_errors(config)
-        + watcher_errors(config)
-    )
-
-
 def _has_terminal() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty()
 
@@ -470,6 +418,7 @@ def run(*, check: bool) -> None:
     """
     from ..home import leftovers_report
     from . import tool_settings
+    from .checks.problems import config_problems
 
     if not check and _has_terminal():
         from .edit import load_doc

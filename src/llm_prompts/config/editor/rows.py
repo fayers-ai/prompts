@@ -10,7 +10,7 @@ from tomlkit import TOMLDocument
 from tomlkit.exceptions import TOMLKitError
 from tomlkit.items import Table
 
-from llm_prompts.config.settings import config_problems
+from llm_prompts.config.checks.problems import config_problems
 from llm_prompts.tools.setup import config_errors
 
 
