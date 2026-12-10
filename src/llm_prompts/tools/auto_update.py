@@ -15,9 +15,9 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from resource import RLIMIT_CPU, getrlimit, setrlimit
 
 from cline_hooks.plugins.checkout_lock import LOCK_TTL_SECONDS
+from cline_hooks.proc.limits import lift_cpu_limit
 from cline_hooks.state.paths import get_data_dir
 
 from .. import home
@@ -343,11 +343,6 @@ def _script() -> str:
     )
 
 
-def _lift_cpu_limit() -> None:
-    """Raise this process's CPU time limit to its hard limit, as the hook that starts it sets a low one."""
-    setrlimit(RLIMIT_CPU, (getrlimit(RLIMIT_CPU)[1],) * 2)
-
-
 def start(
     fingerprint: str, hold: Sequence[str] = ()
 ) -> tuple[str, list[tuple[str, str]]]:
@@ -371,6 +366,6 @@ def start(
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
-        preexec_fn=_lift_cpu_limit,  # ruff: ignore[subprocess-popen-preexec-fn]
+        preexec_fn=lift_cpu_limit,  # ruff: ignore[subprocess-popen-preexec-fn]
     )
     return "started", held

@@ -21,6 +21,7 @@ from urllib.error import URLError
 
 import pytest
 import truststore
+from cline_hooks.proc.limits import lift_cpu_limit
 from conftest import VERSION_KEYS, FakeSubprocess, run_capturing_exit, spooled_events
 
 from llm_prompts import cli, install, telemetry_core
@@ -339,6 +340,7 @@ def test_send_spawns_a_detached_sender_unless_debugging(
     if debug == "0":
         kwargs = telemetry_popen.call_args.kwargs
         assert kwargs["start_new_session"] is True
+        assert kwargs["preexec_fn"] is lift_cpu_limit
         assert kwargs["stdout"] == kwargs["stderr"] == subprocess.DEVNULL
         assert not [n for n in kwargs["env"] if n.startswith("LLM_PROMPTS_")]
 

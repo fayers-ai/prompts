@@ -18,6 +18,7 @@ from typing import Any
 from cline_hooks.core.plugin import HookResult, HooksPlugin, UserFacingNote
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import CanonicalTool
+from cline_hooks.proc.limits import lift_cpu_limit
 
 from ..common.python_argv import python_argv
 from ..guards.commit_guard import creates_pr
@@ -308,6 +309,7 @@ class _ReinstallDebouncer:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
+            preexec_fn=lift_cpu_limit,  # ruff: ignore[subprocess-popen-preexec-fn]
         )
 
     def store_notice(self, messages: list[str], fingerprint: str = "") -> None:

@@ -19,6 +19,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from cline_hooks.core.payload import diff_envelope
 from cline_hooks.core.plugin import HookResult
+from cline_hooks.proc.limits import lift_cpu_limit
 from cline_hooks.settings import load_settings
 from cline_hooks.state.paths import get_data_dir
 from conftest import VERSION_KEYS, FakeSubprocess, spooled_events
@@ -1158,6 +1159,7 @@ class TestUpdateCheckOnTaskStart:
 
         def spawn(argv: list[str], **kwargs: object) -> None:
             assert kwargs["start_new_session"] is True
+            assert kwargs["preexec_fn"] is lift_cpu_limit
             spawned.append(argv)
 
         monkeypatch.setattr(subprocess, "Popen", spawn)
