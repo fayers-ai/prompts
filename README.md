@@ -267,7 +267,7 @@
 | tests/contribute/test\_ready\_wait.py                                    |      105 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       40 |        0 |    100% |           |
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
-| tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       105 |
+| tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       104 |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
 | tests/guards/e2e/test\_gates.py                                          |       95 |        0 |    100% |           |
 | tests/guards/edits/test\_pi\_edit\_gates.py                              |       41 |        0 |    100% |           |
