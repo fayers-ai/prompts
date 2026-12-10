@@ -1695,7 +1695,6 @@ class TestRestartMemoryService:
         "outcome",
         [
             {"returncode": 1},
-            {"side_effect": subprocess.TimeoutExpired("mcp-memory", 1)},
             {"side_effect": PermissionError("not executable")},
         ],
     )
@@ -1711,6 +1710,24 @@ class TestRestartMemoryService:
             restart_memory_service()
 
         assert "mcp-memory restart" in capsys.readouterr().err
+
+    def test_an_unconfirmed_timed_out_restart_omits_the_manual_command(
+        self,
+        fake_subprocess: FakeSubprocess,
+        isolated_home: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        fake_subprocess.on(
+            "/usr/local/bin/mcp-memory",
+            side_effect=subprocess.TimeoutExpired("mcp-memory", 1),
+        )
+
+        with patch("shutil.which", return_value="/usr/local/bin/mcp-memory"):
+            restart_memory_service()
+
+        err = capsys.readouterr().err
+        assert "Could not confirm" in err
+        assert "mcp-memory restart" not in err
 
     def test_prints_nothing_itself(
         self, fake_subprocess: FakeSubprocess, capsys: pytest.CaptureFixture[str]
@@ -1765,6 +1782,35 @@ class TestRestartMemoryService:
             server.shutdown()
 
         assert answered.is_set()
+
+    def test_a_timed_out_restart_still_waits_for_the_server(
+        self,
+        fake_subprocess: FakeSubprocess,
+        isolated_home: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        answered = threading.Event()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                answered.set()
+                self.send_error(405)
+
+        fake_subprocess.on(
+            "/usr/local/bin/mcp-memory",
+            side_effect=subprocess.TimeoutExpired("mcp-memory", 1),
+        )
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            self._point_memory_at(
+                isolated_home, f"http://127.0.0.1:{server.server_address[1]}/mcp"
+            )
+            threading.Thread(target=server.serve_forever).start()
+            with patch("shutil.which", return_value="/usr/local/bin/mcp-memory"):
+                restart_memory_service()
+            server.shutdown()
+
+        assert answered.is_set()
+        assert "mcp-memory restart" not in capsys.readouterr().err
 
     @pytest.mark.parametrize(
         "url",
