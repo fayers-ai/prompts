@@ -29,6 +29,7 @@ ENTRY_FIELDS = {
         Field("source", "git URL or local path"),
         Field("ref", "latest release (default)"),
         Field("test", "test command (local path only)"),
+        Field("extras", "none (default)", is_list=True),
     ),
     "plugins": (
         Field("name", "name"),

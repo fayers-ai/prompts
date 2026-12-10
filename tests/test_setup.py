@@ -17,6 +17,7 @@ from conftest import FakeSubprocess
 
 from llm_prompts.common.exit_reason import Reason
 from llm_prompts.tools import setup
+from llm_prompts.tools.env import extras
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 _REAL_RUN = subprocess.run
@@ -474,6 +475,31 @@ class TestRunSetup:
         assert "--reinstall-package" in first
         assert "--reinstall-package" not in second
         assert not fake_subprocess.matching("uv", "tool", "install")
+
+    def test_adding_extras_to_an_installed_tool_reinstalls_with_them(
+        self, tools_dir: Path, fake_subprocess: FakeSubprocess
+    ) -> None:
+        setup._load_config()[1]["extras"] = ["semantic"]
+
+        setup.run_setup()
+
+        (install,) = fake_subprocess.matching("uv", "tool", "install")
+        assert any(arg.endswith("cli[semantic]") for arg in install)
+
+    def test_extras_follow_the_package_name_of_a_remote_source(self) -> None:
+        tool = {"name": "m", "extras": ["semantic"]}
+        url = "pkg @ git+https://example.com/pkg"
+
+        assert extras.requirement(url, tool, name="m", kind="url") == (
+            "pkg[semantic] @ git+https://example.com/pkg"
+        )
+        assert extras.requirement("pkg>=1.0", tool, name="m", kind="index") == (
+            "pkg[semantic]>=1.0"
+        )
+        bare = "git+https://example.com/pkg"
+        assert extras.requirement(bare, tool, name="pkg", kind="url") == (
+            "pkg[semantic] @ git+https://example.com/pkg"
+        )
 
     def test_records_which_overlay_sources_are_public(
         self, tools_dir: Path, monkeypatch: pytest.MonkeyPatch

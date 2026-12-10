@@ -157,6 +157,10 @@ def test_saves_in_one_second_keep_every_backup(
         ({"tools": ["x"]}, "[[tools]] entry 1 must be a table: 'x'"),
         ({"tools": [{"source": "/tmp"}]}, "[[tools]] entry 1 needs a name string"),
         ({"tools": [{"name": "a"}]}, "[[tools]] entry 1 needs a source string"),
+        (
+            {"tools": [{"name": "a", "source": "/", "extras": "semantic"}]},
+            "[[tools]] entry 1 extras must be a list of names",
+        ),
         ({"plugins": {"a": 1}}, "[[plugins]] must be a list of tables"),
         ({"plugins": [3]}, "[[plugins]] entry 1 must be a table: 3"),
         ({"plugins": [{"name": 1}]}, "[[plugins]] entry 1 needs a name string"),

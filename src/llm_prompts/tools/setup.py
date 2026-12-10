@@ -25,6 +25,7 @@ from ..config.file import config_path, load_config
 from ..git.network import run_with_retries
 from ..git.squash_subject import squash_pr_number
 from . import repos
+from .env import extras
 from .env.plugin_load import report_installed
 from .env.last_good import (
     STARTUP_CHECK,
@@ -202,8 +203,7 @@ _RELEASE_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 
 def release_version(tag: str) -> tuple[int, ...] | None:
     """Return the version numbers of a stable ``vX.Y.Z`` tag, or ``None`` for any other tag."""
-    match = _RELEASE_TAG.fullmatch(tag)
-    return tuple(map(int, match.groups())) if match else None
+    return tuple(map(int, m.groups())) if (m := _RELEASE_TAG.fullmatch(tag)) else None
 
 
 _CHANGELOG_SECTION = re.compile(r"^## \[(\d+)\.(\d+)\.(\d+)\]", re.MULTILINE)
@@ -364,8 +364,11 @@ def detect_stale_local_tools() -> set[str]:
         recorded = json.loads(stamp.read_text(encoding="utf-8"))
     except (ValueError, OSError):
         return set()
-    current = _hash_local_pyprojects()
-    return {name for name, digest in current.items() if recorded.get(name) != digest}
+    return {
+        name
+        for name, digest in _hash_local_pyprojects().items()
+        if recorded.get(name) != digest
+    }
 
 
 def write_pyproject_stamp() -> None:
@@ -548,9 +551,22 @@ def _build_install_cmd(
     executable_members: list[str],
 ) -> list[str]:
     """Build a full install command."""
-    cmd = ["uv", "tool", "install", _install_source(str(owner["source"]))]
-    for member in members:
-        cmd.extend(["--with", _install_source(str(member["source"]))])
+    first, *rest = [
+        extras.requirement(
+            _install_source(source := str(tool["source"])),
+            tool,
+            name=package_name(tool),
+            kind="path"
+            if _is_local_path(source)
+            else "index"
+            if _INDEX_SOURCE.fullmatch(source.strip())
+            else "url",
+        )
+        for tool in [owner, *members]
+    ]
+    cmd = ["uv", "tool", "install", first]
+    for requirement in rest:
+        cmd.extend(["--with", requirement])
     if executable_members:
         cmd.extend(["--with-executables-from", ",".join(executable_members)])
     for package in [owner, *members]:
@@ -662,12 +678,15 @@ def _installed_direct_url(env_name: str, package: str) -> dict[str, Any] | None:
 
 
 def _sources_drifted(env_name: str, tools: list[dict[str, Any]]) -> bool:
-    """Check if any tool is installed from a different source than configured."""
+    """Check if any tool is installed from another source or without its extras."""
     return any(
         (installed := _installed_direct_url(env_name, package_name(tool))) is not None
         and _normalize_origin(installed["url"])
         != _normalize_origin(str(tool["source"]))
         for tool in tools
+    ) or extras.missing(
+        _uv_tools_dir() / env_name / "uv-receipt.toml",
+        {package_name(tool): tool.get("extras", []) for tool in tools},
     )
 
 
@@ -1072,6 +1091,7 @@ def _entry_shape_errors(entries: Any, table: str) -> list[str]:
             for key in ("name", "source")
             if not isinstance(entry.get(key), str) or not entry[key].strip()
         )
+        errors.extend(extras.errors(entry, f"[[{table}]] entry {number}"))
     return [redact_credentials(error) for error in errors]
 
 
