@@ -292,6 +292,12 @@ const changes = (links: Link[]) => {
 /** Whether an ask can wait on its PRs: it links one, and each read open or merged, so all can merge and end it. */
 export const prsWaitable = (links: Link[] = []) => changes(links).length > 0 && changes(links).every((link) => link.events !== undefined && !shows(link, "closed"));
 
+/** Whether an ask with no change links can wait on its tracked links, such as an upstream issue: it links one, and each read open, so a close wakes the lead. */
+export const issuesWaitable = (links: Link[] = []) => {
+	const tracked = links.filter((link) => link.kind !== "link");
+	return changes(links).length === 0 && tracked.length > 0 && tracked.every((link) => link.events !== undefined && !shows(link, "closed"));
+};
+
 /** Whether an ask waiting on its PRs can end: it has a PR and each PR merged. */
 export const prsLanded = (links: Link[] = []) => changes(links).length > 0 && changes(links).every((link) => shows(link, "merged"));
 
