@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..common.exit_reason import ExitReason
 from . import api as github_api
+from .issue_opt_in import opt_in_issue_repos
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -192,6 +193,7 @@ def run_open(slug: str, why: str, title: str | None, closes: Sequence[int] = ())
         commits,
         body=body,
     )
+    opt_in_issue_repos(checkout)
     print(f"#{number}: {'already open' if existed else 'opened as a draft'}")
     _record_opened(checkout, branch, number, why)
     return 0
