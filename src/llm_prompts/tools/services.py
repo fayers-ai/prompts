@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import os
 import re
 import subprocess
 import sys
@@ -71,11 +72,27 @@ def serves_another_home() -> bool:
     return True
 
 
+def _service_unloaded() -> bool:
+    """Return whether the mcp-memory unit exists but its service is not loaded (launchd) or not enabled (systemd)."""
+    unit = services().memory_unit
+    if not unit.exists():
+        return False
+    check = (
+        ["launchctl", "print", f"gui/{os.getuid()}/{unit.stem}"]
+        if sys.platform == "darwin"
+        else ["systemctl", "is-enabled", "--quiet", unit.name]
+    )
+    try:
+        return subprocess.run(check, capture_output=True, check=False).returncode != 0
+    except OSError:
+        return False
+
+
 def restart_memory_service() -> None:
-    """Restart the mcp-memory background service if installed."""
+    """Restart the mcp-memory background service if installed and loaded."""
     from ..install import user_binary
 
-    if binary := user_binary("mcp-memory"):
+    if (binary := user_binary("mcp-memory")) and not _service_unloaded():
         try:
             result = subprocess.run(
                 [binary, "restart"],
