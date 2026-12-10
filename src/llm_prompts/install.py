@@ -2864,10 +2864,10 @@ _HERDSMAN_ARRAY_KEYS = {
 }
 
 
-def _pi_skill_paths(
+def _pi_skill_names(
     value: str, skill_sources: Sequence[Path], agent_dir: Path, strict: bool = True
 ) -> list[str]:
-    """Resolve a ``pi_skills`` list to the skill files a delegate loads.
+    """Resolve a ``pi_skills`` list to the names of the skills a delegate loads.
 
     Args:
         value: Comma-separated skill names; a trailing ``?`` marks an optional skill.
@@ -2876,28 +2876,29 @@ def _pi_skill_paths(
         strict: Whether a required skill that resolves nowhere is an error.
 
     Returns:
-        Absolute ``SKILL.md`` path per resolvable skill: an installed skill from
-        ``skill_sources``, else a skill shipped by an installed pi package.
+        Name of each skill installed from ``skill_sources`` or shipped by an
+        installed pi package, which pi-context finds under ``agent_dir``.
 
     Raises:
         ValueError: A required skill resolves nowhere and ``strict`` is set.
     """
-    paths: list[str] = []
+    names: list[str] = []
     for entry in (item.strip() for item in value.split(",")):
         name = entry.removesuffix("?")
-        if any((source / name / "SKILL.md").is_file() for source in skill_sources):
-            paths.append(str(agent_dir / "skills" / name / "SKILL.md"))
-        elif packaged := sorted(
+        packaged = (
             path
             for pattern in ("*", "@*/*")
             for path in agent_dir.glob(
                 f"npm/node_modules/{pattern}/skills/{name}/SKILL.md"
             )
-        ):
-            paths.append(str(packaged[0]))
+        )
+        if any(
+            (source / name / "SKILL.md").is_file() for source in skill_sources
+        ) or any(packaged):
+            names.append(name)
         elif strict and entry == name:
             raise ValueError(f"pi_skills: skill '{name}' not found")
-    return paths
+    return names
 
 
 def _pi_package_path(source: str, agent_dir: Path) -> Path:
@@ -3104,7 +3105,7 @@ def _herdsman_agent_content(
         resolve_model: Maps the definition's ``model`` tier alias to its model.
         resolve_mcp_exclusions: Maps an ``mcp_read_only`` value to the pi names
             of its servers' tools to hide.
-        resolve_skills: Maps a ``pi_skills`` value to skill file paths.
+        resolve_skills: Maps a ``pi_skills`` value to skill names.
         resolve_extensions: Maps an ``extensions`` list to extension paths.
 
     Returns:
@@ -3338,7 +3339,7 @@ def _pi_agent_dialect(
                 PI_NAMING, _pi_mcp_sources, strict_skills, partial(log, "warn")
             ),
             resolve_skills=partial(
-                _pi_skill_paths,
+                _pi_skill_names,
                 skill_sources=[
                     *(d / "shared" / "skills" for d in overlay_dirs),
                     root_dir / "shared" / "skills",

@@ -116,6 +116,19 @@ describe("fork tool", () => {
 			assert.match(await refused({ agent: "worker" }), /agents\/worker\.md.*llm-prompts update/);
 		});
 
+		test("loads the skills the agent file lists, from the skills directory or an installed package", async () => {
+			const packaged = path.join(agentDir, "npm", "node_modules", "@s", "p", "skills", "pi-processes");
+			for (const dir of [path.join(agentDir, "skills", "tdd"), packaged]) {
+				fs.mkdirSync(dir, { recursive: true });
+				fs.writeFileSync(path.join(dir, "SKILL.md"), `---\nname: ${path.basename(dir)}\ndescription: d\n---\n`);
+			}
+			fs.writeFileSync(path.join(agentDir, "agents", "worker.md"), '---\nname: worker\nexcludeTools: ["agent"]\nskills: ["tdd", "pi-processes", "gone"]\n---\n');
+			const { tool } = await fork({ task: "STUB_INSPECT", agent: "worker", target: agentDir });
+			const { args } = JSON.parse(tool.content[0].text.split("\n")[0].replace(/^echo: /, ""));
+			const skills = args.flatMap((arg: string, i: number) => (args[i - 1] === "--skill" ? [fs.realpathSync(arg)] : []));
+			assert.deepEqual(skills, [fs.realpathSync(path.join(agentDir, "skills", "tdd")), fs.realpathSync(packaged)]);
+		});
+
 		test("refuses when the role's agent file has no excludeTools line", async () => {
 			fs.writeFileSync(path.join(agentDir, "agents", "worker.md"), "---\nname: worker\n---\n");
 			assert.match(await refused({ agent: "worker" }), /excludeTools line in agents\/worker\.md.*llm-prompts update/);

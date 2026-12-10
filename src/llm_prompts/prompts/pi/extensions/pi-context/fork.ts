@@ -23,7 +23,7 @@ import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts"; import { stateDir } from "./state/dir.ts";
 import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { attachWork, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts"; import { cacheKeyOf, resumeKey, warmUp } from "./forks/cache/warmup.ts";
-import { installedAgents, resolveAgent } from "./forks/agent.ts"; import { afkActive, afkScaled } from "./afk-state.ts";
+import { installedAgents, resolveAgent, withAgentSkills } from "./forks/agent.ts"; import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedOr, installedValue } from "./installed.ts";
 import { bytesToTokens, utf8Bytes } from "./tokens.ts";
 
@@ -179,7 +179,7 @@ const STUB_SOURCE = Symbol("stubSource");
 /** Marks the run that builds a stub, which no public fork control reaches, with the pool of the cold worker that asked for it, which the build takes a slot of. */
 const STUB_BUILD = Symbol("stubBuild");
 /** The agent type a cold worker started as, which the run records for the views. */
-const AGENT_TYPE = Symbol("agentType");
+const AGENT_TYPE = Symbol("agentType"); const agentOf = (params: object): string | undefined => (params as { [AGENT_TYPE]?: string })[AGENT_TYPE];
 
 /** The files a cold worker of `role` in `dir` reads into its prompt: the context files pi loads for `dir`, with the agent dir's AGENTS.md replaced by its delegate rules as the worker does, and the SYSTEM.md and APPEND_SYSTEM.md files. */
 function promptInputs(role: Role, dir: string): [string, string | undefined][] {
@@ -198,8 +198,8 @@ const skillPrompt = (role: Role, dir: string): string => {
 	return formatSkillsForPrompt(loadSkills({ cwd: dir, agentDir, skillPaths: role.skills.map((skill) => path.join(agentDir, "skills", skill)), includeDefaults: false }).skills);
 };
 
-/** The role a stub is built as: a team's own, else a reader's, so readers and writers share one stub. */
-const stubRole = (role: Role): Role => (role.name === "team" ? role : ROLES.reader);
+/** The role a stub is built as: a team's own, else a reader's with the role's skills, so readers and writers of one agent type share one stub. */
+const stubRole = (role: Role): Role => (role.name === "team" ? role : { ...ROLES.reader, skills: role.skills });
 
 /** The hash that names the stub for a cold worker: it changes with the model and effort, stub role, skills, main checkout of the directory and the prompt files loaded there, by path inside the directory, so a changed prompt builds a new stub. */
 const coldStubHash = (role: Role, model: string, dir: string, mcp: MainDescription): string =>
@@ -660,7 +660,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (params.from !== undefined) registry.unarchive(params.from);
 			const source = (params as { [STUB_SOURCE]?: Run & { files: string } })[STUB_SOURCE] ?? (params.from === undefined ? undefined : finishedRun(registry.all(), params.from));
 			if (source) await background.ended(source.id);
-			const role: Role = ROLES[params.role ?? (source?.role as keyof typeof ROLES | undefined) ?? "reader"];
+			const role: Role = withAgentSkills(ROLES[params.role ?? (source?.role as keyof typeof ROLES | undefined) ?? "reader"], agentOf(params));
 			assertMayStart(role);
 			const base = homeOf(ctx), pool = (params as { [STUB_BUILD]?: Pool })[STUB_BUILD];
 			const name = params.name ?? `fork-${randomUUID().slice(0, 6)}`;
@@ -700,7 +700,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				}
 				const placed = { worktree: tree?.path, branch: tree?.branch, tree };
 				if (tooLarge) registry.update(runId, placed);
-				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: (params as { [AGENT_TYPE]?: string })[AGENT_TYPE], model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
+				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: agentOf(params), model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const message = `${worktreeLine(tree, role.writes ? home : undefined, params.task)}${summary ? `Summary of the session you fork from:\n${summary}\n\n` : ""}Task: ${withNamedRefs(branchOf(ctx.sessionManager), params.task, source || tooLarge || params.model ? [] : entries)}`;
 				const queued = slotsOf(role, pool).full(role.name === "team", params.priority);
 				startRun(ctx, { id: runId, name, ref, role, tree, target, model, files, mode: tooLarge || params.model !== undefined || STUB_SOURCE in params ? "cold" : source ? "from" : "warm", pool }, { entries, message, resume: Boolean(source), stub: pool !== undefined });
@@ -731,7 +731,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			}
 			if ((process.env.PI_CONTEXT_CHILD && !isTeam()) || params.model === undefined || params.from !== undefined || params.mode !== undefined || params.branch !== undefined || params.base !== undefined) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
 			const model = resolveModel(params.model, undefined, ctx.modelRegistry.getAvailable());
-			const role = ROLES[params.role ?? "reader"];
+			const role = withAgentSkills(ROLES[params.role ?? "reader"], agentOf(params));
 			const hash = coldStubHash(stubRole(role), model, path.resolve(homeOf(ctx), expandHome(params.target ?? ".")), describeMain(pi, ctx, declaredRole(role)));
 			const stub = `stub-${hash}`;
 			const dir = path.join(stubsDir(), hash);
@@ -739,7 +739,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const child = { name: params.name ?? `fork-${randomUUID().slice(0, 6)}`, task: params.task };
 			const common = { role: params.role, target: params.target, work: params.work, turns: params.turns, priority: params.priority };
 			const source: Run = { id: hash, name: stub, role: role.name, state: "done", task: "", model, files: dir, cwd: homeOf(ctx), startedAt: 0 };
-			const startChild = (task: ForkTask) => forkTool.execute(toolCallId, { ...common, ...task, [STUB_SOURCE]: source, [AGENT_TYPE]: (params as { [AGENT_TYPE]?: string })[AGENT_TYPE] } as Static<typeof forkParams>, signal, onUpdate, ctx);
+			const startChild = (task: ForkTask) => forkTool.execute(toolCallId, { ...common, ...task, [STUB_SOURCE]: source, [AGENT_TYPE]: agentOf(params) } as Static<typeof forkParams>, signal, onUpdate, ctx);
 			const labelled = (text: string, verb = text.startsWith("queued ") ? "queued" : "started") => ({ content: [{ type: "text" as const, text: text.replace(/^[^\n]*/, (line) => `${verb} ${coldLabel(child.name, params.model!, model)} (background)${verb === "queued" ? (line.split("(background)")[1] ?? "") : ""}`) }], details: { name: child.name } });
 			sweepFinished();
 			if (warmMark(dir)) return labelled(textOf(await startChild(child)));
@@ -778,7 +778,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 					clearInterval(beat);
 				}), Math.min(STUB_LOCK.beatMs, STUB_LOCK.staleMs / 5)).unref();
 				try {
-					const result = await forkTool.execute(toolCallId, { ...common, role: stubRole(role).name, name: stub, model: params.model, task: stubTask(COLD_STUB_TEXT), [STUB_BUILD]: poolOf(role) } as Static<typeof forkParams>, signal, onUpdate, ctx);
+					const result = await forkTool.execute(toolCallId, { ...common, role: stubRole(role).name, name: stub, model: params.model, task: stubTask(COLD_STUB_TEXT), [STUB_BUILD]: poolOf(role), [AGENT_TYPE]: agentOf(params) } as Static<typeof forkParams>, signal, onUpdate, ctx);
 					stubId = (result.details as { runId: string }).runId;
 					started = textOf(result);
 					stopWatching = registry.onChange(settle);
@@ -795,7 +795,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	pi.registerTool(coldTool);
 	/** Restarts a lost run on its own session and worktree. */
 	async function resumeRun(ctx: ExtensionToolContext, run: Run & { files: string }, callId: string, reloaded = false, turns?: number, priority?: Priority) {
-		const role = ROLES[run.role as keyof typeof ROLES]; assertMayStart(role);
+		const role = withAgentSkills(ROLES[run.role as keyof typeof ROLES], run.agent); assertMayStart(role);
 		if (run.tree) await restoreWorktree(run.tree);
 		const { queued } = run, fresh = restartsCold(run);
 		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, startedAt: Date.now(), endedAt: undefined, endedBy: undefined, queued: undefined, ...(!queued && { queuedAt: undefined }), ...(turns && { turnLimit: budgetTurns(registry, run.id, turns) }), ...(priority && { priority }) });
@@ -811,7 +811,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		if (upgrade && run.role !== "reader") throw new Error(`only a reader can become a writer: fork ${run.name} is a ${run.role}. A writer or team resumes with task and no role. Work in another checkout needs a new fork with target`);
 		const context = run.context ?? 0;
 		const cold = context > warmMax() || (context > idleResumeMax() && cacheLeftMs(run) === 0);
-		const role = upgrade ? ROLES.writer : ROLES[run.role as keyof typeof ROLES];
+		const role = withAgentSkills(upgrade ? ROLES.writer : ROLES[run.role as keyof typeof ROLES], run.agent);
 		assertMayStart(role);
 		const summary = cold && (await summaryOf(ctx, sessionEntriesOf(run.files, Boolean(run.model)), (usage) => fs.writeFileSync(path.join(run.files, SUMMARY_USAGE_FILE), JSON.stringify(usage), { mode: 0o600 })));
 		registry.update(run.id, { state: "running", queuedAt: undefined });

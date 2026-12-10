@@ -2222,26 +2222,19 @@ class TestHerdsmanAgents:
         agent_dir = home / ".pi" / "agent"
         agents = agent_dir / "agents"
 
-        def skill(name: str) -> str:
-            return str(agent_dir / "skills" / name / "SKILL.md")
-
         assert _frontmatter(agents / "reasoner.md")["inheritSkills"] is True
         worker = _frontmatter(agents / "worker.md")
         assert worker["inheritSkills"] is True
-        assert worker["skills"] == [
-            skill("git-usage"),
-            skill("tdd"),
-            str(packaged / "skills" / "pi-processes" / "SKILL.md"),
-        ]
+        assert worker["skills"] == ["git-usage", "tdd", "pi-processes"]
         assert {"agent", "ask_user", "source_check"} <= set(worker["excludeTools"])
         assert "process" not in worker["excludeTools"]
         surveyor = _frontmatter(agents / "surveyor.md")
-        assert surveyor["skills"] == [skill("git-usage")]
+        assert surveyor["skills"] == ["git-usage"]
         assert {"write", "edit", "ask_user"} <= set(surveyor["excludeTools"])
         assert "process" not in surveyor["excludeTools"]
         assert "NotebookEdit" not in surveyor["excludeTools"]
         reviewer = _frontmatter(agents / "reviewer.md")
-        assert reviewer["skills"] == [skill("git-usage")]
+        assert reviewer["skills"] == ["git-usage"]
         assert reviewer["excludeTools"][:3] == ["agent", "write", "edit"]
         assert "process" not in reviewer["excludeTools"]
 
@@ -2384,7 +2377,7 @@ class TestHerdsmanAgents:
         _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o"])
         assert (agents / "a.md").exists()
         skills = _frontmatter(agents / "a.md")["skills"]
-        assert [Path(s).parent.name for s in skills] == ["git-usage", "tdd"]
+        assert skills == ["git-usage", "tdd"]
 
     def test_additions_keep_extension_brackets_without_duplicates(
         self, tmp_path: Path
@@ -2422,7 +2415,7 @@ class TestHerdsmanAgents:
             )
         _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o", tmp_path / "p"])
         worker = tmp_path / "h/.pi/agent/agents/worker.md"
-        skills = [Path(s).parent.name for s in _frontmatter(worker)["skills"]]
+        skills = _frontmatter(worker)["skills"]
         assert skills == ["git-usage", "tdd", "pickup", "todos"]
 
 
