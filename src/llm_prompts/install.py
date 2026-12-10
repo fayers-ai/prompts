@@ -2853,7 +2853,13 @@ _PI_TOOL_NAMES = {
     "Glob": ["find"],
     "LS": ["ls"],
 }
-_PI_DROPPED_FRONTMATTER_KEYS = {"color", "omitClaudeMd", "skills", "mcp_read_only"}
+_PI_DROPPED_FRONTMATTER_KEYS = {
+    "color",
+    "omitClaudeMd",
+    "skills",
+    "mcp_read_only",
+    "extensions",
+}
 
 
 _HERDSMAN_STRING_KEYS = {"name", "description", "model"}
@@ -2994,47 +3000,6 @@ def _pi_extension_mcp_names(agent_dir: Path) -> set[str]:
     return names
 
 
-def _pi_extension_paths(
-    names: Sequence[str],
-    agent_dir: Path,
-    base: Sequence[str] = (),
-    providers: Sequence[str] = (),
-    strict: bool = True,
-) -> list[str]:
-    """Resolve the extension names an agent definition lists to loadable paths.
-
-    Args:
-        names: ``builtin:`` names, installed extension names or package names;
-            a trailing ``?`` marks an optional name.
-        agent_dir: Pi's config directory, holding installed extensions and packages.
-        base: Names every agent loads after its own.
-        providers: Paths of model provider extensions every agent loads last.
-        strict: Whether a required name that resolves nowhere is an error.
-
-    Returns:
-        ``builtin:`` names unchanged, else the path of the installed extension,
-        without duplicates.
-
-    Raises:
-        ValueError: A required name resolves nowhere and ``strict`` is set.
-    """
-    paths: list[str] = []
-    for entry in [*names, *base]:
-        name = entry.removesuffix("?")
-        installed = (
-            agent_dir / "extensions" / f"{name}.ts",
-            agent_dir / "extensions" / name,
-            agent_dir / "npm" / "node_modules" / name,
-        )
-        if name.startswith("builtin:"):
-            paths.append(name)
-        elif found := next((path for path in installed if path.exists()), None):
-            paths.append(str(found))
-        elif strict and entry == name:
-            raise ValueError(f"extensions: extension '{name}' not found")
-    return list(dict.fromkeys([*paths, *providers]))
-
-
 def _pi_mcp_sources() -> McpSources:
     """Read the MCP servers of pi's ``mcp.json``."""
     return [(None, _read_mcp_servers(_pi_agent_dir() / "mcp.json", "mcp.json"))]
@@ -3095,7 +3060,6 @@ def _herdsman_agent_content(
     resolve_model: Callable[[str], str],
     resolve_mcp_exclusions: Callable[[str], Sequence[str]],
     resolve_skills: Callable[[str], list[str]],
-    resolve_extensions: Callable[[list[str]], list[str]],
 ) -> str:
     """Rewrite a Claude Code subagent definition for the herdsman extension.
 
@@ -3106,7 +3070,6 @@ def _herdsman_agent_content(
         resolve_mcp_exclusions: Maps an ``mcp_read_only`` value to the pi names
             of its servers' tools to hide.
         resolve_skills: Maps a ``pi_skills`` value to skill names.
-        resolve_extensions: Maps an ``extensions`` list to extension paths.
 
     Returns:
         Content with herdsman's frontmatter and the body unchanged.
@@ -3150,22 +3113,10 @@ def _herdsman_agent_content(
                 )
         elif key == "pi_skills":
             lines.append(f"skills: {json.dumps(resolve_skills(value))}")
-        elif key == "extensions":
-            names = frontmatter_list(value)
-            lines.append("noExtensions: true")
-            if paths := resolve_extensions(names):
-                lines.append(f"extensions: {json.dumps(paths)}")
         elif key not in _PI_DROPPED_FRONTMATTER_KEYS:
             raise ValueError(
                 f"No herdsman equivalent for agent frontmatter key '{key}'"
             )
-    inherit = str(frontmatter.get("omitClaudeMd") != "true").lower()
-    lines += [
-        "inheritSkills: true",
-        "systemPromptMode: append",
-        "inheritGlobalContext: false",
-        f"inheritProjectContext: {inherit}",
-    ]
     return "---\n" + "\n".join(lines) + "\n---\n" + split[1]
 
 
@@ -3205,33 +3156,6 @@ def _pi_agent_models(fragments: list[Path]) -> dict[str, str]:
         if fragment.is_file():
             models.update(json.loads(_read_text(fragment)))
     return models
-
-
-def _pi_base_extensions(fragments: list[Path]) -> list[str]:
-    """Collect the extension names declared by every ``pi/agent-extensions.json``.
-
-    Args:
-        fragments: Candidate fragment paths, core first, then overlays.
-
-    Returns:
-        Names every agent definition's extension list gains, without duplicates.
-    """
-    names: list[str] = []
-    for fragment in fragments:
-        if fragment.is_file():
-            names += json.loads(_read_text(fragment))
-    return list(dict.fromkeys(names))
-
-
-def _pi_core_base_extensions(root_dir: Path) -> list[str]:
-    """Return the core base extensions, optional where this install cannot provide them."""
-    unavailable = {"cline-hooks"} if is_rooted() else set()
-    if not _pi_package_dir("@gotgenes/pi-permission-system").exists():
-        unavailable.add("@gotgenes/pi-permission-system")
-    return [
-        f"{name}?" if name in unavailable else name
-        for name in _pi_base_extensions([root_dir / "pi" / "agent-extensions.json"])
-    ]
 
 
 def _agent_source_dirs(
@@ -3347,16 +3271,6 @@ def _pi_agent_dialect(
                     *(d / "pi" / "skills" for d in overlay_dirs),
                 ],
                 agent_dir=_pi_agent_dir(),
-                strict=strict_skills,
-            ),
-            resolve_extensions=partial(
-                _pi_extension_paths,
-                agent_dir=_pi_agent_dir(),
-                base=_pi_core_base_extensions(root_dir)
-                + _pi_base_extensions(
-                    [d / "pi" / "agent-extensions.json" for d in overlay_dirs]
-                ),
-                providers=pi_provider_extensions(_pi_agent_dir()),
                 strict=strict_skills,
             ),
         ),
