@@ -686,8 +686,8 @@ def test_update_still_reinstalls_when_a_copy_conflicts_and_names_the_worktree(
     path = project.ready_worktree("feat/a", "feat: a")
     (path / "base.txt").write_text("worktree\n", encoding="utf-8")
     git(path, "commit", "-q", "-am", "feat: a edits base")
+    project.ready_worktree("feat/b", "feat: b")
     project.commit(project.repo, "base.txt", "main\n", "feat: main edits base")
-    before = git(project.repo, "rev-parse", "main")
 
     with (
         patch("sys.argv", ["llm-prompts", "update"]),
@@ -703,10 +703,11 @@ def test_update_still_reinstalls_when_a_copy_conflicts_and_names_the_worktree(
         cli.main()
 
     install.assert_called_once()
-    assert git(project.repo, "rev-parse", "main") == before
+    assert project.main_subjects() == ["feat: main edits base", "feat: b"]
     out = capsys.readouterr().out
     work = main_sync.resolve_worktree(project.repo)
-    assert "[tool] main not updated: " in out
+    assert "[tool] left some copies out of main: " in out
+    assert "feat/a: not copied into main: it conflicts" in out
     assert f"left in {work}: resolve the files there, git add them, then rerun" in out
     assert git(work, "diff", "--name-only", "--diff-filter=U") == "base.txt"
 
@@ -1666,7 +1667,42 @@ def test_an_unresolved_copy_the_rebuild_no_longer_replays_is_dropped(
     rebuilt = rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [])
 
     assert rebuilt.mode == "rebuilt"
-    assert not main_sync.resolve_worktree(project.repo).exists()
+    work = main_sync.resolve_worktree(project.repo)
+    assert not work.exists()
+    assert rebuilt.notes == (
+        f"dropped {work}: the copy it holds is no longer replayed",
+    )
+
+
+def test_a_conflicting_copy_is_skipped_while_the_other_copies_land(
+    project: Project,
+) -> None:
+    repo = project.repo
+    base = git(repo, "rev-parse", "HEAD")
+    squashes = {}
+    for name in ("a.txt", "base.txt", "c.txt", "d.txt"):
+        git(repo, "checkout", "-q", "-b", name, base)
+        tip = project.commit(repo, name, f"feature {name}\n", f"feat: {name}")
+        squashes[name] = main_sync.Squash(tip=tip, floor=base, first=tip)
+    git(repo, "checkout", "-q", "main")
+    project.commit(repo, "base.txt", "main\n", "feat: main")
+    skipped = squashes["base.txt"]
+
+    first = rebuild.rebuild_local(
+        repo, base, {}, (), {}, [squashes["a.txt"], skipped, squashes["c.txt"]]
+    )
+    then = rebuild.rebuild_local(repo, base, {}, (), {}, [skipped, squashes["d.txt"]])
+
+    assert (first.mode, first.skipped) == ("stopped", (skipped.first,))
+    assert first.copied == (squashes["a.txt"].first, squashes["c.txt"].first)
+    assert (then.mode, then.skipped, then.copied) == (
+        "stopped",
+        (skipped.first,),
+        (squashes["d.txt"].first,),
+    )
+    assert project.main_subjects()[-3:] == ["feat: a.txt", "feat: c.txt", "feat: d.txt"]
+    assert (repo / "base.txt").read_text(encoding="utf-8") == "main\n"
+    assert main_sync.resolve_worktree(repo).exists()
 
 
 def test_a_hand_resolution_stays_in_its_worktree_until_its_merge_comes_up(

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from difflib import SequenceMatcher
 from itertools import takewhile
 from pathlib import Path
 
 from ...tools.setup import GIT_TIMEOUT
+from .resolution import drop_resolve_worktree, record_resolution
 from ..main_sync import (
     _MERGE_FILE_MAX_CONFLICTS,
     LocalCommit,
@@ -18,15 +19,14 @@ from ..main_sync import (
     _Bail,
     _changed_paths,
     _Conflict,
-    _drop_resolve_worktree,
     _earlier_main,
     _local_commits,
     _merge_tree,
     _operation_in_progress,
     _read,
-    _record_resolution,
     _replay,
     _save_refs,
+    _ReplayConflict,
     _Stopped,
     holds_changes,
     resolve_worktree,
@@ -134,7 +134,7 @@ def rebuild_local(
 ) -> SyncResult:
     """Move local main onto ``base`` with its local commits replayed, some swapped for squashes or dropped, plus new squashes.
 
-    A replay whose conflict has no recorded resolution stops the rebuild and leaves its merge in ``resolve_worktree``. The next rebuild records the hand resolution staged there with git rerere, and stores its whole tree for that merge, which it replays onto main. The worktree stays until main holds its resolution, or while its conflicts are unresolved until the rebuild replays its merge no more, and a rebuild stops while it holds changes that are not staged.
+    An addition whose replay conflicts with no recorded resolution is left out of main and the rest replay. Any other such replay stops the rebuild. Either leaves its merge in ``resolve_worktree``. The next rebuild records the hand resolution staged there with git rerere, and stores its whole tree for that merge, which it replays onto main. The worktree stays until main holds its resolution, or while its conflicts are unresolved until the rebuild replays its merge no more, and a rebuild stops while it holds changes that are not staged.
 
     Args:
         repo: The local clone, on its main branch.
@@ -151,7 +151,7 @@ def rebuild_local(
     Every change of an unpublished commit left out or replaced must be on the new main, unless it is not a ``landed`` or ``exact`` commit and clashes with a change in a file its replacement changes, or it is in a file its ``earlier`` squash, replayed on the commit's parent, changes to the content the commit holds, or the main being rebuilt already lacks that block of changed lines without a clash, or, for a commit with an ``earlier`` squash, a commit of its replacement held it, or main is left untouched.
 
     Returns:
-        ``rebuilt`` with the count of replayed commits and the first commit of each squash replayed into a new commit, ``stopped`` at a conflict waiting for its hand resolution, or a failed result. Neither of the last two changes main.
+        ``rebuilt`` with the count of replayed commits and the first commit of each squash replayed into a new commit, ``stopped`` with the first commit of each ``skipped`` addition when main is rebuilt without them, ``stopped`` at a conflict waiting for its hand resolution, or a failed result. Both rebuilt kinds carry ``notes`` on dropped resolve worktrees. Neither of the last two changes main.
     """
     if (operation := _operation_in_progress(repo)) is not None:
         return SyncResult("failed", detail=f"a {operation} is in progress")
@@ -160,14 +160,17 @@ def rebuild_local(
         if branch != "main":
             raise _Bail(f"{repo} has {branch or 'no branch'} checked out, not main")
         merge_base = _read(repo, "merge-base", "HEAD", base).strip()
-        _record_resolution(
+        recorded = record_resolution(
             repo,
             [
                 *(squash.tip for squash in (*substitutions.values(), *additions)),
                 *(commit.sha for commit in _local_commits(repo, merge_base)),
             ],
         )
-        keep = resolve_worktree(repo)
+        work = resolve_worktree(repo)
+        keep = None if recorded.held else work
+        skipped: list[str] = []
+        waiting: list[str] = []
         head, tip = _read(repo, "rev-parse", "HEAD", base).split()
         replayed = 0
         copied: list[str] = []
@@ -204,15 +207,27 @@ def rebuild_local(
             tip = new_tip
         for squash in additions:
             subject = _read(repo, "log", "-1", "--format=%s", squash.first).strip()
-            new_tip = _replay(
-                repo,
-                tip,
-                LocalCommit(squash.first, "", subject),
-                squash,
-                "main",
-                keep,
-                squash.first not in guarded,
-            )
+            try:
+                new_tip = _replay(
+                    repo,
+                    tip,
+                    LocalCommit(squash.first, "", subject),
+                    squash,
+                    "main",
+                    keep,
+                    squash.first not in guarded,
+                )
+            except _ReplayConflict as conflict:
+                if squash.first in guarded:
+                    raise
+                skipped.append(squash.first)
+                waiting.append(
+                    str(conflict)
+                    if isinstance(conflict, _Stopped)
+                    else f"{conflict}; it waits on {work}"
+                )
+                keep = None
+                continue
             placed[squash.first] = squash
             if new_tip != tip:
                 copied.append(squash.first)
@@ -279,9 +294,17 @@ def rebuild_local(
                     f"local commit {sha[:12]} has changes in {', '.join(lost)}"
                     " that its replacement drops"
                 )
+        result = SyncResult(
+            "stopped" if skipped else "rebuilt",
+            detail="; ".join(waiting),
+            copied=tuple(copied),
+            skipped=tuple(skipped),
+            notes=recorded.notes,
+        )
         if tip == head:
-            _drop_resolve_worktree(repo, keep, tip)
-            return SyncResult("rebuilt", copied=tuple(copied))
+            if not skipped:
+                drop_resolve_worktree(repo, tip)
+            return result
         saved = _save_refs(repo, _earlier_main(repo, head))
         if saved.returncode != 0:
             return SyncResult("failed", detail=saved.stderr.strip())
@@ -292,5 +315,15 @@ def rebuild_local(
         return SyncResult("failed", detail=f"main left untouched: {bail}")
     if reset.returncode != 0:
         return SyncResult("failed", detail=reset.stderr.strip())
-    _drop_resolve_worktree(repo, keep, tip)
-    return SyncResult("rebuilt", replayed=replayed, copied=tuple(copied))
+    if not result.skipped:
+        drop_resolve_worktree(repo, tip)
+    return result._replace(replayed=replayed)
+
+
+def report(result: SyncResult, fail_stopped: bool, say: Callable[[str], object]) -> int:
+    """Say the notes of a rebuild and the copies it left out, and return 1 where a left-out copy fails the run."""
+    for note in result.notes:
+        say(note)
+    if result.skipped:
+        say(f"left some copies out of main: {result.detail}")
+    return int(bool(result.skipped) and fail_stopped)

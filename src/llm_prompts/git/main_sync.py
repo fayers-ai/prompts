@@ -28,7 +28,6 @@ RESOLVE_WORKTREE = "llm-prompts-resolve"
 _RESOLUTIONS_REF = "refs/llm-prompts/resolutions"
 _RESOLUTION_FILE = "llm-prompts-resolution"
 _RESOLVE_STEPS = "resolve the files there, git add them, then rerun"
-_IGNORED_NAMES = 3
 _RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoUpdate=true")
 UPSTREAM = "refs/llm-prompts/upstream"
 _PINNED_REF = "refs/llm-prompts/pinned"
@@ -68,6 +67,8 @@ class SyncResult(NamedTuple):
     replayed: int = 0
     detail: str = ""
     copied: tuple[str, ...] = ()
+    skipped: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
 
 class _OpenPrCommit(NamedTuple):
@@ -873,78 +874,6 @@ def _resolution_file(work: Path) -> Path:
             work, "rev-parse", "--path-format=absolute", "--git-path", _RESOLUTION_FILE
         ).strip()
     )
-
-
-def _record_resolution(repo: Path, replays: Collection[str]) -> None:
-    """Record the hand resolution left in the resolve worktree with git rerere, and store its staged tree under the ref its merge names.
-
-    A worktree with unresolved conflicts whose merge replays none of ``replays``, the commits this rebuild replays, is removed instead.
-
-    Raises:
-        _Stopped: The worktree has unresolved conflicts, changes that are not staged, ignored files, or names no merge.
-    """
-    work = resolve_worktree(repo)
-    if (
-        work.exists()
-        and run_git(work, "ls-files", "--unmerged").stdout
-        and (named := _resolution_file(work)).exists()
-        and named.read_text(encoding="utf-8").split("/")[-2]
-        not in _read(repo, "rev-parse", *(f"{rev}^{{tree}}" for rev in replays)).split()
-    ):
-        _read(repo, "worktree", "remove", "--force", str(work))
-    if not work.exists():
-        return
-    drop = f"git worktree remove --force {shlex.quote(str(work))}"
-    if run_git(work, "ls-files", "--unmerged").stdout:
-        raise _Stopped(
-            f"conflicts in {work} are unresolved; {_RESOLVE_STEPS}, or drop them with:"
-            f" {drop}"
-        )
-    unstaged = [
-        line
-        for line in _read(
-            work, "status", "--porcelain", "--ignored", "--untracked-files=all"
-        ).splitlines()
-        if line[1] != " "
-    ]
-    if any(not line.startswith("!!") for line in unstaged):
-        raise _Stopped(f"{work} has changes that are not staged; {_RESOLVE_STEPS}")
-    if unstaged:
-        raise _Stopped(
-            f"ignored files block {work}:"
-            f" {', '.join(line[3:] for line in unstaged[:_IGNORED_NAMES])}"
-            f"{', ...' if len(unstaged) > _IGNORED_NAMES else ''}"
-            "; move or delete them, then rerun"
-        )
-    if not (named := _resolution_file(work)).exists():
-        raise _Stopped(
-            f"{work} names no merge to reuse its resolution for; save its changes,"
-            f" then drop it with: {drop}"
-        )
-    _read(work, *_RERERE, "rerere")
-    commit = _read(
-        repo,
-        "commit-tree",
-        _read(work, "write-tree").strip(),
-        "-m",
-        "llm-prompts: hand resolution",
-        env=_EARLIER_MAINS_IDENTITY,
-    ).strip()
-    _read(repo, "update-ref", named.read_text(encoding="utf-8"), commit)
-
-
-def _drop_resolve_worktree(repo: Path, work: Path, tip: str) -> None:
-    """Remove the resolve worktree ``work`` once main commit ``tip`` holds the resolution stored for it."""
-    if not work.exists():
-        return
-    try:
-        ref = _resolution_file(work).read_text(encoding="utf-8")
-        held = _merge_tree(repo, ref.rpartition("/")[2], tip, ref)
-        if held != _read(repo, "rev-parse", f"{tip}^{{tree}}").strip():
-            return
-    except _Bail:
-        return
-    run_git(repo, "worktree", "remove", "--force", str(work))
 
 
 def holds_changes(repo: Path, tip: str, sha: str) -> bool:
