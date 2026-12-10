@@ -123,10 +123,11 @@ const nextLine = (rows: WorkRow[], ctx: Session) => {
 };
 const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "done").flatMap((row) => row.links ?? []).filter((link) => link.kind !== "link" && !link.events?.includes("merged"));
 
-/** Moves each doing ask whose forks all ended and whose PRs are ready to merge to waiting on them, and returns their keys. */
+/** Moves each doing ask whose forks all ended, the last not blocked on the user, and whose PRs are ready to merge to waiting on them, and returns their keys. */
 function waitAsks(rows: WorkRow[]): string[] {
 	const runs = forkRegistry();
-	const ready = rows.filter((row) => row.status === "doing" && prsReady(row.links) && ownForks(row, rows, runs?.all() ?? []).length && !ownForks(row, rows, [...(runs?.live() ?? []), ...liveProcesses()]).length);
+	const lastEnded = (row: WorkRow) => ownForks(row, rows, runs?.all() ?? []).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
+	const ready = rows.filter((row) => row.status === "doing" && prsReady(row.links) && lastEnded(row) && lastEnded(row).state !== "blocked" && !ownForks(row, rows, [...(runs?.live() ?? []), ...liveProcesses()]).length);
 	for (const row of ready) Object.assign(row, { status: "waiting", on: "pr", at: Date.now() });
 	return ready.map((row) => row.key);
 }
