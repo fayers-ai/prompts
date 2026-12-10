@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from cline_hooks.core.plugin import HookResult
 
-from llm_prompts.guards.gate import ShellGuard
+from llm_prompts.guards.gate import GatePlugin
 from llm_prompts.guards.review_limit import pre_shell_commands
 from llm_prompts.tools.repos import OWNER, REPO_NAMES
 
@@ -93,7 +93,7 @@ def contribute_block(command: ParsedCommand, cwd: str) -> str | None:
     )
 
 
-class ContributeGuard(ShellGuard):
+class ContributeGuard(GatePlugin):
     """Blocks `gh pr create`, `gh pr ready` and `gh pr merge --auto` in those repos."""
 
     def on_hook(

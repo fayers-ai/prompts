@@ -6,16 +6,30 @@ import pytest
 
 from llm_prompts.guards.artifact_text import ArtifactText
 from llm_prompts.guards.commit_guard import CommitGuard
+from llm_prompts.guards.full_read import FullReadGuard
 from llm_prompts.guards.gate import GatePlugin
+from llm_prompts.guards.pr.contribute import ContributeGuard
 from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
+from llm_prompts.guards.review_limit import ReviewLimitGuard
+from llm_prompts.guards.shell_rules import ShellRules
 from llm_prompts.tools import auto_update
+
+GUARDS = [
+    CommitGuard,
+    PrimaryCheckoutGuard,
+    ArtifactText,
+    ShellRules,
+    ReviewLimitGuard,
+    ContributeGuard,
+    FullReadGuard,
+]
 
 
 def _raise(*_args: object, **_kwargs: object) -> HookResult | None:
     raise ValueError("boom")
 
 
-@pytest.mark.parametrize("guard", [CommitGuard, PrimaryCheckoutGuard, ArtifactText])
+@pytest.mark.parametrize("guard", GUARDS)
 def test_a_guard_that_raises_blocks_the_shell_call(
     guard: type[HooksPlugin], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -50,7 +64,7 @@ def test_a_guard_import_error_skips_while_an_update_removed_the_update_module(
     assert result.block is None
 
 
-@pytest.mark.parametrize("guard", [CommitGuard, PrimaryCheckoutGuard, ArtifactText])
+@pytest.mark.parametrize("guard", GUARDS)
 def test_a_guard_checks_a_case_inside_a_loop_without_raising(
     guard: type[HooksPlugin],
 ) -> None:

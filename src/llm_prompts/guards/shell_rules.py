@@ -12,7 +12,7 @@ from cline_hooks.core.plugin import HookResult, hookimpl
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import CommandRule, ParsedCommand, extract_commands
 
-from .gate import ShellGuard, guards_active
+from .gate import GatePlugin, guards_active
 from .git_directory import git_directory, is_linked_worktree, subcommand_at
 
 _PI_VARS = Path(__file__).parents[1] / "prompts" / "pi" / "vars.json"
@@ -236,7 +236,7 @@ def _removes_volumes(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
     )
 
 
-class ShellRules(ShellGuard):
+class ShellRules(GatePlugin):
     """Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts and `git stash` in a linked worktree, and drops `-e` from `set`."""
 
     def on_hook(
