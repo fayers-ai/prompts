@@ -20,6 +20,7 @@ from jinja2 import BaseLoader, Environment, FileSystemLoader, Template, Undefine
 
 from ..home import user_home
 from ..tools import repos
+from .shipped import shipped
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -295,13 +296,16 @@ def _setting(name: str) -> bool | int | float | str:
     return configured(name)
 
 
-_JINJA_ENV.globals["has_command"] = _has_command
-_JINJA_ENV.globals["setting"] = _setting
-_JINJA_ENV.globals["env_set"] = env_set
-_JINJA_ENV.globals["max_files_per_folder"] = MAX_FILES_PER_FOLDER
-_JINJA_ENV.globals["repo_url"] = repos.repo_url
-_JINJA_ENV.globals["ci_url"] = repos.ci_url
-_JINJA_ENV.globals["ci_repo"] = repos.CI_REPO
+_JINJA_ENV.globals.update(
+    has_command=_has_command,
+    setting=_setting,
+    env_set=env_set,
+    max_files_per_folder=MAX_FILES_PER_FOLDER,
+    repo_url=repos.repo_url,
+    ci_url=repos.ci_url,
+    ci_repo=repos.CI_REPO,
+    shipped=shipped,
+)
 
 
 def substitute_variables(content: str, variables: dict[str, str]) -> str:
