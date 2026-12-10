@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { useEnv } from "../helpers.ts";
@@ -57,6 +58,17 @@ describe("work issue note", () => {
 		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
 		execFileSync("git", ["remote", "set-url", "origin", "https://github.com/acme/tool"], { cwd });
 		assert.match(await result("fork", { name: "f", task: "t", work: "a" }), NOTE);
+	});
+
+	test("a fork with a target checkout uses the target's origin, not the cwd's", async () => {
+		const { work, result } = await setup();
+		const target = fs.mkdtempSync(path.join(os.tmpdir(), "target-"));
+		execFileSync("git", ["init", "-q"], { cwd: target });
+		execFileSync("git", ["remote", "add", "origin", "git@github.com:acme/private.git"], { cwd: target });
+		await work({ action: "add", key: "a", text: "fix a" });
+		assert.equal(await result("fork", { name: "f", task: "t", work: "a", target }), "ok");
+		execFileSync("git", ["remote", "set-url", "origin", "git@github.com:acme/tool.git"], { cwd: target });
+		assert.match(await result("fork", { name: "f", task: "t", work: "a", target }), NOTE);
 	});
 
 	test("a work start that leaves the ask queued gets no note", async () => {

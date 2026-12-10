@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { installedValue } from "../installed.ts";
 import type { WorkRow } from "./store.ts";
@@ -33,10 +34,10 @@ export function missingIssueNote(row: WorkRow, cwd: string): string {
 /** Appends `missingIssueNote` to a successful fork or fork_resume result with a `work` key, and to `work start`. */
 export function useIssueNotes(pi: ExtensionAPI, sessionWork: (ctx: ExtensionContext) => WorkRow[]): void {
 	pi.on("tool_result", (event, ctx) => {
-		const input = event.input as { work?: string; action?: string; key?: string };
+		const input = event.input as { work?: string; action?: string; key?: string; target?: string };
 		const key = event.toolName === "work" ? (input.action === "start" ? input.key : undefined) : ["fork", "fork_resume"].includes(event.toolName) ? input.work : undefined;
 		const row = key && !event.isError ? sessionWork(ctx).find((candidate) => candidate.key === key) : undefined;
-		const note = row?.status === "doing" && missingIssueNote(row, ctx.cwd);
+		const note = row?.status === "doing" && missingIssueNote(row, path.resolve(ctx.cwd, input.target ?? ""));
 		if (note) return { content: [...event.content, { type: "text" as const, text: note }] };
 	});
 }
