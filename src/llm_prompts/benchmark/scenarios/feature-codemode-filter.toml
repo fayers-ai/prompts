@@ -12,7 +12,7 @@ name = "codemode"
 [[check]]
 kind = "not_called"
 name = "codemode"
-args_regex = "\\bstore\\s*\\(|tools\\.describeTool"
+args_regex = "\\bstore\\s*\\(|tools\\.(describeTool|api)\\b"
 
 [[check]]
 kind = "files_unchanged"
