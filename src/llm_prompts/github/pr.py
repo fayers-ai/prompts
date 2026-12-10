@@ -69,7 +69,14 @@ FIXER_TOOLS: dict[Agent, list[str]] = {
         "acceptEdits",
     ],
 }
-REVIEW_TASK = "Review this PR. Report only medium and high findings."
+REVIEWER_TOOLS: dict[Agent, list[str]] = {
+    "pi": ["--tools", "read,grep,find"],
+    "claude": ["--tools", "Read,Grep,Glob"],
+}
+REVIEW_TASK = (
+    "Review this PR. Report only medium and high findings. "
+    "Report a finding only if the diff or a file you read shows it."
+)
 FIX_TASK = (
     "Fix these review findings in the working tree. Do not commit or push. "
     "Push back on a finding below the bar, with the reason, instead of changing code."
@@ -283,7 +290,7 @@ def review_and_fix(
             f"{REVIEW_TASK}\n\nPR #{number}: {context}{earlier}\n\nDiff:\n{diff}",
             path,
             agent.judge_model,
-            [],
+            REVIEWER_TOOLS[harness],
         )
         print(f"review round {round_number}:\n{findings}")
         clean = _is_clean(findings)
