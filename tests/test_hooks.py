@@ -251,7 +251,60 @@ class TestAutoReinstallPlugin:
             parameters={"path": manifest_data["kiro"]["files"][0]},
         )
         assert result is not None
-        assert result.notes == ["Failed to auto-reinstall prompt files"]
+        assert result.notes == [
+            "Failed to auto-reinstall prompt files: llm-prompts update exited with 1"
+        ]
+
+    @patch("llm_prompts.hooks.reinstall.read_manifest")
+    def test_failure_note_falls_back_to_stdout(
+        self,
+        mock_manifest: MagicMock,
+        manifest_data: dict[str, Any],
+        fake_subprocess: FakeSubprocess,
+    ) -> None:
+        mock_manifest.return_value = manifest_data
+        fake_subprocess.on(*_UPDATE_COMMAND, returncode=2, stdout="bad rule\n")
+        result = AutoReinstallPlugin().on_hook(
+            "PostToolUse",
+            tool_name="write_to_file",
+            parameters={"path": manifest_data["kiro"]["files"][0]},
+        )
+        assert result is not None
+        assert result.notes == [
+            (
+                "Failed to auto-reinstall prompt files: llm-prompts update exited with 2:\n"
+                "bad rule"
+            )
+        ]
+
+    @pytest.mark.parametrize(
+        ("error", "reason"),
+        [
+            (FileNotFoundError("llm-prompts"), "llm-prompts was not found"),
+            (
+                subprocess.TimeoutExpired("llm-prompts", 30),
+                "llm-prompts update timed out after 30 seconds",
+            ),
+        ],
+    )
+    @patch("llm_prompts.hooks.reinstall.read_manifest")
+    def test_failure_note_names_a_spawn_error(
+        self,
+        mock_manifest: MagicMock,
+        error: BaseException,
+        reason: str,
+        manifest_data: dict[str, Any],
+        fake_subprocess: FakeSubprocess,
+    ) -> None:
+        mock_manifest.return_value = manifest_data
+        fake_subprocess.on(*_UPDATE_COMMAND, side_effect=error)
+        result = AutoReinstallPlugin().on_hook(
+            "PostToolUse",
+            tool_name="write_to_file",
+            parameters={"path": manifest_data["kiro"]["files"][0]},
+        )
+        assert result is not None
+        assert result.notes == [f"Failed to auto-reinstall prompt files: {reason}"]
 
     @patch("llm_prompts.hooks.reinstall.read_manifest")
     def test_skips_the_reinstall_while_a_full_update_runs(

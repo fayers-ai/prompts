@@ -25,7 +25,7 @@ from ..guards.commit_guard import creates_pr
 from ..render.manifest import read_manifest
 from ..tools.setup import _CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
 from .gates.skill_owner import skill_owner_block
-from .remedies import REAPPLY_INSTRUCTION, SIZE_REMEDY
+from .remedies import REAPPLY_INSTRUCTION, SIZE_REMEDY, reinstall_failure_note
 from .update.notice import UpdateNoticeMixin
 
 logger = logging.getLogger("hooks.llm-prompts")
@@ -865,9 +865,12 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
                 timeout=30,
                 env={**os.environ, TRIGGER_ENV: HOOK_TRIGGER, LOCK_WAIT_ENV: "0"},
             )
-        except (FileNotFoundError, subprocess.TimeoutExpired):
+        except (FileNotFoundError, subprocess.TimeoutExpired) as error:
             logger.warning("Failed to run llm-prompts update")
-            return HookResult(notes=["Failed to auto-reinstall prompt files"])
+            note = reinstall_failure_note(
+                returncode=None, stdout="", stderr="", error=error
+            )
+            return HookResult(notes=[note])
 
         if completed.returncode != 0:
             stderr = completed.stderr.strip()
@@ -890,9 +893,11 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
                     ]
                 )
             logger.warning("Failed to run llm-prompts update: %s", stderr)
-            note = "Failed to auto-reinstall prompt files"
-            if stderr:
-                note += f":\n{stderr}"
+            note = reinstall_failure_note(
+                returncode=completed.returncode,
+                stdout=completed.stdout or "",
+                stderr=stderr,
+            )
             return HookResult(notes=[note])
 
         return HookResult(notes=["Auto-reinstalled prompt files"])
