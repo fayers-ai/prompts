@@ -13,6 +13,8 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 - MUST NOT ask a read-only role to write files - artifacts go to a `{% if AGENT == "pi" %}writer{% else %}worker{% endif %}`, scratch notes to the report unless asked.
 - MUST state a code comment's policy/convention, not draft prose.
 - A design/planning prompt MUST send full output to implementers, and only change, gain, risk to main.
+- MUST state the goal and constraints, not the steps. The delegate investigates and picks its own approach.
+- MUST name each skill that applies (e.g. `tdd`, `pr-review`). MUST NOT copy, summarise or excerpt its text: the delegate reads the skill itself.
 
 {% if AGENT == "pi" %}A warm fork inherits the session: its task SHOULD be one line, ideally the user's words, and MUST add the list items its role changes (scope boundary, own paths).
 {% endif %}Every {% if AGENT == "pi" %}cold worker's {% endif %}spawn prompt MUST specify:

@@ -23,4 +23,4 @@ description: Check memory and known targets before guessing - ask the user rathe
 - Where memory conflicts with what you observe live, MUST surface the discrepancy to the user, never silently override either side, per `verify-before-acting.md`.
 - MUST NOT message another agent session for anything memory, the repo or your own tools can answer.
 - For a one-off lookup of data not already local, MUST read it from a known source through a remote read tool (MCP, API, web page) - MUST NOT clone or download the whole source.
-- Before delegating a lookup, MUST resolve its source yourself via the steps above. The spawn prompt SHOULD carry that resolved source, never an open question.
+- Before delegating a lookup, MUST resolve its source yourself via the steps above. The spawn prompt SHOULD name that resolved source, never an open question. The delegate reads the source itself.
