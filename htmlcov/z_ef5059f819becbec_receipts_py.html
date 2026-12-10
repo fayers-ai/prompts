@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_ef5059f819becbec_review_limit_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 18:31 +0000
+            created at 2026-12-10 18:35 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -338,7 +338,7 @@
     <p class="pln"><span class="n"><a id="t256" href="#t256">256</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t257" href="#t257">257</a></span><span class="t"><span class="key">def</span> <span class="nam">review_block</span><span class="op">(</span><span class="nam">action</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">gate</span><span class="op">:</span> <span class="nam">str</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">str</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t258" href="#t258">258</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Return the block for an action on a diff without a clean review.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t259" href="#t259">259</a></span><span class="t">    <span class="key">return</span> <span class="fst">f&quot;</span><span class="fst">MUST run the pr-review skill on the current diff before </span><span class="op">{</span><span class="nam">action</span><span class="op">}</span><span class="fst">. It needs both receipts: filter_findings.py --scope, then filter_findings.py printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by the patch ID of that checkout&#x27;s diff. A receipt from a call that runs alongside this one does not count yet: run </span><span class="op">{</span><span class="nam">action</span><span class="op">}</span><span class="fst"> in a later call. Ask the user if the loop stopped without CLEAN. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again. </span><span class="op">{</span><span class="nam">push_order</span><span class="op">(</span><span class="nam">gate</span><span class="op">)</span><span class="op">}</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t259" href="#t259">259</a></span><span class="t">    <span class="key">return</span> <span class="fst">f&quot;</span><span class="fst">MUST run the pr-review skill on the current diff before </span><span class="op">{</span><span class="nam">action</span><span class="op">}</span><span class="fst">. It needs both receipts: filter_findings.py --scope, then filter_findings.py printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by the patch ID of that checkout&#x27;s diff. A receipt from a call that runs alongside this one does not count yet: run </span><span class="op">{</span><span class="nam">action</span><span class="op">}</span><span class="fst"> in a later call. This block is not a permission denial: run the skill yourself. Ask the user if the loop stopped without CLEAN. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again. </span><span class="op">{</span><span class="nam">push_order</span><span class="op">(</span><span class="nam">gate</span><span class="op">)</span><span class="op">}</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t260" href="#t260">260</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t261" href="#t261">261</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t262" href="#t262">262</a></span><span class="t"><span class="key">def</span> <span class="nam">_key</span><span class="op">(</span><span class="nam">toplevel</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">command</span><span class="op">:</span> <span class="nam">str</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">str</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -413,7 +413,7 @@
             <a class="nav" href="z_ef5059f819becbec_review_limit_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 18:31 +0000
+            created at 2026-12-10 18:35 +0000
         </p>
     </div>
 </footer>

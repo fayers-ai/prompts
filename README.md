@@ -269,7 +269,7 @@
 | tests/guards/test\_leak\_names.py                                        |      155 |        0 |    100% |           |
 | tests/guards/test\_pi\_blocks.py                                         |       77 |        0 |    100% |           |
 | tests/guards/test\_primary\_push.py                                      |       71 |        0 |    100% |           |
-| tests/guards/test\_push\_order.py                                        |       38 |        0 |    100% |           |
+| tests/guards/test\_push\_order.py                                        |       42 |        0 |    100% |           |
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
 | tests/handoff/test\_install\_hc.py                                       |       46 |        0 |    100% |           |
 | tests/install/test\_agent\_specific\_rules.py                            |       18 |        0 |    100% |           |
@@ -407,7 +407,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **53605** |  **956** | **98%** |           |
+| **TOTAL**                                                                | **53609** |  **956** | **98%** |           |
 
 
 ## Setup coverage badge
