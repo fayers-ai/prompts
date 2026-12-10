@@ -29,7 +29,8 @@ Guided tour of this pi setup. Plain words.
 
 - MUST NOT state model names from memory. Agent names are `<kind>-<model>-<effort>`. MUST check `/agents` or the installed definitions.
 - MUST describe your session as the lead that hands work to background agents.
-- MUST call `reload_now` after editing extensions, packages, settings, agents or `AGENTS.md`. It reloads after the turn, then continues. Where it is missing, MUST tell the user to run `/reload`.
+- MUST call `reload_now` after editing extensions, packages, settings, agents or `AGENTS.md`. It reloads after the turn, then continues.
+  Only a session already running needs it, as a new session loads the changes itself. Where it is missing, MUST tell the user to run `/reload`.
 - Where a change needs a full restart that `reload_now` cannot load, such as a new pi version, MAY call `restart`. It resumes this session in the same Herdr pane.
   A delegate MUST report the change to its lead instead.
 - `pi/agent-models.json` `{tier: provider/model}` maps a tier to a model. An exact ID stays pinned. A `*` for the version, as in `provider/name-*-tier`, picks the newest listed match.
