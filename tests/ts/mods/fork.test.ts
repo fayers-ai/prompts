@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { commit, newRepo, subjects } from "../merge-helpers.ts";
 import { loadMod } from "../mod-helpers.ts";
 
@@ -20,7 +21,7 @@ async function load(repo: string) {
 		clock: { now: async () => 0 },
 		env: { get: async () => "/no/home" },
 		config: { list: async () => [] },
-		fs: { exists: async (file: string) => fs.existsSync(file) },
+		fs: { exists: async (file: string) => fs.existsSync(file), read: async () => { throw new Error("no file"); } },
 		process: { run },
 		agent: { spawn: async (request: any) => (spawned.push(request), { model: "m", agentId: `agent${spawned.length}` }) },
 		session: {
@@ -39,7 +40,7 @@ async function load(repo: string) {
 	const fork = (input: object) => call("fork", input);
 	const resume = (input: object) => call("fork_resume", input);
 	const finish = (agentId: string, answer = "done") => Promise.all(mod.fire("turn.complete", $, { agentId, answer, isAborted: false, reason: "answer" }));
-	return { spawned, appended, sent, use, fork, resume, finish };
+	return { plugin: mod.plugin, spawned, appended, sent, use, fork, resume, finish };
 }
 
 test("a writer fork works in its own worktree and its commits land on the main checkout when its turn ends", async () => {
@@ -54,6 +55,17 @@ test("a writer fork works in its own worktree and its commits land on the main c
 	assert.ok(!fs.existsSync(dir));
 	assert.match(appended[0], /^fork fix landed .*\n\nFixed it\.$/s);
 	assert.equal(path.basename(path.dirname(dir)), `${path.basename(repo)}-worktrees`);
+});
+
+test("a resumed fork shows as live with its new task", async () => {
+	const repo = newRepo();
+	const { plugin, fork, resume, finish } = await load(repo);
+	const { forkTasks } = await import(pathToFileURL(path.join(plugin, "hooks/agents/fork.js")).href);
+	await fork({ name: "look", task: "Read it." });
+	await finish("agent1");
+	assert.deepEqual(forkTasks(), []);
+	await resume({ name: "look", task: "Read more." });
+	assert.deepEqual(forkTasks(), [{ name: "look", task: "Read more." }]);
 });
 
 test("a reader fork works in the repository, and its answer arrives as a note when its turn ends", async () => {

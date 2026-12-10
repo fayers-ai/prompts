@@ -167,7 +167,7 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
 
 def claude_watchers_json() -> str:
     """Return the memory and ``[[watchers]]`` keys of ``forks.json`` with each model a Claude Code one, as JSON."""
-    from ..config.settings import configured
+    from ..config.settings import configured, configured_list
 
     config = read_config()
     claude_model = configured("memory.watcher_claude_model")
@@ -181,6 +181,7 @@ def claude_watchers_json() -> str:
             if "tools" not in each
         ]
         or None,
+        "issueRepos": configured_list("work.issue_repos") or None,
     }
     return (
         json.dumps({key: value for key, value in values.items() if value is not None})

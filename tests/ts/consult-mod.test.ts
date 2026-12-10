@@ -11,6 +11,9 @@ async function load(complete: (request: any) => Promise<any> = async () => ({ is
 		command: { register: async () => {} },
 		ui: { invalidate: () => {} },
 		model: { complete: async (request: any) => (requests.push(request), complete(request)) },
+		session: { root: async () => "/repo" },
+		env: { get: async () => undefined },
+		fs: { read: async () => { throw new Error("no file"); } },
 	};
 	await Promise.all(mod.fire("session.start", $, {}));
 	const consult = async (evidence: string[]) => (await Promise.all(mod.fire("tool.call", $, { tool: "mcp__fai__consult", question: "Why is it slow?", evidence }, async () => ({ result: "unhandled" }))))[0];

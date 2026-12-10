@@ -128,8 +128,9 @@ export function watcherRegistry(read) {
 	});
 	return [...builtIn, ...custom];
 }
-/** @type {Map<string, (delta: string) => Promise<string>>} */
-const sources = new Map();
+const SOURCES = Symbol.for("pi-context.watcher-sources");
+/** Shared across extension loads, as pi loads each extension with its own module cache. @type {Map<string, (delta: string) => Promise<string>>} */
+const sources = ((/** @type {any} */ holder) => (holder[SOURCES] ??= new Map()))(globalThis);
 /**
  * Registers a named context source, which a watcher reads by naming it in its `context`.
  * @param {string} name

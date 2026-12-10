@@ -1,6 +1,8 @@
 // Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
-import { INVALID_JSON, RECENT_FINDINGS, askGrouped, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, sourceNotes, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
+import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, sourceNotes, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
+import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, shortlist } from '../../core/readers/index.js'
 import '../../core/watcher-sources/index.js'
+import { forkTasks } from '../agents/fork.js'
 
 const WATCHERS_FILE = new URL('../../watchers.json', import.meta.url).pathname
 
@@ -80,6 +82,20 @@ export async function loadWatchers($) {
   watchers = watcherRegistry((key) => config[key]).filter(({ scope }) => scope === 'lead')
   for (const watcher of watchers) states.set(watcher.name, freshState())
   notices.push(...watchers.filter((watcher) => watcher.on && !watcher.model).map(missingModel))
+  const cwd = await $.session.root()
+  registerSource('forks', async (delta) => shortlist(forkTasks().map(({ name, task }) => ({ id: name, title: task })), delta))
+  registerSource('memory-tasks', memoryTasks({ cwd: () => cwd, call: memoryCall(memoryUrl(await $.env.get('MCP_MEMORY_URL'), await $.fs.read(`${await $.env.get('HOME')}/.claude.json`).catch(() => undefined))) }))
+  registerSource(
+    'github-issues',
+    githubIssues({
+      repos: () => config.issueRepos ?? [],
+      list: async (repo) => {
+        const { exitCode, stdout } = await Promise.race([$.process.run(['gh', ...issueListArgs(repo)], { cwd }), new Promise((_, reject) => setTimeout(() => reject(new Error('gh timed out')), GH_TIMEOUT_MS))])
+        if (exitCode) throw new Error(`gh issue list ${repo} failed`)
+        return JSON.parse(stdout)
+      },
+    }),
+  )
   await $.command.register({ name: 'watcher', description: 'Show each watcher, its calls and its recent findings' })
 }
 

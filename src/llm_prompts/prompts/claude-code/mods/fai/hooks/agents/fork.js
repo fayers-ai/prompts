@@ -13,6 +13,9 @@ const forks = new Map()
 const agents = new Map()
 /** The name of each reader fork, by agentId. */
 const readers = new Map()
+/** The name and task of each fork started, for the watchers' fork source. */
+export const forkTasks = () => [...agents].filter(([, { done }]) => !done).map(([name, { task }]) => ({ name, task }))
+const finish = (name) => agents.has(name) && (agents.get(name).done = true)
 /** The tools a reader may not call, besides MCP tools with "write" in their name. */
 const READER_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Agent', 'Task', 'AskUserQuestion', 'mcp__fai__fork', 'mcp__fai__fork_resume']
 const UPGRADE_HINT = 'If the task needs this call, reply blocked so your lead can make it or start a writer fork.'
@@ -96,6 +99,8 @@ async function postNote($, text) {
 
 /** Posts a fork's answer as a note once its turn ends, after landing a writer's commits. */
 export async function landTurn($, e) {
+  const ended = [...agents].find(([, { agentId }]) => agentId === e.agentId)
+  if (ended) finish(ended[0])
   if (readers.has(e.agentId)) return postNote($, `fork ${readers.get(e.agentId)} ${e.isAborted ? `failed: ${e.reason}` : `done: ${e.answer ?? ''}`}`)
   const fork = forks.get(e.agentId)
   if (!fork) return
@@ -120,7 +125,7 @@ export function register(on) {
       const root = await $.session.root()
       const tree = e.role === 'writer' ? await addWorktree($, root, e.name) : undefined
       const { agentId } = await $.agent.spawn({ prompt: e.task, cwd: tree?.path ?? root, background: true, description: e.name, ...(tree ? {} : { subagentType: 'fai:reader' }) })
-      agents.set(e.name, { agentId, tree })
+      agents.set(e.name, { agentId, tree, task: e.task, done: false })
       if (tree) forks.set(agentId, { name: e.name, tree })
       else readers.set(agentId, e.name)
       return { result: `started ${e.name} (${agentId})${tree ? ` in ${tree.path} on ${tree.branch}` : ''}` }
@@ -134,7 +139,10 @@ export function register(on) {
       if (!agent) return { result: `no fork named ${e.name}` }
       if (agent.tree) forks.set(agent.agentId, { name: e.name, tree: await reopenWorktree($, agent.tree) })
       const { isDelivered } = await $.session.send({ to: { agentId: agent.agentId }, text: e.task })
-      if (isDelivered) return { result: `sent the task to ${e.name}` }
+      if (isDelivered) {
+        Object.assign(agent, { done: false, task: e.task })
+        return { result: `sent the task to ${e.name}` }
+      }
       forks.delete(agent.agentId)
       return { result: `${e.name} is not running: start a new fork` }
     } catch (error) {

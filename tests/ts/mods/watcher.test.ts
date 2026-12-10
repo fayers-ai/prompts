@@ -5,17 +5,19 @@ import { loadMod } from "../mod-helpers.ts";
 const REPLY = '```json\n{"memory_candidates": [{"quote": "I always want tabs", "confidence": 0.9}]}\n```';
 
 /** A fake mods API with a memory watcher on `haiku`, a session of one user turn, and a model that flags that turn. */
-function fakeSession() {
-	const calls: { model: string; prompt: string }[] = [];
+function fakeSession(config: object = { memoryWatcher: true, memoryWatcherModel: "haiku" }, gh = async (_argv: string[]) => ({ exitCode: 0, stdout: "[]" })) {
+	const calls: { model: string; prompt: string; system: string }[] = [];
 	const noop = async () => {};
 	const messages = [{ role: "user", text: "I always want tabs", toolUses: [] as object[] }, { role: "assistant", text: "ok", toolUses: [{ tool: "Read", input: { path: "a" }, text: "body" }] }];
 	const $ = {
 		tool: { register: noop },
 		command: { register: noop },
-		fs: { read: async () => JSON.stringify({ memoryWatcher: true, memoryWatcherModel: "haiku" }) },
-		session: { usage: async () => ({ context: { percent: 10 } }), messages: async () => messages },
+		fs: { read: async () => JSON.stringify(config) },
+		env: { get: async () => undefined },
+		process: { run: gh },
+		session: { root: async () => "/repo", usage: async () => ({ context: { percent: 10 } }), messages: async () => messages },
 		model: {
-			complete: async (request: { model: string; prompt: string }) => {
+			complete: async (request: { model: string; prompt: string; system: string }) => {
 				calls.push(request);
 				return { isAnswered: true, text: REPLY };
 			},
@@ -62,4 +64,41 @@ test("a delegate's turn and a turn with no new user message go to no watcher, an
 	await settle();
 	assert.equal(calls.length, 2);
 	assert.match(calls[1].prompt, /^user: after compaction$/);
+});
+
+test("a watcher naming the github-issues source gets the open issues of the configured repos in its prompt", async () => {
+	const mod = await loadMod("index.js");
+	const config = { issueRepos: ["acme/app"], watchers: [{ name: "w", model: "haiku", flags: { a: "b" }, context: ["github-issues"] }] };
+	const gh = async (argv: string[]) => ({ exitCode: 0, stdout: argv.includes("acme/app") ? JSON.stringify([{ number: 7, title: "tabs ignored" }]) : "[]" });
+	const { $, calls } = fakeSession(config, gh);
+	await Promise.all(mod.fire("session.start", $, {}));
+	await Promise.all(mod.fire("turn.complete", $, { agentId: "main" }));
+	await settle();
+	assert.match(calls[0].system, /Known work:\n- acme\/app#7: tabs ignored/);
+});
+
+test("the memory-tasks source calls the memory server that ~/.claude.json names", async () => {
+	const mod = await loadMod("index.js");
+	const config = { watchers: [{ name: "w", model: "haiku", flags: { a: "b" }, context: ["memory-tasks"] }] };
+	const session = fakeSession(config);
+	const { calls } = session;
+	const $: any = session.$;
+	const read = $.fs.read;
+	$.fs.read = async (file: string) => {
+		if (file === "/home/me/.claude.json") return JSON.stringify({ mcpServers: { memory: { url: "http://localhost:9123/mcp" } } });
+		return read();
+	};
+	$.env.get = async (name: string) => (name === "HOME" ? "/home/me" : undefined);
+	const urls: string[] = [];
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = (async (url: string) => (urls.push(url), { ok: true, json: async () => ({}) })) as any;
+	try {
+		await Promise.all(mod.fire("session.start", $, {}));
+		await Promise.all(mod.fire("turn.complete", $, { agentId: "main" }));
+		await settle();
+	} finally {
+		globalThis.fetch = realFetch;
+	}
+	assert.ok(calls.length && urls.length);
+	assert.ok(urls.every((url) => url.startsWith("http://localhost:9123/api/call/")));
 });

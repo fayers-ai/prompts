@@ -87,11 +87,13 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
         '[watchers.flags]\nslow = "a slow tool."\n'
         '[[watchers]]\nname = "linker"\ntools = ["mcp__memory__search_nodes"]\nafter = "memory"\n'
         '[watchers.flags]\nlinked = "a link."\n'
+        '[work]\nissue_repos = ["acme/app"]\n'
     )
 
     _install(home, tmp_path / "installed.json")
 
     values = json.loads(watchers.read_text())
+    assert values["issueRepos"] == ["acme/app"]
     assert values["memoryWatcher"] is True
     assert values["memoryWatcherModel"] == "haiku"
     assert values["memoryWatcherBudgetUsd"] == 1
