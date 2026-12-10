@@ -19,7 +19,7 @@ from ..home import tilde
 
 SYSTEMD_UNIT = Path("/etc/systemd/system/mcp-memory.service")
 DATABASE_NAME = "memory.db"
-RESTART_TIMEOUT_SECONDS = 60
+RESTART_TIMEOUT_SECONDS = 120
 READY_TIMEOUT_SECONDS = 60
 READY_POLL_SECONDS = 0.1
 # Ignores proxy settings, since the memory server is usually on this machine.
@@ -82,7 +82,15 @@ def restart_memory_service() -> None:
                 check=False,
                 timeout=RESTART_TIMEOUT_SECONDS,
             )
-        except (OSError, subprocess.TimeoutExpired) as error:
+        except subprocess.TimeoutExpired:
+            if not wait_for_memory_server():
+                log(
+                    "warn",
+                    "Could not confirm the mcp-memory service restarted"
+                    f" within {RESTART_TIMEOUT_SECONDS}s. It may still be stopping or starting.",
+                )
+            return
+        except OSError as error:
             problem = str(error)
         else:
             if result.returncode == 0:
@@ -111,14 +119,18 @@ def _answers(url: str, timeout: float) -> bool:
     return True
 
 
-def wait_for_memory_server() -> None:
-    """Wait until pi's memory server answers HTTP, so an agent that reloads next connects to it."""
+def wait_for_memory_server() -> bool:
+    """Wait until pi's memory server answers HTTP, so an agent that reloads next connects to it.
+
+    Returns:
+        Whether the server answered. False where pi names no HTTP memory server.
+    """
     from ..install import _pi_agent_dir, _read_mcp_servers
 
     server = _read_mcp_servers(_pi_agent_dir() / "mcp.json", "mcp.json").get("memory")
     url = server.get("url") if isinstance(server, dict) else None
     if not (isinstance(url, str) and urlparse(url).scheme in {"http", "https"}):
-        return
+        return False
     deadline = time.monotonic() + READY_TIMEOUT_SECONDS
     while not _answers(
         url, max(min(1, deadline - time.monotonic()), READY_POLL_SECONDS)
@@ -129,5 +141,6 @@ def wait_for_memory_server() -> None:
                 f"The mcp-memory service did not answer within {READY_TIMEOUT_SECONDS}s."
                 " Reconnect its MCP server in your agent once it does.",
             )
-            return
+            return False
         time.sleep(READY_POLL_SECONDS)
+    return True
