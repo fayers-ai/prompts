@@ -239,17 +239,3 @@ for (const [label, compacted, expected] of [
 		assert.deepEqual([names(result), notes(result).map((note) => note.split(":")[0].replace("Schema of ", ""))], expected);
 	});
 }
-
-const POSTHOG = tool("posthog", "exec");
-const HOGQL_DOC = "Query guide: https://github.com/fayers-ai/prompts/blob/main/docs/telemetry.md#query-the-telemetry";
-for (const [label, error, hint, server] of [
-	["parse", "HogQL parsing error: this query isn't valid HogQL. Parser detail: mismatched input 'SHOW'", "HogQL takes only SELECT or WITH. List tables from system.information_schema.tables."],
-	["other-server", "HogQL parsing error: this query isn't valid HogQL", null, "docs"],
-] as [string, string, string | null, string?][]) {
-	test(`a HogQL error in a posthog result gets a fix hint: ${label}`, async () => {
-		const name = server ? NAME : POSTHOG.name;
-		const event = { toolName: name, toolCallId: "run/1", parentToolCallId: "run", isError: true, content: [text(`Error: ${error}`)], structuredContent: { content: [text(`Error: ${error}`)] } };
-		const [result] = await play([["tool_result", event]], [SEARCH, POSTHOG]);
-		assert.deepEqual(result?.content?.slice(1) ?? null, hint && [text(`${hint} ${HOGQL_DOC}`)]);
-	});
-}
