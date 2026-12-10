@@ -1920,6 +1920,7 @@ def _materialize_builtin_skill(
     variables = {
         **(base := _builtin_skill_vars(vars_path)),
         "SKILL_DIR": "." if base.get("AGENT") == "pi" else str(dest.absolute()),
+        "SKILL_ABS_DIR": str(dest.absolute()),
     }
     try:
         substituted = tag_internal_skill(

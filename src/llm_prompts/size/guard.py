@@ -569,6 +569,7 @@ def _iter_skill_artifacts(
     variables = {
         **_builtin_skill_vars(_own_vars_path(target, vars_root)),
         "SKILL_DIR": MEASURED_SKILL_DIR,
+        "SKILL_ABS_DIR": MEASURED_SKILL_DIR,
     }
 
     gate = measured_skill_gate(target)

@@ -914,6 +914,15 @@ class TestMaterializeBuiltinSkill:
         assert (dest / "SKILL.md").read_text(encoding="utf-8") == "read ./local.md\n"
         assert (dest / "part.md").read_text(encoding="utf-8") == "run ./x.py\n"
 
+    def test_skill_abs_dir_variable_is_absolute_for_pi(self, tmp_path: Path) -> None:
+        src = self._make_skill(tmp_path / "src", "afk", "dir {{SKILL_ABS_DIR}}\n")
+        dest = tmp_path / "dest" / "afk"
+        vars_path = self._write_vars(tmp_path, {"AGENT": "pi"})
+
+        _materialize_builtin_skill(src, dest, vars_path, set())
+
+        assert (dest / "SKILL.md").read_text(encoding="utf-8") == f"dir {dest}\n"
+
     def test_skill_dir_variable_is_absolute_for_a_relative_destination(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
