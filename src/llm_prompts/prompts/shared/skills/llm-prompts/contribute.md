@@ -10,7 +10,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
 - MUST use `--tier agent` unless the repo needs a human. Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless another human tier is set.
   Any other `--tier agent` PR needs a human.
-- Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open`.
+- Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open` plus `--closes N` per closed issue.
 {% if AGENT != "pi" %}
 - `watch gh-pr` MUST add `--until comments`, and on ready PRs `--until blocked`.
 {% endif %}
