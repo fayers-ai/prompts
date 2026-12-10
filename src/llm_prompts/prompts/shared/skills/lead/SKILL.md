@@ -9,7 +9,7 @@ description: Run a pipeline of delegates that each own one change from request t
 
 ## Intake
 
-- MUST file each new problem as a short issue with success criteria before starting its owner.
+- Where the repo tracks work in issues, MUST file each new problem as a short issue per the `llm-prompts` skill's `issue-rules.md` part before starting its owner.
 - MUST get the user's approval for any item they did not ask for.
 - MUST track each item as its own memory `task/` entity.
 - SHOULD order work by what improves the workflow now first.
