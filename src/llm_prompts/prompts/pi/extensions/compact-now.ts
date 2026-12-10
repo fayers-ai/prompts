@@ -1,4 +1,4 @@
-// Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message, and then the continue message quotes it.
+// Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message, and then the continue message quotes it. The continue message also lists the last reload, restart and directory change the session finished.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
 // Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
 // Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead instead of with an emoji)
@@ -12,15 +12,16 @@ import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "./restart.ts";
 
 const PARAMETERS = Type.Object({
 	instructions: Type.String({
-		description: "Summary the compacted context is replaced by: goals, then open tasks, asks and decisions, naming each in-progress memory `task/` entity with its memory project, with each PR, issue, CI or merge state timed or left out.",
+		description: "Summary the compacted context is replaced by: goals, then open tasks, asks and decisions, naming each in-progress memory `task/` entity with its memory project, with each PR, issue, CI or merge state timed or left out, and each action it names marked done with its time, or pending.",
 	}),
 });
 
 const CONTINUE_MESSAGE =
 	"Compaction finished. Before acting, re-read each in-progress memory `task/` entity the summary names, in the memory project the summary names for it. Then continue the task from the summary. If nothing is open, ";
-export const continueMessage = (unanswered?: string) =>
+export const continueMessage = (unanswered?: string, done: string[] = []) =>
 	CONTINUE_MESSAGE +
 	(process.env.PI_CONTEXT_CHILD ? "reply to your lead in your required format." : "reply with one emoji.") +
+	(done.length ? ` Already done: ${done.join(", ")}. Do not run them again for the changes before them.` : "") +
 	(unanswered === undefined ? "" : ` The user's last message has no reply yet. Reply to it: ${JSON.stringify(unanswered)}`);
 
 export const COMPACT_FAILED = "Compaction failed: ";
@@ -30,13 +31,35 @@ const WINDOW_FRACTION = 0.75;
 const COMPACTION_NOTE = /^\[[a-z-]+\] [\s\S]*\bcompact_now\b/;
 const NO_REPLY = "Compaction refused: this turn has no reply to the user's last message yet. First write your reply to it as text, then call compact_now again.";
 
-type Entry = { type: string; message?: { role?: string; content?: unknown } };
+type Entry = { type: string; timestamp?: string; message?: { role?: string; content?: unknown } };
+
+/** Session actions whose continue message shows they finished, so a summary that still names them as next does not make the session redo them. */
+const SESSION_ACTIONS: [string, string][] = [
+	[RELOAD_CONTINUE, "reload"],
+	[RESTART_CONTINUE, "restart"],
+	[CD_CONTINUE, "directory change"],
+];
+
+/** The last time each session action finished on the branch, as "<action> at HH:MM UTC", in branch order. */
+const doneActions = (entries: Entry[]) => {
+	const last = new Map<string, string>();
+	for (const entry of entries) {
+		if (entry.type !== "message" || entry.message?.role !== "user" || !entry.timestamp) continue;
+		const action = SESSION_ACTIONS.find(([text]) => textOf(entry.message?.content) === text)?.[1];
+		if (!action) continue;
+		last.delete(action);
+		last.set(action, `${action} at ${new Date(entry.timestamp).toISOString().slice(11, 16)} UTC`);
+	}
+	return [...last.values()];
+};
 const parts = (content: unknown): { type?: string; text?: unknown }[] => (Array.isArray(content) ? content : [{ type: "text", text: content }]);
 const textsOf = (content: unknown) => parts(content).flatMap((part) => (part?.type === "text" ? [String(part.text ?? "")] : []));
 const textOf = (content: unknown) => textsOf(content).join("");
 const carriesNote = (entry: Entry) => (entry.type === "custom_message" || entry.message?.role === "toolResult") && textsOf(entry.message?.content ?? (entry as { content?: unknown }).content).some((text) => COMPACTION_NOTE.test(text));
 const isFinishedReply = (entry: Entry | undefined) => entry?.message?.role === "assistant" && !parts(entry.message.content).some((part) => part?.type === "toolCall");
-const extensionSent = (text: string) => text.startsWith(COMPACT_FAILED) || [continueMessage(), RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE].includes(text);
+const DONE_SUFFIX = / Already done: [^"]*\. Do not run them again for the changes before them\.$/;
+const extensionSent = (text: string) =>
+	text.startsWith(COMPACT_FAILED) || [continueMessage(), RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE].includes(text.replace(DONE_SUFFIX, ""));
 
 /** The text of the user's last message, and whether a compaction note followed it, when the run it started still has no assistant reply text, else undefined. A run starts at a user message, or at a custom message that follows a finished reply (a fork result, a work notice). Custom messages sent with the user's message or steered in mid-run, and the continue messages extensions send as the user, do not count. */
 const unansweredText = (entries: Entry[]) => {
@@ -58,7 +81,7 @@ const unansweredText = (entries: Entry[]) => {
 
 export default function (pi: ExtensionAPI) {
 	let pendingSummary: string | undefined;
-	let requested: { instructions: string; unanswered?: string } | undefined;
+	let requested: { instructions: string; unanswered?: string; done: string[] } | undefined;
 	let callResultEntryId: string | undefined;
 	let shutDown = false;
 
@@ -118,7 +141,7 @@ export default function (pi: ExtensionAPI) {
 		const request = requested;
 		const callIndex = event.toolResults.findIndex((result) => result.toolName === "compact_now");
 		if (request === undefined || callIndex < 0) return;
-		const { instructions, unanswered } = request;
+		const { instructions, unanswered, done } = request;
 		requested = undefined;
 		callResultEntryId = event.toolResultEntryIds[callIndex];
 		pendingSummary = instructions;
@@ -128,7 +151,7 @@ export default function (pi: ExtensionAPI) {
 			onComplete: () =>
 				whileLive(() => {
 					notify(ctx, "Compaction completed");
-					pi.sendUserMessage(continueMessage(unanswered), { deliverAs: "followUp" });
+					pi.sendUserMessage(continueMessage(unanswered, done), { deliverAs: "followUp" });
 				}),
 			onError: (error) => {
 				pendingSummary = undefined;
@@ -144,13 +167,14 @@ export default function (pi: ExtensionAPI) {
 		name: "compact_now",
 		label: "Compact now",
 		description:
-			"Compact this session's context. It ends the turn at once. `instructions` is the summary that replaces the old context. It follows the context-window rule for summaries: goals, then open tasks, asks and decisions, naming each in-progress memory `task/` entity with its memory project, with each PR, issue, CI or merge state timed or left out. Messages that arrive later stay in context. The session continues automatically after compaction.",
+			"Compact this session's context. It ends the turn at once. `instructions` is the summary that replaces the old context. It follows the context-window rule for summaries: goals, then open tasks, asks and decisions, naming each in-progress memory `task/` entity with its memory project, with each PR, issue, CI or merge state timed or left out, and each action it names marked done with its time, or pending. Messages that arrive later stay in context. The session continues automatically after compaction.",
 		promptSnippet: "Compact the session context with a model-written summary",
 		parameters: PARAMETERS,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-			const unanswered = process.env.PI_CONTEXT_CHILD ? undefined : unansweredText(branchOf(ctx.sessionManager) as unknown as Entry[]);
+			const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
+			const unanswered = process.env.PI_CONTEXT_CHILD ? undefined : unansweredText(branch);
 			if (unanswered && !unanswered.noted) return { content: [{ type: "text", text: NO_REPLY }], details: {}, isError: true };
-			requested = { instructions: params.instructions, unanswered: unanswered?.text };
+			requested = { instructions: params.instructions, unanswered: unanswered?.text, done: doneActions(branch) };
 			return {
 				content: [{ type: "text", text: "Compaction requested. The turn ends and pi compacts now, then sends a message to continue." }],
 				details: {},

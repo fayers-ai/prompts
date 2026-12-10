@@ -85,6 +85,16 @@ describe("compact_now", () => {
 		});
 	}
 
+	test("lists the reloads, restarts and directory changes already done, so the session does not redo them", async () => {
+		const said = (text: string, timestamp: string) => ({ type: "message", timestamp, message: { role: "user", content: text } });
+		const branch = [said(RELOAD_CONTINUE, "2026-12-10T11:00:00Z"), said(RELOAD_CONTINUE, "2026-12-10T12:05:00Z"), said(RESTART_CONTINUE, "2026-12-10T12:07:00Z"), said(CD_CONTINUE, "2026-12-10T12:09:00Z")];
+		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: any) => options.onComplete() } });
+		await ext.callTool("compact_now", { instructions: "summary" });
+		await ext.fire("turn_end", turnEnd);
+		assert.match(String(ext.pi.sent[0][0]), / Already done: reload at 12:05 UTC, restart at 12:07 UTC, directory change at 12:09 UTC\. Do not run them again for the changes before them\.$/);
+		assert.match(ext.tools.compact_now.parameters.properties.instructions.description, /each action it names marked done with its time, or pending/);
+	});
+
 	test("ignores a turn that did not call it", async () => {
 		const { ext, compacts } = await compactRequest();
 		await ext.fire("turn_end", { toolResults: [{ toolName: "bash" }], toolResultEntryIds: ["other"] });
@@ -185,7 +195,7 @@ describe("compact_now", () => {
 
 	test("treats the continue messages that extensions send as the user as non-user turn starts", async () => {
 		const sent = (content: string) => ({ type: "message", message: { role: "user", content: [{ type: "text", text: content }] } });
-		for (const text of [continueMessage(), `${COMPACT_FAILED}timeout. Continue the task.`, RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE])
+		for (const text of [continueMessage(), continueMessage(undefined, ["reload at 12:00 UTC"]), `${COMPACT_FAILED}timeout. Continue the task.`, RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE])
 			assert.equal(await refused([sent(text), said("")]), false, text);
 	});
 
