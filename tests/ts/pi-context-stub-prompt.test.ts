@@ -32,7 +32,7 @@ const prefixOf = ({ messages, tools }: Request) => ({ system: messages.filter(({
 
 /** A temp agent dir on the stub provider, and a runner that starts a cold reader on `files` in `cwd` and sends it one message. */
 function coldHarness() {
-	const work = tempDir("stub-prompt");
+	const work = fs.realpathSync(tempDir("stub-prompt"));
 	const agentDir = path.join(work, "agent");
 	fs.mkdirSync(agentDir);
 	fs.writeFileSync(path.join(agentDir, "AGENTS.md"), "main rules");
