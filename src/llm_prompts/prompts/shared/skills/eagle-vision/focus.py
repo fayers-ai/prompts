@@ -442,10 +442,10 @@ def node_test_command(text: str) -> str | None:
 
 
 def render_sections(sections: dict[str, str]) -> str:
-    """Render present sections in SECTION_ORDER, joined by blank lines."""
+    """Render known sections in SECTION_ORDER, then the rest in their order."""
     blocks = [
         f"## {name}" + (f"\n\n{sections[name]}" if sections[name] else "")
-        for name in SECTION_ORDER
+        for name in SECTION_ORDER + [n for n in sections if n not in SECTION_ORDER]
         if name in sections
     ]
     return "\n\n".join(blocks)
