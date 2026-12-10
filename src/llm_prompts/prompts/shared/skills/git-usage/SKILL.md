@@ -1,6 +1,7 @@
 ---
 name: git-usage
 description: Git rules and style, and tidying unpushed commits (squash, fixup, reorder, reword, drop). Use before any git command, or when asked to tidy commits.
+read_when: tool:git
 ---
 
 # Git
