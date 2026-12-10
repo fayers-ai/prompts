@@ -15,6 +15,7 @@ import { sendNote } from "./pi-context/wake.ts";
 import { applyStates, checkLink, linkBadge, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, useLinkSources } from "./pi-context/work/links.ts";
 import { active, askOf, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
+import { recordMainTools } from "./pi-context/registry.ts";
 
 export type { WorkRow };
 
@@ -271,7 +272,8 @@ export default function (pi: ExtensionAPI) {
 			ref: Type.Optional(Type.String({ description: "For link, unlink and add: a GitHub PR or issue URL, owner/repo#N, or any ticket, CR or URL" })),
 			kind: Type.Optional(Type.Union([Type.Literal("pr"), Type.Literal("issue")], { description: "For link of owner/repo#N: whether N is a PR or an issue. Read from GitHub when left out" })),
 		}),
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
+			recordMainTools(ctx, toolCallId);
 			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 			const rows = readFile(file).rows;
 			const cap = workCap(ctx);

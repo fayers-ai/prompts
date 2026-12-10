@@ -3,7 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { assertMayFork } from "../fork.ts";
 import { elapsed, shortModel, tilde, tokens, type LiveView } from "../live-view.ts";
-import { cacheLeftMs, cacheText, isLive, registryOf, type Registry, type Run } from "../registry.ts";
+import { cacheLeftMs, cacheText, isLive, recordMainTools, registryOf, type Registry, type Run } from "../registry.ts";
 
 /** `prefix` and `value`, or "" without a value. */
 const labelled = (prefix: string, value: string | number | undefined): string => (value ? `${prefix}${value}` : "");
@@ -37,8 +37,9 @@ export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Reg
 		description: "List the background forks of this session: running, queued and the latest finished, one line each with role, agent type, model, status, turns, elapsed time, context size, cache time left, work ask, last tool call and worktree.",
 		promptSnippet: "List the background forks and their state",
 		parameters: Type.Object({}),
-		async execute() {
+		async execute(toolCallId, _params, _signal, _onUpdate, ctx) {
 			assertMayFork();
+			recordMainTools(ctx, toolCallId);
 			const now = Date.now();
 			const runs = registry.all().filter((run) => !run.stub);
 			const finished = runs.filter((run) => !isLive(run)).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
