@@ -31,6 +31,9 @@ export function missingIssueNote(row: WorkRow, cwd: string): string {
 	return repo ? `${row.key} has no linked issue, but its work is in ${repo}, which tracks work with issues. File or find one, then \`work link ${row.key} ${repo}#<n> issue\`.` : "";
 }
 
+/** The keys of the open asks of `rows` that `missingIssueNote` flags. */
+export const keysMissingIssue = (rows: WorkRow[], cwd: string): string[] => rows.filter((row) => row.status !== "done" && missingIssueNote(row, cwd)).map((row) => row.key);
+
 /** Appends `missingIssueNote` to a successful fork or fork_resume result with a `work` key, and to `work start`. */
 export function useIssueNotes(pi: ExtensionAPI, sessionWork: (ctx: ExtensionContext) => WorkRow[]): void {
 	pi.on("tool_result", (event, ctx) => {
