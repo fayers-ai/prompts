@@ -44,6 +44,7 @@ from .common.exit_reason import ExitReason, size_guard_files
 from .common.jsonfile import write_text_atomic
 from .config.claude.env import try_set_claude_code_env
 from .home import account_home, is_rooted, set_root, tilde, user_home
+from .hooks.update.notice import settle_changes
 from .pi import models as pi_models
 from .pi.fork_limits import claude_watchers_json, migrated_fork_limits_json
 from .pi.permission_seed import fix_permission_config
@@ -150,8 +151,12 @@ def _record_change(action: str, group: str, name: str) -> None:
         targets.add(_current_target)
 
 
-def _log_changes() -> None:
-    """Log one line per action and group, naming what changed across all targets."""
+def _log_changes(tell_sessions: bool = False) -> None:
+    """Log one line per action and group, naming what changed across all targets.
+
+    Args:
+        tell_sessions: Also write the marker that tells running sessions what changed.
+    """
     for (action, group), names in _changes.items():
         targets = set().union(*names.values())
         shown = sorted(names)[:_MAX_SUMMARY_NAMES]
@@ -165,7 +170,7 @@ def _log_changes() -> None:
         )
         more = f" and {hidden} more" if hidden else ""
         log("success", f"{action} {group}: {', '.join(shown)}{more}{where}")
-    _changes.clear()
+    settle_changes(_changes, write_marker=tell_sessions)
 
 
 _PI_PACKAGE = "@earendil-works/pi-coding-agent"
@@ -6180,7 +6185,7 @@ def main(
                 else None,
             )
 
-    _log_changes()
+    _log_changes(tell_sessions=True)
     for source in sorted(all_skipped):
         log(
             "error",

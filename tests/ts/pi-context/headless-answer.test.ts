@@ -25,3 +25,15 @@ test("a main session with a UI and PI_CONTEXT_HEADLESS=1 is asked for its answer
 	await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text: "\u{1F98A}" }] } });
 	assert.equal((await ext.fire("agent_before_settle", { outcome: "completed", entries: [], continue: false })).continue, true);
 });
+
+test("a main session in print or JSON mode sets PI_CONTEXT_HEADLESS=1 for the hooks it runs", async () => {
+	const start = async (hasUI: boolean) => {
+		const ext = await loadExtension("pi-context/index", { ctx: { hasUI } });
+		ext.ctx.sessionManager = { ...ext.ctx.sessionManager, getEntries: () => [], getBranch: () => [] };
+		await ext.fire("session_start", { reason: "startup" });
+	};
+	await start(true);
+	assert.equal(process.env.PI_CONTEXT_HEADLESS, undefined);
+	await start(false);
+	assert.equal(process.env.PI_CONTEXT_HEADLESS, "1");
+});

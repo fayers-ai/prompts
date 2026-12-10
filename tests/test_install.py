@@ -20,7 +20,7 @@ from conftest import FakeSubprocess, run_capturing_exit
 
 from llm_prompts.cli import PARTIAL_UPDATE_EXIT
 from llm_prompts.common.console import log
-from llm_prompts.home import config_dir, set_root
+from llm_prompts.home import config_dir, set_root, state_dir
 from llm_prompts.install import (
     _GATING_FRONTMATTER_KEYS,
     AGENT_CLASSES,
@@ -3077,6 +3077,7 @@ class TestInstallRoot:
     def reset_root(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr("llm_prompts.home._HOME.root", None)
         monkeypatch.setattr("llm_prompts.home.config_dir", config_dir)
+        monkeypatch.setattr("llm_prompts.home.state_dir", state_dir)
 
     @pytest.mark.parametrize("agent", list(AGENT_CLASSES))
     def test_main_writes_everything_under_the_root(

@@ -363,6 +363,11 @@ def live_dir(kind: str, name: str = "") -> Path:
     return _HOME.live_dir(kind, name)
 
 
+def installed_update_path() -> Path:
+    """Return the file an install writes to tell running sessions what it changed."""
+    return state_dir("installed-update.json")
+
+
 def update_lock_path() -> Path:
     """Return the file an update holds locked while it runs."""
     return live_dir("state", "auto-update.lock")
