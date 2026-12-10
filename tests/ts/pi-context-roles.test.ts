@@ -480,6 +480,19 @@ describe("inline-work guard", () => {
 		assert.equal(await s.run("ls"), true);
 	});
 
+	test("counts a live script's results when its call id repeats an id that already landed", async () => {
+		const s = await guardSession();
+		for (const toolName of ["bash", "codemode"]) {
+			s.entries.push({ id: `a-${toolName}`, type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "dup", name: toolName, arguments: {} }] } });
+			await s.ext.fire("tool_execution_start", { toolName, toolCallId: "dup", args: {} });
+			await s.call(toolName, "dup", {});
+			if (toolName === "bash") await s.land("bash", "dup", {}, [{ type: "text", text: "" }], false);
+		}
+		await s.ext.fire("tool_execution_start", { toolName: "bash", toolCallId: "dup/1", parentToolCallId: "dup", args: {} });
+		await s.ext.fire("tool_execution_end", { toolName: "bash", toolCallId: "dup/1", parentToolCallId: "dup", result: { content: [{ type: "text", text: "x".repeat(6000) }] }, isError: false });
+		assert.equal((await s.call("bash", "dup/2", { command: "ls" }, "dup"))?.block, true);
+	});
+
 	test("blocks work in a headless session too", async () => {
 		const s = await guardSession(undefined, { hasUI: false });
 		await s.work(3);

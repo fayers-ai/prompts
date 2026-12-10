@@ -44,7 +44,7 @@ export const sentText = (entry: Projected): string => {
 	return sent.startsWith(SENT_MARKER) ? sent.slice(SENT_MARKER.length) : sent;
 };
 
-/** Measures growth since the last branch entry `isAnchor` matches, else since the leaf at session start or tree navigation. Results of calls still running, and of a codemode script's calls until its own result lands, count as they end. A nested result whose top-level call's result already landed, such as a delegate's call forwarded under a finished fork call, does not count. */
+/** Measures growth since the last branch entry `isAnchor` matches, else since the leaf at session start or tree navigation. Results of calls still running, and of a codemode script's calls until its own result lands, count as they end. A nested result whose top-level call's result already landed, such as a delegate's call forwarded under a finished fork call, does not count, unless a new top-level call reuses that id. */
 export function growthTracker(pi: ExtensionAPI, isAnchor: (entry: Entry) => boolean) {
 	let start: string | null | undefined;
 	const inFlight = new Map<string, number>();
@@ -63,7 +63,10 @@ export function growthTracker(pi: ExtensionAPI, isAnchor: (entry: Entry) => bool
 	const recordParent = ({ toolCallId, parentToolCallId }: { toolCallId: string; parentToolCallId?: string }) => void (parentToolCallId && parents.set(toolCallId, parentToolCallId));
 	pi.on("session_start", begin);
 	pi.on("session_tree", begin);
-	pi.on("tool_execution_start", recordParent);
+	pi.on("tool_execution_start", (event) => {
+		recordParent(event);
+		if (!event.parentToolCallId) landed.delete(event.toolCallId);
+	});
 	pi.on("tool_execution_end", (event) => {
 		recordParent(event);
 		const key = rootOf(event.toolCallId);
