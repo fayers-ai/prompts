@@ -205,9 +205,9 @@ export const refLinks = (ref = ""): Link[] => [...new Set(ref.match(GITHUB_URLS)
 
 type Read = { state: string; events: string[]; comments?: string; readAt: string };
 
-/** What each source read of the tracked links, keyed by `<kind> <ref>`. A source whose read fails leaves its links out. */
-export async function readStates(links: Link[], signal?: AbortSignal): Promise<Map<string, Read>> {
-	const states = new Map<string, Read>();
+/** What each source read of the tracked links, keyed by `<kind> <ref>`. A source whose whole read fails maps its links to null. */
+export async function readStates(links: Link[], signal?: AbortSignal): Promise<Map<string, Read | null>> {
+	const states = new Map<string, Read | null>();
 	const readAt = new Date().toISOString().replace(/\.\d+Z$/, "Z");
 	await Promise.all(
 		sources().map(async (source) => {
@@ -217,7 +217,9 @@ export async function readStates(links: Link[], signal?: AbortSignal): Promise<M
 			const since = own.flatMap((link) => link.readAt ?? []).sort()[0];
 			try {
 				for (const [ref, fields] of await source.read(refs, signal, since)) states.set(`${source.kind} ${ref}`, { state: source.state(fields), events: source.events(fields), comments: fields.comments, readAt });
-			} catch {}
+			} catch {
+				for (const ref of refs) states.set(`${source.kind} ${ref}`, null);
+			}
 		}),
 	);
 	return states;
@@ -228,15 +230,15 @@ const wakeText = (event: string) => {
 	return WAKE_TEXT[name]?.(detail.join(" "));
 };
 
-/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` the read left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read, and whether any of those is `urgent`, one not in QUIET_EVENTS. */
-export function applyStates(links: Link[], states: Map<string, Read>, tracked: Link[] = []): { changed: boolean; woke: string[]; urgent: boolean } {
+/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` a read that ran left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read, and whether any of those is `urgent`, one not in QUIET_EVENTS. */
+export function applyStates(links: Link[], states: Map<string, Read | null>, tracked: Link[] = []): { changed: boolean; woke: string[]; urgent: boolean } {
 	let changed = false;
 	let urgent = false;
 	const woke: string[] = [];
 	for (const link of links) {
 		const read = link.kind === "link" ? undefined : states.get(`${link.kind} ${link.ref}`);
 		if (!read) {
-			if (tracked.some((own) => own.ref === link.ref && own.kind === link.kind)) [link.misses, changed] = [(link.misses ?? 0) + 1, true];
+			if (read === undefined && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)) [link.misses, changed] = [(link.misses ?? 0) + 1, true];
 			continue;
 		}
 		changed ||= link.misses !== undefined;
