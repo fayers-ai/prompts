@@ -118,6 +118,21 @@ def test_open_pushes_the_branch_and_opens_its_draft_only_past_the_gates(
 
 
 @pytest.mark.real_io
+def test_open_puts_each_closes_issue_under_issues(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with (
+        patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
+        patch.object(contribute, "_review_block", return_value=None),
+        patch.object(contribute, "_review_limit_block", return_value=None),
+        patch.object(contribute, "_open_pr", return_value=(7, False)) as open_pr,
+    ):
+        argv = ("open", "--repo", "o/ci", "--why", "W.")
+        assert cli_status(monkeypatch, *argv, "--closes", "12", "--closes", "13") == 0
+    assert "## Issues\n\nCloses #12\nCloses #13\n" in open_pr.call_args.kwargs["body"]
+
+
+@pytest.mark.real_io
 def test_sync_knows_a_branch_opened_with_open(
     checkout: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

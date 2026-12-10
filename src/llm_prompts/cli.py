@@ -2191,7 +2191,7 @@ def _run_command(
         run.subcommand = args.contribute_command
         if args.contribute_command in ("check-body", "open"):
             return (
-                run_open(args.repo, args.why, args.title)
+                run_open(args.repo, args.why, args.title, args.closes)
                 if args.contribute_command == "open"
                 else check_body(args.body_file, Path.cwd())
             )
