@@ -10,7 +10,7 @@ import json
 import os
 from typing import TYPE_CHECKING, Any
 
-from cline_hooks.core.plugin import HookResult
+from cline_hooks.core.plugin import HookResult, UserFacingNote
 
 from llm_prompts import home
 from llm_prompts.common.jsonfile import write_json_atomic, write_text_atomic
@@ -52,8 +52,25 @@ def _latest(updates: list[dict[str, Any]]) -> int:
     return max((u["gen"] for u in updates), default=0)
 
 
+def _cached_versions() -> list[str]:
+    """Return each cached update's header and changelog link, as a user sees them."""
+    from llm_prompts.hooks.reinstall import (
+        _UPDATE_LIST_HEADER,
+        _ReinstallDebouncer,
+        _shorten_for_user,
+    )
+
+    messages = _ReinstallDebouncer()._cache().get("messages", [])  # ruff: ignore[private-member-access]
+    return [
+        _shorten_for_user(m)
+        for m in messages
+        if isinstance(m, str) and _UPDATE_LIST_HEADER.match(m.split("\n")[0])
+    ]
+
+
 def settle_changes(
-    changes: dict[tuple[str, str], dict[str, set[str]]], write_marker: bool
+    changes: dict[tuple[str, str], dict[str, set[str]]],
+    write_marker: bool,
 ) -> None:
     """Add an install's recorded changes to the session marker, then clear them.
 
@@ -73,6 +90,7 @@ def settle_changes(
             updates.append(
                 {
                     "gen": _latest(updates) + 1,
+                    "versions": _cached_versions(),
                     "changes": {
                         target: {
                             group: sorted(names) for group, names in groups.items()
@@ -125,6 +143,45 @@ def _mtime() -> int:
         return 0
 
 
+def _unseen(
+    updates: list[dict[str, Any]], seen: int, frontend: str
+) -> tuple[dict[str, set[str]], list[str]]:
+    """Return the changed names per group, and the version changes, after `seen`."""
+    groups: dict[str, set[str]] = {}
+    versions: list[str] = []
+    for update in updates:
+        if update["gen"] <= seen:
+            continue
+        versions += [v for v in update.get("versions") or [] if v not in versions]
+        changes = update.get("changes")
+        if not isinstance(changes, dict):
+            continue
+        for target in ("", frontend):
+            for group, names in (changes.get(target) or {}).items():
+                groups.setdefault(group, set()).update(names)
+    return groups, versions
+
+
+def _told(
+    updates: list[dict[str, Any]], seen: int, frontend: str
+) -> tuple[str, str] | None:
+    """Return the note and user text for the updates after `seen`."""
+    if seen < min(u["gen"] for u in updates) - 1:
+        return (
+            "[update] `llm-prompts update` installed more updates since this "
+            "session loaded its files than this note can list. This session "
+            "still uses the old ones. " + _advice(frontend),
+            "",
+        )
+    groups, versions = _unseen(updates, seen, frontend)
+    if not groups:
+        return None
+    return (
+        _describe({g: sorted(n) for g, n in groups.items()}, frontend),
+        "\n\n".join(versions),
+    )
+
+
 class InstalledUpdateNotice:
     """Track per session which install it was last told about.
 
@@ -147,8 +204,10 @@ class InstalledUpdateNotice:
             mtime = _mtime()
             _record(path, _latest(_updates()), mtime)
 
-    def note(self, task_id: str, frontend_name: Callable[[], str]) -> str | None:
-        """Return the note for installs the session has not been told about, once."""
+    def note(
+        self, task_id: str, frontend_name: Callable[[], str]
+    ) -> tuple[str, str] | None:
+        """Return the note, and its user text, for installs not yet told about, once."""
         if not task_id or not (mtime := _mtime()):
             return None
         path = _seen_path(task_id)
@@ -165,27 +224,7 @@ class InstalledUpdateNotice:
             _record(path, latest, mtime)
         if cursor is None:
             return None
-        seen = cursor[0]
-        frontend = frontend_name()
-        if seen < min(u["gen"] for u in updates) - 1:
-            return (
-                "[update] `llm-prompts update` installed more updates since this "
-                "session loaded its files than this note can list. This session "
-                "still uses the old ones. " + _advice(frontend)
-            )
-        groups: dict[str, set[str]] = {}
-        for update in updates:
-            changes = update.get("changes")
-            if update["gen"] <= seen or not isinstance(changes, dict):
-                continue
-            for target in ("", frontend):
-                for group, names in (changes.get(target) or {}).items():
-                    groups.setdefault(group, set()).update(names)
-        return (
-            _describe({g: sorted(n) for g, n in groups.items()}, frontend)
-            if groups
-            else None
-        )
+        return _told(updates, cursor[0], frontend_name())
 
     def forget(self, task_id: str) -> None:
         """Drop an ended session's record."""
@@ -245,8 +284,16 @@ class UpdateNoticeMixin:
         elif hook_name in {"SessionEnd", "SubagentStop"}:
             self._update_notice.forget(task_id)
         elif hook_name in {"PostToolUse", "UserPromptSubmit"} and (
-            note := self._update_notice.note(task_id, _frontend_name)
+            told := self._update_notice.note(task_id, _frontend_name)
         ):
+            note, user_text = told
             result = result or HookResult()
-            return replace(result, notes=[*result.notes, note])
+            user_notes = [*result.user_notes]
+            if user_text:
+                from llm_prompts.hooks.reinstall import _format_user_text
+
+                user_notes.append(
+                    UserFacingNote(user_text=_format_user_text(user_text))
+                )
+            return replace(result, notes=[*result.notes, note], user_notes=user_notes)
         return result
