@@ -76,13 +76,13 @@ const owns = (toolName: string, input: Record<string, unknown> | undefined) =>
 
 /**
  * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, git grep, test or `[`, that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
- * A command list could mean an earlier failure, so it still counts, unless it joins with `&&` or `;` and printed a count, which shows its last stage ran.
+ * A command list could mean an earlier failure, so it still counts, unless the last `;` or newline part is itself such a pipeline, or the list joins with `&&` and printed a count, which shows its last stage ran.
  * `||`, pipefail (in the command or the shell prefix) or other output still count.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
  */
 const isNoMatch = (command: string, text: string, prefix: string) =>
 	/^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text)) &&
-	!(/^\s*\d/.test(text) ? /\|\||(?<!&)&(?!&)|pipefail/ : /\|\||[;&\n]|pipefail/).test(`${afterCd(command)} ${prefix}`) &&
+	!(/^\s*\d/.test(text) ? /\|\||(?<!&)&(?!&)|pipefail/ : /\|\||&|pipefail/).test(`${afterCd(afterCd(command).split(/;|\n/).at(-1) ?? "")} ${/pipefail/.test(`${command} ${prefix}`) ? "pipefail" : ""}`) &&
 	NO_MATCH_LAST_STAGE.test(afterCd(command).split(/&&|;|\n/).at(-1) ?? "");
 
 /** The tool and its error line (a codemode script's `Script error:` line, else the first line past its header) with quoted names, a name after `tier`, `tool` or `name`, and numbers cut out, so one fault gives one class. */
