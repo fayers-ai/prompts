@@ -2,6 +2,7 @@
 import { type ExtensionAPI, VERSION } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { type Check, checkResult, type Ghost, PARAM_VALUE, READ_ONLY, render, type Step, stepsHash } from "./model.ts";
+import { recordMainTools } from "../registry.ts";
 import { currentRepo } from "./repo.ts";
 import { ghostPath, listGhosts, NAME, readGhost } from "./store.ts";
 
@@ -50,7 +51,8 @@ export function registerGhostRun(pi: ExtensionAPI): void {
 			params: Type.Optional(Type.Record(Type.String(), Type.String(), { description: "Values for the ghost's parameters, by name" })),
 		}),
 		executionMode: "sequential",
-		async execute(_toolCallId, { name, params: given = {} }, signal, _onUpdate, ctx) {
+		async execute(toolCallId, { name, params: given = {} }, signal, _onUpdate, ctx) {
+			recordMainTools(ctx, toolCallId);
 			const repo = await currentRepo(ctx.cwd);
 			const ghost = NAME.test(name) ? await readGhost(ghostPath(repo.key, name)) : undefined;
 			if (!ghost) throw new Error(`No ghost named ${name} for this repository. Saved ghosts: ${(await listGhosts(repo.key)).join(", ") || "none"}.`);

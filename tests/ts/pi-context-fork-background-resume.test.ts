@@ -23,7 +23,8 @@ describe("fork tool", () => {
 			beforeEach(() => void (state.settings = { llmPrompts: { forks: { mcpProxy: true } } }));
 			afterEach(() => void (MAIN_TOOLS_WAIT.ms = waitMs));
 
-			const resumeQueued = async (toolRuns: boolean, lateTool = false, task = "STUB_BRIDGE") => {
+			let lastSent: any[][] = [];
+			const resumeQueued = async (toolRuns: boolean, late?: (ctx: any) => Promise<unknown>, task = "STUB_BRIDGE") => {
 				limit(1);
 				const { tools, sent, background, ctx, handlers, begin, launch } = await start({ task: "STUB_HANG", name: "holder" });
 				await launch({ task, name: "waiting" });
@@ -35,14 +36,15 @@ describe("fork tool", () => {
 				if (toolRuns) await tools.fork_cancel.execute("c", { name: "none" }, undefined, undefined, ctx).catch(() => undefined);
 				reopen();
 				await begin({ reason: "reload" }, { ...ctx, executeTool: undefined });
-				if (lateTool) await (await loadExtension("result-cap")).callTool("result_fetch", { ref: "none" }, ctx as any);
+				if (late) await late(ctx);
 				await eventually(() => sent.some(([message]) => message.content.startsWith("[fork waiting ")));
+				lastSent = sent;
 				return sent.map(([message]) => message.content).find((content) => content.startsWith("[fork waiting "))!;
 			};
 
 			test("starts its own MCP servers when the mcpProxy setting is unset", async () => {
 				state.settings = {};
-				const digest = await resumeQueued(false, false, "STUB_INSPECT");
+				const digest = await resumeQueued(false, undefined, "STUB_INSPECT");
 				assert.match(digest, /"args":\[[^\]]*"--thinking","high"\]/);
 				assert.match(digest, /"readMcp":\[\],"section":"semble \(codemode\)"\}/);
 			});
@@ -109,8 +111,16 @@ describe("fork tool", () => {
 				assert.match(await resumeQueued(true), /echo: ran mcp__semble__search/);
 			});
 
-			test("waits for the first tool that main runs, whichever extension registers it", async () => {
-				assert.match(await resumeQueued(false, true), /echo: ran mcp__semble__search/);
+			test("waits for the first tool that main runs, such as work", async () => {
+				const late = async (ctx: any) => (await loadExtension("work")).callTool("work", { action: "list" }, ctx).catch(() => undefined);
+				assert.match(await resumeQueued(false, late), /echo: ran mcp__semble__search/);
+			});
+
+			test("wakes main once to run a tool when it has run none since the reload", async () => {
+				MAIN_TOOLS_WAIT.ms = 50;
+				await resumeQueued(false);
+				const wakes = lastSent.filter(([message, options]) => /fork_list/.test(message.content) && options?.triggerTurn);
+				assert.equal(wakes.length, 1);
 			});
 
 			test("is told to retry when main runs no tool within the wait", async () => {

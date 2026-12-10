@@ -215,10 +215,14 @@ export function recordMainTools(ctx: ToolContext | undefined, callId = ""): void
 	if (holder.current) for (const resolve of holder.waiters) resolve(holder.current);
 }
 
-/** The newest tool context of main, or the next one within `MAIN_TOOLS_WAIT.ms`. */
-export function mainToolsContext(): Promise<MainTools | undefined> {
+/** The note that wakes main to run a tool, so a fork's MCP call that waits for main's tool context can run. */
+export const MAIN_TOOLS_WAKE = "A fork's MCP call waits for main to run a tool after the reload. Run fork_list once.";
+
+/** The newest tool context of main, or the next one within `MAIN_TOOLS_WAIT.ms`. Without one, `wake` runs for the first call that waits. */
+export function mainToolsContext(wake?: () => void): Promise<MainTools | undefined> {
 	const { current, waiters } = mainTools();
 	if (current) return Promise.resolve(current);
+	if (!waiters.size) wake?.();
 	return new Promise((resolve) => {
 		const timer = setTimeout(() => (waiters.delete(done), resolve(undefined)), MAIN_TOOLS_WAIT.ms);
 		const done = (found: MainTools) => (clearTimeout(timer), waiters.delete(done), resolve(found));

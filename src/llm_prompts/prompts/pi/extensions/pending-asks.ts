@@ -7,6 +7,7 @@ import { askEvent, listAsks as listAskEvents, openAsks as openAskEvents, type As
 import { branchOf } from "./pi-context/branch.ts";
 import { isHeadless } from "./pi-context/headless/mode.ts";
 import { DOT, PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
+import { recordMainTools } from "./pi-context/registry.ts";
 
 const ENTRY_TYPE = "pending-asks";
 const WIDGET_KEY = "pending-asks";
@@ -21,6 +22,16 @@ type AskEntry = { type: string; customType?: string; message?: { role?: string }
 const OWN_ANSWER = "Type my own answer";
 const SKIP = "Skip";
 const MIN_OPTIONS = 2;
+const ASKS_PARAMETERS = Type.Object({
+	action: Type.Union([Type.Literal("add"), Type.Literal("resolve")]),
+	text: Type.Optional(Type.String()),
+	options: Type.Optional(
+		Type.Array(Type.Object({ title: Type.String(), description: Type.Optional(Type.String()) }), {
+			description: `${MIN_OPTIONS} or more choices the user picks from when answering, recommended first. Required with add, not allowed with resolve. The user can always type a free-text answer`,
+		}),
+	),
+	id: Type.Optional(Type.String({ description: "The ask to resolve. Not allowed with add" })),
+});
 
 const askEvents = (entries: AskEntry[]): AskEvent[] => entries.flatMap((entry) => (entry.type === "custom" && entry.customType === ENTRY_TYPE && entry.data ? [entry.data as AskEvent] : []));
 
@@ -169,17 +180,9 @@ export default function (pi: ExtensionAPI) {
 		name: "asks",
 		label: "Asks",
 		description: "Pin an action or decision only the user can take (add, which returns its id), or remove it by that id once answered (resolve). Pinned asks show above the editor. An answered ask_user call resolves the asks whose id its question or context names.",
-		parameters: Type.Object({
-			action: Type.Union([Type.Literal("add"), Type.Literal("resolve")]),
-			text: Type.Optional(Type.String()),
-			options: Type.Optional(
-				Type.Array(Type.Object({ title: Type.String(), description: Type.Optional(Type.String()) }), {
-					description: `${MIN_OPTIONS} or more choices the user picks from when answering, recommended first. Required with add, not allowed with resolve. The user can always type a free-text answer`,
-				}),
-			),
-			id: Type.Optional(Type.String({ description: "The ask to resolve. Not allowed with add" })),
-		}),
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		parameters: ASKS_PARAMETERS,
+		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
+			recordMainTools(ctx, toolCallId);
 			const { event, confirmation } = askToolEvent(ctx, params);
 			if (event) pi.appendEntry(ENTRY_TYPE, event);
 			refresh(ctx);
