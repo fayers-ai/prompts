@@ -137,8 +137,8 @@
 | src/llm\_prompts/hooks/reinstall.py                                      |      440 |       29 |     93% |82-83, 89-91, 140, 245, 258-259, 521, 524-525, 553-554, 580-582, 665, 704-705, 730, 738, 748-749, 824-825, 852-854 |
 | src/llm\_prompts/hooks/remedies.py                                       |        8 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       14 |        0 |    100% |           |
-| src/llm\_prompts/hooks/skill\_injection.py                               |       46 |        3 |     93% |34, 39, 60 |
-| src/llm\_prompts/install.py                                              |     2509 |      119 |     95% |224, 601, 722, 736, 740-741, 1137, 1302-1304, 1356, 1359-1361, 1376, 1402, 1404, 1639, 1648-1650, 1724, 1736, 1748, 1918-1920, 2031, 2046-2047, 2175, 2418-2419, 2487-2489, 2531, 2618-2620, 2916-2923, 2929, 3025, 3082, 3399-3401, 3485, 3488, 3638-3653, 3663-3667, 3686-3693, 3746, 3843, 3856, 3871, 3881, 4022-4023, 4025-4026, 4078, 4082, 4219, 4462, 4514-4515, 4712, 4741, 4895-4908, 5103, 5108, 5261-5263, 5295, 5446, 5508, 5517, 5537-5538, 5747, 5819, 5821, 6259, 6263, 6279 |
+| src/llm\_prompts/hooks/skill\_injection.py                               |       38 |        3 |     92% |21, 27, 48 |
+| src/llm\_prompts/install.py                                              |     2509 |      118 |     95% |224, 601, 722, 736, 740-741, 1138, 1303-1305, 1357, 1360-1362, 1377, 1405, 1640, 1649-1651, 1725, 1737, 1749, 1919-1921, 2034, 2049-2050, 2178, 2421-2422, 2490-2492, 2534, 2621-2623, 2919-2926, 2932, 3028, 3085, 3402-3404, 3488, 3491, 3641-3656, 3666-3670, 3689-3696, 3749, 3846, 3859, 3874, 3884, 4025-4026, 4028-4029, 4081, 4085, 4222, 4465, 4517-4518, 4715, 4744, 4898-4911, 5106, 5111, 5264-5266, 5298, 5449, 5511, 5520, 5540-5541, 5750, 5845, 5847, 6285, 6289, 6305 |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       36 |        7 |     81% |21, 29-30, 41-42, 44-45 |
 | src/llm\_prompts/pi/cleanup/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -162,7 +162,7 @@
 | src/llm\_prompts/render/manifest.py                                      |      130 |        2 |     98% |   88, 288 |
 | src/llm\_prompts/render/mcp.py                                           |       94 |        2 |     98% |   92, 165 |
 | src/llm\_prompts/render/overlay.py                                       |      132 |       11 |     92% |88, 126, 149, 157-163, 165, 169, 217, 220 |
-| src/llm\_prompts/render/skill\_owner.py                                  |       24 |        0 |    100% |           |
+| src/llm\_prompts/render/skill\_owner.py                                  |       49 |        0 |    100% |           |
 | src/llm\_prompts/render/template.py                                      |      207 |       14 |     93% |153, 515-516, 525-542, 554-558, 562 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
 | src/llm\_prompts/size/collection.py                                      |      114 |        3 |     97% |282-283, 444 |
@@ -321,7 +321,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
 | tests/test\_install\_codex.py                                            |      273 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     1938 |        1 |     99% |      2814 |
+| tests/test\_install\_pi.py                                               |     1951 |        1 |     99% |      2854 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       54 |        3 |     94% |26, 57, 96 |
@@ -390,7 +390,7 @@
 | tests/watch/test\_runner.py                                              |      147 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **52461** |  **946** | **98%** |           |
+| **TOTAL**                                                                | **52491** |  **945** | **98%** |           |
 
 
 ## Setup coverage badge
