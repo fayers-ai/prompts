@@ -1,12 +1,15 @@
 // Draws a widget of a header over labelled rows, for the asks and work widgets.
-import type { Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { getMarkdownTheme, type Theme } from "@earendil-works/pi-coding-agent";
+import { Markdown, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
-/** One panel row: a short label, such as an id or status, and its one-line text, or a list of items that wrap only between items. */
-export type PanelRow = { label: string; text: string | string[] };
+/** One panel row: a short label, such as an id or status, and its one-line text, or a list of items that wrap only between items. A `markdown` row renders its text as markdown. */
+export type PanelRow = { label: string; text: string | string[]; markdown?: boolean };
 
 /** Pi caps a string-array widget at this many lines. */
 const MAX_PANEL_LINES = 10;
+
+/** A string row is cut to one line, so markdown renders at a width no row reaches. */
+const MARKDOWN_WIDTH = 10_000;
 
 /** Below this many columns for the text, rows drop the shared label column, and a list row puts its label on its own line. */
 const MIN_TEXT_WIDTH = 12;
@@ -32,9 +35,9 @@ export const panel =
 			const textWidth = Math.max(1, width - indent.length);
 			const lines = [
 				theme.fg("dim", title + DOT + meta),
-				...rows.flatMap(({ label, text }) => {
+				...rows.flatMap(({ label, text, markdown }) => {
 					const head = ` ${label}${aligned ? " ".repeat(column - visibleWidth(label)) : ""}  `;
-					if (typeof text === "string") return [head + text.replace(/\s+/g, " ").trim()];
+					if (typeof text === "string") return [head + oneLine(text, markdown)];
 					const items = packItems(text, textWidth, theme.fg("dim", DOT));
 					return aligned ? items.map((line, index) => (index ? indent : head) + line) : [` ${label}`, ...items.map((line) => indent + line)];
 				}),
@@ -44,6 +47,12 @@ export const panel =
 		},
 		invalidate() {},
 	});
+
+/** A string row's text on one line, rendered as markdown when asked. */
+const oneLine = (text: string, markdown?: boolean): string => {
+	const line = text.replace(/\s+/g, " ").trim();
+	return markdown ? new Markdown(line, 0, 0, getMarkdownTheme()).render(MARKDOWN_WIDTH).join(" ").trim() : line;
+};
 
 /** Lays items out on lines of `width`, joined by `separator`, breaking a line only between items and cutting an item longer than a line. */
 function packItems(items: string[], width: number, separator: string): string[] {

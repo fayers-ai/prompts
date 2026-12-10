@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { initTheme } from "@earendil-works/pi-coding-agent";
 import { loadExtension, makeEvents, renderWidget, tempDir } from "./helpers.ts";
 import { load as loadWork } from "./work/helpers.ts";
 
@@ -92,6 +93,16 @@ describe("pending asks", () => {
 		await ext.fire("tool_call", { toolCallId: "u1", toolName: "ask_user", input: { question: "Which option should I build (a11 or a2x)?" } }, ctx);
 		await ext.fire("tool_result", { toolCallId: "u1", toolName: "ask_user", content: [{ type: "text", text: "1" }], details: { cancelled: false }, isError: false }, ctx);
 		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 2 \u00b7 /answer", " a1  review prompts#1767 [Nova / Vega]", " a2  publish the release [Nova / Vega]"]);
+	});
+
+	test("an ask renders its markdown, so a link shows its text rather than the raw syntax", async () => {
+		initTheme();
+		const { ext, ctx, lastWidget } = await load();
+		await ext.callTool("asks", { action: "add", text: "merge [PR #2374](https://github.com/o/r/pull/2374) **now**?", options }, ctx);
+		const [, row] = lastWidget(200)!;
+		assert.match(row, /^ a1  merge PR #2374 .*now\?/);
+		assert.doesNotMatch(row, /\]\(|\*\*/);
+		assert.ok(lastWidget(20)!.every((line) => line.length <= 20));
 	});
 
 	test("each ask stays on one line, cut with an ellipsis, under a header that counts the asks", async () => {

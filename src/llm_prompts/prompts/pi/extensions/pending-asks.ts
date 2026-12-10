@@ -57,7 +57,7 @@ const refresh = (ctx: AskContext) => {
 			? panel((theme) => ({
 					title: "Pending asks",
 					meta: `${asks.length}${DOT}/answer`,
-					rows: asks.map((ask) => ({ label: theme.fg("accent", ask.id), text: ask.options ? `${ask.text} [${ask.options.map((option) => option.title).join(" / ")}]` : ask.text })),
+					rows: asks.map((ask) => ({ label: theme.fg("accent", ask.id), markdown: true, text: ask.options ? `${ask.text} [${ask.options.map((option) => option.title).join(" / ")}]` : ask.text })),
 				}))
 			: undefined,
 	);
