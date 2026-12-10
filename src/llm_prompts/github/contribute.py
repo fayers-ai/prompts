@@ -3029,10 +3029,18 @@ class _RepoSync:
                     return
                 if name in self.remote_heads:
                     relation = "force"
+            from ..guards.push.contribute import branch_refspec, push_block
             from .unready import run_unready
 
             if action and (
                 failure := (approved and base_conflict(self.repo, self.base, tip))
+                or push_block(
+                    self.repo,
+                    tip,
+                    self.base,
+                    remote,
+                    branch_refspec(entry.branch, name),
+                )
                 or check_tip(self.repo, tip, self.base)
                 or (
                     action == "push"
@@ -3056,7 +3064,7 @@ class _RepoSync:
                     "--set-upstream",
                     *lease,
                     remote,
-                    f"refs/heads/{entry.branch}:refs/heads/{name}",
+                    branch_refspec(entry.branch, name),
                     repo=self.repo,
                 )
                 entry = self.update(entry, remote_head=tip)
