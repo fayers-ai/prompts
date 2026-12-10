@@ -326,7 +326,10 @@ export default function (pi: ExtensionAPI) {
 				row = { ...adopted, status: "queued" };
 				rows.push(row);
 			}
-			if (!row) throw new Error(`unknown ask "${key}"`);
+			if (!row) {
+				const own = (forkRegistry()?.all() ?? []).find((fork) => fork.name === key && askOf(rows, fork));
+				throw new Error(`unknown ask "${key}"${own ? `. ${key} is a fork name, not an ask key. Fork ${key} works ask ${askOf(rows, own)}.` : ""}`);
+			}
 			if (params.action === "link" || params.action === "unlink") {
 				if (!params.ref) throw new Error(`${params.action} needs ref`);
 				const resolved = resolveLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind, ctx.cwd);
