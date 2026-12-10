@@ -18,7 +18,7 @@ from cline_hooks.handlers.search_scope import effective_cwd
 
 from ..hooks.skill_injection import _skill_block
 from ..render.manifest import read_manifest
-from .gate import ShellGuard, guards_active
+from .gate import GatePlugin, guards_active
 
 READ_CAP_LINES = 2000
 READ_CAP_BYTES = 50 * 1024
@@ -355,7 +355,7 @@ def _resolved(cwd: str, parameters: object) -> Path:
 
 
 # Update prompts/shared/rules/hooks-llm-prompts.md if this guard's behavior changes.
-class FullReadGuard(ShellGuard):
+class FullReadGuard(GatePlugin):
     """Blocks a partial read or shell filter of a skill, rule or workflow file until the agent has read it in full."""
 
     def on_hook(

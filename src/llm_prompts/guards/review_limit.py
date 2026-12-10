@@ -19,7 +19,7 @@ from cline_hooks.handlers.search_scope import effective_cwd
 
 from ..pi.afk import afk_active, afk_factor, afk_limit
 from ..telemetry_core import read_config
-from .gate import ShellGuard, guards_active
+from .gate import GatePlugin, guards_active
 
 if TYPE_CHECKING:
     import logging
@@ -184,7 +184,7 @@ class OpenReviewsSpec:
         raise NotImplementedError
 
 
-class ReviewLimitGuard(ShellGuard):
+class ReviewLimitGuard(GatePlugin):
     """Blocks a new review while the user's open reviews in its scope reach the limit under `[reviews]` in config.toml."""
 
     hookspecs = OpenReviewsSpec
