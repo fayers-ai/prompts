@@ -103,6 +103,7 @@ describe("fork tool", () => {
 			assert.match(await refused({ agent: "worker", mode: "cold" }), /agent picks the model: drop mode/);
 			assert.match(await refused({ agent: "nope" }), /unknown agent nope: use one of worker, reasoner/);
 			assert.match(await refused({ agent: "worker@nope" }), /unknown alias nope for worker: use one of haiku, sonnet/);
+			assert.match(await refused({ agent: "worker@opus" }), /unknown alias opus for worker: use one of haiku, sonnet\. Also with alias opus: reasoner\. Add role writer to run reasoner@opus as a writer/);
 			assert.match(await refused({ agent: "worker@haiku:max" }), /unknown effort max for worker@haiku: use one of low, high/);
 		});
 

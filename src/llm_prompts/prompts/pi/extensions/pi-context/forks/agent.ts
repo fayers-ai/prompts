@@ -30,7 +30,11 @@ export function resolveAgent(agent: string, agentDir = getAgentDir()): { name: s
 	const aliases = variants[name];
 	if (!aliases) throw new Error(`unknown agent ${name}: use one of ${listed(Object.keys(variants))}`);
 	const variant = aliases[alias ?? Object.keys(aliases)[0]];
-	if (!variant) throw new Error(`unknown alias ${alias} for ${name}: use one of ${listed(Object.keys(aliases))}`);
+	if (!variant) {
+		const others = Object.entries(variants).filter(([other, theirs]) => other !== name && alias in theirs).map(([other]) => other);
+		const also = others.length ? `. Also with alias ${alias}: ${listed(others)}. Add role writer to run ${others[0]}@${alias} as a writer` : "";
+		throw new Error(`unknown alias ${alias} for ${name}: use one of ${listed(Object.keys(aliases))}${also}`);
+	}
 	const thinking = variant.efforts[effort ?? Object.keys(variant.efforts)[0]];
 	if (!thinking) throw new Error(`unknown effort ${effort} for ${spec}: use one of ${listed(Object.keys(variant.efforts))}`);
 	let source: string;

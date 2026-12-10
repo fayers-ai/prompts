@@ -378,7 +378,10 @@ export default function (pi: ExtensionAPI) {
 			else if (params.action === "start") {
 				if (row.status === "waiting") row.closeout = true;
 				else if (row.status !== "doing" && active(rows) >= cap) {
-					if (row.status === "queued") throw new Error(`at the cap of ${cap}: finish or wait an ask first`);
+					if (row.status === "queued") {
+						const done = staleAsks(ctx).filter((stale) => rows.some((row) => row.key === stale.key && row.status === "doing") && stale.reason.startsWith("its forks finished")).map((stale) => stale.key);
+						throw new Error(`at the cap of ${cap}: finish or wait an ask first${done.length ? `. Doing asks whose forks finished, so \`work wait\` or \`work done\` them: ${done.join(", ")}` : ""}`);
+					}
 					rows.splice(rows.indexOf(row), 1);
 					const first = rows.findIndex((candidate) => candidate.status === "queued");
 					rows.splice(first < 0 ? rows.length : first, 0, { ...row, status: "queued", at: Date.now() });

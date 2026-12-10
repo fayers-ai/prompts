@@ -397,9 +397,10 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 	});
 
 	pi.on("tool_result", (event) => {
+		if (event.parentToolCallId) return;
 		const { checkInMinutes, checkInTurns } = { ...CHECK_IN_DEFAULTS, ...(pi.getSettings?.() as { llmPrompts?: { forks?: { checkInMinutes?: number; checkInTurns?: number } } } | undefined)?.llmPrompts?.forks };
 		const note = background.checkIns(checkInMinutes * MINUTE_MS, checkInTurns);
-		return note ? { content: [...event.content, { type: "text" as const, text: note }] } : undefined;
+		return note ? { content: [...event.content, { type: "text" as const, text: note }], structuredContent: event.structuredContent } : undefined;
 	});
 
 	pi.on("turn_end", (event) => {
