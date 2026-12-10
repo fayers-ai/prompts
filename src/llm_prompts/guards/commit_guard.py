@@ -79,7 +79,7 @@ _UNPARSED_NOTE = "The test run was not counted: the shell line did not parse (fo
 _BEFORE_RUN = "\0before run"
 _UNSTAGED_FIXES = "\0unstaged fixes"
 _START_UNSEEN = "\0start unseen"
-_MARKS_KEPT = 64
+_MARKS_CHARS = 64_000
 _PUSH_IN_PROGRESS = (*IN_PROGRESS, "REVERT_HEAD", "BISECT_LOG")
 _PUSH_VALUE_OPTIONS = ("--repo", "-o", "--push-option", "--receive-pack", "--exec")
 _PUSH_REF_OPTIONS = ("--all", "--branches", "--mirror", "--tags")
@@ -515,11 +515,13 @@ def _unstaged(toplevel: Path) -> dict[str, str]:
 
 
 def _add_mark(key: str, snapshot: dict[str, str], old: str | None) -> str:
-    """Return the stored start snapshots with the snapshot under the key as the latest, keeping the latest ones."""
-    marks = json.loads(old or "{}")
-    marks.pop(key, None)
-    marks[key] = snapshot
-    return json.dumps(dict(list(marks.items())[-_MARKS_KEPT:]))
+    """Return the stored start snapshots with the snapshot under the key as the latest, dropping the oldest ones past the size budget."""
+    marks = {k: v for k, v in json.loads(old or "{}").items() if k != key} | {
+        key: snapshot
+    }
+    while len(marks) > 1 and len(json.dumps(marks)) > _MARKS_CHARS:
+        del marks[next(iter(marks))]
+    return json.dumps(marks)
 
 
 def _drop_mark(key: str, old: str | None) -> str:

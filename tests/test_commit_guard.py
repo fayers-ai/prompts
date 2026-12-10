@@ -1571,3 +1571,13 @@ def test_push_of_another_ref_takes_the_test_command_from_that_ref(
     _git_commit(repo, "commit", "-qm", "y")
     _git_commit(repo, "switch", "-q", "-")
     assert hook("PreShell", command="git push origin nogate") is None
+
+
+def test_start_marks_are_kept_within_a_size_budget() -> None:
+    snapshot = {f"file{i}": "0" * 64 for i in range(100)}
+    marks = None
+    for index in range(64):
+        marks = commit_guard._add_mark(str(index), snapshot, marks)
+    assert marks is not None
+    assert len(marks) <= commit_guard._MARKS_CHARS
+    assert "63" in json.loads(marks)
