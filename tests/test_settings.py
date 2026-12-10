@@ -13,7 +13,6 @@ from llm_prompts import telemetry_core
 from llm_prompts.cli import main
 from llm_prompts.config import tool_settings
 from llm_prompts.config.settings import SETTINGS, configured, parse_value
-from llm_prompts.config.values.lists import toml_value
 
 
 @pytest.fixture(autouse=True)
@@ -69,7 +68,7 @@ def test_check_prints_values_with_defaults(
         "forks.max_readers = 10 (default)\n"
         "work.max_in_flight = 3 (default)\n"
         "work.afk_max_in_flight = 10 (default)\n"
-        f"work.issue_repos = {toml_value(configured('work.issue_repos'))} (default)\n"
+        "work.issue_repos = [] (default)\n"
         "mcp.full_schema_servers = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
         "context.ceiling_tokens = 160000 (default)\n"

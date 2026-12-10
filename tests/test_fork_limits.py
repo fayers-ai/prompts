@@ -229,7 +229,6 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "afkFactor": 1.0,
         "testPath": TEST_PATH.pattern,
         "maxGrownFileLines": 440,
-        "issueRepos": ISSUE_REPOS,
         "contribute": CONTRIBUTE,
         "compactTurns": 300,
         "compactMinutes": 120,

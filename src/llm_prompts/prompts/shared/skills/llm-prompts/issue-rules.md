@@ -2,6 +2,10 @@
 
 Used by `report-issue.md`, `request.md` and anything else that files or works an issue.
 
+These rules apply only in a repo that `llm-prompts settings get work.issue_repos` lists, or whose issues already use these fields or labels.
+Elsewhere MUST follow the repo's own issue rules, such as its contributing guide or issue templates.
+Before working an issue in a repo `{{SKILL_DIR}}/contribute.md` covers, MUST add it to that list where missing, with `llm-prompts settings set work.issue_repos="<names>"`.
+
 ## Content
 
 - An issue MUST hold everything anyone needs to pick it up and finish it, without asking. A design-needed issue MUST state the core idea to design from.

@@ -156,7 +156,7 @@ max_in_flight = 3
 afk_max_in_flight = 10
 ```
 
-A fork or `work start` on an ask whose work is in one of `issue_repos` and has no linked GitHub issue gets a note naming the `work link <key> <owner/repo#n> issue` fix. The ask's repos are those of its linked PRs and issues, else the session folder's `origin` remote. The value is a list of `owner/repo` names, and a string of names split by commas or spaces also works. The default lists llm-prompts' own repos, and an empty list turns the note off:
+A fork or `work start` on an ask whose work is in one of `issue_repos` and has no linked GitHub issue gets a note naming the `work link <key> <owner/repo#n> issue` fix. The ask's repos are those of its linked PRs and issues, else the session folder's `origin` remote. The value is a list of `owner/repo` names, and a string of names split by commas or spaces also works. The default is an empty list, which turns the note off:
 
 ```toml
 [work]
