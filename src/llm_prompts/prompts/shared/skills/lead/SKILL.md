@@ -23,6 +23,7 @@ description: Run a pipeline of delegates that each own one change from request t
 - MUST skip an issue someone has started. For a GitHub issue, check it per the `llm-prompts` skill's `issue-rules.md` Status part.
 - Each owner task MUST be self-contained: the issue, the branch, the repo's test command, that it may push and open the PR, and that it follows the `lead` skill's Owners section.
 - The lead MUST only start the owner and read its one-line result. MUST NOT run the change's review, scan, tests, push, PR or merge steps itself.
+- While the user is away, the lead MUST answer an owner's reversible `ASK:` line itself per the `afk` skill's Decisions section, not pin it.
 - The owner MUST, in order:
   1. Start a writer whose commits land on the owner's branch.
   2. Start a cold reviewer on a different model from the writer's and run the review loop per `pr-review`'s `review-loop.md`, resuming the writer with findings, until `CLEAN`.

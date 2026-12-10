@@ -153,6 +153,13 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "work",
+        "own_repos",
+        (),
+        "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking, and where AFK may decide reversible choices alone. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",
+        rendered=True,
+    ),
+    Setting(
         "mcp",
         "full_schema_servers",
         (),

@@ -69,6 +69,7 @@ def test_check_prints_values_with_defaults(
         "work.max_in_flight = 3 (default)\n"
         "work.afk_max_in_flight = 10 (default)\n"
         "work.issue_repos = [] (default)\n"
+        "work.own_repos = [] (default)\n"
         "mcp.full_schema_servers = [] (default)\n"
         "scope.managed = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"

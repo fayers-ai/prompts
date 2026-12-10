@@ -51,6 +51,8 @@ Ask which is meant before planning or acting.
 
 - MUST do a safe follow-up of your own work (deleting your own scratch files, the obvious next command of requested work) and report it, never offer it.
 - Destructive, irreversible or shared-state actions still need confirmation.
+- MUST NOT file an issue, open a PR, open a code review or comment in a repo outside the user's own repos, unless the user says to for that item.
+  The user's own repos are only those matching{% if setting("work.own_repos") %} {{ setting("work.own_repos") | join(", ") }}{% else %} no pattern, as none is set{% endif %}.
 
 ## Trace dependents before changing a default or safety behaviour
 
