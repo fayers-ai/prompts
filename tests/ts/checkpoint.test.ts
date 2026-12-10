@@ -566,6 +566,18 @@ describe("checkpoint rewind nudge", () => {
 		assert.deepEqual(fired((await run([1, 1, 1, 1], 5000)).outs), []);
 	});
 
+	test("counts the messages a rewind keeps after the target as written to the cache again", async () => {
+		const s = await session({ ceilingTokens: 120_000 }, { model: model as any, modelRegistry: { getApiKeyAndHeaders: async () => ({ ok: true }) } as any });
+		await s.ext.fire("agent_start");
+		await s.markStep();
+		s.entries.push({ id: "w1", type: "custom_message", message: { role: "custom", customType: "pi-context-results", content: "x".repeat(20_000 * BYTES_PER_TOKEN) } });
+		const outs = [];
+		for (let i = 0; i < 20; i++) outs.push(await s.step(sized(1000)));
+		const lines = rewindLines(outs);
+		assert.deepEqual(lines.slice(0, 6).filter(Boolean), [], "a short run does not pay for writing the kept fork result again");
+		assert.ok(lines.some(Boolean), "a long enough run still pays");
+	});
+
 	test("stays quiet without the model's prices", async () => {
 		const s = await session({ ceilingTokens: 120_000 });
 		await s.markStep();
