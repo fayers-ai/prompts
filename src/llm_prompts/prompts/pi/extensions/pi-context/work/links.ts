@@ -182,13 +182,27 @@ export function parseLink(ref: string, kind?: string): Link {
 	return { ref, kind: "link" };
 }
 
+const isNotFound = (error: unknown) => /HTTP 404/.test(String((error as { stderr?: string }).stderr));
+
+/** The error for a ref GitHub has no item for, naming the repo of the same owner with the most similar name where there is one. */
+async function missing(ref: string, cwd: string): Promise<Error> {
+	const [slug, number] = ref.split("#");
+	const [owner, name] = slug.split("/");
+	const names = await execFileAsync("gh", ["repo", "list", owner, "--limit", "200", "--json", "name", "--jq", ".[].name"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => stdout.split("\n").filter(Boolean), () => []);
+	const similar = names.filter((other) => other !== name && (name.includes(other) || other.includes(name))).sort((a, b) => b.length - a.length)[0];
+	return new Error(`${ref} does not exist or GitHub cannot read it${similar ? `. Did you mean ${owner}/${similar}#${number}?` : ""}`);
+}
+
 /** Like `parseLink`, but reads the kind of an `owner/repo#N` ref without one from GitHub through `gh api`, run in `cwd`. Returns the link at once where no read is needed. */
 export function resolveLink(ref: string, kind: string | undefined, cwd: string): Link | Promise<Link> {
 	const short = kind ? null : SHORT_REF.exec(ref);
 	if (!short || sources().some((source) => source.match(ref))) return parseLink(ref, kind);
 	return execFileAsync("gh", ["api", `repos/${short[1]}/issues/${short[2]}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(
 		({ stdout }) => GITHUB_URL.exec(stdout.trim()),
-		() => null,
+		(error) => {
+			if (isNotFound(error)) return missing(ref, cwd).then((failure) => { throw failure; });
+			return null;
+		},
 	).then((url) => {
 		if (!url) throw new Error(`GitHub could not be read to tell whether ${ref} is a PR or an issue. Say kind pr or issue`);
 		return parseLink(ref, url[2] === "pull" ? "pr" : "issue");
@@ -196,20 +210,18 @@ export function resolveLink(ref: string, kind: string | undefined, cwd: string):
 }
 
 /**
- * Checks through `gh api`, run in `cwd`, that a GitHub PR or issue link exists and is of its kind. Throws where it is not, naming the item of the same number in the repo of `cwd` where one exists.
+ * Checks through `gh api`, run in `cwd`, that a GitHub PR or issue link exists and is of its kind. Throws where it is not, naming a similarly named repo of the same owner where one exists.
  * Returns a note to show where GitHub could not be read, else "".
  */
 export async function checkLink(link: Link, cwd: string): Promise<string> {
 	const [slug, number] = link.ref.split("#");
 	if (!GITHUB.some((source) => source.kind === link.kind)) return "";
-	const read = (repo: string) => execFileAsync("gh", ["api", `repos/${repo}/issues/${number}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => GITHUB_URL.exec(stdout.trim()));
 	let url: RegExpExecArray | null;
 	try {
-		url = await read(slug);
+		url = await execFileAsync("gh", ["api", `repos/${slug}/issues/${number}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => GITHUB_URL.exec(stdout.trim()));
 	} catch (error) {
-		if (!/HTTP 404/.test(String((error as { stderr?: string }).stderr))) return " (unverified: GitHub could not be read)";
-		const real = await read("{owner}/{repo}").then((found) => found?.[1], () => undefined);
-		throw new Error(`${link.ref} does not exist or GitHub cannot read it${real && real !== slug ? `. Did you mean ${real}#${number}?` : ""}`);
+		if (!isNotFound(error)) return " (unverified: GitHub could not be read)";
+		throw await missing(link.ref, cwd);
 	}
 	const kind = url?.[2] === "pull" ? "pr" : url && "issue";
 	if (kind && kind !== link.kind) throw new Error(`${link.ref} is ${kind === "pr" ? "a PR" : "an issue"}, not ${kind === "pr" ? "an issue" : "a PR"}. Link it with kind ${kind}`);
