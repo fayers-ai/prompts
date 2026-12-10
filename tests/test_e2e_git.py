@@ -16,6 +16,7 @@ from conftest import load_skill_script, skill_script_path
 
 from llm_prompts import cli
 from llm_prompts.git import main_sync
+from llm_prompts.git.replay import rebuild
 from llm_prompts.hooks import remedies
 from llm_prompts.tools import plugins, setup
 
@@ -720,7 +721,7 @@ class TestMergedCopyE2E:
         git(other, "push", "-q", "origin", "main")
         git(clone, "fetch", "-q")
 
-        result = main_sync.rebuild_local(clone, "origin/main", {}, (), {}, ())
+        result = rebuild.rebuild_local(clone, "origin/main", {}, (), {}, ())
 
         assert result.mode == "rebuilt", result
         assert result.replayed == 0

@@ -18,6 +18,7 @@ from conftest import run_capturing_exit
 from llm_prompts import cli
 from llm_prompts.common.exit_reason import Reason
 from llm_prompts.git import main_sync, network, worktrees
+from llm_prompts.git.replay import rebuild
 from llm_prompts.git.worktrees import Link, WorktreeEntry, load_entries
 from llm_prompts.github import api as github_api
 from llm_prompts.github import contribute
@@ -1543,7 +1544,7 @@ def stopped_copy(project: Project) -> main_sync.Squash:
     git(repo, "checkout", "-q", "main")
     project.commit(repo, "base.txt", "main\n", "feat: main")
     squash = main_sync.Squash(tip=tip, floor=base, first=tip)
-    assert main_sync.rebuild_local(repo, base, {}, (), {}, [squash]).mode == "stopped"
+    assert rebuild.rebuild_local(repo, base, {}, (), {}, [squash]).mode == "stopped"
     return squash
 
 
@@ -1561,7 +1562,7 @@ def hand_staged(project: Project) -> main_sync.Squash:
 @pytest.fixture
 def hand_resolved(project: Project, hand_staged: main_sync.Squash) -> main_sync.Squash:
     """A squash that conflicts with local main, after its hand resolution was recorded and reused once."""
-    rebuilt = main_sync.rebuild_local(
+    rebuilt = rebuild.rebuild_local(
         project.repo, hand_staged.floor, {}, (), {}, [hand_staged]
     )
     assert rebuilt.mode == "rebuilt"
@@ -1599,7 +1600,7 @@ def test_a_hand_resolution_with_unstaged_work_stays_in_its_worktree(
     (work / name).write_text("unstaged\n", encoding="utf-8")
     main = git(project.repo, "rev-parse", "main")
 
-    rebuilt = main_sync.rebuild_local(
+    rebuilt = rebuild.rebuild_local(
         project.repo, hand_staged.floor, {}, (), {}, [hand_staged]
     )
 
@@ -1630,13 +1631,11 @@ def test_a_second_conflict_takes_the_resolve_worktree_after_the_first_is_resolve
     project.commit(repo, "b.txt", "main\n", "feat: main b")
     work = main_sync.resolve_worktree(repo)
     for name in ("a.txt", "b.txt"):
-        assert (
-            main_sync.rebuild_local(repo, base, {}, (), {}, squashes).mode == "stopped"
-        )
+        assert rebuild.rebuild_local(repo, base, {}, (), {}, squashes).mode == "stopped"
         (work / name).write_text("resolved\n", encoding="utf-8")
         git(work, "add", name)
 
-    assert main_sync.rebuild_local(repo, base, {}, (), {}, squashes).mode == "rebuilt"
+    assert rebuild.rebuild_local(repo, base, {}, (), {}, squashes).mode == "rebuilt"
 
     assert (repo / "a.txt").read_text(encoding="utf-8") == "resolved\n"
     assert (repo / "b.txt").read_text(encoding="utf-8") == "resolved\n"
@@ -1650,7 +1649,7 @@ def test_a_resolve_worktree_without_its_merge_named_stays(
     Path(git(work, "rev-parse", "--git-path", "llm-prompts-resolution")).unlink()
     main = git(project.repo, "rev-parse", "main")
 
-    rebuilt = main_sync.rebuild_local(
+    rebuilt = rebuild.rebuild_local(
         project.repo, hand_staged.floor, {}, (), {}, [hand_staged]
     )
 
@@ -1664,7 +1663,7 @@ def test_an_unresolved_copy_the_rebuild_no_longer_replays_is_dropped(
 ) -> None:
     squash = stopped_copy(project)
 
-    rebuilt = main_sync.rebuild_local(project.repo, squash.floor, {}, (), {}, [])
+    rebuilt = rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [])
 
     assert rebuilt.mode == "rebuilt"
     assert not main_sync.resolve_worktree(project.repo).exists()
@@ -1677,9 +1676,7 @@ def test_a_hand_resolution_stays_in_its_worktree_until_its_merge_comes_up(
     project.commit(repo, "base.txt", "moved\n", "feat: main moves")
     main = git(repo, "rev-parse", "main")
 
-    rebuilt = main_sync.rebuild_local(
-        repo, hand_staged.floor, {}, (), {}, [hand_staged]
-    )
+    rebuilt = rebuild.rebuild_local(repo, hand_staged.floor, {}, (), {}, [hand_staged])
 
     assert rebuilt.mode == "stopped"
     assert git(repo, "rev-parse", "main") == main
@@ -1696,7 +1693,7 @@ def test_a_hand_resolution_that_keeps_main_leaves_main_as_it_is(
     git(work, "add", "base.txt")
     main = git(project.repo, "rev-parse", "main")
 
-    rebuilt = main_sync.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
+    rebuilt = rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
 
     assert rebuilt.mode == "rebuilt"
     assert git(project.repo, "rev-parse", "main") == main
@@ -1711,12 +1708,12 @@ def test_a_hand_resolution_that_keeps_main_replays_onto_an_unrelated_main_change
     (work / "base.txt").write_text("main\n", encoding="utf-8")
     git(work, "add", "base.txt")
     assert (
-        main_sync.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash]).mode
+        rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash]).mode
         == "rebuilt"
     )
     project.commit(project.repo, "other.txt", "other\n", "feat: main other")
 
-    rebuilt = main_sync.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
+    rebuilt = rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
 
     assert rebuilt.mode == "rebuilt"
     assert project.main_subjects() == ["feat: main", "feat: main other"]
@@ -1732,7 +1729,7 @@ def test_a_hand_resolution_that_keeps_main_stays_when_main_changes_its_conflict(
     project.commit(project.repo, "base.txt", "moved\n", "feat: main moves")
     main = git(project.repo, "rev-parse", "main")
 
-    rebuilt = main_sync.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
+    rebuilt = rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
 
     assert rebuilt.mode == "stopped"
     assert git(project.repo, "rev-parse", "main") == main
@@ -1750,7 +1747,7 @@ def test_a_staged_hand_resolution_reaches_main_or_stays_when_the_branch_merges_c
     git(work, "add", "base.txt", "related.txt")
     project.commit(project.repo, "base.txt", "feature\n", "feat: main takes it")
 
-    rebuilt = main_sync.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
+    rebuilt = rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
 
     assert rebuilt.mode == "rebuilt"
     applied = resolved == "feature\n"
@@ -1770,16 +1767,16 @@ def test_a_hand_resolution_that_keeps_main_in_one_file_stays_when_main_changes_i
     project.commit(repo, "a.txt", "main\n", "feat: main a")
     project.commit(repo, "b.txt", "main\n", "feat: main b")
     squash = main_sync.Squash(tip=tip, floor=base, first=tip)
-    assert main_sync.rebuild_local(repo, base, {}, (), {}, [squash]).mode == "stopped"
+    assert rebuild.rebuild_local(repo, base, {}, (), {}, [squash]).mode == "stopped"
     work = main_sync.resolve_worktree(repo)
     (work / "a.txt").write_text("main\n", encoding="utf-8")
     (work / "b.txt").write_text("resolved\n", encoding="utf-8")
     git(work, "add", "a.txt", "b.txt")
-    assert main_sync.rebuild_local(repo, base, {}, (), {}, [squash]).mode == "rebuilt"
+    assert rebuild.rebuild_local(repo, base, {}, (), {}, [squash]).mode == "rebuilt"
     project.commit(repo, "a.txt", "moved\n", "feat: main moves a")
     main = git(repo, "rev-parse", "main")
 
-    rebuilt = main_sync.rebuild_local(repo, base, {}, (), {}, [squash])
+    rebuilt = rebuild.rebuild_local(repo, base, {}, (), {}, [squash])
 
     assert rebuilt.mode == "stopped"
     assert git(repo, "rev-parse", "main") == main
@@ -1791,7 +1788,7 @@ def test_a_staged_hand_resolution_replays_onto_an_unrelated_main_change(
 ) -> None:
     project.commit(project.repo, "other.txt", "other\n", "feat: main other")
 
-    rebuilt = main_sync.rebuild_local(
+    rebuilt = rebuild.rebuild_local(
         project.repo, hand_staged.floor, {}, (), {}, [hand_staged]
     )
 

@@ -32,6 +32,7 @@ from ..common import telemetry
 from ..common.exit_reason import ExitReason
 from ..common.jsonfile import write_json_atomic
 from ..git import main_sync, worktrees
+from ..git.replay import rebuild
 from ..git.conflict.base import base_conflict
 from ..git.network import (
     raise_showing_stderr,
@@ -2894,7 +2895,7 @@ class _RepoSync:
             or merged
             or not _contains(self.repo, self.main_base, "refs/heads/main")
         ):
-            result = main_sync.rebuild_local(
+            result = rebuild.rebuild_local(
                 self.repo,
                 self.main_base,
                 swaps,

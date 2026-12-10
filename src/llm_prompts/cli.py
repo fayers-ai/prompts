@@ -716,6 +716,7 @@ def _sync_local_source(
         Whether the source moved, and message lines describing the pull outcome.
     """
     from .git import worktrees
+    from .git.replay.rebuild import rebuild_local
     from .git.main_sync import (
         GIT_TIMED_OUT,
         PRE_SYNC_REF,
@@ -724,7 +725,6 @@ def _sync_local_source(
         empty_merged_copies,
         keep_edits,
         point_upstream,
-        rebuild_local,
         run_git,
         sync_diverged,
         unreleased,
