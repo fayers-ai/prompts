@@ -11,6 +11,8 @@ from ..common.exit_reason import ExitReason
 from . import api as github_api
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from ..git.worktrees import WorktreeEntry
     from .contribute import BodyReport
 
@@ -50,6 +52,14 @@ def add_pr_parsers(subparsers: Any, parents: list[argparse.ArgumentParser]) -> N
     parser.add_argument("--why", required=True, help="The text under the PR's Why.")
     parser.add_argument(
         "--title", help="The PR title (default: the first commit's subject)."
+    )
+    parser.add_argument(
+        "--closes",
+        type=int,
+        action="append",
+        default=[],
+        metavar="N",
+        help="An issue the PR closes, put under Issues as 'Closes #N'. Repeatable.",
     )
     unready = subparsers.add_parser("unready", parents=parents)
     unready.add_argument("numbers", type=int, nargs="+")
@@ -127,7 +137,7 @@ def body_report(checkout: Path, base: str, template: str, body: str) -> BodyRepo
     return contribute.check_pr_body(read, template, body)
 
 
-def run_open(slug: str, why: str, title: str | None) -> int:
+def run_open(slug: str, why: str, title: str | None, closes: Sequence[int] = ()) -> int:
     """Push the current branch of the ``slug`` checkout here and open its draft PR, unless a gate blocks it."""
     from . import contribute
 
@@ -151,7 +161,11 @@ def run_open(slug: str, why: str, title: str | None) -> int:
         return 1
     try:
         template = _template(checkout, base)
-        body = contribute.pr_body(template, commits, why=why)
+        body = contribute._fill_section(
+            contribute.pr_body(template, commits, why=why),
+            "Issues",
+            "\n".join(f"Closes #{number}" for number in closes),
+        )
         report = body_report(checkout, base, template, body)
     except contribute.PrBodyCheckError as error:
         print(f"open: {error}", file=sys.stderr)
