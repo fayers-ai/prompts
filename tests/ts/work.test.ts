@@ -10,7 +10,8 @@ describe("work", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
 
 	test("add starts asks up to the cap, then queues with the cap line", async () => {
-		const { work, lastWidget } = await load();
+		const { work, lastWidget, expand } = await load();
+		await expand();
 		assert.match(await work({ action: "add", key: "a", text: "fix a" }), /started a \(1\/2\)/);
 		await work({ action: "add", key: "b", text: "fix b" });
 		assert.equal(await work({ action: "add", key: "c", text: "fix c" }), "We're already working on 2 things: a, b. I've queued c and will start it when one finishes.");
@@ -18,20 +19,23 @@ describe("work", () => {
 	});
 
 	test("the widget wraps keys only between keys, with no dot at a line end", async () => {
-		const { work, lastWidget } = await load(3);
+		const { work, lastWidget, expand } = await load(3);
+		await expand();
 		for (const key of ["first-key", "second-key", "third-key"]) await work({ action: "add", key, text: key });
 		assert.deepEqual(lastWidget(36), ["Work \u00b7 3/3", " doing  first-key \u00b7 second-key", "        third-key"]);
 	});
 
 	test("the widget cuts a key longer than a line with an ellipsis, and drops the label column when narrow", async () => {
-		const { work, lastWidget } = await load(2);
+		const { work, lastWidget, expand } = await load(2);
+		await expand();
 		for (const key of ["a-very-long-key-name", "b"]) await work({ action: "add", key, text: key });
 		assert.deepEqual(lastWidget(24), ["Work \u00b7 2/2", " doing  a-very-long-k...", "        b"]);
 		assert.deepEqual(lastWidget(10), ["Work \u00b7 2/2", " doing", "   a-ve...", "   b"]);
 	});
 
 	test("the widget paints the header and queued rows dim, as the fork widget does", async () => {
-		const { work, widgets } = await load(1);
+		const { work, widgets, expand } = await load(1);
+		await expand();
 		for (const key of ["a", "b"]) await work({ action: "add", key, text: key });
 		const theme = { fg: (color: string, text: string) => `<${color}>${text}`, bold: (text: string) => text };
 		const lines = (widgets.at(-1) as any)({}, theme).render(80);
@@ -59,7 +63,8 @@ describe("work", () => {
 	});
 
 	test("start of a queued ask at the cap fails, wait frees the slot, and start of a waiting ask closes it out outside the cap", async () => {
-		const { work, lastWidget, pin } = await load(1);
+		const { work, lastWidget, pin, expand } = await load(1);
+		await expand();
 		await work({ action: "add", key: "a", text: "fix a" });
 		await work({ action: "add", key: "b", text: "fix b" });
 		await work({ action: "add", key: "c", text: "fix c" });
@@ -83,7 +88,8 @@ describe("work", () => {
 	});
 
 	test("move puts a queued ask first, or before another queued ask, and done then names it next", async () => {
-		const { work, lastWidget } = await load(1);
+		const { work, lastWidget, expand } = await load(1);
+		await expand();
 		for (const key of ["a", "b", "c", "d"]) await work({ action: "add", key, text: `fix ${key}` });
 		assert.equal(await work({ action: "move", key: "d" }), "queue: d, b, c");
 		assert.equal(await work({ action: "move", key: "b", before: "d" }), "queue: b, d, c");
@@ -276,7 +282,8 @@ describe("work", () => {
 		const reset = () => fs.rmSync(delay, { force: true });
 
 		test("link tracks a PR's state next to its ask, and keeps a ticket untracked", async () => {
-			const { work, lastWidget } = await load();
+			const { work, lastWidget, expand } = await load();
+			await expand();
 			report(prLine("o/r#12", { ci: "pass" }));
 			await work({ action: "add", key: "a", text: "fix a" });
 			assert.match(await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/12" }), /linked a to \[o\/r#12\]\([^)]*\)/);
@@ -417,7 +424,8 @@ describe("work", () => {
 		});
 
 		test("a closed PR is still read, so a reopen shows, and a failed read keeps the lines it printed", async () => {
-			const { ext, work, ctx, lastWidget } = await load(1, tempDir("work-agent"), { sendMessage: () => {} });
+			const { ext, work, ctx, lastWidget, expand } = await load(1, tempDir("work-agent"), { sendMessage: () => {} });
+			await expand();
 			report(prLine("o/r#3", { state: "CLOSED" }));
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/3" });
 			report(prLine("o/r#3", { ci: "pass" }));
@@ -577,7 +585,8 @@ describe("work", () => {
 			const listeners: ((run: object) => void)[] = [];
 			(globalThis as any)[registry] = { all: () => [], live: () => [], onChange: (listener: (run: object) => void) => (listeners.push(listener), () => {}) };
 			try {
-				const { ext, work, ctx, lastWidget } = await load();
+				const { ext, work, ctx, lastWidget, expand } = await load();
+				await expand();
 				report(prLine("o/r#7", { ci: "fail" }));
 				await work({ action: "add", key: "a", text: "fix a" });
 				await ext.fire("session_start", { reason: "startup" }, ctx);

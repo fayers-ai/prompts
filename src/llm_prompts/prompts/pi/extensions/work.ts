@@ -1,6 +1,7 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead to pin an ask for the user's approval. A merge alone does not start the lead's turn.
 // Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork, `work add` or `work start` on an ask whose work is in one of these repos and has no linked issue gets a note naming the `work link` fix, and the work note lists such asks. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
+// Keys: ctrl+shift+w expands or collapses the work list, collapsed by default to one line that names the asks waiting on approval and with failed CI.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { detach } from "./core/detached.js";
@@ -9,6 +10,7 @@ import { branchOf } from "./pi-context/branch.ts";
 import { maxWork } from "./pi-context/fork.ts";
 import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
+import { collapsedMeta, registerWorkCollapse } from "./pi-context/work/view/collapse.ts";
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { sendNote } from "./pi-context/wake.ts";
@@ -64,19 +66,22 @@ export function workNote(ctx: Session): string {
 	return `[work: ${active(rows)}/${workCap(ctx)}${queued.length ? ` | queued: ${queued.join(", ")}` : ""}${stale ? ` | stale: ${stale}` : ""}${unlinked.length ? ` | no issue: ${unlinked.join(", ")}` : ""}]`;
 }
 
+let expanded = () => false;
+
 function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 	if (!ctx.hasUI) return;
 	const rows = sessionWork(ctx);
 	const groups = workGroups(rows);
 	const { cwd } = ctx;
 	const sessionId = ctx.sessionManager.getSessionId();
+	const cap = `${active(rows)}/${maxWork(undefined, cwd, sessionId)}`;
 	ctx.ui.setWidget(
 		WIDGET_KEY,
 		groups.length
 			? panel((theme) => ({
 					title: "Work",
-					meta: `${active(rows)}/${maxWork(undefined, cwd, sessionId)}`,
-					rows: groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => `${key}${linkBadge(rows.find((row) => row.key === key)?.links, true)}`) })),
+					meta: expanded() ? cap : collapsedMeta(rows, cap),
+					rows: !expanded() ? [] : groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => `${key}${linkBadge(rows.find((row) => row.key === key)?.links, true)}`) })),
 				}))
 			: undefined,
 	);
@@ -148,6 +153,7 @@ export default function (pi: ExtensionAPI) {
 	events = pi.events;
 	useLinkSources(pi.events);
 	useIssueNotes(pi, sessionWork);
+	expanded = registerWorkCollapse(pi, refresh);
 	let offered = false;
 	/** The sorted stale ask keys last told per call site, so each tells the lead only when its stale set changes. */
 	const told = { turn: "", reply: "" };

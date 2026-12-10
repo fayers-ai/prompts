@@ -66,6 +66,8 @@ export interface FakePi {
 	commandNames: string[];
 	/** message renderers passed to registerMessageRenderer, by customType */
 	renderers: Record<string, any>;
+	/** shortcuts passed to registerShortcut, by key */
+	shortcuts: Record<string, { handler: (ctx: any) => unknown }>;
 	model?: unknown;
 	thinking?: string;
 	[key: string]: any;
@@ -147,6 +149,7 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 		allTools: [],
 		commandNames: [],
 		renderers: {},
+		shortcuts: {},
 		events: {
 			emit: (event: string, payload: unknown) => pi.emitted.push([event, structuredClone(payload)]),
 			on: () => () => {},
@@ -156,7 +159,7 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 		on: (event: string, handler: Handler) => void (pi.handlers[event] ??= []).push(handler),
 		registerTool: (tool: Tool) => void (pi.tools[tool.name] = tool),
 		registerCommand: (name: string, command: Command) => void (pi.commands[name] = command),
-		registerShortcut: () => {},
+		registerShortcut: (key: string, options: any) => void (pi.shortcuts[key] = options),
 		registerFlag: (name: string, { default: value }: { default?: boolean | string }) => void (name in flags || value === undefined || (flags[name] = value)),
 		getFlag: (name: string) => flags[name],
 		getActiveTools: () => pi.activeTools,
