@@ -2507,6 +2507,21 @@ class TestPrintUpdateStatus:
             "Checking for updates...\n[a] update available\n"
         )
 
+    def test_shows_a_release_as_its_changelog_link(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        release = "[a] update available (v1.0.0 -> v1.1.0):\nChangelog: https://x/CHANGELOG.md\n- ## [1.1.0]\n  - feat"
+        commits = "[b] update available (1 -> 2, 1 commit):\n- fix: b"
+        with patch(
+            "llm_prompts.cli._collect_update_messages", return_value=[release, commits]
+        ):
+            _print_update_status()
+        assert capsys.readouterr().out == (
+            "Checking for updates...\n"
+            "[a] update available (v1.0.0 -> v1.1.0)\nChangelog: https://x/CHANGELOG.md\n"
+            f"{commits}\n"
+        )
+
     def test_reports_no_updates(self, capsys: pytest.CaptureFixture[str]) -> None:
         with patch("llm_prompts.cli._collect_update_messages", return_value=[]):
             _print_update_status()
