@@ -20,8 +20,8 @@ load_when: tool:herdr
 
 - A coordinator running a parallel feature agent SHOULD open it in its own worktree with `herdr worktree open --workspace <id>` on branch `feat/<name>`.
 - Children inherit the coordinator's cwd. MUST start the coordinator inside the worktree.
-- A worktree agent MUST NOT run `llm-prompts update`. Main runs it after merging, because the install comes from the main checkout.
-- A worktree needs its own `uv sync` and `uv run` venv.
+- A worktree agent MUST NOT reinstall a tool installed from the main checkout, such as an editable install. Main reinstalls it after merging.
+- A worktree needs its own dependency install, such as its own venv.
 - The pane-reaper extension only reports clean merged worktrees as safe to remove. Main MUST remove them, after merging: run `herdr worktree remove --workspace <id>`, then `git branch -d` the branch.
   Herdr keeps the branch.
 - For a Herdr-opened worktree, MUST NOT use raw `git worktree remove`. MUST NOT remove any dirty worktree or one with an unmerged commit.

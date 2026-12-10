@@ -38,5 +38,5 @@ Kiro supports spawning parallel AI agents as a DAG pipeline via the `subagent` t
 
 ## Role selection
 
-- `fayers-default` for general-purpose work with memory access
+- The default agent (`kiro_default` unless the user set another) for general-purpose work
 - `kiro_planner` for breaking down complex problems into plans
