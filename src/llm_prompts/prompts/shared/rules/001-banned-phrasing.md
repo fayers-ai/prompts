@@ -36,6 +36,10 @@ or flag that "sounds right" by pattern-matching against real tools you've used.*
 MUST state a command exists only if verified: read its `--help` output, its source/docs, or seen it run this session.
 Where unsure, say so and check (`--help`, docs, or ask) - MUST NOT present an unverified guess as a working command.
 
+- An answer MUST list only the items that match the request's filters, each checked against the source. A broad search hit is not a match.
+- An answer MUST use names and labels exactly as the source gives them.
+- An answer MUST state as a cause only what a tool result shows. An unchecked guess is a hypothesis, not a cause.
+
 # No over-explaining the obvious
 
 MUST NOT state things that go without saying. Trust the audience to understand obvious implications. Only call out surprising or non-obvious behaviour.
