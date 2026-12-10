@@ -119,7 +119,7 @@ export function register(on) {
     try {
       const root = await $.session.root()
       const tree = e.role === 'writer' ? await addWorktree($, root, e.name) : undefined
-      const { agentId } = await $.agent.spawn({ prompt: e.task, cwd: tree?.path ?? root, background: true, description: e.name })
+      const { agentId } = await $.agent.spawn({ prompt: e.task, cwd: tree?.path ?? root, background: true, description: e.name, ...(tree ? {} : { subagentType: 'fai:reader' }) })
       agents.set(e.name, { agentId, tree })
       if (tree) forks.set(agentId, { name: e.name, tree })
       else readers.set(agentId, e.name)
