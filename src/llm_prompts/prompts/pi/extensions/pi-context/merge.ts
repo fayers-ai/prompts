@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { makeLanding, PUSH_REMOTE, UPSTREAM, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
+import { errorMessage } from "../core/value/index.js";
 import { expandHome } from "./roles.ts";
 
 export type { Event, Landing, LandOptions, Worktree } from "../core/landing.js";
@@ -179,7 +180,7 @@ async function removeProvided(dir: string): Promise<Ran> {
 		await remover.remove(dir);
 		return { code: 0, out: "" };
 	} catch (error) {
-		return { code: 1, out: error instanceof Error ? error.message : String(error) };
+		return { code: 1, out: errorMessage(error) };
 	}
 }
 

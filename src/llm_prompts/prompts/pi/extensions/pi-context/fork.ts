@@ -9,7 +9,7 @@ import path from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
 import { buildSessionContext, defineTool, generateSummaryWithUsage, getAgentDir, loadProjectContextFiles, type AgentToolResult, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
-import { detach } from "../core/detached.js"; import { parseOutcome, projectResult } from "./outcome.ts";
+import { detach } from "../core/detached.js"; import { errorMessage } from "../core/value/index.js"; import { parseOutcome, projectResult } from "./outcome.ts";
 import { replyText } from "./reply.ts";
 import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { PRIORITY_PARAM, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR, type Priority } from "./forks/slots.ts";
 import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
@@ -535,7 +535,7 @@ function endOf(ref: string, turn: Turn, landing: Landing | undefined): Pick<Run,
 }
 
 function report(ctx: ExtensionContext, error: unknown) {
-	const message = `fork: ${error instanceof Error ? error.message : String(error)}`;
+	const message = `fork: ${errorMessage(error)}`;
 	try {
 		if (ctx.hasUI) ctx.ui.notify(message, "error");
 		else process.stderr.write(`${message}\n`);
@@ -603,7 +603,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (registry.get(runId)?.state === "lost" || runSignal.aborted) return;
 			if (registry.get(runId)?.queued) fs.rmSync(path.join(run.files, QUEUED_ENTRIES), { force: true });
 			const removed = tree && (await dropIfClean(tree));
-			background.finish(ctx, runId, { state: "failed", queued: undefined }, error instanceof Error ? error.message : String(error), removed ? "[merge: worktree removed: clean]" : undefined);
+			background.finish(ctx, runId, { state: "failed", queued: undefined }, errorMessage(error), removed ? "[merge: worktree removed: clean]" : undefined);
 		};
 		detach(() => running.then(onEnd, onFail).catch((error) => report(ctx, error)))();
 	}
@@ -612,7 +612,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	const failTask = (ctx: ExtensionContext, role: string | undefined, { name, task }: ForkTask, error: unknown) => {
 		const id = newRunId();
 		registry.start({ id, name, role: role ?? "reader", state: "running", task, cwd: ctx.cwd, startedAt: Date.now() });
-		background.finish(ctx, id, { state: "failed" }, error instanceof Error ? error.message : String(error));
+		background.finish(ctx, id, { state: "failed" }, errorMessage(error));
 	};
 
 	const textOf = (result: AgentToolResult<unknown>) => result.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
@@ -697,7 +697,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				busy = slotsOf(role, pool).full(role.name === "team", params.priority);
 				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const cancelled = background.track(runId);
-				const onFail = (error: unknown) => !cancelled.aborted && background.finish(ctx, runId, { state: "failed" }, error instanceof Error ? error.message : String(error));
+				const onFail = (error: unknown) => !cancelled.aborted && background.finish(ctx, runId, { state: "failed" }, errorMessage(error));
 				let summaryUsage: Usage | undefined;
 				detach(() => summaryOf(ctx, entries, (usage) => (summaryUsage = usage)).then((summary) => launch(summary, cancelled, summaryUsage)).catch(onFail))();
 			} else queued = await launch();
@@ -908,9 +908,9 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const run = registry.get(id);
 			if (!run || !autoResumes(run, reason)) continue;
 			if (!run.queued) registry.update(run.id, { autoResumes: (run.autoResumes ?? 0) + 1 });
-			await resumeRun(ctx as ExtensionToolContext, { ...run, files: run.files! }, `reload-${run.id}`, true).then(() => resumed.push(run.name), (error) => failed.push(`${run.name} (${error instanceof Error ? error.message : String(error)})`));
+			await resumeRun(ctx as ExtensionToolContext, { ...run, files: run.files! }, `reload-${run.id}`, true).then(() => resumed.push(run.name), (error) => failed.push(`${run.name} (${errorMessage(error)})`));
 		}
-		for (const { name, params } of waiters.take()) await coldTool.execute(`reload-${name}`, params as Static<typeof forkParams>, undefined, undefined, ctx as ExtensionToolContext).then(() => resumed.push(name), (error) => failed.push(`${name} (${error instanceof Error ? error.message : String(error)})`));
+		for (const { name, params } of waiters.take()) await coldTool.execute(`reload-${name}`, params as Static<typeof forkParams>, undefined, undefined, ctx as ExtensionToolContext).then(() => resumed.push(name), (error) => failed.push(`${name} (${errorMessage(error)})`));
 		const lines = [failed.length ? `could not resume lost forks: ${failed.join(", ")}. fork_resume continues each.` : "", resumed.length ? `resumed forks: ${resumed.join(", ")}` : ""].filter(Boolean);
 		return lines.length ? { customType: RESULTS_TYPE, content: lines.join("\n"), display: true } : undefined;
 	};

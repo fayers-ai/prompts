@@ -2,6 +2,7 @@
 // Env: RESULT_CAP_CHARS (longest result kept whole, default 6000)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { isRecord } from "./core/value/index.js";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { branchOf } from "./pi-context/branch.ts";
 
@@ -33,7 +34,6 @@ const LINE_FORMATS = [
 	{ format: "paths" as const, fields: ["path"], pattern: /^(\S*\/\S*)$/ },
 ];
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isRecordList = (value: unknown): value is Record<string, unknown>[] => Array.isArray(value) && value.length > 0 && value.every(isRecord);
 
 function parseJson(body: string): Rows | undefined {

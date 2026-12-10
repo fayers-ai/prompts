@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isRecord } from "./core/value/index.js";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue } from "./pi-context/installed.ts";
 
@@ -22,7 +23,6 @@ type Json = Record<string, unknown>;
 type Schema = { name: string; description: string; parameters?: unknown; resultShape?: string; exposure?: string };
 type Cache = Record<string, Schema>;
 
-const isRecord = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 const serverOf = (name: string) => MCP_NAME.exec(name)?.[1];
 const bareName = (name: string) => MCP_NAME.exec(name)?.[2] ?? name;
 const cacheFile = () => path.join(getAgentDir(), "mcp-hints-cache.json");

@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { errorMessage } from "../value/index.js";
 import { childReplyReader, knownWork, maxCallCost, toolWatcherArgs, toolWatcherMcp, toolWatcherMessage, toolWatcherPrompt, watcherFindings } from "../watcher.js";
 
 const CHILD_TIMEOUT_MS = 120_000;
@@ -81,7 +82,7 @@ async function askToolWatcher(run, watcher, model, appendUsage, turn) {
 		const found = failure ? undefined : watcherFindings(text, [watcher]);
 		return { cost: usage.cost.total, inputTokens: usage.input, outputTokens: usage.output, found: found ?? {}, failure: failure ?? (found ? undefined : "the reply is not valid JSON") };
 	} catch (error) {
-		return { cost: 0, inputTokens: 0, outputTokens: 0, found: {}, failure: error instanceof Error ? error.message : String(error) };
+		return { cost: 0, inputTokens: 0, outputTokens: 0, found: {}, failure: errorMessage(error) };
 	}
 }
 

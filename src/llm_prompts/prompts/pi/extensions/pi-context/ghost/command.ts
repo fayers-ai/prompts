@@ -1,6 +1,7 @@
 // The /ghost command: saves the last run as a ghost and lists the repository's ghosts.
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { VERSION } from "@earendil-works/pi-coding-agent";
+import { errorMessage } from "../../core/value/index.js";
 import { deriveCheck, findSecret, type Ghost, PARAM_VALUE, parameterize, READ_ONLY, type Step, stepsHash } from "./model.ts";
 import type { Recorder } from "./recorder.ts";
 import { currentRepo } from "./repo.ts";
@@ -80,7 +81,7 @@ export function registerGhostCommand(pi: ExtensionAPI, recorder: Recorder): void
 			try {
 				ctx.ui.notify(verb === "save" ? await save(words, ctx, recorder) : verb === "list" ? await list(ctx.cwd) : USAGE, "info");
 			} catch (error) {
-				ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+				ctx.ui.notify(errorMessage(error), "warning");
 			}
 		},
 	});

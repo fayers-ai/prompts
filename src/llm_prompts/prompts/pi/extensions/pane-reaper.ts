@@ -9,6 +9,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { readJson } from "./pi-context/installed.ts";
 import { EXEC_MAX_BUFFER_BYTES } from "./pi-context/merge.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
 
@@ -470,14 +471,6 @@ export async function sweepOrphans(options: OrphanOptions, deps: OrphanDeps = re
 }
 
 export type Config = { enabled: boolean; intervalSeconds: number };
-
-function readJson(file: string): Record<string, unknown> {
-	try {
-		return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
-	} catch {
-		return {};
-	}
-}
 
 function numberOr(value: unknown, fallback: number): number {
 	return typeof value === "number" ? value : fallback;
