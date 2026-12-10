@@ -257,11 +257,11 @@ describe("work", () => {
 			const { work, lastWidget } = await load();
 			report(prLine("o/r#12", { ci: "pass" }));
 			await work({ action: "add", key: "a", text: "fix a" });
-			assert.match(await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/12" }), /linked a to o\/r#12/);
+			assert.match(await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/12" }), /linked a to \[o\/r#12\]\([^)]*\)/);
 			await work({ action: "link", key: "a", ref: "TICKET-123" });
 			assert.match(fs.readFileSync(calls, "utf8"), /^watch gh-pr o\/r#12 --follow --until merged --timeout 0 --json$/m);
 			assert.deepEqual(lastWidget(), ["Work \u00b7 1/2", " doing  a #12 ci-pass"]);
-			assert.match(await work({ action: "list" }), /doing a: fix a\n {2}o\/r#12 ci-pass\n {2}TICKET-123/);
+			assert.match(await work({ action: "list" }), /doing a: fix a\n {2}\[o\/r#12\]\([^)]*\) ci-pass\n {2}TICKET-123/);
 		});
 
 		test("link and add refuse a PR that does not exist and name the session repo's match, and link one GitHub cannot be read as unverified", async () => {
@@ -274,7 +274,7 @@ describe("work", () => {
 			assert.doesNotMatch(await work({ action: "list" }), /o\/old/);
 			fs.writeFileSync(down, "");
 			try {
-				assert.match(await work({ action: "link", key: "a", ref: "o/r#7", kind: "pr" }), /linked a to o\/r#7 \(unverified: GitHub could not be read\)/);
+				assert.match(await work({ action: "link", key: "a", ref: "o/r#7", kind: "pr" }), /linked a to \[o\/r#7\]\([^)]*\) \(unverified: GitHub could not be read\)/);
 				assert.match(await work({ action: "add", key: "c", text: "fix c", ref: "o/r#8", kind: "pr" }), /queued c.*\(unverified: GitHub could not be read\)/);
 			} finally {
 				fs.rmSync(down);
@@ -282,7 +282,7 @@ describe("work", () => {
 			fs.writeFileSync(missing, "repos/o/r\n");
 			try {
 				await assert.rejects(work({ action: "link", key: "a", ref: "o/r#7", kind: "pr" }), /does not exist/);
-				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}o\/r#7/);
+				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}\[o\/r#7\]\([^)]*\)/);
 			} finally {
 				fs.rmSync(missing);
 			}
@@ -294,9 +294,9 @@ describe("work", () => {
 			fs.writeFileSync(kinds, "repos/o/i issues\nrepos/o/p pull\n");
 			try {
 				await work({ action: "add", key: "a", text: "fix a", ref: "o/i#3" });
-				assert.match(await work({ action: "link", key: "a", ref: "o/p#4" }), /linked a to o\/p#4/);
-				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}o\/i#3.*\n {2}o\/p#4/);
-				assert.match(await work({ action: "unlink", key: "a", ref: "o/i#3" }), /unlinked a from o\/i#3/);
+				assert.match(await work({ action: "link", key: "a", ref: "o/p#4" }), /linked a to \[o\/p#4\]\([^)]*\)/);
+				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}\[o\/i#3\]\([^)]*\).*\n {2}\[o\/p#4\]\([^)]*\)/);
+				assert.match(await work({ action: "unlink", key: "a", ref: "o/i#3" }), /unlinked a from \[o\/i#3\]\([^)]*\)/);
 				fs.writeFileSync(down, "");
 				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#5" }), /GitHub could not be read to tell whether o\/i#5 is a PR or an issue\. Say kind pr or issue/);
 			} finally {
@@ -313,7 +313,7 @@ describe("work", () => {
 			try {
 				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#3", kind: "pr" }), /o\/i#3 is an issue, not a PR\. Link it with kind issue/);
 				await assert.rejects(work({ action: "link", key: "a", ref: "o/p#4", kind: "issue" }), /o\/p#4 is a PR, not an issue\. Link it with kind pr/);
-				assert.match(await work({ action: "link", key: "a", ref: "o/p#4", kind: "pr" }), /linked a to o\/p#4/);
+				assert.match(await work({ action: "link", key: "a", ref: "o/p#4", kind: "pr" }), /linked a to \[o\/p#4\]\([^)]*\)/);
 			} finally {
 				fs.rmSync(kinds);
 			}
@@ -414,7 +414,7 @@ describe("work", () => {
 			report(prLine("o/r#1", { conflicts: "true" }));
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "wait", key: "a", on: "pr" });
-			assert.match(await work({ action: "list" }), /o\/r#1 conflicts/);
+			assert.match(await work({ action: "list" }), /\[o\/r#1\]\([^)]*\) conflicts/);
 			mock.timers.enable({ apis: ["setInterval", "Date"], now: Date.now() });
 			try {
 				await ext.fire("session_start", { reason: "startup" }, ctx);
@@ -425,8 +425,8 @@ describe("work", () => {
 				report(prLine("o/r#1", {}));
 				mock.timers.tick(LINK_REFRESH_MS - 1000);
 				for (let i = 0; i < 250 && !fs.readFileSync(calls, "utf8").includes("o/r#1"); i++) await new Promise((resolve) => setTimeout(resolve, 20));
-				for (let i = 0; i < 100 && /o\/r#1 conflicts/.test(await work({ action: "list" })); i++) await new Promise((resolve) => setTimeout(resolve, 20));
-				assert.doesNotMatch(await work({ action: "list" }), /o\/r#1 conflicts/);
+				for (let i = 0; i < 100 && /\[o\/r#1\]\([^)]*\) conflicts/.test(await work({ action: "list" })); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+				assert.doesNotMatch(await work({ action: "list" }), /\[o\/r#1\]\([^)]*\) conflicts/);
 			} finally {
 				mock.timers.reset();
 			}
@@ -451,7 +451,7 @@ describe("work", () => {
 			const [batch, ...retries] = fs.readFileSync(calls, "utf8").trim().split("\n").map((line) => line.split(" ").slice(2, -6).join(" "));
 			assert.equal(batch, "o/r#9 o/r#2");
 			assert.deepEqual(retries.sort(), ["o/r#2", "o/r#9"]);
-			assert.match(await work({ action: "list" }), /o\/r#9\n {2}o\/r#2 ci-pass/);
+			assert.match(await work({ action: "list" }), /\[o\/r#9\]\([^)]*\)\n {2}\[o\/r#2\]\([^)]*\) ci-pass/);
 		});
 
 		test("a link made while a read runs is read after it, and an ask it ends wakes the lead", async () => {
@@ -470,7 +470,7 @@ describe("work", () => {
 			} finally {
 				reset();
 			}
-			assert.match(await work({ action: "list" }), /o\/r#2 ci-fail/);
+			assert.match(await work({ action: "list" }), /\[o\/r#2\]\([^)]*\) ci-fail/);
 			assert.match(sent.map(([message]) => message.content).join("\n"), /work: done a, its PRs merged/);
 		});
 

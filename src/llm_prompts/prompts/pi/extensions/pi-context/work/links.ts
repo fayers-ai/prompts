@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { hyperlink } from "@earendil-works/pi-tui";
 import { installedValue } from "../installed.ts";
 
 const execFileAsync = promisify(execFile);
@@ -12,6 +13,8 @@ const WATCH_MAX_BUFFER_BYTES = 4 * 1024 * 1024;
 const GH_TIMEOUT_MS = 30_000;
 const GITHUB_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(\d+)\b/;
 const SHORT_REF = /^([\w.-]+\/[\w.-]+)#(\d+)$/;
+/** The longest URL shown as a link: Herdr drops a hyperlink over about 2000 characters. */
+const MAX_URL_CHARS = 2000;
 const GITHUB_URLS = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+/g;
 
 /** How many reads in a row a tracked link can fail before its ask shows as stale. */
@@ -301,6 +304,25 @@ function waitingReason(links: Link[]): string | undefined {
 	return undefined;
 }
 
+/** The page of a link: a GitHub PR or issue as `owner/repo#N`, or a ref that is a URL. Undefined for other text or a URL over `MAX_URL_CHARS`. */
+export function linkUrl({ ref, kind }: Link): string | undefined {
+	const [, repo, number] = SHORT_REF.exec(ref) ?? [];
+	const url = repo && (kind === "pr" || kind === "issue") ? `https://github.com/${repo}/${kind === "pr" ? "pull" : "issues"}/${number}` : /^https?:\/\/\S+$/.test(ref) ? ref : undefined;
+	return url && url.length <= MAX_URL_CHARS ? url : undefined;
+}
+
+/** `text` (default the ref) of a link as a markdown link, or as plain text where the link has no URL. */
+export function linkMarkdown(link: Link, text = link.ref): string {
+	const url = linkUrl(link);
+	return url ? `[${text}](${url})` : text;
+}
+
+/** `text` of a link as a terminal hyperlink, or as plain text where the link has no URL. */
+function terminalLink(link: Link, text: string): string {
+	const url = linkUrl(link);
+	return url ? hyperlink(text, url) : text;
+}
+
 /** Why an ask's links say its status no longer fits, or undefined. A doing ask with a live fork has none, because the fork owns its PR. */
 export function linkReason({ status, on, links = [] }: { status: string; on?: "pr"; links?: Link[] }, staffed: boolean): string | undefined {
 	if (status === "done" || (status === "doing" && staffed)) return undefined;
@@ -318,8 +340,9 @@ export function linkReason({ status, on, links = [] }: { status: string; on?: "p
 }
 
 /** `#N state` (or `<ref> state` for a ref with no number) of an ask's newest PR, else of its newest other read link, or "". */
-export function linkBadge(links: Link[] = []): string {
+export function linkBadge(links: Link[] = [], linked = false): string {
 	const link = changes(links).at(-1) ?? links.filter((candidate) => candidate.kind !== "link").at(-1);
 	const number = link?.ref.match(/#(\d+)$/)?.[1];
-	return link ? ` ${number ? `#${number}` : link.ref}${link.state ? ` ${link.state}` : ""}` : "";
+	const label = number ? `#${number}` : link?.ref;
+	return link ? ` ${linked ? terminalLink(link, label ?? link.ref) : label}${link.state ? ` ${link.state}` : ""}` : "";
 }
