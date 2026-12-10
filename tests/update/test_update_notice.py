@@ -250,3 +250,35 @@ def test_a_caught_up_session_reads_no_marker_in_a_fresh_worker(
     monkeypatch.setattr(notice, "_updates", fail)
     monkeypatch.setattr(notice, "_locked", fail)
     assert _tool_call(AutoReinstallPlugin()) == []
+
+
+def test_the_user_sees_each_version_change_with_its_changelog_link(
+    plugin: AutoReinstallPlugin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from llm_prompts.hooks.reinstall import _ReinstallDebouncer
+
+    _frontend(monkeypatch, "pi")
+    _start(plugin)
+    _ReinstallDebouncer().store_notice(
+        [
+            (
+                "[llm-prompts] update available (v1.0.0 -> v1.1.0):\n"
+                "Changelog: https://example.test/CHANGELOG.md\n- feat: a thing"
+            ),
+            "Summarize these changes for the user.",
+        ]
+    )
+    _install(("pi", "Updated", "rules", "git"))
+
+    result = plugin.on_hook(
+        "PostToolUse", tool_name="read_file", parameters={}, task_id="t1"
+    )
+
+    assert result
+    [note] = result.notes
+    assert "feat: a thing" not in note
+    [user_note] = result.user_notes
+    assert "llm-prompts" in user_note.user_text
+    assert "v1.0.0 -> v1.1.0" in user_note.user_text
+    assert "Changelog: https://example.test/CHANGELOG.md" in user_note.user_text
+    assert "feat: a thing" not in user_note.user_text
