@@ -4,7 +4,7 @@ import { loadExtension, useEnv } from "./helpers.ts";
 
 const RELOAD = ["/reload-now", { expandPromptTemplates: true }];
 
-const CONTINUE = "Reload finished. Continue the task. If nothing is open, reply with one emoji.";
+const CONTINUE = "Reload finished. Continue the task. If nothing is open, end the turn with no reply text.";
 
 useEnv({ PI_CONTEXT_CHILD: "" });
 
