@@ -165,7 +165,13 @@ def test_fork_limits_hold_only_the_values_that_are_set(
 
 
 @pytest.mark.parametrize(
-    ("pace", "expected"), [('"20 10 2"', [20, 10, 2]), ('"5 0"', None)]
+    ("pace", "expected"),
+    [
+        ('"20 10 2"', [20, 10, 2]),
+        ('"5 0"', None),
+        ("[20, 10, 2]", [20, 10, 2]),
+        ("[5, 0]", None),
+    ],
 )
 def test_fork_limits_hold_the_context_settings(
     isolated_config_dir: Path, pace: str, expected: list[int] | None
@@ -186,7 +192,13 @@ def test_fork_limits_hold_the_context_settings(
 
 
 @pytest.mark.parametrize(
-    ("value", "expected"), [('"a/b  c/d"', ["a/b", "c/d"]), ('""', None)]
+    ("value", "expected"),
+    [
+        ('"a/b  c/d"', ["a/b", "c/d"]),
+        ('""', None),
+        ('["a/b", "c/d"]', ["a/b", "c/d"]),
+        ("[]", None),
+    ],
 )
 def test_fork_limits_hold_the_issue_repos_setting(
     isolated_config_dir: Path, value: str, expected: list[str] | None
@@ -269,6 +281,7 @@ def test_install_moves_pi_checkpoint_settings_only_into_unset_context_keys(
         9000,
         [10, 2],
     )
+    assert "pace_minutes = [10, 2]\n" in config.read_text(encoding="utf-8")
     assert settings.read_text(encoding="utf-8") == original
 
 

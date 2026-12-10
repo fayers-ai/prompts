@@ -13,6 +13,7 @@ from llm_prompts import telemetry_core
 from llm_prompts.cli import main
 from llm_prompts.config import tool_settings
 from llm_prompts.config.settings import SETTINGS, configured, parse_value
+from llm_prompts.config.values.lists import toml_value
 
 
 @pytest.fixture(autouse=True)
@@ -68,12 +69,12 @@ def test_check_prints_values_with_defaults(
         "forks.max_readers = 10 (default)\n"
         "work.max_in_flight = 3 (default)\n"
         "work.afk_max_in_flight = 10 (default)\n"
-        f"work.issue_repos = {configured('work.issue_repos')} (default)\n"
+        f"work.issue_repos = {toml_value(configured('work.issue_repos'))} (default)\n"
         "mcp.full_schema_servers = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
         "context.ceiling_tokens = 160000 (default)\n"
         "context.nudge_tokens = 25000 (default)\n"
-        "context.pace_minutes = 15 5 (default)\n"
+        "context.pace_minutes = [15, 5] (default)\n"
         "context.fold_shape = message (default)\n"
         "tuning.warm_fork_max_tokens = 100000 (default)\n"
         "tuning.resume_rewind_tokens = 80000 (default)\n"
@@ -287,6 +288,8 @@ def test_check_rejects_an_afk_factor_that_is_not_above_zero(
     [
         ('[context]\npace_minutes = "15 0"', "context.pace_minutes must be"),
         ("[context]\npace_minutes = 15", "context.pace_minutes must be"),
+        ('[context]\npace_minutes = ["15"]', "context.pace_minutes must be"),
+        ("[context]\npace_minutes = [15, 0]", "context.pace_minutes must be"),
         ('[context]\nfold_shape = "x"', "context.fold_shape must be one of"),
         ("[context]\nceiling_tokens = 0", "context.ceiling_tokens must be at least 1"),
         ("[tuning]\nmax_load_per_core = 0", "tuning.max_load_per_core must be"),
@@ -458,23 +461,26 @@ def test_check_shows_a_list_setting_as_a_toml_list(
     assert 'mcp.full_schema_servers = ["memory", "docs"]\n' in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("key", ["full_schema_servers", "issue_repos"])
 @pytest.mark.parametrize("value", ["[1]", "3", '["memory", 2]'])
 def test_check_rejects_a_list_setting_that_is_not_names(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     isolated_config_dir: Path,
+    key: str,
     value: str,
 ) -> None:
+    table = "mcp" if key == "full_schema_servers" else "work"
     _write_config(
         isolated_config_dir,
         '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
-        f"[mcp]\nfull_schema_servers = {value}\n",
+        f"[{table}]\n{key} = {value}\n",
     )
 
     assert _run(monkeypatch, "--check") == 1
 
     error = capsys.readouterr().err
-    assert "mcp.full_schema_servers must be a list of strings" in error
+    assert f"{table}.{key} must be a list of strings" in error
 
 
 @pytest.mark.parametrize(
@@ -498,4 +504,23 @@ def test_parse_value_rejects_a_list_that_is_not_names(text: str) -> None:
     setting = next(s for s in SETTINGS if s.key == "full_schema_servers")
 
     with pytest.raises(ValueError, match="must be a list of strings"):
+        parse_value(setting, text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"), [("[20, 10]", [20, 10]), ("20 10", [20, 10])]
+)
+def test_parse_value_reads_a_list_of_whole_numbers(
+    text: str, expected: list[int]
+) -> None:
+    setting = next(s for s in SETTINGS if s.key == "pace_minutes")
+
+    assert parse_value(setting, text) == expected
+
+
+@pytest.mark.parametrize("text", ["[1, 0]", '["a"]', "a b"])
+def test_parse_value_rejects_a_list_that_is_not_whole_numbers(text: str) -> None:
+    setting = next(s for s in SETTINGS if s.key == "pace_minutes")
+
+    with pytest.raises(ValueError, match=r"context\.pace_minutes must be"):
         parse_value(setting, text)

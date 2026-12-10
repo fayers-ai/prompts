@@ -18,7 +18,7 @@ from cline_hooks.quality.file_length import TEST_PATH
 from conftest import PI_FORK_DEFAULTS, fake_mcp_server
 
 from llm_prompts.common.exit_reason import ExitReason
-from llm_prompts.config.settings import configured
+from llm_prompts.config.settings import configured_list
 from llm_prompts.install import (
     _expanded_definition,
     _linked_content,
@@ -1854,7 +1854,7 @@ class TestPiAgents:
             "maxFileLines": 400,
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
-            "issueRepos": str(configured("work.issue_repos")).split(),
+            "issueRepos": configured_list("work.issue_repos"),
             "compactTurns": 300,
             "compactMinutes": 120,
             "compactTokens": 300000,
@@ -1874,7 +1874,7 @@ class TestPiAgents:
             "maxFileLines": 400,
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
-            "issueRepos": str(configured("work.issue_repos")).split(),
+            "issueRepos": configured_list("work.issue_repos"),
             "compactTurns": 300,
             "compactMinutes": 120,
             "compactTokens": 300000,

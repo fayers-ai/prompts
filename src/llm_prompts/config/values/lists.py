@@ -25,12 +25,45 @@ def is_names(value: object) -> bool:
     )
 
 
-def parse_list(name: str, text: str) -> list[str]:
-    """Return ``text``, a TOML array or names split by commas or spaces, as a list.
+def whole_numbers(value: object) -> list[int] | None:
+    """Return ``value`` as whole numbers of at least 1.
+
+    The older string form is split at commas and spaces.
+
+    Returns:
+        The numbers, or None unless ``value`` is a list of them or that string.
+    """
+    if isinstance(value, str):
+        parts = as_list(value)
+        if not all(part.isdigit() for part in parts):
+            return None
+        value = [int(part) for part in parts]
+    if not isinstance(value, (list, tuple)) or not all(
+        type(item) is int and item >= 1 for item in value
+    ):
+        return None
+    return list(value)
+
+
+def parse_list(
+    name: str, text: str, default: tuple[object, ...] = ()
+) -> list[str] | list[int]:
+    """Return ``text``, a TOML array or items split by commas or spaces, as a list.
+
+    A ``default`` of whole numbers makes it a list of whole numbers of at least 1.
 
     Raises:
-        ValueError: When the text is not a list of strings.
+        ValueError: When the text is not that kind of list.
     """
+    if default and all(type(item) is int for item in default):
+        try:
+            value = tomllib.loads(f"value = {text}")["value"]
+        except tomllib.TOMLDecodeError:
+            value = text
+        numbers = whole_numbers(value)
+        if numbers is None:
+            raise ValueError(f"{name} must be a list of whole numbers of at least 1")
+        return numbers
     if not text.startswith("["):
         return as_list(text)
     try:
@@ -53,7 +86,10 @@ def toml_value(value: object) -> str:
 
 
 def list_errors(names: list[str], config: dict[str, object]) -> list[str]:
-    """Return an error for each list setting in ``names`` set to a non-list."""
+    """Return an error for each list setting in ``names`` set to a non-list.
+
+    Each setting in ``names`` holds strings.
+    """
     errors = []
     for name in names:
         table_name, key = name.split(".")

@@ -30,8 +30,8 @@ def at_least_one(name: str, value: int) -> int:
     return value
 
 
-Value = bool | int | float | str | tuple[str, ...]
-"""A setting's default: a scalar, or a tuple for a setting that holds a list of strings."""
+Value = bool | int | float | str | tuple[str, ...] | tuple[int, ...]
+"""A setting's default: a scalar, or a tuple for a setting that holds a list."""
 
 
 class Setting(NamedTuple):
@@ -149,8 +149,8 @@ SETTINGS = (
     Setting(
         "work",
         "issue_repos",
-        " ".join(f"{OWNER}/{name}" for name in REPO_NAMES),
-        "Space-separated `owner/repo` names whose work a GitHub issue tracks. A pi fork or `work start` on an ask in one of them with no linked issue gets a note naming the `work link` fix. Empty turns the note off.",
+        tuple(f"{OWNER}/{name}" for name in REPO_NAMES),
+        "`owner/repo` names whose work a GitHub issue tracks. A pi fork or `work start` on an ask in one of them with no linked issue gets a note naming the `work link` fix. Empty turns the note off.",
         rendered=True,
     ),
     Setting(
@@ -321,7 +321,9 @@ def configured_list(name: str) -> list[str]:
     return as_list(configured(name))
 
 
-def parse_value(setting: Setting, text: str) -> int | float | str | list[str]:
+def parse_value(
+    setting: Setting, text: str
+) -> int | float | str | list[str] | list[int]:
     """Return ``text`` as the value ``setting`` takes: itself for a text setting, a list for a list setting, else a number.
 
     A list is a TOML array or names split by commas or spaces.
@@ -330,7 +332,7 @@ def parse_value(setting: Setting, text: str) -> int | float | str | list[str]:
         ValueError: When the text is not that kind of value.
     """
     if isinstance(setting.default, tuple):
-        return parse_list(f"{setting.table}.{setting.key}", text)
+        return parse_list(f"{setting.table}.{setting.key}", text, setting.default)
     if isinstance(setting.default, str):
         return text
     whole = type(setting.default) is int

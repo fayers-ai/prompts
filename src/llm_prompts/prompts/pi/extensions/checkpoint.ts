@@ -5,7 +5,7 @@
 // Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
 // Config: config.toml [context] nudge_tokens (tokens of context growth per nudge, default 25000)
 // Config: config.toml [context] ceiling_tokens (context tokens at which a main session is told once to rewind, then compact, default 160000)
-// Config: config.toml [context] pace_minutes (minutes left before the context limit at which a main session gets a pace note, default "15 5". The limit is the lower of ceiling_tokens and the window minus compaction.reserveTokens)
+// Config: config.toml [context] pace_minutes (minutes left before the context limit at which a main session gets a pace note, default [15, 5]. The limit is the lower of ceiling_tokens and the window minus compaction.reserveTokens)
 // A pace note also reports a 50% or larger change of the session tree's token rate, at most once per 10 minutes. Its numbers come from context-total's "llm-prompts:pace" event, and the ceiling reminder replaces it in the same result.
 // Env: PI_CONTEXT_CHECKPOINT_NUDGE (off stops the reminders in delegates, which PI_CONTEXT_CHILD marks), PI_CACHE_RETENTION (long prices cache writes at the one hour rate), AWS_BEDROCK_FORCE_CACHE (1 gives Bedrock models with no Claude name cache points)
 import { calculateCost, type Api, type Model, type Usage } from "@earendil-works/pi-ai";
