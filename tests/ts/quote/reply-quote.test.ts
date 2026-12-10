@@ -138,6 +138,20 @@ describe("reply-quote", () => {
 		assert.equal(render(words), "> now the docs\n\nSure.");
 	});
 
+	for (const restored of [false, true]) {
+		test(`${restored ? "a restored" : "a live"} reply that opens with an emoji then a message id quotes that user message, not the latest`, async () => {
+			const branch = [user("u1", "fix the build\n\n[#u1]"), assistant("a1", "Fixed."), user("u2", "now the docs\n\n[#u2]")];
+			const shown = async (written: string) => {
+				if (restored) return (await setup([...branch, assistant("a9", written)])).render(written, { messageId: "a9" });
+				const { ext, ctx, render } = await setup(branch);
+				await ext.fire("message_end", { message: assistant("a9", written).message }, ctx);
+				return render(written);
+			};
+			assert.equal(await shown("\u{1F6F0}\uFE0F > #u1\n\nAlso fixed."), "> fix the build\n\n\u{1F6F0}\uFE0F Also fixed.");
+			assert.equal(await shown("\u{1F6F0}\uFE0F\n\n> #u9\n\nHm."), "\u{1F6F0}\uFE0F\n\nHm.");
+		});
+	}
+
 	test("a quote naming a message id mid-message renders as that user message", async () => {
 		const branch = [user("u1", "fix the build\n\n[#u1]"), assistant("a1", "Fixed."), user("u2", "now the docs\n\n[#u2]")];
 		const { ext, ctx, render } = await setup(branch);
