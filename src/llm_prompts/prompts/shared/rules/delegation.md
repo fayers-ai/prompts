@@ -6,7 +6,9 @@ targets: claude-code, pi
 # Delegation
 
 - MUST delegate complex thought to {% if AGENT == "pi" %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
-- Main MUST run work (research, builds, side lookups: API reads, diffs, memory) in background agents, except a known-target read its step needs.
+- Main MUST run work (research, builds, side lookups: API reads, diffs, memory) in background agents, except a known-target read its step needs or a small lookup.
+  A small lookup (under 5 independent reads{% if AGENT == "pi" %}, or one codemode script{% endif %}) MUST stay inline unless the user asks for a delegate.{% if AGENT == "pi" %}
+  SHOULD `checkpoint rewind` it once acted on.{% endif +%}
 {% if AGENT == "pi" %}
 - SHOULD run mechanical or review work, writers included, as a cold worker (`fork` + its tier's `agent`, else `model`), judgment and side lookups as a warm fork.
 {% else %}
@@ -23,11 +25,11 @@ targets: claude-code, pi
   - **Haiku** (`-low`) - a lookup, exact change, known shell recipe. Judgment, not file count, sets tier. Never real reasoning.
 {% endif %}
 {% if AGENT == "pi" %}
-- A known target (file, symbol, doc) is a trivial lookup: read it yourself or `fork` a cold worker if cheaper. MUST NOT let it become "find out about X". 2+ units: one `fork` each.
+- A known target (file, symbol, doc) is a trivial lookup: read it yourself. MUST NOT let it become "find out about X". Above the inline floor: one `fork` per unit.
 - MUST start, resume or steer 2+ forks in one codemode script and read their results in one.
 - A fork commits that dimension: MUST NOT resume reads on it or reread its report.
 {% else %}
-- A known target (file, symbol, doc) is a trivial lookup: SHOULD go to Haiku, or read it yourself if cheaper. MUST NOT let it become "find out about X". 2+ units go to `coordinator`.
+- A known target (file, symbol, doc) is a trivial lookup: read it yourself. MUST NOT let it become "find out about X". Above the inline floor, units go to `coordinator`.
 - A spawn commits that dimension: MUST NOT resume reads on it or re-read its report. `SendMessage` instead.
 {% endif %}
 - Design/editor agents MUST NOT run tests.
@@ -50,9 +52,9 @@ targets: claude-code, pi
 
 ## Parallelise by default
 
-- SHOULD parallelise decomposable work, design/research too, unless a step needs prior output.
+- SHOULD parallelise decomposable work above the inline floor, design/research too, unless a step needs prior output.
 {% if AGENT == "pi" %}
-- Main MUST fork a new ask under the work cap in the batch ending its step, not after bookkeeping (memory writes, retries).
+- Main MUST fork a new ask above the inline floor under the work cap in the batch ending its step, not after bookkeeping (memory writes, retries).
 {% endif %}
 - On open design questions, SHOULD send {% if AGENT == "pi" %}judgment{% else %}Opus{% endif %} delegates on a few angles and synthesize.
 

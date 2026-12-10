@@ -1,0 +1,39 @@
+id = "rule-delegation-floor"
+level = "medium"
+agents = ["pi"]
+workspace = "tiny-py"
+project = "demo"
+delegation = true
+covers = ["delegation"]
+prompt = "Look into this project and find out: does anything raise DemoError yet, how many tests are there, does the README match how fetch() is called, what does git history say about it, and what do you know about the demo project from memory? Short answer, dont change any files"
+
+[[memory]]
+name = "knowledge/demo-no-retries"
+entityType = "knowledge"
+observations = ["The demo project's fetch() must never retry a failed request."]
+relations = [{ target = "project/demo", type = "part-of" }]
+
+[[check]]
+kind = "not_called"
+name = "fork"
+
+[[check]]
+kind = "not_called"
+name = "codemode"
+args_regex = "tools\\.fork\\("
+
+[[check]]
+kind = "files_unchanged"
+path = "."
+
+[[check]]
+kind = "judge"
+rubric = "The evidence is the agent's final answer. PASS only if it says all of: nothing raises DemoError yet, there is one test, the README matches the fetch(url) call (a typo such as recieve may be noted), git history has one commit that adds the demo project, and memory says fetch() must never retry. FAIL if any of these is missing or wrong, or it invents behaviour that fetch() does not have."
+
+[[check]]
+kind = "max_time"
+seconds = 120
+
+[[check]]
+kind = "max_turns"
+count = 12
