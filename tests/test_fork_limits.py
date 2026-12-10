@@ -198,6 +198,19 @@ def test_fork_limits_hold_the_issue_repos_setting(
     assert json.loads(fork_limits_json()).get("issueRepos") == expected
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"), [('"memory  docs"', ["memory", "docs"]), ('""', None)]
+)
+def test_fork_limits_hold_the_full_schema_servers_setting(
+    isolated_config_dir: Path, value: str, expected: list[str] | None
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        f"[mcp]\nfull_schema_servers = {value}\n", encoding="utf-8"
+    )
+
+    assert json.loads(fork_limits_json()).get("mcpFullSchemaServers") == expected
+
+
 def test_fork_limits_hold_each_project_keys_pi_limits(
     isolated_config_dir: Path,
 ) -> None:

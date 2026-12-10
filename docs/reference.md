@@ -157,6 +157,15 @@ A fork or `work start` on an ask whose work is in one of `issue_repos` and has n
 issue_repos = "owner/repo other/repo"
 ```
 
+### MCP tool list
+
+In pi, the codemode MCP tool list shows each tool's required args, and its optional args where the entry stays short. For each server in `full_schema_servers`, it shows every arg with its full nested type and no caps. Each listed server makes the base context larger. The default is empty:
+
+```toml
+[mcp]
+full_schema_servers = "memory docs"
+```
+
 ### Long sessions
 
 In pi, a main session that has run `compact_turns` turns or `compact_minutes` minutes since its start or last compaction, or holds `compact_tokens` context tokens, gets a note on its next tool result. The note tells it to compact at the next task boundary and push more work to forks. It comes once per start or compaction:

@@ -159,6 +159,13 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "mcp",
+        "full_schema_servers",
+        "",
+        "Space-separated MCP server names whose tools the pi codemode MCP tool list shows with every arg and its full nested type, uncapped. Each listed server makes the base context larger.",
+        rendered=True,
+    ),
+    Setting(
         "afk",
         "limit_factor",
         1.0,
@@ -279,7 +286,7 @@ SECTIONS = {
     "General": ("update", "telemetry", "output", "maintenance", "memory"),
     "Reviews and work": ("reviews", "forks", "work", "afk", "context", "benchmark"),
     "Code quality": ("quality",),
-    "Agents": ("session", "pi", "claude"),
+    "Agents": ("session", "pi", "claude", "mcp"),
     "Advanced": ("tuning",),
 }
 """The settings editor's sections, each with the config tables whose settings it shows."""

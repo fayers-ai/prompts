@@ -1,10 +1,12 @@
 // Helps codemode scripts call MCP tools: parses JSON results, lists tool names and schemas, learns result shapes, and points a direct call to a codemode-only tool at codemode.
+// Config: mcpFullSchemaServers in pi-context/forks.json (from `full_schema_servers` under `[mcp]` in config.toml): the MCP servers whose tools the names list shows with every arg and its full nested type, uncapped
 // Cache: mcp-hints-cache.json in the pi agent directory, holding the schemas and result shapes seen in earlier sessions
 import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { branchOf } from "./pi-context/branch.ts";
+import { installedValue } from "./pi-context/installed.ts";
 
 const MCP_NAME = /^mcp__(.+?)__(.+)$/;
 const SHAPE_KEY = /^[A-Za-z_$][\w$]{0,39}$/;
@@ -12,6 +14,9 @@ const DISTINCTIVE_NAME = /_|[a-z][A-Z]/;
 const MESSAGE_TYPE = "mcp-hints";
 const CODE_FENCE = /```[\s\S]*?(```|$)/g;
 const LIMITS = { bareName: 8, notes: 3, noteChars: 8000, enumValues: 4, shapeKeys: 8, shapeDepth: 3, shapeChars: 300, labelChars: 120 };
+/** The caps a full-schema server's names list entry uses in place of the LIMITS ones. Depth stops only a malformed, self-nesting schema. */
+const UNCAPPED = { shapeKeys: Infinity, enumValues: Infinity, shapeDepth: 32 };
+type Caps = { shapeKeys: number; enumValues: number };
 
 type Json = Record<string, unknown>;
 type Schema = { name: string; description: string; parameters?: unknown; resultShape?: string; exposure?: string };
@@ -67,52 +72,60 @@ function resultShape(value: unknown): string | undefined {
 }
 
 /** A field list such as `name*, count: number`, marking required fields with `*` and leaving out the type of a string field. */
-function fieldsOf(properties: Json, required: unknown, depth: number): string {
+function fieldsOf(properties: Json, required: unknown, depth: number, caps: Caps = LIMITS): string {
 	const needed = new Set(Array.isArray(required) ? required : []);
 	const entries = Object.entries(properties);
-	const listed = entries.slice(0, LIMITS.shapeKeys).map(([key, property]) => {
-		const type = typeOf(property, depth);
+	const listed = entries.slice(0, caps.shapeKeys).map(([key, property]) => {
+		const type = typeOf(property, depth, caps);
 		const name = needed.has(key) ? `${key}*` : key;
 		return type === undefined || type === "string" ? name : `${name}: ${type}`;
 	});
-	return [...listed, ...(entries.length > LIMITS.shapeKeys ? ["..."] : [])].join(", ");
+	return [...listed, ...(entries.length > caps.shapeKeys ? ["..."] : [])].join(", ");
 }
 
 /** The type of an arg, expanding nested object fields to `depth` levels and to fewer where that runs past the shape length cap. */
-function argType(schema: unknown): string | undefined {
+function argType(schema: unknown, full = false): string | undefined {
+	if (full) return typeOf(schema, UNCAPPED.shapeDepth, UNCAPPED);
 	const shapes = Array.from({ length: LIMITS.shapeDepth + 1 }, (_, i) => typeOf(schema, LIMITS.shapeDepth - i));
 	return shapes.find((shape) => shape === undefined || shape.length <= LIMITS.shapeChars) ?? shapes.at(-1);
 }
 
-function typeOf(schema: unknown, depth = 0): string | undefined {
+function typeOf(schema: unknown, depth = 0, caps: Caps = LIMITS): string | undefined {
 	if (!isRecord(schema)) return undefined;
 	const choices = (Array.isArray(schema.enum) ? schema.enum : []).filter((value) => typeof value === "string" || typeof value === "number");
-	if (choices.length > 0) return [...choices.slice(0, LIMITS.enumValues), ...(choices.length > LIMITS.enumValues ? ["..."] : [])].join("|");
+	if (choices.length > 0) return [...choices.slice(0, caps.enumValues), ...(choices.length > caps.enumValues ? ["..."] : [])].join("|");
 	const type = [schema.type].flat().find((each) => typeof each === "string" && each !== "null");
-	if (type === "array") return `${typeOf(schema.items, depth) ?? "any"}[]`;
+	if (type === "array") return `${typeOf(schema.items, depth, caps) ?? "any"}[]`;
 	const properties = isRecord(schema.properties) && Object.keys(schema.properties).length > 0 ? schema.properties : undefined;
-	if (properties && depth > 0 && (type === undefined || type === "object")) return `{${fieldsOf(properties, schema.required, depth - 1)}}`;
+	if (properties && depth > 0 && (type === undefined || type === "object")) return `{${fieldsOf(properties, schema.required, depth - 1, caps)}}`;
 	if (type !== undefined) return String(type);
 	const options = [schema.anyOf, schema.oneOf].find(Array.isArray) as unknown[] | undefined;
-	return options && (options.map((each) => typeOf(each, depth)).find((each) => each !== undefined) ?? "any");
+	return options && (options.map((each) => typeOf(each, depth, caps)).find((each) => each !== undefined) ?? "any");
 }
 
-/** `name(req*, opt: type)`, with every arg, or with only the required ones when `requiredOnly` is set. */
-function toolLabel({ name, parameters }: Schema, requiredOnly = true): string {
+/** `name(req*, opt: type)`, with every arg, or with only the required ones when `requiredOnly` is set. `full` shows each type uncapped. */
+function toolLabel({ name, parameters }: Schema, requiredOnly = true, full = false): string {
 	const { required, properties } = (parameters ?? {}) as { required?: unknown[]; properties?: Json };
 	const needed = (Array.isArray(required) ? required : []).filter((arg) => typeof arg === "string");
 	const optional = requiredOnly || !isRecord(properties) ? [] : Object.keys(properties).filter((arg) => !needed.includes(arg));
 	const args = [...needed.map((arg) => [arg, `${arg}*`]), ...optional.map((arg) => [arg, arg])].map(([arg, label]) => {
-		const type = argType(properties?.[arg]);
+		const type = argType(properties?.[arg], full);
 		return type === undefined || type === "string" ? label : `${label}: ${type}`;
 	});
 	return args.length > 0 ? `${bareName(name)}(${args.join(", ")})` : bareName(name);
 }
 
-/** The label the names list shows: every arg where that fits the label length cap, else only the required ones. */
-function listLabel(tool: Schema): string {
-	const full = toolLabel(tool, false);
-	return full.length <= LIMITS.labelChars ? full : toolLabel(tool);
+/** The servers the installed `mcpFullSchemaServers` names. */
+function fullSchemaServers(): unknown[] {
+	const servers = installedValue("mcpFullSchemaServers");
+	return Array.isArray(servers) ? servers : [];
+}
+
+/** The label the names list shows: every arg with its full type for a server in `full`, else every arg where that fits the label length cap, else only the required ones. */
+function listLabel(tool: Schema, full: unknown[]): string {
+	if (full.includes(serverOf(tool.name))) return toolLabel(tool, false, true);
+	const every = toolLabel(tool, false);
+	return every.length <= LIMITS.labelChars ? every : toolLabel(tool);
 }
 
 function hintText(tool: Schema): string | undefined {
@@ -171,9 +184,10 @@ function sentState(ctx: ExtensionContext, live: Schema[]): ReturnType<typeof new
 	const lines = sent.flatMap((content) => content.split("\n"));
 	const cache = loadCache(live);
 	const state = newState();
+	const full = fullSchemaServers();
 	for (const tool of live) {
 		const line = lines.find((each) => each.startsWith(`${serverOf(tool.name)}: `));
-		if (line && cache[tool.name] && `, ${line.slice(line.indexOf(": ") + 2)}, `.includes(`, ${listLabel(cache[tool.name])}, `)) state.listed.add(tool.name);
+		if (line && cache[tool.name] && `, ${line.slice(line.indexOf(": ") + 2)}, `.includes(`, ${listLabel(cache[tool.name], full)}, `)) state.listed.add(tool.name);
 		if (sent.some((content) => content.includes(`Schema of ${tool.name}:`))) state.seen.add(tool.name);
 	}
 	return state;
@@ -229,7 +243,8 @@ export default function (pi: ExtensionAPI) {
 			.slice(0, LIMITS.notes);
 		noted.forEach(({ name }) => state.seen.add(name));
 		const servers = new Map<string, string[]>();
-		unlisted.forEach((tool) => servers.set(serverOf(tool.name)!, [...(servers.get(serverOf(tool.name)!) ?? []), listLabel(tool)]));
+		const full = fullSchemaServers();
+		unlisted.forEach((tool) => servers.set(serverOf(tool.name)!, [...(servers.get(serverOf(tool.name)!) ?? []), listLabel(tool, full)]));
 		const names = servers.size > 0 ? [["MCP tools, callable ONLY in codemode as tools.mcp__<server>__<tool>(args), never directly:", ...[...servers].map(([server, labels]) => `${server}: ${labels.join(", ")}`)].join("\n")] : [];
 		const content = [...names, ...noted.map(({ text }) => text)].join("\n\n");
 		return content === "" ? undefined : { message: { customType: MESSAGE_TYPE, content, display: false } };
