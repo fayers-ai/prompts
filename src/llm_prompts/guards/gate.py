@@ -9,8 +9,12 @@ from typing import TYPE_CHECKING
 
 from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.plugin import HookResult, HooksPlugin
+from cline_hooks.core.vocabulary import PluginScope
+from cline_hooks.handlers.commands import extract_commands
 
 from llm_prompts import home
+
+from .shell.nodes import shell_nodes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -59,7 +63,39 @@ def _skip_mid_update(
     return guarded
 
 
-class GatePlugin(HooksPlugin):
+NOTHING_RAN = (
+    " No part of this shell call ran,"
+    " including the steps before the blocked command: run them again."
+)
+
+
+def _note_nothing_ran(
+    on_hook: Callable[..., HookResult | None],
+) -> Callable[..., HookResult | None]:
+    """Wrap ``on_hook`` so a block of a chained shell call says none of it ran."""
+
+    @functools.wraps(on_hook)
+    def noted(self: HooksPlugin, hook_name: str, **kwargs: object) -> HookResult | None:
+        result = on_hook(self, hook_name, **kwargs)
+        if result and result.block and hook_name == PluginScope.PRE_SHELL:
+            nodes = shell_nodes(str(kwargs.get("command") or ""))
+            if nodes is not None and len(extract_commands(nodes)) > 1:
+                result.block += NOTHING_RAN
+        return result
+
+    return noted
+
+
+class ShellGuard(HooksPlugin):
+    """A guard plugin whose block of a chained shell call says none of it ran."""
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        if (on_hook := cls.__dict__.get("on_hook")) is not None:
+            cls.on_hook = _note_nothing_ran(on_hook)  # type: ignore[method-assign]
+
+
+class GatePlugin(ShellGuard):
     """A guard plugin whose pre-tool exception blocks the call, not skips the guard.
 
     An ImportError while an update reinstalls the package skips the guard instead.

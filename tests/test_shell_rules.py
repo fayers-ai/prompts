@@ -204,6 +204,16 @@ class TestStashInWorktrees:
         result = corrected(command, checkouts[1])
         assert result is not None and "git diff > " in str(result.block)
 
+    def test_a_block_of_a_chained_call_says_no_step_ran(
+        self, checkouts: tuple[Path, Path]
+    ) -> None:
+        chained = corrected("cd sub && git stash pop", checkouts[1])
+        alone = corrected("git stash pop", checkouts[1])
+        assert chained is not None and "No part of this shell call ran" in str(
+            chained.block
+        )
+        assert alone is not None and "No part" not in str(alone.block)
+
     def test_blocks_stash_run_in_a_linked_worktree_with_dash_c(
         self, checkouts: tuple[Path, Path]
     ) -> None:
