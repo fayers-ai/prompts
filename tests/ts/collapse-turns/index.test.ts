@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { forksAgentDir, loadExtension } from "../helpers.ts";
 
-const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
+const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text, bg: (_color: string, text: string) => text };
 const lines = (component: any, width = 80) => component.render(width).map((line: string) => line.trimEnd());
 
 const messages = [
@@ -13,29 +13,93 @@ const messages = [
 	{ role: "assistant", content: [{ type: "text", text: "Fixed the bug.\nMore detail here." }] },
 ];
 
-test("a finished turn gets a one-line summary that lists its tools when expanded, and collapsed tool rows show only their call", async () => {
+async function load() {
 	const ext = await loadExtension("collapse-turns/index", { agentDir: forksAgentDir({ collapseTurns: true }) });
-	await ext.fire("agent_start");
-	await ext.fire("agent_end", { messages });
+	const ui = { ...ext.ctx.ui, expanded: false, hiddenThinkingLabel: undefined as string | undefined };
+	Object.assign(ui, {
+		getToolsExpanded: () => ui.expanded,
+		setToolsExpanded: (expanded: boolean) => void (ui.expanded = expanded),
+		setHiddenThinkingLabel: (label?: string) => void (ui.hiddenThinkingLabel = label),
+	});
+	const ctx = ext.makeCtx({ ui });
+	const appended = ext.pi.appended as [string, any][];
+	return { ext, ui, ctx, appended };
+}
 
-	const [[type, data]] = ext.pi.appended;
+test("runs before the agent settles add up to one summary line with no reply text, and a click on it toggles expansion", async () => {
+	const { ext, ui, ctx, appended } = await load();
+	await ext.fire("session_start", {}, ctx);
+	assert.equal(ui.hiddenThinkingLabel, "");
+	await ext.fire("agent_start", {}, ctx);
+	await ext.fire("agent_end", { messages: messages.slice(0, 3) }, ctx);
+	assert.equal(appended.length, 0);
+	await ext.fire("agent_start", {}, ctx);
+	const reply = { role: "assistant", content: [{ type: "text", text: "\u{1F98E}\n\u{1F6F0}\uFE0F > #u167\nDone, it works." }] };
+	await ext.fire("agent_end", { messages: [messages[3], reply] }, ctx);
+	await ext.fire("agent_settled", { aborted: false }, ctx);
+
+	assert.equal(appended.length, 1);
+	const [[type, data]] = appended;
 	const render = ext.pi.entryRenderers[type];
-	assert.match(lines(render({ data }, { expanded: false }, theme)).join("\n"), /^\u25b8 2 tools \u00b7 \d+s \u00b7 Fixed the bug\.$/);
+	const summary = render({ data }, { expanded: false }, theme);
+	assert.match(lines(summary)[0], /^\u25b8 2 tools \u00b7 \d+s$/);
+	assert.equal(lines(summary, 12).length, 1);
 	assert.deepEqual(lines(render({ data }, { expanded: true }, theme)).slice(1), ["  bash, read"]);
-	assert.equal(lines(render({ data }, { expanded: false }, theme), 12).length, 1);
+	summary.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
+	assert.equal(ui.expanded, true);
+});
 
-	const base = { renderResult: () => ({ render: () => ["full output"] }) };
-	const renderers = ext.pi.toolRenderers[0]("bash", () => base);
-	const result = { content: [{ type: "text", text: "full output" }] };
-	assert.deepEqual(renderers.renderResult(result, { expanded: false }, theme, { isError: false }).render(80), []);
-	assert.deepEqual(renderers.renderResult(result, { expanded: true }, theme, { isError: false }).render(80), ["full output"]);
-	assert.deepEqual(renderers.renderResult(result, { expanded: false }, theme, { isError: true }).render(80), ["full output"]);
+test("thinking text is blanked and other surfaces are left alone", async () => {
+	const { ext, ctx } = await load();
+	await ext.fire("session_start", {}, ctx);
+	const transform = ext.pi.markdownTransformer as (text: string, context: { messageType: string }) => string;
+	assert.deepEqual((ext.pi.markdownTransformerOptions as any).messageTypes, ["assistant-thinking"]);
+	assert.equal(transform("pondering", { messageType: "assistant-thinking" }), "");
+});
+
+test("a turn with no tools gets no summary line", async () => {
+	const { ext, ctx, appended } = await load();
+	await ext.fire("agent_start", {}, ctx);
+	await ext.fire("agent_end", { messages: [messages[0], messages[4]] }, ctx);
+	await ext.fire("agent_settled", { aborted: false }, ctx);
+	assert.deepEqual(appended, []);
+});
+
+test("tool rows hide their result while collapsed, and hide whole once their turn settles until expanded, except failed ones", async () => {
+	const { ext, ui, ctx } = await load();
+	const base = { renderCall: () => ({ render: () => ["bash ls"] }), renderResult: () => ({ render: () => ["full output"] }) };
+	const row = (id: string, isError = false) => {
+		const renderers = ext.pi.toolRenderers[0]("bash", () => base);
+		const context = { toolCallId: id, isError, isPartial: false, expanded: ui.expanded, invalidate: () => {} };
+		const result = { content: [{ type: "text", text: "full output" }] };
+		const call = renderers.renderCall({}, theme, context).render(80);
+		return { shell: renderers.renderShell ?? "default", call, result: renderers.renderResult(result, { expanded: ui.expanded }, theme, context).render(80) };
+	};
+	await ext.fire("session_start", {}, ctx);
+	assert.deepEqual(row("1"), { shell: "default", call: ["bash ls"], result: [] });
+	await ext.fire("agent_start", {}, ctx);
+	await ext.fire("agent_end", { messages }, ctx);
+	await ext.fire("agent_settled", { aborted: false }, ctx);
+	assert.deepEqual(row("1"), { shell: "self", call: [], result: [] });
+	assert.deepEqual(row("2", true), { shell: "default", call: ["bash ls"], result: ["full output"] });
+	ui.expanded = true;
+	assert.deepEqual(row("1"), { shell: "default", call: ["bash ls"], result: ["full output"] });
+});
+
+test("rows of turns summarised in the loaded session start hidden", async () => {
+	const { ext, ctx } = await load();
+	const branch = [{ type: "custom", customType: "collapse-turns", data: { tools: ["bash"], toolCallIds: ["9"], ms: 0 } }];
+	await ext.fire("session_start", {}, { ...ctx, sessionManager: { ...ctx.sessionManager, getBranch: () => branch } } as any);
+	const renderers = ext.pi.toolRenderers[0]("bash", () => ({}));
+	assert.deepEqual(renderers.renderCall({}, theme, { toolCallId: "9", isError: false, invalidate: () => {} }).render(80), []);
+	assert.equal(renderers.renderShell, "self");
 });
 
 test("does nothing unless the setting is on", async () => {
 	const ext = await loadExtension("collapse-turns/index", { agentDir: forksAgentDir() });
 	await ext.fire("agent_start");
 	await ext.fire("agent_end", { messages });
+	await ext.fire("agent_settled", { aborted: false });
 	assert.deepEqual(ext.pi.appended, []);
 	assert.deepEqual(ext.pi.toolRenderers, []);
 });

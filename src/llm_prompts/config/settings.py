@@ -360,7 +360,7 @@ SETTINGS = (
         "pi",
         "collapse_turns",
         False,
-        "Show each finished agent turn as a one-line summary, and each tool row as only its call line, until Ctrl+O expands them.",
+        "Show the tool rows of each finished agent turn as one summary line until Ctrl+O or a click expands them.",
     ),
     Setting(
         "claude",
