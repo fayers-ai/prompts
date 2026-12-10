@@ -5,7 +5,8 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 import { describeMain } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
-import { copySession, coldArgs, rehomeSession } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
+import { coldArgs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cold/skills.ts";
+import { copySession, rehomeSession } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import { COLD_CARD, declaredRole, ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { sessionFileOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { RpcChild } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/runner.ts";
@@ -166,6 +167,17 @@ test("a cold member in the main checkout continuing a stub built in a linked wor
 	assert.equal(requests.length, 2);
 	const sent = JSON.stringify(requests[1].messages);
 	assert.ok(sent.lastIndexOf("Use each context file at the path your system prompt names.") > sent.lastIndexOf("at the same path under"));
+});
+
+test("a cold worker without an agent type lists the skills main loads", { timeout: 120_000 }, async () => {
+	requests.length = 0;
+	const { work, agentDir, run } = coldHarness();
+	fs.mkdirSync(path.join(agentDir, "skills", "alpha"), { recursive: true });
+	fs.writeFileSync(path.join(agentDir, "skills", "alpha", "SKILL.md"), "---\nname: alpha\ndescription: The alpha skill.\n---\n\nAlpha.\n");
+	await run(path.join(work, "reader"), undefined, "Task: go");
+
+	assert.equal(requests.length, 1);
+	assert.match(JSON.stringify(prefixOf(requests[0])), /The alpha skill\./);
 });
 
 test("a cold reader and a cold writer copied from one stub send the same system prompt and tools", { timeout: 120_000 }, async () => {

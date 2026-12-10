@@ -6,7 +6,8 @@ import { getCurrentTools } from "@earendil-works/pi-ai";
 import { tempDir, useEnv } from "./helpers.ts";
 import { ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
-import { briefReason, coldArgs, coldLabel, KEEP_FINISHED_MS, maxWork, startCosts, WARM_FORK_MAX_TOKENS, resolveModel, seedEntries, summarizeSession, sweepFinished, NAMED_REF_MAX_CHARS, withNamedRefs, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
+import { coldArgs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cold/skills.ts";
+import { briefReason, coldLabel, KEEP_FINISHED_MS, maxWork, startCosts, WARM_FORK_MAX_TOKENS, resolveModel, seedEntries, summarizeSession, sweepFinished, NAMED_REF_MAX_CHARS, withNamedRefs, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import { LONG_CACHE_MS } from "../../src/llm_prompts/prompts/pi/extensions/context-fold.ts";
 import { user, assistantCalling, result, agentDir, state, MODEL_COSTS, limit, forkDirs, eventually, settle, start, fork, resetForks } from "./fork-harness.ts";
 

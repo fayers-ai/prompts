@@ -7,7 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
-import { buildSessionContext, defineTool, formatSkillsForPrompt, generateSummaryWithUsage, getAgentDir, loadProjectContextFiles, loadSkills, type AgentToolResult, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import { buildSessionContext, defineTool, generateSummaryWithUsage, getAgentDir, loadProjectContextFiles, type AgentToolResult, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
 import { detach } from "../core/detached.js"; import { parseOutcome, projectResult } from "./outcome.ts";
 import { replyText } from "./reply.ts";
@@ -23,7 +23,7 @@ import type { ForkLimits } from "./cap.ts";
 import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
 import { retainSession } from "./usage-sessions.ts"; import { stateDir } from "./state/dir.ts";
 import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { attachWork, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts"; import { cacheKeyOf, resumeKey, warmUp } from "./forks/cache/warmup.ts";
-import { installedAgents, resolveAgent, withAgentSkills } from "./forks/agent.ts"; import { afkActive, afkScaled } from "./afk-state.ts";
+import { installedAgents, resolveAgent, withAgentSkills } from "./forks/agent.ts"; import { coldArgs, skillPrompt } from "./forks/cold/skills.ts"; import { afkActive, afkScaled } from "./afk-state.ts";
 import { installedOr, installedValue } from "./installed.ts";
 import { bytesToTokens, utf8Bytes } from "./tokens.ts";
 
@@ -100,14 +100,6 @@ export const summarizeSession: Summarize = async (ctx, entries, onUsage) => {
 
 export function coldLabel(name: string, model: string, resolved: string): string {
 	return `cold worker ${name} on ${model === resolved ? model : `${model} = ${resolved}`} (no shared context)`;
-}
-
-export type ColdOptions = { model: string; sessionDir: string; cardFile: string; skillsDir: string; session?: string };
-
-/** The arguments of a cold worker: a fresh session, or `session` to continue, on its own model with only the role's skills, the cold card in its system prompt and no MCP servers of its own. */
-export function coldArgs(role: Role, { model, sessionDir, cardFile, skillsDir, session }: ColdOptions): string[] {
-	const skills = role.skills.flatMap((skill) => ["--skill", path.join(skillsDir, skill)]);
-	return ["--mode", "rpc", ...(session ? ["--session", session] : ["--session-dir", sessionDir]), "--model", model, "--no-skills", ...skills, "--append-system-prompt", cardFile, "--no-mcp"];
 }
 
 const FINISHED_MARK = "finished";
@@ -191,12 +183,6 @@ function promptInputs(role: Role, dir: string): [string, string | undefined][] {
 	const system = ["SYSTEM.md", "APPEND_SYSTEM.md"].flatMap((name) => [path.join(dir, ".pi", name), path.join(agentDir, name)]).map((file): [string, string | undefined] => [file, readText(file)]);
 	return [...context, ...system];
 }
-
-/** The name, description and path of the role's skills, as pi puts them into the worker's prompt. */
-const skillPrompt = (role: Role, dir: string): string => {
-	const agentDir = getAgentDir();
-	return formatSkillsForPrompt(loadSkills({ cwd: dir, agentDir, skillPaths: role.skills.map((skill) => path.join(agentDir, "skills", skill)), includeDefaults: false }).skills);
-};
 
 /** The role a stub is built as: a team's own, else a reader's with the role's skills, so readers and writers of one agent type share one stub. */
 const stubRole = (role: Role): Role => (role.name === "team" ? role : { ...ROLES.reader, skills: role.skills });
