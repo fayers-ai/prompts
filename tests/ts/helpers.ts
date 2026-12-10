@@ -68,6 +68,10 @@ export interface FakePi {
 	renderers: Record<string, any>;
 	/** shortcuts passed to registerShortcut, by key */
 	shortcuts: Record<string, { handler: (ctx: any) => unknown }>;
+	/** entry renderers passed to registerEntryRenderer, by customType */
+	entryRenderers: Record<string, any>;
+	/** resolvers passed to registerToolRenderer */
+	toolRenderers: any[];
 	model?: unknown;
 	thinking?: string;
 	[key: string]: any;
@@ -150,6 +154,8 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 		commandNames: [],
 		renderers: {},
 		shortcuts: {},
+		entryRenderers: {},
+		toolRenderers: [],
 		events: {
 			emit: (event: string, payload: unknown) => pi.emitted.push([event, structuredClone(payload)]),
 			on: () => () => {},
@@ -172,7 +178,8 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 		setModel: async (model: unknown) => ((pi.model = model), true),
 		sendUserMessage: async (...args: unknown[]) => void pi.sent.push(args),
 		appendEntry: (customType: string, data: unknown) => void pi.appended.push([customType, data]),
-		registerEntryRenderer: () => {},
+		registerEntryRenderer: (customType: string, renderer: unknown) => void (pi.entryRenderers[customType] = renderer),
+		registerToolRenderer: (resolver: unknown) => void pi.toolRenderers.push(resolver),
 		registerMarkdownTransformer: (transformer: unknown, options?: unknown) => void ((pi.markdownTransformer = transformer), (pi.markdownTransformerOptions = options)),
 		registerMessageRenderer: (customType: string, renderer: unknown) => void (pi.renderers[customType] = renderer),
 	};

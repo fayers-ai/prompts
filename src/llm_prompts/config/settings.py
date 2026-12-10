@@ -357,6 +357,12 @@ SETTINGS = (
         "Add the skills of enabled Claude Code plugins to pi's skills setting. Turn it off when an extension adds them only where they apply.",
     ),
     Setting(
+        "pi",
+        "collapse_turns",
+        False,
+        "Show each finished agent turn as a one-line summary, and each tool row as only its call line, until Ctrl+O expands them.",
+    ),
+    Setting(
         "claude",
         "mods",
         True,

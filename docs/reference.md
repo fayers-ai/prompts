@@ -339,6 +339,15 @@ Pi loads the skills of every Claude Code plugin enabled in `~/.claude/settings.j
 claude_plugin_skills = false
 ```
 
+### Collapsed turns in pi
+
+Pi shows each finished agent turn as a one-line summary, with its tool count, duration and the first line of its reply, and shows each tool row as only its call line (default off). Ctrl+O expands both. Failed tool results stay shown. Turn it on, then run `llm-prompts update`:
+
+```toml
+[pi]
+collapse_turns = true
+```
+
 ### Claude Code mods
 
 Installs the `fai` plugin into `~/.claude/skills/fai` as a Claude Code skills-directory plugin (default on). Its mod adds the context use, the prompt cache, the tokens billed since Claude Code started (a resumed session starts again from zero) with their pace per minute, the session cost and the pending asks to the status line. It also adds an `asks` tool to pin and resolve them. It compacts an idle session whose context is at least half full a minute before its prompt cache expires. A session that nothing draws, such as `claude -p`, is not offered `AskUserQuestion` or `asks`. Its `fork` tool runs a task in a background agent. A reader agent may not edit files, start agents or call an MCP tool with "write" in its name. A writer agent works in its own git worktree under `<repo>-worktrees/`. When its turn ends, its commits land on the main checkout by fast-forward, unless they hold a fixup commit, the home directory path or a match of the plugin's `private_names` option. A team agent is a writer that forks readers and writers of its own. Its writers' commits land in its worktree, and each member's result goes to the team as a message. The team's commits land and its result arrives once its members finish. Other forks may not fork. `fork_resume` sends a running fork a new task. `fork_list` shows the caller's forks, each with its role and state, and a writer's or team's worktree and branch. The first reply to each typed prompt shows a one-line `>` quote of that prompt, and a reply line `> #uN` shows the quote of prompt N. It also adds four commands:

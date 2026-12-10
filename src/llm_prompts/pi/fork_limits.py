@@ -367,6 +367,7 @@ def fork_limits_json() -> str:
         "trimStepTokens": configured("tuning.trim_step_tokens"),
         "maxLoadPerCore": configured("tuning.max_load_per_core"),
         "cacheMissTokens": configured("tuning.cache_miss_tokens"),
+        "collapseTurns": configured("pi.collapse_turns") or None,
         "bytesPerToken": BYTES_PER_TOKEN,
         "projects": projects or None,
     }
