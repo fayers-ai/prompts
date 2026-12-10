@@ -80,6 +80,14 @@ describe("result_fetch", () => {
 		const fetched = await callTool("result_fetch", { ref: "rc-fork-x" }, makeCtx({ sessionManager: { getBranch: () => branch } }));
 		assert.equal(fetched.content[0].text, "new");
 	});
+
+	test("an unknown ref names the known refs that share its prefix", async () => {
+		const { makeCtx, callTool } = await loadExtension("result-cap");
+		const branch = ["rc-fork-x-1/7", "rc-fork-x-1/8", "rc-other"].map((ref) => ({ type: "custom", customType: "result-cap", data: { ref, text: "t" } }));
+		const fetched = await callTool("result_fetch", { ref: "rc-fork-x-1/6" }, makeCtx({ sessionManager: { getBranch: () => branch } }));
+		assert.equal(fetched.isError, true);
+		assert.equal(fetched.content[0].text, "Unknown ref rc-fork-x-1/6. Known refs with prefix rc-fork-x-1/: rc-fork-x-1/7, rc-fork-x-1/8");
+	});
 });
 
 describe("result_query", () => {

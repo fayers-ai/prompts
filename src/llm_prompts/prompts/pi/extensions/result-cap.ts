@@ -89,6 +89,13 @@ type Stored = { type: string; customType?: string; data?: { ref: string; text: s
 
 const lookup = (ctx: ExtensionContext, ref: string) => (branchOf(ctx.sessionManager) as Stored[]).filter((entry) => entry.customType === "result-cap" && entry.data?.ref === ref).at(-1)?.data;
 
+/** The `Unknown ref` error, naming the known refs that share the prefix of `ref` up to its last `/`. */
+function unknownRef(ctx: ExtensionContext, ref: string) {
+	const prefix = ref.slice(0, ref.lastIndexOf("/") + 1);
+	const known = prefix ? [...new Set((branchOf(ctx.sessionManager) as Stored[]).flatMap((entry) => (entry.customType === "result-cap" && entry.data?.ref.startsWith(prefix) ? [entry.data.ref] : [])))] : [];
+	return reply(`Unknown ref ${ref}${known.length ? `. Known refs with prefix ${prefix}: ${known.join(", ")}` : ""}`, true);
+}
+
 const cell = (row: Row, field: string): string => {
 	const value = row.values[field];
 	return typeof value === "string" ? value : JSON.stringify(value) ?? "";
@@ -134,7 +141,7 @@ export default function (pi: ExtensionAPI) {
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
 			const stored = lookup(ctx, params.ref);
-			if (!stored) return reply(`Unknown ref ${params.ref}`, true);
+			if (!stored) return unknownRef(ctx, params.ref);
 			let selected: string;
 			try {
 				selected = select(stored.text, params.pattern);
@@ -164,7 +171,7 @@ export default function (pi: ExtensionAPI) {
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
 			const stored = lookup(ctx, params.ref);
-			if (!stored) return reply(`Unknown ref ${params.ref}`, true);
+			if (!stored) return unknownRef(ctx, params.ref);
 			const list = parseRows(stored.text);
 			if (!list) return reply(`Ref ${params.ref} is not a list; use result_fetch`, true);
 			const where = Object.entries(params.where ?? {});
