@@ -199,6 +199,41 @@ describe("compact_now", () => {
 			assert.equal(await refused([sent(text), said("")]), false, text);
 	});
 
+	const deferred = async (refusedBranch: unknown[], endBranch: unknown[]) => {
+		const compacts: { customInstructions: string }[] = [];
+		let branch = refusedBranch;
+		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: any) => (compacts.push(options), options.onComplete()) } });
+		const result = await ext.callTool("compact_now", { instructions: "later summary" });
+		branch = endBranch;
+		await ext.fire("agent_end", { messages: [] });
+		await ext.fire("agent_end", { messages: [] });
+		return { ext, result, compacts };
+	};
+
+	test("runs a compaction refused for a missing reply once the run ends with reply text", async () => {
+		const { ext, result, compacts } = await deferred([user, said("")], [user, said("Because X.", false)]);
+		assert.match(result.content[0].text, /queued/);
+		assert.deepEqual(compacts.map((options) => options.customInstructions), ["later summary"]);
+		assert.match(String(ext.pi.sent[0][0]), /^Compaction finished\./);
+		assert.doesNotMatch(String(ext.pi.sent[0][0]), /no reply yet/);
+	});
+
+	test("drops a queued compaction when the run ends with no reply text", async () => {
+		const { compacts } = await deferred([user, said("")], [user, said("", false)]);
+		assert.deepEqual(compacts, []);
+	});
+
+	test("drops a queued compaction when a later compact_now call goes through", async () => {
+		const compacts: unknown[] = [];
+		let branch = [user, said("")];
+		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: unknown) => compacts.push(options) } });
+		await ext.callTool("compact_now", { instructions: "first" });
+		branch = [user, said("Because X.", false), said("")];
+		await ext.callTool("compact_now", { instructions: "second" });
+		await ext.fire("agent_end", { messages: [] });
+		assert.deepEqual(compacts, []);
+	});
+
 	test("lets a delegate compact without reply text, since it answers through reply", async () => {
 		process.env.PI_CONTEXT_CHILD = "1";
 		try {
