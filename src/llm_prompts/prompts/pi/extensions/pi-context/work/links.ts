@@ -61,6 +61,7 @@ const WAKE_TEXT: Record<string, (detail: string, ref: string) => string | undefi
 	approval: () => "waits on CI approval",
 	"user-approval": (head) => `waits on the user's approval at head ${head}: pin an ask for it`,
 	blocked: () => "is blocked",
+	ready: () => "is ready for review",
 	conflicts: () => "has a merge conflict: rebase it onto its base and push",
 	dequeued: (_, ref) => {
 		const ready = readyCommand(ref);

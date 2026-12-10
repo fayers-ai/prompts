@@ -157,6 +157,17 @@ describe("work link wakes", () => {
 		assert.match((await wakes(1))[0].content, /a: REVIEW-42 has unresolved review findings[^]*a \(its PR has unresolved review findings/);
 	});
 
+	test("a link source's ready event wakes the lead", async () => {
+		let ready: string[] = [];
+		const review = { kind: "review", change: true, match: (ref: string) => (/^REVIEW-\d+$/.test(ref) ? ref : undefined), read: async (refs: string[]) => new Map(refs.map((ref) => [ref, {}])), state: () => "open", events: () => ["open", ...ready] };
+		const events = { on: () => () => {}, emit: (channel: string, data: { reply: (source: object) => void }) => channel === LINK_SOURCES_CHANNEL && data.reply(review) };
+		const { work, wakes } = await lead({ events });
+		await work({ action: "add", key: "a", text: "fix a", ref: "REVIEW-42" });
+		await work({ action: "wait", key: "a", on: "pr" });
+		ready = ["ready"];
+		assert.match((await wakes(1))[0].content, /a: REVIEW-42 is ready for review/);
+	});
+
 	test("a link source whose whole read fails counts no misses on its links", async () => {
 		let reads = 0;
 		const review = { kind: "review", change: true, match: (ref: string) => (/^REVIEW-\d+$/.test(ref) ? ref : undefined), read: async (refs: string[]) => {
