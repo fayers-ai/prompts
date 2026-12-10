@@ -25,7 +25,7 @@ MUST do these steps in order after each change. A failed gate sends you back to 
 1. Gate: integration tests pass, if any exist.
 1. Gate: every change is necessary, maintainable and in scope. Adjust any that are not, add TODOs, and return to step 1.
 1. Commit with a SHORT, meaningful message in the repository's commit style. MUST NOT assume formatting.
-1. If the change affects a running service (e.g. mcp-memory, an MCP server, a daemon), reload it with the project's standard command (e.g. `llm-prompts update`) and smoke test live.
+1. If the change affects a running service (e.g. an MCP server or a daemon), reload it with the project's standard command and smoke test live.
    MUST NOT restart a service by hand when a managed command exists.
 1. Resolve the step's `task/` with any decision (why). Add an outcome line only for what git can't show: where it landed (PR number, merged, deployed), what is unverified, a surprise.
    Each open follow-up becomes its own `planned` `task/`.
