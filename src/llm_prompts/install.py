@@ -4554,11 +4554,24 @@ def _install_pi_packages(
         ):
             continue
         absent = not manifest.parent.exists()
-        if _run_tool([pi, "install", source], _pi_env(), progress_on_stderr=True):
+        if _run_tool(
+            [pi, "install", source], env := _pi_env(), progress_on_stderr=True
+        ):
             log(
                 "error",
                 f"[pi] `pi install {source}` failed. "
-                "Check npm auth (`~/.npmrc`, `npm whoami`).",
+                + (
+                    f"{' and '.join(missing)} not found on PATH. "
+                    "pi uses npm unless `npmCommand` is set."
+                    if (
+                        missing := [
+                            f"`{c}`"
+                            for c in ("npm", "node")
+                            if not shutil.which(c, path=env.get("PATH"))
+                        ]
+                    )
+                    else "Check npm auth (`~/.npmrc`, `npm whoami`)."
+                ),
             )
             failed.append(source)
             continue

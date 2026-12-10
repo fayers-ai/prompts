@@ -3131,6 +3131,43 @@ class TestInstallRoot:
         ]
         assert logged[2][0] == result and "npm:demo@1.0.0" in logged[2][1]
 
+    @pytest.mark.parametrize(
+        ("settings", "absent", "expected"),
+        [
+            ({"npmCommand": ["bun"]}, "npm", "`npm` not found on PATH"),
+            (None, "node", "`node` not found on PATH"),
+            (None, "", "npm whoami"),
+        ],
+    )
+    def test_failure_names_missing_npm_or_node_instead_of_npm_auth(
+        self,
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+        settings: dict[str, object] | None,
+        absent: str,
+        expected: str,
+    ) -> None:
+        fake_subprocess.on("pi", "install", returncode=1)
+        if settings is not None:
+            (tmp_path / "settings.json").write_text(
+                json.dumps(settings), encoding="utf-8"
+            )
+        with (
+            patch("llm_prompts.install._pi_agent_dir", return_value=tmp_path),
+            patch(
+                "llm_prompts.install.shutil.which",
+                side_effect=lambda cmd, path=None: None if cmd == absent else cmd,
+            ),
+            patch("llm_prompts.install.log") as mock_log,
+        ):
+            set_root(tmp_path)
+            failed, _ = _install_pi_packages(["npm:demo@1.0.0"], set())
+
+        error = next(c.args[1] for c in mock_log.call_args_list if c.args[0] == "error")
+        assert failed == ["npm:demo@1.0.0"]
+        assert expected in error
+        assert ("npm whoami" in error) == (not absent)
+
 
 class TestPiVersionDrift:
     @pytest.fixture(autouse=True)
