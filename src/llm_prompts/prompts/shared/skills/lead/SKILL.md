@@ -29,20 +29,20 @@ description: Run a pipeline of delegates that each own one change from request t
   3. Run any pre-push scan the rules require in its own call, then the repo's full test suite, to a pass.
   4. Push its branch and open a draft PR (`gh pr create --draft`) or review, with any agent-review label the repo uses in the create call.
 {% if AGENT == "pi" %}
-  5. Once the PR is open, mark it ready with auto-merge through the repo's own ready or merge command, else mark it ready and enable auto-merge.
+  5. Once the PR is open, mark it ready for review through the repo's own ready command, else with the host's ready action.
      MUST NOT start a watch, even where another skill says to watch CI.
 {% else %}
   5. Wait with one foreground watch on its PR until CI ends, per `watch.md`, with a timeout.
-     On a pass, mark it ready with auto-merge through the repo's own ready or merge command, else mark it ready and enable auto-merge.
+     On a pass, mark it ready for review through the repo's own ready command, else with the host's ready action.
      Re-arm that watch until it merges.
 {% endif %}
-     Before marking it ready, add an owner-review label where the repo needs one.
-     A PR left for the user's review or merge MUST be marked ready per the repo's ready command and carry that label,
-     never a draft, an agent-review label or none.
-     MUST label it per the `llm-prompts` skill's `contribute.md` before the ask.
+     MUST enable auto-merge only where the repo's docs or config, or the user, ask for it. The repo's own ready command MAY enable it.
+     Before marking it ready, add any owner-review label the repo's docs or config name.
+     A PR left for the user's review or merge MUST be marked ready, never a draft, and MUST NOT carry an agent-review label.
+     In a repo `llm-prompts contribute` manages, MUST label it per the `llm-prompts` skill's `contribute.md` before the ask.
   6. CI failures, review comments and conflicts -> MUST have the writer fix or rebase, back to step 2, until it merges.
      MUST NOT rebase by hand where the repo's automation rebases auto-merge PRs. Otherwise rebase it on the base.
-     After rebasing a ready PR, MUST rerun its ready command: a merge-queue removal turns auto-merge off.
+     After rebasing a ready auto-merge PR, MUST rerun its ready command: a merge-queue removal turns auto-merge off.
 {% if AGENT == "pi" %}
   7. Reply with one line: the PR number and its merge state.
      The lead resumes this owner on each CI failure, review comment or conflict, for step 6.
