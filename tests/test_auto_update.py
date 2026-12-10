@@ -392,9 +392,11 @@ def test_a_successful_run_clears_an_old_failure(
 def test_a_killed_run_records_the_signal_as_a_failure(
     unblocked: Path, fake_subprocess: FakeSubprocess
 ) -> None:
-    fake_subprocess.on_match(_is_update, returncode=-signal.SIGXCPU)
+    fake_subprocess.on_match(
+        _is_update, stdout="Installing pi...\n", returncode=-signal.SIGKILL
+    )
     auto_update.run()
-    assert auto_update.failure("v2") == "The update was killed by SIGXCPU."
+    assert auto_update.failure("v2") == "The update was killed by SIGKILL."
 
 
 def test_start_lifts_the_hook_cpu_limit_for_the_detached_runner(
