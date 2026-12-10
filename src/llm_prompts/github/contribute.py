@@ -33,7 +33,12 @@ from ..common.exit_reason import ExitReason
 from ..common.jsonfile import write_json_atomic
 from ..git import main_sync, worktrees
 from ..git.conflict.base import base_conflict
-from ..git.network import run_with_retries, with_pr_create_retries, with_retries
+from ..git.network import (
+    raise_showing_stderr,
+    run_with_retries,
+    with_pr_create_retries,
+    with_retries,
+)
 from ..git.snapshot import (
     Diff,
     Snapshot,
@@ -2102,7 +2107,7 @@ def _open_pr(
         )
     except subprocess.CalledProcessError as error:
         if "already exists" not in (error.stderr or ""):
-            raise
+            raise_showing_stderr(error)
         return _pr_number_of(repo, branch), True
     return int(_PR_URL_NUMBER.search(url)[1]), False  # type: ignore[index]
 
