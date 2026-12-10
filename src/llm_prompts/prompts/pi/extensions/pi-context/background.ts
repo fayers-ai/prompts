@@ -1,7 +1,7 @@
 // Tracks background fork runs: wakes an idle main session when one finishes, unless every finished run ended done or found-it and linked a PR to the work ask it staffs, outside a team and AFK, delivers results that arrive during a run at the end of its turn, holds a headless session until they finish and notes a fork that runs long.
 // Config: llmPrompts.forks.checkInMinutes in pi settings (minutes a fork runs before the next tool result names it, default 15; 0 turns the note off) and llmPrompts.forks.checkInTurns (the next tool result names a fork each time its turns pass a multiple of this, default 25; 0 turns the note off)
 // Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
-import { staffNudge } from "./work/nudge.ts";
+import { staffLine } from "./work/nudge.ts";
 import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { clickToOpen, forgetClick } from "./click-open.ts";
@@ -49,6 +49,9 @@ const POOLS: Pool[] = ["writer", "reader"];
 /** Each pool's fork limit, the forks running in it in the whole delegate tree when known, the work note, whether AFK is on, for the digest's slots note, and the work ask a resumed fork staffs. */
 export type Capacity = { limit: (pool: Pool) => number; live?: (pool: Pool) => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; queuedAsks?: () => string[]; workWakes?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
 
+/** The free writer and reader slots. Without a live count, a pool counts the `running` forks of its roles, and the stubs built for it. */
+const freeSlots = (capacity: Capacity, running: { role: string; stub?: Pool | true }[]) => POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (typeof run.stub === "string" ? run.stub : ROLES[run.role as keyof typeof ROLES]?.writes ? "writer" : "reader") === pool).length)));
+
 const AFK_SKILL_READ = /(^|\/)afk\/SKILL\.md$/;
 const AFK_SKILL_COMMAND = /^(<skill name="afk"|\/skill:afk(\s|$))/;
 
@@ -79,8 +82,8 @@ export class Background {
 	private runFailed = false;
 	/** The unread line of each run in a digest main has received but not yet settled on. */
 	private delivered = new Map<string, string>();
-	/** Whether main got the idle nudge since a fork last started or the user last wrote. */
-	private nudged = false;
+	/** The idle nudge main last got since a fork last started or the user last wrote. */
+	private nudged: string | undefined;
 	/** Whether main's session has no UI, where AFK adds no idle or staffing nudge. */
 	headless = false;
 	/** Whether the session is shutting down, where a finished run starts no turn. */
@@ -105,7 +108,7 @@ export class Background {
 	track(runId: string): AbortSignal {
 		const controller = new AbortController();
 		this.controllers.set(runId, controller);
-		this.nudged = false;
+		this.nudged = undefined;
 		return controller.signal;
 	}
 
@@ -210,18 +213,22 @@ export class Background {
 		const live = this.registry.live();
 		const queued = live.filter((run) => run.queued).length;
 		const running = live.length - queued;
-		const footer = `${running} fork${running === 1 ? "" : "s"} still running${queued ? `, ${queued} queued` : ""}.${this.slotsNote(live.filter((run) => !run.queued))}${this.workNote()}`;
+		const started = live.filter((run) => !run.queued);
+		const footer = `${running} fork${running === 1 ? "" : "s"} still running${queued ? `, ${queued} queued` : ""}.${this.slotsNote(started)}${this.workNote()}${this.staffNote(started)}`;
 		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: unread.some(showsUser), details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
 	}
 
-	/** While AFK is on with no fork live here or in another pi process and a writer slot free, a results message telling main to staff open work, once until a fork starts or `userWrote` is called. */
+	/** While AFK is on with a writer slot free, a results message telling main to staff open work: with no fork live here or in another pi process, or with forks live and work below its cap. It comes once per change in forks, slots or work, until a fork starts or `userWrote` is called. */
 	idleNudge(): { customType: string; content: string; display: false } | undefined {
-		if (this.registry.live().length) return void (this.nudged = false);
 		if (!this.capacity?.afk?.() || this.headless) return undefined;
-		if (this.runsLiveElsewhere()) return void (this.nudged = false);
-		if (this.nudged || !this.capacity.limit("writer")) return undefined;
-		this.nudged = true;
-		return { customType: RESULTS_TYPE, content: `0 forks running while AFK.${this.slotsNote([])}${this.workNote()}`, display: false };
+		const live = this.registry.live();
+		if (!live.length && this.runsLiveElsewhere()) return void (this.nudged = undefined);
+		const [started, queued] = [live.filter((run) => !run.queued), live.filter((run) => run.queued).length];
+		const staff = this.staffNote(started);
+		if (!this.capacity.limit("writer") || (live.length && !staff)) return void (this.nudged = undefined);
+		const content = `${started.length} fork${started.length === 1 ? "" : "s"} running${queued ? `, ${queued} queued,` : ""} while AFK.${this.slotsNote(started)}${this.workNote()}${staff}`;
+		if (content === this.nudged) return undefined;
+		return { customType: RESULTS_TYPE, content: (this.nudged = content), display: false };
 	}
 
 	/** Whether another live pi process runs a fork: a lost run here, or one it started later, by the latest record that process saved to the session file. */
@@ -233,7 +240,7 @@ export class Background {
 
 	/** Lets the idle nudge fire again after a user message. */
 	userWrote() {
-		this.nudged = false;
+		this.nudged = undefined;
 	}
 
 	/** A space and the capacity's work note, or "" with none. */
@@ -242,12 +249,19 @@ export class Background {
 		return note ? ` ${note}` : "";
 	}
 
-	/** ` [slots: W writer, R reader free]`, with a nudge while AFK is on and a writer slot is free: to staff open work, or at the work cap to `work wait` asks that only wait on CI, review or merge. Without a live count, a pool counts the `running` forks of its roles, and the stubs built for it. "" with no capacity. */
+	/** ` [slots: W writer, R reader free]`, with a nudge while AFK is on, a writer slot is free and work is at its cap, to `work wait` asks that only wait on CI, review or merge. "" with no capacity. */
 	private slotsNote(running: { role: string; stub?: Pool | true }[]): string {
 		const capacity = this.capacity;
 		if (!capacity) return "";
-		const [writer, reader] = POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (typeof run.stub === "string" ? run.stub : ROLES[run.role as keyof typeof ROLES]?.writes ? "writer" : "reader") === pool).length)));
-		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() && !this.headless ? (capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : `: ${staffNudge(capacity.queuedAsks?.() ?? [])}`) : ""}]`;
+		const [writer, reader] = freeSlots(capacity, running);
+		return ` [slots: ${writer} writer, ${reader} reader free${writer && capacity.afk?.() && !this.headless && capacity.workFull?.() ? ", work full: with a writer slot free, `work wait` with on pr each ask whose fork finished and whose PR only waits on CI, review or merge" : ""}]`;
+	}
+
+	/** While AFK is on with a UI, a writer slot free and work below its cap, a newline and the line telling main it must staff each free writer slot, else "". */
+	private staffNote(running: { role: string; stub?: Pool | true }[]): string {
+		const capacity = this.capacity;
+		const [writer] = capacity?.afk?.() && !this.headless && !capacity.workFull?.() ? freeSlots(capacity, running) : [0];
+		return writer ? `\n${staffLine(writer, capacity!.queuedAsks?.() ?? [])}` : "";
 	}
 
 	/** One line per live fork whose turns passed a further multiple of `turnLimit` (0 for none), or that ran `intervalMs` (0 for none) since it started or was last noted, with its turns and last tool call. A queued fork, or one with an `llm-prompts watch` call still running, is skipped. Undefined when none. */
