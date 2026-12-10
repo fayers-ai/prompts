@@ -269,7 +269,7 @@ export default function (pi: ExtensionAPI) {
 			task: Type.Optional(Type.String({ description: "The planned memory task/ name, for add" })),
 			before: Type.Optional(Type.String({ description: "The queued ask to move key in front of, for move. Omit to move key first" })),
 			on: Type.Optional(Type.Union([Type.Literal("user"), Type.Literal("pr")], { description: "For wait: user (default), or pr when the ask waits only on its PR's CI, review or merge" })),
-			ref: Type.Optional(Type.String({ description: "For link, unlink and add: a GitHub PR or issue URL, owner/repo#N, or any ticket, CR or URL" })),
+			ref: Type.Optional(Type.String({ description: "For link, unlink and add: a GitHub PR or issue URL, owner/repo#N, or any other ticket or URL" })),
 			kind: Type.Optional(Type.Union([Type.Literal("pr"), Type.Literal("issue")], { description: "For link of owner/repo#N: whether N is a PR or an issue. Read from GitHub when left out" })),
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {

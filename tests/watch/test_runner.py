@@ -166,7 +166,7 @@ def test_watch_follow_reports_labels_added_on_consecutive_polls(
     ]
 
 
-class CrLikeSource:
+class ReviewLikeSource:
     default_interval = 0.0
     aliases: ClassVar[dict[str, list[str]]] = {
         "merged": ["merged=true"],
@@ -178,7 +178,7 @@ class CrLikeSource:
         self.states, self.state = iter(states), states[0]
 
     def describe(self) -> str:
-        return "cr"
+        return "review"
 
     def poll(self) -> Fields:
         self.state = next(self.states, self.state)
@@ -190,16 +190,16 @@ class CrLikeSource:
     [
         (
             ["update", "merged"],
-            ["cr: update (approvals=a)", "cr: merged (merged=true)"],
+            ["review: update (approvals=a)", "review: merged (merged=true)"],
         ),
-        (["update"], ["cr: update (approvals=a)", "cr: merged=true"]),
+        (["update"], ["review: update (approvals=a)", "review: merged=true"]),
     ],
 )
 def test_watch_follow_exits_after_printing_a_terminal_state(
     capsys: pytest.CaptureFixture[str], untils: list[str], expected: list[str]
 ) -> None:
     states = [("", "false"), ("a", "false"), ("a", "false"), ("a", "true")]
-    source = CrLikeSource(*states)
+    source = ReviewLikeSource(*states)
 
     assert watch([source], untils, interval=0, timeout=5, follow=True) == 0
     assert capsys.readouterr().out.splitlines() == expected
@@ -209,16 +209,16 @@ def test_watch_follow_exits_after_printing_a_terminal_state(
 def test_watch_follow_prints_every_condition_that_matches_in_one_poll(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    class OpenCr(CrLikeSource):
+    class OpenReview(ReviewLikeSource):
         terminal: ClassVar[list[str]] = []
 
-    source = OpenCr(("", "false"), ("a", "true"), ("a", "true"))
+    source = OpenReview(("", "false"), ("a", "true"), ("a", "true"))
 
     untils = ["update", "merged"]
     assert watch([source], untils, interval=0, timeout=10, follow=True) == 124
     assert capsys.readouterr().out.splitlines()[:-1] == [
-        "cr: update (approvals=a)",
-        "cr: merged (merged=true)",
+        "review: update (approvals=a)",
+        "review: merged (merged=true)",
     ]
 
 
@@ -226,12 +226,12 @@ def test_watch_follow_prints_every_condition_that_matches_in_one_poll(
 def test_watch_follow_prints_a_terminal_state_that_matches_with_an_until(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    source = CrLikeSource(("", "false"), ("a", "true"))
+    source = ReviewLikeSource(("", "false"), ("a", "true"))
 
     assert watch([source], ["update"], interval=0, timeout=5, follow=True) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "cr: update (approvals=a)",
-        "cr: merged=true",
+        "review: update (approvals=a)",
+        "review: merged=true",
     ]
 
 
@@ -239,14 +239,16 @@ def test_watch_follow_prints_a_terminal_state_that_matches_with_an_until(
 def test_watch_follow_keeps_watching_until_every_source_is_terminal(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    done = CrLikeSource(("", "false"), ("a", "true"))
-    open_ = CrLikeSource(("", "false"), ("", "false"), ("", "false"), ("b", "false"))
+    done = ReviewLikeSource(("", "false"), ("a", "true"))
+    open_ = ReviewLikeSource(
+        ("", "false"), ("", "false"), ("", "false"), ("b", "false")
+    )
 
     assert watch([done, open_], ["update"], interval=0, timeout=10, follow=True) == 124
     assert capsys.readouterr().out.splitlines()[:-1] == [
-        "cr: update (approvals=a)",
-        "cr: merged=true",
-        "cr: update (approvals=b)",
+        "review: update (approvals=a)",
+        "review: merged=true",
+        "review: update (approvals=b)",
     ]
 
 

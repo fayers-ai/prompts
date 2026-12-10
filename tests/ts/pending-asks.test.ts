@@ -88,10 +88,10 @@ describe("pending asks", () => {
 	test("an answered ask_user call that names no pinned ask leaves every ask open", async () => {
 		const { ext, ctx, lastWidget } = await load();
 		await ext.callTool("asks", { action: "add", text: "review prompts#1767", options }, ctx);
-		await ext.callTool("asks", { action: "add", text: "publish the CR", options }, ctx);
+		await ext.callTool("asks", { action: "add", text: "publish the release", options }, ctx);
 		await ext.fire("tool_call", { toolCallId: "u1", toolName: "ask_user", input: { question: "Which option should I build (a11 or a2x)?" } }, ctx);
 		await ext.fire("tool_result", { toolCallId: "u1", toolName: "ask_user", content: [{ type: "text", text: "1" }], details: { cancelled: false }, isError: false }, ctx);
-		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 2 \u00b7 /answer", " a1  review prompts#1767 [Nova / Vega]", " a2  publish the CR [Nova / Vega]"]);
+		assert.deepEqual(lastWidget(), ["Pending asks \u00b7 2 \u00b7 /answer", " a1  review prompts#1767 [Nova / Vega]", " a2  publish the release [Nova / Vega]"]);
 	});
 
 	test("each ask stays on one line, cut with an ellipsis, under a header that counts the asks", async () => {
