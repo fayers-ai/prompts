@@ -92,6 +92,11 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
             isinstance(entry_type, str) and entry_type
         ):
             errors.append(f"{where} session_entry must be a non-empty string")
+        context = entry.get("context", [])
+        if not (isinstance(context, list) and all(isinstance(n, str) for n in context)):
+            errors.append(f"{where} context must be a list of source names")
+        if not isinstance(entry.get("isolate", False), bool):
+            errors.append(f"{where} isolate must be true or false")
     return errors
 
 
@@ -109,6 +114,8 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
             "scope": entry.get("scope", "lead"),
             "enabled": entry.get("enabled", True),
             "sessionEntry": entry.get("session_entry", ""),
+            "context": entry.get("context", []),
+            "isolate": entry.get("isolate", False),
         }
         for entry in config.get("watchers", [])
     ] or None

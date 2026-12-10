@@ -1,5 +1,5 @@
 // Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
-import { RECENT_FINDINGS, deltaLine, findingLine, freshState, missingModel, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
+import { INVALID_JSON, RECENT_FINDINGS, askGrouped, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, sourceNotes, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher.js'
 
 const WATCHERS_FILE = new URL('../../watchers.json', import.meta.url).pathname
 
@@ -21,15 +21,20 @@ const turnLines = (messages) =>
 
 /** Asks one model about the turn for these watchers, and keeps their findings for the next prompt. */
 async function ask($, model, group, turn) {
-  const answer = await $.model.complete({ model, system: watcherPrompt(group), prompt: turn }).catch((error) => ({ isAnswered: false, reason: String(error) }))
-  const found = answer.isAnswered ? watcherFindings(answer.text ?? '', group) : undefined
-  if (!found) notices.push(`${group.map(({ label }) => label).join(' and ')} call failed: ${answer.reason ?? 'the reply is not valid JSON'}`)
-  for (const watcher of group) {
-    const state = states.get(watcher.name)
-    const lines = (found?.[watcher.name] ?? []).map(findingLine(watcher))
-    state.calls++
-    state.recent = [...state.recent, ...lines].slice(-RECENT_FINDINGS)
-    findings.push(...lines)
+  const attempt = async (each) => {
+    const answer = await $.model.complete({ model, system: watcherPrompt(each) + (await knownWork(each, turn)), prompt: turn }).catch((error) => ({ isAnswered: false, reason: String(error) }))
+    const found = answer.isAnswered ? watcherFindings(answer.text ?? '', each) : undefined
+    return { found, failure: found ? undefined : (answer.reason ?? INVALID_JSON) }
+  }
+  for (const { watchers: each, call, retried } of await askGrouped(attempt, group)) {
+    if (call.failure && !retried) notices.push(`${each.map(({ label }) => label).join(' and ')} call failed: ${call.failure}`)
+    for (const watcher of each) {
+      const state = states.get(watcher.name)
+      const lines = (call.found?.[watcher.name] ?? []).map(findingLine(watcher))
+      state.calls++
+      state.recent = [...state.recent, ...lines].slice(-RECENT_FINDINGS)
+      findings.push(...lines)
+    }
   }
   $.ui.invalidate('ui.render')
 }
@@ -46,8 +51,8 @@ export async function watchTurn($, e) {
   seen = messages.length
   inFlight = true
   const turn = turnLines(fresh).join('\n')
-  const models = [...new Set(live.map(({ model }) => model))]
-  Promise.all(models.map((model) => ask($, model, live.filter((watcher) => watcher.model === model), turn))).finally(() => {
+  const keys = [...new Set(live.map(groupKey))]
+  Promise.all(keys.map((key) => live.filter((watcher) => groupKey(watcher) === key)).map((group) => ask($, group[0].model, group, turn))).finally(() => {
     inFlight = false
   })
 }
@@ -62,7 +67,11 @@ async function readConfig($) {
 }
 
 const summary = (watcher) =>
-  [`${watcher.label}: ${watcher.on ? watcher.model || 'no model' : 'off'}, ${states.get(watcher.name).calls} calls`, ...states.get(watcher.name).recent].join('\n')
+  [
+    `${watcher.label}: ${watcher.on ? watcher.model || 'no model' : 'off'}, ${states.get(watcher.name).calls} calls`,
+    ...states.get(watcher.name).recent,
+    ...sourceNotes(watcher),
+  ].join('\n')
 
 /** Reads the watcher settings and adds /watcher. */
 export async function loadWatchers($) {

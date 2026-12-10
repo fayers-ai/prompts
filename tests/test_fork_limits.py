@@ -119,6 +119,8 @@ ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
                         "scope": "maintenance",
                         "enabled": True,
                         "sessionEntry": "forgetting-findings",
+                        "context": [],
+                        "isolate": False,
                     }
                 ],
             },
@@ -292,6 +294,7 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
             {"name": "x", "flags": {}, "scope": "everywhere", "session_entry": ""},
             {"name": "ok", "flags": {"a": "b"}},
             {"name": "ok", "flags": {"a": "b"}},
+            {"name": "z", "flags": {"a": "b"}, "context": "issues", "isolate": 1},
         ]
     }
     assert watcher_errors(config) == [
@@ -300,6 +303,8 @@ def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
         "[[watchers]] entry 2 scope must be one of lead, maintenance",
         "[[watchers]] entry 2 session_entry must be a non-empty string",
         "[[watchers]] entry 4 name ok is already taken",
+        "[[watchers]] entry 5 context must be a list of source names",
+        "[[watchers]] entry 5 isolate must be true or false",
     ]
 
 
