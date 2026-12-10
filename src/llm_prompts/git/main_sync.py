@@ -876,13 +876,23 @@ def _resolution_file(work: Path) -> Path:
     )
 
 
-def _record_resolution(repo: Path) -> None:
+def _record_resolution(repo: Path, replays: Collection[str]) -> None:
     """Record the hand resolution left in the resolve worktree with git rerere, and store its staged tree under the ref its merge names.
+
+    A worktree with unresolved conflicts whose merge replays none of ``replays``, the commits this rebuild replays, is removed instead.
 
     Raises:
         _Stopped: The worktree has unresolved conflicts, changes that are not staged, ignored files, or names no merge.
     """
     work = resolve_worktree(repo)
+    if (
+        work.exists()
+        and run_git(work, "ls-files", "--unmerged").stdout
+        and (named := _resolution_file(work)).exists()
+        and named.read_text(encoding="utf-8").split("/")[-2]
+        not in _read(repo, "rev-parse", *(f"{rev}^{{tree}}" for rev in replays)).split()
+    ):
+        _read(repo, "worktree", "remove", "--force", str(work))
     if not work.exists():
         return
     drop = f"git worktree remove --force {shlex.quote(str(work))}"
@@ -901,10 +911,11 @@ def _record_resolution(repo: Path) -> None:
     if any(not line.startswith("!!") for line in unstaged):
         raise _Stopped(f"{work} has changes that are not staged; {_RESOLVE_STEPS}")
     if unstaged:
-        names = ", ".join(line[3:] for line in unstaged[:_IGNORED_NAMES])
-        more = ", ..." if len(unstaged) > _IGNORED_NAMES else ""
         raise _Stopped(
-            f"ignored files block {work}: {names}{more}; move or delete them, then rerun"
+            f"ignored files block {work}:"
+            f" {', '.join(line[3:] for line in unstaged[:_IGNORED_NAMES])}"
+            f"{', ...' if len(unstaged) > _IGNORED_NAMES else ''}"
+            "; move or delete them, then rerun"
         )
     if not (named := _resolution_file(work)).exists():
         raise _Stopped(
@@ -1290,7 +1301,7 @@ def rebuild_local(
 ) -> SyncResult:
     """Move local main onto ``base`` with its local commits replayed, some swapped for squashes or dropped, plus new squashes.
 
-    A replay whose conflict has no recorded resolution stops the rebuild and leaves its merge in ``resolve_worktree``. The next rebuild records the hand resolution staged there with git rerere, and stores its whole tree for that merge, which it replays onto main. The worktree stays until main holds its resolution, and a rebuild stops while it holds changes that are not staged.
+    A replay whose conflict has no recorded resolution stops the rebuild and leaves its merge in ``resolve_worktree``. The next rebuild records the hand resolution staged there with git rerere, and stores its whole tree for that merge, which it replays onto main. The worktree stays until main holds its resolution, or while its conflicts are unresolved until the rebuild replays its merge no more, and a rebuild stops while it holds changes that are not staged.
 
     Args:
         repo: The local clone, on its main branch.
@@ -1315,9 +1326,15 @@ def rebuild_local(
         branch = _read(repo, "symbolic-ref", "--short", "-q", "HEAD").strip()
         if branch != "main":
             raise _Bail(f"{repo} has {branch or 'no branch'} checked out, not main")
-        _record_resolution(repo)
-        keep = resolve_worktree(repo)
         merge_base = _read(repo, "merge-base", "HEAD", base).strip()
+        _record_resolution(
+            repo,
+            [
+                *(squash.tip for squash in (*substitutions.values(), *additions)),
+                *(commit.sha for commit in _local_commits(repo, merge_base)),
+            ],
+        )
+        keep = resolve_worktree(repo)
         head, tip = _read(repo, "rev-parse", "HEAD", base).split()
         replayed = 0
         copied: list[str] = []
