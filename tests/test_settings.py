@@ -531,3 +531,73 @@ def test_parse_value_rejects_a_list_that_is_not_whole_numbers(text: str) -> None
 
     with pytest.raises(ValueError, match=r"context\.pace_minutes must be"):
         parse_value(setting, text)
+
+
+def test_get_prints_default_and_configured_value(
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _run(monkeypatch, "get", "telemetry.enabled") in (None, 0)
+    assert capsys.readouterr().out == "true\n"
+
+    _write_config(isolated_config_dir, "[telemetry]\nenabled = false\n")
+    assert _run(monkeypatch, "get", "telemetry.enabled") in (None, 0)
+    assert capsys.readouterr().out == "false\n"
+
+
+def test_set_writes_value_and_keeps_other_content(
+    isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_config(
+        isolated_config_dir,
+        "# my notes\n[update]\nauto = false  # keep\n[telemetry]\nenabled = true\n",
+    )
+
+    assert _run(monkeypatch, "set", "telemetry.enabled=false") in (None, 0)
+
+    assert (isolated_config_dir / "config.toml").read_text(encoding="utf-8") == (
+        "# my notes\n[update]\nauto = false  # keep\n[telemetry]\nenabled = false\n"
+    )
+
+
+def test_set_creates_missing_table_and_file(
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _run(monkeypatch, "set", "reviews.max_in_flight=7") in (None, 0)
+
+    assert (isolated_config_dir / "config.toml").read_text(encoding="utf-8") == (
+        "[reviews]\nmax_in_flight = 7\n"
+    )
+    assert _run(monkeypatch, "get", "reviews.max_in_flight") in (None, 0)
+    assert capsys.readouterr().out.endswith("7\n")
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    [
+        "telemetry.nope=1",
+        "nope.enabled=true",
+        "telemetry.enabled",
+        "telemetry.enabled=maybe",
+        "reviews.max_in_flight=many",
+    ],
+)
+def test_set_rejects_bad_input_and_leaves_file(
+    isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch, assignment: str
+) -> None:
+    _write_config(isolated_config_dir, "[update]\nauto = false\n")
+
+    assert _run(monkeypatch, "set", assignment) not in (None, 0)
+
+    assert (isolated_config_dir / "config.toml").read_text(encoding="utf-8") == (
+        "[update]\nauto = false\n"
+    )
+
+
+def test_get_rejects_unknown_key(
+    isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _run(monkeypatch, "get", "telemetry.nope") not in (None, 0)

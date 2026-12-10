@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 from . import telemetry_core
 from .benchmark.cli.arguments import add_arguments as add_benchmark_arguments
 from .common import telemetry
+from .config.cmd.settings import add_settings_commands, run_settings_command
 from .common.cli.parser import SubcommandErrorParser
 from .common.console import log
 from .common.exit_reason import ExitReason, Reason, error_kind
@@ -1572,11 +1573,7 @@ def _run_command(
         "settings",
         help="Print the config file's tools, plugins and settings, its errors and the files the tools left at their old paths.",
     )
-    settings_parser.add_argument(
-        "--check",
-        action="store_true",
-        help="Print the config even in a terminal instead of opening the editor.",
-    )
+    add_settings_commands(settings_parser)
     update_parser = subparsers.add_parser(
         "update",
         help="Check for and list updates, then update all installed agents and restart services.",
@@ -2135,9 +2132,7 @@ def _run_command(
             _print_held(held)
             raise ExitReason("partial_update", code=PARTIAL_UPDATE_EXIT)
     elif args.command == "settings":
-        from .config.settings import run as run_settings
-
-        run_settings(check=args.check)
+        run_settings_command(args)
     elif args.command == "uninstall":
         from .install import uninstall
 
