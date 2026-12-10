@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
 from llm_prompts.watch.core import runner
 from llm_prompts.watch.core.runner import watch
 from llm_prompts.watch.core.source import Fields, WatchError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @pytest.fixture
@@ -332,3 +335,40 @@ def test_watch_follow_fails_after_repeated_consecutive_poll_failures() -> None:
     source = FlakySource("a", "x", *[None] * runner.MAX_CONSECUTIVE_FAILURES)
 
     assert watch([source], ["state=done"], interval=0, timeout=50, follow=True) == 1
+
+
+def flaky_discovery(*runs: list[StubSource] | None) -> Callable[[], list[StubSource]]:
+    script = iter(runs)
+
+    def listed() -> list[StubSource]:
+        found = next(script, [])
+        if found is None:
+            raise WatchError("GitHub request failed.")
+        return found
+
+    return listed
+
+
+@pytest.mark.usefixtures("loop_clock")
+def test_watch_follow_retries_a_failed_discovery_on_the_next_poll(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    listed = flaky_discovery(None, [StubSource("pr", "open", "done")])
+
+    assert (
+        watch([], ["state=done"], interval=0, timeout=10, follow=True, discover=listed)
+        == 124
+    )
+    captured = capsys.readouterr()
+    assert "pr: state=done" in captured.out
+    assert captured.err.count("GitHub request failed.") == 1
+
+
+@pytest.mark.usefixtures("loop_clock")
+def test_watch_follow_fails_after_repeated_consecutive_discovery_failures() -> None:
+    listed = flaky_discovery(*[None] * runner.MAX_CONSECUTIVE_FAILURES)
+
+    assert (
+        watch([], ["state=done"], interval=0, timeout=50, follow=True, discover=listed)
+        == 1
+    )

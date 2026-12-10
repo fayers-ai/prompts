@@ -14,6 +14,7 @@ from .store import Persisted
 
 EXIT_TIMEOUT = 124
 MAX_CONSECUTIVE_FAILURES = 5
+DISCOVERY = -1
 
 
 def _timeout_text(fields: Fields) -> str:
@@ -44,29 +45,29 @@ def _report(
     print(text, flush=True)
 
 
-def _poll(
-    source: Source,
+def _attempt[T](
+    call: Callable[[], T],
     failures: list[Exception],
     streaks: dict[int, int],
-    index: int,
+    key: int,
     follow: bool,
-) -> Fields | None:
-    """Return the source's fields, or None after a failure.
+) -> T | None:
+    """Return the call's result, or None after a failure.
 
-    The error goes to failures, except in follow mode while the source's consecutive
+    The error goes to failures, except in follow mode while the call's consecutive
     failures stay under the limit: then it is logged and retried on the next poll.
     """
     try:
-        fields = source.poll()
+        result = call()
     except Exception as error:
-        streaks[index] = streaks.get(index, 0) + 1
-        if follow and streaks[index] < MAX_CONSECUTIVE_FAILURES:
+        streaks[key] = streaks.get(key, 0) + 1
+        if follow and streaks[key] < MAX_CONSECUTIVE_FAILURES:
             print(f"watch: {error} Retrying.", file=sys.stderr)
         else:
             failures.append(error)
         return None
-    streaks[index] = 0
-    return fields
+    streaks[key] = 0
+    return result
 
 
 def _fresh(
@@ -139,9 +140,10 @@ def _poll_until_done(
         failures: list[Exception] = []
         if discover:
             watched = {sources[index].describe() for index in waiting}
-            waiting += add([s for s in discover() if s.describe() not in watched])
+            found = _attempt(discover, failures, streaks, DISCOVERY, follow) or []
+            waiting += add([s for s in found if s.describe() not in watched])
         for index in waiting[:]:
-            current = _poll(sources[index], failures, streaks, index, follow)
+            current = _attempt(sources[index].poll, failures, streaks, index, follow)
             if current is None:
                 continue
             currents[index] = current
