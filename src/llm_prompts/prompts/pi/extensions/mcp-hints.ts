@@ -11,7 +11,7 @@ const SHAPE_KEY = /^[A-Za-z_$][\w$]{0,39}$/;
 const DISTINCTIVE_NAME = /_|[a-z][A-Z]/;
 const MESSAGE_TYPE = "mcp-hints";
 const CODE_FENCE = /```[\s\S]*?(```|$)/g;
-const LIMITS = { bareName: 8, notes: 3, noteChars: 8000, enumValues: 4, shapeKeys: 8, shapeDepth: 3, shapeChars: 300 };
+const LIMITS = { bareName: 8, notes: 3, noteChars: 8000, enumValues: 4, shapeKeys: 8, shapeDepth: 3, shapeChars: 300, labelChars: 120 };
 
 type Json = Record<string, unknown>;
 type Schema = { name: string; description: string; parameters?: unknown; resultShape?: string; exposure?: string };
@@ -97,13 +97,22 @@ function typeOf(schema: unknown, depth = 0): string | undefined {
 	return options && (options.map((each) => typeOf(each, depth)).find((each) => each !== undefined) ?? "any");
 }
 
-function toolLabel({ name, parameters }: Schema): string {
+/** `name(req*, opt: type)`, with every arg, or with only the required ones when `requiredOnly` is set. */
+function toolLabel({ name, parameters }: Schema, requiredOnly = true): string {
 	const { required, properties } = (parameters ?? {}) as { required?: unknown[]; properties?: Json };
-	const args = (Array.isArray(required) ? required : []).filter((arg) => typeof arg === "string").map((arg) => {
+	const needed = (Array.isArray(required) ? required : []).filter((arg) => typeof arg === "string");
+	const optional = requiredOnly || !isRecord(properties) ? [] : Object.keys(properties).filter((arg) => !needed.includes(arg));
+	const args = [...needed.map((arg) => [arg, `${arg}*`]), ...optional.map((arg) => [arg, arg])].map(([arg, label]) => {
 		const type = argType(properties?.[arg]);
-		return type === undefined || type === "string" ? `${arg}*` : `${arg}*: ${type}`;
+		return type === undefined || type === "string" ? label : `${label}: ${type}`;
 	});
 	return args.length > 0 ? `${bareName(name)}(${args.join(", ")})` : bareName(name);
+}
+
+/** The label the names list shows: every arg where that fits the label length cap, else only the required ones. */
+function listLabel(tool: Schema): string {
+	const full = toolLabel(tool, false);
+	return full.length <= LIMITS.labelChars ? full : toolLabel(tool);
 }
 
 function hintText(tool: Schema): string | undefined {
@@ -164,7 +173,7 @@ function sentState(ctx: ExtensionContext, live: Schema[]): ReturnType<typeof new
 	const state = newState();
 	for (const tool of live) {
 		const line = lines.find((each) => each.startsWith(`${serverOf(tool.name)}: `));
-		if (line && cache[tool.name] && `, ${line.slice(line.indexOf(": ") + 2)}, `.includes(`, ${toolLabel(cache[tool.name])}, `)) state.listed.add(tool.name);
+		if (line && cache[tool.name] && `, ${line.slice(line.indexOf(": ") + 2)}, `.includes(`, ${listLabel(cache[tool.name])}, `)) state.listed.add(tool.name);
 		if (sent.some((content) => content.includes(`Schema of ${tool.name}:`))) state.seen.add(tool.name);
 	}
 	return state;
@@ -220,7 +229,7 @@ export default function (pi: ExtensionAPI) {
 			.slice(0, LIMITS.notes);
 		noted.forEach(({ name }) => state.seen.add(name));
 		const servers = new Map<string, string[]>();
-		unlisted.forEach((tool) => servers.set(serverOf(tool.name)!, [...(servers.get(serverOf(tool.name)!) ?? []), toolLabel(tool)]));
+		unlisted.forEach((tool) => servers.set(serverOf(tool.name)!, [...(servers.get(serverOf(tool.name)!) ?? []), listLabel(tool)]));
 		const names = servers.size > 0 ? [["MCP tools, callable ONLY in codemode as tools.mcp__<server>__<tool>(args), never directly:", ...[...servers].map(([server, labels]) => `${server}: ${labels.join(", ")}`)].join("\n")] : [];
 		const content = [...names, ...noted.map(({ text }) => text)].join("\n\n");
 		return content === "" ? undefined : { message: { customType: MESSAGE_TYPE, content, display: false } };

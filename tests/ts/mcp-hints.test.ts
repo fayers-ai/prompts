@@ -101,7 +101,7 @@ for (const [label, steps, expected] of [
 test("the names list is grouped per server and holds only new, undeclared MCP names", async () => {
 	const all = [SEARCH, tool("docs", "GetPage"), tool("wiki", "find_page"), { name: "read", description: "Reads." }];
 	const steps: Step[] = [["tools", all], ask("one"), ask("two"), ["tools", [...all, tool("docs", "put_page")]], ask("three"), ["session_start", {}], ask("four")];
-	assert.deepEqual((await play(steps, [], ["read", "mcp__wiki__find_page"])).map(names), [[], ["docs: search_pages, GetPage"], [], [], ["docs: put_page"], [], ["docs: search_pages, GetPage, put_page"]]);
+	assert.deepEqual((await play(steps, [], ["read", "mcp__wiki__find_page"])).map(names), [[], ["docs: search_pages(id), GetPage(id)"], [], [], ["docs: put_page(id)"], [], ["docs: search_pages(id), GetPage(id), put_page(id)"]]);
 });
 
 test("the names header says MCP tools are codemode only", async () => {
@@ -111,12 +111,18 @@ test("the names header says MCP tools are codemode only", async () => {
 
 const schema = (properties: string[], required: string[]) => ({ type: "object", properties: Object.fromEntries(properties.map((name) => [name, { type: "string" }])), required });
 
-test("the names list marks required args, taking them from the cache only without a live schema", async () => {
+test("the names list marks required args and lists optional ones, taking them from the cache only without a live schema", async () => {
 	const tools = [tool("docs", "ReadSites", schema(["inputs", "mode"], ["inputs"])), tool("docs", "put_page", schema(["id", "body"], ["id", "body"])), tool("docs", "list_all", schema(["limit"], []))];
 	const connecting = [{ name: tools[0].name, description: "Connecting." }, tool("docs", "get_page", schema(["id"], []))];
 	const [first, second] = (await play([["load", tools], ask("hi"), ["load", connecting], ask("hi")], [])).filter(Boolean);
-	assert.deepEqual(names(first), ["docs: ReadSites(inputs*), put_page(id*, body*), list_all"]);
-	assert.deepEqual(names(second), ["docs: ReadSites(inputs*), get_page"]);
+	assert.deepEqual(names(first), ["docs: ReadSites(inputs*, mode), put_page(id*, body*), list_all(limit)"]);
+	assert.deepEqual(names(second), ["docs: ReadSites(inputs*, mode), get_page(id)"]);
+});
+
+test("the names list keeps only required args where the full label is too long", async () => {
+	const optional = Array.from({ length: 12 }, (_, i) => `option_${i}`);
+	const [result] = await play([ask("hi")], [tool("docs", "search", schema(["query", ...optional], ["query"]))]);
+	assert.deepEqual(names(result), ["docs: search(query*)"]);
 });
 
 for (const [label, property, expected] of [
@@ -200,7 +206,7 @@ for (const [label, event, exposure, codemode] of [
 
 for (const [label, compacted, expected] of [
 	["names and notes in the kept branch are not sent again", false, [[], []]],
-	["names and notes before a compaction are sent again", true, [["docs: search_pages, GetPage"], [NAME]]],
+	["names and notes before a compaction are sent again", true, [["docs: search_pages(id), GetPage(id)"], [NAME]]],
 ] as [string, boolean, [string[], string[]]][]) {
 	test(label, async () => {
 		const tools = [SEARCH, tool("docs", "GetPage")];
