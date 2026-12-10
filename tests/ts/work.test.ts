@@ -501,6 +501,20 @@ describe("work", () => {
 			}
 		});
 
+		test("an ask whose fork ended blocked on the user stays doing when its PR merges", async () => {
+			const registry = Symbol.for("pi-context.registry");
+			(globalThis as any)[registry] = { all: () => [{ name: "w", task: "fix a", work: "a", state: "blocked", endedAt: Date.now() }], live: () => [], onChange: () => () => {} };
+			try {
+				const { work } = await load(1, tempDir("work-agent"));
+				report(prLine("o/r#1", merged));
+				await work({ action: "add", key: "a", text: "fix a" });
+				assert.doesNotMatch(await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/1" }), /its PRs merged/);
+				assert.match(await work({ action: "list" }), /^doing a: fix a/);
+			} finally {
+				delete (globalThis as any)[registry];
+			}
+		});
+
 		test("the PR a finished fork's reply names links to the ask it staffed", async () => {
 			const registry = Symbol.for("pi-context.registry");
 			const listeners: ((run: object) => void)[] = [];
