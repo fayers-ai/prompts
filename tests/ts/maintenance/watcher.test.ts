@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { childReplyReader, maxCallCost, registerSource, toolWatcherPrompt, watcherPrompt, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher.js";
+import { childReplyReader, maxCallCost, registerSource, toolWatcherPrompt, watcherPrompt, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
 
 const FINDINGS = {

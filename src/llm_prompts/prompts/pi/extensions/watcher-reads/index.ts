@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { registerSource } from "../core/watcher.js";
+import { registerSource } from "../core/watcher/index.js";
 import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, shortlist } from "../core/readers/index.js";
 import { installedValue } from "../pi-context/installed.ts";
 import { registryOf } from "../pi-context/registry.ts";

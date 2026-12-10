@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { errorMessage } from "../value/index.js";
-import { childReplyReader, knownWork, maxCallCost, toolWatcherArgs, toolWatcherMcp, toolWatcherMessage, toolWatcherPrompt, watcherFindings } from "../watcher.js";
+import { childReplyReader, knownWork, maxCallCost, toolWatcherArgs, toolWatcherMcp, toolWatcherMessage, toolWatcherPrompt, watcherFindings } from "../watcher/index.js";
 
 const CHILD_TIMEOUT_MS = 120_000;
 export const MAX_CHILD_TURNS = 10;
@@ -25,7 +25,7 @@ const userServers = (agentDir) => {
 
 /**
  * Runs the watcher as a `pi -p` child in `<agentDir>/pi-context/tool-watcher/<name>`, whose `.pi/mcp.json` exposes the MCP servers of its tools directly and turns off the user's other servers, and returns the child's usage, reply text and any failure. It stops a child that runs over CHILD_TIMEOUT_MS, MAX_CHILD_TURNS turns or `maxCost` when that is above zero, and then charges the most cost of a message in flight at the `rates`. PI_WATCHER_PI overrides the pi command.
- * @param {{ agentDir: string, watcher: import("../watcher.js").Watcher, model: string, rates: { input?: number, output?: number } | undefined, extensions: string[], cwd: string, lines: string[], turn: string, known: string, maxCost: number }} run
+ * @param {{ agentDir: string, watcher: import("../watcher/index.js").Watcher, model: string, rates: { input?: number, output?: number } | undefined, extensions: string[], cwd: string, lines: string[], turn: string, known: string, maxCost: number }} run
  */
 async function runToolWatcher({ agentDir, watcher, model, rates, extensions, cwd, lines, turn, known, maxCost }) {
 	const dir = path.join(agentDir, "pi-context", "tool-watcher", watcher.name);
@@ -63,8 +63,8 @@ async function runToolWatcher({ agentDir, watcher, model, rates, extensions, cwd
 	return { ...reply, failure: failure && [failure, stderr.trim()].filter(Boolean).join(": ") };
 }
 
-/** @typedef {import("../watcher.js").Watcher} Watcher */
-/** @typedef {{ cost: number, inputTokens: number, outputTokens: number, found: Record<string, import("../watcher.js").Finding[]>, failure: string | undefined }} ToolWatcherCall */
+/** @typedef {import("../watcher/index.js").Watcher} Watcher */
+/** @typedef {{ cost: number, inputTokens: number, outputTokens: number, found: Record<string, import("../watcher/index.js").Finding[]>, failure: string | undefined }} ToolWatcherCall */
 
 /**
  * Runs the watcher's child and returns its call with the child's usage, with a failed run or a reply that is not valid JSON as a failure.

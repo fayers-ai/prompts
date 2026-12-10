@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { knownWork, registerSource, sourceNotes, watcherRegistry } from "../../src/llm_prompts/prompts/pi/extensions/core/watcher.js";
+import { knownWork, registerSource, sourceNotes, watcherRegistry } from "../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { eventually, forksAgentDir, loadExtension } from "./helpers.ts";
 
 const custom = (entries: object[]) => watcherRegistry((key) => (key === "watchers" ? entries : undefined)).slice(-entries.length);
