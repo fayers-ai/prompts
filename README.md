@@ -268,7 +268,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      305 |        1 |     99% |       547 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       69 |        0 |    100% |           |
-| tests/conftest.py                                                        |      565 |       26 |     95% |190, 384-385, 388, 391, 394, 405, 461, 544-555, 560-562, 580-581, 595, 664-668, 763, 998, 1038, 1048, 1236, 1263 |
+| tests/conftest.py                                                        |      571 |       26 |     95% |190, 396-397, 400, 403, 406, 417, 473, 556-567, 572-574, 592-593, 607, 676-680, 775, 1010, 1050, 1060, 1248, 1275 |
 | tests/contribute/optin/test\_issue\_repos\_opt\_in.py                    |       18 |        0 |    100% |           |
 | tests/contribute/test\_any\_repo.py                                      |      117 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
@@ -354,12 +354,12 @@
 | tests/test\_hooks.py                                                     |     1105 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       71 |        0 |    100% |           |
 | tests/test\_install.py                                                   |     1848 |        0 |    100% |           |
-| tests/test\_install\_agents.py                                           |      681 |        0 |    100% |           |
-| tests/test\_install\_antigravity.py                                      |       62 |        4 |     94% |     20-23 |
+| tests/test\_install\_agents.py                                           |      678 |        0 |    100% |           |
+| tests/test\_install\_antigravity.py                                      |       59 |        4 |     93% |     21-24 |
 | tests/test\_install\_claude.py                                           |      195 |        0 |    100% |           |
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
-| tests/test\_install\_codex.py                                            |      291 |        0 |    100% |           |
-| tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
+| tests/test\_install\_codex.py                                            |      287 |        0 |    100% |           |
+| tests/test\_install\_opencode.py                                         |       61 |        0 |    100% |           |
 | tests/test\_install\_pi.py                                               |     1953 |        1 |     99% |      2854 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
@@ -431,7 +431,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54252** |  **962** | **98%** |           |
+| **TOTAL**                                                                | **54243** |  **962** | **98%** |           |
 
 
 ## Setup coverage badge
