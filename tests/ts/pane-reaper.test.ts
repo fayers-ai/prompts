@@ -558,6 +558,18 @@ describe("session start", () => {
 		assert.deepEqual(sourceTriggers, ["hook"]);
 	});
 
+	test("sweeps the repositories that have fork worktrees, such as the CI repository", async () => {
+		const other = join(root, "other");
+		setEnv({ PI_CONTEXT_STATE_DIR: join(other, "state") });
+		memory.mkdir(join(other, "state", "worktrees", "ci-1a2b3c4d", "slug"));
+		const done = addWorktree("done");
+		world.worktrees = [];
+		world.others[other] = [done];
+		await start(await load());
+		assert.ok(world.gitCalls.includes(`worktree remove ${done.path}`));
+		assert.deepEqual([...new Set(world.removedIn)], [other]);
+	});
+
 	test("sweeps a source repository once when the session runs in one of its linked worktrees", async () => {
 		setEnv();
 		const other = join(root, "other");
