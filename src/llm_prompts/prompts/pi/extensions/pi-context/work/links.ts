@@ -1,12 +1,18 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { hyperlink } from "@earendil-works/pi-tui";
 import { installedValue } from "../installed.ts";
 
 const execFileAsync = promisify(execFile);
 
-/** How often the state of linked PRs and issues is read again at most. */
+/** How often the state of links another extension's source reads is read again at most. GitHub links stream instead. */
 export const LINK_REFRESH_MS = 300_000;
+/** Seconds between the polls of a stream's watch. */
+const STREAM_INTERVAL_S = "60";
+/** How long after a stream's watch ends in error it starts again (PI_CONTEXT_STREAM_RETRY_MS overrides it), doubled on each failure in a row up to STREAM_RETRY_MAX_MS. */
+const STREAM_RETRY_MS = 30_000;
+const retryMs = () => Number(process.env.PI_CONTEXT_STREAM_RETRY_MS) || STREAM_RETRY_MS;
+const STREAM_RETRY_MAX_MS = 600_000;
 const WATCH_TIMEOUT_MS = 120_000;
 const WATCH_TIMEOUT_EXIT = 124;
 const WATCH_MAX_BUFFER_BYTES = 4 * 1024 * 1024;
@@ -141,21 +147,68 @@ async function watchAll(source: string, args: string[], refs: string[], signal?:
 	return states;
 }
 
-/** A GitHub link source for any repo, reading through `llm-prompts watch <source>` with the args `since` gives. */
-const github = (kind: string, path: string, source: string, args: (since?: string) => string[]): Pick<LinkSource, "kind" | "match" | "read"> => ({
-	kind,
-	match(ref, named) {
-		const url = GITHUB_URL.exec(ref);
-		if (url) return url[2] === path ? `${url[1]}#${url[3]}` : undefined;
-		return named === kind && SHORT_REF.test(ref) ? ref : undefined;
-	},
-	read: (refs, signal, since) => watchAll(source, args(since), refs, signal),
-});
+type GithubSource = LinkSource & {
+	/** Starts a long-lived watch of `refs` that calls `onFields` with the fields of a ref each time one of the fields it tracks changes, until `signal` aborts. */
+	stream(refs: string[], onFields: (ref: string, fields: Fields) => void, onFail: () => void, signal: AbortSignal, since?: string): void;
+};
 
-const GITHUB: LinkSource[] = [
-	{ ...github("pr", "pull", "gh-pr", (since) => ["--until", "merged", ...(since ? ["--since", since] : [])]), change: true, state: (f) => PR_STATES.find(([, test]) => test(f))?.[0] ?? "open", events: (f) => [...PR_EVENTS.filter(([, test]) => test(f)).map(([name]) => name), ...(awaitsUser(f) ? [`user-approval ${(f.head ?? "").slice(0, HEAD_LENGTH)}`] : []), ...listed("comment", f.comments)] },
-	{ ...github("issue", "issues", "gh-issue", () => ["--until", "closed"]), state: (f) => (f.closed === "true" ? "closed" : "open"), events: (f) => [f.closed === "true" ? "closed" : "open", ...listed("comment", f.comments), ...listed("pr", f.prs)] },
+/** Runs `llm-prompts watch` with `args` until `signal` aborts, calling `onFields` with each line it prints. A watch that ends in error starts again after a backoff. One that ends cleanly, as it does once every ref reached a terminal state, does not. */
+function follow(args: string[], source: string, onFields: (ref: string, fields: Fields) => void, onFail: () => void, signal: AbortSignal, retry = retryMs()): void {
+	if (signal.aborted) return;
+	const child = spawn("llm-prompts", args, { signal, stdio: ["ignore", "pipe", "ignore"] });
+	child.unref();
+	(child.stdout as unknown as { unref(): void }).unref();
+	let buffer = "";
+	let ended = false;
+	child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+		const lines = (buffer + chunk).split("\n");
+		buffer = lines.pop() ?? "";
+		for (const line of signal.aborted ? [] : lines) {
+			try {
+				const { source: label, fields } = JSON.parse(line) as { source: string; fields: Fields };
+				if (!label.startsWith(`${source} `)) continue;
+				retry = retryMs();
+				onFields(label.slice(source.length + 1), fields);
+			} catch {}
+		}
+	});
+	const end = (failed: boolean) => {
+		if (ended || signal.aborted) return;
+		ended = true;
+		if (!failed) return;
+		onFail();
+		setTimeout(() => follow(args, source, onFields, onFail, signal, Math.min(retry * 2, STREAM_RETRY_MAX_MS)), retry).unref();
+	};
+	child.on("error", () => end(true));
+	child.on("close", (code) => end(code !== 0));
+}
+
+/** A GitHub link source for any repo, reading through `llm-prompts watch <source> --until <until>`, with `--since` where `since` is set, and streaming changes to `fields`. */
+const github = (kind: string, path: string, source: string, until: string, fields: string[], since = false): Omit<GithubSource, "state" | "events"> => {
+	const sinceArgs = (time?: string) => (since && time ? ["--since", time] : []);
+	return {
+		kind,
+		match(ref, named) {
+			const url = GITHUB_URL.exec(ref);
+			if (url) return url[2] === path ? `${url[1]}#${url[3]}` : undefined;
+			return named === kind && SHORT_REF.test(ref) ? ref : undefined;
+		},
+		read: (refs, signal, time) => watchAll(source, ["--until", until, ...sinceArgs(time)], refs, signal),
+		stream: (refs, onFields, onFail, signal, time) =>
+			follow(["watch", source, ...refs, "--follow", ...fields.flatMap((field) => ["--until", `changed:${field}`]), ...sinceArgs(time), "--interval", STREAM_INTERVAL_S, "--json"], source, onFields, onFail, signal),
+	};
+};
+
+const PR_FIELDS = ["state", "merged", "draft", "conflicts", "ci", "review_required", "labels", "head", "dequeued", "blocked", "comments", "approved"];
+const ISSUE_FIELDS = ["state", "closed", "comments", "prs"];
+
+const GITHUB: GithubSource[] = [
+	{ ...github("pr", "pull", "gh-pr", "merged", PR_FIELDS, true), change: true, state: (f) => PR_STATES.find(([, test]) => test(f))?.[0] ?? "open", events: (f) => [...PR_EVENTS.filter(([, test]) => test(f)).map(([name]) => name), ...(awaitsUser(f) ? [`user-approval ${(f.head ?? "").slice(0, HEAD_LENGTH)}`] : []), ...listed("comment", f.comments)] },
+	{ ...github("issue", "issues", "gh-issue", "closed", ISSUE_FIELDS), state: (f) => (f.closed === "true" ? "closed" : "open"), events: (f) => [f.closed === "true" ? "closed" : "open", ...listed("comment", f.comments), ...listed("pr", f.prs)] },
 ];
+
+/** Whether a link's state streams from a long-lived watch, as a GitHub PR or issue does, instead of being read every LINK_REFRESH_MS. */
+export const streamed = (link: Link) => GITHUB.some((source) => source.kind === link.kind);
 
 let bus: { emit(channel: string, data: unknown): void } | undefined;
 
@@ -232,19 +285,30 @@ export async function checkLink(link: Link, cwd: string): Promise<string> {
 export const refLinks = (ref = ""): Link[] => [...new Set(ref.match(GITHUB_URLS) ?? [])].map((url) => parseLink(url));
 
 type Read = { state: string; events: string[]; comments?: string; readAt: string };
+const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+const since = (links: Link[]) => links.flatMap((link) => link.readAt ?? []).sort()[0];
+const toRead = (source: LinkSource, fields: Fields, readAt: string): Read => ({ state: source.state(fields), events: source.events(fields), comments: fields.comments, readAt });
+
+/** Streams the state of the GitHub links of `links`, with one long-lived watch per source, calling `onStates` with the read of a ref each time it changes, until `signal` aborts. A watch that fails passes its links as `missed`. */
+export function streamStates(links: Link[], onStates: (states: Map<string, Read>, missed: Link[]) => void, signal: AbortSignal): void {
+	for (const source of GITHUB) {
+		const own = links.filter((link) => link.kind === source.kind);
+		const refs = [...new Set(own.map((link) => link.ref))];
+		if (refs.length) source.stream(refs, (ref, fields) => onStates(new Map([[`${source.kind} ${ref}`, toRead(source, fields, now())]]), []), () => onStates(new Map(), own), signal, since(own));
+	}
+}
 
 /** What each source read of the tracked links, keyed by `<kind> <ref>`. A source whose whole read fails maps its links to null. */
 export async function readStates(links: Link[], signal?: AbortSignal): Promise<Map<string, Read | null>> {
 	const states = new Map<string, Read | null>();
-	const readAt = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+	const readAt = now();
 	await Promise.all(
 		sources().map(async (source) => {
 			const own = links.filter((link) => link.kind === source.kind);
 			const refs = [...new Set(own.map((link) => link.ref))];
 			if (!refs.length) return;
-			const since = own.flatMap((link) => link.readAt ?? []).sort()[0];
 			try {
-				for (const [ref, fields] of await source.read(refs, signal, since)) states.set(`${source.kind} ${ref}`, { state: source.state(fields), events: source.events(fields), comments: fields.comments, readAt });
+				for (const [ref, fields] of await source.read(refs, signal, since(own))) states.set(`${source.kind} ${ref}`, toRead(source, fields, readAt));
 			} catch {
 				for (const ref of refs) states.set(`${source.kind} ${ref}`, null);
 			}

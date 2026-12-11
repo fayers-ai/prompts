@@ -10,7 +10,9 @@ describe("work link wakes", () => {
 	const bin = tempDir("work-links-bin");
 	const lines = path.join(bin, "lines.jsonl");
 	const args = path.join(bin, "args.log");
-	fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\necho "$@" >> ${args}\ncat ${lines}\nexit 124\n`, { mode: 0o755 });
+	/** A stream's watch, which `--interval` marks, prints the lines again each time they change, as `--until changed:<field>` does. */
+	const stream = `case "$*" in *--interval*) prev=; i=0; while [ $i -lt 600 ]; do cur=$(cat ${lines}); [ "$cur" != "$prev" ] && printf '%s\\n' "$cur"; prev=$cur; i=$((i + 1)); sleep 0.05; done; exit 0;; esac\n`;
+	fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\necho "$@" >> ${args}\n${stream}cat ${lines}\nexit 124\n`, { mode: 0o755 });
 	fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho ok\n", { mode: 0o755 });
 	useEnv(() => ({ PI_CONTEXT_CHILD: undefined, PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 	const report = (source: string, fields: object) => fs.writeFileSync(lines, `${JSON.stringify({ source, condition: "timeout", fields })}\n`);
@@ -199,6 +201,18 @@ describe("work link wakes", () => {
 		const [first, second] = fs.readFileSync(args, "utf8").trim().split("\n");
 		assert.doesNotMatch(first, /--since/);
 		assert.match(second, /--since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ /);
+	});
+
+	test("a long-lived watch streams a PR's changes to the lead with no new turn", async () => {
+		const { ext, ctx, work, sent } = await lead();
+		pr({});
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		await work({ action: "wait", key: "a", on: "pr" });
+		await ext.fire("session_start", { reason: "reload" }, ctx);
+		pr({ conflicts: "true" });
+		const [[message]] = await waitForEntry(() => [sent], (entries) => entries.length > 0, 5000);
+		assert.match(message.content, /a: acme\/widgets#5 has a merge conflict/);
+		assert.match(fs.readFileSync(args, "utf8"), /^watch gh-pr acme\/widgets#5 --follow --until changed:state .*--interval 60 --json$/m);
 	});
 
 	test("each PR merge of an ask wakes the lead, and the ask ends once its last PR merges", async () => {

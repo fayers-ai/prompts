@@ -268,7 +268,11 @@ describe("work", () => {
 		const calls = path.join(bin, "calls.log");
 		const delay = path.join(bin, "delay");
 		const rc = path.join(bin, "rc");
-		const script = `echo "$*" >> ${calls}\n[ -f ${delay} ] && sleep $(cat ${delay})\nfor ref; do [ "$ref" = o/r#9 ] && exit 1; grep -F "\\"gh-pr $ref\\"" ${lines}; grep -F "\\"gh-issue $ref\\"" ${lines}; done\nexit $(cat ${rc} 2>/dev/null || echo 124)\n`;
+		const streams = path.join(bin, "streams.log");
+		const broken = path.join(bin, "broken");
+		/** A stream's watch, which `--interval` marks, logs to streams.log and prints the lines of its refs again each time they change, as `--until changed:<field>` does. */
+		const stream = `case "$*" in *--interval*) echo "$*" >> ${streams}; prev=; i=0; while [ $i -lt 600 ]; do [ -f ${broken} ] && exit 1; cur=$(for ref; do grep -F "\\"gh-pr $ref\\"" ${lines}; grep -F "\\"gh-issue $ref\\"" ${lines}; done); [ "$cur" != "$prev" ] && printf '%s\\n' "$cur"; prev=$cur; i=$((i + 1)); sleep 0.05; done; exit 0;; esac\n`;
+		const script = `${stream}echo "$*" >> ${calls}\n[ -f ${delay} ] && sleep $(cat ${delay})\nfor ref; do [ "$ref" = o/r#9 ] && exit 1; grep -F "\\"gh-pr $ref\\"" ${lines}; grep -F "\\"gh-issue $ref\\"" ${lines}; done\nexit $(cat ${rc} 2>/dev/null || echo 124)\n`;
 		fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\n${script}`, { mode: 0o755 });
 		const missing = path.join(bin, "missing");
 		const down = path.join(bin, "down");
@@ -277,7 +281,7 @@ describe("work", () => {
 		const repoNames = path.join(bin, "repo-names");
 		fs.writeFileSync(repoNames, "real\nmemory\nprompts\n");
 		fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> ${ghCalls}\n[ "$1" = repo ] && { cat ${repoNames}; exit; }\n[ -f ${down} ] && { echo 'error connecting to api.github.com' >&2; exit 1; }\nrepo=\${2%/issues/*}\ngrep -qxF "$repo" ${missing} 2>/dev/null && { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }\nkind=$(grep -F "$repo " ${kinds} 2>/dev/null | cut -d' ' -f2)\n[ -n "$kind" ] && echo https://github.com/\${repo#repos/}/$kind/\${2##*/} || echo ok\n`, { mode: 0o755 });
-		useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
+		useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}`, PI_CONTEXT_STREAM_RETRY_MS: "50" }));
 		const prLine = (ref: string, fields: object) => JSON.stringify({ source: `gh-pr ${ref}`, condition: "timeout", fields: { state: "OPEN", merged: "false", draft: "false", conflicts: "false", ci: "pending", approved: "false", comments: "", ...fields } });
 		const issueLine = (ref: string, closed: string) => JSON.stringify({ source: `gh-issue ${ref}`, condition: "timeout", fields: { state: "OPEN", closed, comments: "", prs: "" } });
 		const report = (...out: string[]) => (fs.writeFileSync(lines, `${out.join("\n")}\n`), fs.writeFileSync(calls, ""));
@@ -367,7 +371,7 @@ describe("work", () => {
 			report(prLine("o/r#1", { state: "CLOSED", merged: "true" }), prLine("o/r#2", { state: "CLOSED", merged: "true" }));
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-			const [message, options] = await waitForEntry(() => sent, () => true, 5000);
+			const [message, options] = await waitForEntry(() => sent, ([m]) => /work: done a/.test(m.content), 5000);
 			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 			assert.match(message.content, /work: done a, its PRs merged\. Next queued: b\./);
 			assert.match(await work({ action: "list" }), /done a: fix a[\s\S]*b \(its PR merged\)/);
@@ -546,7 +550,7 @@ describe("work", () => {
 			assert.match(await work({ action: "list" }), /^waiting a/);
 		});
 
-		test("a link that fails reads in a row flags its waiting ask stale and wakes the lead, and a good read clears it", async () => {
+		test("a link whose stream fails in a row flags its waiting ask stale and wakes the lead, and a good read clears it", async () => {
 			const sent: any[] = [];
 			const { ext, work, ctx } = await load(2, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
 			report(prLine("o/r#1", {}));
@@ -560,12 +564,12 @@ describe("work", () => {
 					await new Promise((resolve) => setTimeout(resolve, 50));
 				}
 			};
-			report();
+			fs.writeFileSync(broken, "");
 			await readUntil(() => sent.length > 0);
 			const [message, options] = sent[0];
 			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 			assert.match(message.content, /a \(o\/r#1 could not be read 3 times in a row: check it still exists\)/);
-			report(prLine("o/r#1", {}));
+			fs.rmSync(broken);
 			await readUntil(() => !ext.module.workNote(ctx).includes("stale"));
 			assert.equal(ext.module.workNote(ctx), "[work: 0/2]");
 		});
