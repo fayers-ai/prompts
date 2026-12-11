@@ -59,6 +59,15 @@ _STASH_MESSAGE = (
 )
 _STASH_READS = {"list", "show", "create"}
 
+_TEMP_LOG_MESSAGE = (
+    "MUST NOT write output to a fixed path under /tmp or $TMPDIR: another session can write the same file at once. "
+    'MUST make a fresh file in the same call, e.g. `log=$(mktemp) && echo "$log" && <command> > "$log" 2>&1`, '
+    "then read the printed path with the Read tool."
+)
+_WRITE_REDIRECTS = {">", ">>", ">|", "&>", "&>>", ">&"}
+_TMPDIR_VALUES = {"TMPDIR", "TMPDIR:-/tmp"}
+_TEMP_PATH = re.compile(r"(?:/tmp|\$TMPDIR|\$\{TMPDIR(?::-/tmp)?\})/[^/]")
+
 
 def _sets_errexit_option(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
     """Report `set -o errexit`, also grouped like `-eo errexit`."""
@@ -201,6 +210,48 @@ def _parses_json_inline(command: str) -> bool:
     return any(_JSON_CALL.search(_inline_script(c.name, c.words)) for c in commands)
 
 
+def _is_fixed_temp_path(word: Any) -> bool:
+    """Report a word that names a literal path under /tmp, or under $TMPDIR with a literal tail."""
+    parts = getattr(word, "parts", None) or []
+    if len(parts) > 1 or (
+        parts and getattr(parts[0], "value", None) not in _TMPDIR_VALUES
+    ):
+        return False
+    return _TEMP_PATH.match(word.word) is not None
+
+
+def _writes_fixed_temp_path(node: Any) -> bool:
+    """Report a redirect or `tee` under the parsed node that writes a fixed temp path."""
+    if node.kind == "redirect" and node.type in _WRITE_REDIRECTS:
+        output = node.output
+        return hasattr(output, "kind") and _is_fixed_temp_path(output)
+    parts = getattr(node, "parts", None) or []
+    if node.kind == "command" and parts and getattr(parts[0], "word", None) == "tee":
+        files = [
+            p for p in parts[1:] if p.kind == "word" and not p.word.startswith("-")
+        ]
+        if any(_is_fixed_temp_path(p) for p in files):
+            return True
+    children = [
+        *parts,
+        *(getattr(node, "list", None) or []),
+        *([node.command] if hasattr(getattr(node, "command", None), "kind") else []),
+    ]
+    return any(_writes_fixed_temp_path(child) for child in children)
+
+
+def _logs_to_fixed_temp_path(command: str) -> bool:
+    """Report a shell line that writes output to a fixed path under /tmp or $TMPDIR."""
+    import bashlex
+    import bashlex.errors
+
+    try:
+        trees = bashlex.parse(command)
+    except (bashlex.errors.ParsingError, NotImplementedError):
+        return False
+    return any(_writes_fixed_temp_path(tree) for tree in trees)
+
+
 def _stashes(cmd: ParsedCommand) -> bool:
     """Report a `git stash` that changes the stash list."""
     words = cmd.words[subcommand_at(cmd.words) :]
@@ -237,20 +288,24 @@ def _removes_volumes(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
 
 
 class ShellRules(GatePlugin):
-    """Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts and `git stash` in a linked worktree, and drops `-e` from `set`."""
+    """Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts, `git stash` in a linked worktree and logs to a fixed temp path, and drops `-e` from `set`."""
 
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
-        """Block inline JSON scripts and `git stash` in a linked worktree, else return the shell line without `-e` in its `set` calls, where the guards are active."""
+        """Block inline JSON scripts, `git stash` in a linked worktree and logs to a fixed temp path, else return the shell line without `-e` in its `set` calls, where the guards are active."""
         if hook_name != PluginScope.PRE_SHELL or not guards_active():
             return None
         command = cast("str", kwargs.get("command") or "")
-        if _parses_json_inline(command):
-            return HookResult(block=_INLINE_JSON_MESSAGE)
         roots = cast("list[str]", kwargs.get("workspace_roots") or [])
-        if _stashes_in_linked_worktree(command, roots):
-            return HookResult(block=_STASH_MESSAGE)
+        blocks = (
+            (_parses_json_inline(command), _INLINE_JSON_MESSAGE),
+            (_stashes_in_linked_worktree(command, roots), _STASH_MESSAGE),
+            (_logs_to_fixed_temp_path(command), _TEMP_LOG_MESSAGE),
+        )
+        for blocked, message in blocks:
+            if blocked:
+                return HookResult(block=message)
         try:
             fixed = _without_errexit(command)
         except _MaybeBareSet:

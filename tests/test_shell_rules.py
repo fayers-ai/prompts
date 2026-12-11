@@ -235,6 +235,45 @@ class TestStashInWorktrees:
 
 
 @pytest.mark.usefixtures("guards_on")
+class TestFixedTempLogs:
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "just > /tmp/ha-just.log 2>&1",
+            "just >> /tmp/a.log",
+            "just >| /tmp/a.log",
+            "just &> /tmp/a.log",
+            "just &>> /tmp/a.log",
+            "just >& /tmp/a.log",
+            'just > "$TMPDIR/a.log"',
+            "just > ${TMPDIR:-/tmp}/a.log",
+            "just 2>&1 | tee /tmp/a.log",
+            "just | tee -a /tmp/a.log",
+            "cd sub && (just > /tmp/a.log)",
+        ],
+    )
+    def test_blocks_a_fixed_temp_path(self, command: str) -> None:
+        result = corrected(command)
+        assert result is not None
+        assert "mktemp" in str(result.block)
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            'log=$(mktemp) && echo "$log" && just > "$log" 2>&1',
+            "just > build.log 2>&1",
+            "just > /dev/null 2>&1",
+            "just 2>&1 | tee build.log",
+            "cat < /tmp/a.log",
+            "just > /tmpfoo/a.log",
+            'just > "$TMPDIR/$name.log"',
+        ],
+    )
+    def test_allows_other_targets(self, command: str) -> None:
+        assert corrected(command) is None
+
+
+@pytest.mark.usefixtures("guards_on")
 @pytest.mark.parametrize(
     ("command", "replacement"),
     [

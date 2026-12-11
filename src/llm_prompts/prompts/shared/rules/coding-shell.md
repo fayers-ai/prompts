@@ -13,7 +13,8 @@ roles: lead, reasoner, worker, surveyor, reviewer
 - MUST write the simplest command that does the job. MUST NOT pass a flag that only repeats a default.
 - MUST NOT prepend command batches with `set -e`.
 - MUST NOT filter a build or test runner's output with `| tail`, `| head` or `| grep`, nor redirect it to a log and filter that log in the same call.
-  MUST run the runner bare and read its summary. If the output is too large, MAY redirect it in one call and read the file with the Read tool in the next.
+  MUST run the runner bare and read its summary. If the output is too large, MAY redirect it to a fresh `mktemp` file made and printed in the same call,
+  never a fixed path, and read that file with the Read tool in the next.
 - MUST extract or filter JSON in ad hoc shell commands with `jq` (e.g. `jq -r '.version' package.json`), not inline `python -c` or `node -e`. Project tools that take JSON input are exempt.
 - MUST NOT pass `-f` to `rm` - use `rm -r`.
 - MUST NOT kill processes by port (e.g. `kill $(lsof -ti:PORT)`) - MUST kill by specific PID.
