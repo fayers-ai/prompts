@@ -98,7 +98,10 @@ _FIXES = {
     PROMPT_LINT: "reword the line",
     NO_UNSUBSTITUTED_PLACEHOLDERS: "replace or escape the variable",
     FRONTMATTER_VALID: "fix the frontmatter",
-    TEMPLATE_RENDERS: "fix the template syntax",
+    TEMPLATE_RENDERS: (
+        "fix the template syntax, or run `llm-prompts update` if the installed "
+        "llm-prompts is older than the source"
+    ),
 }
 
 
