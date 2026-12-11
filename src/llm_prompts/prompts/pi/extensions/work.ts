@@ -404,6 +404,7 @@ export default function (pi: ExtensionAPI) {
 					save();
 					return reply(`queue: ${keysOf(rows, "queued").join(", ")}`);
 				}
+				const rewait = params.action === "wait" && row.status === "waiting" && row.on === params.on ? `${key} was already waiting, so no slot was freed. ` : "";
 				if (params.action === "wait" && params.on === "pr") {
 					const found = ownForks(row, rows, (forkRegistry()?.all() ?? []).filter((fork) => fork.endedAt)).flatMap((fork) => refLinks(fork.replyRef));
 					const added = found.filter((link) => !row!.links?.some((own) => own.ref === link.ref && own.kind === link.kind));
@@ -422,7 +423,7 @@ export default function (pi: ExtensionAPI) {
 					else if (row.status !== "doing" && active(rows) >= cap) {
 						if (row.status === "queued") {
 							const done = staleAsks(ctx).filter((stale) => rows.some((row) => row.key === stale.key && row.status === "doing") && stale.reason.startsWith("its forks finished")).map((stale) => stale.key);
-							throw new Error(`at the cap of ${cap}: finish or wait an ask first${done.length ? `. Doing asks whose forks finished, so \`work wait\` or \`work done\` them: ${done.join(", ")}` : ""}`);
+							throw new Error(`at the cap of ${cap}: finish or wait an ask first. Doing: ${counted(rows).join(", ")}${done.length ? `. Doing asks whose forks finished, so \`work wait\` or \`work done\` them: ${done.join(", ")}` : ""}`);
 						}
 						rows.splice(rows.indexOf(row), 1);
 						const first = rows.findIndex((candidate) => candidate.status === "queued");
@@ -442,7 +443,7 @@ export default function (pi: ExtensionAPI) {
 				const landed = params.action === "wait" ? landAsks(rows, ctx) : "";
 				save();
 				if (params.action === "start") return reply(`started ${key}${row.closeout ? " to close it out, outside the cap" : ""} (${active(rows)}/${cap})`);
-				return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx)}`);
+				return reply(landed || `${rewait}${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx)}`);
 			});
 		},
 	});
