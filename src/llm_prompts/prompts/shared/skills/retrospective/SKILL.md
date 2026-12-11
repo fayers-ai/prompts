@@ -34,7 +34,8 @@ In window mode, MAY run only the analyses the user's question needs.
 ### A: Corrections and Preferences
 Give it `corrections`. For each correction, determine what rule or preference the user was enforcing. Group similar corrections. For each group:
 - If a steering rule or skill should capture this, identify the file and suggest an addition
-- If it is a preference, persist to memory: search `user-preferences/*` in global scope and append to the matching topic entity, or create `user-preferences/<topic>` when no entity matches
+- If it is a preference, persist to memory: search `user-preferences/*` with `search_all_projects`.
+  Append to the matching topic entity, in the project the hit names, or create `user-preferences/<topic>` when none matches
 - If it is project-specific, persist to the relevant project scope
 - Report back: for each group, state whether it was already captured or newly persisted, and what action was taken
 
