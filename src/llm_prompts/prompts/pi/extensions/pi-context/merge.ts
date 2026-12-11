@@ -59,18 +59,27 @@ async function pausedBranch(dir: string): Promise<string | undefined> {
 	return paused === "BISECT_START" ? `refs/heads/${read(paused)}` : paused && read(paused);
 }
 
+/** Removes the kept fork worktree `dir` under `root` and returns true when it has no uncommitted changes and its branch tip `ref` is on origin. */
+async function removeIfPushed(repo: string, dir: string, ref: string, root: string): Promise<boolean> {
+	if (path.relative(fs.realpathSync(root), dir).startsWith("..") || (await git(dir, "status", "--porcelain")).out !== "") return false;
+	if ((await git(repo, "merge-base", "--is-ancestor", ref, `refs/remotes/${PUSH_REMOTE}/${ref.slice("refs/heads/".length)}`)).code) return false;
+	return (await git(repo, "worktree", "remove", dir)).code === 0;
+}
+
 /** Fails, naming the worktree and the fix, when another worktree has the local branch `branch` checked out, or detached by a paused rebase or bisect of it. */
-async function refuseHeld(repo: string, branch: string): Promise<void> {
+async function refuseHeld(repo: string, branch: string, root?: string): Promise<void> {
 	const ref = `refs/heads/${branch}`;
 	for (const fields of (await gitOut(repo, "worktree", "list", "--porcelain", "-z")).split("\0\0").map((entry) => entry.split("\0"))) {
 		const dir = fields[0].slice("worktree ".length);
-		if (fields.includes(`branch ${ref}`) || (fields.includes("detached") && (await pausedBranch(dir)) === ref)) throw new Error(`the local branch ${branch} is checked out in ${dir}: remove that worktree, or pick a new branch name`);
+		if (!fields.includes(`branch ${ref}`) && !(fields.includes("detached") && (await pausedBranch(dir)) === ref)) continue;
+		if (root && fields.includes(`branch ${ref}`) && (await removeIfPushed(repo, dir, ref, root))) continue;
+		throw new Error(`the local branch ${branch} is checked out in ${dir}: remove that worktree, or pick a new branch name`);
 	}
 }
 
 /** Adds a worktree on the branch `branch` from the commit `from`: a new branch, or a kept one that `from` contains, which moves to `from`. A kept branch with commits `from` lacks is renamed by `backUp` first, and its new name returned. Fails first, naming the worktree and the fix, when another worktree has `branch` checked out. A failed add deletes only the branch it made. An own branch gets the push remote branch of the same name as its upstream, so a plain `git push` works. */
-async function addBranchWorktree(repo: string, dir: string, branch: string, from: string, own: boolean): Promise<string | undefined> {
-	await refuseHeld(repo, branch);
+async function addBranchWorktree(repo: string, dir: string, branch: string, from: string, own: boolean, root?: string): Promise<string | undefined> {
+	await refuseHeld(repo, branch, root);
 	const backup = (await hasLocal(repo, branch)) && (await git(repo, "merge-base", "--is-ancestor", `refs/heads/${branch}`, from)).code ? await backUp(repo, branch) : undefined;
 	const made = !backup && (await hasLocal(repo, branch)) ? undefined : await git(repo, "branch", "--no-track", branch, from);
 	const added = made?.code ? made : await git(repo, "worktree", "add", ...(made ? [dir, branch] : ["-B", branch, dir, from]));
@@ -182,7 +191,7 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 	const provided = await provider()?.create(repo, branch, local ?? left?.from ?? base);
 	if (provided) return { repo, path: provided.path, checkout: await gitOut(provided.gitDir ?? provided.path, "rev-parse", "--show-toplevel"), provided: true, branch, base, snapshot, ...kept };
 	const dir = freeDir(dirs, free);
-	return { repo, path: dir, branch, base, snapshot, ...kept, backup: await oneAtATime(repo, () => addBranchWorktree(repo, dir, branch, local ?? left?.from ?? start ?? base, Boolean(own?.branch))) };
+	return { repo, path: dir, branch, base, snapshot, ...kept, backup: await oneAtATime(repo, () => addBranchWorktree(repo, dir, branch, local ?? left?.from ?? start ?? base, Boolean(own?.branch), root)) };
 }
 
 /** Has the worktree provider remove a worktree it made. */

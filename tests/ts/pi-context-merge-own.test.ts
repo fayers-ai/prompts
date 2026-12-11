@@ -212,3 +212,30 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/zzz/dest"));
 	});
 });
+
+describe("a branch held by a kept fork worktree", () => {
+	const second = (repo: string, name: string) => createWorktree(repo, path.join(scratch, "worktrees"), name, { branch: "feature/own" });
+	const heldBy = async (name: string, push: boolean) => {
+		const repo = originRepo(name);
+		const kept = await own(repo, `kept-${name}`);
+		commit(kept.path, "a.txt", "1", "pr work");
+		if (push) git(kept.path, "push", "-q", "origin", "HEAD");
+		return { repo, kept };
+	};
+
+	test("is removed when it is clean and its tip is on origin", async () => {
+		const { repo, kept } = await heldBy("held-clean", true);
+		const next = await second(repo, "next-held-clean");
+		assert.ok(!fs.existsSync(kept.path));
+		assert.equal(git(next.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/feature/own"));
+	});
+
+	for (const [name, change] of [["has uncommitted changes", (dir: string) => fs.writeFileSync(path.join(dir, "dirty.txt"), "x")], ["has an unpushed tip", (dir: string) => commit(dir, "b.txt", "1", "unpushed")]] as const) {
+		test(`stays and refuses when it ${name}`, async () => {
+			const { repo, kept } = await heldBy(`held-${name.replaceAll(" ", "-")}`, true);
+			change(kept.path);
+			await assert.rejects(second(repo, "next-held"), { message: /is checked out in/ });
+			assert.ok(fs.existsSync(kept.path));
+		});
+	}
+});
