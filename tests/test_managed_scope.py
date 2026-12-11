@@ -63,3 +63,18 @@ def test_ignores_a_write_outside_the_core_prompts() -> None:
 
 def test_blocks_an_edit_too() -> None:
     assert blocked("mcp__posthog__exec", tool="replace_in_file")
+
+
+def test_allows_a_claude_code_mod_plugin_without_scope_managed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from llm_prompts import install
+    from llm_prompts.render.shipped import shipped
+
+    plugin = tmp_path / "claude-code" / "mods" / "fai" / ".claude-plugin"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.json").write_text('{"name": "fai"}', encoding="utf-8")
+    monkeypatch.setattr(install, "prompts_dir", lambda _module: tmp_path)
+    monkeypatch.setattr("llm_prompts.guards.managed_scope.shipped", shipped)
+    path = "src/llm_prompts/prompts/claude-code/mods/fai/hooks/x.js"
+    assert not blocked("Call `mcp__fai__work` next.", path)
