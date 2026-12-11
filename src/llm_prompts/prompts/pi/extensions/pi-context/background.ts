@@ -233,14 +233,14 @@ export class Background {
 		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: unread.some(showsUser), details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
 	}
 
-	/** While AFK is on with a writer slot free, a results message telling main to staff open work: with no fork live here or in another pi process, or with forks live and work below its cap. It comes once per change in forks, slots or work, until a fork starts or finishes. */
+	/** While AFK is on with a writer slot free, a results message telling main to staff open work: with no fork live here or in another pi process, or with forks live and work below its cap. It comes once per change in forks, slots or work, and again after a fork starts or finishes, whatever starts the turn between. */
 	idleNudge(): { customType: string; content: string; display: false } | undefined {
 		if (!this.capacity?.afk?.() || this.headless) return undefined;
 		const live = this.registry.live();
-		if (!live.length && this.runsLiveElsewhere()) return void (this.nudged = undefined);
+		if (!live.length && this.runsLiveElsewhere()) return undefined;
 		const [started, queued] = [live.filter((run) => !run.queued), live.filter((run) => run.queued).length];
 		const staff = this.staffNote(started);
-		if (!this.capacity.limit("writer") || (live.length && !staff)) return void (this.nudged = undefined);
+		if (!this.capacity.limit("writer") || (live.length && !staff)) return undefined;
 		const content = `${started.length} fork${started.length === 1 ? "" : "s"} running${queued ? `, ${queued} queued,` : ""} while AFK.${this.slotsNote(started)}${this.workNote()}${staff}`;
 		if (content === this.nudged) return undefined;
 		return { customType: RESULTS_TYPE, content: (this.nudged = content), display: false };
