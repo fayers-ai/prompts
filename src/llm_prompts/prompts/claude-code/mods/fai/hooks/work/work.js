@@ -1,4 +1,4 @@
-// Adds the work tool to track the user's asks of this session, at most the work cap (maxWork in watchers.json) in progress, lands an ask that waits on its PRs once they all merge with a note on the next prompt, and gives the status shortcut its work groups.
+// Adds the work tool to track the user's asks of this session, at most the work cap (maxWork in watchers.json) in progress, lands an ask that waits on its PRs once they all merge, starts an ask that waits on its issues to close it out once they all close, each with a note on the next prompt, and gives the status shortcut its work groups.
 import { group } from '../../core/status.js'
 import { forkTasks } from '../agents/fork.js'
 
@@ -19,6 +19,7 @@ const active = () => rows.filter((row) => row.status === 'doing' && !row.closeou
 const keys = (list) => list.map(({ key }) => key).join(', ')
 const line = (row) => `${row.key}: ${row.text}`
 const linkLines = (row) => row.links.map(({ ref, kind }) => `  ${kind ?? 'link'} ${ref}`)
+const linked = (row, type) => row.links.filter(({ kind }) => kind === type)
 
 function nextLine() {
   const [next] = of('queued')
@@ -99,13 +100,15 @@ async function waitWork($, { key, on = 'user' }) {
   const row = need(key)
   if (on === 'pr') {
     if (forkTasks().some(({ name }) => name === key)) throw new Error(`${key}: its fork is still running. Wait on the PR once the fork ends.`)
-    const prs = row.links.filter(({ kind }) => kind === 'pr')
-    if (!prs.length) throw new Error(`${key}: no linked PR. Link it with work link first.`)
-    for (const pr of prs) pr.state = await readState($, pr)
-    const unread = prs.filter(({ state }) => state !== 'OPEN' && state !== 'MERGED')
-    if (unread.length) throw new Error(`${key}: ${unread.map(({ ref }) => ref).join(', ')} did not read open or merged.`)
+    const prs = linked(row, 'pr')
+    const tracked = prs.length ? prs : linked(row, 'issue')
+    if (!tracked.length) throw new Error(`${key}: no linked PR or issue. Link it with work link first.`)
+    for (const link of tracked) link.state = await readState($, link)
+    const states = prs.length ? ['OPEN', 'MERGED'] : ['OPEN']
+    const unread = tracked.filter(({ state }) => !states.includes(state))
+    if (unread.length) throw new Error(`${key}: ${unread.map(({ ref }) => ref).join(', ')} did not read ${states.join(' or ').toLowerCase()}.`)
     Object.assign(row, { status: 'waiting', on: 'pr', closeout: false })
-    return `waiting on CI, review or merge: ${key}.${nextLine()}`
+    return `${prs.length ? 'waiting on CI, review or merge' : 'waiting on its issues to close'}: ${key}.${nextLine()}`
   }
   if (!pinnedAsks().length) throw new Error(`${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait, keep the ask doing with a fork on it, or \`work drop\` it.`)
   Object.assign(row, { status: 'waiting', on: undefined, closeout: false })
@@ -184,14 +187,19 @@ export function workLines(askRows) {
   ]
 }
 
-/** Ends each ask that waits on its PRs once every linked PR reads merged, and starts a note for the next prompt. */
+/** Ends each ask that waits on its PRs once every linked PR reads merged, or starts one that waits on its issues to close it out once every linked issue reads closed, and starts a note for the next prompt. */
 export async function landMerged($) {
   for (const row of of('waiting').filter((each) => each.on === 'pr')) {
-    const prs = row.links.filter(({ kind }) => kind === 'pr')
-    const states = await Promise.all(prs.map((pr) => readState($, pr)))
-    if (prs.length && states.every((state) => state === 'MERGED')) {
+    const prs = linked(row, 'pr')
+    const tracked = prs.length ? prs : linked(row, 'issue')
+    const states = await Promise.all(tracked.map((link) => readState($, link)))
+    if (!tracked.length || !states.every((state) => state === (prs.length ? 'MERGED' : 'CLOSED'))) continue
+    if (prs.length) {
       Object.assign(row, { status: 'done', on: undefined })
       notes.push(`work: done ${row.key}, its PRs merged.${nextLine()}`)
+    } else {
+      Object.assign(row, { status: 'doing', on: undefined, closeout: true })
+      notes.push(`work: started ${row.key} to close it out, its issues closed. MUST end it with work done or work drop, or pick up the fix.`)
     }
   }
 }
@@ -208,7 +216,7 @@ export async function registerTools($) {
   }
   await $.tool.register({
     name: 'work',
-    description: `Track the user's asks of this session, at most ${cap} in progress. add <key> <text> starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. done <key> ends an ask and names the next queued one. wait <key> marks an ask as blocked on the user while a pinned ask is open (pin it with the asks tool first), or with on pr as waiting only on its linked PRs' CI, review or merge once its fork ended and each PR read open or merged, and ends it once its linked PRs merge. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, which must exist, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
+    description: `Track the user's asks of this session, at most ${cap} in progress. add <key> <text> starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. done <key> ends an ask and names the next queued one. wait <key> marks an ask as blocked on the user while a pinned ask is open (pin it with the asks tool first), or with on pr as waiting only on its linked PRs' CI, review or merge once its fork ended and each PR read open or merged, and ends it once its linked PRs merge. An ask with no linked PR waits on pr for its linked issues, such as an upstream bug, while each reads open, and is started to close it out once they all close. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, which must exist, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -216,7 +224,7 @@ export async function registerTools($) {
         key: { type: 'string', description: 'Short slug, such as fix-login. Required except for list' },
         text: { type: 'string', description: 'What the user asked, for add' },
         before: { type: 'string', description: 'The queued ask to move key in front of, for move. Omit to move key first' },
-        on: { type: 'string', enum: ['user', 'pr'], description: 'For wait: user (default), or pr when the ask waits only on its PR' },
+        on: { type: 'string', enum: ['user', 'pr'], description: 'For wait: user (default), or pr when the ask waits only on its PRs, or on its issues where it links no PR' },
         ref: { type: 'string', description: 'For link, unlink and add: a GitHub PR or issue URL, owner/repo#N, or any other ticket or URL' },
         kind: { type: 'string', enum: ['pr', 'issue'], description: 'For link of owner/repo#N: whether N is a PR or an issue. Read from GitHub when left out' },
       },
