@@ -135,7 +135,8 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const repeat = repeatNote(registry.all(), params.work);
 			const base = homeOf(ctx), pool = (params as { [STUB_BUILD]?: Pool })[STUB_BUILD];
 			const name = forkName(registry, params.name, (params as { [STUB_SOURCE]?: Run })[STUB_SOURCE] !== undefined);
-			const targetPath = params.target ?? (source && (source.target ?? source.cwd));
+			const inherited = source && (source.target ?? source.cwd);
+			const targetPath = params.target ?? (inherited && (source?.target !== undefined && !fs.existsSync(path.resolve(base, expandHome(inherited))) ? source.cwd : inherited));
 			const dir = path.resolve(base, expandHome(targetPath ?? "."));
 			if (!fs.existsSync(dir)) throw new Error(`target ${targetPath} does not exist${similarDirs(dir)}`);
 			const checkout = await checkoutOf(dir, role.writes);
