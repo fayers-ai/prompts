@@ -89,6 +89,9 @@ function copyTarget(args: Token[]): Token | undefined {
 	return operands.length >= 2 ? operands.at(-1) : undefined;
 }
 
+/** Whether redirect operator `op` writes a file: `>&` only when its target is not a descriptor. */
+const isFileRedirect = (op: string, target?: Token) => op.includes(">") && (!op.endsWith("&") || (op === ">&" && !/^(?:\d+-?|-)$/.test(target?.word ?? "-")));
+
 /** The absolute paths `command` writes, run from `cwd`, following `cd` between commands and undoing it when a subshell or substitution closes. Undefined on an unclosed quote. */
 export function shellWrites(command: string, cwd: string): string[] | undefined {
 	const tokens = tokenize(command.replace(/\$\{HOME\}|\$HOME/g, "~"));
@@ -112,7 +115,7 @@ export function shellWrites(command: string, cwd: string): string[] | undefined 
 		if (token.op && SEPARATORS.has(token.word)) endCommand(token.word);
 		else if (token.op && !tokens[i + 1]?.op) {
 			const target = tokens[++i];
-			if (token.word.includes(">") && !token.word.endsWith("&")) writes.push(...resolve(target));
+			if (isFileRedirect(token.word, target)) writes.push(...resolve(target));
 		} else if (!token.op) words.push(token);
 	}
 	endCommand();

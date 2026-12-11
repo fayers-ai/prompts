@@ -23,12 +23,17 @@ describe("writer guard on bash writes", () => {
 			"cd /other && (cd /wt) && echo x > f",
 			"{ echo x; } > /other/f",
 			"FOO=1 cp a /other/",
+			"cmd >& /other/out.txt",
+			"cmd &> /other/out.txt",
 		]) assert.match(block(command), /may write only inside \/wt/, command);
 		for (const command of [
 			"echo x > f",
 			"echo x > /wt/sub/f 2>&1",
 			"just > /tmp/just.log 2>&1",
 			"echo x >&2",
+			"cmd > /dev/null 2>&1",
+			"cmd 2>&1",
+			"cmd >& /dev/null",
 			"cmd > /dev/null",
 			"cp a b",
 			"mv a sub/",
