@@ -9,7 +9,7 @@ import { processStart, psStart, Registry, type Run } from "../../../src/llm_prom
 
 const run = (id: string): Run => ({ id, name: id, role: "reader", state: "running", task: "t", startedAt: 1 });
 
-const STAFF = "MUST staff 2 free writer slots while AFK: search memory for planned or in-progress `task/` entities no fork owns and start a fork on each, or say why none can start.";
+const STAFF = "MUST staff 2 free writer slots while AFK: look for open work no fork owns: planned or in-progress memory `task/` entities, open issues or tickets, and other planned work and start a fork on each, or say why none can start.";
 
 const parent = { pid: process.ppid, pidStart: processStart(process.ppid) };
 
