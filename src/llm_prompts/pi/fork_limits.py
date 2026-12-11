@@ -79,13 +79,15 @@ def work_watcher(model: str | None = None) -> dict[str, Any]:
     }
 
 
-def agreeability_watcher() -> dict[str, Any]:
-    """Return the agreeability watcher's ``forks.json`` keys."""
+def agreeability_watcher(model: str | None = None) -> dict[str, Any]:
+    """Return the agreeability watcher's ``forks.json`` keys, with ``model`` in place of ``agreeability.watcher_model`` where given."""
     from ..config.settings import configured
 
     return {
         "agreeabilityWatcher": configured("agreeability.watcher") or None,
-        "agreeabilityWatcherModel": configured("agreeability.watcher_model") or None,
+        "agreeabilityWatcherModel": model
+        or configured("agreeability.watcher_model")
+        or None,
         "agreeabilityWatcherBudgetUsd": configured("agreeability.watcher_budget_usd")
         or None,
     }
@@ -254,6 +256,7 @@ def claude_watchers_json() -> str:
     values = (
         memory_watcher(config)
         | work_watcher(str(claude_model))
+        | agreeability_watcher(str(claude_model))
         | {
             "workWatcherFlags": CLAUDE_WORK_FLAGS
             if configured("work.watcher")
