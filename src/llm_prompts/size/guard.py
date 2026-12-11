@@ -25,6 +25,7 @@ from pathlib import Path
 
 from jinja2 import TemplateError
 
+from ..git.main_sync import UPSTREAM, run_git
 from ..install import (
     AGENT_CLASSES,
     _Agent,
@@ -1057,6 +1058,9 @@ def split_by_change(
 ) -> tuple[list[Violation], list[Violation]]:
     """Split violations by whether their source changed since `baseline`.
 
+    A source matching its checkout's upstream ref counts as changed, as an
+    earlier update pulled it.
+
     Args:
         violations: Violations from a `check()` run.
         baseline: A `snapshot_sources` result taken before the change, or
@@ -1076,8 +1080,23 @@ def split_by_change(
         current = (
             hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
         )
-        (changed if current != baseline.get(path) else unchanged).append(v)
+        pulled = current != baseline.get(path) or (
+            current is not None and _matches_upstream(path)
+        )
+        (changed if pulled else unchanged).append(v)
     return unchanged, changed
+
+
+def _matches_upstream(path: Path) -> bool:
+    """Report whether `UPSTREAM` or the branch's upstream holds `path` as it is now."""
+    blob = run_git(path.parent, "hash-object", "--", path.name).stdout.strip()
+    return bool(blob) and any(
+        run_git(
+            path.parent, "rev-parse", "-q", "--verify", f"{ref}:./{path.name}"
+        ).stdout.strip()
+        == blob
+        for ref in (UPSTREAM, "@{u}")
+    )
 
 
 def resolve_skip_set(
