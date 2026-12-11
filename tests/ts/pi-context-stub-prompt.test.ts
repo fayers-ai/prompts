@@ -51,7 +51,7 @@ function coldHarness() {
 			command: [PI],
 			cwd: at,
 			args: [...coldArgs(role, { model: "stub/m", sessionDir: path.join(files, "session"), cardFile: path.join(files, "card.md"), skillsDir: path.join(agentDir, "skills"), session }), "-e", EXTENSION],
-			env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_CHILD: handshake, PI_CONTEXT_ROLE: role.name, PI_SKIP_VERSION_CHECK: "1", PI_OFFLINE: "1" },
+			env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_CHILD: handshake, PI_CONTEXT_ROLE: role.name, PI_CONTEXT_GATED: "1", PI_SKIP_VERSION_CHECK: "1", PI_OFFLINE: "1" },
 		});
 		try { await child.prompt(message); } finally { await child.close(); }
 	};
