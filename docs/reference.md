@@ -172,6 +172,15 @@ In pi, the codemode MCP tool list shows each tool's required args, and its optio
 full_schema_servers = ["memory", "docs"]
 ```
 
+### Managed tools
+
+In pi, a write or edit under `src/llm_prompts/prompts/` that names an MCP server (`mcp__name__`) or an npm package (`npm:name`) is blocked unless the setup ships that tool or `managed` lists it. A fix for another tool belongs in your own config or an overlay. The value is a list of tool names, and the default is empty:
+
+```toml
+[scope]
+managed = ["posthog"]
+```
+
 ### Long sessions
 
 In pi, a main session that has run `compact_turns` turns or `compact_minutes` minutes since its start or last compaction, or holds `compact_tokens` context tokens, gets a note on its next tool result. The note tells it to compact at the next task boundary and push more work to forks. It comes once per start or compaction:
