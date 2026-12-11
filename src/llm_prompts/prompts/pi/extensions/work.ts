@@ -241,6 +241,10 @@ export default function (pi: ExtensionAPI) {
 		if (content) sendNote(pi, { customType: LINKS_TYPE, content, display: false }, wakes);
 	}
 
+	/** The links of `found` that `row` lacks, without one another ask already holds as merged: a resumed fork can name its earlier task's PR again. */
+	const newLinks = (row: WorkRow, rows: WorkRow[], found: Link[]): Link[] =>
+		found.filter((link) => !row.links?.some((own) => own.ref === link.ref && own.kind === link.kind) && !rows.some((other) => other !== row && other.links?.some((own) => own.ref === link.ref && own.kind === link.kind && own.events?.includes("merged"))));
+
 	/** Links each GitHub PR and issue in the ref a finished fork's reply names to the ask of this session the fork staffs, and returns whether it linked any. */
 	function linkForkRef(ctx: ExtensionContext, run: { work?: string; replyRef?: string; endedAt?: number }): boolean {
 		const found = refLinks(run.replyRef);
@@ -248,7 +252,7 @@ export default function (pi: ExtensionAPI) {
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 		const rows = readFile(file).rows;
 		const row = rows.find((candidate) => candidate.key === run.work);
-		const added = found.filter((link) => row && !row.links?.some((own) => own.ref === link.ref && own.kind === link.kind));
+		const added = row ? newLinks(row, rows, found) : [];
 		if (!row || !added.length) return false;
 		row.links = [...(row.links ?? []), ...added];
 		writeFile(file, rows);
@@ -408,7 +412,7 @@ export default function (pi: ExtensionAPI) {
 				const rewait = params.action === "wait" && row.status === "waiting" && row.on === params.on ? `${key} was already waiting, so no slot was freed. ` : "";
 				if (params.action === "wait" && params.on === "pr") {
 					const found = ownForks(row, rows, (forkRegistry()?.all() ?? []).filter((fork) => fork.endedAt)).flatMap((fork) => refLinks(fork.replyRef));
-					const added = found.filter((link) => !row!.links?.some((own) => own.ref === link.ref && own.kind === link.kind));
+					const added = newLinks(row, rows, found);
 					if (added.length) {
 						row!.links = [...(row!.links ?? []), ...added];
 						save();
