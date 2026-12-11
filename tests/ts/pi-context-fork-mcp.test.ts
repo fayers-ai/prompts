@@ -4,6 +4,7 @@ import path from "node:path";
 import { beforeEach, describe, test } from "node:test";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { agentDir, state, eventually, fork, resetForks } from "./fork-harness.ts";
+import { newRepo } from "./merge-helpers.ts";
 
 describe("fork tool", () => {
 	beforeEach(resetForks);
@@ -95,6 +96,27 @@ describe("fork tool", () => {
 
 		test("an explicit role overrides the role of the agent type", async () => {
 			assert.deepEqual(await started("worker@haiku:high", { role: "reader" }), ["prov/haiku:high", "reader", "worker"]);
+		});
+
+		test("a writer with no agent or model starts as a cold worker@sonnet", async () => {
+			const name = `typed-${registryOf().all().length}`;
+			await fork({ task: "STUB_REPORT", name, role: "writer", target: agentDir });
+			const run = registryOf().all().find((run) => run.name === name)!;
+			assert.deepEqual([run.model, run.role, run.agent], ["prov/claude-sonnet-5-5:medium", "writer", "worker"]);
+		});
+
+		test("a writer started by a team coordinator also starts as a cold worker@sonnet", async () => {
+			const handshake = path.join(agentDir, "team-handshake.json");
+			fs.writeFileSync(handshake, JSON.stringify({ role: "team" }));
+			Object.assign(process.env, { PI_CONTEXT_CHILD: handshake, PI_CONTEXT_ROLE: "team" });
+			try {
+				await fork({ task: "STUB_REPORT", name: "teamed", role: "writer" }, newRepo());
+			} finally {
+				delete process.env.PI_CONTEXT_CHILD;
+				delete process.env.PI_CONTEXT_ROLE;
+			}
+			const run = registryOf().all().find((run) => run.name === "teamed")!;
+			assert.deepEqual([run.model, run.role, run.agent], ["prov/claude-sonnet-5-5:medium", "writer", "worker"]);
 		});
 
 		test("refuses agent with model or from, and an unknown role, alias or effort", async () => {

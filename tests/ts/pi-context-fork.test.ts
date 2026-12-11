@@ -264,15 +264,15 @@ describe("fork tool", () => {
 		assert.ok(reader.warm < reader.cold && writer.cold < writer.warm, "a writer's many follow-up calls make a large warm copy dearer than a cold summary");
 		assert.deepEqual(startCosts({ input: 1, cacheRead: 1, cacheWrite: 0 }, 100_000, true), startCosts({ input: 1, cacheRead: 1, cacheWrite: 1 }, 100_000, true));
 		const text = async (name: string, tokens: number) => (await start({ task: "STUB_INSPECT", name }, process.cwd(), undefined, undefined, tokens)).tool.content[0].text;
-		assert.equal(await text("warmpick", 100_000), "started fork warmpick (background)");
+		assert.equal(await text("warmpick", 60_000), "started fork warmpick (background)");
 		state.leadModel = "nowrite";
-		assert.equal(await text("coldpick", 100_000), "started fork coldpick cold on prov/nowrite:high with a summary: cheaper than a copy (background)");
+		assert.equal(await text("coldpick", 60_000), "started fork coldpick cold on prov/nowrite:high with a summary: cheaper than a copy (background)");
 		state.leadModel = "noread";
 		assert.equal(await text("noreadwarm", 30_000), "started fork noreadwarm (background)");
-		assert.equal(await text("noreadcold", 100_000), "started fork noreadcold cold on prov/noread:high with a summary: cheaper than a copy (background)");
+		assert.equal(await text("noreadcold", 60_000), "started fork noreadcold cold on prov/noread:high with a summary: cheaper than a copy (background)");
 		state.leadModel = "unpriced";
-		assert.equal(await text("unpricedwarm", 100_000), "started fork unpricedwarm (background)");
-		assert.equal(await text("unpricedbig", 160_000), "started fork unpricedbig cold on prov/unpriced:high with a summary: context over 100000 tokens (background)");
+		assert.equal(await text("unpricedwarm", 60_000), "started fork unpricedwarm (background)");
+		assert.equal(await text("unpricedbig", 160_000), "started fork unpricedbig cold on prov/unpriced:high with a summary: context over 60000 tokens (background)");
 	});
 
 	test("a fork with mode cold and model or from is rejected", async () => {
@@ -302,7 +302,7 @@ describe("fork tool", () => {
 		const { launch } = await start({ task: `STUB_GATE:${gate}`, name: "hold" }, process.cwd(), undefined, undefined, WARM_FORK_MAX_TOKENS + 1);
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		const queued = await launch({ task: "STUB_REPORT", name: "big" });
-		assert.match(queued.content[0].text, /^started fork big cold on .* with a summary: context over 100000 tokens \(background\): no slot is free now, so it may wait for one once its summary is built/);
+		assert.match(queued.content[0].text, /^started fork big cold on .* with a summary: context over 60000 tokens \(background\): no slot is free now, so it may wait for one once its summary is built/);
 		fs.writeFileSync(gate, "");
 		await eventually(() => registryOf().all().find((run) => run.name === "big")?.state === "done");
 	});

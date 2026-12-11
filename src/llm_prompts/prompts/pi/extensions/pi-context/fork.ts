@@ -1,7 +1,7 @@
 // Adds the fork tool, which runs a delegate on a copy of this session that shares its prompt cache, or a cold worker on a cheaper model. A writer works in a git worktree and lands its commits through the merge queue. fork_resume with role writer turns a finished reader into a writer.
 // Config: llmPrompts.forks in pi settings: mcpProxy (unset: a fork uses main's MCP servers, except a warm fork a reload resumed, which starts its own; true: always main's; false: a warm fork starts its own), privateNames (regex of names a writer's commits may not land with), memoryMax and cpuQuota (systemd limits of one fork and its processes, defaulting to a quarter of the host's memory and half its cores), readMcp (array of {tool, argsMatch?}: extra MCP tools, as globs, a delegate may call when each argsMatch regex matches the whole of that string argument), checkInMinutes and checkInTurns (see background.ts)
 // Config: agent-role-variants.json in the pi agent directory, written by llm-prompts install (the models and efforts per role that the fork tool's agent param picks from)
-// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install from `max_live` under `[forks]` in config.toml (most writer and team forks that run at once, default 10: more wait in a queue), `max_readers` under `[forks]` (most forks of a role that does not write that run at once, default 10), `maxWork` from `max_in_flight` under `[work]` (most user asks in progress at once in one session, default 3), `maxWorkAfk` from `afk_max_in_flight` under `[work]` (the same while a session is AFK, default 10), and `maxFileLines` from `max_file_lines` under `[quality]` (a writer task header lists the files the task names that are near this line limit or over it, except test files that match `testPath`, and `maxGrownFileLines` is the 10% larger limit for a file that already exists). Its `projects` map, from `[projects."<path>"]` tables, holds per-directory `maxWork`, `maxWorkAfk`, `maxFileLines` and `maxGrownFileLines` for the longest path holding the cwd or file. `warmForkMaxTokens` and `resumeRewindTokens` come from `[tuning]` (the context size over which a fork starts cold, default 100000, and at which a resumed fork is told to rewind, default 80000)
+// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install from `max_live` under `[forks]` in config.toml (most writer and team forks that run at once, default 10: more wait in a queue), `max_readers` under `[forks]` (most forks of a role that does not write that run at once, default 10), `maxWork` from `max_in_flight` under `[work]` (most user asks in progress at once in one session, default 3), `maxWorkAfk` from `afk_max_in_flight` under `[work]` (the same while a session is AFK, default 10), and `maxFileLines` from `max_file_lines` under `[quality]` (a writer task header lists the files the task names that are near this line limit or over it, except test files that match `testPath`, and `maxGrownFileLines` is the 10% larger limit for a file that already exists). Its `projects` map, from `[projects."<path>"]` tables, holds per-directory `maxWork`, `maxWorkAfk`, `maxFileLines` and `maxGrownFileLines` for the longest path holding the cwd or file. `warmForkMaxTokens` and `resumeRewindTokens` come from `[tuning]` (the context size over which a fork starts cold, default 60000, and at which a resumed fork is told to rewind, default 48000)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which cannot fork unless its role is team), PI_CONTEXT_ROLE, PI_CONTEXT_RUN_ID and PI_CONTEXT_FORK_MODE (set for a delegate: warm, cold, from or resume), PI_CONTEXT_WORKTREE (set for a writer: its worktree, for hooks that resolve the session repo), PI_CONTEXT_MEMBERS_FILE (set for a team: the file where its registry writes its members' state), PI_CONTEXT_SLOTS_DIR (the fork slot files the root session and its delegates share, so the fork limit counts every delegate in the tree), PI_CACHE_RETENTION (set to short for a delegate other than a team, so its prompt cache lives five minutes)
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -193,6 +193,14 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	const coldTool = {
 		...forkTool,
 		async execute(toolCallId: string, params: Static<typeof forkParams>, signal: AbortSignal | undefined, onUpdate: Parameters<typeof forkTool.execute>[3], ctx: Parameters<typeof forkTool.execute>[4]): Promise<AgentToolResult<unknown>> {
+			if (params.agent === undefined && params.role === "writer" && params.model === undefined && params.from === undefined && params.mode === undefined && (!process.env.PI_CONTEXT_CHILD || isTeam())) {
+				try {
+					resolveAgent(DEFAULT_WRITER_AGENT);
+					params = { ...params, agent: DEFAULT_WRITER_AGENT };
+				} catch {
+					// No installed worker@sonnet: the writer stays a warm fork.
+				}
+			}
 			if (params.agent !== undefined) {
 				const clash = (["model", "from", "mode"] as const).find((key) => params[key] !== undefined);
 				if (clash) throw new Error(`agent picks the model: drop ${clash}`);
@@ -420,6 +428,8 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 export { assertMayFork, copySession, rehomeSession, steerTarget, worktreesRoot } from "./forks/session.ts";
 export { briefReason, worktreeLine } from "./forks/report.ts";
 export { KEEP_FINISHED_MS, sweepFinished } from "./forks/stub.ts";
+/** The agent a writer fork with no agent, model, from or mode runs as: a cold worker on the sonnet alias. */
+const DEFAULT_WRITER_AGENT = "worker@sonnet";
 export { coldLabel, maxLive, maxReaders, maxWork, summarizeSession, type Summarize, WARM_FORK_MAX_TOKENS } from "./forks/settings.ts";
 export { NAMED_REF_MAX_CHARS, resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
 export { startCosts } from "./forks/price.ts";

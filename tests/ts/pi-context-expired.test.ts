@@ -76,7 +76,7 @@ test("a queued resume whose cache expired while it waited starts cold on a summa
 	const gate = path.join(agentDir, "gate-resume-cold");
 	const { sent, tools, ctx } = harness(0);
 	registryOf().restore([]);
-	const old = await finishedFork(tools, ctx, 90_000, Date.now());
+	const old = await finishedFork(tools, ctx, 30_000, Date.now());
 	await tools.fork.execute("c1", { task: `STUB_GATE:${gate}`, name: "holder" }, undefined, undefined, ctx);
 	await tools.fork_resume.execute("c2", { name: "old", task: "STUB_REPORT" }, undefined, undefined, ctx);
 	registryOf().update(old.id, { lastRequestAt: Date.now() - 2 * hour });
