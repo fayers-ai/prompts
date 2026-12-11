@@ -11,6 +11,7 @@ const STRING_CALL = String.raw`\s*\.\s*(?:startsWith|endsWith|includes|match|tes
 const ITEM_HINT = "Hint: ALL_TOOLS items are { name, description }: read $1.name";
 const HINTS = [
 	{ error: /invalid redefinition of/, code: /\b(?:const|let|var)\s+tools\b/, hint: "Hint: `tools` is reserved in codemode scripts - do not declare a variable named `tools`." },
+	{ error: /^ReferenceError: process is not defined/, hint: "Hint: the sandbox has no `process` global: run tools.bash (for example `printenv NAME`) to read the environment" },
 	{ error: /^TypeError: .*of undefined/, code: /\.structuredContent\b/, hint: "Hint: this result is text: read r.content[0].text" },
 	{ error: /^TypeError: .*of undefined/, code: /\btools\.mcp__/, hint: "Hint: an MCP result field was undefined: return Object.keys(r) or the raw text first, and read the field the result really has (api(\"<server>.<tool>\") shows the result shape)" },
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bALL_TOOLS\s*\.\s*\w+\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*(?:\{[^}]*?)?\b\1` + STRING_CALL), hint: ITEM_HINT },
