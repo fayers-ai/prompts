@@ -58,7 +58,7 @@
 | src/llm\_prompts/commands/install\_cmd.py                                |       57 |       11 |     81% |77-83, 95-97, 108-114 |
 | src/llm\_prompts/commands/installed.py                                   |       44 |        2 |     95% |     69-70 |
 | src/llm\_prompts/commands/local\_copy.py                                 |      101 |        2 |     98% |   53, 213 |
-| src/llm\_prompts/commands/local\_pull.py                                 |      118 |        7 |     94% |114, 117, 154, 180, 186, 227, 235 |
+| src/llm\_prompts/commands/local\_pull.py                                 |      119 |        7 |     94% |113, 116, 155, 181, 187, 228, 236 |
 | src/llm\_prompts/commands/parser.py                                      |      104 |        0 |    100% |           |
 | src/llm\_prompts/commands/parser\_watch.py                               |       16 |        0 |    100% |           |
 | src/llm\_prompts/commands/setup\_cmd.py                                  |       18 |        2 |     89% |    20, 32 |
@@ -444,7 +444,7 @@
 | tests/test\_worker\_share.py                                             |      136 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/update/test\_auto\_update\_record.py                               |        5 |        0 |    100% |           |
-| tests/update/test\_fetch\_auth.py                                        |       40 |        0 |    100% |           |
+| tests/update/test\_fetch\_auth.py                                        |       50 |        0 |    100% |           |
 | tests/update/test\_herdsman\_cleanup.py                                  |       19 |        0 |    100% |           |
 | tests/update/test\_last\_good.py                                         |      218 |        0 |    100% |           |
 | tests/update/test\_lock\_wait.py                                         |       51 |        0 |    100% |           |
@@ -461,7 +461,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **55421** |  **983** | **98%** |           |
+| **TOTAL**                                                                | **55432** |  **983** | **98%** |           |
 
 
 ## Setup coverage badge
