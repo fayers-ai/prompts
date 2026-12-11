@@ -209,7 +209,7 @@
 | src/llm\_prompts/render/template.py                                      |      202 |       14 |     93% |154, 519-520, 529-546, 558-562, 566 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
 | src/llm\_prompts/size/collection.py                                      |      114 |        3 |     97% |283-284, 445 |
-| src/llm\_prompts/size/guard.py                                           |      465 |        5 |     99% |468-469, 693-695 |
+| src/llm\_prompts/size/guard.py                                           |      470 |        5 |     99% |469-470, 694-696 |
 | src/llm\_prompts/size/limits.py                                          |       71 |        1 |     99% |       163 |
 | src/llm\_prompts/size/prompt\_lint.py                                    |       91 |        0 |    100% |           |
 | src/llm\_prompts/size/report.py                                          |      208 |        2 |     99% |  209, 211 |
@@ -358,7 +358,7 @@
 | tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      518 |        0 |    100% |           |
 | tests/test\_contribute\_worktrees.py                                     |     3054 |        0 |    100% |           |
-| tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
+| tests/test\_e2e\_git.py                                                  |      466 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |       88 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
@@ -373,7 +373,7 @@
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
 | tests/test\_hooks.py                                                     |     1105 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       71 |        0 |    100% |           |
-| tests/test\_install.py                                                   |     1848 |        0 |    100% |           |
+| tests/test\_install.py                                                   |     1850 |        0 |    100% |           |
 | tests/test\_install\_agents.py                                           |      678 |        0 |    100% |           |
 | tests/test\_install\_antigravity.py                                      |       59 |        4 |     93% |     21-24 |
 | tests/test\_install\_claude.py                                           |      195 |        0 |    100% |           |
@@ -451,7 +451,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54587** |  **972** | **98%** |           |
+| **TOTAL**                                                                | **54607** |  **972** | **98%** |           |
 
 
 ## Setup coverage badge
