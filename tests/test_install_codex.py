@@ -7,8 +7,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from conftest import fake_mcp_server
+from conftest import FakeSubprocess, fake_mcp_server, run_capturing_exit
 
+from llm_prompts.cli import main
 from llm_prompts.install import (
     _Agent,
     _AllExcept,
@@ -17,6 +18,7 @@ from llm_prompts.install import (
     _ensure_codex_doc_limit,
     get_managed_dirs,
 )
+from llm_prompts.codex_hooks import try_install_hooks_codex
 from llm_prompts.install import main as install_main
 from llm_prompts.render.manifest import read_rendered_rule, write_rendered_rules
 from llm_prompts.render.template import render_template
@@ -496,3 +498,44 @@ class TestCodexReviewProfile:
         self._install(home, overlay, ["pi"])
 
         assert not (home / ".codex" / f"{self.PROFILE}.config.toml").exists()
+
+
+class TestCodexHooks:
+    def test_hooks_install_for_codex(
+        self,
+        fake_subprocess: FakeSubprocess,
+        venv_and_user_bins: tuple[Path, Path],
+    ) -> None:
+        _, user_bin = venv_and_user_bins
+
+        try_install_hooks_codex()
+
+        assert fake_subprocess.commands == [
+            [str(user_bin / "cline-hook"), "install", "codex"]
+        ]
+
+    def test_nothing_runs_without_a_user_wide_binary(
+        self,
+        fake_subprocess: FakeSubprocess,
+        venv_and_user_bins: tuple[Path, Path],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        venv_bin, _ = venv_and_user_bins
+        monkeypatch.setenv("PATH", str(venv_bin))
+
+        try_install_hooks_codex()
+
+        assert fake_subprocess.commands == []
+
+    def test_install_command_sets_up_hooks_and_memory(self) -> None:
+        with (
+            patch("sys.argv", ["llm-prompts", "install", "codex", "--no-update"]),
+            patch("llm_prompts.install.main", return_value=False),
+            patch("llm_prompts.codex_hooks.try_install_hooks_codex") as hooks,
+            patch("llm_prompts.install.try_install_memory_codex") as memory,
+        ):
+            exit_code = run_capturing_exit(main)
+
+        assert exit_code in (0, None)
+        hooks.assert_called_once_with()
+        memory.assert_called_once_with()

@@ -1254,6 +1254,7 @@ def _reconfigure_agents(
         manifest: The installed-agent manifest.
         memory_changed: Whether the mcp-memory source moved, gating the memory wiring.
     """
+    from .codex_hooks import try_install_codex
     from .install import (
         patch_kiro_agent_config,
         try_allow_update_claude_code,
@@ -1264,7 +1265,6 @@ def _reconfigure_agents(
         try_install_memory,
         try_install_memory_antigravity,
         try_install_memory_claude_code,
-        try_install_memory_codex,
         try_install_memory_opencode,
         try_install_memory_pi,
     )
@@ -1275,8 +1275,8 @@ def _reconfigure_agents(
             try_install_memory_claude_code()
         try_allow_update_claude_code()
 
-    if "codex" in manifest and memory_changed:
-        try_install_memory_codex()
+    if "codex" in manifest:
+        try_install_codex(memory=memory_changed)
 
     if "antigravity" in manifest:
         try_install_hooks_antigravity()
@@ -1930,9 +1930,9 @@ def _run_command(
             try_allow_update_claude_code()
 
         if "codex" in agent_names and not args.root:
-            from .install import try_install_memory_codex
+            from .codex_hooks import try_install_codex
 
-            try_install_memory_codex()
+            try_install_codex(memory=True)
 
         if "antigravity" in agent_names and not args.root:
             from .install import (
