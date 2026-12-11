@@ -50,8 +50,23 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      250 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |     1001 |       59 |     94% |144-145, 171-172, 179-192, 300-301, 325, 738, 741, 778, 804, 810, 851, 859, 898, 1058, 1245, 1282-1284, 1297-1300, 1364-1373, 1938-1944, 1956-1958, 1969-1975, 1985, 1990, 2002, 2250-2251, 2256 |
+| src/llm\_prompts/cli.py                                                  |      148 |        4 |     97% |199, 317-318, 323 |
 | src/llm\_prompts/codex\_hooks.py                                         |       14 |        0 |    100% |           |
+| src/llm\_prompts/commands/\_\_init\_\_.py                                |        0 |        0 |    100% |           |
+| src/llm\_prompts/commands/constants.py                                   |       18 |        0 |    100% |           |
+| src/llm\_prompts/commands/helpers.py                                     |       29 |        5 |     83% |     49-58 |
+| src/llm\_prompts/commands/install\_cmd.py                                |       57 |       11 |     81% |77-83, 95-97, 108-114 |
+| src/llm\_prompts/commands/installed.py                                   |       44 |        2 |     95% |     69-70 |
+| src/llm\_prompts/commands/local\_copy.py                                 |      101 |        2 |     98% |   53, 213 |
+| src/llm\_prompts/commands/local\_pull.py                                 |      118 |        7 |     94% |114, 117, 154, 180, 186, 227, 235 |
+| src/llm\_prompts/commands/parser.py                                      |      104 |        0 |    100% |           |
+| src/llm\_prompts/commands/parser\_watch.py                               |       16 |        0 |    100% |           |
+| src/llm\_prompts/commands/setup\_cmd.py                                  |       18 |        2 |     89% |    20, 32 |
+| src/llm\_prompts/commands/sources.py                                     |       96 |       17 |     82% |67-68, 94-95, 102-115 |
+| src/llm\_prompts/commands/targets.py                                     |       64 |        0 |    100% |           |
+| src/llm\_prompts/commands/update\_cmd.py                                 |       99 |        0 |    100% |           |
+| src/llm\_prompts/commands/update\_flow.py                                |      124 |        8 |     94% |196, 233-235, 248-251 |
+| src/llm\_prompts/commands/update\_messages.py                            |       94 |        1 |     99% |        37 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/parser.py                                    |       13 |        0 |    100% |           |
@@ -431,7 +446,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54243** |  **962** | **98%** |           |
+| **TOTAL**                                                                | **54372** |  **962** | **98%** |           |
 
 
 ## Setup coverage badge
