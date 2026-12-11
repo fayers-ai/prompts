@@ -266,3 +266,36 @@ def test_hook_blocks_name_the_replacement(command: str, replacement: str) -> Non
 
 def test_errexit_note_names_the_replacement() -> None:
     assert "|| exit 1" in _ERREXIT_NOTE
+
+
+@pytest.mark.usefixtures("guards_on")
+class TestFixedTempFile:
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "just > /tmp/just.log 2>&1",
+            "a 2>/tmp/err; b >> ${TMPDIR}/out",
+            'cmd &> "$TMPDIR/x.log"',
+            "just | tee -a /tmp/just.log",
+            "just >& /tmp/just.log",
+            "just &>> /tmp/just.log",
+            "time just > /tmp/just.log",
+            "time just | tee /tmp/just.log",
+        ],
+    )
+    def test_blocks_a_write_to_a_fixed_temp_path(self, command: str) -> None:
+        result = corrected(command)
+        assert result is not None and "log=$(mktemp)" in str(result.block)
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            'log=$(mktemp); just > "$log" 2>&1',
+            "just > /tmp/$name.log",
+            "just > out.log 2>&1",
+            "cat /tmp/just.log | tee copy.log",
+            "time just > out.log 2>&1",
+        ],
+    )
+    def test_allows_other_targets(self, command: str) -> None:
+        assert corrected(command) is None

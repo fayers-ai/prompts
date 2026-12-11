@@ -13,6 +13,7 @@ from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import CommandRule, ParsedCommand, extract_commands
 
 from .gate import GatePlugin, guards_active
+from .shell.nodes import shell_nodes
 from .git_directory import git_directory, is_linked_worktree, subcommand_at
 
 _PI_VARS = Path(__file__).parents[1] / "prompts" / "pi" / "vars.json"
@@ -58,6 +59,13 @@ _STASH_MESSAGE = (
     "MUST save changes with `git diff > <file>.patch` and `git apply <file>.patch`, or a temp commit."
 )
 _STASH_READS = {"list", "show", "create"}
+
+_FIXED_TEMP = re.compile(r"(/tmp|\$TMPDIR|\$\{TMPDIR\})/[^$`]+")
+_REDIRECT_TARGET = re.compile(r"(?:&>>?|>[>|&]?)\s*(?P<target>[^\s;&|()<>]+)")
+_TEMP_FILE_MESSAGE = (
+    "MUST NOT write output to a fixed path under /tmp or $TMPDIR: another session running the same command overwrites it. "
+    'MUST make a unique file in the same call, e.g. `log=$(mktemp); <command> > "$log" 2>&1; echo "$log"`.'
+)
 
 
 def _sets_errexit_option(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
@@ -226,6 +234,45 @@ def _stashes_in_linked_worktree(command: str, roots: list[str]) -> bool:
     )
 
 
+def _redirect_targets(node: Any) -> list[str]:
+    """Return the files that output redirects under the parsed node write to."""
+    own = (
+        [node.output.word]
+        if node.kind == "redirect"
+        and node.type in {">", ">>", "&>", "&>>", ">&", ">|"}
+        and hasattr(node.output, "word")
+        else []
+    )
+    children = [
+        *(getattr(node, "parts", None) or []),
+        *(getattr(node, "list", None) or []),
+        *([node.command] if getattr(node, "command", None) else []),
+    ]
+    return own + [target for child in children for target in _redirect_targets(child)]
+
+
+def _writes_fixed_temp_file(command: str) -> bool:
+    """Report a shell line that redirects or `tee`s output to a fixed path under /tmp or $TMPDIR."""
+    import bashlex
+    import bashlex.errors
+
+    try:
+        nodes = bashlex.parse(command)
+        targets = [target for node in nodes for target in _redirect_targets(node)]
+    except bashlex.errors.ParsingError:
+        return False
+    except NotImplementedError:
+        nodes = shell_nodes(command) or []
+        targets = [m["target"].strip("'\"") for m in _REDIRECT_TARGET.finditer(command)]
+    targets += [
+        word
+        for cmd in extract_commands(nodes)
+        if cmd.name == "tee"
+        for word in cmd.args
+    ]
+    return any(_FIXED_TEMP.fullmatch(target) for target in targets)
+
+
 def _removes_volumes(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
     """Report `docker compose down` with `-v` or `--volumes`, and `docker volume rm|prune`."""
     compose_down = (
@@ -236,21 +283,31 @@ def _removes_volumes(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
     )
 
 
+def _block_message(command: str, roots: list[str]) -> str | None:
+    """Return why the shell line is blocked: an inline JSON script, `git stash` in a linked worktree or output to a fixed temp path."""
+    if _parses_json_inline(command):
+        return _INLINE_JSON_MESSAGE
+    if _stashes_in_linked_worktree(command, roots):
+        return _STASH_MESSAGE
+    if _writes_fixed_temp_file(command):
+        return _TEMP_FILE_MESSAGE
+    return None
+
+
 class ShellRules(GatePlugin):
-    """Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts and `git stash` in a linked worktree, and drops `-e` from `set`."""
+    """Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts, `git stash` in a linked worktree and output written to a fixed temp path, and drops `-e` from `set`."""
 
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
-        """Block inline JSON scripts and `git stash` in a linked worktree, else return the shell line without `-e` in its `set` calls, where the guards are active."""
+        """Block inline JSON scripts, `git stash` in a linked worktree and output written to a fixed temp path, else return the shell line without `-e` in its `set` calls, where the guards are active."""
         if hook_name != PluginScope.PRE_SHELL or not guards_active():
             return None
         command = cast("str", kwargs.get("command") or "")
-        if _parses_json_inline(command):
-            return HookResult(block=_INLINE_JSON_MESSAGE)
         roots = cast("list[str]", kwargs.get("workspace_roots") or [])
-        if _stashes_in_linked_worktree(command, roots):
-            return HookResult(block=_STASH_MESSAGE)
+        blocked = _block_message(command, roots)
+        if blocked:
+            return HookResult(block=blocked)
         try:
             fixed = _without_errexit(command)
         except _MaybeBareSet:
