@@ -615,6 +615,17 @@ def _discover_overlay_paths(*, quiet: bool = False) -> list[Path]:
                 )
         except Exception as e:
             log("error", f"[overlay] Failed to load '{ep.name}': {e}")
+    # An install run from an env without an overlay would render without it,
+    # so add the overlays of the installed tool env too.
+    seen = {p.resolve() for p in paths}
+    from .config.file import config_path as user_config_path
+
+    for extra in (
+        _installed_overlay_paths() if user_config_path().exists() else None
+    ) or []:
+        if extra.resolve() not in seen:
+            seen.add(extra.resolve())
+            paths.append(extra)
     return paths
 
 
