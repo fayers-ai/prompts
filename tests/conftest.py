@@ -780,9 +780,10 @@ def unfetched_repos(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def no_pi_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Drop every PI_* variable so tests do not depend on the caller running inside pi."""
+    """Drop every PI_* variable and CLAUDECODE, so tests do not depend on the agent running them."""
     for name in [name for name in os.environ if name.startswith("PI_")]:
         monkeypatch.delenv(name)
+    monkeypatch.delenv("CLAUDECODE", raising=False)
 
 
 _GIT_LOCATION_VARS = (
