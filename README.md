@@ -185,9 +185,9 @@
 | src/llm\_prompts/pi/afk.py                                               |       36 |        7 |     81% |21, 29-30, 41-42, 44-45 |
 | src/llm\_prompts/pi/cleanup/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/cleanup/herdsman.py                                  |       19 |        0 |    100% |           |
-| src/llm\_prompts/pi/context\_settings.py                                 |       27 |        1 |     96% |       144 |
+| src/llm\_prompts/pi/context\_settings.py                                 |       27 |        1 |     96% |       154 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
-| src/llm\_prompts/pi/fork\_limits.py                                      |      156 |        6 |     96% |131, 175, 219, 404, 418, 440 |
+| src/llm\_prompts/pi/fork\_limits.py                                      |      156 |        6 |     96% |131, 175, 219, 405, 419, 441 |
 | src/llm\_prompts/pi/models.py                                            |       23 |        5 |     78% |15-16, 43-44, 46 |
 | src/llm\_prompts/pi/permission\_seed.py                                  |       28 |        0 |    100% |           |
 | src/llm\_prompts/pi/watchers/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
