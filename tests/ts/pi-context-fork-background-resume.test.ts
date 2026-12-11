@@ -245,6 +245,19 @@ describe("fork tool", () => {
 			assert.deepEqual([seen.args.includes("--session"), seen.args[seen.args.indexOf("--model") + 1], seen.prompt], [false, model ?? `prov/${state.leadModel}:high`, "You are read-only. Investigate and report. Do not change files or git state. Memory: append only.\n\nSummary of your session so far:\nSUMMARY OF MAIN\n\nTask: STUB_INSPECT"]);
 		});
 
+		test("fork_resume with a task on a finished fork that a cold resume is still summarizing queues the task rather than starting it twice", async () => {
+			let release = () => {};
+			const gated = new Promise<void>((resolve) => (release = resolve));
+			const { tools, ctx } = await fork({ task: "STUB_REPORT", name: "racing", model: "prov/cheap" }, undefined, undefined, undefined, undefined, async () => (await gated, "SUMMARY"));
+			holding("racing", 160_000);
+			const first = tools.fork_resume.execute("r1", { name: "racing", task: "STUB_INSPECT" }, undefined, undefined, ctx);
+			const later = tools.fork_resume.execute("r2", { name: "racing", task: "STUB_REPORT" }, undefined, undefined, ctx);
+			release();
+			const [, second] = await Promise.all([first, later]);
+			assert.equal(second.content[0].text, "queued for fork racing (background): STUB_REPORT starts after it replies, at normal priority");
+			assert.equal(registryOf().all().find((run) => run.name === "racing")?.next, "STUB_REPORT");
+		});
+
 		test("fork_resume with a task on a running fork queues it, lists it, and starts it after the fork replies, on its work ask", async () => {
 			const gate = path.join(agentDir, `gate-queue-${randomUUID()}`); const workCwd = addAsks(agentDir, tempDir("work-asks"), ["first-ask", "next-ask"]);
 			const { tools, appended, ctx } = await start({ task: `STUB_GATE:${gate}`, name: "busy", model: "prov/cheap", work: "first-ask" }, workCwd);
