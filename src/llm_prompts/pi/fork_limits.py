@@ -277,6 +277,7 @@ def claude_watchers_json() -> str:
             "issueRepos": configured_list("work.issue_repos") or None,
             "compactTurns": configured("session.compact_turns"),
             "compactMinutes": configured("session.compact_minutes"),
+            "maxWork": configured("work.max_in_flight"),
         }
     )
     return (

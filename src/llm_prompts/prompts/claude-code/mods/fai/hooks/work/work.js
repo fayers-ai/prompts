@@ -1,0 +1,240 @@
+// Adds the work tool to track the user's asks of this session, at most the work cap (maxWork in watchers.json) in progress, lands an ask that waits on its PRs once they all merge with a note on the next prompt, and gives the status shortcut its work groups.
+import { group } from '../../core/status.js'
+import { forkTasks } from '../agents/fork.js'
+
+const CONFIG_FILE = new URL('../../watchers.json', import.meta.url).pathname
+const DEFAULT_CAP = 3
+const KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,39}$/
+const GITHUB_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)/
+const GITHUB_REF = /^([^/\s]+\/[^/#\s]+)#(\d+)$/
+
+const rows = []
+const notes = []
+let cap = DEFAULT_CAP
+let pinnedAsks = () => []
+
+const find = (key) => rows.find((row) => row.key === key)
+const of = (status) => rows.filter((row) => row.status === status)
+const active = () => rows.filter((row) => row.status === 'doing' && !row.closeout).length
+const keys = (list) => list.map(({ key }) => key).join(', ')
+const line = (row) => `${row.key}: ${row.text}`
+const linkLines = (row) => row.links.map(({ ref, kind }) => `  ${kind ?? 'link'} ${ref}`)
+
+function nextLine() {
+  const [next] = of('queued')
+  return next && active() < cap ? ` Next queued: ${next.key}. Start it now.` : ''
+}
+
+async function gh($, args) {
+  try {
+    const { exitCode, stdout } = await $.process.run(['gh', ...args], { cwd: await $.session.root() })
+    return exitCode === 0 ? JSON.parse(stdout) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The state of a GitHub PR or issue, such as OPEN or MERGED, or undefined where gh cannot read it. */
+async function readState($, { repo, number, kind }) {
+  return (await gh($, [kind === 'pr' ? 'pr' : 'issue', 'view', number, '--repo', repo, '--json', 'state']))?.state
+}
+
+async function parseLink($, ref, kind) {
+  const url = ref.match(GITHUB_URL)
+  const short = url ? [, url[1], url[3]] : ref.match(GITHUB_REF)
+  if (!short) return { ref }
+  const [, repo, number] = short
+  const kinds = url ? [url[2] === 'pull' ? 'pr' : 'issue'] : kind ? [kind] : ['pr', 'issue']
+  for (const each of kinds) {
+    const link = { ref: `${repo}#${number}`, repo, number, kind: each }
+    const state = await readState($, link)
+    if (state) return { ...link, state }
+  }
+  throw new Error(`${ref}: no GitHub ${kinds.join(' or ')} by that ref. Check the ref, or that gh can read the repo.`)
+}
+
+function need(key) {
+  const row = find(key)
+  if (!row) throw new Error(`no ask named ${key}. Add it with work add first.`)
+  return row
+}
+
+async function addWork($, { key, text, ref, kind }) {
+  if (!KEY_PATTERN.test(key ?? '')) throw new Error('key must be a short lowercase slug, such as fix-login.')
+  if (!text) throw new Error('add needs the text of the ask.')
+  const existing = find(key)
+  if (existing && existing.status !== 'done') throw new Error(`${key} is already ${existing.status}. Pick another key, or start, done or drop it.`)
+  const links = ref ? [await parseLink($, ref, kind)] : []
+  const doing = active() < cap
+  const busy = of('doing').filter((row) => !row.closeout)
+  if (existing) rows.splice(rows.indexOf(existing), 1)
+  rows.push({ key, text, status: doing ? 'doing' : 'queued', links })
+  if (doing) return `started ${key} (${active()}/${cap})`
+  return `queued ${key}. Tell the user: We're already working on ${busy.length} things: ${keys(busy)}. I've queued ${key} and will start it when one finishes.`
+}
+
+async function startWork($, { key }) {
+  const row = need(key)
+  if (row.status === 'doing') return `${key} is already doing.`
+  if (row.status === 'waiting') {
+    Object.assign(row, { status: 'doing', on: undefined, closeout: true })
+    return `started ${key} to close it out, outside the cap (${active()}/${cap})`
+  }
+  if (active() >= cap) throw new Error(`at the cap of ${cap}: finish or wait an ask first. Doing: ${keys(of('doing').filter((each) => !each.closeout))}.`)
+  Object.assign(row, { status: 'doing', closeout: false })
+  return `started ${key} (${active()}/${cap})`
+}
+
+async function doneWork($, { key }) {
+  Object.assign(need(key), { status: 'done', on: undefined })
+  return `done ${key}.${nextLine()}`
+}
+
+async function dropWork($, { key }) {
+  rows.splice(rows.indexOf(need(key)), 1)
+  return `dropped ${key}.${nextLine()}`
+}
+
+async function waitWork($, { key, on = 'user' }) {
+  const row = need(key)
+  if (on === 'pr') {
+    if (forkTasks().some(({ name }) => name === key)) throw new Error(`${key}: its fork is still running. Wait on the PR once the fork ends.`)
+    const prs = row.links.filter(({ kind }) => kind === 'pr')
+    if (!prs.length) throw new Error(`${key}: no linked PR. Link it with work link first.`)
+    for (const pr of prs) pr.state = await readState($, pr)
+    const unread = prs.filter(({ state }) => state !== 'OPEN' && state !== 'MERGED')
+    if (unread.length) throw new Error(`${key}: ${unread.map(({ ref }) => ref).join(', ')} did not read open or merged.`)
+    Object.assign(row, { status: 'waiting', on: 'pr', closeout: false })
+    return `waiting on CI, review or merge: ${key}.${nextLine()}`
+  }
+  if (!pinnedAsks().length) throw new Error(`${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait, keep the ask doing with a fork on it, or \`work drop\` it.`)
+  Object.assign(row, { status: 'waiting', on: undefined, closeout: false })
+  return `waiting on the user: ${key}.${nextLine()}`
+}
+
+async function moveWork($, { key, before }) {
+  const row = need(key)
+  if (row.status !== 'queued') throw new Error(`${key} is ${row.status}, not queued.`)
+  if (before === key) throw new Error(`${key} cannot move before itself.`)
+  if (before) need(before)
+  rows.splice(rows.indexOf(row), 1)
+  const target = before ? find(before) : of('queued')[0]
+  rows.splice(target ? rows.indexOf(target) : rows.length, 0, row)
+  return `moved ${key} to before ${target?.key ?? 'the end'}.`
+}
+
+async function linkWork($, { key, ref, kind }) {
+  const row = need(key)
+  if (!ref) throw new Error('link needs a ref.')
+  const link = await parseLink($, ref, kind)
+  row.links = [...row.links.filter((each) => each.ref !== link.ref), link]
+  return `linked ${key} to ${link.ref}.`
+}
+
+async function unlinkWork($, { key, ref }) {
+  const row = need(key)
+  const url = ref?.match(GITHUB_URL)
+  const short = url ? `${url[1]}#${url[3]}` : ref
+  row.links = row.links.filter((each) => each.ref !== short)
+  return `unlinked ${ref} from ${key}.`
+}
+
+async function listWork($) {
+  const live = rows.filter((row) => row.status !== 'done')
+  return live.length ? live.flatMap((row) => [`${row.status.toUpperCase()} ${line(row)}`, ...linkLines(row)]).join('\n') : 'no asks'
+}
+
+const ACTIONS = ['add', 'start', 'done', 'drop', 'wait', 'move', 'link', 'unlink', 'list']
+
+/** Runs the work action the call names. */
+async function runWork($, e) {
+  switch (e.action) {
+    case 'add':
+      return addWork($, e)
+    case 'start':
+      return startWork($, e)
+    case 'done':
+      return doneWork($, e)
+    case 'drop':
+      return dropWork($, e)
+    case 'wait':
+      return waitWork($, e)
+    case 'move':
+      return moveWork($, e)
+    case 'link':
+      return linkWork($, e)
+    case 'unlink':
+      return unlinkWork($, e)
+    case 'list':
+      return listWork($, e)
+    default:
+      return `unknown action ${e.action}. Use one of: ${ACTIONS.join(', ')}.`
+  }
+}
+
+/** The work header and groups of the status view, with the pinned asks under waiting on you. */
+export function workLines(askRows) {
+  const waiting = of('waiting')
+  return [
+    `work ${active()}/${cap}`,
+    ...group('doing', of('doing').map(line)),
+    ...group('queued', of('queued').map(line)),
+    ...group('waiting on you', [...waiting.filter((row) => !row.on).map(line), ...askRows]),
+    ...(waiting.some((row) => row.on) ? group('waiting on CI, review or merge', waiting.filter((row) => row.on).map(line)) : []),
+  ]
+}
+
+/** Ends each ask that waits on its PRs once every linked PR reads merged, and starts a note for the next prompt. */
+export async function landMerged($) {
+  for (const row of of('waiting').filter((each) => each.on === 'pr')) {
+    const prs = row.links.filter(({ kind }) => kind === 'pr')
+    const states = await Promise.all(prs.map((pr) => readState($, pr)))
+    if (prs.length && states.every((state) => state === 'MERGED')) {
+      Object.assign(row, { status: 'done', on: undefined })
+      notes.push(`work: done ${row.key}, its PRs merged.${nextLine()}`)
+    }
+  }
+}
+
+export function addWorkNote(e) {
+  return notes.length ? { ...e, context: [...(e.context ?? []), ...notes.splice(0)] } : e
+}
+
+export async function registerTools($) {
+  try {
+    cap = JSON.parse(await $.fs.read(CONFIG_FILE)).maxWork ?? DEFAULT_CAP
+  } catch {
+    cap = DEFAULT_CAP
+  }
+  await $.tool.register({
+    name: 'work',
+    description: `Track the user's asks of this session, at most ${cap} in progress. add <key> <text> starts an ask, or queues it at the cap and returns the line to tell the user. start <key> claims a queued or waiting ask. done <key> ends an ask and names the next queued one. wait <key> marks an ask as blocked on the user while a pinned ask is open (pin it with the asks tool first), or with on pr as waiting only on its linked PRs' CI, review or merge once its fork ended and each PR read open or merged, and ends it once its linked PRs merge. drop <key> removes it. link <key> <ref> [kind] links an ask to a GitHub PR or issue, which must exist, or to any other ticket or URL, and add takes ref too. unlink <key> <ref> removes a link. move <key> [before] puts a queued ask first in the queue, or just before the queued ask named in before. list shows every ask.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ACTIONS },
+        key: { type: 'string', description: 'Short slug, such as fix-login. Required except for list' },
+        text: { type: 'string', description: 'What the user asked, for add' },
+        before: { type: 'string', description: 'The queued ask to move key in front of, for move. Omit to move key first' },
+        on: { type: 'string', enum: ['user', 'pr'], description: 'For wait: user (default), or pr when the ask waits only on its PR' },
+        ref: { type: 'string', description: 'For link, unlink and add: a GitHub PR or issue URL, owner/repo#N, or any other ticket or URL' },
+        kind: { type: 'string', enum: ['pr', 'issue'], description: 'For link of owner/repo#N: whether N is a PR or an issue. Read from GitHub when left out' },
+      },
+      required: ['action'],
+    },
+  })
+}
+
+/** Registers the work tool's hook. `openAsks` returns the pinned asks that let an ask wait on the user. */
+export function register(on, openAsks) {
+  pinnedAsks = openAsks
+  on('tool.call', { tool: 'mcp__fai__work' }, async ($, e) => {
+    try {
+      const result = await runWork($, e)
+      $.ui.invalidate('ui.render')
+      return { result }
+    } catch (error) {
+      return { result: error.message }
+    }
+  })
+}

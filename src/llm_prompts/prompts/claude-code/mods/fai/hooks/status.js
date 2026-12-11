@@ -1,6 +1,7 @@
-// Shows context use, the prompt cache, the tokens billed since Claude Code started with their pace, the cost, and the pending asks as rows of the status line, adds the asks tool to pin and resolve them, and answers /asks and /state, and the bare words status and asks typed as a prompt, without a model turn, and /answer to resolve an ask and send its answer.
+// Shows context use, the prompt cache, the tokens billed since Claude Code started with their pace, the cost, and the pending asks as rows of the status line, adds the asks tool to pin and resolve them, and answers /asks and /state with git, the tracked work and the pending asks, and the bare words status and asks typed as a prompt, without a model turn, and /answer to resolve an ask and send its answer.
 import { answerEvent, askEvent, askLines, listAsks, openAsks } from '../core/asks.js'
-import { askRows, formatGit, GIT_STATUS_ARGS, group, paceLabel, trackRate, usageRow } from '../core/status.js'
+import { askRows, formatGit, GIT_STATUS_ARGS, paceLabel, trackRate, usageRow } from '../core/status.js'
+import { workLines } from './work/work.js'
 
 const BILLED_TOKEN_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']
 
@@ -26,7 +27,7 @@ async function readGit($) {
 }
 
 async function stateView($) {
-  return [`git: ${formatGit(await readGit($))}`, ...group('waiting on you', askRows(openAsks(events)))].join('\n')
+  return [`git: ${formatGit(await readGit($))}`, ...workLines(askRows(openAsks(events)))].join('\n')
 }
 
 const SHORTCUT = /^(status|asks)\??$/i
@@ -42,6 +43,9 @@ export async function statusShortcut($, e) {
 export function countTurn(e) {
   billedTokens += BILLED_TOKEN_FIELDS.reduce((sum, field) => sum + (e.usage?.[field] ?? 0), 0)
 }
+
+/** The pinned asks still open. */
+export const pinnedAsks = () => openAsks(events)
 
 export async function registerTools($) {
   await $.tool.register({
@@ -60,7 +64,7 @@ export async function registerTools($) {
   })
   await $.command.register({ name: 'asks', description: 'List the pending asks' })
   await $.command.register({ name: 'answer', description: 'Answer a pending ask: /answer <id> <text>' })
-  await $.command.register({ name: 'state', description: 'Show the git branch and the pending asks' })
+  await $.command.register({ name: 'state', description: 'Show the git branch, the tracked work and the pending asks' })
 }
 
 export function register(on) {
