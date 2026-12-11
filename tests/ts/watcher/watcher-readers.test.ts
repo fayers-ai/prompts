@@ -66,6 +66,14 @@ describe("watcher readers", () => {
 	});
 });
 
+describe("tracked-projects source", () => {
+	test("names the configured projects whose tasks need an issue or ticket, and is empty where none is set", async () => {
+		const { known } = await load({ trackedProjects: ["acme", "infra"] });
+		assert.match(await known("tracked-projects", "x"), /Tasks of these projects need an issue or ticket: acme, infra/);
+		assert.equal(await (await load({})).known("tracked-projects", "x"), "");
+	});
+});
+
 describe("watcher source map", () => {
 	test("a source registered through one import of the core is read through another", async () => {
 		const core = "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";

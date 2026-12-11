@@ -75,15 +75,16 @@ const BUILT_IN = [
 		dryKey: "workWatcherDryRun",
 		flagsKey: "workWatcherFlags",
 		skip: '^(assistant: )?call work .*"action":"add"',
-		context: ["work-asks", "forks", "memory-tasks", "github-issues"],
+		context: ["work-asks", "forks", "memory-tasks", "github-issues", "tracked-projects"],
 		flags: {
 			new_ask: "the turn starts work that has no work ask yet.",
 			overlap_ask: "the turn's work overlaps an existing work ask.",
 			overlap_issue: "the turn's work overlaps an open issue.",
 			overlap_fork: "the turn's work overlaps a live fork.",
 			overlap_task: "the turn's work overlaps an open memory task.",
+			untracked_task: "the turn works on an open memory task of a tracked project that names no issue or ticket.",
 		},
-		labels: { new_ask: "work add", overlap_ask: "work link ask", overlap_issue: "work link issue", overlap_fork: "work link fork", overlap_task: "work add task" },
+		labels: { new_ask: "work add", overlap_ask: "work link ask", overlap_issue: "work link issue", overlap_fork: "work link fork", overlap_task: "work add task", untracked_task: "file an issue or ticket and link it" },
 	},
 	{
 		name: "agreeability",
@@ -139,7 +140,7 @@ const toolKeys = (entry) => {
 const onlyFlags = (spec, read) => {
 	const named = spec.flagsKey ? read(spec.flagsKey) : undefined;
 	if (!named || typeof named !== "object") return spec;
-	return { ...spec, flags: Object.fromEntries(Object.entries(spec.flags).filter(([key]) => key in named)), labels: named, context: spec.context.filter((/** @type {string} */ each) => each !== "work-asks") };
+	return { ...spec, flags: Object.fromEntries(Object.entries(spec.flags).filter(([key]) => key in named)), labels: named, context: spec.context.filter((/** @type {string} */ each) => each !== "work-asks" && each !== "tracked-projects") };
 };
 
 /**

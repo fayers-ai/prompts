@@ -272,6 +272,7 @@ def claude_watchers_json() -> str:
             ]
             or None,
             "issueRepos": configured_list("work.issue_repos") or None,
+            "trackedProjects": configured_list("work.tracked_projects") or None,
             "compactTurns": configured("session.compact_turns"),
             "compactMinutes": configured("session.compact_minutes"),
             "maxWork": configured("work.max_in_flight"),
@@ -357,6 +358,7 @@ def fork_limits_json() -> str:
         ]
         or None,
         "issueRepos": configured_list("work.issue_repos") or None,
+        "trackedProjects": configured_list("work.tracked_projects") or None,
         "contribute": contribute_setting(),
         "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,
         "ceilingTokens": configured("context.ceiling_tokens"),

@@ -682,3 +682,22 @@ def test_a_custom_watcher_keeps_its_own_claude_model(
         ("b", "haiku"),
     ]
     assert "claude_model" not in json.loads(fork_limits_json())["watchers"][0]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ('"acme  infra"', ["acme", "infra"]),
+        ('""', None),
+        ('["acme"]', ["acme"]),
+        ("[]", None),
+    ],
+)
+def test_fork_limits_hold_the_tracked_projects_setting(
+    isolated_config_dir: Path, value: str, expected: list[str] | None
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        f"[work]\ntracked_projects = {value}\n", encoding="utf-8"
+    )
+
+    assert json.loads(fork_limits_json()).get("trackedProjects") == expected
