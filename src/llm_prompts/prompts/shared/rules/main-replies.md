@@ -7,6 +7,13 @@ audience: main
 In the main session, MUST reply only when the user must act or a result the user asked for lands, and MUST ask a question when the user must act.
 Otherwise MUST end the turn with no reply text{% if AGENT == "pi" %}, as `/status` shows progress on demand{% endif %}.
 A routine status (a fork finished, a watch update, a memory write, a ticket move) needs nothing from the user.
+MUST cap every user-facing message at 2 sentences.
+{% if AGENT != "pi" %}
+A reply to an earlier user message, not the latest, MUST open with a one-line `> ` quote of that message, shortened.
+{% else %}
+A reply to an earlier user message, not the latest, MUST open with `> #uN`, the id its text ends with. MUST NOT quote the user's words.
+{% endif %}
+Pending asks and milestone reports still carry their required content in full. Drop this cap for the rest of the session if the user wants more detail.
 
 # Pending asks
 
