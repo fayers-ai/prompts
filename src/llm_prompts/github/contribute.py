@@ -3115,6 +3115,16 @@ class _RepoSync:
                     mark_ready_labelled(
                         self.repo, number, "agent", pr is None or pr.is_draft
                     )
+            elif action == "push" and pr and number and not pr.is_draft:
+                if self.opens_ready(entry):
+                    mark_ready_labelled(self.repo, number, "agent", True)
+                    self.say(entry, f"pushed, PR #{number} ready for review again")
+                else:
+                    self.say(
+                        entry,
+                        f"pushed, PR #{number} is now a draft. After pr-review, ready it with `llm-prompts contribute ready {number} --tool {self.tool} --tier <agent|human>`",
+                    )
+                    pr = pr._replace(is_draft=True)
             elif action:
                 self.say(entry, "pushed")
             elif approved and (warning := base_conflict(self.repo, self.base, tip)):
