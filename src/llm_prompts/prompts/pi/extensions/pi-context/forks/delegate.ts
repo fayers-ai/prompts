@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { type ExtensionAPI, type ExtensionToolContext, getAgentDir, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { sharedSlotsDir } from "./slots.ts";
-import { type BridgeConfig, type BridgeOptions, describeMain, narrowBridge, readBridgeConfig, serveBridge, writeLeadPrefix } from "../bridge.ts";
+import { type BridgeConfig, type BridgeOptions, describeMain, forwardedBridge, readBridgeConfig, serveBridge, writeLeadPrefix } from "../bridge.ts";
 import { COLD_CARD, declaredRole, readHandshake, readOnlyMcp, type Role, withReadMcp, WRITER_RULES } from "../roles.ts";
 import { cacheRetentionOf, type ForkMode, MEMBERS_FILE, registryOf, type Run, sessionFileOf } from "../registry.ts";
 import { RpcChild, type Turn } from "../runner.ts";
@@ -87,7 +87,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		const allowed = withReadMcp(role, readMcp);
 		bridge = mcp && (await serveBridge({ role: allowed, execute: mcp }));
 		const main = bridge && ((started?.role.name === role.name && readBridgeConfig(handshake)) || describeMain(pi, ctx, model ? (role.name === "team" ? allowed : declaredRole(role)) : undefined, readBridgeConfig(handshake)?.tools));
-		const route = main && bridge ? { ...main, socket: bridge.socket } : forward && narrowBridge(forward, allowed);
+		const route = main && bridge ? { ...main, socket: bridge.socket } : forward && forwardedBridge(forward, role, readMcp, Boolean(model));
 		fs.writeFileSync(handshake, JSON.stringify({ role: role.name, ...(stub && { stub }), worktree, repo, inherited, ...(!model && warm), ...(model && started && { billedFrom: started.billedFrom, cacheKey: started.cacheKey }), readMcp, bridge: route, section: started ? started.section : (main || describeMain(pi, ctx)).section }), { mode: 0o600 });
 		if (model) fs.writeFileSync(cardFile, COLD_CARD, { mode: 0o600 });
 		else if (!resume) {
