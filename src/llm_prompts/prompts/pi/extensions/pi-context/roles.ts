@@ -8,6 +8,7 @@ import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
 import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./guard/inline.ts";
 import { DEFAULT_GROWTH_TOKENS, growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
+import { mainCheckout } from "./git/checkout.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -34,7 +35,9 @@ const OUTCOME = "Checkpoint rewind each detour (a test run, a debug loop, a larg
 const READ_TOOLS = ["checkpoint", "read", "grep", "find", "ls", "bash", "codemode", "web_search", "fetch_content", "get_search_content", "result_fetch", "result_query", "transcript", "reply", "compact_now", "consult", "sleep"];
 const FORK_TOOLS = ["fork", "fork_resume", "fork_cancel", "fork_steer", "fork_list"];
 const ASK_TOOLS = ["ask_user", "asks"];
-/** Every tool main has but the fork and ask tools. */
+/** Tools that refuse to run in a delegate, so a role's glob never grants them. */
+const MAIN_ONLY_TOOLS = ["restart", "reload_now", "change_dir"];
+/** Every tool main has but the fork, ask and main-only tools. */
 const WRITER_TOOLS = [...READ_TOOLS, "edit", "write", "process", "*"];
 const MEMORY_MCP = ["mcp__memory__read_*", "mcp__memory__search_*", "mcp__memory__get_*", "mcp__memory__list_*", "mcp__memory__add_observations", "mcp__memory__vote"];
 const READ_MCP = ["mcp__semble__*", ...MEMORY_MCP];
@@ -168,8 +171,8 @@ function namesMainCheckout(command: string, worktree: string, repo: string): boo
 }
 
 /** Returns a block when the role may not make this call. A role with `writes` may write only inside its worktree and the temp dir, and may not name its main checkout `repo` in a shell command. */
-/** Whether `role` may use the tool at all, before any check of its input. A glob never grants a fork or ask tool, which a role must name. `readMcp` never grants a memory tool outside `MEMORY_MCP`. */
-export const mayUse = (role: Role, toolName: string): boolean => toolName.startsWith("mcp__") ? mayUseMcpByGlob(role, toolName) || (matches((role.readMcp ?? []).map(({ tool }) => tool), toolName) && (serverOf(toolName) !== serverOf(MEMORY_MCP[0]) || matches(MEMORY_MCP, toolName))) : role.tools.includes(toolName) || (matches(role.tools, toolName) && ![...FORK_TOOLS, ...ASK_TOOLS].includes(toolName));
+/** Whether `role` may use the tool at all, before any check of its input. A glob never grants a fork, ask or main-only tool, which a role must name. `readMcp` never grants a memory tool outside `MEMORY_MCP`. */
+export const mayUse = (role: Role, toolName: string): boolean => toolName.startsWith("mcp__") ? mayUseMcpByGlob(role, toolName) || (matches((role.readMcp ?? []).map(({ tool }) => tool), toolName) && (serverOf(toolName) !== serverOf(MEMORY_MCP[0]) || matches(MEMORY_MCP, toolName))) : role.tools.includes(toolName) || (matches(role.tools, toolName) && ![...FORK_TOOLS, ...ASK_TOOLS, ...MAIN_ONLY_TOOLS].includes(toolName));
 
 const toolOf = (name: string) => name.split("__").slice(2).join("__");
 /** Whether a glob of `role.mcp` allows the tool. Globs that name the tool's server replace the rest for it. A role without `writes` never gets a tool with "write" in its name this way. */
@@ -411,16 +414,6 @@ export const delegateRulesFile = (role: Role["name"], agentDir = getAgentDir()):
 	[...(role === "team" ? [] : ["AGENTS.reader.md"]), "AGENTS.delegate.md"].map((name) => path.resolve(agentDir, name)).find((candidate) => fs.existsSync(candidate));
 
 const CHECKOUT_PATHS = "checkout-paths";
-
-/** The main checkout of the linked git worktree `dir`, or undefined where `dir` is not one. */
-export function mainCheckout(dir: string): string | undefined {
-	try {
-		const gitdir = path.resolve(dir, /^gitdir: (.+)$/m.exec(fs.readFileSync(path.join(dir, ".git"), "utf8"))?.[1] ?? "");
-		return path.dirname(path.resolve(gitdir, fs.readFileSync(path.join(gitdir, "commondir"), "utf8").trim()));
-	} catch {
-		return undefined;
-	}
-}
 
 /** Puts the agent dir's `delegateRulesFile` in place of its AGENTS.md, and names each context file inside a linked worktree `cwd` by its path in the main checkout, as a worker there sends, telling the agent again where its latest note names other paths, such as one a copied stub carries, or none apply. */
 export function registerDelegateRules(pi: ExtensionAPI, role: Role["name"], agentDir = getAgentDir(), cwd = process.cwd()): void {
