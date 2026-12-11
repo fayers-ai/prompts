@@ -26,7 +26,15 @@ if TYPE_CHECKING:
 PROBE_TIMEOUT_SECONDS = 5
 REVIEWED = "\0reviewed"
 REVIEW_SCOPED = "\0review scoped"
-REVIEW_RECEIPTS = {"scope": REVIEW_SCOPED, "clean": REVIEWED}
+REVIEW_FINDINGS = "\0review findings"
+REVIEW_DECLINED = "\0review declined"
+REVIEW_RECEIPTS = {
+    "scope": REVIEW_SCOPED,
+    "clean": REVIEWED,
+    "findings": REVIEW_FINDINGS,
+    "declined": REVIEW_DECLINED,
+}
+FINDINGS_REFUSED = 2
 _REVIEWS_KEPT = 64
 RECEIPTS_KEPT = 1024
 
@@ -233,20 +241,43 @@ def _add_id(key: str, old: str | None) -> str:
 
 
 def add_review(
-    toplevel: Path, key: str, commands: Iterable[str] = REVIEW_RECEIPTS.values()
+    toplevel: Path, key: str, commands: Iterable[str] = (REVIEW_SCOPED, REVIEWED)
 ) -> None:
     """Store the review key under each command for the repo and its worktrees."""
     for command in commands:
         ReceiptStore().update(review_store(toplevel), command, partial(_add_id, key))
 
 
-def record_review(directory: Path, command: str) -> bool:
-    """Store the review key of the repo holding the directory under the command, reporting whether a repo holds it."""
+def _drop_id(key: str, old: str | None) -> str:
+    """Return the stored list of review keys without ``key``."""
+    return json.dumps([id_ for id_ in json.loads(old or "[]") if id_ != key])
+
+
+def has_findings(toplevel: Path, key: str) -> bool:
+    """Report whether a review of the diff with this key left findings."""
+    stored = ReceiptStore().stored(review_store(toplevel), REVIEW_FINDINGS)
+    return key in json.loads(stored or "[]")
+
+
+def record_review(directory: Path, command: str) -> int:
+    """Store the review key of the repo holding the directory under the command, returning the exit code.
+
+    The `declined` receipt clears the findings and stores a clean one. The code is 1 outside a repo, and `FINDINGS_REFUSED` for a clean receipt on a diff whose review left findings.
+    """
     toplevel = _git(directory, "rev-parse", "--show-toplevel")
-    if toplevel:
-        top = Path(toplevel.strip())
-        add_review(top, review_key(top), [command])
-    return bool(toplevel)
+    if not toplevel:
+        return 1
+    top = Path(toplevel.strip())
+    key = review_key(top)
+    if command == REVIEWED and has_findings(top, key):
+        return FINDINGS_REFUSED
+    if command == REVIEW_DECLINED:
+        ReceiptStore().update(
+            review_store(top), REVIEW_FINDINGS, partial(_drop_id, key)
+        )
+        command = REVIEWED
+    add_review(top, key, [command])
+    return 0
 
 
 def reviewed(toplevel: Path, rev: str = "HEAD") -> bool:
@@ -258,9 +289,12 @@ def reviewed(toplevel: Path, rev: str = "HEAD") -> bool:
         return True
     key = review_key(toplevel, rev)
     store, receipts = review_store(toplevel), ReceiptStore()
-    return not key or all(
-        key in json.loads(receipts.stored(store, command) or "[]")
-        for command in REVIEW_RECEIPTS.values()
+    return not key or (
+        not has_findings(toplevel, key)
+        and all(
+            key in json.loads(receipts.stored(store, command) or "[]")
+            for command in (REVIEW_SCOPED, REVIEWED)
+        )
     )
 
 

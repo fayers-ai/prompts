@@ -32,7 +32,9 @@ def _run(
 
 
 def test_drops_findings_below_severity_three(
-    mod: ModuleType, capsys: pytest.CaptureFixture[str]
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
 ) -> None:
     kept = {"severity": 3, "path": "a.py:1", "text": "keep"}
     dropped = {"severity": 4, "path": "b.py:2", "text": "drop"}
@@ -42,7 +44,9 @@ def test_drops_findings_below_severity_three(
 
 
 def test_sorts_kept_findings_most_severe_first(
-    mod: ModuleType, capsys: pytest.CaptureFixture[str]
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
 ) -> None:
     findings = [{"severity": s} for s in (3, 1, 2)]
     _, out = _run(mod, capsys, json.dumps(findings))
@@ -143,20 +147,66 @@ def test_scope_writes_a_scope_receipt(
 
 @pytest.mark.parametrize(
     ("stdin", "receipts"),
-    [("[]", 1), ('[{"severity": 5}]', 1), ('[{"severity": 2}]', 0)],
+    [
+        ("[]", "clean"),
+        ('[{"severity": 5}]', "clean"),
+        ('[{"severity": 2}]', "findings"),
+    ],
 )
 def test_an_empty_result_writes_a_clean_receipt(
     mod: ModuleType,
     capsys: pytest.CaptureFixture[str],
     fake_subprocess: FakeSubprocess,
     stdin: str,
-    receipts: int,
+    receipts: str,
 ) -> None:
     _run(mod, capsys, stdin)
-    assert (
-        fake_subprocess.matching("llm-prompts")
-        == [["llm-prompts", "review-receipt", "clean"]] * receipts
-    )
+    assert fake_subprocess.matching("llm-prompts") == [
+        ["llm-prompts", "review-receipt", receipts]
+    ]
+
+
+def test_a_declined_finding_is_dropped(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    _, out = _run(mod, capsys, '[{"severity": 2, "declined": "by design"}]')
+    assert json.loads(out) == []
+
+
+def test_declining_every_finding_writes_a_declined_receipt(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    _run(mod, capsys, '[{"severity": 2, "declined": "by design"}]')
+    assert fake_subprocess.matching("llm-prompts") == [
+        ["llm-prompts", "review-receipt", "declined"]
+    ]
+
+
+def test_a_blank_declined_reason_keeps_the_finding(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    _, out = _run(mod, capsys, '[{"severity": 2, "declined": " "}]')
+    assert len(json.loads(out)) == 1
+
+
+def test_an_empty_list_after_findings_is_refused_with_a_message(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    fake_subprocess.on("llm-prompts", returncode=2)
+    with (
+        patch("sys.argv", ["filter_findings.py"]),
+        patch("sys.stdin", io.StringIO("[]")),
+    ):
+        assert mod.main() == 1
+    assert "left findings" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

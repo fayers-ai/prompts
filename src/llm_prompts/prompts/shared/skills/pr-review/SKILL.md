@@ -41,6 +41,7 @@ JSON
 ```
 
 - MUST pipe `[]` only after reviewing all the `--scope` output. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again.
+- MUST NOT pipe `[]` to hide findings. After findings on a diff, the filter refuses `[]` until the diff changes. To decline one, pipe it again with a `"declined"` reason.
 - MUST NOT report style the repo's formatter or linter already enforces.
 - MUST NOT report a finding without evidence in the diff, a new file, or PR text.
 - Output `[]`: say there are no findings.
