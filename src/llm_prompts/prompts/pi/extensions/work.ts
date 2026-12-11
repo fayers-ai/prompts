@@ -105,12 +105,12 @@ function liveProcesses(): (Fork & { state: string })[] {
 function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: string }[] {
 	const rows = sessionWork(ctx);
 	const runs = forkRegistry();
-	const processes = liveProcesses();
-	const live = new Set<Fork>([...(runs?.live() ?? []), ...processes]);
+	const processes = liveProcesses(), waiting = runs?.waiting?.() ?? [];
+	const live = new Set<Fork>([...(runs?.live() ?? []), ...waiting, ...processes]);
 	const unlinked = (runs?.live() ?? []).filter((fork) => !fork.stub && !fork.work && !rows.some((row) => ownForks(row, rows, [fork]).length)).map((fork) => fork.name);
 	const loose = unlinked.length ? `, live forks with no work key: ${unlinked.join(", ")}` : "";
 	return rows.flatMap((row) => {
-		const own = ownForks(row, rows, [...(runs?.all() ?? []), ...processes]);
+		const own = ownForks(row, rows, [...(runs?.all() ?? []), ...waiting, ...processes]);
 		const staffed = own.some((fork) => live.has(fork));
 		const reasons = [
 			row.status === "doing" && !staffed && (own.length || unstaffed) && !prsUnread(row.links) ? `${own.length ? "its forks finished" : "no live fork or process on it"}${loose}` : undefined,
@@ -134,7 +134,7 @@ const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "d
 function waitAsks(rows: WorkRow[]): string[] {
 	const runs = forkRegistry();
 	const lastEnded = (row: WorkRow) => ownForks(row, rows, runs?.all() ?? []).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
-	const ready = rows.filter((row) => row.status === "doing" && prsReady(row.links) && lastEnded(row) && lastEnded(row).state !== "blocked" && !ownForks(row, rows, [...(runs?.live() ?? []), ...liveProcesses()]).length);
+	const ready = rows.filter((row) => row.status === "doing" && prsReady(row.links) && lastEnded(row) && lastEnded(row).state !== "blocked" && !ownForks(row, rows, [...(runs?.live() ?? []), ...(runs?.waiting?.() ?? []), ...liveProcesses()]).length);
 	for (const row of ready) Object.assign(row, { status: "waiting", on: "pr", at: Date.now() });
 	return ready.map((row) => row.key);
 }
