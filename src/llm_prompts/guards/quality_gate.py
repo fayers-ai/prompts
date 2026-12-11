@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from ..config.settings import configured
@@ -11,7 +12,19 @@ from .quality_limits import limit_findings
 from .quality_ruff import ruff_findings
 from .receipts import push_order
 
+LOGGER = logging.getLogger(__name__)
 MAX_LISTED = 10
+
+
+def _merge_base(toplevel: Path, upstream: str) -> str:
+    """Return the merge-base of HEAD and ``upstream``, else of the branch upstream or origin's default branch, "" where none resolves."""
+    default = run_git(toplevel, "config", "init.defaultBranch").stdout.strip()
+    upstream_ref = "@{upstream}"  # ruff: ignore[missing-f-string-syntax]
+    for ref in (upstream, upstream_ref, f"origin/{default}"):
+        base = run_git(toplevel, "merge-base", "HEAD", ref).stdout.strip()
+        if base:
+            return base
+    return ""
 
 
 def all_findings(
@@ -37,7 +50,9 @@ def quality_block(
     """Return a block message ending with the order from ``gate`` where the agent gate is on and the changes since ``upstream`` have findings."""
     if not configured("quality.agent_gate", toplevel):
         return None
-    base = run_git(toplevel, "merge-base", "HEAD", upstream).stdout.strip()
+    base = _merge_base(toplevel, upstream)
+    if not base:
+        LOGGER.warning("No base branch found: checking only uncommitted changes")
     findings = all_findings(toplevel, base=base or "HEAD")
     if not findings:
         return None
