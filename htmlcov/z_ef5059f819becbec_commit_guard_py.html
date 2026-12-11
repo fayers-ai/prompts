@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_ef5059f819becbec_full_read_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-11 06:45 +0000
+            created at 2026-12-11 07:01 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -237,7 +237,7 @@
     <p class="run"><span class="n"><a id="t155" href="#t155">155</a></span><span class="t">        <span class="key">if</span> <span class="nam">commands</span> <span class="key">is</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t156" href="#t156">156</a></span><span class="t">            <span class="key">return</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_unparsed</span><span class="op">(</span><span class="nam">line</span><span class="op">,</span> <span class="nam">workspace_roots</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t157" href="#t157">157</a></span><span class="t">        <span class="key">for</span> <span class="nam">index</span> <span class="key">in</span> <span class="nam">_decided</span><span class="op">(</span><span class="nam">commands</span><span class="op">,</span> <span class="nam">line</span><span class="op">,</span> <span class="nam">tool_result</span><span class="op">,</span> <span class="nam">started</span><span class="op">=</span><span class="key">False</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t158" href="#t158">158</a></span><span class="t">            <span class="nam">run</span> <span class="op">=</span> <span class="nam">_gate_run</span><span class="op">(</span><span class="nam">commands</span><span class="op">,</span> <span class="nam">index</span><span class="op">,</span> <span class="nam">workspace_roots</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t158" href="#t158">158</a></span><span class="t">            <span class="nam">run</span> <span class="op">=</span> <span class="nam">_gate_run</span><span class="op">(</span><span class="nam">commands</span><span class="op">,</span> <span class="nam">index</span><span class="op">,</span> <span class="nam">workspace_roots</span><span class="op">,</span> <span class="nam">line</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t159" href="#t159">159</a></span><span class="t">            <span class="key">if</span> <span class="nam">run</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t160" href="#t160">160</a></span><span class="t">                <span class="nam">toplevel</span><span class="op">,</span> <span class="nam">directory</span><span class="op">,</span> <span class="nam">words</span> <span class="op">=</span> <span class="nam">run</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t161" href="#t161">161</a></span><span class="t">                <span class="nam">receipts</span><span class="op">,</span> <span class="nam">key</span> <span class="op">=</span> <span class="nam">ReceiptStore</span><span class="op">(</span><span class="op">)</span><span class="op">,</span> <span class="nam">_run_key</span><span class="op">(</span><span class="op">*</span><span class="nam">run</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -304,7 +304,7 @@
     <p class="run"><span class="n"><a id="t222" href="#t222">222</a></span><span class="t">        <span class="nam">commands</span> <span class="op">=</span> <span class="nam">_parse</span><span class="op">(</span><span class="nam">command</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t223" href="#t223">223</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">commands</span> <span class="key">or</span> <span class="nam">len</span><span class="op">(</span><span class="nam">commands</span><span class="op">)</span> <span class="op">&gt;</span> <span class="num">1</span> <span class="key">or</span> <span class="nam">_UNCHAINED</span><span class="op">.</span><span class="nam">search</span><span class="op">(</span><span class="nam">command</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t224" href="#t224">224</a></span><span class="t">            <span class="key">return</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t225" href="#t225">225</a></span><span class="t">        <span class="nam">run</span> <span class="op">=</span> <span class="nam">_gate_run</span><span class="op">(</span><span class="nam">commands</span><span class="op">,</span> <span class="num">0</span><span class="op">,</span> <span class="nam">workspace_roots</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t225" href="#t225">225</a></span><span class="t">        <span class="nam">run</span> <span class="op">=</span> <span class="nam">_gate_run</span><span class="op">(</span><span class="nam">commands</span><span class="op">,</span> <span class="num">0</span><span class="op">,</span> <span class="nam">workspace_roots</span><span class="op">,</span> <span class="nam">command</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t226" href="#t226">226</a></span><span class="t">        <span class="key">if</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t227" href="#t227">227</a></span><span class="t">            <span class="key">not</span> <span class="nam">run</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t228" href="#t228">228</a></span><span class="t">            <span class="key">or</span> <span class="nam">commands</span><span class="op">[</span><span class="num">0</span><span class="op">]</span><span class="op">.</span><span class="nam">redirect_outputs</span>&nbsp;</span><span class="r"></span></p>
@@ -457,7 +457,7 @@
             <a class="nav" href="z_ef5059f819becbec_full_read_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-11 06:45 +0000
+            created at 2026-12-11 07:01 +0000
         </p>
     </div>
 </footer>

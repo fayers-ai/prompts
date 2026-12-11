@@ -118,7 +118,7 @@
 | src/llm\_prompts/github/any\_repo.py                                     |      112 |       11 |     90% |150-151, 161-162, 171-173, 227-228, 240-247 |
 | src/llm\_prompts/github/api.py                                           |      151 |        4 |     97% |323-324, 331-335 |
 | src/llm\_prompts/github/branch\_move.py                                  |       14 |        1 |     93% |        33 |
-| src/llm\_prompts/github/contribute.py                                    |     1698 |       65 |     96% |154, 296-297, 564-565, 796, 981-983, 1006, 1268, 1271, 1328, 1339, 1449-1450, 1506, 1559, 1622, 1668-1669, 1682, 2117, 2125, 2127, 2137-2138, 2180-2181, 2368-2369, 2390, 2406-2407, 2411-2412, 2430, 2443-2444, 2531, 2765-2770, 2774, 2815-2821, 3009-3010, 3044, 3110, 3197, 3256-3278, 3378, 3525 |
+| src/llm\_prompts/github/contribute.py                                    |     1701 |       65 |     96% |154, 296-297, 564-565, 796, 981-983, 1006, 1271, 1274, 1331, 1342, 1452-1453, 1509, 1562, 1625, 1671-1672, 1685, 2120, 2128, 2130, 2140-2141, 2183-2184, 2371-2372, 2393, 2409-2410, 2414-2415, 2433, 2446-2447, 2534, 2768-2773, 2777, 2818-2824, 3012-3013, 3047, 3113, 3200, 3259-3281, 3381, 3528 |
 | src/llm\_prompts/github/issue\_opt\_in.py                                |       19 |        2 |     89% |     23-24 |
 | src/llm\_prompts/github/pr.py                                            |      199 |        9 |     95% |130-146, 173, 415-416 |
 | src/llm\_prompts/github/ready\_wait.py                                   |       66 |        7 |     89% |121-122, 136-140 |
@@ -134,7 +134,7 @@
 | src/llm\_prompts/guards/commit/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/base.py                                   |       15 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/decide.py                                 |       58 |        1 |     98% |        92 |
-| src/llm\_prompts/guards/commit/gate\_run.py                              |      139 |        1 |     99% |       236 |
+| src/llm\_prompts/guards/commit/gate\_run.py                              |      150 |        1 |     99% |       249 |
 | src/llm\_prompts/guards/commit/pushing.py                                |       68 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/staging.py                                |      108 |       13 |     88% |94, 101, 125, 175, 195, 203, 207, 234, 238, 243, 248, 250, 255 |
 | src/llm\_prompts/guards/commit/worktree.py                               |       38 |        0 |    100% |           |
@@ -293,7 +293,7 @@
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_guard.py                                          |       26 |        0 |    100% |           |
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
-| tests/contribute/test\_ready\_wait.py                                    |      105 |        0 |    100% |           |
+| tests/contribute/test\_ready\_wait.py                                    |      111 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       40 |        0 |    100% |           |
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
 | tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       104 |
@@ -452,7 +452,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54726** |  **974** | **98%** |           |
+| **TOTAL**                                                                | **54746** |  **974** | **98%** |           |
 
 
 ## Setup coverage badge
