@@ -62,7 +62,7 @@ describe("fork tool", () => {
 				assert.equal(git(root, "branch", "--list", "fork/stray"), "");
 			});
 
-			test("a writer member starts while the machine load is over the limit, as its team already holds a slot", async (t) => {
+			test("a team's first writer member starts while the machine load is over the limit, so the team is never stuck", async (t) => {
 				t.mock.method(os, "loadavg", () => [(MAX_LOAD_PER_CORE + 1) * os.availableParallelism(), 0, 0]);
 				const { tool, appended, sent } = await start({ task: "STUB_WRITE", role: "writer", name: "loaded" }, root);
 				assert.match(tool.content[0].text, /^started fork loaded/);

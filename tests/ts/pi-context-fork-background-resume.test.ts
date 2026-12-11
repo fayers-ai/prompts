@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { loadExtension, tempDir } from "./helpers.ts";
 import { addAsks } from "./work/asks.ts";
+import { MAX_LOAD_PER_CORE } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 import { trackPrefix } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 import { isLive, MAIN_TOOLS_WAIT, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { user, assistantCalling, agentDir, state, limit, branch, eventually, childStarted, withLongRetention, reopen, start, fork, resetForks } from "./fork-harness.ts";
@@ -186,6 +188,14 @@ describe("fork tool", () => {
 			} finally {
 				delete process.env.STUB_MODES;
 			}
+		});
+
+		test("a reader fork waits while the machine load is over the limit", async (t) => {
+			t.mock.method(os, "loadavg", () => [(MAX_LOAD_PER_CORE + 1) * os.availableParallelism(), 0, 0]);
+			const { tool } = await start({ task: "STUB_INSPECT", role: "reader", name: "loadedreader" });
+			assert.match(tool.content[0].text, /^queued fork loadedreader .*machine load drops/);
+			t.mock.restoreAll();
+			await eventually(() => registryOf().all().find((run) => run.name === "loadedreader")?.state !== "running");
 		});
 
 		test("a tier fork records its resolved model, and fork_resume reuses it", async () => {

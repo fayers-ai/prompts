@@ -12,7 +12,7 @@ import { type Static, type TSchema, Type } from "typebox";
 import { detach } from "../core/detached.js";
 import { errorMessage } from "../core/value/index.js";
 import { Background, type Pool, RESULTS_TYPE } from "./background.ts";
-import { type Priority, PRIORITY_PARAM, sharedSlotsDir, Slots } from "./forks/slots.ts";
+import { type Priority, loadPerCore, PRIORITY_PARAM, sharedSlotsDir, Slots } from "./forks/slots.ts";
 import { describeMain, readBridgeConfig } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
 import { awaitStub, lockStub, markStubQueued, STUB_LOCK, stubQueued, unlockStub } from "./forks/cache/stub-lock.ts";
@@ -53,7 +53,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	const registry = registryOf();
 
 	const summaryOf = summaryCache(summarize);
-	const memberLoad = isTeam() ? () => 0 : undefined, pools: Record<Pool, Slots> = { writer: new Slots(maxLive, undefined, memberLoad), reader: new Slots(maxReaders, path.join(sharedSlotsDir(), "readers"), () => 0) }, poolOf = (role: Role): Pool => (role.writes ? "writer" : "reader"), slotsOf = (role: Role, pool = poolOf(role)) => pools[pool];
+	const memberLoad = isTeam() ? () => (pools.writer.members === 0 ? 0 : loadPerCore()) : undefined, pools: Record<Pool, Slots> = { writer: new Slots(maxLive, undefined, memberLoad), reader: new Slots(maxReaders, path.join(sharedSlotsDir(), "readers")) }, poolOf = (role: Role): Pool => (role.writes ? "writer" : "reader"), slotsOf = (role: Role, pool = poolOf(role)) => pools[pool];
 	if (background.capacity) background.capacity.live = (pool) => pools[pool].live;
 
 	/** Starts the delegate of a registered run in the background, which reports its end to `background`. */
