@@ -99,7 +99,7 @@ test("a queued cold continuation keeps its model and summary across a reload", a
 	sent.length = 0;
 	registryOf().restore(registryOf().all().map((run) => (run.state === "lost" ? { ...run, state: "running" as const } : run)));
 	registerFork(pi, [process.execPath, STUB], new Background(pi), async () => "SUMMARY");
-	assert.ok(registryOf().get(old.id)?.queued?.message.includes("Summary of your session so far:\nSUMMARY"));
+	assert.ok(registryOf().get(old.id)?.queued?.message.includes("Summary of your earlier tasks. They are finished and their results are already reported. Do not redo them or reply with their results again:\nSUMMARY"));
 	fs.writeFileSync(gate, "");
 	await handlers.session_start({ reason: "reload" }, ctx);
 	await handlers.before_agent_start({ messageType: "user", prompt: "go" }, ctx);

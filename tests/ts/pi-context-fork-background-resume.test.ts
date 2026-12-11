@@ -242,7 +242,7 @@ describe("fork tool", () => {
 			assert.equal(holding(name, tokens, name === "idle" ? Date.now() - 6 * 60_000 : undefined) && (sent.length = 0, await tools.fork_resume.execute("r", { name, task: "STUB_INSPECT" }, undefined, undefined, ctx)).content[0].text, `continued fork ${name} cold with a summary: ${why} (background)`);
 			await eventually(() => sent.length > 0);
 			const seen = JSON.parse((appended.at(-1)![1] as { text: string }).text.replace(/^echo: /, ""));
-			assert.deepEqual([seen.args.includes("--session"), seen.args[seen.args.indexOf("--model") + 1], seen.prompt], [false, model ?? `prov/${state.leadModel}:high`, "You are read-only. Investigate and report. Do not change files or git state. Memory: append only.\n\nSummary of your session so far:\nSUMMARY OF MAIN\n\nTask: STUB_INSPECT"]);
+			assert.deepEqual([seen.args.includes("--session"), seen.args[seen.args.indexOf("--model") + 1], seen.prompt], [false, model ?? `prov/${state.leadModel}:high`, "You are read-only. Investigate and report. Do not change files or git state. Memory: append only.\n\nSummary of your earlier tasks. They are finished and their results are already reported. Do not redo them or reply with their results again:\nSUMMARY OF MAIN\n\nYour current task is the one below. Reply with its result only.\n\nTask: STUB_INSPECT"]);
 		});
 
 		test("fork_resume with a task on a finished fork that a cold resume is still summarizing queues the task rather than starting it twice", async () => {
@@ -290,7 +290,7 @@ describe("fork tool", () => {
 			await eventually(() => registryOf().all().some((run) => run.name === "full" && isLive(run)));
 			await tools.fork_resume.execute("r", { name: "full", task: "STUB_INSPECT" }, undefined, undefined, ctx);
 			fs.writeFileSync(gate, "");
-			await eventually(() => appended.some(([, entry]) => /"prompt":"[^"]*Summary of your session so far:/.test((entry as { text?: string }).text ?? "")));
+			await eventually(() => appended.some(([, entry]) => /"prompt":"[^"]*Summary of your earlier tasks\. They are finished/.test((entry as { text?: string }).text ?? "")));
 			const run = registryOf().all().find((candidate) => candidate.name === "full");
 			assert.deepEqual([run?.next, run?.task], [undefined, "STUB_INSPECT"]);
 		});

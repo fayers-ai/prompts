@@ -661,6 +661,27 @@ describe("work", () => {
 				delete (globalThis as any)[registry];
 			}
 		});
+
+		test("a resumed fork's reply that names a PR an earlier ask already merged does not end its new ask", async () => {
+			const registry = Symbol.for("pi-context.registry");
+			const listeners: ((run: object) => void)[] = [];
+			const run = { name: "w", task: "fix b", work: "b", state: "done", endedAt: Date.now(), ref: "rc-fork-w-2", replyRef: "https://github.com/o/r/pull/7" };
+			(globalThis as any)[registry] = { all: () => [run], live: () => [], onChange: (listener: (run: object) => void) => (listeners.push(listener), () => {}) };
+			try {
+				const { ext, work, ctx } = await load();
+				report(prLine("o/r#7", merged));
+				await work({ action: "add", key: "a", text: "fix a" });
+				await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/7" });
+				await work({ action: "done", key: "a" });
+				await work({ action: "add", key: "b", text: "fix b" });
+				await ext.fire("session_start", { reason: "startup" }, ctx);
+				for (const listener of listeners) listener(run);
+				await new Promise((resolve) => setTimeout(resolve, 300));
+				assert.match(await work({ action: "list" }), /^doing b: fix b$/m);
+			} finally {
+				delete (globalThis as any)[registry];
+			}
+		});
 	});
 
 	test("a delegate tracks no asks", async () => {
