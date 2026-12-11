@@ -1490,6 +1490,52 @@ class TestMainRunsSizeGuard:
         ]
         assert any("claude-code" in line for line in logged_error)
 
+    def test_collection_violation_names_largest_files(self, tmp_path: Path) -> None:
+        from llm_prompts import install as install_module
+        from llm_prompts.install import InstallFailed
+        from llm_prompts.size.guard import Artifact, CheckResult, Violation
+        from llm_prompts.size.limits import COLLECTION_BYTES, RULE_BYTES
+
+        home = tmp_path / "home"
+        home.mkdir()
+        root = install_module.prompts_dir("llm_prompts")
+        sizes = {"a.md": 900, "b.md": 800, "c.md": 700, "d.md": 100}
+        artifacts = [
+            Artifact(RULE_BYTES, "claude-code", name, size, root / "rules" / name)
+            for name, size in sizes.items()
+        ]
+        violation = Violation(
+            metric=COLLECTION_BYTES,
+            target="claude-code",
+            dest_name="claude-code",
+            actual=999_999,
+            threshold=50_000,
+            source=root,
+        )
+        failing_result = CheckResult(
+            passed=False, artifacts=artifacts, violations=[violation], report="failed"
+        )
+        with (
+            patch("llm_prompts.install.Path.home", return_value=home),
+            patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
+            patch("llm_prompts.size.guard.check", return_value=failing_result),
+            patch("llm_prompts.install.log") as mock_log,
+        ):
+            result = install_main(["claude-code"])
+
+        assert isinstance(result, InstallFailed)
+        assert result.files == (
+            "collection:claude-code",
+            "rules/a.md",
+            "rules/b.md",
+            "rules/c.md",
+        )
+        logged = "\n".join(
+            call.args[1] for call in mock_log.call_args_list if call.args[0] == "error"
+        )
+        assert "rules/a.md (900 B)" in logged
+        assert "rules/d.md" not in logged
+
     def test_frozen_agent_makes_result_truthy(self, tmp_path: Path) -> None:
         from llm_prompts.size.guard import CheckResult, Violation
         from llm_prompts.size.limits import COLLECTION_BYTES

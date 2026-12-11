@@ -5577,6 +5577,16 @@ def _running_overlays_resolve() -> bool:
     return resolved
 
 
+def _relative_to_roots(path: Path, root: Path) -> str:
+    """Return `path` relative to `root`, else its resolved path (an overlay file)."""
+    resolved, core = path.resolve(), root.resolve()
+    return (
+        resolved.relative_to(core).as_posix()
+        if resolved.is_relative_to(core)
+        else str(resolved)
+    )
+
+
 def _install_extension_only(
     only: Path,
     targets: Collection[str],
@@ -5681,6 +5691,7 @@ def main(
     from .size.guard import (
         check_source,
         format_report,
+        largest_contributors,
         parked_state_lines,
         resolve_skip_set,
         split_by_change,
@@ -5699,6 +5710,7 @@ def main(
     size_failed = False
     pi_failed_sources: list[str] = []
     frozen_agents: frozenset[str] = frozenset()
+    collection_files: set[Path] = set()
     skip_by_agent: dict[str, Container[Path]]
     if only is not None:
         result = check_source(only, _read_text(only))
@@ -5727,6 +5739,14 @@ def main(
                 log("error", line)
         for name in sorted(frozen_agents):
             log("error", f"[{name}] Frozen: collection_bytes size guard violation")
+            top = largest_contributors(size_result.artifacts, name)
+            for artifact in top:
+                log(
+                    "error",
+                    f"[{name}] Largest: {_relative_to_roots(artifact.source, root_dir)}"
+                    f" ({artifact.value} B)",
+                )
+                collection_files.add(artifact.source.resolve())
         if pulled:
             for line in format_report(pulled).splitlines():
                 log("warn", line)
@@ -6222,9 +6242,14 @@ def main(
     if size_failed or all_skipped or frozen_agents:
         return InstallFailed(
             "size_guard_failed",
-            files=size_guard_files(
-                root_dir,
-                all_skipped | ({only.resolve()} if only and size_failed else set()),
+            files=(
+                *(f"collection:{name}" for name in sorted(frozen_agents)),
+                *size_guard_files(
+                    root_dir,
+                    all_skipped
+                    | collection_files
+                    | ({only.resolve()} if only and size_failed else set()),
+                ),
             ),
         )
     return None

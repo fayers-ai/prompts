@@ -1099,6 +1099,23 @@ def _matches_upstream(path: Path) -> bool:
     )
 
 
+_FILE_BYTE_METRICS = frozenset({RULE_BYTES, SKILL_BODY_BYTES, WORKFLOW_BYTES})
+
+
+def largest_contributors(
+    artifacts: Iterable[Artifact], target: str, count: int = 3
+) -> tuple[Artifact, ...]:
+    """Return the `count` largest per-file byte artifacts of `target`, biggest first."""
+    sized = [
+        a
+        for a in artifacts
+        if a.target == target
+        and a.metric in _FILE_BYTE_METRICS
+        and not isinstance(a.value, bool)
+    ]
+    return tuple(sorted(sized, key=lambda a: (-int(a.value), str(a.source)))[:count])
+
+
 def resolve_skip_set(
     violations: Iterable[Violation],
 ) -> tuple[dict[str, frozenset[Path]], frozenset[str]]:
