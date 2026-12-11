@@ -93,7 +93,15 @@ test("a call to a missing tool names it and lists the tools of its server", asyn
 	const input = { code: "await tools.mcp__memory__find({})" };
 	const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
 	const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
-	assert.ok(hints.includes("Hint: tools.mcp__memory__find does not exist. Available mcp__memory__*: mcp__memory__create_entities, mcp__memory__search_nodes"));
+	assert.ok(hints.includes("Hint: tools.mcp__memory__find does not exist. Closest: mcp__memory__create_entities, mcp__memory__search_nodes. Available mcp__memory__*: mcp__memory__create_entities, mcp__memory__search_nodes. Use api(\"<server>\") to list a server's tools."));
+});
+
+test("a call to a tool name with no server prefix names the closest real tool", async () => {
+	ext.pi.allTools = [{ name: "mcp__memory__search_nodes" }, { name: "mcp__slack__search" }, { name: "codemode" }] as typeof ext.pi.allTools;
+	const input = { code: "await tools.memory_search({})" };
+	const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
+	const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
+	assert.ok(hints.some((line: string) => line.includes("Closest: mcp__memory__search_nodes, mcp__slack__search.")));
 });
 
 test("a delegate's call to a tool its role blocks says the role blocks it", async (t) => {

@@ -50,6 +50,20 @@ function firstErrorLine(content: Block[]): string | undefined {
 	return marker < 0 ? undefined : lines.slice(marker + 1).find((line) => line.trim() !== "")?.trim();
 }
 
+function words(name: string): Set<string> {
+	return new Set(name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase().split(/_+/).filter((word) => word && word !== "mcp"));
+}
+
+function closestTools(missing: string, names: Set<string>): string[] {
+	const wanted = words(missing);
+	return [...names]
+		.map((name) => [name, [...words(name)].filter((word) => wanted.has(word)).length] as const)
+		.filter(([, score]) => score > 0)
+		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+		.slice(0, 3)
+		.map(([name]) => name);
+}
+
 function missingToolHint(error: string, code: unknown, tools: ToolInfo[]): string[] {
 	if (!/^TypeError: .*not a function/.test(error) || typeof code !== "string") return [];
 	const names = new Set(tools.map((tool) => tool.name));
@@ -60,7 +74,9 @@ function missingToolHint(error: string, code: unknown, tools: ToolInfo[]): strin
 	const child = process.env.PI_CONTEXT_CHILD ? readHandshake(process.env.PI_CONTEXT_CHILD) : undefined;
 	const blocked = child && decide(withReadMcp(child.role, child.readMcp), missing, {});
 	if (blocked) return [`Hint: tools.${missing} does not exist here: ${blocked.reason}`];
-	return [`Hint: tools.${missing} does not exist. Available${scope ? ` ${scope}*` : ""}: ${available.join(", ") || "none"}`];
+	const closest = closestTools(missing, names);
+	const didYouMean = closest.length > 0 ? ` Closest: ${closest.join(", ")}.` : "";
+	return [`Hint: tools.${missing} does not exist.${didYouMean} Available${scope ? ` ${scope}*` : ""}: ${available.join(", ") || "none"}. Use api("<server>") to list a server's tools.`];
 }
 
 function hintsFor(error: string, code: unknown, tools: ToolInfo[]): string[] {
