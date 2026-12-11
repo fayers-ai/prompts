@@ -45,7 +45,7 @@ async function submit(text: string, surface?: object | null) {
 }
 
 test("the bare words status and asks answer without a model turn in a session something draws", async () => {
-	assert.deepEqual(await submit("status"), { text: "git: main [ahead 2], 2 dirty\nwaiting on you:\n  ask a1: ok to push?" });
+	assert.deepEqual(await submit("status"), { text: "git: main [ahead 2], 2 dirty\nwork 0/3\ndoing: none\nqueued: none\nwaiting on you:\n  ask a1: ok to push?" });
 	assert.deepEqual(await submit(" Asks? "), { text: "a1: ok to push?" });
 	assert.deepEqual(await submit("status of the build"), { passed: "status of the build" });
 	assert.deepEqual(await submit("status", null), { passed: "status" });
@@ -55,7 +55,7 @@ test("the state command shows git and the pinned asks without a model turn", asy
 	const mod = await loadMod("index.js");
 	const { $ } = fakeSession();
 	const run = async () => (await Promise.all(mod.fire("command.run", $, { command: "state", args: "" })))[0].text;
-	assert.equal(await run(), "git: main [ahead 2], 2 dirty\nwaiting on you: none");
+	assert.equal(await run(), "git: main [ahead 2], 2 dirty\nwork 0/3\ndoing: none\nqueued: none\nwaiting on you: none");
 	await Promise.all(mod.fire("tool.call", $, { action: "add", text: "ok to push?" }));
-	assert.equal(await run(), "git: main [ahead 2], 2 dirty\nwaiting on you:\n  ask a1: ok to push?");
+	assert.equal(await run(), "git: main [ahead 2], 2 dirty\nwork 0/3\ndoing: none\nqueued: none\nwaiting on you:\n  ask a1: ok to push?");
 });

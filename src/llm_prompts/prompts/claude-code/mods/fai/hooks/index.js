@@ -9,7 +9,8 @@ import { completeTurn, register as registerIdleCompact } from './idle-compact.js
 import { addNoYapState } from './no-yap.js'
 import { addCacheNote, register as registerCacheMiss } from './notes/cache-miss.js'
 import { addReplyNote, lintTurn } from './notes/reply-lint.js'
-import { countTurn, register as registerStatus, registerTools as registerStatusTools, statusShortcut } from './status.js'
+import { countTurn, pinnedAsks, register as registerStatus, registerTools as registerStatusTools, statusShortcut } from './status.js'
+import { addWorkNote, landMerged, register as registerWork, registerTools as registerWorkTools } from './work/work.js'
 import { addWatcherNote, loadWatchers, register as registerWatcher, watchTurn } from './watchers/watcher.js'
 
 export function register(on) {
@@ -19,6 +20,7 @@ export function register(on) {
     await registerStatusTools($)
     await registerAfkCommands($)
     await registerForkTools($)
+    await registerWorkTools($)
     await loadWatchers($)
     return next(e)
   })
@@ -26,18 +28,20 @@ export function register(on) {
     countTurn(e)
     await completeTurn($, e)
     await landTurn($, e)
+    if (!e.agentId || e.agentId === 'main') await landMerged($)
     await watchTurn($, e)
     await lintTurn($, e)
     await compactTurn($, e)
     return next(e)
   })
-  on('prompt.submit', async ($, e, next) => (e.command ? next(e) : ((await statusShortcut($, e)) ?? next(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(e))))))))
+  on('prompt.submit', async ($, e, next) => (e.command ? next(e) : ((await statusShortcut($, e)) ?? next(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(e)))))))))
   registerStatus(on)
   registerAfk(on)
   registerConsult(on)
   registerCompactNow(on)
   on('tool.call', async ($, e, next) => forkDenial(e) ?? (await actionDenial($, e)) ?? next(e))
   registerFork(on)
+  registerWork(on, pinnedAsks)
   registerIdleCompact(on)
   registerHideTools(on)
   registerWatcher(on)

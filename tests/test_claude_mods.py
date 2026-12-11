@@ -89,13 +89,14 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
         '[watchers.flags]\nlinked = "a link."\n'
         '[[watchers]]\nname = "guard"\nbefore = ["Bash"]\n'
         '[watchers.flags]\nrisky = "a risky call."\n'
-        '[work]\nissue_repos = ["acme/app"]\nwatcher = true\nwatcher_model = "p/cheap"\n'
+        '[work]\nissue_repos = ["acme/app"]\nmax_in_flight = 2\nwatcher = true\nwatcher_model = "p/cheap"\n'
     )
 
     _install(home, tmp_path / "installed.json")
 
     values = json.loads(watchers.read_text())
     assert values["issueRepos"] == ["acme/app"]
+    assert values["maxWork"] == 2
     assert values["memoryWatcher"] is True
     assert values["memoryWatcherModel"] == "haiku"
     assert values["memoryWatcherBudgetUsd"] == 1
