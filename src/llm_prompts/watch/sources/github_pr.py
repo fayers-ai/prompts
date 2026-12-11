@@ -366,11 +366,11 @@ class GithubPrSource(CachedRest):
 
     def _ci_state(
         self, pull: dict[str, Any], labels: list[str]
-    ) -> tuple[str, bool, bool]:
+    ) -> tuple[str, bool, bool, str]:
         """Read the ci field, whether a required check is missing past STUCK_SECONDS, and whether CI passed that long ago."""
         sha = pull["head"]["sha"]
         if self._head and not sha.startswith(self._head):
-            return "pending", False, False
+            return "pending", False, False, ""
         commit = f"repos/{self._repo}/commits/{sha}"
         runs = self._with_attempts(
             [
@@ -414,6 +414,20 @@ class GithubPrSource(CachedRest):
             ci,
             ci == "pending" and bool(missing) and idle(),
             ci == "pass" and idle(),
+            ",".join(
+                sorted(
+                    {
+                        run["name"]
+                        for run in current_runs(runs)
+                        if run["conclusion"] in FAILED_CONCLUSIONS
+                    }
+                    | {
+                        item["context"]
+                        for item in statuses
+                        if item["state"] in {"failure", "error"}
+                    }
+                )
+            ),
         )
 
     def poll(self) -> Fields:
@@ -443,7 +457,7 @@ class GithubPrSource(CachedRest):
                 and (comment.get("user") or {}).get("login") == author
             )
         ]
-        ci, missing_checks, settled = self._ci_state(pull, labels)
+        ci, missing_checks, settled, failing = self._ci_state(pull, labels)
         queued = (
             bool(
                 queue_events
@@ -475,6 +489,7 @@ class GithubPrSource(CachedRest):
             "reviews": ",".join(sorted(f"{r['id']}:{r['state']}" for r in reviews)),
             "comments": ",".join(sorted(comments)),
             "ci": ci,
+            "failing": failing,
             "labels": ",".join(labels),
             "blocked": str(
                 bool(blocking_labels(labels)) and not (pull.get("draft") or queued)

@@ -253,6 +253,7 @@ class TestRunReady:
         conflicts: str = "false",
         pull: dict[str, Any] | None = AUTO_MERGE_PULL,
         threads: tuple[str, ...] = (),
+        failing: str = "",
     ) -> int:
         fake_subprocess.on("remote", "get-url", "upstream", returncode=2)
         fake_subprocess.on(
@@ -281,6 +282,7 @@ class TestRunReady:
                     "ci": ci,
                     "labels": pr_labels,
                     "conflicts": conflicts,
+                    "failing": failing,
                     "auto_merge": "false",
                 }
             )
@@ -356,6 +358,28 @@ class TestRunReady:
 
         assert capsys.readouterr().out == f"#7: not marked ready ({reason}\n"
         assert not any(verb.startswith("gh pr") for verb in fake_subprocess.verbs)
+
+    def test_a_failed_ci_names_its_failing_checks(
+        self,
+        fake_subprocess: FakeSubprocess,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        assert (
+            self._run(
+                fake_subprocess,
+                tmp_path,
+                ci="fail",
+                pr_labels="blocked:checks",
+                failing="pr-template-check,test",
+            )
+            == 1
+        )
+
+        assert capsys.readouterr().out == (
+            "#7: not marked ready (blocked by blocked:checks."
+            " Failing: pr-template-check, test)\n"
+        )
 
     @pytest.mark.parametrize(
         ("tier", "removed"),

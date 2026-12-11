@@ -1117,7 +1117,7 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
         + (thread_blockers(f"{owner}/{name}", number))
     )
     if blocked or failed:
-        print(not_ready(number, blocked, fields["ci"]))
+        print(not_ready(number, blocked, fields["ci"], fields.get("failing", "")))
         return 1
 
     def pr_command(verb: str, *flags: str) -> list[str]:

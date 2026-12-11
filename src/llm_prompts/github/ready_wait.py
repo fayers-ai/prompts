@@ -140,13 +140,15 @@ def thread_blockers(slug: str, number: int) -> list[str]:
     return [f"unresolved review threads: {', '.join(threads)}"] * bool(threads)
 
 
-def not_ready(number: int, blocked: list[str], ci: str) -> str:
+def not_ready(number: int, blocked: list[str], ci: str, failing: str = "") -> str:
     """Say why PR ``number`` is not marked ready.
 
     Returns:
-        Its ``blocked`` reasons, else its ``ci`` state, as one message.
+        Its ``blocked`` reasons, else its ``ci`` state, as one message,
+        naming the ``failing`` checks (comma separated) where there are any.
     """
     why = f"blocked by {', '.join(blocked)}" if blocked else f"CI is {ci}"
+    why += f". Failing: {failing.replace(',', ', ')}" * bool(failing)
     hint = (
         "\nGitHub runs no CI or PR events (body edits, reruns) while the PR"
         " conflicts. Rebase it on main first."
