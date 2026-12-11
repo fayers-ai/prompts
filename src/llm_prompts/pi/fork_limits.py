@@ -138,7 +138,7 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
     if not isinstance(entries, list):
         return ["[[watchers]] must be a list of tables"]
     errors = []
-    names = {"maintenance", "memory", "distill", "work", "agreeability"}
+    names = {"maintenance", "memory", "distill", "work", "agreeability", "frustration"}
     tooled = {"distill"}
     for index, entry in enumerate(entries):
         where = f"[[watchers]] entry {index + 1}"
@@ -337,6 +337,10 @@ def fork_limits_json() -> str:
         "maintenanceWatcher": configured("maintenance.watcher") or None,
         "watcherModel": configured("maintenance.watcher_model") or None,
         "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
+        "frustrationWatcher": configured("frustration.watcher") or None,
+        "frustrationWatcherModel": configured("frustration.watcher_model") or None,
+        "frustrationWatcherBudgetUsd": configured("frustration.watcher_budget_usd")
+        or None,
         **memory_watcher(config),
         **work_watcher(),
         **agreeability_watcher(),

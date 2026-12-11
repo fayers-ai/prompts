@@ -78,10 +78,10 @@ export function watcherFindings(reply, watchers) {
 export const findingLine = (watcher) => (/** @type {Finding} */ { kind, quote }) => `- ${watcher.dry ? "would: " : ""}${new Map(watcher.kinds).get(kind)}: ${JSON.stringify(quote)}`;
 
 /**
- * The note text for the watchers' lines, or undefined with none.
+ * The note text for the watchers' lines, or undefined with none. A line not starting with "- " is what a flagging watcher tells the lead to do, given once after the findings.
  * @param {string[]} lines
  */
 export const watcherNote = (lines) =>
 	lines.length
-		? ["Watcher: a cheap model flagged these in recent turns:", ...lines, "MUST check each one. Fix a real problem or track it. A memory candidate is a suggestion: write it only after the memory rules' search."].join("\n")
+		? ["Watcher: a cheap model flagged these in recent turns:", ...lines.filter((line) => line.startsWith("- ")), "MUST check each one. Fix a real problem or track it. A memory candidate is a suggestion: write it only after the memory rules' search.", ...new Set(lines.filter((line) => !line.startsWith("- ")))].join("\n")
 		: undefined;

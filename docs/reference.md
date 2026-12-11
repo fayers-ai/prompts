@@ -209,7 +209,7 @@ enabled = true
 dir = "~/git/llm-prompts"
 ```
 
-In pi, the opt-in watcher sends each lead user turn to a cheap model in the background. The turn holds the user messages, the replies without thinking, and the tool calls and results, each text, call and result cut to 2000 characters. One call runs at a time, and the turns that settle during it go in one more call when it ends. The model flags user frustration, issues no later step acted on, and setup problems. Each finding with a confidence of 0.7 or more reaches the lead as a session message when the call ends, which a reload keeps. A finding wakes an idle lead. The watcher needs `watcher_model` and never falls back to the main model. `watcher_budget_usd` caps its spend per session, and 0 sets no cap. The watcher skips a call whose most cost, at the model's token rates, would overrun the cap. A model without rates is checked only after each call. Once the cap is reached, a note says so and the watcher stops. Each call sends a `maintenance_watcher` telemetry event with numbers only (see [telemetry](telemetry.md)). Each call's tokens and cost count in the context-total footer and the session totals. Delegates are not watched:
+In pi, the opt-in watcher sends each lead user turn to a cheap model in the background. The turn holds the user messages, the replies without thinking, and the tool calls and results, each text, call and result cut to 2000 characters. One call runs at a time, and the turns that settle during it go in one more call when it ends. The model flags issues no later step acted on, and setup problems. Each finding with a confidence of 0.7 or more reaches the lead as a session message when the call ends, which a reload keeps. A finding wakes an idle lead. The watcher needs `watcher_model` and never falls back to the main model. `watcher_budget_usd` caps its spend per session, and 0 sets no cap. The watcher skips a call whose most cost, at the model's token rates, would overrun the cap. A model without rates is checked only after each call. Once the cap is reached, a note says so and the watcher stops. Each call sends a `maintenance_watcher` telemetry event with numbers only (see [telemetry](telemetry.md)). Each call's tokens and cost count in the context-total footer and the session totals. Delegates are not watched:
 
 ```toml
 [maintenance]
@@ -290,6 +290,14 @@ model = "<provider>/<id>"
 
 [watchers.flags]
 secret = "the call writes or prints a credential or private key."
+```
+
+The built-in frustration watcher runs in every pi lead session, in or out of maintenance mode. `frustration.watcher = true` turns it on, on `frustration.watcher_model`, and `frustration.watcher_budget_usd` caps its spend. It flags a user who is annoyed or repeats a correction (`frustration`). Its note tells the lead to stop, re-read the user's latest ask, then change course or track a fix:
+
+```toml
+[frustration]
+watcher = true
+watcher_model = "<provider>/<id>"
 ```
 
 The built-in work watcher checks each lead turn against the work asks, open issues, live forks and memory tasks. `work.watcher = true` turns it on, on `work.watcher_model`, and `work.watcher_budget_usd` caps its spend. It flags work that has no ask (`new_ask`) and work that overlaps an existing ask, open issue, live fork or open memory task (`overlap_ask`, `overlap_issue`, `overlap_fork`, `overlap_task`). A turn that already holds a `work add` is not sent to it. `work.watcher_dry_run` defaults to true. In dry run the watcher sees the same prompt and tools. Each action it finds is only logged, as `would: work add: "..."`. The log is in `/watcher`, the saved watcher state and the watcher telemetry event (outcome `would`). No note goes to the agent. Set it to false to send each finding to the agent as a note. A `[[watchers]]` entry takes `dry_run = true` for the same behaviour. The `fai` mod runs the work watcher too, without work asks to compare against:
