@@ -5,12 +5,12 @@ import type { ForkLimits } from "../cap.ts";
 import { afkActive, afkScaled } from "../afk-state.ts";
 import { installedOr, installedValue } from "../installed.ts";
 
-export const WARM_FORK_MAX_TOKENS = 100_000;
+export const WARM_FORK_MAX_TOKENS = 60_000;
 export const warmMax = () => installedOr("warmForkMaxTokens", WARM_FORK_MAX_TOKENS);
 export const idleResumeMax = () => warmMax() * 0.4;
 export const trimContext = () => warmMax() * 0.8;
 /** A fork given a new task past this many tokens of context is asked to rewind its earlier tasks first. */
-export const resumeRewind = () => installedOr("resumeRewindTokens", 80_000);
+export const resumeRewind = () => installedOr("resumeRewindTokens", 48_000);
 
 export type Summarize = (ctx: ExtensionContext, entries: SessionEntry[], onUsage?: (usage: Usage) => void) => Promise<string>;
 

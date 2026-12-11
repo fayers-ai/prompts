@@ -47,7 +47,7 @@ PI_SETTINGS = (
     (
         "tuning",
         "warm_fork_max_tokens",
-        100_000,
+        60_000,
         (
             "Context tokens over which a pi fork starts cold with a summary instead"
             " of copying the session. A resumed fork whose prompt cache expired"
@@ -57,7 +57,7 @@ PI_SETTINGS = (
     (
         "tuning",
         "resume_rewind_tokens",
-        80_000,
+        48_000,
         (
             "Context tokens at which a resumed pi fork is told to rewind its"
             " finished detours first."
