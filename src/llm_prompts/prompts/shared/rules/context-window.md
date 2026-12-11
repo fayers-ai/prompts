@@ -21,7 +21,8 @@
 - Before an idle wait likely to outlast cache warming (a long CI watch, the user away), SHOULD rewind or `compact_now` while the cache is warm, so the next request rebuilds only a small cache
 - A rewind or `compact_now` summary MUST open with a Goals section: each active effort's goal and why, quoting the user's words.
   A handoff doc follows the `handoff` skill's structure instead.
-  The summary MUST name each in-progress memory `task/` entity, and keep every finding, decision, open ask and unanswered fork `ASK:` line from the region it replaces,
+  The summary MUST name each in-progress memory `task/` entity with the project of its last memory read or write, copied from that tool result,
+  never guessed from the target repo. It MUST keep every finding, decision, open ask and unanswered fork `ASK:` line from the region it replaces,
   and restate each fact it relies on, never "per earlier summary" or "prior summaries still hold".
   A rewind summary MUST end by saying to keep using checkpoints (rewind each finished task or detour)
 - SHOULD rewind to the start of the finished work (`user`, `fork:<name>` or its first call), not just the last few calls.
