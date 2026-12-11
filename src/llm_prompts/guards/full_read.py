@@ -8,7 +8,7 @@ import logging
 import os
 from pathlib import Path
 import shlex
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.state import PluginStateStore
@@ -19,6 +19,9 @@ from cline_hooks.handlers.search_scope import effective_cwd
 from ..hooks.skill_injection import _skill_block
 from ..render.manifest import read_manifest
 from .gate import GatePlugin, guards_active
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 READ_CAP_LINES = 2000
 READ_CAP_BYTES = 50 * 1024
@@ -94,6 +97,28 @@ def _is_guarded(path: Path) -> bool:
         return True
     return any(
         (parent / "SKILL.md").is_file() for parent in path.parents[:_SKILL_PART_DEPTH]
+    )
+
+
+def _missing_in_skill(path: Path) -> str | None:
+    """Return a block message listing the files of the skill directory a missing `path` is in."""
+    if path.suffix != ".md" or path.exists():
+        return None
+    parent = path.parent
+    if not (parent / "SKILL.md").is_file():
+        return None
+    files = sorted(
+        str(file.relative_to(parent)) for file in parent.rglob("*") if file.is_file()
+    )
+    return f"{path} does not exist. Name only a file the skill or its result lists. {parent} holds: {', '.join(files)}."
+
+
+def _needs_full_read(cmd: ParsedCommand, path: Path, full: list[str], cwd: str) -> bool:
+    """Report a guarded file the shell reader names that was not yet read in full."""
+    return (
+        str(path) not in full
+        and _is_guarded(path)
+        and not (cmd.name in _SEARCHERS and _is_loaded(path, cwd))
     )
 
 
@@ -177,6 +202,21 @@ def _check_read(
     return _store.update(task_id, apply)
 
 
+def _named_paths(
+    commands: list[ParsedCommand], cwd: str
+) -> Iterator[tuple[ParsedCommand, Path]]:
+    """Yield each file a shell reader names, with its command."""
+    for index, cmd in enumerate(commands):
+        if cmd.name not in _SHELL_READERS or (
+            cmd.name in _SEARCHERS and _shows_no_content(cmd.name, cmd.flags)
+        ):
+            continue
+        base = effective_cwd(commands, index, cwd)
+        for arg in [*_file_args(cmd), *cmd.redirect_inputs]:
+            for path in _expand(arg, base):
+                yield cmd, path
+
+
 def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
     """Block a shell reader of a skill, rule or workflow file not yet read in full."""
     import bashlex  # type: ignore[import-untyped]
@@ -189,20 +229,11 @@ def _check_shell(task_id: str, command: str, cwd: str) -> HookResult | None:
     reads = _store.get(task_id)
     covered = reads.covered
     unread: list[tuple[ParsedCommand, Path]] = []
-    for index, cmd in enumerate(commands):
-        if cmd.name not in _SHELL_READERS or (
-            cmd.name in _SEARCHERS and _shows_no_content(cmd.name, cmd.flags)
-        ):
-            continue
-        base = effective_cwd(commands, index, cwd)
-        for arg in [*_file_args(cmd), *cmd.redirect_inputs]:
-            for path in _expand(arg, base):
-                if (
-                    str(path) not in reads.full
-                    and _is_guarded(path)
-                    and not (cmd.name in _SEARCHERS and _is_loaded(path, cwd))
-                ):
-                    unread.append((cmd, path))
+    for cmd, path in _named_paths(commands, cwd):
+        if message := _missing_in_skill(path):
+            return HookResult(block=message)
+        if _needs_full_read(cmd, path, reads.full, cwd):
+            unread.append((cmd, path))
     if not unread:
         return None
     paths = list(dict.fromkeys(path for _, path in unread))

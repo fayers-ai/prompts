@@ -296,3 +296,15 @@ def test_a_lone_cat_of_a_file_under_the_read_cap_counts_as_a_full_read(
     assert guarded("cat SKILL.md *.log", cwd, task="y"), "a glob counts toward the cap"
     skill.write_text("".join(f"line {n}\n" for n in range(1, 3001)))
     assert guarded("cat SKILL.md", cwd, task="w"), "the shell caps a long cat"
+
+
+def test_a_missing_file_in_a_skill_directory_is_blocked_with_the_files_that_exist(
+    skill: Path,
+) -> None:
+    (skill.parent / "review.md").write_text("part\n")
+    result = hook_result("cat nothing.md", skill.parent)
+    assert result is not None
+    assert result.block
+    assert "SKILL.md" in result.block
+    assert "review.md" in result.block
+    assert hook_result("cat other/nothing.md", skill.parent.parent) is None
