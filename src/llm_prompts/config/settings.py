@@ -154,6 +154,13 @@ SETTINGS = (
     ),
     Setting(
         "work",
+        "tracked_projects",
+        (),
+        "Memory projects whose open `task/` entities need an issue or ticket outside memory. The work watcher flags a turn that works on one of their tasks with none, as `untracked_task`. It only reminds. Empty turns the flag off.",
+        rendered=True,
+    ),
+    Setting(
+        "work",
         "own_repos",
         (),
         "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking, and where AFK may decide reversible choices alone. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",

@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { skipsTurn, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
 
-const FOUND = JSON.stringify({ new_ask: { quote: "fix the cache crash", confidence: 0.9 }, overlap_ask: null, overlap_issue: null, overlap_fork: null, overlap_task: null });
+const FOUND = JSON.stringify({ new_ask: { quote: "fix the cache crash", confidence: 0.9 }, overlap_ask: null, overlap_issue: null, overlap_fork: null, overlap_task: null, untracked_task: null });
 
 async function load(forks: object) {
 	const agentDir = tempDir("work-watcher");
@@ -35,10 +35,10 @@ describe("work watcher", () => {
 
 	test("is a built-in watcher over the four work sources, dry unless forks.json turns dry run off", () => {
 		const find = (forks: Record<string, unknown>) => watcherRegistry((key) => forks[key]).find(({ name }) => name === "work")!;
-		assert.deepEqual(find({}).context, ["work-asks", "forks", "memory-tasks", "github-issues"]);
+		assert.deepEqual(find({}).context, ["work-asks", "forks", "memory-tasks", "github-issues", "tracked-projects"]);
 		assert.equal(find({}).label, "Work watcher");
 		assert.equal(find({}).isolate, false);
-		assert.deepEqual(find({}).kinds.map(([key]) => key), ["new_ask", "overlap_ask", "overlap_issue", "overlap_fork", "overlap_task"]);
+		assert.deepEqual(find({}).kinds.map(([key]) => key), ["new_ask", "overlap_ask", "overlap_issue", "overlap_fork", "overlap_task", "untracked_task"]);
 		assert.equal(find({}).dry, true);
 		assert.equal(find({ workWatcherDryRun: false }).dry, false);
 		assert.equal(watcherRegistry((key) => (key === "watchers" ? [{ name: "x", flags: { a: "b" }, dryRun: true }] : undefined)).find(({ name }) => name === "x")!.dry, true);

@@ -1,5 +1,5 @@
-// Registers the context sources a watcher can name: work-asks (open asks of this and other sessions), forks (live forks and the asks they staff), memory-tasks, github-issues and recent-replies (the last lead replies with the user answer to each).
-// Config: issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml)
+// Registers the context sources a watcher can name: work-asks (open asks of this and other sessions), forks (live forks and the asks they staff), memory-tasks, github-issues, tracked-projects (the projects whose tasks need an issue or ticket), and recent-replies (the last lead replies with the user answer to each).
+// Config: issueRepos and trackedProjects in pi-context/forks.json (from `issue_repos` and `tracked_projects` under `[work]` in config.toml)
 // Env: MCP_MEMORY_URL (the memory server for memory-tasks, else the memory server of mcp.json, else port 8000)
 import fs from "node:fs";
 import path from "node:path";
@@ -33,6 +33,10 @@ export default function (pi: ExtensionAPI) {
 	});
 	registerSource("memory-tasks", memoryTasks({ cwd, call: memoryCall(memoryUrl(process.env.MCP_MEMORY_URL, readText(path.join(getAgentDir(), "mcp.json")))) }));
 	registerSource("recent-replies", async () => recentReplies(session?.sessionManager.getBranch() ?? []));
+	registerSource("tracked-projects", async () => {
+		const projects = (installedValue("trackedProjects") as string[] | undefined) ?? [];
+		return projects.length ? `\n\nTasks of these projects need an issue or ticket: ${projects.join(", ")}` : "";
+	});
 	registerSource("github-issues", githubIssues({
 		repos: () => (installedValue("issueRepos") as string[] | undefined) ?? [],
 		list: async (repo) => JSON.parse((await pi.exec("gh", issueListArgs(repo), { timeout: GH_TIMEOUT_MS })).stdout),
