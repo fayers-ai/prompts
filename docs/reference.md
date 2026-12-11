@@ -170,6 +170,8 @@ issue_repos = ["owner/repo", "other/repo"]
 own_repos = ["github.com/my-org/*", "*git.example.com*/pkg/Team*", "/srv/git/*"]
 ```
 
+With `own_repos_guard` on (the default), the shell guard blocks a `gh issue` or `gh pr` write (create, comment, review, edit, close, reopen, merge, delete or lock), and a `gh api` POST or PATCH, aimed at a repo that no `own_repos` pattern matches. A write with no repo in it aims at the checkout it runs in, via its `origin` remote, and is blocked where that repo cannot be resolved. Every `gh api graphql` mutation is blocked. Set `own_repos_guard = false` under `[work]` to turn it off.
+
 ### MCP tool list
 
 In pi, the codemode MCP tool list shows each tool's required args, and its optional args where the entry stays short. For each server in `full_schema_servers`, it shows every arg with its full nested type and no caps. Each listed server makes the base context larger. The value is a list of server names, and a string of names split by commas or spaces also works. The default is empty:

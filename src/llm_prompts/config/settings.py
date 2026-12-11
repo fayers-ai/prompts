@@ -167,6 +167,13 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "work",
+        "own_repos_guard",
+        True,
+        "Whether the shell guard blocks `gh` calls that file, change, close or merge an issue, PR, review or comment in a repo that no `own_repos` pattern matches. False turns the guard off.",
+        rendered=False,
+    ),
+    Setting(
         "mcp",
         "full_schema_servers",
         (),

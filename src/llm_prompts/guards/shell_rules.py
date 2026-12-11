@@ -12,6 +12,7 @@ from cline_hooks.core.plugin import HookResult, hookimpl
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import CommandRule, ParsedCommand, extract_commands
 
+from .shell.external_repo import external_repo_block
 from .gate import GatePlugin, guards_active
 from .git_directory import git_directory, is_linked_worktree, subcommand_at
 
@@ -270,8 +271,14 @@ class ShellRules(GatePlugin):
         if hook_name != PluginScope.PRE_SHELL or not guards_active():
             return None
         command = cast("str", kwargs.get("command") or "")
-        if _parses_json_inline(command):
-            return HookResult(block=_INLINE_JSON_MESSAGE)
+        if block := (
+            _INLINE_JSON_MESSAGE
+            if _parses_json_inline(command)
+            else external_repo_block(
+                command, (cast("list[str]", kwargs.get("workspace_roots") or [""]))[0]
+            )
+        ):
+            return HookResult(block=block)
         roots = cast("list[str]", kwargs.get("workspace_roots") or [])
         if _stashes_in_linked_worktree(command, roots):
             return HookResult(block=_STASH_MESSAGE)
