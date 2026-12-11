@@ -328,6 +328,8 @@
 | tests/settings/test\_lists.py                                            |       25 |        0 |    100% |           |
 | tests/settings/test\_nested\_tables.py                                   |       32 |        0 |    100% |           |
 | tests/settings/test\_sections.py                                         |       37 |        0 |    100% |           |
+| tests/slot/run\_slot.py                                                  |       28 |        7 |     75% | 28-33, 37 |
+| tests/slot/test\_run\_slot.py                                            |       27 |        0 |    100% |           |
 | tests/support/\_\_init\_\_.py                                            |        0 |        0 |    100% |           |
 | tests/support/claude/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | tests/support/claude/binary.py                                           |        5 |        0 |    100% |           |
@@ -455,7 +457,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54947** |  **974** | **98%** |           |
+| **TOTAL**                                                                | **55002** |  **981** | **98%** |           |
 
 
 ## Setup coverage badge
