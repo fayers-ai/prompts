@@ -1,4 +1,4 @@
-// The cost, budget and saved state of the watchers. Keep it free of pi imports.
+// The cost, budget, saved state and user-turn counts of the watchers. Keep it free of pi imports.
 /** @import { Watcher } from "./registry.js" */
 
 export const MAX_OUTPUT_TOKENS = 1000;
@@ -57,3 +57,35 @@ export const shareOf = (value, index, count, part = (/** @type {number} */ each)
  */
 export const watcherStatus = ({ dry }, exhausted, watching, problem) =>
 	exhausted ? "budget spent" : !watching ? "off" : problem ? `blocked, ${problem}` : dry ? "on (dry run)" : "on";
+
+/** @typedef {{name: string, run?: number}} Counted */
+
+/** Counts user turns per watcher since the session start or its last finding, so a watcher with `run` is asked only once that many turns have passed. */
+export function userTurns() {
+	/** @type {Map<string, number>} */
+	const counts = new Map();
+	return {
+		/**
+		 * Counts a user turn for each watcher and returns whether a watcher has had enough turns.
+		 * @param {Counted[]} watchers
+		 */
+		spoke(watchers) {
+			for (const watcher of watchers) counts.set(watcher.name, (counts.get(watcher.name) ?? 0) + 1);
+			return (/** @type {Counted} */ watcher) => (counts.get(watcher.name) ?? 0) >= (watcher.run ?? 0);
+		},
+		/**
+		 * Wraps a charge so a watcher's finding resets its count.
+		 * @template {Counted} W
+		 * @template {unknown[]} A
+		 * @param {(watcher: W, ...rest: A) => string[]} charge
+		 * @returns {(watcher: W, ...rest: A) => string[]}
+		 */
+		counted(charge) {
+			return (watcher, ...rest) => {
+				const lines = charge(watcher, ...rest);
+				if (lines.length) counts.set(watcher.name, 0);
+				return lines;
+			};
+		},
+	};
+}

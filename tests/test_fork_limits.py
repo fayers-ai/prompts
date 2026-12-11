@@ -60,6 +60,21 @@ CONTRIBUTE = {
         ),
         (
             (
+                '[agreeability]\nwatcher = true\nwatcher_model = "cheap/small"\n'
+                "watcher_budget_usd = 0.5\n"
+            ),
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "agreeabilityWatcher": True,
+                "agreeabilityWatcherModel": "cheap/small",
+                "agreeabilityWatcherBudgetUsd": 0.5,
+            },
+        ),
+        (
+            (
                 '[work]\nwatcher = true\nwatcher_model = "cheap/small"\n'
                 "watcher_budget_usd = 0.5\nwatcher_dry_run = false\n"
                 '[[watchers]]\nname = "w"\ndry_run = true\n[watchers.flags]\na = "b"\n'

@@ -301,6 +301,14 @@ watcher_model = "<provider>/<id>"
 watcher_dry_run = false
 ```
 
+The built-in agreeability watcher flags a run of plain approvals of the lead's proposals (`agreeable_run`), so the lead can check that the user still weighs each proposal. `agreeability.watcher = true` turns it on, on `agreeability.watcher_model`, and `agreeability.watcher_budget_usd` caps its spend. It reads the last lead replies with the user's answer to each, runs only after 3 user turns since the session start or its last finding, and stays off while the session is AFK:
+
+```toml
+[agreeability]
+watcher = true
+watcher_model = "<provider>/<id>"
+```
+
 With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `memory.watcher_claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watchers]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`:
 
 ```toml

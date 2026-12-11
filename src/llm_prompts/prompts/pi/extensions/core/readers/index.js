@@ -1,5 +1,7 @@
 // The readers behind the watcher context sources: each turns the items it knows into a short list matched against the turn's delta. Keep it free of pi imports.
 
+import { textOf } from "../value/index.js";
+
 export const MAX_ITEMS = 8;
 export const MAX_TITLE_CHARS = 100;
 export const ISSUE_CACHE_MS = 10 * 60 * 1000;
@@ -95,3 +97,25 @@ export const memoryCall = (url) => async (op, args) => {
 
 /** The `gh issue list` arguments for a repo's open issues. @param {string} repo */
 export const issueListArgs = (repo) => ["issue", "list", "--repo", repo, "--state", "open", "--json", "number,title", "--limit", String(ISSUE_LIMIT)];
+
+/** @param {{content?: unknown}} message */
+const messageText = (message) => (Array.isArray(message.content) ? textOf(message.content) : String(message.content ?? "")).trim();
+
+/**
+ * The last `n` lead replies, each with the user message that answered it, as one list.
+ * @param {ReadonlyArray<{type: string, message?: any}>} entries
+ * @param {number} [n]
+ */
+export function recentReplies(entries, n = 3) {
+	const pairs = [];
+	let lead = "";
+	for (const entry of entries) {
+		const message = entry.type === "message" ? entry.message : undefined;
+		if (message?.role === "assistant") lead = messageText(message) || lead;
+		else if (message?.role === "user" && lead) {
+			pairs.push(`- lead: ${lead}\n  user: ${messageText(message)}`);
+			lead = "";
+		}
+	}
+	return pairs.slice(-n).join("\n");
+}

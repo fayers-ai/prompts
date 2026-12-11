@@ -1,8 +1,9 @@
 // The watcher registry: the built-in watchers and the custom ones of pi-context/forks.json, the call each joins and the turns each skips. Keep it free of pi imports.
 
 /**
- * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], actions: string[], dry: boolean, skip?: string, after?: string, task?: string }} Watcher
+ * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], actions: string[], dry: boolean, skip?: string, after?: string, task?: string, afkQuiet?: boolean, run?: number }} Watcher
  * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, its model and budget setting names, the custom type of the session entry that saves its findings, if any, whether its findings wake an idle lead, the names of the context sources it reads, and whether its call is its own, not shared with other watchers on its model.
+ * An `afkQuiet` watcher is not watching while its session is AFK, and a watcher with a `run` is asked only once that many user turns passed since its session start or its last finding.
  * A dry watcher logs each action as "would: ..." and takes none, and a turn whose delta matches its `skip` pattern is not watched.
  * An action watcher checks each call of its `actions` tools before it runs, in place of the turn's delta.
  * A tool watcher also has the MCP tools it may call, the watcher whose findings it acts on in place of the turn's own call, and its task.
@@ -74,11 +75,25 @@ const BUILT_IN = [
 		},
 		labels: { new_ask: "work add", overlap_ask: "work link ask", overlap_issue: "work link issue", overlap_fork: "work link fork", overlap_task: "work add task" },
 	},
+	{
+		name: "agreeability",
+		label: "Agreeability watcher",
+		scope: "lead",
+		table: "agreeability",
+		forks: ["agreeabilityWatcher", "agreeabilityWatcherModel", "agreeabilityWatcherBudgetUsd"],
+		context: ["recent-replies"],
+		afkQuiet: true,
+		run: 3,
+		flags: {
+			agreeable_run: "in the recent replies the user accepted each of the lead's last proposals as given, with no pushback, question or change, at least 3 times in a row. Not a single approval, and not a reply to a question the lead asked about the user's own preference. On this flag the lead checks it is not steering the user, then offers real alternatives or asks a challenging question.",
+		},
+		labels: { agreeable_run: "agreeable run" },
+	},
 ];
 
 /**
  * A watcher entry from its flags, each flag key a reply key whose note label is the key with spaces, unless `labels` names one, and whose reply is a list where `lists` names it.
- * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], skip?: string, after?: string, task?: string, dryKey?: string, flagsKey?: string }} spec
+ * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], skip?: string, after?: string, task?: string, dryKey?: string, flagsKey?: string, afkQuiet?: boolean, run?: number }} spec
  * @param {{ on: boolean, model: string, budget: number, dry: boolean, settings: { model: string, budget: string } }} config
  * @returns {Watcher}
  */
