@@ -1,7 +1,7 @@
 // Flags the failed tool calls of a lead session: classes each failure, drops one a later identical call fixed, marks one no later call acted on, and builds the note that lists them. Keep it free of pi, Claude Code and node: imports.
 const CLASS_CHARS = 120
 const VARIABLE_PART = /"[^"]*"|'[^']*'|`[^`]*`|\b(?:tier|tool|name) [^\s:]+|\d+/g
-const GUARD_REFUSAL = /\b(?:again|force: true)\b[^\n]*\banyway\b|\bMUST\b[^\n]*\bbefore running\b/
+const GUARD_REFUSAL = /\b(?:again|force: true)\b[^\n]*\banyway\b|\bMUST\b[^\n]*\bbefore running\b|\bMUST (?:run|use) (?:`[^`\n]+`|the `?[\w./-]+`? skill)/
 const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:(?:grep|egrep|fgrep|rg|pgrep|diff|cmp|test|\[)\s|git(?:\s+(?:-C\s+\S+|-P|--no-pager))*\s+(?:grep\s|diff\s[^|]*(?:--quiet|--exit-code)(?:\s|$)|merge-base\s+--is-ancestor\s|rev-parse\s+--verify\s|cat-file\s+-e\s|ls-files\s+--error-unmatch\s))[^|]*$/
 const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g
 const FORK_TOOLS = new Set(['fork', 'fork_resume', 'fork_steer'])
