@@ -84,6 +84,15 @@ describe("fork tool", () => {
 			assert.match(lines[2], new RegExp(`^(${ids.lead}|${ids.follow}) prompt$`));
 		});
 
+		test("fork_steer on a cold worker still waiting for its stub holds the message until the worker starts", async () => {
+			const { tools, ctx, appended, launch } = await start({ task: "STUB_REPORT", name: "lead", model: "prov/cheap" });
+			const receipt = await launch({ task: "STUB_STEER", name: "waiter", model: "prov/cheap" });
+			assert.match(receipt.content[0].text, /waiter starts when stub-/);
+			assert.match((await tools.fork_steer.execute("s", { name: "waiter", message: "also check zz" }, undefined, undefined, ctx)).content[0].text, /^held the message for fork waiter until it starts/);
+			await eventually(() => registryOf().all().find((run) => run.name === "waiter")?.state === "done");
+			assert.match(JSON.stringify(appended), /steered: also check zz/);
+		});
+
 		test("a cold worker whose stub went unused past the provider's cache lifetime rebuilds the stub", async () => {
 			const { tools, ctx, sent } = await start({ task: "STUB_REPORT", name: "early", model: "prov/cheap" });
 			await eventually(() => sent.length > 0);
