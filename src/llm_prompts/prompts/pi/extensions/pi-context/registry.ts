@@ -200,6 +200,8 @@ export const restartsCold = (run: Run): boolean => run.state === "lost" && !run.
 
 /** Whether a lost run that no other live pi process runs has its session still there to continue, never started, or restarts cold from its task. */
 export const canResume = (run: Run): boolean => !run.stub && run.state === "lost" && !runsElsewhere(run) && Boolean(run.queued || (run.files && sessionFileOf(run.files, Boolean(run.model))) || restartsCold(run));
+/** Whether a cancelled run still has its session, so `fork_resume` without a task continues it. */
+export const continuesCancelled = (run: Run): boolean => !run.stub && run.state === "cancelled" && Boolean(run.files && sessionFileOf(run.files, Boolean(run.model)));
 
 const MAIN_TOOLS = Symbol.for("llm-prompts.pi-context.main-tools");
 type ToolContext = ExtensionToolContext;

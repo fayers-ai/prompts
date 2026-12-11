@@ -20,7 +20,7 @@ import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
 import { createWorktree, dropIfClean, land, type Landing, restoreWorktree, resumeWorktree, type Worktree } from "./merge.ts";
 import { declaredRole, expandHome, forwardCall, isTeam, type Role, ROLES } from "./roles.ts";
-import { autoResumes, cacheLeftMs, cacheRetentionOf, canResume, claimStart, type ForkMode, isLive, MAIN_TOOLS_WAKE, mainToolsContext, queueNote, recordMainTools, registryOf, restartsCold, type Run, runsElsewhere, slotDeadline, thousands } from "./registry.ts";
+import { autoResumes, cacheLeftMs, cacheRetentionOf, canResume, claimStart, continuesCancelled, type ForkMode, isLive, MAIN_TOOLS_WAKE, mainToolsContext, queueNote, recordMainTools, registryOf, restartsCold, type Run, runsElsewhere, slotDeadline, thousands } from "./registry.ts";
 import type { Turn } from "./runner.ts";
 import { stateDir } from "./state/dir.ts";
 import { branchOf } from "./branch.ts";
@@ -327,7 +327,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	registerStaffed({
 		name: "fork_cancel",
 		label: "Fork cancel",
-		description: "Stop a live background fork by name, also a cold worker still waiting for its stub, or drop the task fork_resume queued for it first, also one a finished fork kept. A writer's worktree stays where it is.",
+		description: "Stop a live background fork by name, also a cold worker still waiting for its stub, or drop the task fork_resume queued for it first, also one a finished fork kept. A writer's worktree stays where it is, and fork_resume continues the fork.",
 		promptSnippet: "Stop a live background fork",
 		parameters: Type.Object({ name: Type.String({ description: "Name of the background fork" }) }),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
@@ -352,7 +352,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		name: "fork_resume",
 		label: "Fork resume",
 		description:
-			`Without task, restart a background fork that a reload, a crash or the end of the session stopped, on its own session and worktree. With task, give a finished fork (done, found-it, blocked, failed or cancelled), warm or cold, a new task on its own session, model and role, or cold on a summary of that session when it holds over ${warmMax()} tokens, or over ${idleResumeMax()} once its prompt cache expired: a reader works in its old directory, a writer in a new worktree from the current branch of its checkout, or its kept one. With task and role writer, a finished reader continues as a writer in a new worktree from the current branch of its checkout. Both run in the background. With task on a fork that is still running, queue one task, which the fork starts after it replies done or found-it. fork_cancel drops the queued task.`,
+			`Without task, restart a background fork that a reload, a crash, the end of the session or fork_cancel stopped, on its own session and worktree. With task, give a finished fork (done, found-it, blocked, failed or cancelled), warm or cold, a new task on its own session, model and role, or cold on a summary of that session when it holds over ${warmMax()} tokens, or over ${idleResumeMax()} once its prompt cache expired: a reader works in its old directory, a writer in a new worktree from the current branch of its checkout, or its kept one. With task and role writer, a finished reader continues as a writer in a new worktree from the current branch of its checkout. Both run in the background. With task on a fork that is still running, queue one task, which the fork starts after it replies done or found-it. fork_cancel drops the queued task.`,
 		promptSnippet: "Resume a lost background fork, give a finished fork a new task, or queue a task for a running fork",
 		promptGuidelines: [
 			"Use fork_resume with task instead of fork when a finished fork of the same role and directory already holds the context the task needs, and its prompt cache is still warm: the fork tool's result names such a fork.",
@@ -375,13 +375,15 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				return { content: [{ type: "text", text: `queued for fork ${running.name} (background): ${params.task} starts after it replies, at ${params.priority ?? "normal"} priority` }], details: { name: running.name, runId: running.id, queued: true } };
 			}
 			if (params.task !== undefined) return continueRun(ctx, params.name, params.task, toolCallId, params.role === "writer", params.work, params.turns, params.priority);
-			const resumable = registry.all().filter(canResume);
-			const run = resumable.filter((candidate) => candidate.name === params.name).at(-1);
+			registry.unarchive(params.name);
+			const lost = registry.all().filter(canResume);
+			const cancelled = registry.withArchived().filter(continuesCancelled);
+			const run = lost.filter((candidate) => candidate.name === params.name).at(-1) ?? cancelled.filter((candidate) => candidate.name === params.name).at(-1);
 			const elsewhere = run ? undefined : registry.all().filter((candidate) => candidate.name === params.name && candidate.state === "lost" && runsElsewhere(candidate)).at(-1);
 			if (elsewhere) throw new Error(`fork ${params.name} is running in pid ${elsewhere.pid}, so resuming it here would start a second copy`);
 			const ended = run ? undefined : registry.all().filter((candidate) => !candidate.stub && candidate.name === params.name && !isLive(candidate) && candidate.state !== "lost").at(-1);
 			if (ended) throw new Error(`fork ${params.name} is ${ended.state}, not lost, so it has nothing to continue. Run fork_resume with a task to run it again. A fork cancelled before it started has no session, so restate its original task in that task`);
-			if (!run?.files) throw new Error(`no lost fork ${params.name} to resume. Resumable: ${resumable.map((candidate) => candidate.name).join(", ") || "none"}${workKeyHint(registry.all(), params.name)}`);
+			if (!run?.files) throw new Error(`no lost fork ${params.name} to resume. Resumable: ${[...new Set([...lost, ...cancelled].map((candidate) => candidate.name))].join(", ") || "none"}${workKeyHint(registry.all(), params.name)}`);
 			await resumeRun(ctx, { ...run, files: run.files }, toolCallId, false, params.turns, params.priority);
 			return { content: [{ type: "text", text: `resumed fork ${run.name} (background)` }], details: { name: run.name, runId: run.id } };
 		},
