@@ -12,6 +12,7 @@ import { type Static, type TSchema, Type } from "typebox";
 import { detach } from "../core/detached.js";
 import { errorMessage } from "../core/value/index.js";
 import { Background, type Pool, RESULTS_TYPE } from "./background.ts";
+import { savedRunsBefore } from "./run-saves.ts";
 import { type Priority, loadPerCore, PRIORITY_PARAM, sharedSlotsDir, Slots } from "./forks/slots.ts";
 import { describeMain, readBridgeConfig } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
@@ -379,7 +380,8 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			registry.unarchive(params.name);
 			const lost = registry.all().filter(canResume);
 			const cancelled = registry.withArchived().filter(continuesCancelled);
-			const run = lost.filter((candidate) => candidate.name === params.name).at(-1) ?? cancelled.filter((candidate) => candidate.name === params.name).at(-1);
+			const earlier = () => (background.sessionFile ? savedRunsBefore(background.sessionFile) : []).filter((candidate) => candidate.name === params.name && (canResume(candidate) || continuesCancelled(candidate))).at(-1);
+			const run = lost.filter((candidate) => candidate.name === params.name).at(-1) ?? cancelled.filter((candidate) => candidate.name === params.name).at(-1) ?? (registry.withArchived().some((candidate) => candidate.name === params.name) ? undefined : earlier());
 			const elsewhere = run ? undefined : registry.all().filter((candidate) => candidate.name === params.name && candidate.state === "lost" && runsElsewhere(candidate)).at(-1);
 			if (elsewhere) throw new Error(`fork ${params.name} is running in pid ${elsewhere.pid}, so resuming it here would start a second copy`);
 			const ended = run ? undefined : registry.all().filter((candidate) => !candidate.stub && candidate.name === params.name && !isLive(candidate) && candidate.state !== "lost").at(-1);

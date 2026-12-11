@@ -249,6 +249,31 @@ describe("fork tool", () => {
 			}
 		});
 
+		test("fork_resume without a task continues a fork that a session before a handoff cancelled, only when the session changed within a day", async () => {
+			const modes = path.join(agentDir, "handoff-modes.log");
+			try {
+				process.env.STUB_MODES = modes;
+				const { tools, ctx, background } = await start({ task: "STUB_STEER", name: "handed" });
+				const run = registryOf().all().find((candidate) => candidate.name === "handed")!;
+				await childStarted(modes, run.id);
+				await tools.fork_cancel.execute("c", { name: "handed" }, undefined, undefined, ctx);
+				await eventually(() => registryOf().get(run.id)?.state === "cancelled");
+				const dir = fs.mkdtempSync(path.join(agentDir, "sessions-"));
+				const old = path.join(dir, "old.jsonl");
+				fs.writeFileSync(old, `${JSON.stringify({ type: "custom", customType: "pi-context-run", data: { ...registryOf().get(run.id) } })}\n`);
+				registryOf().restore([]);
+				background.sessionFile = path.join(dir, "new.jsonl");
+				const stale = Date.now() / 1000 - 2 * 86_400;
+				fs.utimesSync(old, stale, stale);
+				await assert.rejects(tools.fork_resume.execute("r", { name: "handed" }, undefined, undefined, ctx), /no lost fork handed to resume/);
+				fs.utimesSync(old, Date.now() / 1000, Date.now() / 1000);
+				assert.equal((await tools.fork_resume.execute("r", { name: "handed" }, undefined, undefined, ctx)).content[0].text, "resumed fork handed (background)");
+				await childStarted(modes, run.id, "resume");
+			} finally {
+				delete process.env.STUB_MODES;
+			}
+		});
+
 		const holding = (name: string, context: number, lastRequestAt?: number) => {
 			const run = registryOf().all().find((candidate) => candidate.name === name)!;
 			registryOf().update(run.id, { context, ...(lastRequestAt && { lastRequestAt }) });
