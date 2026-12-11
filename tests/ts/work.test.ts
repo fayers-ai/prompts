@@ -392,6 +392,17 @@ describe("work", () => {
 			await eventually(async () => /done a: fix a[\s\S]*b \(its PR merged\)/.test(await work({ action: "list" })), 5000);
 		});
 
+		test("the stale note lists every reason that holds for an ask, forks first", async () => {
+			const { ext, work, ctx } = await load(1, tempDir("work-agent"));
+			report(prLine("o/r#2", {}));
+			await work({ action: "add", key: "b", text: "fix b" });
+			await work({ action: "link", key: "b", ref: "o/r#2", kind: "pr" });
+			report(prLine("o/r#2", { state: "CLOSED", merged: "true" }));
+			await ext.fire("session_start", { reason: "reload" }, ctx);
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			await eventually(async () => /stale: b \(no live fork or process on it, its PR merged\)/.test(ext.module.workNote(ctx)), 5000);
+		});
+
 		test("a merged PR ends the ask waiting on it without starting a lead turn when nothing else needs the lead", async () => {
 			const sent: any[] = [];
 			const { ext, work, ctx } = await load(1, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
