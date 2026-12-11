@@ -785,6 +785,23 @@ def test_b_drop_removes_rules_from_the_b_build_only_and_names_them_in_the_report
     }
 
 
+def test_b_drop_all_must_be_the_only_name(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli("--b-drop", "all", "--b-drop", "coding-python") == (2, [])
+    assert "'all' must be the only --b-drop name" in capsys.readouterr().err
+
+
+def test_b_drop_all_reports_no_ablation_verdict(
+    bench_dirs: BenchDirs, builds: Builds, add: Any, fake_agent: FakeAgent
+) -> None:
+    add(extra='agents = ["claude"]')
+    fake_agent.script("s1", trace=trace(tool_calls=OK))
+
+    run(b_drop=("all",))
+
+    (run_dir,) = (bench_dirs.state / "runs").iterdir()
+    assert json.loads((run_dir / "report.json").read_text())["ablation"] is None
+
+
 def test_a_finished_run_prunes_cached_builds_that_are_not_the_newest_of_a_ref(
     bench_dirs: BenchDirs, builds: Builds, add: Any, fake_agent: FakeAgent
 ) -> None:

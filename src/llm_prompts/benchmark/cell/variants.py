@@ -112,11 +112,16 @@ def _source_worktree(repo: Path) -> tuple[str, Path]:
     return key, src
 
 
+ALL_RULES = "all"  # a ``drop`` of just this leaves out every shared rule
+
+
 def _without_rules(
     ref: str, key: str, src: Path, drop: Iterable[str]
 ) -> tuple[str, Path]:
     names = sorted(set(drop))
     rules = PROMPTS / "shared" / "rules"
+    if names == [ALL_RULES]:
+        names = sorted(f.stem for f in (src / rules).glob("*.md"))
     for name in names:
         if Path(name).name != name or not (src / rules / f"{name}.md").is_file():
             raise VariantBuildError(ref, f"unknown rule '{name}'")
