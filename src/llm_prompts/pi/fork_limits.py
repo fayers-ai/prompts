@@ -79,6 +79,18 @@ def work_watcher(model: str | None = None) -> dict[str, Any]:
     }
 
 
+def agreeability_watcher() -> dict[str, Any]:
+    """Return the agreeability watcher's ``forks.json`` keys."""
+    from ..config.settings import configured
+
+    return {
+        "agreeabilityWatcher": configured("agreeability.watcher") or None,
+        "agreeabilityWatcherModel": configured("agreeability.watcher_model") or None,
+        "agreeabilityWatcherBudgetUsd": configured("agreeability.watcher_budget_usd")
+        or None,
+    }
+
+
 WATCHER_SCOPES = ("lead", "maintenance")
 """Where a ``[[watchers]]`` entry runs: every lead session, or maintenance mode only."""
 
@@ -126,7 +138,7 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
     if not isinstance(entries, list):
         return ["[[watchers]] must be a list of tables"]
     errors = []
-    names = {"maintenance", "memory", "distill", "work"}
+    names = {"maintenance", "memory", "distill", "work", "agreeability"}
     tooled = {"distill"}
     for index, entry in enumerate(entries):
         where = f"[[watchers]] entry {index + 1}"
@@ -327,6 +339,7 @@ def fork_limits_json() -> str:
         "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
         **memory_watcher(config),
         **work_watcher(),
+        **agreeability_watcher(),
         "memoryDistill": configured("memory.distill") or None,
         "memoryDistillBudgetUsd": configured("memory.distill_budget_usd") or None,
         "watcherExtensions": configured_list("pi.watcher_extensions") or None,
