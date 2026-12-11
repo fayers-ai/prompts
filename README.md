@@ -63,7 +63,7 @@
 | src/llm\_prompts/commands/parser\_watch.py                               |       16 |        0 |    100% |           |
 | src/llm\_prompts/commands/setup\_cmd.py                                  |       18 |        2 |     89% |    20, 32 |
 | src/llm\_prompts/commands/sources.py                                     |      109 |       17 |     84% |66-67, 93-94, 101-114 |
-| src/llm\_prompts/commands/targets.py                                     |       64 |        0 |    100% |           |
+| src/llm\_prompts/commands/targets.py                                     |       67 |        0 |    100% |           |
 | src/llm\_prompts/commands/update\_cmd.py                                 |       99 |        0 |    100% |           |
 | src/llm\_prompts/commands/update\_flow.py                                |      124 |        8 |     94% |196, 233-235, 248-251 |
 | src/llm\_prompts/commands/update\_messages.py                            |       94 |        1 |     99% |        37 |
@@ -180,6 +180,7 @@
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
 | src/llm\_prompts/install.py                                              |     2514 |      115 |     95% |236, 613, 734, 748, 752-753, 1151, 1318-1320, 1372, 1375-1377, 1392, 1420, 1655, 1664-1666, 1740, 1752, 1764, 2050, 2065-2066, 2194, 2437-2438, 2506-2508, 2550, 2637-2639, 2935-2942, 2948, 3044, 3101, 3418-3420, 3504, 3507, 3663-3678, 3688-3692, 3711-3718, 3771, 3868, 3881, 3896, 3908, 4057-4058, 4060-4061, 4113, 4117, 4254, 4497, 4549-4550, 4747, 4776, 4930-4943, 5138, 5143, 5296-5298, 5330, 5481, 5543, 5552, 5572-5573, 5782, 5877, 5879, 6325, 6329, 6345 |
+| src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       36 |        7 |     81% |21, 29-30, 41-42, 44-45 |
 | src/llm\_prompts/pi/cleanup/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -355,7 +356,7 @@
 | tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |      102 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1285 |        1 |     99% |      1525 |
+| tests/test\_cli.py                                                       |     1292 |        1 |     99% |      1525 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      797 |        7 |     99% |510-511, 525, 1266-1267, 1278-1279 |
@@ -458,7 +459,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **55279** |  **977** | **98%** |           |
+| **TOTAL**                                                                | **55304** |  **977** | **98%** |           |
 
 
 ## Setup coverage badge
