@@ -118,7 +118,7 @@
 | src/llm\_prompts/github/any\_repo.py                                     |      112 |       11 |     90% |150-151, 161-162, 171-173, 227-228, 240-247 |
 | src/llm\_prompts/github/api.py                                           |      151 |        4 |     97% |323-324, 331-335 |
 | src/llm\_prompts/github/branch\_move.py                                  |       14 |        1 |     93% |        33 |
-| src/llm\_prompts/github/contribute.py                                    |     1717 |       63 |     96% |155, 297-298, 797, 982-984, 1007, 1275, 1278, 1335, 1346, 1456-1457, 1515, 1568, 1631, 1677-1678, 1691, 2126, 2134, 2136, 2146-2147, 2189-2190, 2377-2378, 2399, 2415-2416, 2420-2421, 2439, 2452-2453, 2540, 2774-2779, 2783, 2824-2830, 3018-3019, 3053, 3120, 3217, 3276-3298, 3398, 3564 |
+| src/llm\_prompts/github/contribute.py                                    |     1717 |       65 |     96% |155, 297-298, 565-566, 797, 982-984, 1007, 1275, 1278, 1335, 1346, 1456-1457, 1515, 1568, 1631, 1677-1678, 1691, 2126, 2134, 2136, 2146-2147, 2189-2190, 2377-2378, 2399, 2415-2416, 2420-2421, 2439, 2452-2453, 2540, 2774-2779, 2783, 2824-2830, 3018-3019, 3053, 3120, 3217, 3276-3298, 3398, 3564 |
 | src/llm\_prompts/github/issue\_opt\_in.py                                |       19 |        2 |     89% |     23-24 |
 | src/llm\_prompts/github/pr.py                                            |      199 |        9 |     95% |130-146, 173, 415-416 |
 | src/llm\_prompts/github/pr\_title.py                                     |       16 |        2 |     88% |     32-33 |
@@ -304,7 +304,7 @@
 | tests/guards/claude/test\_claude\_blocks.py                              |       86 |        0 |    100% |           |
 | tests/guards/claude/test\_gate.py                                        |        7 |        0 |    100% |           |
 | tests/guards/e2e/test\_gates.py                                          |       94 |        0 |    100% |           |
-| tests/guards/e2e/test\_skill\_gates.py                                   |       37 |        0 |    100% |           |
+| tests/guards/e2e/test\_skill\_gates.py                                   |       46 |        0 |    100% |           |
 | tests/guards/edits/test\_pi\_edit\_gates.py                              |       41 |        0 |    100% |           |
 | tests/guards/names/test\_publish.py                                      |       88 |        1 |     99% |        24 |
 | tests/guards/primary/test\_message.py                                    |       24 |        0 |    100% |           |
@@ -461,7 +461,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **55472** |  **981** | **98%** |           |
+| **TOTAL**                                                                | **55481** |  **983** | **98%** |           |
 
 
 ## Setup coverage badge
