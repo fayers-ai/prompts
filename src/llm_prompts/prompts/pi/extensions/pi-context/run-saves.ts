@@ -1,5 +1,6 @@
 // Saves a run whole once and then only its changed fields, and merges those records back into the runs on restore.
 import fs from "node:fs";
+import path from "node:path";
 import { isOwnRun, type Run } from "./registry.ts";
 
 /** The custom entry type a session saves its runs under. */
@@ -57,4 +58,29 @@ export function savedRunsIn(file: string): Map<string, Run> {
 		}
 	});
 	return savedRuns(entries, RUN_TYPE, new RunSaves());
+}
+
+/** How long ago another session file of the same directory last changed for `savedRunsBefore` to read its runs. */
+export const EARLIER_SESSION_MS = 24 * 60 * 60 * 1000;
+
+/** The saved runs of the other session files in the directory of `file` that changed within a day, such as the session before a live handoff, newest session last. */
+export function savedRunsBefore(file: string): Run[] {
+	const dir = path.dirname(file);
+	let names: string[] = [];
+	try {
+		names = fs.readdirSync(dir).filter((name) => name.endsWith(".jsonl"));
+	} catch {}
+	return names
+		.map((name) => path.join(dir, name))
+		.filter((other) => other !== file)
+		.flatMap((other) => {
+			try {
+				const { mtimeMs } = fs.statSync(other);
+				return Date.now() - mtimeMs <= EARLIER_SESSION_MS ? [{ other, mtimeMs }] : [];
+			} catch {
+				return [];
+			}
+		})
+		.sort((a, b) => a.mtimeMs - b.mtimeMs)
+		.flatMap(({ other }) => [...savedRunsIn(other).values()]);
 }
