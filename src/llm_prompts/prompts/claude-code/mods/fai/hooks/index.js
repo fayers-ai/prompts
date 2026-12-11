@@ -2,7 +2,7 @@
 import { register as registerAfk, registerCommands as registerAfkCommands } from './afk/mode.js'
 import { compactTurn, register as registerCompactNow, registerTools as registerCompactNowTools } from './compact/compact-now.js'
 import { register as registerConsult, registerTools as registerConsultTools } from './consult.js'
-import { landTurn, readerDenial, register as registerFork, registerTools as registerForkTools } from './agents/fork.js'
+import { forkDenial, landTurn, register as registerFork, registerTools as registerForkTools } from './agents/fork.js'
 import { register as registerHideTools } from './hide-tools.js'
 import { actionDenial } from './watchers/action-watch.js'
 import { completeTurn, register as registerIdleCompact } from './idle-compact.js'
@@ -36,7 +36,7 @@ export function register(on) {
   registerAfk(on)
   registerConsult(on)
   registerCompactNow(on)
-  on('tool.call', async ($, e, next) => readerDenial(e) ?? (await actionDenial($, e)) ?? next(e))
+  on('tool.call', async ($, e, next) => forkDenial(e) ?? (await actionDenial($, e)) ?? next(e))
   registerFork(on)
   registerIdleCompact(on)
   registerHideTools(on)
