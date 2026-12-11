@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { afkNotice, afkScaled as scaled } from "../core/afk/notice.js";
 import { branchOf } from "./branch.ts";
 import { isHeadless } from "./headless/mode.ts";
 import { processStart } from "./registry.ts";
@@ -65,7 +66,7 @@ export function afkActive(agentDir: string, sessionId?: string): boolean {
 
 /** `base` scaled by `factor` while a live process is AFK, rounded down to at least 1, else `base`. Ignores a `factor` that is not a positive number. */
 export function afkScaled(base: number, factor: unknown, agentDir: string): number {
-	return typeof factor === "number" && factor > 0 && afkActive(agentDir) ? Math.max(1, Math.floor(base * factor)) : base;
+	return scaled(base, factor, afkActive(agentDir));
 }
 
 /** Keeps the state file of the session in step with `isAfk` before each run, given the run's prompt, when a message is queued during a run, given the messages queued since the last /afk, /back or AFK key, and at each turn end, session start and tree move, calling `onSwitch` with whether the user switched it and the context when AFK switches there and at each /afk, /back and AFK key, removes it at shutdown except a reload, blocks ask_user calls and shows AFK in the footer while the session is AFK, switches AFK with /afk, /back and the AFK key, and returns whether the session was AFK at the last of those. */
@@ -85,8 +86,7 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		pi.appendEntry(AFK_MODE_ENTRY, { on });
 		queued = [];
 		sync(ctx, [], [], true);
-		const lead = on ? `The user is AFK. MUST read and follow the afk skill.${note ? ` Their note: ${note}` : ""}` : "The user is back. MUST follow the afk skill's Handover section, then stop following the afk skill.";
-		const content = giveSkill(ctx.sessionManager, agentDir, "afk", lead);
+		const content = giveSkill(ctx.sessionManager, agentDir, "afk", afkNotice(on, note));
 		pi.sendMessage({ customType: NOTICE_TYPE, content, display: true }, { triggerTurn: true, deliverAs: "steer" });
 	};
 	/** Switches AFK from a command, then waits for its notice turn where there is no UI, so print and JSON mode do not exit first. */

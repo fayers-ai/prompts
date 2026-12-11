@@ -1,4 +1,5 @@
 // The one hooks module of the plugin: registers the hooks of each feature.
+import { register as registerAfk, registerCommands as registerAfkCommands } from './afk/mode.js'
 import { compactTurn, register as registerCompactNow, registerTools as registerCompactNowTools } from './compact/compact-now.js'
 import { register as registerConsult, registerTools as registerConsultTools } from './consult.js'
 import { landTurn, register as registerFork, registerTools as registerForkTools } from './agents/fork.js'
@@ -15,6 +16,7 @@ export function register(on) {
     await registerConsultTools($)
     await registerCompactNowTools($)
     await registerStatusTools($)
+    await registerAfkCommands($)
     await registerForkTools($)
     await loadWatchers($)
     return next(e)
@@ -30,6 +32,7 @@ export function register(on) {
   })
   on('prompt.submit', async ($, e, next) => (e.command ? next(e) : ((await statusShortcut($, e)) ?? next(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(e))))))))
   registerStatus(on)
+  registerAfk(on)
   registerConsult(on)
   registerCompactNow(on)
   registerFork(on)
