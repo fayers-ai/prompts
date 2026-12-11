@@ -124,6 +124,21 @@ describe("cwd move", () => {
 	});
 });
 
+describe("server listings", () => {
+	test("server listings stay frozen and a late server line is sent once in the next message", async () => {
+		const first = system(1, { mcp_servers: "<mcp_servers>\n- mcp__a (codemode): A\n- mcp__human (codemode): H\n</mcp_servers>", codemode: "<codemode>\n- mcp__a\n</codemode>" }, "base");
+		const late = "<mcp_servers>\n- mcp__a (codemode): A\n- mcp__human (codemode)\n- mcp__b (codemode): B\n</mcp_servers>";
+		const history = [first, user(2), system(3, { mcp_servers: late }), user(4), system(5, { codemode: null }), user(6)];
+		const out = (await handle(FOLDING_MODEL, history, true)).messages;
+		assert.deepEqual(folded(out), first.sections);
+		assert.deepEqual(out.filter((m: any) => m.role === "user").map((m: any) => m.content), [
+			"hi",
+			[{ type: "text", text: "hi" }, { type: "text", text: "<mcp_servers>\n- mcp__b (codemode): B\n</mcp_servers>" }],
+			"hi",
+		]);
+	});
+});
+
 describe("cwd change", () => {
 	const toolResult = { role: "toolResult", content: "ok", timestamp: 5 };
 	const textOf = (message: any) => JSON.stringify(message.content);
