@@ -175,7 +175,7 @@ def _run_command(
         return None
 
     if args.command == "review-receipt":
-        return None if record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt]) else 1
+        return record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt]) or None
 
     if args.command:
         run.begin(

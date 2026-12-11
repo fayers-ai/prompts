@@ -7,11 +7,16 @@ import sys
 from typing import Any
 
 KEEP_MAX = 3
+FINDINGS_REFUSED = 2
 SCALE = "Severity 1-5: 1 breaks behaviour or security, 2 bug or rule violation, 3 should fix, 4 minor, 5 nitpick."
 
 
 def filter_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    kept = [f for f in findings if f["severity"] <= KEEP_MAX]
+    kept = [
+        f
+        for f in findings
+        if f["severity"] <= KEEP_MAX and not str(f.get("declined", "")).strip()
+    ]
     return sorted(kept, key=lambda f: f["severity"])
 
 
@@ -49,18 +54,19 @@ def pr_base() -> str:
     return default_branch()
 
 
-def write_receipt(receipt: str) -> None:
+def write_receipt(receipt: str) -> int:
     message = f"Could not store the {receipt} review receipt."
     try:
         result = run("llm-prompts", "review-receipt", receipt, check=False)
     except FileNotFoundError:
         print(f"{message} llm-prompts was not found.", file=sys.stderr)
-        return
+        return 0
     if result.returncode:
         detail = f"exit code {result.returncode}"
         if result.stderr.strip():
             detail += f": {result.stderr.strip()}"
         print(f"{message} ({detail})", file=sys.stderr)
+    return result.returncode
 
 
 def scope() -> str:
@@ -100,8 +106,21 @@ def main() -> int:
         return 1
     kept = filter_findings(findings)
     print(json.dumps(kept, indent=2))
-    if not kept:
-        write_receipt("clean")
+    if kept:
+        write_receipt("findings")
+    elif (
+        write_receipt(
+            "declined"
+            if any(str(f.get("declined", "")).strip() for f in findings)
+            else "clean"
+        )
+        == FINDINGS_REFUSED
+    ):
+        print(
+            "An earlier review of this diff left findings. Fix them, or pipe them again with a non-empty declined reason.",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

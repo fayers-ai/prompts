@@ -942,6 +942,29 @@ class TestCommitGuard:
         _reviewed(repo, "clean")
         assert hook("PreShell", command="git push") is None
 
+    def test_findings_on_a_diff_refuse_a_clean_receipt_and_block_a_push(
+        self, hook: RunHook, repo: Path
+    ) -> None:
+        (repo / "justfile").unlink()
+        git = _with_remote(repo)
+        subprocess.run([*git, "checkout", "-q", "pr"], check=True)
+        (repo / "a.txt").write_text("two", encoding="utf-8")
+        subprocess.run([*git, "commit", "-qam", "work"], check=True)
+        _reviewed(repo, "scope", "findings")
+        with (
+            contextlib.chdir(repo),
+            patch("sys.argv", ["llm-prompts", "review-receipt", "clean"]),
+        ):
+            assert run_capturing_exit(cli.main) == 2
+        assert hook("PreShell", command="git push") is not None
+        _reviewed(repo, "declined")
+        assert hook("PreShell", command="git push") is None
+
+        (repo / "a.txt").write_text("three", encoding="utf-8")
+        subprocess.run([*git, "commit", "-qam", "fix"], check=True)
+        _reviewed(repo)
+        assert hook("PreShell", command="git push") is None
+
     def test_review_receipts_from_a_subdirectory_count_for_the_repo(
         self, hook: RunHook, repo: Path
     ) -> None:
