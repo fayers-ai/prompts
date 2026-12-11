@@ -32,6 +32,10 @@
       "groupName": "pi extensions",
       "groupSlug": "pi-extensions",
       "separateMajorMinor": false
+    },
+    {
+      "matchPackageNames": ["*"],
+      "addLabels": ["review:agent"]
     }
   ]
 }
