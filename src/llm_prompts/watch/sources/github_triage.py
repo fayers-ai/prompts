@@ -7,6 +7,7 @@ import json
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
+from http import HTTPStatus
 from typing import Any, ClassVar, Self
 
 from ...git.network import run_with_retries
@@ -221,7 +222,7 @@ class GithubTriageSource:
             cached = self._issue_pages.get(path)
             etag = cached[0] if cached and cached[2] else None
             response = conditional_get(path, etag)
-            if response.code == 200:
+            if response.code == HTTPStatus.OK:
                 link = re.search(
                     r'<([^>]+)>;\s*rel="next"', response.headers.get("link", "")
                 )
@@ -234,7 +235,7 @@ class GithubTriageSource:
                     ],
                     link[1] if link else None,
                 )
-            elif response.code != 304 or cached is None:
+            elif response.code != HTTPStatus.NOT_MODIFIED or cached is None:
                 raise WatchError(f"{self._repo}: GitHub request failed.")
             numbers.update(cached[1])
             path = cached[2]
@@ -244,10 +245,10 @@ class GithubTriageSource:
         response = conditional_get(
             f"repos/{self._resolve_repo()}/pulls?state=open&per_page=100", self._etag
         )
-        if response.code not in {200, 304}:
+        if response.code not in {HTTPStatus.OK, HTTPStatus.NOT_MODIFIED}:
             raise WatchError(f"{self._repo}: GitHub request failed.")
         if (
-            response.code == 304
+            response.code == HTTPStatus.NOT_MODIFIED
             and self._fields is not None
             and time.time() - self._checked < MAX_AGE
         ):

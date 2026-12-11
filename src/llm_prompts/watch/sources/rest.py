@@ -7,6 +7,7 @@ import json
 import re
 import time
 from collections.abc import Mapping
+from http import HTTPStatus
 from typing import Any, NamedTuple
 
 from ...git.network import run_with_retries
@@ -108,12 +109,12 @@ class CachedRest:
             return None, None
         cached = self._cache.get(path)
         response = conditional_get(path, cached[0] if cached else None)
-        if response.code == 304 and cached:
+        if response.code == HTTPStatus.NOT_MODIFIED and cached:
             return cached[1], cached[2]
-        if response.code == 404 and optional:
+        if response.code == HTTPStatus.NOT_FOUND and optional:
             self._missing.add(path)
             return None, None
-        if response.code != 200:
+        if response.code != HTTPStatus.OK:
             raise WatchError(f"GitHub request failed for {self.describe()}.")
         data = json.loads(response.body)
         link = re.search(r'<([^>]+)>;\s*rel="next"', response.headers.get("link", ""))
