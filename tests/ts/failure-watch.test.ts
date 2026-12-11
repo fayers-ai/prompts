@@ -65,6 +65,22 @@ describe("failure-watch", () => {
 		assert.equal(await note(), undefined);
 	});
 
+	test("names a chained bash call by the command that set the exit and skips a trailing grep that found nothing", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", bash('ls ~/skills/; grep -n "scope" ~/config.toml', "a\nb\n\nCommand exited with code 1"));
+		assert.equal(await note(), undefined);
+		await ext.fire("tool_result", bash("ls a; ls b", "ls: cannot access 'b'\n\nCommand exited with code 1"));
+		assert.match((await note()) ?? "", /bash\[ls\] exit 1/);
+	});
+
+	test("names a loop by the command in its body and skips a trailing grep -v that found nothing", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", bash("cd ~/git/x; for p in $(pgrep -x git); do readlink /proc/$p/cwd; done", "Command exited with code 1"));
+		assert.match((await note()) ?? "", /bash\[readlink\] exit 1/);
+		await ext.fire("tool_result", bash("cd ~/git/x; test -e X && stat X; fuser X; pgrep -fa git | grep -v pgrep", "a\n\nCommand exited with code 1"));
+		assert.doesNotMatch((await note()) ?? "", /grep|cd\]/);
+	});
+
 	test("ignores a guard refusal that asks to repeat the call anyway", async () => {
 		const { ext, note } = await load(true);
 		await ext.fire("tool_result", failed("reload_now", "background forks a, b are still running. A reload ends them. Call reload_now again to reload anyway."));
@@ -91,8 +107,7 @@ describe("failure-watch", () => {
 			await ext.fire("tool_result", bash(command, "(no output)\n\nCommand exited with code 1"));
 		}
 		const text = await note();
-		assert.match(text!, /bash\[false\] exit 1 \(x1\)/);
-		assert.match(text!, /bash\[set\] exit 1 \(x1\)/);
+		assert.match(text!, /bash\[false\] exit 1 \(x2\)/);
 		assert.match(text!, /bash\[cd\] exit 1 \(x1\)/);
 		for (const command of ["grep -c x f && false", "git a || git b | grep -c x"]) await ext.fire("tool_result", bash(command, "3\n\nCommand exited with code 1"));
 		const counted = await note();
@@ -106,16 +121,16 @@ describe("failure-watch", () => {
 		await ext.fire("tool_result", bash("ls | grep x", "grep: bad\n\nCommand exited with code 2"));
 		const text = await note();
 		assert.match(text!, /NEW bash\[just\] exit 2 \(x1\)/);
-		assert.match(text!, /NEW bash\[ls\] exit 2 \(x1\)/);
+		assert.match(text!, /NEW bash\[grep\] exit 2 \(x1\)/);
 		await ext.fire("tool_result", bash("cd 'dir with spaces' && just", "Command exited with code 3"));
 		assert.match((await note())!, /NEW bash\[just\] exit 3 \(x1\)/);
 	});
 
-	test("labels a command list by its first command and reads the exit code before a trailing note", async () => {
+	test("labels a command list by its last command and reads the exit code before a trailing note", async () => {
 		const { ext, note } = await load(true);
 		const trailing = "\n\nCommand exited with code 1\nFailed tool call `execute_command`: a. If your own mistake caused it, fix it.";
-		await ext.fire("tool_result", bash("cd dir && ls; rg x extensions", `a\nb${trailing}`));
-		assert.match((await note())!, /NEW bash\[ls\] exit 1 \(x1\)/);
+		await ext.fire("tool_result", bash("cd dir && ls; just x", `a\nb${trailing}`));
+		assert.match((await note())!, /NEW bash\[just\] exit 1 \(x1\)/);
 	});
 
 	test("ignores a no-match exit 1 followed by a trailing note", async () => {

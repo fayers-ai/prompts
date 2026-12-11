@@ -1,4 +1,4 @@
-// In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep, pgrep, diff or test that found nothing, and a guard or hook refusal) and tells it to start an investigation fork for each new class of failure and track it to a fix.
+// In maintenance mode, flags each failed tool call of the lead (a bash call by the command that set its exit code, skipping a trailing grep, pgrep, diff or test that found nothing, and a guard or hook refusal) and tells it to start an investigation fork for each new class of failure and track it to a fix.
 // A failure whose identical call (same tool and input, or for a codemode script its failed nested call) later succeeds is dropped, as a one-off fault such as an MCP timeout or a confirm-then-retry guard.
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
@@ -50,9 +50,12 @@ const masked = (command: string) => command.trim().replace(QUOTED_OR_REDIRECT, "
 /** The masked command without a leading `cd <dir> &&`, whose failure prints an error and so still counts. */
 const afterCd = (command: string) => masked(command).replace(/^cd\s+\S+\s*&&\s*/, "");
 
-/** The command's first word after any leading `cd <dir> &&`, and its exit code. */
-const bashTool = (command: string) => `bash[${afterCd(command).split(/[\s;&|]/)[0]}]`;
-const bashClass = (command: string, text: string) => `${bashTool(command)} exit ${exitCode(text) ?? "?"}`;
+/** The command that set the exit status, and its exit code. That is the last `;` or newline part's last pipe stage, past a closing `done` or `fi` and an opening `do` or `then`. Where the part chains with `&&` or `||` or runs under pipefail, any command of it could have failed, so it names the part's first one. */
+const bashTool = (command: string, prefix = "") => {
+	const part = (afterCd(command).split(/;|\n/).map((each) => each.trim().replace(/^(?:do|then|else)\s+/, "")).filter((each) => !/^(?:done|fi|esac|\})$/.test(each)).at(-1) ?? "").trim();
+	return `bash[${(/&&|\|\|/.test(part) || /pipefail/.test(`${command} ${prefix}`) ? part : (part.split("|").at(-1) ?? "").trim()).split(/[\s;&|]/)[0]}]`;
+};
+const bashClass = (command: string, text: string, prefix = "") => `${bashTool(command, prefix)} exit ${exitCode(text) ?? "?"}`;
 
 const FIRST_STAGE = /\s*(?:\||&&|;).*$/s;
 
@@ -79,13 +82,19 @@ const owns = (toolName: string, input: Record<string, unknown> | undefined) =>
 /**
  * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, pgrep, diff, cmp, test, `[` or a git query (grep, diff --quiet, merge-base --is-ancestor, rev-parse --verify), that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
  * A guard or hook refusal that asks to repeat the call anyway or to read a skill part first is a prompt, not a fault. A command list could mean an earlier failure, so it still counts, unless the last `;` or newline part is itself such a pipeline, or the list joins with `&&` and printed a count, which shows its last stage ran.
+ * A `;` or newline list exits with its last part, so earlier output does not count when that part is such a pipeline.
  * `||`, pipefail (in the command or the shell prefix) or other output still count.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
  */
-const isNoMatch = (command: string, text: string, prefix: string) =>
-	GUARD_REFUSAL.test(text) || (/^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text)) &&
-	!(/^\s*\d/.test(text) ? /\|\||(?<!&)&(?!&)|pipefail/ : /\|\||&|pipefail/).test(`${afterCd(afterCd(command).split(/;|\n/).at(-1) ?? "")} ${/pipefail/.test(`${command} ${prefix}`) ? "pipefail" : ""}`) &&
-		NO_MATCH_LAST_STAGE.test(afterCd(command).split(/&&|;|\n/).at(-1) ?? ""));
+const isNoMatch = (command: string, text: string, prefix: string) => {
+	if (GUARD_REFUSAL.test(text)) return true;
+	const exitOnly = /^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text));
+	const parts = afterCd(command).split(/;|\n/);
+	if (!exitOnly && !(parts.length > 1 && /Command exited with code 1\s*$/.test(untilExit(text)))) return false;
+	const last = afterCd(parts.at(-1) ?? "");
+	const bad = !exitOnly || !/^\s*\d/.test(text) ? /\|\||&|pipefail/ : /\|\||(?<!&)&(?!&)|pipefail/;
+	return !bad.test(`${last} ${/pipefail/.test(`${command} ${prefix}`) ? "pipefail" : ""}`) && NO_MATCH_LAST_STAGE.test(exitOnly ? (afterCd(command).split(/&&|;|\n/).at(-1) ?? "") : last);
+};
 
 /** The tool and its error line (a codemode script's `Script error:` line, else the first line past its header) with quoted names, a name after `tier`, `tool` or `name`, and numbers cut out, so one fault gives one class. */
 export function failureClass(toolName: string, content: Block[]): string {
@@ -418,6 +427,7 @@ export default function (pi: ExtensionAPI) {
 		known.add(failure);
 	};
 
+	const shellPrefix = () => pi.getSettings().shellCommandPrefix ?? "";
 	pi.on("tool_result", (event, ctx) => {
 		if (!maintenanceOn(ctx.cwd)) return;
 		const input = event.input as Record<string, unknown> | undefined;
@@ -425,8 +435,8 @@ export default function (pi: ExtensionAPI) {
 		const call = callOf(event.toolName, input);
 		const command = event.toolName === "bash" ? String(input?.command ?? "") : "";
 		const text = textOf(event.content as Block[]);
-		if (isNoMatch(command, text, pi.getSettings().shellCommandPrefix ?? "")) return;
-		const failure = command ? bashClass(command, text) : failureClass(event.toolName, event.content as Block[]);
+		if (isNoMatch(command, text, shellPrefix())) return;
+		const failure = command ? bashClass(command, text, shellPrefix()) : failureClass(event.toolName, event.content as Block[]);
 		const shown = command ? failure : `${event.toolName}: ${failureLine(event.content as Block[]).slice(0, CLASS_CHARS)}`;
 		record(failure, shown, call, nestedCalls(event.details, "error")[0] ?? exactCall(event.toolName, input));
 	});
