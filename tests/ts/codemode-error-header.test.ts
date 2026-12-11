@@ -65,6 +65,7 @@ for (const [label, output, code, hint, tools = []] of [
 	["redefinition", "Script error:\nSyntaxError: invalid redefinition of lexical identifier", "const tools = ALL_TOOLS", "`tools` is reserved"],
 	["mcp-timeout", "Script error:\nError: MCP request timed out", "", "MCP call timed out"],
 	["structured-content-read", `Script error:\n${UNDEFINED_READ}`, "return r.structuredContent.slice(0, 5)", "read r.content[0].text"],
+	["mcp-undefined-field", `Script error:\n${UNDEFINED_READ}`, "const r = await tools.mcp__srv__search({}); return r.items.slice(0, 5)", "an MCP result field was undefined"],
 	["mcp-not-a-function", "Script error:\nTypeError: not a function", "return (await tools.mcp__srv__search({})).split('\n')", "an MCP result is an object"],
 	["mcp-array-method-not-a-function", "Script error:\nTypeError: not a function", "const j = await tools.mcp__memory__search_all_projects({}); return (j.entities || j.results).map((e) => e.name)", undefined, [{ name: "mcp__memory__search_all_projects" }]],
 	["mcp-array-method-with-unrelated-string-method", "Script error:\nTypeError: not a function", "const j = await tools.mcp__memory__search_all_projects({}); const ok = names.includes('a'); return (j.entities || j.results).map((e) => e.name)", undefined, [{ name: "mcp__memory__search_all_projects" }]],

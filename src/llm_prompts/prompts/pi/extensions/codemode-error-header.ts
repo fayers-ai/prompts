@@ -12,6 +12,7 @@ const ITEM_HINT = "Hint: ALL_TOOLS items are { name, description }: read $1.name
 const HINTS = [
 	{ error: /invalid redefinition of/, code: /\b(?:const|let|var)\s+tools\b/, hint: "Hint: `tools` is reserved in codemode scripts - do not declare a variable named `tools`." },
 	{ error: /^TypeError: .*of undefined/, code: /\.structuredContent\b/, hint: "Hint: this result is text: read r.content[0].text" },
+	{ error: /^TypeError: .*of undefined/, code: /\btools\.mcp__/, hint: "Hint: an MCP result field was undefined: return Object.keys(r) or the raw text first, and read the field the result really has (api(\"<server>.<tool>\") shows the result shape)" },
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bALL_TOOLS\s*\.\s*\w+\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*(?:\{[^}]*?)?\b\1` + STRING_CALL), hint: ITEM_HINT },
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bfor\s*\(\s*(?:const|let|var)\s+(\w+)\s+of\s+ALL_TOOLS\s*\)[^}]*?\b\1` + STRING_CALL), hint: ITEM_HINT },
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`(?:\b(\w+)\s*=\s*await\s+tools\.mcp__\w+\([^;]*?\)[\s\S]*?\b\1|\(\s*await\s+tools\.mcp__\w+\([^;\n]*?\)\s*\))` + STRING_CALL), hint: "Hint: an MCP result is an object, not a string: read its fields, or JSON.stringify it first" },
