@@ -183,9 +183,24 @@ def tree_fingerprint(
     return digest.hexdigest()
 
 
+def _review_base(toplevel: Path) -> str:
+    """Return the default branch of the `upstream` remote where a fork has one, else `origin/HEAD`, so a rebase onto it keeps the key."""
+    default = _git(toplevel, "rev-parse", "--abbrev-ref", "origin/HEAD")
+    for ref in (
+        "upstream/HEAD",
+        f"upstream/{default.strip().removeprefix('origin/')}" if default else "",
+    ):
+        if ref and _git(toplevel, "rev-parse", "--verify", "-q", ref) is not None:
+            return ref
+    return "origin/HEAD"
+
+
 def review_key(toplevel: Path, rev: str = "HEAD") -> str:
-    """Return the stable patch-id of the diff from the merge-base of `origin/HEAD` and the revision to it, "" for an empty diff, or a random value where git fails."""
-    base = _git(toplevel, "merge-base", "origin/HEAD", rev)
+    """Return the stable patch-id of the diff from the merge-base of the base branch and the revision to it, "" for an empty diff, or a random value where git fails.
+
+    The base branch is `upstream`'s default branch in a fork, else `origin/HEAD`.
+    """
+    base = _git(toplevel, "merge-base", _review_base(toplevel), rev)
     diff = base and subprocess.run(
         ["git", "-C", str(toplevel), "diff", base.strip(), rev],
         capture_output=True,
