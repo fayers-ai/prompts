@@ -109,6 +109,35 @@ class TestPrefixedTestRuns:
         ran(hook, command, tool_result=f"{printed}\n")
         assert tested() is None
 
+    @pytest.mark.parametrize(
+        "setup",
+        [
+            "log=$(mktemp) && ",
+            "cd . && log=$(mktemp -d) && ",
+            'log=$(mktemp) && echo "$log" && ',
+        ],
+    )
+    def test_an_echoed_run_counts_after_a_mktemp_log_file(
+        self, tested: Tested, hook: RunHook, setup: str
+    ) -> None:
+        ran(hook, f'{setup}just > "$log" 2>&1; echo rc=$?', tool_result="rc=0\n")
+        assert tested() is None
+
+    @pytest.mark.parametrize(
+        "setup",
+        [
+            "log=$(echo rc=0) && ",
+            "log=$(mktemp rc=XXX) && ",
+            'log=$(mktemp) && echo "$other" && ',
+            "log=$(mktemp) && echo rc=0 && ",
+        ],
+    )
+    def test_an_echoed_run_does_not_count_after_other_setup(
+        self, tested: Tested, hook: RunHook, setup: str
+    ) -> None:
+        ran(hook, f'{setup}just > "$log" 2>&1; echo rc=$?', tool_result="rc=0\nrc=1\n")
+        assert tested() is not None
+
     @pytest.mark.parametrize("echo", ["; rc=$?; echo rc=$other", '; echo "rc=$? $?"'])
     def test_an_echo_that_does_not_print_the_exit_status_once_does_not_count(
         self, tested: Tested, hook: RunHook, echo: str
