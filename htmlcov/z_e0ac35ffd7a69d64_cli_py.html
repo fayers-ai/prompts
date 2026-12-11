@@ -54,18 +54,18 @@
             </div>
         </aside>
         <h2>
-            <span class="text">1000 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">939<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">61<span class="text"> missing</span></button>
+            <span class="text">1001 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">942<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">59<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">6<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
             <a id="prevFileLink" class="nav" href="z_e0ac35ffd7a69d64_claude_models_py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a id="indexLink" class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
-            <a id="nextFileLink" class="nav" href="z_d5a6c4901c4e370c_parser_py.html">&#xbb; next</a>
+            <a id="nextFileLink" class="nav" href="z_e0ac35ffd7a69d64_codex_hooks_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-11 00:35 +0000
+            created at 2026-12-11 00:38 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -1336,17 +1336,17 @@
     <p class="pln"><span class="n"><a id="t1254" href="#t1254">1254</a></span><span class="t"><span class="str">        manifest: The installed-agent manifest.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1255" href="#t1255">1255</a></span><span class="t"><span class="str">        memory_changed: Whether the mcp-memory source moved, gating the memory wiring.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1256" href="#t1256">1256</a></span><span class="t"><span class="str">    &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1257" href="#t1257">1257</a></span><span class="t">    <span class="key">from</span> <span class="op">.</span><span class="nam">install</span> <span class="key">import</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1258" href="#t1258">1258</a></span><span class="t">        <span class="nam">patch_kiro_agent_config</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1259" href="#t1259">1259</a></span><span class="t">        <span class="nam">try_allow_update_claude_code</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1260" href="#t1260">1260</a></span><span class="t">        <span class="nam">try_install_hooks</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1261" href="#t1261">1261</a></span><span class="t">        <span class="nam">try_install_hooks_antigravity</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1262" href="#t1262">1262</a></span><span class="t">        <span class="nam">try_install_hooks_claude_code</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1263" href="#t1263">1263</a></span><span class="t">        <span class="nam">try_install_hooks_opencode</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1264" href="#t1264">1264</a></span><span class="t">        <span class="nam">try_install_memory</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1265" href="#t1265">1265</a></span><span class="t">        <span class="nam">try_install_memory_antigravity</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1266" href="#t1266">1266</a></span><span class="t">        <span class="nam">try_install_memory_claude_code</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1267" href="#t1267">1267</a></span><span class="t">        <span class="nam">try_install_memory_codex</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1257" href="#t1257">1257</a></span><span class="t">    <span class="key">from</span> <span class="op">.</span><span class="nam">codex_hooks</span> <span class="key">import</span> <span class="nam">try_install_codex</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1258" href="#t1258">1258</a></span><span class="t">    <span class="key">from</span> <span class="op">.</span><span class="nam">install</span> <span class="key">import</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1259" href="#t1259">1259</a></span><span class="t">        <span class="nam">patch_kiro_agent_config</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1260" href="#t1260">1260</a></span><span class="t">        <span class="nam">try_allow_update_claude_code</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1261" href="#t1261">1261</a></span><span class="t">        <span class="nam">try_install_hooks</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1262" href="#t1262">1262</a></span><span class="t">        <span class="nam">try_install_hooks_antigravity</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1263" href="#t1263">1263</a></span><span class="t">        <span class="nam">try_install_hooks_claude_code</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1264" href="#t1264">1264</a></span><span class="t">        <span class="nam">try_install_hooks_opencode</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1265" href="#t1265">1265</a></span><span class="t">        <span class="nam">try_install_memory</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1266" href="#t1266">1266</a></span><span class="t">        <span class="nam">try_install_memory_antigravity</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1267" href="#t1267">1267</a></span><span class="t">        <span class="nam">try_install_memory_claude_code</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1268" href="#t1268">1268</a></span><span class="t">        <span class="nam">try_install_memory_opencode</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1269" href="#t1269">1269</a></span><span class="t">        <span class="nam">try_install_memory_pi</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1270" href="#t1270">1270</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -1357,8 +1357,8 @@
     <p class="run"><span class="n"><a id="t1275" href="#t1275">1275</a></span><span class="t">            <span class="nam">try_install_memory_claude_code</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1276" href="#t1276">1276</a></span><span class="t">        <span class="nam">try_allow_update_claude_code</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1277" href="#t1277">1277</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1278" href="#t1278">1278</a></span><span class="t">    <span class="key">if</span> <span class="str">&quot;codex&quot;</span> <span class="key">in</span> <span class="nam">manifest</span> <span class="key">and</span> <span class="nam">memory_changed</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1279" href="#t1279">1279</a></span><span class="t">        <span class="nam">try_install_memory_codex</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1278" href="#t1278">1278</a></span><span class="t">    <span class="key">if</span> <span class="str">&quot;codex&quot;</span> <span class="key">in</span> <span class="nam">manifest</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1279" href="#t1279">1279</a></span><span class="t">        <span class="nam">try_install_codex</span><span class="op">(</span><span class="nam">memory</span><span class="op">=</span><span class="nam">memory_changed</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1280" href="#t1280">1280</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1281" href="#t1281">1281</a></span><span class="t">    <span class="key">if</span> <span class="str">&quot;antigravity&quot;</span> <span class="key">in</span> <span class="nam">manifest</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t1282" href="#t1282">1282</a></span><span class="t">        <span class="nam">try_install_hooks_antigravity</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -2012,9 +2012,9 @@
     <p class="run"><span class="n"><a id="t1930" href="#t1930">1930</a></span><span class="t">            <span class="nam">try_allow_update_claude_code</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1931" href="#t1931">1931</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1932" href="#t1932">1932</a></span><span class="t">        <span class="key">if</span> <span class="str">&quot;codex&quot;</span> <span class="key">in</span> <span class="nam">agent_names</span> <span class="key">and</span> <span class="key">not</span> <span class="nam">args</span><span class="op">.</span><span class="nam">root</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1933" href="#t1933">1933</a></span><span class="t">            <span class="key">from</span> <span class="op">.</span><span class="nam">install</span> <span class="key">import</span> <span class="nam">try_install_memory_codex</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1933" href="#t1933">1933</a></span><span class="t">            <span class="key">from</span> <span class="op">.</span><span class="nam">codex_hooks</span> <span class="key">import</span> <span class="nam">try_install_codex</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1934" href="#t1934">1934</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1935" href="#t1935">1935</a></span><span class="t">            <span class="nam">try_install_memory_codex</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1935" href="#t1935">1935</a></span><span class="t">            <span class="nam">try_install_codex</span><span class="op">(</span><span class="nam">memory</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1936" href="#t1936">1936</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1937" href="#t1937">1937</a></span><span class="t">        <span class="key">if</span> <span class="str">&quot;antigravity&quot;</span> <span class="key">in</span> <span class="nam">agent_names</span> <span class="key">and</span> <span class="key">not</span> <span class="nam">args</span><span class="op">.</span><span class="nam">root</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t1938" href="#t1938">1938</a></span><span class="t">            <span class="key">from</span> <span class="op">.</span><span class="nam">install</span> <span class="key">import</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -2342,10 +2342,10 @@
         <p>
             <a class="nav" href="z_e0ac35ffd7a69d64_claude_models_py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
-            <a class="nav" href="z_d5a6c4901c4e370c_parser_py.html">&#xbb; next</a>
+            <a class="nav" href="z_e0ac35ffd7a69d64_codex_hooks_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-11 00:35 +0000
+            created at 2026-12-11 00:38 +0000
         </p>
     </div>
 </footer>

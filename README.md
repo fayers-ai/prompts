@@ -50,7 +50,8 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      250 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |     1000 |       61 |     94% |144-145, 171-172, 179-192, 300-301, 325, 738, 741, 778, 804, 810, 851, 859, 898, 1058, 1245, 1282-1284, 1297-1300, 1364-1373, 1933-1935, 1938-1944, 1956-1958, 1969-1975, 1985, 1990, 2002, 2250-2251, 2256 |
+| src/llm\_prompts/cli.py                                                  |     1001 |       59 |     94% |144-145, 171-172, 179-192, 300-301, 325, 738, 741, 778, 804, 810, 851, 859, 898, 1058, 1245, 1282-1284, 1297-1300, 1364-1373, 1938-1944, 1956-1958, 1969-1975, 1985, 1990, 2002, 2250-2251, 2256 |
+| src/llm\_prompts/codex\_hooks.py                                         |       14 |        0 |    100% |           |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/parser.py                                    |       13 |        0 |    100% |           |
@@ -326,7 +327,7 @@
 | tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |       85 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1269 |        1 |     99% |      1523 |
+| tests/test\_cli.py                                                       |     1271 |        1 |     99% |      1523 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      794 |        7 |     99% |502-503, 517, 1258-1259, 1270-1271 |
@@ -354,7 +355,7 @@
 | tests/test\_install\_antigravity.py                                      |       62 |        4 |     94% |     20-23 |
 | tests/test\_install\_claude.py                                           |      195 |        0 |    100% |           |
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
-| tests/test\_install\_codex.py                                            |      273 |        0 |    100% |           |
+| tests/test\_install\_codex.py                                            |      291 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
 | tests/test\_install\_pi.py                                               |     1951 |        1 |     99% |      2854 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
@@ -427,7 +428,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54177** |  **964** | **98%** |           |
+| **TOTAL**                                                                | **54212** |  **962** | **98%** |           |
 
 
 ## Setup coverage badge
