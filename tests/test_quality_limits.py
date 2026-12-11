@@ -81,8 +81,10 @@ def test_flags_long_files_test_heavy_changes_and_duplicates(
     [
         ("x = 2", 7, None),
         ("x = 2", 8, None),
-        ("x = 2", 9, "non-import statements"),
-        ("x = (", 9, "lines"),
+        ("x = 2", 9, None),
+        ("x = 2", 18, None),
+        ("x = 2", 19, "non-import statements"),
+        ("x = (", 19, "lines"),
     ],
 )
 def test_flags_a_long_committed_file_only_when_the_change_grows_it(
@@ -103,8 +105,8 @@ def test_flags_a_long_committed_file_only_when_the_change_grows_it(
     assert findings == (
         [
             (
-                "a.py: file has 9 lines, over 5, the limit of 5 plus 10% for an existing file,"
-                f" and the change grew it from 8 to 9 {unit}"
+                "a.py: file has 19 lines, over 5, the limit of 5 plus 10% for an existing file,"
+                f" and the change grew it from 8 to 19 {unit}, more than the 10 a change may add"
             )
         ]
         if unit
