@@ -85,6 +85,15 @@ describe("merged head", () => {
 		assert.equal(await handle(FOLDING_MODEL, [compacted, user(5)], false, history), undefined);
 	});
 
+	test("a reinstall's project_context change with tool description changes keeps the frozen project_context after compaction", async () => {
+		const compacted = head({ skills: "S", project_context: "P1" });
+		const tool = (description: string) => ({ name: "work", description, parameters: {} });
+		const reinstall = { ...system(5, { project_context: "P2" }), toolsAdded: [tool("new")], toolsRemoved: [tool("old")] };
+		const history = [{ type: "compaction", systemMessage: compacted }, user(4), reinstall];
+		const out = await handle(FOLDING_MODEL, [compacted, user(4), reinstall, user(6)], true, history);
+		assert.equal(folded(out.messages).project_context, "P1");
+	});
+
 	for (const [label, prompted, sections] of [
 		["head-not-from-branch", false, { skills: "S", other: "O" }],
 	] as const) {
@@ -221,5 +230,28 @@ describe("prefix drift alarm", () => {
 	test("a change after a new system entry is a known patch", async () => {
 		const notices = await drift({ payload: payload("S", ["a"]) }, { payload: payload("S2", ["a"]), branch: [system(3, { custom: "C" })] });
 		assert.deepEqual(notices, []);
+	});
+});
+
+describe("tool freezing", () => {
+	const tool = (name: string, description: string) => ({ name, description, parameters: {} });
+	const toolMessage = (timestamp: number, added: object[], removed: object[] = []) => ({ ...system(timestamp, {}), toolsAdded: added, toolsRemoved: removed });
+	const toolChanges = (messages: any[]) => messages.filter((m) => m.role === "system").map((m) => [m.toolsAdded ?? [], m.toolsRemoved ?? []]);
+
+	test("a description-only change sends no tool change", async () => {
+		const messages = [toolMessage(1, [tool("work", "old")]), user(2), toolMessage(3, [tool("work", "new")], [tool("work", "old")]), user(4)];
+		const out = await handle(MID_CONVO_MODEL, messages, true);
+		assert.deepEqual(toolChanges(out?.messages ?? messages), [[[tool("work", "old")], []]]);
+	});
+
+	test("a really added or removed tool still reaches the model", async () => {
+		const messages = [
+			toolMessage(1, [tool("work", "old"), tool("gone", "g")]),
+			user(2),
+			toolMessage(3, [tool("work", "new"), tool("fresh", "f")], [tool("work", "old"), tool("gone", "g")]),
+			user(4),
+		];
+		const out = await handle(MID_CONVO_MODEL, messages, true);
+		assert.deepEqual(toolChanges(out?.messages ?? messages)[1], [[tool("fresh", "f")], [tool("gone", "g")]]);
 	});
 });

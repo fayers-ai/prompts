@@ -51,6 +51,27 @@ export function stabilizeSystemMessages(messages: Message[], options: Options): 
 	return changed ? stabilized : undefined;
 }
 
+// A reinstall that only edits a tool's description removes and re-adds the tool, which rewrites the cached prefix, so the first definition stays.
+export function freezeTools(messages: Message[]): Message[] | undefined {
+	const present = new Set<string>();
+	let changed = false;
+	const nameOf = (tool: unknown) => (tool as { name: string }).name;
+	const frozen = messages.flatMap((message, index) => {
+		if (message.role !== "system" || (!message.toolsAdded?.length && !message.toolsRemoved?.length)) return [message];
+		const kept = index === 0 ? undefined : new Set((message.toolsAdded ?? []).map(nameOf).filter((name) => present.has(name) && (message.toolsRemoved ?? []).some((tool) => nameOf(tool) === name)));
+		const toolsAdded = (message.toolsAdded ?? []).filter((tool) => !kept?.has(nameOf(tool)));
+		const toolsRemoved = (message.toolsRemoved ?? []).filter((tool) => !kept?.has(nameOf(tool)));
+		for (const tool of toolsRemoved) present.delete(nameOf(tool));
+		for (const tool of toolsAdded) present.add(nameOf(tool));
+		if (!kept?.size) return [message];
+		changed = true;
+		const { toolsAdded: _added, toolsRemoved: _removed, ...rest } = message;
+		const next = { ...rest, ...(toolsAdded.length ? { toolsAdded } : {}), ...(toolsRemoved.length ? { toolsRemoved } : {}) };
+		return isEmptySystemMessage(next) && !Object.keys(next.sections ?? {}).length ? [] : [next];
+	});
+	return changed ? frozen : undefined;
+}
+
 export function stabilizeMergedHead(messages: Message[], branchSystemMessages: Message[], options: Options): Message[] | undefined {
 	const [head, ...rest] = messages;
 	if (head?.role !== "system" || rest.some((message) => message.role === "system")) return undefined;
@@ -197,6 +218,7 @@ export default function (pi: ExtensionAPI) {
 			stabilized =
 				stabilizeSystemMessages(addLateServerLines(eventMessages) ?? eventMessages, options) ?? stabilizeMergedHead(eventMessages, branchSystemMessages, options);
 		}
+		stabilized = freezeTools(stabilized ?? eventMessages) ?? stabilized;
 		const messages = moveCwdToFirstUserMessage(stabilized ?? eventMessages) ?? stabilized;
 		return messages && { messages: messages as typeof event.messages };
 	});
