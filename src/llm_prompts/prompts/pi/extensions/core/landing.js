@@ -82,7 +82,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 	const privateNames = (extra) => new RegExp([escapeRegExp(homedir), extra].filter(Boolean).join("|"));
 
 	/** The main checkout's branch and uncommitted changes. @param {string} repo */
-	const mainSnapshot = async (repo) => `${await gitOut(repo, "symbolic-ref", "--short", "HEAD")}\n${await gitOut(repo, "status", "--porcelain")}`;
+	const mainSnapshot = async (repo) => `${(await git(repo, "symbolic-ref", "-q", "--short", "HEAD")).out.trim() || (await gitOut(repo, "rev-parse", "HEAD"))}\n${await gitOut(repo, "status", "--porcelain")}`;
 
 	/** The git checkout the fork commits in. @param {Worktree} tree */
 	const checkoutOf = (tree) => tree.checkout ?? tree.path;
