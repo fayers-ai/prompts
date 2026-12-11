@@ -194,7 +194,7 @@ SETTINGS = (
         "maintenance",
         "watcher",
         False,
-        "In maintenance mode, send each pi lead user turn to `maintenance.watcher_model` in the background. Its findings (user frustration, ignored issues, setup problems) go into the next failure note for the lead.",
+        "In maintenance mode, send each pi lead user turn to `maintenance.watcher_model` in the background. Its findings (ignored issues, setup problems) go into the next failure note for the lead.",
         rendered=True,
     ),
     Setting(
@@ -209,6 +209,27 @@ SETTINGS = (
         "watcher_budget_usd",
         0.0,
         "Most the maintenance watcher spends per session, in US dollars. A call that could overrun it at the model's token rates is skipped. A model without rates is checked only after each call. 0 sets no cap.",
+        rendered=True,
+    ),
+    Setting(
+        "frustration",
+        "watcher",
+        False,
+        "Send each pi lead user turn to `frustration.watcher_model` in the background, in or out of maintenance mode. It flags a user who is annoyed or repeats a correction, and tells the lead to stop and re-read the user's ask.",
+        rendered=True,
+    ),
+    Setting(
+        "frustration",
+        "watcher_model",
+        "",
+        "The `<provider>/<id>` of the cheap model the frustration watcher calls. Empty leaves the watcher off with a note. It never uses the main model.",
+        rendered=True,
+    ),
+    Setting(
+        "frustration",
+        "watcher_budget_usd",
+        0.0,
+        "Most the frustration watcher spends per session, in US dollars, checked like `maintenance.watcher_budget_usd`. 0 sets no cap.",
         rendered=True,
     ),
     Setting(
@@ -352,7 +373,7 @@ SETTINGS = (
 )
 
 SECTIONS = {
-    "General": ("update", "telemetry", "output", "maintenance"),
+    "General": ("update", "telemetry", "output", "maintenance", "frustration"),
     "Memory": ("memory",),
     "Reviews and work": (
         "reviews",

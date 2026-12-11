@@ -6,8 +6,8 @@ import { childReplyReader, maxCallCost, registerSource, toolWatcherPrompt, watch
 import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
 
 const FINDINGS = {
-	frustration: { quote: "why is this broken again", confidence: 0.9 },
-	ignored_issue: null,
+	frustration: { quote: "you did it again", confidence: 0.9 },
+	ignored_issue: { quote: "why is this broken again", confidence: 0.9 },
 	setup_problem: { quote: "hook server closed the connection", confidence: 0.4 },
 	memory_candidates: [{ quote: "always use uv", confidence: 0.8 }],
 };
@@ -68,7 +68,7 @@ describe("maintenance watcher", () => {
 		assert.match(sent, /why is this broken again[\s\S]*On it\.[\s\S]*bash[\s\S]*a\.txt/);
 		assert.doesNotMatch(sent, /secret/);
 		const shown = await note();
-		assert.match(shown!, /frustration: "why is this broken again"/);
+		assert.match(shown!, /ignored issue: "why is this broken again"/);
 		assert.doesNotMatch(shown!, /memory candidate: "always use uv"/);
 		assert.doesNotMatch(shown!, /hook server/);
 		await new Promise((resolve) => setImmediate(resolve));
@@ -81,7 +81,7 @@ describe("maintenance watcher", () => {
 		await turn("why is this broken again");
 		const [[message, options], ...rest] = sent();
 		assert.equal(rest.length, 0);
-		assert.match(message.content, /frustration: "why is this broken again"/);
+		assert.match(message.content, /ignored issue: "why is this broken again"/);
 		assert.equal(options.triggerTurn, true);
 		assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ext.ctx), undefined);
 	});
@@ -93,6 +93,25 @@ describe("maintenance watcher", () => {
 		assert.equal(rest.length, 0);
 		assert.match(message.content, /memory candidate: "always use uv"/);
 		assert.equal(options.triggerTurn, false);
+	});
+
+	test("leaves frustration out of the maintenance watcher", async () => {
+		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
+		await turn("you did it again");
+		assert.doesNotMatch(JSON.stringify(calls[0]!.context), /frustration/);
+		assert.doesNotMatch((await note())!, /frustration/);
+	});
+
+	test("flags frustration in a lead session outside maintenance mode and tells the lead to change course", async () => {
+		const { calls, turn, sent } = await load({ maintenance: false, frustrationWatcher: true, frustrationWatcherModel: "cheap/small" });
+		await turn("you did it again");
+		assert.equal(calls.length, 1);
+		const [[message, options], ...rest] = sent();
+		assert.equal(rest.length, 0);
+		assert.match(message.content, /frustration: "you did it again"/);
+		assert.match(message.content, /stop, re-read the user's latest ask/);
+		assert.doesNotMatch(message.content, /ignored issue/);
+		assert.equal(options.triggerTurn, true);
 	});
 
 	test("reports each call's model, outcome, cost and tokens, and never the turn or findings", async () => {
@@ -218,7 +237,7 @@ describe("memory watcher", () => {
 		assert.equal(calls.length, 1);
 		const shown = await note();
 		assert.match(shown!, /memory candidate: "always use uv"/);
-		assert.doesNotMatch(shown!, /frustration/);
+		assert.doesNotMatch(shown!, /ignored issue/);
 		assert.deepEqual(reports(), [{ watcher: "memory", model: "cheap/small", outcome: "findings", cost: 0.01, inputTokens: 120, outputTokens: 30, findings: 1 }]);
 	});
 
@@ -226,7 +245,7 @@ describe("memory watcher", () => {
 		const { calls, turn, note, reports, usages } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/small" });
 		await turn("why is this broken again");
 		assert.equal(calls.length, 1);
-		assert.match((await note())!, /frustration[\s\S]*memory candidate/);
+		assert.match((await note())!, /ignored issue[\s\S]*memory candidate/);
 		assert.deepEqual(
 			reports().map((each: any) => [each.watcher, each.cost, each.findings]),
 			[
@@ -268,7 +287,7 @@ describe("memory watcher", () => {
 		await turn("why is this broken again");
 		await note();
 		const text = await shown();
-		assert.match(text, /Maintenance watcher: on, \$0\.0050 spent of \$2\.00 over 1 call\n- frustration: "why is this broken again"/);
+		assert.match(text, /Maintenance watcher: on, \$0\.0050 spent of \$2\.00 over 1 call\n- ignored issue: "why is this broken again"/);
 		assert.match(text, /Memory watcher: on, \$0\.0050 spent, no cap, over 1 call\n- memory candidate: "always use uv"/);
 	});
 
@@ -452,7 +471,7 @@ describe("tool watchers", () => {
 		await withEnv({ FAKE_PI_HANG: "1" }, async () => {
 			await turn("why is this broken again");
 			for (let tries = 0; tries < 100 && !fs.existsSync(record); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
-			assert.match((await settle(note, /frustration/))!, /frustration: "why is this broken again"/);
+			assert.match((await settle(note, /ignored issue/))!, /ignored issue: "why is this broken again"/);
 			await turn("next");
 			assert.equal(calls.length, 2);
 			fs.rmSync(record);
