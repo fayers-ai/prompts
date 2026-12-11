@@ -142,3 +142,11 @@ test("in a session with no UI, AFK adds no idle nudge and no staffing nudge to t
 	assert.equal((await settle(false)).entries[0].content, "[fork a done] ref rc\n0 forks still running. [slots: 2 writer, 2 reader free]");
 	assert.equal(await settle(false), undefined);
 });
+
+test("after a reload, the staff nudge the session already holds is not sent again", async () => {
+	const { handlers, settle } = session(() => true);
+	const content = `0 forks running while AFK. [slots: 2 writer, 2 reader free]\n${STAFF}`;
+	const sessionManager = { getEntries: () => [{ type: "custom_message", customType: "pi-context-results", content, display: false }], getBranch: () => [{ type: "custom_message", customType: "pi-context-results", content, display: false }], getSessionFile: () => undefined };
+	handlers.session_start({ reason: "reload" }, { sessionManager, hasUI: true });
+	assert.equal(await settle(), undefined);
+});
