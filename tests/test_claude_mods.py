@@ -103,6 +103,7 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
     assert values["workWatcherFlags"] == {
         "overlap_issue": "link the issue",
         "overlap_fork": "reuse the fork",
+        "overlap_task": "resume the memory task",
     }
     assert [(each["name"], each["model"]) for each in values["watchers"]] == [
         ("forgetting", "haiku"),
