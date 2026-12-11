@@ -369,6 +369,7 @@ def fork_limits_json() -> str:
         "resumeRewindTokens": configured("tuning.resume_rewind_tokens"),
         "trimStepTokens": configured("tuning.trim_step_tokens"),
         "maxLoadPerCore": configured("tuning.max_load_per_core"),
+        "afkTargetForks": configured("tuning.afk_target_forks"),
         "cacheMissTokens": configured("tuning.cache_miss_tokens"),
         "collapseTurns": configured("pi.collapse_turns") or None,
         "bytesPerToken": BYTES_PER_TOKEN,

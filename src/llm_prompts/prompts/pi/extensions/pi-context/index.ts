@@ -22,6 +22,8 @@ import { registerReply } from "./reply.ts";
 import { registerForkPicker } from "./transcript-view.ts";
 import { pruneKept } from "./usage-sessions.ts";
 import { childGuard, isTeam, readHandshake, registerDelegateRules, registerInlineGuard, registerOrchestrator } from "./roles.ts";
+import { installedOr } from "./installed.ts";
+import { loadPerCore, MAX_LOAD_PER_CORE } from "./forks/slots.ts";
 import { keysOf } from "./work/rows.ts";
 import { resumedAsk, sessionWork, workFull, workNote, workWakes } from "../work.ts";
 import { branchOf } from "./branch.ts";
@@ -59,7 +61,7 @@ export default function (pi: ExtensionAPI) {
 		registerHeadlessAnswer(pi);
 		let session: ExtensionContext | undefined;
 		const afk = registerAfkState(pi, getAgentDir(), (ctx, prompts) => afkOn([...branchOf(ctx.sessionManager), ...prompts.map((content) => ({ type: "message", message: { role: "user", content } }) as SessionEntry)]), registerAutoApprove(pi, () => registryOf().live().map((run) => run.id)));
-		background.capacity = { limit: (pool) => (pool === "reader" ? maxReaders() : maxLive()), workNote: () => (session ? workNote(session) : ""), afk: () => afk(), workFull: () => (session ? workFull(session) : false), queuedAsks: () => (session ? keysOf(sessionWork(session), "queued") : []), workWakes: () => (session ? workWakes(session) : false), resumedAsk: (next, run) => session && resumedAsk(session, next, run) };
+		background.capacity = { limit: (pool) => (pool === "reader" ? maxReaders() : maxLive()), workNote: () => (session ? workNote(session) : ""), afk: () => afk(), workFull: () => (session ? workFull(session) : false), target: () => installedOr("afkTargetForks", 10), loadClosed: () => loadPerCore() > installedOr("maxLoadPerCore", MAX_LOAD_PER_CORE), queuedAsks: () => (session ? keysOf(sessionWork(session), "queued") : []), workWakes: () => (session ? workWakes(session) : false), resumedAsk: (next, run) => session && resumedAsk(session, next, run) };
 		registerOrchestrator(pi);
 		registerInlineGuard(pi);
 		pi.on("session_start", (_event, ctx) => {

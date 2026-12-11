@@ -120,6 +120,13 @@ describe("Background", () => {
 		assert.equal(note("c", { limit: () => 4, afk: () => true, workFull: () => true }), `[fork c done] ref rc\n0 forks still running. ${full}`);
 	});
 
+	test("while AFK is on, the line asks to staff only as many slots as the live-fork target leaves, and is left out while the load gate is closed", () => {
+		const note = (name: string, capacity: typeof background.capacity) => ((background.capacity = capacity), registry.get(name) ?? registry.start(run(name)), finishHeld(ctx(), name, done(), "OUTCOME done ref:rc"), background.digestMessage()?.content);
+		assert.match(note("t1", { limit: () => 20, afk: () => true, target: () => 4 }) ?? "", /\nMUST staff 2 free writer slots while AFK:/);
+		assert.doesNotMatch(note("t2", { limit: () => 20, afk: () => true, target: () => 2 }) ?? "", /MUST staff/);
+		assert.doesNotMatch(note("t3", { limit: () => 20, afk: () => true, target: () => 20, loadClosed: () => true }) ?? "", /MUST staff/);
+	});
+
 	test("AFK is on from a read of the afk skill until an afk-mode entry turns it off, and a read before the next user message does not turn it back on", () => {
 		const read = (p: string) => ({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: p, name: "read", arguments: { path: p } }] } });
 		const user = (text: string) => ({ type: "message", message: { role: "user", content: [{ type: "text", text }] } });
