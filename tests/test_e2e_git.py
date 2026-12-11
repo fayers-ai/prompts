@@ -773,3 +773,24 @@ class TestPluginsE2E:
         assert (dest / "shared.txt").read_text() == "rewritten\n"
         assert subjects(dest) == ["rewritten skill", "base"]
         assert "[p] updated to" in capsys.readouterr().out
+
+
+class TestSizeGuardPulledFiles:
+    @staticmethod
+    def _split(path: Path) -> tuple[list[Any], list[Any]]:
+        from llm_prompts.size.guard import Violation, snapshot_sources, split_by_change
+
+        violation = Violation("rule_bytes", "pi", path.name, 9, 1, path)
+        return split_by_change([violation], snapshot_sources([path.parent]))
+
+    def test_file_matching_upstream_counts_as_pulled(self, clone: Path) -> None:
+        blocking, pulled = self._split(clone / "shared.txt")
+
+        assert (len(blocking), len(pulled)) == (0, 1)
+
+    def test_local_edit_still_blocks(self, clone: Path) -> None:
+        commit_file(clone, "shared.txt", "local\n", "local edit")
+
+        blocking, pulled = self._split(clone / "shared.txt")
+
+        assert (len(blocking), len(pulled)) == (1, 0)

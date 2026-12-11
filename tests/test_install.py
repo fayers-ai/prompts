@@ -1408,6 +1408,7 @@ class TestMainShippedPrompts:
         assert (home / ".claude" / "skills").exists()
 
 
+@pytest.mark.usefixtures("fake_subprocess")
 class TestMainRunsSizeGuard:
     def test_single_violation_does_not_block_other_installs(
         self, tmp_path: Path
@@ -2755,6 +2756,7 @@ class TestGetSourceForManagedFile:
         assert source is None
 
 
+@pytest.mark.usefixtures("fake_subprocess")
 class TestSkipFailingPrompt:
     """End-to-end: a real `llm-prompts update` skips only the over-limit prompt."""
 
