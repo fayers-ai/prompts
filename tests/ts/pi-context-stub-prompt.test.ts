@@ -180,6 +180,21 @@ test("a cold worker without an agent type lists the skills main loads", { timeou
 	assert.match(JSON.stringify(prefixOf(requests[0])), /The alpha skill\./);
 });
 
+test("a cold worker leaves out the skills flagged main_only", { timeout: 120_000 }, async () => {
+	requests.length = 0;
+	const { work, agentDir, run } = coldHarness();
+	for (const [name, metadata] of [["alpha", ""], ["beta", "metadata:\n  main_only: true\n"]]) {
+		fs.mkdirSync(path.join(agentDir, "skills", name), { recursive: true });
+		fs.writeFileSync(path.join(agentDir, "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: The ${name} skill.\n${metadata}---\n\nBody.\n`);
+	}
+	await run(path.join(work, "reader"), undefined, "Task: go");
+
+	assert.equal(requests.length, 1);
+	const sent = JSON.stringify(prefixOf(requests[0]));
+	assert.match(sent, /The alpha skill\./);
+	assert.doesNotMatch(sent, /The beta skill\./);
+});
+
 test("a cold reader and a cold writer copied from one stub send the same system prompt and tools", { timeout: 120_000 }, async () => {
 	requests.length = 0;
 	const { work, run } = coldHarness();

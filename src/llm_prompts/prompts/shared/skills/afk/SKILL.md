@@ -1,6 +1,8 @@
 ---
 name: afk
 description: Run a long unattended session as lead while the user is away, delivering verified review-ready changes. Use when the user says they are away, AFK, or leaving work running overnight.
+metadata:
+  main_only: true
 ---
 
 # AFK
