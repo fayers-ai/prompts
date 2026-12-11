@@ -1,6 +1,8 @@
 ---
 name: session-end
 description: Wrap-up checklist - persist memory, check TODOs, leave nothing lost. Use before marking a task complete or ending a conversation.
+metadata:
+  main_only: true
 ---
 
 # session-end

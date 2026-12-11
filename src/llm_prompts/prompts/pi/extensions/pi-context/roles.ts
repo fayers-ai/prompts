@@ -9,6 +9,7 @@ import { shellWrites } from "./guard/shell-writes.ts";
 import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./guard/inline.ts";
 import { DEFAULT_GROWTH_TOKENS, growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
 import { mainCheckout } from "./git/checkout.ts";
+import { delegateSkills } from "./forks/cold/skills.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -415,12 +416,13 @@ export const delegateRulesFile = (role: Role["name"], agentDir = getAgentDir()):
 
 const CHECKOUT_PATHS = "checkout-paths";
 
-/** Puts the agent dir's `delegateRulesFile` in place of its AGENTS.md, and names each context file inside a linked worktree `cwd` by its path in the main checkout, as a worker there sends, telling the agent again where its latest note names other paths, such as one a copied stub carries, or none apply. */
+/** Puts the agent dir's `delegateRulesFile` in place of its AGENTS.md, keeps only the `delegateSkills`, and names each context file inside a linked worktree `cwd` by its path in the main checkout, as a worker there sends, telling the agent again where its latest note names other paths, such as one a copied stub carries, or none apply. */
 export function registerDelegateRules(pi: ExtensionAPI, role: Role["name"], agentDir = getAgentDir(), cwd = process.cwd()): void {
 	const checkout = mainCheckout(cwd);
 	const rules = path.resolve(agentDir, "AGENTS.md");
 	const delegateRules = delegateRulesFile(role, agentDir);
-	pi.on("before_agent_start", ({ systemPromptOptions: { contextFiles } }, ctx) => {
+	pi.on("before_agent_start", ({ systemPromptOptions: { contextFiles, skills = [] } }, ctx) => {
+		skills.splice(0, skills.length, ...delegateSkills(skills));
 		const file = contextFiles.find((candidate) => path.resolve(candidate.path) === rules);
 		if (file && delegateRules) file.content = fs.readFileSync(delegateRules, "utf8");
 		const renamed = checkout ? contextFiles.filter((context) => inside(cwd, path.resolve(context.path))) : [];

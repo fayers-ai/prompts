@@ -3,6 +3,7 @@ name: session-start
 description: Start-up checks. Load only when no start-up blocks were injected.
 metadata:
   inject_at_start: true
+  main_only: true
   inject_script: checklist.py --agent {{AGENT}}
 ---
 

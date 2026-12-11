@@ -35,6 +35,7 @@ Rules, skills, workflows and agents live under `src/llm_prompts/prompts/`.
   `audience: team` keeps it out of `AGENTS.reader.md` only, so readers and writers, which cannot fork, skip it.
 - `load_when` cannot be combined with `paths`, `audience: writer` or `audience: team`. `audience` cannot be combined with `paths`. An unknown frontmatter value fails the install.
 - A skill with `inject_at_start: true` in its `metadata` is injected as a `Startup block` at the start of a main session.
+- A skill with `main_only: true` in its `metadata` is left out of the skills list of a pi cold worker or stub delegate.
 - `read_when: tool:<command>` (one item or a list, like `load_when`) on a skill means running `<command>` needs the skill read first. Install writes `skill-commands.json` into each agent's skills directory, mapping each such command to `{"skill": <name>, "block": <bool>}` entries. `block` is true where the skill's `metadata` sets `block_command: true`.
 - An agent source with `rules` gets only those rules, and `omitClaudeMd: true` gets none.
 
