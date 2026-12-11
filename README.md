@@ -192,7 +192,7 @@
 | src/llm\_prompts/prompts/shared/skills/git-usage/inspect\_range.py       |       57 |        3 |     95% |62-63, 109 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/rewrite\_range.py       |       90 |        3 |     97% |64, 67, 204 |
 | src/llm\_prompts/prompts/shared/skills/pr-review/filter\_findings.py     |       75 |        3 |     96% |45-46, 104 |
-| src/llm\_prompts/prompts/shared/skills/retrospective/extract\_signals.py |      359 |       28 |     92% |122, 133, 141, 145, 147, 156, 158, 179, 238-239, 247, 249, 313-322, 331-332, 422, 453, 464, 467, 476, 564, 582-583, 679, 699-700, 768 |
+| src/llm\_prompts/prompts/shared/skills/retrospective/extract\_signals.py |      361 |       28 |     92% |124, 135, 143, 147, 149, 158, 160, 181, 240-241, 249, 251, 315-324, 333-334, 424, 455, 466, 469, 478, 566, 584-585, 681, 701-702, 773 |
 | src/llm\_prompts/prompts/shared/skills/session-start/checklist.py        |       74 |        2 |     97% |   79, 148 |
 | src/llm\_prompts/prompts/shared/skills/tidy-code/check\_reduction.py     |       42 |        1 |     98% |       100 |
 | src/llm\_prompts/prompts/shared/skills/todos/find\_todos.py              |       44 |        7 |     84% |96-98, 103-105, 109 |
@@ -209,7 +209,7 @@
 | src/llm\_prompts/size/guard.py                                           |      465 |        5 |     99% |468-469, 693-695 |
 | src/llm\_prompts/size/limits.py                                          |       71 |        1 |     99% |       163 |
 | src/llm\_prompts/size/prompt\_lint.py                                    |       91 |        0 |    100% |           |
-| src/llm\_prompts/size/report.py                                          |      207 |        2 |     99% |  207, 209 |
+| src/llm\_prompts/size/report.py                                          |      208 |        2 |     99% |  209, 211 |
 | src/llm\_prompts/size/roles.py                                           |       35 |        3 |     91% | 65-66, 86 |
 | src/llm\_prompts/telemetry\_core.py                                      |      338 |       13 |     96% |82-83, 91-92, 231, 312-313, 517-518, 556-558, 640 |
 | src/llm\_prompts/tool\_paths.py                                          |       26 |        0 |    100% |           |
@@ -238,14 +238,14 @@
 | src/llm\_prompts/watch/sources/dequeues.py                               |       10 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/github\_issue.py                          |       91 |        3 |     97% |36, 140, 142 |
 | src/llm\_prompts/watch/sources/github\_pr.py                             |      165 |        3 |     98% |100, 214, 216 |
-| src/llm\_prompts/watch/sources/github\_triage.py                         |      147 |        8 |     95% |147, 181, 237-238, 307, 335-336, 338 |
+| src/llm\_prompts/watch/sources/github\_triage.py                         |      148 |        8 |     95% |148, 182, 238-239, 308, 336-337, 339 |
 | src/llm\_prompts/watch/sources/pr/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/blockers.py                            |        9 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/jobs.py                                |       20 |        1 |     95% |        51 |
 | src/llm\_prompts/watch/sources/pr/reviews.py                             |       21 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/runs.py                                |       22 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/suites.py                              |       14 |        0 |    100% |           |
-| src/llm\_prompts/watch/sources/rest.py                                   |       97 |        5 |     95% |30-31, 70-71, 93 |
+| src/llm\_prompts/watch/sources/rest.py                                   |       98 |        5 |     95% |31-32, 71-72, 94 |
 | src/llm\_prompts/watcher\_sources.py                                     |       17 |        0 |    100% |           |
 | tests/benchmark/\_\_init\_\_.py                                          |        0 |        0 |    100% |           |
 | tests/benchmark/conftest.py                                              |      193 |        0 |    100% |           |
@@ -446,7 +446,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54372** |  **962** | **98%** |           |
+| **TOTAL**                                                                | **54377** |  **962** | **98%** |           |
 
 
 ## Setup coverage badge
