@@ -151,6 +151,13 @@ function landAsks(rows: WorkRow[], ctx: Session): string {
 export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	events = pi.events;
+	let calls: Promise<unknown> = Promise.resolve();
+	/** Runs `call` once every earlier work call has ended, so two calls never save over each other's rows. */
+	const oneAtATime = <T>(call: () => Promise<T>) => {
+		const run = calls.then(call);
+		calls = run.catch(() => undefined);
+		return run;
+	};
 	useLinkSources(pi.events);
 	useIssueNotes(pi, sessionWork);
 	expanded = registerWorkCollapse(pi, refresh);
@@ -308,133 +315,135 @@ export default function (pi: ExtensionAPI) {
 			kind: Type.Optional(Type.Union([Type.Literal("pr"), Type.Literal("issue")], { description: "For link of owner/repo#N: whether N is a PR or an issue. Read from GitHub when left out" })),
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
-			recordMainTools(ctx, toolCallId);
-			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
-			const rows = readFile(file).rows;
-			const cap = workCap(ctx);
-			const reply = (text: string) => {
-				refresh(ctx);
-				const stale = staleLine("reply", staleAsks(ctx));
-				return { content: [{ type: "text" as const, text: stale ? `${text}\n${stale}` : text }], details: {} };
-			};
-			if (params.action === "list") return reply(rows.map((row) => [`${shownStatus(row)} ${row.key}: ${row.text}`, ...(row.links ?? []).map((link) => `  ${linkMarkdown(link)}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
-			const key = params.key ?? "";
-			if (!KEY_PATTERN.test(key)) throw new Error(`key must match ${KEY_PATTERN}`);
-			let row = rows.find((candidate) => candidate.key === key);
-			const save = () => writeFile(file, rows);
-			/** Checks a link stored on the ask. Where it does not exist and this call `added` it, removes it from the ask again, adding `kept` to the error. */
-			const verify = (link: Link, added: boolean, kept = "") =>
-				checkLink(link, ctx.cwd).catch((error: Error) => {
-					if (!added) throw error;
-					const stored = readFile(file).rows;
-					for (const own of [stored.find((candidate) => candidate.key === key), rows.find((candidate) => candidate.key === key)]) {
-						if (own?.links) own.links = own.links.filter((other) => other.ref !== link.ref || other.kind !== link.kind);
-						if (own && !own.links?.length) delete own.links;
-					}
-					writeFile(file, stored);
+			return oneAtATime(async () => {
+				recordMainTools(ctx, toolCallId);
+				const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
+				const rows = readFile(file).rows;
+				const cap = workCap(ctx);
+				const reply = (text: string) => {
 					refresh(ctx);
-					throw new Error(`${error.message}${kept}`);
-				});
-			if (params.action === "add") {
-				if (!params.text) throw new Error("add needs text");
-				if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}. ${["doing", "closing"].includes(row.status) ? "A follow-up joins it" : `Run \`work start ${key}\` to claim it`}, or add under a new key`);
-				const status = active(rows) < cap ? "doing" : "queued";
-				const resolved = params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined;
-				const link = resolved instanceof Promise ? await resolved : resolved;
-				rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() });
-				save();
-				const note = link ? await verify(link, true, `. ${key} was added without the link`) : "";
-				if (link) await refreshLinks(ctx, { force: true, wake: false });
-				const missing = missingIssueNote(rows.find((added) => added.key === key)!, ctx.cwd);
-				return reply(`${status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key)}${note}${missing && `\n${missing}`}`);
-			}
-			const source = row || params.action === "wait" || params.action === "move" ? undefined : endedWork(ctx).find((ended) => ended.rows.some((candidate) => candidate.key === key && candidate.status !== "done"));
-			if (source) {
-				const adopted = source.rows.find((candidate) => candidate.key === key)!;
-				writeFile(source.file, source.rows.filter((candidate) => candidate !== adopted), source.pid);
-				if (params.action === "start") {
-					const status = active(rows) < cap ? "doing" : "queued";
-					rows.push({ ...adopted, status, at: Date.now() });
-					save();
-					return reply(status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key));
-				}
-				row = { ...adopted, status: "queued" };
-				rows.push(row);
-			}
-			if (!row) {
-				const own = (forkRegistry()?.all() ?? []).find((fork) => fork.name === key && askOf(rows, fork));
-				throw new Error(`unknown ask "${key}"${own ? `. ${key} is a fork name, not an ask key. Fork ${key} works ask ${askOf(rows, own)}.` : ""}`);
-			}
-			if (params.action === "link" || params.action === "unlink") {
-				if (!params.ref) throw new Error(`${params.action} needs ref`);
-				const resolved = resolveLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind, ctx.cwd);
-				const link = resolved instanceof Promise ? await resolved : resolved;
-				const others = (row.links ?? []).filter((own) => own.ref !== link.ref || own.kind !== link.kind);
-				const added = others.length === (row.links?.length ?? 0);
-				row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;
-				if (!row.links.length) delete row.links;
-				const landed = landAsks(rows, ctx);
-				save();
-				const note = params.action === "link" ? await verify(link, added) : "";
-				if (params.action === "link") await refreshLinks(ctx, { force: true, wake: false });
-				return reply(`${params.action === "link" ? "linked" : "unlinked"} ${key} ${params.action === "link" ? "to" : "from"} ${linkMarkdown(link)}${note}${landed && `\n${landed}`}`);
-			}
-			if (params.action === "move") {
-				const queued = (name: string) => {
-					const found = rows.find((candidate) => candidate.key === name);
-					if (found?.status !== "queued") throw new Error(found ? `${name} is ${found.status}, not queued` : `unknown ask "${name}"`);
-					return found;
+					const stale = staleLine("reply", staleAsks(ctx));
+					return { content: [{ type: "text" as const, text: stale ? `${text}\n${stale}` : text }], details: {} };
 				};
-				if (row.status === "doing") return reply(`${key} is already doing`);
-				queued(key);
-				if (params.before === key) throw new Error("cannot move an ask before itself");
-				const anchor = params.before ? queued(params.before) : rows.find((candidate) => candidate.status === "queued")!;
-				if (anchor !== row) {
-					rows.splice(rows.indexOf(row), 1);
-					rows.splice(rows.indexOf(anchor), 0, row);
-				}
-				save();
-				return reply(`queue: ${keysOf(rows, "queued").join(", ")}`);
-			}
-			if (params.action === "wait" && params.on === "pr") {
-				const found = ownForks(row, rows, (forkRegistry()?.all() ?? []).filter((fork) => fork.endedAt)).flatMap((fork) => refLinks(fork.replyRef));
-				const added = found.filter((link) => !row!.links?.some((own) => own.ref === link.ref && own.kind === link.kind));
-				if (added.length) {
-					row!.links = [...(row!.links ?? []), ...added];
+				if (params.action === "list") return reply(rows.map((row) => [`${shownStatus(row)} ${row.key}: ${row.text}`, ...(row.links ?? []).map((link) => `  ${linkMarkdown(link)}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
+				const key = params.key ?? "";
+				if (!KEY_PATTERN.test(key)) throw new Error(`key must match ${KEY_PATTERN}`);
+				let row = rows.find((candidate) => candidate.key === key);
+				const save = () => writeFile(file, rows);
+				/** Checks a link stored on the ask. Where it does not exist and this call `added` it, removes it from the ask again, adding `kept` to the error. */
+				const verify = (link: Link, added: boolean, kept = "") =>
+					checkLink(link, ctx.cwd).catch((error: Error) => {
+						if (!added) throw error;
+						const stored = readFile(file).rows;
+						for (const own of [stored.find((candidate) => candidate.key === key), rows.find((candidate) => candidate.key === key)]) {
+							if (own?.links) own.links = own.links.filter((other) => other.ref !== link.ref || other.kind !== link.kind);
+							if (own && !own.links?.length) delete own.links;
+						}
+						writeFile(file, stored);
+						refresh(ctx);
+						throw new Error(`${error.message}${kept}`);
+					});
+				if (params.action === "add") {
+					if (!params.text) throw new Error("add needs text");
+					if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}. ${["doing", "closing"].includes(row.status) ? "A follow-up joins it" : `Run \`work start ${key}\` to claim it`}, or add under a new key`);
+					const status = active(rows) < cap ? "doing" : "queued";
+					const resolved = params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined;
+					const link = resolved instanceof Promise ? await resolved : resolved;
+					rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() });
 					save();
+					const note = link ? await verify(link, true, `. ${key} was added without the link`) : "";
+					if (link) await refreshLinks(ctx, { force: true, wake: false });
+					const missing = missingIssueNote(rows.find((added) => added.key === key)!, ctx.cwd);
+					return reply(`${status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key)}${note}${missing && `\n${missing}`}`);
 				}
-			}
-			if (params.action === "wait" && params.on === "pr" && row.links?.some((link) => !link.events) && (await refreshLinks(ctx, { force: true, wake: false }).then(() => rows.splice(0, rows.length, ...readFile(file).rows)))) row = rows.find((candidate) => candidate.key === key)!;
-			const keep = "keep the ask doing with a fork on it, or `work drop` it.";
-			const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && !issuesWaitable(row.links) && `${key} needs linked PRs or other change links that all read open or merged. \`work link ${key} <ref>\`, then \`work wait ${key} on pr\`, or unlink a closed one, first. Where another ask's change carries its fix, \`work drop\` it and give its goal to that ask's fork. Else ${keep}` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait, ${keep}`);
-			if (refusal) throw new Error(refusal);
-			if (params.action === "drop") rows.splice(rows.indexOf(row), 1);
-			else if (params.action === "start") {
-				if (row.status === "waiting") row.closeout = true;
-				else if (row.status !== "doing" && active(rows) >= cap) {
-					if (row.status === "queued") {
-						const done = staleAsks(ctx).filter((stale) => rows.some((row) => row.key === stale.key && row.status === "doing") && stale.reason.startsWith("its forks finished")).map((stale) => stale.key);
-						throw new Error(`at the cap of ${cap}: finish or wait an ask first${done.length ? `. Doing asks whose forks finished, so \`work wait\` or \`work done\` them: ${done.join(", ")}` : ""}`);
+				const source = row || params.action === "wait" || params.action === "move" ? undefined : endedWork(ctx).find((ended) => ended.rows.some((candidate) => candidate.key === key && candidate.status !== "done"));
+				if (source) {
+					const adopted = source.rows.find((candidate) => candidate.key === key)!;
+					writeFile(source.file, source.rows.filter((candidate) => candidate !== adopted), source.pid);
+					if (params.action === "start") {
+						const status = active(rows) < cap ? "doing" : "queued";
+						rows.push({ ...adopted, status, at: Date.now() });
+						save();
+						return reply(status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key));
 					}
-					rows.splice(rows.indexOf(row), 1);
-					const first = rows.findIndex((candidate) => candidate.status === "queued");
-					rows.splice(first < 0 ? rows.length : first, 0, { ...row, status: "queued", at: Date.now() });
-					save();
-					return reply(capLine(rows, key));
+					row = { ...adopted, status: "queued" };
+					rows.push(row);
 				}
-				row.status = "doing";
-			} else {
-				row.status = params.action === "done" ? "done" : "waiting";
-				delete row.closeout;
-			}
-			if (params.action === "wait" && params.on === "pr") row.on = "pr";
-			else delete row.on;
-			if (params.action === "wait") for (const link of row.links ?? []) link.seen = link.comments;
-			row.at = Date.now();
-			const landed = params.action === "wait" ? landAsks(rows, ctx) : "";
-			save();
-			if (params.action === "start") return reply(`started ${key}${row.closeout ? " to close it out, outside the cap" : ""} (${active(rows)}/${cap})`);
-			return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx)}`);
+				if (!row) {
+					const own = (forkRegistry()?.all() ?? []).find((fork) => fork.name === key && askOf(rows, fork));
+					throw new Error(`unknown ask "${key}"${own ? `. ${key} is a fork name, not an ask key. Fork ${key} works ask ${askOf(rows, own)}.` : ""}`);
+				}
+				if (params.action === "link" || params.action === "unlink") {
+					if (!params.ref) throw new Error(`${params.action} needs ref`);
+					const resolved = resolveLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind, ctx.cwd);
+					const link = resolved instanceof Promise ? await resolved : resolved;
+					const others = (row.links ?? []).filter((own) => own.ref !== link.ref || own.kind !== link.kind);
+					const added = others.length === (row.links?.length ?? 0);
+					row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;
+					if (!row.links.length) delete row.links;
+					const landed = landAsks(rows, ctx);
+					save();
+					const note = params.action === "link" ? await verify(link, added) : "";
+					if (params.action === "link") await refreshLinks(ctx, { force: true, wake: false });
+					return reply(`${params.action === "link" ? "linked" : "unlinked"} ${key} ${params.action === "link" ? "to" : "from"} ${linkMarkdown(link)}${note}${landed && `\n${landed}`}`);
+				}
+				if (params.action === "move") {
+					const queued = (name: string) => {
+						const found = rows.find((candidate) => candidate.key === name);
+						if (found?.status !== "queued") throw new Error(found ? `${name} is ${found.status}, not queued` : `unknown ask "${name}"`);
+						return found;
+					};
+					if (row.status === "doing") return reply(`${key} is already doing`);
+					queued(key);
+					if (params.before === key) throw new Error("cannot move an ask before itself");
+					const anchor = params.before ? queued(params.before) : rows.find((candidate) => candidate.status === "queued")!;
+					if (anchor !== row) {
+						rows.splice(rows.indexOf(row), 1);
+						rows.splice(rows.indexOf(anchor), 0, row);
+					}
+					save();
+					return reply(`queue: ${keysOf(rows, "queued").join(", ")}`);
+				}
+				if (params.action === "wait" && params.on === "pr") {
+					const found = ownForks(row, rows, (forkRegistry()?.all() ?? []).filter((fork) => fork.endedAt)).flatMap((fork) => refLinks(fork.replyRef));
+					const added = found.filter((link) => !row!.links?.some((own) => own.ref === link.ref && own.kind === link.kind));
+					if (added.length) {
+						row!.links = [...(row!.links ?? []), ...added];
+						save();
+					}
+				}
+				if (params.action === "wait" && params.on === "pr" && row.links?.some((link) => !link.events) && (await refreshLinks(ctx, { force: true, wake: false }).then(() => rows.splice(0, rows.length, ...readFile(file).rows)))) row = rows.find((candidate) => candidate.key === key)!;
+				const keep = "keep the ask doing with a fork on it, or `work drop` it.";
+				const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && !issuesWaitable(row.links) && `${key} needs linked PRs or other change links that all read open or merged. \`work link ${key} <ref>\`, then \`work wait ${key} on pr\`, or unlink a closed one, first. Where another ask's change carries its fix, \`work drop\` it and give its goal to that ask's fork. Else ${keep}` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait, ${keep}`);
+				if (refusal) throw new Error(refusal);
+				if (params.action === "drop") rows.splice(rows.indexOf(row), 1);
+				else if (params.action === "start") {
+					if (row.status === "waiting") row.closeout = true;
+					else if (row.status !== "doing" && active(rows) >= cap) {
+						if (row.status === "queued") {
+							const done = staleAsks(ctx).filter((stale) => rows.some((row) => row.key === stale.key && row.status === "doing") && stale.reason.startsWith("its forks finished")).map((stale) => stale.key);
+							throw new Error(`at the cap of ${cap}: finish or wait an ask first${done.length ? `. Doing asks whose forks finished, so \`work wait\` or \`work done\` them: ${done.join(", ")}` : ""}`);
+						}
+						rows.splice(rows.indexOf(row), 1);
+						const first = rows.findIndex((candidate) => candidate.status === "queued");
+						rows.splice(first < 0 ? rows.length : first, 0, { ...row, status: "queued", at: Date.now() });
+						save();
+						return reply(capLine(rows, key));
+					}
+					row.status = "doing";
+				} else {
+					row.status = params.action === "done" ? "done" : "waiting";
+					delete row.closeout;
+				}
+				if (params.action === "wait" && params.on === "pr") row.on = "pr";
+				else delete row.on;
+				if (params.action === "wait") for (const link of row.links ?? []) link.seen = link.comments;
+				row.at = Date.now();
+				const landed = params.action === "wait" ? landAsks(rows, ctx) : "";
+				save();
+				if (params.action === "start") return reply(`started ${key}${row.closeout ? " to close it out, outside the cap" : ""} (${active(rows)}/${cap})`);
+				return reply(landed || `${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx)}`);
+			});
 		},
 	});
 }
