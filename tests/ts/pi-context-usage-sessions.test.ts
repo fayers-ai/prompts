@@ -48,6 +48,30 @@ test("retained warm sessions archive every snapshot and account only for child e
 	} finally { fs.rmSync(dir, { recursive: true }); }
 });
 
+test("retention records role, mode and model in the fork header and keeps inherited an entry ID", async () => {
+	const dir = root();
+	try {
+		const source = path.join(dir, "seed.jsonl");
+		fs.writeFileSync(source, jsonl([{ ...header("fork"), piContextFork: { parentSessionId: "p", inherited: "parent" } }, message("parent", null), message("child", "parent")]));
+		const kept = await retainSession(source, "reader-run.jsonl", "parent", dir, { role: "reader", mode: "warm", model: "m/x" });
+		const first = JSON.parse(fs.readFileSync(kept.usage, "utf8").split("\n")[0]);
+		assert.deepEqual(first.piContextFork, { parentSessionId: "p", inherited: "parent" });
+		assert.deepEqual(first.piContextForkInfo, { role: "reader", mode: "warm", model: "m/x" });
+	} finally { fs.rmSync(dir, { recursive: true }); }
+});
+
+test("retention of a cold run without a fork header keeps its billing boundary detectable", async () => {
+	const dir = root();
+	try {
+		const source = path.join(dir, "cold.jsonl");
+		fs.writeFileSync(source, jsonl([header("cold"), message("a", null), message("b", "a")]));
+		const kept = await retainSession(source, "reader-run.jsonl", undefined, dir, { role: "reader", mode: "cold", model: "m/x" });
+		const first = JSON.parse(fs.readFileSync(kept.usage, "utf8").split("\n")[0]);
+		assert.equal(first.piContextFork, undefined);
+		assert.deepEqual(first.piContextForkInfo, { role: "reader", mode: "cold", model: "m/x" });
+	} finally { fs.rmSync(dir, { recursive: true }); }
+});
+
 test("concurrent retention recovers a dead or uninitialized owner's lock without losing either snapshot", async () => {
 	const dir = root();
 	try {

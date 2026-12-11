@@ -131,7 +131,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		await child?.close();
 		await bridge?.close();
 		let retained = true;
-		try { if (child) await keepSession(files, Boolean(model), name, runId, agentDir); } catch (error) {
+		try { if (child) await keepSession(files, Boolean(model), name, runId, agentDir, { role: role.name, mode, model: model ?? warm.model }); } catch (error) {
 			retained = false;
 			console.warn(`pi-context: could not retain session in ${files}; keeping the full run for recovery: ${String(error)}`);
 		}

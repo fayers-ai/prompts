@@ -7,18 +7,18 @@ import { mainCheckout } from "../git/checkout.ts";
 import { COLD_CARD, delegateRulesFile, readHandshake, type Role, ROLES } from "../roles.ts";
 import { sessionFileOf } from "../registry.ts";
 import type { UiAnswer, UiRequest } from "../runner.ts";
-import { retainSession } from "../usage-sessions.ts";
+import { type ForkInfo, retainSession } from "../usage-sessions.ts";
 import { stateDir } from "../state/dir.ts";
 import { skillPrompt } from "./cold/skills.ts";
 import { FINISHED_MARK, STUB_SUFFIX } from "./settings.ts";
 import { readText } from "./report.ts";
 
-export async function keepSession(files: string, cold: boolean, name: string, runId: string, agentDir = getAgentDir()): Promise<void> {
+export async function keepSession(files: string, cold: boolean, name: string, runId: string, agentDir = getAgentDir(), info?: ForkInfo): Promise<void> {
 	const session = sessionFileOf(files, cold);
 	if (!session) return;
 	const handshake = readHandshake(path.join(files, "handshake.json"));
 	if (!cold && handshake?.inherited === undefined) throw new Error("Cannot retain a warm session without its inherited boundary");
-	await retainSession(session, `${name}-${runId}.jsonl`, (cold ? handshake?.billedFrom : handshake?.inherited) ?? undefined, agentDir);
+	await retainSession(session, `${name}-${runId}.jsonl`, (cold ? handshake?.billedFrom : handshake?.inherited) ?? undefined, agentDir, info);
 }
 
 /** How long a finished fork's files stay, so its session and cost can still be read. */

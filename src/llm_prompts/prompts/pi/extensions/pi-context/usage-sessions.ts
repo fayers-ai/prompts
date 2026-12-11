@@ -7,7 +7,9 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { stateDir } from "./state/dir.ts";
 
-type Entry = { type: string; id: string; parentId?: string | null; message?: { role: string; content?: unknown }; piContextUsage?: { version: number; sourceHash: string }; piContextFork?: { inherited?: string | null; parentSessionId: string } };
+type Entry = { type: string; id: string; parentId?: string | null; message?: { role: string; content?: unknown }; piContextUsage?: { version: number; sourceHash: string }; piContextFork?: { inherited?: string | null; parentSessionId: string }; piContextForkInfo?: ForkInfo };
+export type ForkMode = "warm" | "cold" | "from" | "resume";
+export type ForkInfo = { role?: string; mode?: ForkMode; model?: string };
 /** Retained fork sessions: `pi-context` in `$PI_CODING_AGENT_SESSION_DIR`, else in `agentDir/sessions`. */
 const sessionsRoot = (agentDir: string) => path.join(process.env.PI_CODING_AGENT_SESSION_DIR || path.join(agentDir, "sessions"), "pi-context");
 const hash = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
@@ -78,13 +80,13 @@ export function pruneKept(agentDir: string, now = Date.now()): boolean {
 	return true;
 }
 
-function projection(entries: Entry[], sourceHash: string, inherited?: string): string {
+function projection(entries: Entry[], sourceHash: string, inherited?: string, info: ForkInfo = {}): string {
 	const [header, ...body] = entries;
 	const at = inherited === undefined ? -1 : body.findIndex((entry) => entry.id === inherited);
 	if (inherited !== undefined && at < 0) throw new Error("Missing inherited entry");
 	const own = body.slice(at + 1);
 	const ids = new Set(own.map((entry) => entry.id));
-	return [{ ...header, piContextUsage: { version: 1, sourceHash } }, ...own.map((entry) => ({ ...entry, ...(entry.parentId && !ids.has(entry.parentId) && { parentId: null }) }))].map((entry) => JSON.stringify(entry)).join("\n") + "\n";
+	return [{ ...header, ...(Object.keys(info).length > 0 && { piContextForkInfo: info }), piContextUsage: { version: 1, sourceHash } }, ...own.map((entry) => ({ ...entry, ...(entry.parentId && !ids.has(entry.parentId) && { parentId: null }) }))].map((entry) => JSON.stringify(entry)).join("\n") + "\n";
 }
 
 function syncDirectory(dir: string): void {
@@ -123,12 +125,12 @@ async function readStable(file: string): Promise<{ data: Buffer; entries: Entry[
 }
 
 /** Archives a full snapshot before replacing the run's accounting session; resumed snapshots remain immutable. A run's later session with another id is kept under `name` suffixed with that id's first 8 characters. */
-export async function retainSession(source: string, name: string, inherited: string | undefined, agentDir: string): Promise<{ archive: string; usage: string }> {
+export async function retainSession(source: string, name: string, inherited: string | undefined, agentDir: string, info?: ForkInfo): Promise<{ archive: string; usage: string }> {
 	if (path.basename(name) !== name || !name.endsWith(".jsonl")) throw new Error("Invalid accounting filename");
 	regular(source);
 	const data = await fs.promises.readFile(source);
 	const entries = parse(data);
-	const projected = projection(entries, hash(data), inherited);
+	const projected = projection(entries, hash(data), inherited, info);
 	const archive = archiveSession(data, agentDir);
 	const sessions = sessionsRoot(agentDir);
 	for (let attempt = 1; ; attempt++) {
