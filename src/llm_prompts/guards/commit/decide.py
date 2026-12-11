@@ -25,6 +25,9 @@ _READ_ONLY_AFTER_TEST = frozenset({"echo", "printf", "true", "pwd", "ls", "cat"}
 _SILENT_SETUP = frozenset({"cd", "rm", "mkdir", "touch"})
 
 
+_MKTEMP_SETUP = re.compile(r"(\w+)=\$\(mktemp(?:\s+-[-\w.=]*)*\)")
+
+
 _BOTH_STREAMS = re.compile(r"&>|(?<![02-9&])>\s*[^&\s]+\s+2>&1")
 
 
@@ -86,8 +89,27 @@ def _exit_echo(
     return None
 
 
+def _silent_setup(line: str, part: Any) -> bool:
+    """Report whether the bashlex command ``part`` is a setup step: a command in ``_SILENT_SETUP`` with no redirect or substitution, a `NAME=$(mktemp [options])` assignment, or an `echo` of a variable such an assignment sets."""
+    if getattr(part, "kind", None) != "command":
+        return False
+    text = line[slice(*part.pos)]
+    temp_names = {match[1] for match in _MKTEMP_SETUP.finditer(line)}
+    return bool(
+        (
+            getattr(part.parts[0], "word", None) in _SILENT_SETUP
+            and not re.search(r"[<>`]|\$\(", text)
+        )
+        or _MKTEMP_SETUP.fullmatch(text)
+        or (
+            (echoed := re.fullmatch(r'echo ("?)\$\{?(\w+)\}?\1', text))
+            and echoed[2] in temp_names
+        )
+    )
+
+
 def _echoed_step_start(line: str, separator: int, echo_start: int) -> int | None:
-    """Return where the step before the `; echo` at ``separator`` starts, or None unless that step is one simple command that only `;`, a newline or `<setup> ... &&` steps separate from earlier steps, where each setup command is in ``_SILENT_SETUP`` with no redirect or substitution. Where steps follow the echo, only setup steps may come before the run."""
+    """Return where the step before the `; echo` at ``separator`` starts, or None unless that step is one simple command that only `;`, a newline or `<setup> ... &&` steps separate from earlier steps, where each setup step passes ``_silent_setup``. Where steps follow the echo, only setup steps may come before the run."""
     if (nodes := shell_nodes(line)) is None:
         return None
     parts: list[Any] = []
@@ -99,9 +121,7 @@ def _echoed_step_start(line: str, separator: int, echo_start: int) -> int | None
     while (
         before > 1
         and _is_operator(parts[before], "&&")
-        and getattr(parts[before - 1], "kind", None) == "command"
-        and getattr(parts[before - 1].parts[0], "word", None) in _SILENT_SETUP
-        and not re.search(r"[<>`]|\$\(", line[slice(*parts[before - 1].pos)])
+        and _silent_setup(line, parts[before - 1])
     ):
         before -= 2
     if before < 0 or not all(
