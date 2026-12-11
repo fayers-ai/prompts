@@ -26,7 +26,7 @@ async function load() {
 	return { ext, ui, ctx, appended };
 }
 
-test("runs before the agent settles add up to one summary line with no reply text, and a click on it toggles expansion", async () => {
+test("runs before the agent settles add up to one summary line with no reply text, and a click on it opens only its batch, with thinking", async () => {
 	const { ext, ui, ctx, appended } = await load();
 	await ext.fire("session_start", {}, ctx);
 	assert.equal(ui.hiddenThinkingLabel, "");
@@ -45,16 +45,24 @@ test("runs before the agent settles add up to one summary line with no reply tex
 	assert.match(lines(summary)[0], /^\u25b8 2 tools \u00b7 \d+s$/);
 	assert.equal(lines(summary, 12).length, 1);
 	assert.deepEqual(lines(render({ data }, { expanded: true }, theme)).slice(1), ["  bash, read"]);
+	const transform = ext.pi.markdownTransformer as (text: string, context: { messageType: string }) => string;
+	const think = () => transform("pondering", { messageType: "assistant-thinking" });
+	assert.equal(think(), "");
 	summary.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
-	assert.equal(ui.expanded, true);
+	assert.equal(ui.expanded, false);
+	assert.equal(think(), "pondering");
+	summary.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
+	assert.equal(think(), "");
 });
 
 test("thinking text is blanked and other surfaces are left alone", async () => {
-	const { ext, ctx } = await load();
+	const { ext, ui, ctx } = await load();
 	await ext.fire("session_start", {}, ctx);
 	const transform = ext.pi.markdownTransformer as (text: string, context: { messageType: string }) => string;
 	assert.deepEqual((ext.pi.markdownTransformerOptions as any).messageTypes, ["assistant-thinking"]);
 	assert.equal(transform("pondering", { messageType: "assistant-thinking" }), "");
+	ui.expanded = true;
+	assert.equal(transform("pondering", { messageType: "assistant-thinking" }), "pondering");
 });
 
 test("a turn with no tools gets no summary line", async () => {
