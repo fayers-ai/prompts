@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
+import { newRepo } from "./merge-helpers.ts";
 import { childGuard, COLD_CARD, ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { isLive, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { STUB_LOCK } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cache/stub-lock.ts";
@@ -315,6 +316,15 @@ describe("fork tool", () => {
 			const { tools, ctx } = await fork({ task: "STUB_REPORT", role: "writer", name: "wtsrc", target: other });
 			await tools.fork.execute("call-2", { task: "STUB_REPORT", name: "wtkid", from: "wtsrc" }, undefined, undefined, ctx);
 			assert.equal(registryOf().all().find((run) => run.name === "wtkid")!.target, other);
+		});
+
+		test("a follow-up falls back to the source's directory when the source's target was removed, but not for a target it is given", async () => {
+			const gone = fs.realpathSync(tempDir("pi-context-from-gone"));
+			const { tools, ctx } = await fork({ task: "STUB_REPORT", role: "writer", name: "gonesrc", target: gone }, newRepo());
+			fs.rmSync(gone, { recursive: true });
+			await tools.fork.execute("call-2", { task: "STUB_REPORT", name: "gonekid", from: "gonesrc" }, undefined, undefined, ctx);
+			assert.equal(registryOf().all().find((run) => run.name === "gonekid")!.target, undefined);
+			await assert.rejects(tools.fork.execute("call-3", { task: "STUB_REPORT", name: "gonekid2", from: "gonesrc", target: gone }, undefined, undefined, ctx), /does not exist/);
 		});
 
 		describe("in another role", () => {
