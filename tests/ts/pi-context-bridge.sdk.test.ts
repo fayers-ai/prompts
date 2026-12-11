@@ -52,6 +52,29 @@ test("a delegate lists its tools in main's order, also when resumed", async () =
 	}
 });
 
+test("a delegate lists main's codemode servers once, in its codemode section", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "bridge-sdk-"));
+	const namespace = { name: "mcp__semble", aliases: [], description: "Code search." };
+	const proxied = { name: "mcp__semble__search", description: "d", parameters: Type.Object({}), exposure: "codemode", namespace };
+	const intro = "MCP servers whose tools are not declared to you. Call the tools of `codemode` servers from codemode scripts.";
+	const sections = async (lines: string[]) => {
+		const { session, faux } = await start(dir, SessionManager.inMemory(dir), { activeTools: ["codemode"], tools: [proxied], section: [intro, ...lines].join("\n"), socket: "/nonexistent.sock" }, [createCodemodeExtension()]);
+		let sent: Record<string, string> = {};
+		faux.setResponses([(context: any) => ((sent = context.messages[0].sections), fauxAssistantMessage("ok"))]);
+		await session.prompt("go");
+		session.dispose();
+		return sent;
+	};
+	try {
+		const covered = await sections(["- mcp__semble (codemode): Code search."]);
+		assert.match(covered.codemode, /mcp__semble: Code search\./);
+		assert.equal(covered.mcp_servers, undefined);
+		assert.match((await sections(["- mcp__semble (codemode): Code search.", "- mcp__memory (codemode)"])).mcp_servers, /mcp__memory/);
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
+});
+
 test("a proxied tool with an output schema resolves in a delegate's script to its structured content", async () => {
 	const structuredContent = { id: 7 };
 	const server = await serveBridge({ role: ROLES.reader, execute: async () => ({ content: [{ type: "text", text: JSON.stringify(structuredContent) }], details: {}, structuredContent, isError: false }) });
