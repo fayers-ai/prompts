@@ -255,13 +255,9 @@ function watchTurns(pi: ExtensionAPI) {
 		if (message.role === "user") userSpoke = true;
 		if (line) delta.push(line);
 	});
-
 	/** Sends the findings and notices so far as one saved session message, which a reload keeps, starting a turn when a finding wakes the lead. */
-	const deliver = () => {
-		const content = [watcherNote(findings.splice(0)), ...notices.splice(0)].filter(Boolean).join("\n");
-		if (content) pi.sendMessage({ customType: "failure-watch", content, display: false }, { deliverAs: "steer", triggerTurn: wakes });
-		wakes = false;
-	};
+	const takeContent = () => [watcherNote(findings.splice(0)), ...notices.splice(0)].filter(Boolean).join("\n");
+	const deliver = () => { const content = takeContent(); if (content) pi.sendMessage({ customType: "failure-watch", content, display: false }, { deliverAs: "steer", triggerTurn: wakes }); wakes = false; };
 
 	/** Keeps a watcher's finding lines, shows them in the UI and returns them. */
 	const keep = (ctx: ExtensionContext, watcher: Watcher, found: string[], fork?: string) => {
@@ -295,11 +291,14 @@ function watchTurns(pi: ExtensionAPI) {
 
 	/** Asks the user-message watchers about each user message in the background as it arrives, one message at a time so each call sees the budget the last one spent, so their findings steer the same run. */
 	let asking: Promise<unknown> = Promise.resolve(), queue = (run: () => Promise<unknown> | undefined) => { const next = asking.then(run); asking = next.catch(() => undefined); detach(() => next)(); }; forkTurns(pi, (ctx, fork, turn) => queue(() => { const calls = callsFor(ctx, turn, "turn", (watcher) => FORK_WATCHERS.has(watcher.name)); return calls.length ? ask(ctx, calls, turn, fork).then(deliver) : undefined; }));
-	pi.on("input", (event, ctx) => { const message = event.source === "extension" ? "" : deltaLine({ role: "user", content: event.text }); if (!message) return; queue(() => { const calls = callsFor(ctx, message, "user_message"); return calls.length ? ask(ctx, calls, message).then(deliver) : undefined; }); });
+	pi.on("input", (event, ctx) => { const message = event.source === "extension" ? "" : deltaLine({ role: "user", content: event.text }); if (!message) return; queue(() => { const calls = callsFor(ctx, message, "user_message"); return calls.length ? ask(ctx, calls, message).then(() => (ctx.isIdle?.() ? undefined : deliver())) : undefined; }); });
 	pi.on("agent_before_settle", (_event, ctx) => {
 		[settled, settledSpoke, userSpoke] = [delta.length, settledSpoke || userSpoke, false];
 		check(ctx);
 	});
+
+	/** Waits for the user-message watchers, then returns the findings so they ride on the turn's first request as a saved message, which an idle lead has not sent yet. */
+	return async () => { await asking; const content = takeContent(); wakes = false; return content; };
 }
 
 /** Registers `maintenance_queue` for a maintaining session, hidden elsewhere, and returns the note telling a maintaining session of findings queued since its last note. */
@@ -331,7 +330,7 @@ export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	const failures = failureWatch();
 	watchRetrospective(pi);
-	watchTurns(pi);
+	const attach = watchTurns(pi);
 
 	pi.on("tool_result", (event, ctx) => {
 		if (!maintenanceOn(ctx.cwd)) return;
@@ -340,8 +339,8 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	const queueNote = maintenanceQueue(pi);
-	pi.on("before_agent_start", (_event, ctx) => {
-		const note = [failures.note(), queueNote(ctx)].filter(Boolean).join("\n");
+	pi.on("before_agent_start", async (_event, ctx) => {
+		const note = [failures.note(), queueNote(ctx), await attach()].filter(Boolean).join("\n");
 		return note ? { message: { customType: "failure-watch", content: note, display: false } } : undefined;
 	});
 }
