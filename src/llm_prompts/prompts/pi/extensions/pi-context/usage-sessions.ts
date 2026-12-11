@@ -202,7 +202,7 @@ async function withUsageLock<T>(agentDir: string, run: () => T | Promise<T>): Pr
 	}
 }
 
-const WARM_PROMPTS = ["You are the delegate the conversation above forked.", "You are the delegate that the conversation above asked to fork, so do not call fork.", "You answer one side question for the user."];
+const WARM_PROMPTS = ["You are a fork. Do not call fork.", "You are the delegate the conversation above forked.", "You are the delegate that the conversation above asked to fork, so do not call fork.", "You answer one side question for the user."];
 const billed = (entry: Entry) => entry.type === "message" && entry.message?.role === "assistant";
 const userText = (entry: Entry): string => {
 	if (entry.type !== "message" || entry.message?.role !== "user") return "";

@@ -339,9 +339,9 @@ describe("child mode", () => {
 	});
 });
 
-test("every delegate card asks for a rewind of each detour once it is acted on, and no mark", () => {
+test("every delegate card asks for a rewind of each finished detour, and no mark", () => {
 	for (const role of Object.values(ROLES)) {
-		assert.ok(role.card.includes("Checkpoint rewind each detour (a test run, a debug loop, a large log or diff) once acted on."), role.name);
+		assert.ok(role.card.includes("Rewind each finished detour."), role.name);
 		assert.doesNotMatch(role.card, /\bmark\b/i, role.name);
 	}
 });
