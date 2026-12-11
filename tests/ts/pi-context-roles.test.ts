@@ -176,6 +176,19 @@ describe("decide", () => {
 		assert.match(decide(ROLES.writer, "write", { path: "/dev/sda" }, "/wt/a")?.reason ?? "", /only inside/);
 	});
 
+	test("a writer may write in a temp dir that TMPDIR names after the guard loaded", () => {
+		const previous = process.env.TMPDIR;
+		const dir = fs.mkdtempSync(path.join(process.cwd(), "roles-tmpdir-"));
+		process.env.TMPDIR = dir;
+		try {
+			assert.equal(decide(ROLES.writer, "write", { path: path.join(dir, "x.md") }, "/wt/a"), undefined);
+		} finally {
+			fs.rmSync(dir, { recursive: true });
+			if (previous === undefined) delete process.env.TMPDIR;
+			else process.env.TMPDIR = previous;
+		}
+	});
+
 	test("a writer may not write outside the temp dir through a symlink in it", () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "roles-link-"));
 		fs.symlinkSync("/usr", path.join(dir, "dir-link"));
