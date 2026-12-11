@@ -11,6 +11,7 @@ targets: claude-code, pi
 {% endif %}
 {% if has_command("hc") %}
 - `hc send` reaches peer sessions in other herdr-core terminals. This file governs when to use it.
+  It wraps the text in a tag, so a slash command such as `/reload` arrives as a prompt and does not run. Ask the peer to reload itself, or tell your user.
 {% endif %}
 {% else %}
 - `ListAgents` reaches beyond your own delegates to sessions you do not control - other local sessions, your cloud sessions, your sessions on other machines.
