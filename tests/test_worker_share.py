@@ -203,3 +203,35 @@ def test_runs_under_different_tmpdirs_share_one_run_dir(tmp_path: Path) -> None:
         dirs.add(out.stdout.strip())
     assert len(dirs) == 1
     assert not next(iter(dirs)).startswith(str(tmp_path))
+
+
+def test_a_run_dir_that_is_a_link_is_refused(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    target.mkdir(mode=0o700)
+    link = tmp_path / "runs"
+    link.symlink_to(target)
+    with pytest.raises(PermissionError):
+        register_run(link, os.getpid())
+
+
+@pytest.mark.parametrize("existing_mode", [None, 0o755])
+def test_a_run_dir_ends_up_private(tmp_path: Path, existing_mode: int | None) -> None:
+    run_dir = tmp_path / "runs"
+    if existing_mode is not None:
+        run_dir.mkdir()
+        run_dir.chmod(existing_mode)
+    register_run(run_dir, os.getpid())
+    assert run_dir.stat().st_mode & 0o777 == 0o700
+
+
+@pytest.mark.real_io
+def test_run_dir_env_gives_a_session_its_own_run_dir(tmp_path: Path) -> None:
+    out = subprocess.run(
+        [sys.executable, "-c", "import worker_share; print(worker_share.RUN_DIR)"],
+        cwd=Path(__file__).parent,
+        env={**os.environ, "LLM_PROMPTS_RUN_DIR": str(tmp_path / "mine")},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout.strip() == str(tmp_path / "mine")
