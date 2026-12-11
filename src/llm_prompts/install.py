@@ -3569,6 +3569,18 @@ def _write_pi_telemetry_spool(agent: _Agent) -> str:
     return _TELEMETRY_SPOOL_FILE
 
 
+def _prompt_lint_json() -> str:
+    """Return the wording checks of `prompt_lint.CHECKS` as JSON patterns and flags."""
+    checks = {
+        name: {
+            "pattern": pattern.pattern,
+            "flags": "i" if pattern.flags & re.IGNORECASE else "",
+        }
+        for name, pattern in CHECKS.items()
+    }
+    return json.dumps(checks, indent=2) + "\n"
+
+
 def _write_pi_prompt_lint(agent: _Agent) -> str:
     """Write the wording checks of `prompt_lint.CHECKS` for pi's reply-lint extension.
 
@@ -3578,16 +3590,9 @@ def _write_pi_prompt_lint(agent: _Agent) -> str:
     Returns:
         The written filename.
     """
-    checks = {
-        name: {
-            "pattern": pattern.pattern,
-            "flags": "i" if pattern.flags & re.IGNORECASE else "",
-        }
-        for name, pattern in CHECKS.items()
-    }
     _write_if_changed(
         agent.dest_dir("rules") / _PROMPT_LINT_FILE,
-        json.dumps(checks, indent=2) + "\n",
+        _prompt_lint_json(),
         _PROMPT_LINT_FILE,
         "rules",
     )
@@ -3895,7 +3900,7 @@ def _plugin_files(plugin: Path) -> dict[Path, bytes]:
 def _plugin_source_files(
     plugin: Path, core_dir: Path, source_dirs: Iterable[Path] = ()
 ) -> dict[Path, bytes]:
-    """Map each file of a plugin source, with the shared core and the merged watcher sources under ``core`` and the watcher settings as ``watchers.json``, to its bytes."""
+    """Map each file of a plugin source, with the shared core and the merged watcher sources under ``core``, the watcher settings as ``watchers.json`` and the wording checks as ``prompt-lint.json``, to its bytes."""
     return {
         **_plugin_files(plugin),
         **{
@@ -3906,6 +3911,7 @@ def _plugin_source_files(
             }.items()
         },
         Path("watchers.json"): claude_watchers_json().encode(),
+        Path(_PROMPT_LINT_FILE): _prompt_lint_json().encode(),
     }
 
 
@@ -3975,6 +3981,7 @@ def _install_claude_mods(
             shutil.copytree(source, dest)
             copy_core(core_dir, dest / "core", source_dirs)
             (dest / "watchers.json").write_text(claude_watchers_json())
+            (dest / _PROMPT_LINT_FILE).write_text(_prompt_lint_json())
             _record_change("Installed", "mods", name)
         installed.add(name)
     return installed

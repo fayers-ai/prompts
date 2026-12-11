@@ -208,3 +208,16 @@ def test_overlay_watcher_sources_merge_into_both_installs(
         )
         assert result.stdout.strip() == "true"
         assert "watcher source broken.js skipped" in result.stderr
+
+
+def test_mods_install_writes_the_reply_wording_checks(
+    tmp_path: Path, isolated_config_dir: Path
+) -> None:
+    home = tmp_path / "home"
+
+    _install(home, tmp_path / "installed.json")
+
+    checks = json.loads(
+        (home / ".claude" / "skills" / "fai" / "prompt-lint.json").read_text()
+    )
+    assert checks["semicolon"]["pattern"]
