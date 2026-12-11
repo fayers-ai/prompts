@@ -173,7 +173,7 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 	const local = own?.base === branch ? (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`)).out.trim() : undefined;
 	const fetchedTip = fetched ? remoteTip : undefined;
 	if (local === "") throw new Error(`base ${branch} names no local branch ${branch}${fetchedTip ? `: leave out base to continue ${fetchedTip}` : ""}`);
-	const base = local ? (fetchedTip ?? (await upstream(repo))) : (own?.base ?? remoteTip ?? (await gitOut(repo, "symbolic-ref", "--short", "HEAD")));
+	const base = local ? (fetchedTip ?? (await upstream(repo))) : (own?.base ?? remoteTip ?? ((await git(repo, "symbolic-ref", "-q", "--short", "HEAD")).out.trim() || (await gitOut(repo, "rev-parse", "HEAD"))));
 	const snapshot = await mainSnapshot(repo);
 	const copies = own?.branch ? undefined : await withoutCopies(repo, base);
 	const left = copies && "from" in copies ? copies : undefined;
