@@ -356,6 +356,8 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const run = resumable.filter((candidate) => candidate.name === params.name).at(-1);
 			const elsewhere = run ? undefined : registry.all().filter((candidate) => candidate.name === params.name && candidate.state === "lost" && runsElsewhere(candidate)).at(-1);
 			if (elsewhere) throw new Error(`fork ${params.name} is running in pid ${elsewhere.pid}, so resuming it here would start a second copy`);
+			const ended = run ? undefined : registry.all().filter((candidate) => !candidate.stub && candidate.name === params.name && !isLive(candidate) && candidate.state !== "lost").at(-1);
+			if (ended) throw new Error(`fork ${params.name} is ${ended.state}, not lost, so it has nothing to continue. Run fork_resume with a task to run it again. A fork cancelled before it started has no session, so restate its original task in that task`);
 			if (!run?.files) throw new Error(`no lost fork ${params.name} to resume. Resumable: ${resumable.map((candidate) => candidate.name).join(", ") || "none"}${workKeyHint(registry.all(), params.name)}`);
 			await resumeRun(ctx, { ...run, files: run.files }, toolCallId, false, params.turns, params.priority);
 			return { content: [{ type: "text", text: `resumed fork ${run.name} (background)` }], details: { name: run.name, runId: run.id } };

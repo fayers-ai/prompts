@@ -207,6 +207,12 @@ describe("fork tool", () => {
 			assert.equal(fs.existsSync(snapshot), false);
 		});
 
+		test("fork_resume without a task on a cancelled fork says it is cancelled and needs a task", async () => {
+			const { tools } = await start({ task: "STUB_HANG", name: "slow" });
+			await tools.fork_cancel.execute("c", { name: "slow" }, undefined, undefined, {});
+			await assert.rejects(tools.fork_resume.execute("r", { name: "slow" }, undefined, undefined, {}), (error: Error) => /fork slow is cancelled/.test(error.message) && /fork_resume with a task/.test(error.message) && /restate/.test(error.message) && !/work ask key/.test(error.message));
+		});
+
 		test("fork_cancel stops a live run without waking main", async () => {
 			const { tools, sent } = await start({ task: "STUB_HANG", name: "slow" });
 			const cancelled = await tools.fork_cancel.execute("c", { name: "slow" }, undefined, undefined, {});
