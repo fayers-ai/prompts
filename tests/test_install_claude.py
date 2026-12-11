@@ -322,7 +322,7 @@ class TestClaudeSkillPrune:
             _make_rule(skills / "mine", "SKILL.md", "mine\n")
             install_main(["claude-code"])
 
-        left = {path.name for path in skills.iterdir()}
+        left = {path.name for path in skills.iterdir()} - {"background-agents"}
         assert left == ({"mine"} if trusted else {"mine", "gone", "git-tidy"})
 
 

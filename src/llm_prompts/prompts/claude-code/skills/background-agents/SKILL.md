@@ -1,3 +1,8 @@
+---
+name: background-agents
+description: Isolate a background-job session in a worktree, then merge back and clean up. Use in a background session given a CLAUDE_JOB_DIR, before its first edit.
+---
+
 # Background agents: isolate in a worktree, then merge back and clean up
 
 Applies to background-job sessions - those told they are "a background session" and given a `CLAUDE_JOB_DIR`.

@@ -34,7 +34,7 @@ _ALLOWED: dict[str, tuple[str, ...]] = {
     "origin/main": (
         "prompts/shared/skills/llm-prompts/*",
         # names the default-branch equivalent
-        "prompts/claude-code/rules/background-agents.md",
+        "prompts/claude-code/skills/background-agents/SKILL.md",
         # an example ref in a tool description
         "prompts/pi/extensions/pi-context/forks/params.ts",
     ),
