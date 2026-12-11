@@ -1,0 +1,240 @@
+"""Pull one local tool source."""
+
+from __future__ import annotations
+
+import shlex
+import subprocess
+from typing import TYPE_CHECKING, NamedTuple
+
+from llm_prompts.tools.setup import TEST_TIMEOUT
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from llm_prompts.common.exit_reason import Reason
+
+from llm_prompts import cli
+
+
+class _PullOutcome(NamedTuple):
+    """The result of pulling one tool source."""
+
+    name: str
+    changed: bool
+    messages: list[str]
+    failed: Reason | None = None
+
+
+def _source_test_warnings(name: str, repo: Path, test: str) -> list[str]:
+    """Run a source's test command and describe how it went wrong, if it did."""
+    from llm_prompts.git.main_sync import PRE_SYNC_REF
+
+    try:
+        if not (argv := shlex.split(test)):
+            raise ValueError("empty command")
+        passed = (
+            subprocess.run(
+                argv,
+                cwd=repo,
+                capture_output=True,
+                check=False,
+                timeout=TEST_TIMEOUT,
+            ).returncode
+            == 0
+        )
+        problem = "failed on the synced main"
+    except subprocess.TimeoutExpired:
+        passed, problem = False, f"timed out after {TEST_TIMEOUT}s"
+    except (OSError, ValueError):
+        passed, problem = False, "could not be run"
+    if passed:
+        return []
+    return [
+        f"[{name}] warning: `{test}` {problem}; undo with: git reset --keep {PRE_SYNC_REF}"
+    ]
+
+
+def _pull_one_local_source(
+    name: str, source: str, test: str = "", ref: str = ""
+) -> _PullOutcome:
+    """Pull a single local-path tool source, warning when its main then holds commits on no open PR."""
+    from llm_prompts.git import worktrees
+    from llm_prompts.git.main_sync import UPSTREAM, unpublished
+    from llm_prompts.tools.setup import _expand
+
+    outcome = _sync_local_source(name, source, test, ref)
+    repo = _expand(source)
+    if outcome.failed or not (repo / ".git").is_dir():
+        return outcome
+    if not (shas := unpublished(repo, UPSTREAM, worktrees.copied_identities(repo))):
+        return outcome
+    warning = (
+        f"[{name}] warning: main holds {len(shas)} commit(s) on no open PR"
+        f" ({', '.join(shas)}); drop them with:"
+        f" cd {shlex.quote(str(repo))} && git reset --keep {UPSTREAM}"
+    )
+    return outcome._replace(messages=[*outcome.messages, warning])
+
+
+def _sync_local_source(
+    name: str, source: str, test: str = "", ref: str = ""
+) -> _PullOutcome:
+    """Pull upstream changes for a single local-path tool source.
+
+    Args:
+        name: The source name, used in the messages.
+        source: The configured source string.
+        test: Optional command run in the source after local commits are rebased or replayed.
+        ref: A remote branch, tag or commit to follow instead of the latest release tag.
+
+    Returns:
+        Whether the source moved, and message lines describing the pull outcome.
+    """
+    from llm_prompts.git import worktrees
+    from llm_prompts.git.fetch_auth import fetch_source
+    from llm_prompts.git.main_sync import (
+        GIT_TIMED_OUT,
+        PRE_SYNC_REF,
+        UPSTREAM,
+        SyncResult,
+        empty_merged_copies,
+        keep_edits,
+        point_upstream,
+        run_git,
+        sync_diverged,
+        unreleased,
+    )
+    from llm_prompts.git.replay.rebuild import rebuild_local
+    from llm_prompts.hooks.remedies import saved_conflict_notes
+    from llm_prompts.tools.setup import _expand, _is_local_path
+
+    unchanged = _PullOutcome(name, False, [])
+    if not _is_local_path(source):
+        return unchanged
+    repo = _expand(source)
+    if not (repo / ".git").is_dir():
+        return unchanged
+    fetch, fetch_error = fetch_source(name, repo, repo in cli._FETCHED_REPOS)
+    fetch_failed = fetch.returncode != 0
+    fetch_failure = _PullOutcome(
+        name, False, [fetch_error], failed="source_fetch_failed"
+    )
+    if not point_upstream(repo, ref):
+        return fetch_failure if fetch_failed else unchanged
+    result = run_git(repo, "rev-list", "--count", f"HEAD..{UPSTREAM}")
+    if result.returncode != 0:
+        return fetch_failure if fetch_failed else unchanged
+    count = int(result.stdout.strip())
+
+    def held(synced: SyncResult, pending: Sequence[str] = ()) -> _PullOutcome:
+        return _PullOutcome(
+            name,
+            False,
+            [
+                f"[{name}] held at its version: {cli._HELD_CAUSES['source_edits_held']}",
+                f"  {synced.detail}",
+                *pending,
+            ],
+            failed="source_edits_held",
+        )
+
+    if not fetch_failed and (drops := unreleased(repo)):
+        release = run_git(repo, "symbolic-ref", "--short", UPSTREAM).stdout.strip()
+        synced = keep_edits(
+            repo, lambda: rebuild_local(repo, UPSTREAM, {}, drops, {}, [])
+        )
+        if synced.mode == "held":
+            return held(synced)
+        if synced.mode == "stopped":
+            return _PullOutcome(
+                name, False, [f"[{name}] main not updated: {synced.detail}"]
+            )
+        if synced.mode == "failed":
+            return _PullOutcome(
+                name,
+                False,
+                [f"[{name}] could not move to release {release}", f"  {synced.detail}"],
+                failed="source_release_failed",
+            )
+        moved = [
+            f"[{name}] moved to release {release}; left {len(drops)} unreleased commit(s); undo with: git reset --keep {PRE_SYNC_REF}",
+            *(f"[{name}] {note}" for note in synced.notes),
+        ]
+        if test:
+            moved += _source_test_warnings(name, repo, test)
+        return _PullOutcome(name, True, moved)
+    if count == 0:
+        if fetch_failed:
+            return fetch_failure
+        if not (
+            empty := empty_merged_copies(
+                repo, UPSTREAM, worktrees.copied_identities(repo)
+            )
+        ):
+            return unchanged
+        synced = keep_edits(
+            repo, lambda: rebuild_local(repo, UPSTREAM, {}, empty, {}, [])
+        )
+        if synced.mode == "held":
+            return held(synced)
+        if synced.mode == "stopped":
+            return _PullOutcome(
+                name, False, [f"[{name}] main not updated: {synced.detail}"]
+            )
+        if synced.mode == "failed":
+            return _PullOutcome(
+                name,
+                False,
+                [f"[{name}] could not drop empty commits", f"  {synced.detail}"],
+                failed="source_cleanup_failed",
+            )
+        dropped = f"[{name}] dropped {len(empty)} empty copies of merged commits; undo with: git reset --keep {PRE_SYNC_REF}"
+        return _PullOutcome(
+            name, True, [dropped, *(f"[{name}] {note}" for note in synced.notes)]
+        )
+    pull = run_git(repo, "merge", "--ff-only", "--quiet", UPSTREAM)
+    if pull.returncode == 0:
+        return _PullOutcome(name, True, [f"[{name}] pulled {count} new commit(s)"])
+    pending: list[str] = []
+    if pull.returncode == GIT_TIMED_OUT:
+        synced = SyncResult("failed", detail=pull.stderr.strip())
+    else:
+        synced = sync_diverged(repo, UPSTREAM)
+        pending = saved_conflict_notes(repo, name)
+    if synced.mode == "held":
+        return held(synced, pending)
+    if synced.mode == "failed":
+        return _PullOutcome(
+            name,
+            False,
+            [
+                f"[{name}] {count} new commit(s) available but sync failed",
+                f"  {synced.detail}",
+                *pending,
+            ],
+            failed="source_merge_failed",
+        )
+    if synced.mode == "reset":
+        message = (
+            f"[{name}] local commits already upstream; reset to {count} new commit(s)"
+        )
+    elif synced.mode == "rebased":
+        message = f"[{name}] rebased local commits onto {count} new commit(s)"
+    elif synced.mode == "saved":
+        message = f"[{name}] moved main to {count} new commit(s)"
+        if synced.replayed:
+            message += f"; replayed {synced.replayed} local commit(s)"
+    else:
+        message = f"[{name}] dropped squash-merged commits"
+        if synced.replayed:
+            message += f"; replayed {synced.replayed} local commit(s)"
+        message += f"; undo with: git reset --keep {PRE_SYNC_REF}"
+    messages = [message, *pending]
+    if fetch_failed:
+        messages.append(fetch_error)
+    if test and (synced.replayed or synced.mode == "rebased"):
+        messages += _source_test_warnings(name, repo, test)
+    return _PullOutcome(
+        name, True, messages, failed="source_fetch_failed" if fetch_failed else None
+    )
