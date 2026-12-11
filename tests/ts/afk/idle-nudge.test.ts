@@ -7,6 +7,8 @@ import { Background, registerBackgroundHooks } from "../../../src/llm_prompts/pr
 import { savedRunsIn } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/run-saves.ts";
 import { processStart, psStart, Registry, type Run } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
+delete process.env.PI_CONTEXT_RUN_ID;
+
 const run = (id: string): Run => ({ id, name: id, role: "reader", state: "running", task: "t", startedAt: 1 });
 
 const STAFF = "MUST staff 2 free writer slots while AFK: look for open work no fork owns: planned or in-progress memory `task/` entities, open issues or tickets, and other planned work and start a fork on each, or say why none can start.";
