@@ -8,6 +8,7 @@ from llm_prompts.guards.artifact_text import ArtifactText
 from llm_prompts.guards.commit_guard import CommitGuard
 from llm_prompts.guards.full_read import FullReadGuard
 from llm_prompts.guards.gate import GatePlugin
+from llm_prompts.guards.managed_scope import ManagedScopeGuard
 from llm_prompts.guards.pr.contribute import ContributeGuard
 from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
 from llm_prompts.guards.review_limit import ReviewLimitGuard
@@ -22,6 +23,7 @@ GUARDS = [
     ReviewLimitGuard,
     ContributeGuard,
     FullReadGuard,
+    ManagedScopeGuard,
 ]
 
 

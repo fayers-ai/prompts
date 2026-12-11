@@ -160,6 +160,12 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "scope",
+        "managed",
+        (),
+        "Tool names, besides the ones this setup ships, that a core prompt may name. A write under src/llm_prompts/prompts/ that names an MCP server or npm package outside both is blocked.",
+    ),
+    Setting(
         "afk",
         "limit_factor",
         1.0,
@@ -329,7 +335,7 @@ SECTIONS = {
     "Memory": ("memory",),
     "Reviews and work": ("reviews", "forks", "work", "afk", "context", "benchmark"),
     "Code quality": ("quality",),
-    "Agents": ("session", "pi", "claude", "mcp"),
+    "Agents": ("session", "pi", "claude", "mcp", "scope"),
     "Advanced": ("tuning",),
 }
 """The settings editor's sections, each with the config tables whose settings it shows."""

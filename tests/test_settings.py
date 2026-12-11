@@ -70,6 +70,7 @@ def test_check_prints_values_with_defaults(
         "work.afk_max_in_flight = 10 (default)\n"
         "work.issue_repos = [] (default)\n"
         "mcp.full_schema_servers = [] (default)\n"
+        "scope.managed = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
         "context.ceiling_tokens = 160000 (default)\n"
         "context.nudge_tokens = 25000 (default)\n"
