@@ -160,7 +160,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				}
 				const placed = { worktree: tree?.path, branch: tree?.branch, tree };
 				if (tooLarge) registry.update(runId, placed);
-				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: agentOf(params), model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
+				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), held: background.takeWaiting(name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: agentOf(params), model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const message = `${worktreeLine(tree, role.writes ? home : undefined, params.task)}${summary ? `Summary of the session you fork from:\n${summary}\n\n` : ""}Task: ${withNamedRefs(branchOf(ctx.sessionManager), params.task, source || tooLarge || params.model ? [] : entries)}`;
 				const queued = slotsOf(role, pool).full(role.name === "team", params.priority);
 				startRun(ctx, { id: runId, name, ref, role, tree, target, model, files, mode: tooLarge || params.model !== undefined || STUB_SOURCE in params ? "cold" : source ? "from" : "warm", pool }, { entries, message, resume: Boolean(source), stub: pool !== undefined });
@@ -169,7 +169,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (tooLarge) {
 				signal?.throwIfAborted();
 				busy = slotsOf(role, pool).full(role.name === "team", params.priority);
-				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
+				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, state: "running", held: background.takeWaiting(name), task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const cancelled = background.track(runId);
 				const onFail = (error: unknown) => !cancelled.aborted && background.finish(ctx, runId, { state: "failed" }, errorMessage(error));
 				let summaryUsage: Usage | undefined;
@@ -248,7 +248,8 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 					throw error;
 				}
 			}
-			detach(() => waiters.wait(child.name, { ...params, name: child.name }, () => awaitStub(dir, lock).then((ready) => (ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))), (error) => failTask(ctx, params.role, child, error)))();
+			background.waitFor(child.name);
+			detach(() => waiters.wait(child.name, { ...params, name: child.name }, () => awaitStub(dir, lock).then((ready) => (ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))), (error) => (background.takeWaiting(child.name), failTask(ctx, params.role, child, error))))();
 			return labelled(`${started}\n${child.name} starts when ${stub} finishes${started.startsWith("queued ") ? ", and the stub waits for a free slot" : ""}`, "waiting");
 		},
 	};

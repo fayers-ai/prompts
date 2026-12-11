@@ -138,6 +138,10 @@ export class Background {
 		});
 	}
 
+	/** Steers for a cold fork waiting for its stub: `waitFor` starts it, `takeWaiting` ends it and returns the messages for its run to hold. */
+	private readonly waiting = new Map<string, string[]>();
+	waitFor = (name: string) => void this.waiting.set(name, []);
+	takeWaiting = (name: string) => ((held) => (this.waiting.delete(name), held?.length ? held : undefined))(this.waiting.get(name));
 	/** Sends a steering message to a live background run by name. A run whose child has not started its first prompt holds it, and one whose child finished its prompt queues it as its next task. The result says which. */
 	async steer(name: string, message: string, next: { turns?: number; priority?: Run["nextPriority"] } = {}): Promise<string | undefined> {
 		const live = this.registry.live().filter((run) => !run.stub);
@@ -148,7 +152,7 @@ export class Background {
 			this.registry.update(run.id, { held: [...(run.held ?? []), message], ...(next.turns && { turnLimit: budgetTurns(this.registry, run.id, next.turns) }) });
 			return `held the message for fork ${name} until it starts.`;
 		}
-		if (!child) throw new Error(`no live background fork ${name}. Live forks: ${live.map((candidate) => candidate.name).join(", ") || "none"}`);
+		if (!child) return this.unstarted(name, message, live);
 		if (child.idle) {
 			if (run.next !== undefined) throw new Error(`fork ${name} finished its prompt and already has a task queued: ${run.next}. Run fork_cancel on the queued task first`);
 			this.registry.update(run.id, { next: message, nextTurns: next.turns, nextPriority: next.priority });
@@ -158,6 +162,12 @@ export class Background {
 		if (refused) throw new Error(`fork ${name} did not take the message: ${refused}`);
 		if (next.turns) this.registry.update(run.id, { turnLimit: budgetTurns(this.registry, run.id, next.turns) });
 		return undefined;
+	}
+
+	/** Holds the message for a fork waiting for its stub, else throws that no such fork is live. */
+	private unstarted(name: string, message: string, live: Run[]): string {
+		if (this.waiting.get(name)?.push(message)) return `held the message for fork ${name} until it starts: it waits for its stub to finish.`;
+		throw new Error(`no live background fork ${name}. Live forks: ${live.map((candidate) => candidate.name).join(", ") || "none"}`);
 	}
 
 	/** Names the held steering messages of the run that its child did not take, and forgets them. */
