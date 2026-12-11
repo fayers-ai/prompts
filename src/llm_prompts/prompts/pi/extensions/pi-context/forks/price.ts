@@ -42,7 +42,7 @@ export function startCosts(price: Price | undefined, context: number, writes: bo
 	};
 }
 
-/** What a fresh fork on `model` would pay to start, in dollars. Without `model`, the cheaper of reading a warm copy and writing a cold summary's start; with one, a cold worker writes its card and task uncached. Undefined without the model's prices. */
+/** What a fresh fork on `model` would pay to start, in dollars. Without `model`, the cheaper of reading a warm copy and writing a cold summary's start; with one, a cold worker reads its stub from the cache and writes its card, duty and task. Undefined without the model's prices. */
 export function freshStartCost(ctx: ExtensionContext, role: Role, task: string, model?: string): number | undefined {
 	const price = priceOf(ctx, model);
 	if (!price) return undefined;
@@ -50,7 +50,8 @@ export function freshStartCost(ctx: ExtensionContext, role: Role, task: string, 
 		const context = ctx.getContextUsage()?.tokens ?? 0;
 		return (Math.min(context * readPrice(price), (context + COLD_START_TOKENS) * writePrice(price))) / PER_MILLION_TOKENS;
 	}
-	return (bytesToTokens(utf8Bytes(COLD_CARD + role.duty + task)) * price.input) / PER_MILLION_TOKENS;
+	const added = bytesToTokens(utf8Bytes(COLD_CARD + role.duty + task));
+	return (COLD_START_TOKENS * readPrice(price) + added * writePrice(price)) / PER_MILLION_TOKENS;
 }
 
 /** Lines naming every finished fork `fork_resume` would pick by name, of `role` in `dir`, with at most `WARM_FORK_MAX_TOKENS` of context, whose prompt cache is still warm and whose context costs less to read from the cache, at its own model's price, than `freshCost`, newest first, each with its context size and cache time left, or undefined. */

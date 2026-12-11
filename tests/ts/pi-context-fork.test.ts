@@ -8,6 +8,7 @@ import { ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/ro
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { coldArgs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cold/skills.ts";
 import { briefReason, coldLabel, KEEP_FINISHED_MS, maxWork, startCosts, WARM_FORK_MAX_TOKENS, resolveModel, seedEntries, summarizeSession, sweepFinished, NAMED_REF_MAX_CHARS, withNamedRefs, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
+import { freshStartCost } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/price.ts";
 import { LONG_CACHE_MS } from "../../src/llm_prompts/prompts/pi/extensions/context-fold.ts";
 import { user, assistantCalling, result, agentDir, state, MODEL_COSTS, limit, forkDirs, eventually, settle, start, fork, resetForks } from "./fork-harness.ts";
 
@@ -246,6 +247,13 @@ describe("fork tool", () => {
 		assert.match(seen.prompt, /SUMMARY OF MAIN[\s\S]*STUB_INSPECT$/);
 		assert.equal(seen.env.mode, "cold");
 		assert.equal((await start({ task: "STUB_INSPECT", name: "labelled", mode: "cold" })).tool.content[0].text, "started fork labelled cold on prov/mod:high with a summary (background)");
+	});
+
+	test("a fresh cold worker's start cost includes reading its stub", () => {
+		const cost = { input: 3, cacheRead: 0.3, cacheWrite: 3.75 };
+		const ctx = { model: { cost }, modelRegistry: { getAll: () => [], getAvailable: () => [], find: () => ({ cost }) } } as never;
+		const withModel = freshStartCost(ctx, ROLES.reader, "t", "prov/mod");
+		assert.ok(withModel !== undefined && withModel >= (35_000 * cost.cacheRead) / 1_000_000, "pays at least the stub read");
 	});
 
 	test("a fork without model or mode starts on the cheaper of a warm copy and a cold summary", async () => {
