@@ -1,6 +1,6 @@
 // Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
-import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, skipsTurn, sourceNotes, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher/index.js'
-import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, shortlist } from '../../core/readers/index.js'
+import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, skipsTurn, sourceNotes, userTurns, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher/index.js'
+import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, recentReplies, shortlist } from '../../core/readers/index.js'
 import '../../core/watcher-sources/index.js'
 import { forkTasks } from '../agents/fork.js'
 
@@ -9,6 +9,8 @@ const WATCHERS_FILE = new URL('../../watchers.json', import.meta.url).pathname
 let watchers = []
 const states = new Map()
 const findings = []
+const turns = userTurns()
+let sessionMessages = []
 const notices = []
 let seen = 0
 let inFlight = false
@@ -33,7 +35,7 @@ async function ask($, model, group, turn) {
     if (call.failure && !retried) notices.push(`${each.map(({ label }) => label).join(' and ')} call failed: ${call.failure}`)
     for (const watcher of each) {
       const state = states.get(watcher.name)
-      const lines = (call.found?.[watcher.name] ?? []).map(findingLine(watcher))
+      const lines = turns.counted((each, found) => found.map(findingLine(each)))(watcher, call.found?.[watcher.name] ?? [])
       state.calls++
       state.recent = [...state.recent, ...lines].slice(-RECENT_FINDINGS)
       if (!watcher.dry) findings.push(...lines)
@@ -52,9 +54,11 @@ export async function watchTurn($, e) {
   const fresh = messages.slice(seen)
   if (!fresh.some(({ role }) => role === 'user')) return
   seen = messages.length
+  sessionMessages = messages
   inFlight = true
   const turn = turnLines(fresh).join('\n')
-  const run = live.filter((watcher) => !skipsTurn(watcher, turn))
+  const ready = turns.spoke(live)
+  const run = live.filter((watcher) => ready(watcher) && !skipsTurn(watcher, turn))
   const keys = [...new Set(run.map(groupKey))]
   Promise.all(keys.map((key) => run.filter((watcher) => groupKey(watcher) === key)).map((group) => ask($, group[0].model, group, turn))).finally(() => {
     inFlight = false
@@ -85,6 +89,7 @@ export async function loadWatchers($) {
   notices.push(...watchers.filter((watcher) => watcher.on && !watcher.model).map(missingModel))
   const cwd = await $.session.root()
   registerSource('forks', async (delta) => shortlist(forkTasks().map(({ name, task }) => ({ id: name, title: task })), delta))
+  registerSource('recent-replies', async () => recentReplies(sessionMessages.map(({ role, text }) => ({ type: 'message', message: { role, content: text } }))))
   registerSource('memory-tasks', memoryTasks({ cwd: () => cwd, call: memoryCall(memoryUrl(await $.env.get('MCP_MEMORY_URL'), await $.fs.read(`${await $.env.get('HOME')}/.claude.json`).catch(() => undefined))) }))
   registerSource(
     'github-issues',
