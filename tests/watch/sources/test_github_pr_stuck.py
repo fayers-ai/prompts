@@ -106,3 +106,17 @@ def test_a_clean_auto_merge_pr_left_out_of_the_queue_past_the_limit_is_unqueued(
     pull.update(auto_merge={"merge_method": "squash"}, mergeable_state=state)
 
     assert GithubPrSource("o/r", 7, None).poll()["unqueued"] == unqueued
+
+
+def test_the_failing_field_names_the_failed_runs_and_statuses(
+    github: FakeGithub,
+) -> None:
+    github.pr(
+        [
+            {"name": "test", "status": "completed", "conclusion": "failure"},
+            {"name": "lint", "status": "completed", "conclusion": "success"},
+        ]
+    )
+    github.status(("pr-template-check", "failure"), ("local-review", "success"))
+
+    assert GithubPrSource("o/r", 7, None).poll()["failing"] == "pr-template-check,test"
