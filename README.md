@@ -19,10 +19,10 @@
 | src/llm\_prompts/benchmark/cell/memory.py                                |      123 |        3 |     98% |   151-153 |
 | src/llm\_prompts/benchmark/cell/prepare.py                               |      119 |        4 |     97% |     82-85 |
 | src/llm\_prompts/benchmark/cell/shared.py                                |       94 |        5 |     95% |64-65, 128-130 |
-| src/llm\_prompts/benchmark/cell/variants.py                              |      273 |       14 |     95% |62-63, 176, 202-203, 232, 386-387, 431, 468-471, 473 |
+| src/llm\_prompts/benchmark/cell/variants.py                              |      276 |       14 |     95% |62-63, 181, 207-208, 237, 391-392, 436, 473-476, 478 |
 | src/llm\_prompts/benchmark/cli/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/cli/arguments.py                              |       27 |        0 |    100% |           |
-| src/llm\_prompts/benchmark/command.py                                    |      237 |        1 |     99% |        90 |
+| src/llm\_prompts/benchmark/command.py                                    |      240 |        1 |     99% |        90 |
 | src/llm\_prompts/benchmark/fail\_fast.py                                 |       54 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/guard/\_\_init\_\_.py                         |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/guard/claude.py                               |       26 |        1 |     96% |        64 |
@@ -260,7 +260,7 @@
 | tests/benchmark/test\_bench\_cell.py                                     |      249 |        4 |     98% |218, 342, 347, 459 |
 | tests/benchmark/test\_bench\_check\_sandbox.py                           |       66 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_checks.py                                   |      212 |        0 |    100% |           |
-| tests/benchmark/test\_bench\_command.py                                  |      491 |        2 |     99% |   54, 806 |
+| tests/benchmark/test\_bench\_command.py                                  |      500 |        2 |     99% |   54, 823 |
 | tests/benchmark/test\_bench\_e2e.py                                      |       56 |       32 |     43% |38-40, 51-57, 61, 69-116 |
 | tests/benchmark/test\_bench\_env.py                                      |       62 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_fail\_fast.py                               |       42 |        0 |    100% |           |
@@ -284,7 +284,7 @@
 | tests/benchmark/test\_bench\_tool\_dirs.py                               |       36 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_types.py                                    |       21 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_user.py                                     |      265 |        2 |     99% |   158-159 |
-| tests/benchmark/test\_bench\_variant.py                                  |      305 |        1 |     99% |       547 |
+| tests/benchmark/test\_bench\_variant.py                                  |      313 |        1 |     99% |       563 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       69 |        0 |    100% |           |
 | tests/conftest.py                                                        |      576 |       26 |     95% |191, 406-407, 410, 413, 416, 427, 483, 566-577, 582-584, 602-603, 617, 686-690, 785, 1021, 1061, 1071, 1259, 1286 |
@@ -454,7 +454,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54884** |  **974** | **98%** |           |
+| **TOTAL**                                                                | **54907** |  **974** | **98%** |           |
 
 
 ## Setup coverage badge
