@@ -2800,9 +2800,31 @@ class TestPiReaderRules:
             "---\naudience: writer\nroles: lead\n---\n\n# zz_writer\n\nWRITER-MARKER\n",
             encoding="utf-8",
         )
+        (overlay / "shared" / "rules" / "zz_team.md").write_text(
+            "---\naudience: team\nroles: lead\n---\n\n# zz_team\n\nTEAM-MARKER\n",
+            encoding="utf-8",
+        )
         failure = _install(tmp_path / "home", tmp_path / "installed.json", [overlay])
         assert failure is None, f"install failed: {failure}"
         return tmp_path / "home" / ".pi" / "agent"
+
+    @pytest.mark.usefixtures("core_tree")
+    def test_team_rules_stay_out_of_reader_and_writer_agents_md(
+        self, agent_dir: Path
+    ) -> None:
+        texts = {
+            name: (agent_dir / name).read_text(encoding="utf-8")
+            for name in (
+                "AGENTS.md",
+                "AGENTS.delegate.md",
+                "AGENTS.reader.md",
+                "AGENTS.writer.md",
+            )
+        }
+        assert "TEAM-MARKER" in texts["AGENTS.md"]
+        assert "TEAM-MARKER" in texts["AGENTS.delegate.md"]
+        assert "TEAM-MARKER" not in texts["AGENTS.reader.md"]
+        assert "TEAM-MARKER" not in texts["AGENTS.writer.md"]
 
     @pytest.mark.usefixtures("core_tree")
     def test_reader_agents_md_leaves_out_writer_rules(self, agent_dir: Path) -> None:
