@@ -2,18 +2,17 @@
 import { register as registerAfk, registerCommands as registerAfkCommands } from './afk/mode.js'
 import { compactTurn, register as registerCompactNow, registerTools as registerCompactNowTools } from './compact/compact-now.js'
 import { register as registerConsult, registerTools as registerConsultTools } from './consult.js'
-import { forkDenial, landTurn, register as registerFork, registerTools as registerForkTools } from './agents/fork.js'
+import { landTurn, register as registerFork, registerTools as registerForkTools } from './agents/fork.js'
 import { addFailureNote, loadFailures, register as registerFailures } from './watchers/failures.js'
 import { register as registerHideTools } from './hide-tools.js'
-import { actionDenial } from './watchers/action-watch.js'
+import { register as registerToolChecks } from './checks/tool-call.js'
 import { completeTurn, register as registerIdleCompact } from './idle-compact.js'
 import { addNoYapState } from './no-yap.js'
 import { addCacheNote, checkStep } from './notes/cache-miss.js'
 import { addReplyNote, lintTurn } from './notes/reply-lint.js'
-import { countPrompt, saveTurn, timeStep, timeTool } from './telemetry/session-stats.js'
+import { countPrompt, saveTurn, timeStep } from './telemetry/session-stats.js'
 import { countTurn, pinnedAsks, register as registerStatus, registerTools as registerStatusTools, statusShortcut } from './status.js'
 import { addWorkNote, landMerged, register as registerWork, registerTools as registerWorkTools } from './work/work.js'
-import { logToolCall } from './usage/ledger.js'
 import { addWatcherNote, loadWatchers, register as registerWatcher, watchTurn } from './watchers/watcher.js'
 
 export function register(on) {
@@ -52,10 +51,7 @@ export function register(on) {
   registerAfk(on)
   registerConsult(on)
   registerCompactNow(on)
-  on('tool.call', async ($, e, next) => {
-    logToolCall($, e)
-    return forkDenial(e) ?? (await actionDenial($, e)) ?? timeTool($, e, next)
-  })
+  registerToolChecks(on)
   registerFork(on)
   registerWork(on, pinnedAsks)
   registerIdleCompact(on)
