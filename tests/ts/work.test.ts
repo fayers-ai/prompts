@@ -277,11 +277,12 @@ describe("work", () => {
 		fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\n${script}`, { mode: 0o755 });
 		const missing = path.join(bin, "missing");
 		const down = path.join(bin, "down");
+		const quiet = path.join(bin, "quiet");
 		const kinds = path.join(bin, "kinds");
 		const ghCalls = path.join(bin, "gh.log");
 		const repoNames = path.join(bin, "repo-names");
 		fs.writeFileSync(repoNames, "real\nmemory\nprompts\n");
-		fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> ${ghCalls}\n[ "$1" = repo ] && { cat ${repoNames}; exit; }\n[ -f ${down} ] && { echo 'error connecting to api.github.com' >&2; exit 1; }\nrepo=\${2%/issues/*}\ngrep -qxF "$repo" ${missing} 2>/dev/null && { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }\nkind=$(grep -F "$repo " ${kinds} 2>/dev/null | cut -d' ' -f2)\n[ -n "$kind" ] && echo https://github.com/\${repo#repos/}/$kind/\${2##*/} || echo ok\n`, { mode: 0o755 });
+		fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> ${ghCalls}\n[ "$1" = repo ] && { cat ${repoNames}; exit; }\n[ -f ${down} ] && { echo 'error connecting to api.github.com' >&2; exit 1; }\nrepo=\${2%/issues/*}\ngrep -qxF "$repo" ${missing} 2>/dev/null && { [ -f ${quiet} ] && echo '{"message":"Not Found","status":"404"}' || echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }\nkind=$(grep -F "$repo " ${kinds} 2>/dev/null | cut -d' ' -f2)\n[ -n "$kind" ] && echo https://github.com/\${repo#repos/}/$kind/\${2##*/} || echo ok\n`, { mode: 0o755 });
 		useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}`, PI_CONTEXT_STREAM_RETRY_MS: "50" }));
 		const prLine = (ref: string, fields: object) => JSON.stringify({ source: `gh-pr ${ref}`, condition: "timeout", fields: { state: "OPEN", merged: "false", draft: "false", conflicts: "false", ci: "pending", approved: "false", comments: "", ...fields } });
 		const issueLine = (ref: string, closed: string) => JSON.stringify({ source: `gh-issue ${ref}`, condition: "timeout", fields: { state: "OPEN", closed, comments: "", prs: "" } });
@@ -324,6 +325,19 @@ describe("work", () => {
 				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}\[o\/r#7\]\([^)]*\)/);
 			} finally {
 				fs.rmSync(missing);
+			}
+		});
+
+		test("link says a repo does not exist where gh reports the 404 only in its response body", async () => {
+			const { work } = await load();
+			fs.writeFileSync(missing, "repos/o/x-memory\n");
+			fs.writeFileSync(quiet, "");
+			try {
+				await work({ action: "add", key: "a", text: "fix a" });
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/x-memory#7" }), /o\/x-memory#7 does not exist.*o\/memory#7/);
+			} finally {
+				fs.rmSync(missing);
+				fs.rmSync(quiet);
 			}
 		});
 
