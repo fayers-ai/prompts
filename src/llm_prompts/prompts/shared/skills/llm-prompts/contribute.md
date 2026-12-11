@@ -11,6 +11,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
 - MUST use `--tier agent` unless the repo needs a human. Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless another human tier is set.
   Any other `--tier agent` PR needs a human.
+  Copilot reviews only a ready human-tier PR, so MUST NOT wait for it on a draft or `--tier agent` PR.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open` plus `--closes N` per closed issue.
 {% if AGENT != "pi" %}
 - `watch gh-pr` MUST add `--until comments`, and on ready PRs `--until blocked`.
@@ -36,15 +37,14 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 
 ## Other
 
-- `contribute` uses GH_TOKEN/GITHUB_TOKEN without gh.
-- MUST keep primary checkouts on `main`, land from a worktree via `contribute sync`, never a fresh clone.
+- MUST keep primary checkouts on `main` and land from a worktree.
 - PRs SHOULD target `main`. Link cross-repo PRs only via `sync --depends-on` (`TOOL:BRANCH`/`owner/repo#N`).
   MUST NOT copy another PR's commits or add rebase notes.
 - Shared CI logic MUST live in {{ ci_repo }}. Other repos MUST import it.
 - Without `WRITE`/`MAINTAIN`/`ADMIN` in `gh repo view --json viewerPermission`, push to a `gh repo fork --remote` fork, else `git push -u origin <branch>`.
   Then `gh pr create --draft --fill` (`--head <user>:<branch>` for a fork).
 - MUST fold each change to your PR into its commit via `--fixup` and autosquash, push with `--force-with-lease`,
-  edit the PR in place. MUST close only a dropped PR.
+  edit the PR in place.
 
 ## Before opening
 
