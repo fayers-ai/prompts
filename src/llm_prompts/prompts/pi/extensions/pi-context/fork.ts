@@ -259,7 +259,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				}
 			}
 			background.waitFor(child.name);
-			detach(() => waiters.wait(child.name, { ...params, name: child.name }, () => awaitStub(dir, lock).then((ready) => (ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))), (error) => (background.takeWaiting(child.name), failTask(ctx, params.role, child, error))))();
+			detach(() => waiters.wait(child.name, { ...params, name: child.name }, () => awaitStub(dir, lock).then((ready) => (!background.isWaiting(child.name) ? undefined : ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))), (error) => (background.takeWaiting(child.name), failTask(ctx, params.role, child, error))))();
 			return labelled(`${started}\n${child.name} starts when ${stub} finishes${started.startsWith("queued ") ? ", and the stub waits for a free slot" : ""}`, "waiting");
 		},
 	};
@@ -317,7 +317,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	registerStaffed({
 		name: "fork_cancel",
 		label: "Fork cancel",
-		description: "Stop a live background fork by name, or drop the task fork_resume queued for it first, also one a finished fork kept. A writer's worktree stays where it is.",
+		description: "Stop a live background fork by name, also a cold worker still waiting for its stub, or drop the task fork_resume queued for it first, also one a finished fork kept. A writer's worktree stays where it is.",
 		promptSnippet: "Stop a live background fork",
 		parameters: Type.Object({ name: Type.String({ description: "Name of the background fork" }) }),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
@@ -328,6 +328,10 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				const { next } = queued;
 				registry.update(queued.id, { next: undefined, nextWork: undefined, nextTurns: undefined, nextPriority: undefined });
 				return { content: [{ type: "text", text: `dropped the queued task of fork ${queued.name}: ${next}` }], details: { name: queued.name } };
+			}
+			if (background.cancelWaiting(params.name)) {
+				waiters.drop(params.name);
+				return { content: [{ type: "text", text: `cancelled fork ${params.name}: it was waiting for its stub and never starts` }], details: { name: params.name } };
 			}
 			const run = background.cancel(params.name);
 			if (!run) throw new Error(`no live background fork ${params.name}`);

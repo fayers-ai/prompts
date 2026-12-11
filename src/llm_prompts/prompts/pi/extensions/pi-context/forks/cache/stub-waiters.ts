@@ -24,6 +24,8 @@ export function stubWaiters(pi: ExtensionAPI, closing: () => boolean) {
 			}
 			pending.delete(name);
 		},
+		/** Forgets the worker `name`, so a reload does not start it again. */
+		drop: (name: string) => void pending.delete(name),
 		/** Saves the waiting workers, or clears a saved list this session restored. */
 		save() {
 			if (pending.size || saved) pi.appendEntry(STUB_WAITERS, [...pending].map(([name, params]) => ({ name, params })));
