@@ -2772,7 +2772,9 @@ class TestContributeTarget:
             mock_config.return_value.exists.return_value = True
             _contribute_target("llm-prompts")
 
-    def test_exits_when_no_llm_prompts_entry(self) -> None:
+    def test_exits_when_no_llm_prompts_entry(
+        self, fake_subprocess: FakeSubprocess
+    ) -> None:
         config = [{"name": "other-tool", "source": "/tmp/other"}]
         with (
             patch("llm_prompts.tools.setup.config_path") as mock_config,
@@ -2781,6 +2783,28 @@ class TestContributeTarget:
         ):
             mock_config.return_value.exists.return_value = True
             _contribute_target("llm-prompts")
+
+    def test_unknown_tool_lists_configured_names_and_suggests_the_repo_match(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        fake_subprocess: FakeSubprocess,
+    ) -> None:
+        fake_subprocess.on(
+            "remote", "get-url", stdout="https://github.com/acme/widgets.git\n"
+        )
+        config = [
+            {"name": "acme-widgets", "source": str(tmp_path)},
+            {"name": "other-tool", "source": "/tmp/other"},
+        ]
+        with (
+            patch("llm_prompts.tools.setup._load_config", return_value=config),
+            pytest.raises(SystemExit),
+        ):
+            _contribute_target("widgets")
+        err = capsys.readouterr().err
+        assert "acme-widgets, other-tool" in err
+        assert "Did you mean --tool acme-widgets?" in err
 
     def test_exits_when_no_prompts_dir_matches(self, tmp_path: Path) -> None:
         config = [{"name": "llm-prompts", "source": str(tmp_path)}]

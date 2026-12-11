@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import urlparse
 
 from llm_prompts.common.exit_reason import ExitReason
@@ -94,7 +94,8 @@ def _contribute_target(name: str) -> tuple[Path, str]:
 
     by_repo = {t.repo: t.package for t in (PROMPTS, HOOKS, MEMORY)}
     wanted = {name, by_repo.get(name, name)}
-    for tool in _load_config():
+    tools = _load_config()
+    for tool in tools:
         if str(tool.get("name", "")) in wanted:
             source = str(tool.get("source", ""))
             if not _is_local_path(source):
@@ -114,7 +115,26 @@ def _contribute_target(name: str) -> tuple[Path, str]:
                 raise ExitReason("no_prompts_dir")
             return repo, prefix
     print(f"No {name} tool entry found in config.", file=sys.stderr)
+    names = [str(tool.get("name", "")) for tool in tools]
+    print(f"Configured tools: {', '.join(names)}.", file=sys.stderr)
+    match = _tool_named_by_repo(tools, name)
+    if match:
+        print(f"Did you mean --tool {match}?", file=sys.stderr)
     raise ExitReason("tool_not_configured")
+
+
+def _tool_named_by_repo(tools: list[dict[str, Any]], repo_name: str) -> str | None:
+    """Return the configured tool whose GitHub remote repo is named repo_name."""
+    from llm_prompts.tools.setup import _expand, _is_local_path
+
+    for tool in tools:
+        source = str(tool.get("source", ""))
+        if not _is_local_path(source):
+            continue
+        parsed = github_api.parse_remote(github_api.base_remote_url(_expand(source)))
+        if parsed and parsed[0] == "github.com" and parsed[2] == repo_name:
+            return str(tool.get("name", ""))
+    return None
 
 
 class _ContributeTarget(NamedTuple):
