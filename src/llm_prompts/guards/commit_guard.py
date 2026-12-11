@@ -2,684 +2,108 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
-import shlex
-import shutil
-import subprocess
-from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
+from typing import TYPE_CHECKING, cast
 
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool, PluginScope
 from cline_hooks.handlers.commands import (
     ParsedCommand,
-    extract_commands,
     is_read_only_git,
-    parse_command,
 )
 from cline_hooks.handlers.search_scope import effective_cwd
 
-from .. import home
 from .gate import GatePlugin, guards_active
 from .git_directory import (
     IN_PROGRESS,
     git_directory,
     subcommand_at,
 )
-from .options import COMMIT_OPTIONS, OptionSpec
 from .pr.draft import ready_block
 from .push import leak_names, publish
-from .push.submission import asks_help, prompt_roots, submission
+from .push.submission import asks_help, submission
 from .receipts import (
     ReceiptStore,
     gate_label,
     push_order,
     pushed_refs,
-    ref_gate,
     review_block,
-    reviewed,
     tree_fingerprint,
 )
-from .shell.nodes import HEREDOC_BODY, shell_nodes
+from .shell.nodes import HEREDOC_BODY
 
 if TYPE_CHECKING:
     import logging
-    from collections.abc import Callable
 
-TEST_COMMAND_ENV = "PI_CONTEXT_TEST_CMD"
-_UNCHAINED = re.compile(r";|\||\n|(?<![&<>])&(?![&>])")
-_EXIT_SEPARATOR = re.compile(r"[;\n]\s*(?:(\w+)=\$\?\s*[;\n]\s*)?$")
-_READ_ONLY_AFTER_TEST = frozenset({"echo", "printf", "true", "pwd", "ls", "cat"})
-_SILENT_SETUP = frozenset({"cd", "rm", "mkdir", "touch"})
-_BOTH_STREAMS = re.compile(r"&>|(?<![02-9&])>\s*[^&\s]+\s+2>&1")
-_TIMEOUT_VALUE_OPTIONS = frozenset({"-k", "--kill-after", "-s", "--signal"})
-_ENV_FLAGS = frozenset({"-i", "--ignore-environment"})
-_ENV_VALUE_OPTIONS = frozenset({"-u", "--unset"})
-_UV_RUN_OPTIONS = frozenset({"--frozen", "--locked", "--offline", "--no-sync"})
-_LOCKFILE_TOOLS = {
-    "uv.lock": ("uv",),
-    "pnpm-lock.yaml": ("pnpm", "node"),
-    "package-lock.json": ("npm", "node"),
-    "Cargo.lock": ("cargo", "rustc"),
-    "yarn.lock": ("yarn", "node"),
-    "bun.lock": ("bun",),
-    "bun.lockb": ("bun",),
-}
+
+from .commit.base import _parse, _repo, _root
+from .commit.decide import _READ_ONLY_AFTER_TEST, _UNCHAINED, _decided
+from .commit.gate_run import (  # ruff: ignore[unused-import]
+    _detected_gate,
+    _gate_run,
+    _run_fingerprint,
+    _run_key,
+    _step,
+    _test_gate,
+    _TestRun,
+)
+from .commit.pushing import (
+    _push_block,
+    _push_refspecs,
+    _push_remote,
+    _push_target,
+    _quality_block,
+    _unreviewed,
+)
+from .commit.staging import (
+    _added_earlier,
+    _left_out,
+    _named,
+    _removed_earlier,
+    _stage,
+    _staged_by_commit,
+)
+from .commit.worktree import (  # ruff: ignore[unused-import]
+    _MARKS_CHARS,
+    _add_mark,
+    _change_paths,
+    _dirty,
+    _drop_mark,
+    _git_diff,
+    _unstaged,
+)
+
+__all__ = [
+    "_MARKS_CHARS",
+    "CommitGuard",
+    "_TestRun",
+    "_add_mark",
+    "_detected_gate",
+    "_parse",
+    "_test_gate",
+]
+
 _SKIPPED_RUN = (
     "echo 'Skipped: the tests already passed on these exact files and tool versions.'"
 )
+
+
 _UNPARSED_RUN = "\0unparsed"
+
+
 _UNPARSED_NOTE = "The test run was not counted: the shell line did not parse (for example, an unclosed parenthesis). Run the test command alone."
+
+
 _BEFORE_RUN = "\0before run"
+
+
 _UNSTAGED_FIXES = "\0unstaged fixes"
+
+
 _START_UNSEEN = "\0start unseen"
-_MARKS_CHARS = 64_000
-_PUSH_IN_PROGRESS = (*IN_PROGRESS, "REVERT_HEAD", "BISECT_LOG")
-_PUSH_VALUE_OPTIONS = ("--repo", "-o", "--push-option", "--receive-pack", "--exec")
-_PUSH_REF_OPTIONS = ("--all", "--branches", "--mirror", "--tags")
-_WHOLE_TREE_ADD_OPTIONS = frozenset({"all", "update"})
-_PARTIAL_ADD_OPTIONS = frozenset(
-    {"dry-run", "patch", "intent-to-add", "refresh"}
-    | {"ignore-removal", "no-all", "pathspec-from-file"}
-)
-_INDEX_EDITING_ADD_OPTIONS = frozenset({"interactive", "edit"})
-_UNSAFE_STEP_KINDS = frozenset(
-    {"assignment", "commandsubstitution", "processsubstitution"}
-)
-
-
-class _Match(TypedDict):
-    pattern: str
-    file: NotRequired[str]
-
-
-class _Gate(TypedDict):
-    command: NotRequired[str]
-    pattern: NotRequired[str | list[str]]
-    all: NotRequired[list[str]]
-    any: NotRequired[list[str]]
-    match: NotRequired[_Match]
-    unless: NotRequired[_Match]
-
-
-def _parse(command: str, split: bool = False) -> list[ParsedCommand] | None:
-    """Return the commands of a shell line, or None where it does not parse. With ``split``, a line that does not parse is split on its operators instead."""
-    nodes = shell_nodes(command) or (parse_command(command) if split else None)
-    return None if nodes is None else extract_commands(nodes)
-
-
-def _root(workspace_roots: list[str]) -> str:
-    """Return the directory a shell call starts in."""
-    return workspace_roots[0] if workspace_roots else os.getcwd()
-
-
-def _repo(directory: str) -> tuple[Path, Path] | None:
-    """Return the top level and git directory of the repo holding the directory, or None."""
-    result = subprocess.run(
-        ["git", "-C", directory, "rev-parse", "--show-toplevel", "--absolute-git-dir"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    lines = result.stdout.splitlines()
-    return (
-        (Path(lines[0]), Path(lines[1]))
-        if result.returncode == 0 and len(lines) == 2
-        else None
-    )
-
-
-@dataclass(frozen=True)
-class _TestRun:
-    """What counts as a repo's test run, or the block a broken gate gives."""
-
-    label: str
-    command: list[str] | None = None
-    patterns: tuple[re.Pattern[str], ...] = ()
-    error: str | None = None
-
-    def matches(self, words: list[str]) -> bool:
-        """Report whether the words are the command, or match a pattern in full, ignoring `uv run` lockfile or sync options."""
-        stripped = _without_uv_run_options(words)
-        if self.command is not None:
-            return stripped == _without_uv_run_options(self.command) or (
-                self.command == ["just"]
-                and (_just_with_uv_run(words) or stripped == ["uv", "run", "just"])
-            )
-        return any(
-            regex.fullmatch(shlex.join(candidate))
-            for candidate in (words, stripped)
-            for regex in self.patterns
-        )
-
-
-def _from_command(command: str) -> _TestRun:
-    """Return the test run of an exact command."""
-    return _TestRun(f"`{command}`", shlex.split(command))
-
-
-def _from_gate(gate: _Gate, source: Path) -> _TestRun:
-    """Return the test run of a gate from the source file, with an error where a pattern does not compile."""
-    if "command" in gate:
-        return _from_command(gate["command"])
-    pattern = gate.get("pattern", [])
-    regexes = [pattern] if isinstance(pattern, str) else pattern
-    compiled = []
-    for regex in regexes:
-        try:
-            compiled.append(re.compile(regex))
-        except re.error as error:
-            return _TestRun(
-                "",
-                error=f"MUST fix the test gate pattern `{regex}` in {source}: {error}.",
-            )
-    return _TestRun(
-        "a command matching " + " or ".join(f"`{regex}`" for regex in regexes),
-        patterns=tuple(compiled),
-    )
-
-
-def _installed(command: str, toplevel: Path) -> bool:
-    """Return whether the command's program is an executable path from the repo top level, or on PATH."""
-    program = shlex.split(command)[0]
-    return (
-        shutil.which(str(toplevel / program) if "/" in program else program) is not None
-    )
-
-
-def _gate_files(toplevel: Path, removed: set[str]) -> Callable[[str], bool]:
-    """Return the check of whether a path from the repo top level counts for gate detection: it is on disk under its exact name, not in ``removed`` and, on an orphan branch, in the index too."""
-
-    def git(*args: str) -> str:
-        return os.fsdecode(
-            subprocess.run(
-                ["git", "-C", str(toplevel), *args], capture_output=True, check=False
-            ).stdout
-        )
-
-    orphan = not git("rev-parse", "-q", "--verify", "HEAD") and git(
-        "for-each-ref", "--count=1", "refs/heads"
-    )
-    return lambda name: (
-        not _removed(toplevel / name, toplevel, removed)
-        and toplevel / name in (toplevel / name).parent.glob("*")
-        and (not orphan or bool(git("ls-files", "-z", "--", name)))
-    )
-
-
-def _removed(path: Path, toplevel: Path, removed: set[str]) -> bool:
-    """Return whether the path is one of the ``removed`` repo-relative names, or a directory holding only files among them."""
-    if not removed:
-        return False
-    files = (
-        [path] if not path.is_dir() else [f for f in path.rglob("*") if not f.is_dir()]
-    )
-    return bool(files) and all(
-        f.relative_to(toplevel).as_posix() in removed for f in files
-    )
-
-
-def _detected_gate(toplevel: Path, removed: set[str]) -> _TestRun | None:
-    """Return the test run of the gate overlay, then core, test-gates.json detects without the ``removed`` paths, or None."""
-    from ..render.overlay import TEST_GATES, merged_test_gates
-
-    present = _gate_files(toplevel, removed)
-
-    gates = [
-        (cast("_Gate", gate), root / TEST_GATES)
-        for root in prompt_roots()
-        for gate in merged_test_gates([root])
-    ]
-    for gate, source in gates:
-        if "command" not in gate and "pattern" not in gate:
-            continue
-        if "command" in gate and not _installed(gate["command"], toplevel):
-            continue
-        every = gate.get("all", [])
-        some = gate.get("any")
-        if not all(map(present, every)):
-            continue
-        if some is not None and not any(map(present, some)):
-            continue
-        found = next((n for n in [*every, *(some or [])] if present(n)), None)
-        if any(
-            rule
-            and wanted
-            != bool(
-                (file := rule.get("file") or found)
-                and present(file)
-                and re.search(
-                    rule["pattern"],
-                    (toplevel / file).read_text(encoding="utf-8", errors="replace"),
-                    re.MULTILINE,
-                )
-            )
-            for rule, wanted in ((gate.get("match"), True), (gate.get("unless"), False))
-        ):
-            continue
-        return _from_gate(gate, source)
-    return None
-
-
-def _test_gate(
-    toplevel: Path, removed: set[str] | None = None, ref: str | None = None
-) -> _TestRun | None:
-    """Return the repo's test run: the env setting as a command, else the gate detected without the ``removed`` paths, in the tree of ``ref`` where given, else None."""
-    configured = os.environ.get(TEST_COMMAND_ENV)
-    return (
-        _from_command(configured)
-        if configured
-        else ref_gate(toplevel, ref)
-        if ref
-        else _detected_gate(toplevel, removed or set())
-    )
-
-
-def _run_fingerprint(toplevel: Path) -> str:
-    """Return the tree fingerprint with the versions of the tools of each lockfile."""
-    tools = [
-        tool
-        for lockfile, lockfile_tools in _LOCKFILE_TOOLS.items()
-        if (toplevel / lockfile).exists()
-        for tool in lockfile_tools
-    ]
-    return tree_fingerprint(toplevel, tools)
-
-
-def _run_key(toplevel: Path, directory: str, words: list[str]) -> str:
-    """Return the receipt key of a test run: its directory relative to the repo, then its command."""
-    return (
-        f"{os.path.relpath(os.path.realpath(directory), toplevel)}\0{shlex.join(words)}"
-    )
-
-
-def _gate_words(words: list[str]) -> list[str]:
-    """Drop a leading `timeout [options] <duration>` and `env` with only `-i`, `-u <name>` or `<name>=<value>` from the words."""
-    if not words:
-        return words
-    if words[0] == "env":
-        index = 1
-        while index < len(words):
-            word = words[index]
-            if word in _ENV_VALUE_OPTIONS:
-                index += 2
-            elif (
-                word in _ENV_FLAGS
-                or word.startswith("--unset=")
-                or (not word.startswith("-") and "=" in word)
-            ):
-                index += 1
-            else:
-                break
-        rest = words[index:]
-        return _gate_words(rest) if rest and not rest[0].startswith("-") else words
-    if words[0] != "timeout":
-        return words
-    index = 1
-    while index < len(words) and words[index].startswith("-"):
-        index += 2 if words[index] in _TIMEOUT_VALUE_OPTIONS else 1
-    return _gate_words(words[index + 1 :])
-
-
-def _without_uv_run_options(words: list[str]) -> list[str]:
-    """Drop the lockfile or sync options that directly follow a leading `uv run`."""
-    if words[:2] != ["uv", "run"]:
-        return words
-    index = 2
-    while index < len(words) and words[index] in _UV_RUN_OPTIONS:
-        index += 1
-    return [*words[:2], *words[index:]]
-
-
-def _just_with_uv_run(words: list[str]) -> bool:
-    """Report whether the words are `just --set uv_run <value>` with a value of `uv run` and only lockfile or sync options."""
-    if len(words) != 4 or words[:3] != ["just", "--set", "uv_run"]:
-        return False
-    value = words[3].split()
-    return value[:2] == ["uv", "run"] and _UV_RUN_OPTIONS.issuperset(value[2:])
-
-
-def _decided(
-    commands: list[ParsedCommand], line: str, tool_result: str | None, *, started: bool
-) -> list[int]:
-    """Return the indexes of the unpiped steps whose result decides the shell call: the last step, every step joined by `&&` that only read-only steps writing no file follow, or the only simple command after the last `;` or newline before the first `; echo` of its exit status, redirected to a file, whose printed line in the result shows 0, unchecked where the call has only started. That line is the last one, or the first one where more steps follow the echo, and those steps do not count against the run when the run sends both streams to a file."""
-    steps = [index for index, cmd in enumerate(commands) if cmd.name != "cd"]
-    echoed = _exit_echo(commands, line)
-    end = len(commands)
-    if steps and echoed:
-        separator, echo_start, status_line = echoed
-        start = _echoed_step_start(line, separator, echo_start)
-        steps = [i for i in steps if start is not None and commands[i].name_end > start]
-        if len(steps) < 2 or not commands[steps[0]].redirect_outputs:
-            return []
-        later = (end := steps[1] + 1) < len(commands)
-        codes = status_line.findall(tool_result or "")
-        if (later and not _BOTH_STREAMS.search(line[start:separator])) or (
-            not started and (codes[:1] if later else codes[-1:]) != ["0"]
-        ):
-            return []
-        steps = steps[:1]
-    elif _UNCHAINED.search(line):
-        steps = steps[-1:]
-    return [
-        index
-        for index in steps
-        if not commands[index].piped_from
-        and not any(other.piped_from is commands[index] for other in commands)
-        and not any(
-            later.name not in _READ_ONLY_AFTER_TEST
-            or any(target != "/dev/null" for target in later.redirect_outputs)
-            for later in commands[index + 1 : end]
-        )
-    ]
-
-
-def _is_operator(node: Any, *ops: str) -> bool:
-    """Report whether the bashlex node is one of the operators ``ops``."""
-    return node is not None and node.kind == "operator" and node.op in ops
-
-
-def _exit_echo(
-    commands: list[ParsedCommand], line: str
-) -> tuple[int, int, re.Pattern[str]] | None:
-    """Return the `;` or newline before the first `echo` of the exit status, where that echo starts, and the pattern of the line it prints with the status as its group, or None. The echo prints `$?` directly, or a variable set to `$?` in the step before it, once in its words, and writes to no file."""
-    for cmd in commands[1:]:
-        echo_start = cmd.name_end - len(cmd.typed_name or cmd.name)
-        separator = _EXIT_SEPARATOR.search(line, 0, echo_start)
-        if cmd.name != "echo" or cmd.redirect_outputs or not separator:
-            continue
-        name = separator[1]
-        text = " ".join(cmd.words)
-        status = re.compile(rf"\$(?:\{{{name}\}}|{name}\b)" if name else r"\$\?")
-        if len(parts := status.split(text)) == 2:
-            line_pattern = rf"(?m)^{re.escape(parts[0])}(\d+){re.escape(parts[1])}$"
-            return separator.start(), echo_start, re.compile(line_pattern)
-    return None
-
-
-def _echoed_step_start(line: str, separator: int, echo_start: int) -> int | None:
-    """Return where the step before the `; echo` at ``separator`` starts, or None unless that step is one simple command that only `;`, a newline or `<setup> ... &&` steps separate from earlier steps, where each setup command is in ``_SILENT_SETUP`` with no redirect or substitution. Where steps follow the echo, only setup steps may come before the run."""
-    if (nodes := shell_nodes(line)) is None:
-        return None
-    parts: list[Any] = []
-    for node in nodes:
-        parts += [None, *(node.parts if node.kind == "list" else [node])]
-    starts = [-1 if part is None else part.pos[0] for part in parts]
-    echo = next((i for i, pos in enumerate(starts) if pos > separator), len(parts))
-    before = echo - 3
-    while (
-        before > 1
-        and _is_operator(parts[before], "&&")
-        and getattr(parts[before - 1], "kind", None) == "command"
-        and getattr(parts[before - 1].parts[0], "word", None) in _SILENT_SETUP
-        and not re.search(r"[<>`]|\$\(", line[slice(*parts[before - 1].pos)])
-    ):
-        before -= 2
-    if before < 0 or not all(
-        part is None or _is_operator(part, ";", "\n")
-        for part in (parts[before], parts[echo - 1])
-    ):
-        return None
-    step = parts[echo - 2]
-    alone = not before or starts[-1] == echo_start
-    return step.pos[0] if alone and getattr(step, "kind", None) == "command" else None
-
-
-def _step(
-    commands: list[ParsedCommand], index: int, roots: list[str]
-) -> tuple[Path, str, list[str]] | None:
-    """Return the repo top level, directory and gate words of the command at ``index``, or None outside a repo. The words name the program as typed, or by its basename where only that matches the gate."""
-    cmd = commands[index]
-    directory = effective_cwd(commands, index, roots[0] if roots else os.getcwd())
-    repo = _repo(directory)
-    if not repo:
-        return None
-    typed, base = (
-        _gate_words([name, *cmd.words])
-        for name in (cmd.typed_name or cmd.name, cmd.name)
-    )
-    gate = typed != base and _test_gate(repo[0])
-    return (
-        repo[0],
-        directory,
-        base if gate and not gate.matches(typed) and gate.matches(base) else typed,
-    )
-
-
-def _gate_run(
-    commands: list[ParsedCommand], index: int, roots: list[str]
-) -> tuple[Path, str, list[str]] | None:
-    """Return the repo top level, directory and words of the command at ``index`` where it is the repo's test run, else None."""
-    step = _step(commands, index, roots)
-    gate = step and _test_gate(step[0])
-    return step if step and gate and gate.matches(step[2]) else None
-
-
-def _git_diff(toplevel: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
-    """Run `git diff` between the index and working tree of the repo, without external diff or text conversion."""
-    return subprocess.run(
-        ["git", "-C", str(toplevel), "diff", "--no-ext-diff", "--no-textconv", *args],
-        capture_output=True,
-        check=False,
-        env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
-    )
-
-
-def _unstaged(toplevel: Path) -> dict[str, str]:
-    """Return a hash of the working tree content and mode of each tracked file whose content or mode differs from the index."""
-    # shortcut: hashes every unstaged file twice (git blob and sha256) on each marked shell call, so large unstaged binaries slow each call; hash by stat (size, mtime) once that cost shows up.
-    git = ["git", "-C", str(toplevel)]
-    run = partial(subprocess.run, capture_output=True, check=False)
-    fields = os.fsdecode(run([*git, "diff-files", "-z"]).stdout).split("\0")
-    entries = {
-        name: meta[1:].split(" ")
-        for meta, name in zip(fields[::2], fields[1::2], strict=False)
-    }
-    present = [
-        (name, blob)
-        for name, (old_mode, new_mode, blob, *_) in entries.items()
-        if old_mode == new_mode
-        and new_mode in ("100644", "100755")
-        and not {"\n", "\r"} & set(name)
-        and not name.startswith('"')
-        and (toplevel / name).is_file()
-    ]
-    touched: set[str] = set()
-    if present:
-        hashed = run(
-            [*git, "hash-object", "--stdin-paths"],
-            input=os.fsencode("\n".join(name for name, _ in present)),
-        )
-        worktree = os.fsdecode(hashed.stdout).split()
-        if hashed.returncode == 0 and len(worktree) == len(present):
-            touched = {
-                name
-                for (name, blob), new in zip(present, worktree, strict=True)
-                if blob == new
-            }
-    return {
-        name: hashlib.sha256(
-            b"file\0" + new_mode.encode() + b"\0" + path.read_bytes()
-            if path.is_file()
-            else b"none"
-        ).hexdigest()
-        for name, (_, new_mode, *_) in entries.items()
-        if name not in touched and (path := toplevel / name)
-    }
-
-
-def _add_mark(key: str, snapshot: dict[str, str], old: str | None) -> str:
-    """Return the stored start snapshots with the snapshot under the key as the latest, dropping the oldest ones past the size budget."""
-    marks = {k: v for k, v in json.loads(old or "{}").items() if k != key} | {
-        key: snapshot
-    }
-    while len(marks) > 1 and len(json.dumps(marks)) > _MARKS_CHARS:
-        del marks[next(iter(marks))]
-    return json.dumps(marks)
-
-
-def _drop_mark(key: str, old: str | None) -> str:
-    """Return the stored start snapshots without the one under the key."""
-    return json.dumps({k: v for k, v in json.loads(old or "{}").items() if k != key})
-
-
-def _change_paths(added: set[str], removed: set[str], old: str | None) -> str:
-    """Return the stored paths with the added ones and without the removed ones."""
-    return json.dumps(sorted({*json.loads(old or "[]"), *added} - removed))
-
-
-def _dirty(toplevel: Path) -> bool:
-    """Report whether the repo has uncommitted or untracked changes."""
-    status = subprocess.run(
-        ["git", "-C", str(toplevel), "status", "--porcelain"],
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
-    )
-    return bool(status.stdout.strip())
-
-
-def _git_out(toplevel: Path, *args: str) -> str | None:
-    """Return a git command's stripped output, or None where it fails."""
-    result = subprocess.run(
-        ["git", "-C", str(toplevel), *args], capture_output=True, text=True, check=False
-    )
-    return result.stdout.strip() if result.returncode == 0 else None
-
-
-def _push_remote(toplevel: Path) -> str:
-    """Return the remote a git push that names none sends to, as git picks it for the current branch."""
-    branch = _git_out(toplevel, "symbolic-ref", "-q", "--short", "HEAD")
-    keys = [
-        f"branch.{branch}.pushRemote",
-        "remote.pushDefault",
-        f"branch.{branch}.remote",
-    ]
-    return next(
-        (remote for key in keys if (remote := _git_out(toplevel, "config", key))),
-        "origin",
-    )
-
-
-def _push_refspecs(toplevel: Path, words: list[str]) -> tuple[str, list[str]]:
-    """Return the remote and the refspecs a git push sends, with `HEAD` for a push that names none, and none for a delete or a push of refs by option."""
-    positional: list[str] = []
-    by_option = False
-    args = iter(words[subcommand_at(words) + 1 :])
-    for word in args:
-        if word in ("-d", "--delete"):
-            return "", []
-        by_option = by_option or word in _PUSH_REF_OPTIONS
-        if word in _PUSH_VALUE_OPTIONS:
-            next(args, "")
-        elif not word.startswith("-"):
-            positional.append(word)
-    refspecs = positional[1:] or ([] if by_option else ["HEAD"])
-    return (positional[0] if positional else _push_remote(toplevel)), refspecs
-
-
-def _push_target(toplevel: Path, refspec: str) -> tuple[str, str] | None:
-    """Return the source and the destination branch of a refspec, or None where it sends no commit to a branch."""
-    source, colon, destination = refspec.removeprefix("+").partition(":")
-    if not colon:
-        destination = source
-        if source in ("HEAD", "@"):
-            destination = (
-                _git_out(toplevel, "symbolic-ref", "-q", "--short", "HEAD") or ""
-            )
-    branch = destination.removeprefix("refs/heads/")
-    tag = f"refs/tags/{source.removeprefix('refs/tags/')}"
-    if (
-        not source
-        or not branch
-        or branch.startswith("refs/")
-        or _git_out(toplevel, "rev-parse", "--verify", "-q", tag)
-    ):
-        return None
-    return source, branch
-
-
-def _quality_block(toplevel: Path) -> str | None:
-    from .quality_gate import quality_block
-
-    return quality_block(toplevel, gate_label(toplevel))
-
-
-def _unreviewed(toplevel: Path, refspecs: list[str]) -> bool:
-    """Report whether a refspec sends a branch other than `origin/HEAD`'s whose diff against it had no clean review.
-
-    shortcut: an `--all` or `--mirror` push goes unchecked, upgrade when such a push skips a review.
-    """
-    default = _git_out(toplevel, "rev-parse", "--abbrev-ref", "origin/HEAD") or ""
-    return any(
-        target[1] != default.partition("/")[2] and not reviewed(toplevel, target[0])
-        for spec in refspecs
-        if (target := _push_target(toplevel, spec))
-    )
-
-
-def _emptied_branch(toplevel: Path, remote: str, refspec: str) -> str | None:
-    """Return a message where the refspec sends a commit with nothing beyond the remote default branch to another remote branch that holds commits beyond it, else None.
-
-    shortcut: reads the remote from its remote-tracking refs, so a URL remote, a remote without `<remote>/HEAD` or `origin/HEAD`, a branch not fetched yet and an `--all` or `--mirror` push go unchecked, upgrade when such a push empties a PR branch.
-    """
-    target = _push_target(toplevel, refspec)
-    default = _git_out(
-        toplevel, "rev-parse", "--abbrev-ref", f"{remote}/HEAD"
-    ) or _git_out(toplevel, "rev-parse", "--abbrev-ref", "origin/HEAD")
-    if not target or not default or target[1] == default.partition("/")[2]:
-        return None
-    source, branch = target
-    lost = _git_out(
-        toplevel,
-        "rev-list",
-        "--count",
-        f"refs/remotes/{remote}/{branch}",
-        "--not",
-        default,
-    )
-    ahead = _git_out(toplevel, "rev-list", "--count", source, "--not", default)
-    if lost in (None, "0") or ahead != "0":
-        return None
-    return f"MUST NOT git push {refspec}: {source} holds no commits beyond {default}, so the push would drop {remote}/{branch}'s commits and close its PR. If this reset is intentional, run the exact same command again to proceed."
-
-
-def _blocked_once(store: str, toplevel: Path, command: str) -> bool:
-    """Report whether to block the command in the repo: True the first time, False when it runs again right after its block."""
-    retries = ReceiptStore(home.state_dir(store))
-    if retries.fresh(toplevel, command):
-        retries.record(toplevel, "")
-        return False
-    retries.record(toplevel, command)
-    return True
-
-
-def _push_block(repo: tuple[Path, Path], words: list[str], command: str) -> str | None:
-    """Return a block message where a git push sends HEAD mid-operation, or empties a remote branch unless the command runs again right after its block, else None."""
-    remote, refspecs = _push_refspecs(repo[0], words)
-    if any((repo[1] / marker).exists() for marker in _PUSH_IN_PROGRESS) and any(
-        spec.removeprefix("+").startswith(("HEAD", "@")) for spec in refspecs
-    ):
-        return "MUST finish or abort the rebase, merge, cherry-pick, revert or bisect in progress before git push of HEAD: HEAD is not the branch's real tip yet."
-    emptied = next(
-        (
-            block
-            for spec in refspecs
-            if (block := _emptied_branch(repo[0], remote, spec))
-        ),
-        None,
-    )
-    return (
-        emptied
-        if emptied and _blocked_once("empty-push-blocks.json", repo[0], command)
-        else None
-    )
 
 
 def _git_verb(cmd: ParsedCommand) -> str | None:
@@ -688,220 +112,6 @@ def _git_verb(cmd: ParsedCommand) -> str | None:
         return None
     subcommand = cmd.words[subcommand_at(cmd.words) :][:1]
     return subcommand[0] if subcommand in (["commit"], ["push"]) else None
-
-
-_ADD_SHORT_OPTIONS = {
-    "n": "dry-run",
-    "v": "verbose",
-    "i": "interactive",
-    "p": "patch",
-    "e": "edit",
-    "f": "force",
-    "u": "update",
-    "N": "intent-to-add",
-    "A": "all",
-}
-_ADD_OPTIONS = OptionSpec(
-    _ADD_SHORT_OPTIONS,
-    (
-        *_ADD_SHORT_OPTIONS.values(),
-        *("renormalize", "ignore-removal", "refresh", "ignore-errors"),
-        *("ignore-missing", "sparse", "chmod", "pathspec-from-file"),
-        "pathspec-file-nul",
-    ),
-    frozenset({"chmod", "pathspec-from-file"}),
-)
-_RM_SHORT_OPTIONS = {"n": "dry-run", "r": "recursive", "f": "force", "q": "quiet"}
-_RM_OPTIONS = OptionSpec(
-    _RM_SHORT_OPTIONS,
-    (
-        *_RM_SHORT_OPTIONS.values(),
-        *("cached", "ignore-unmatch", "sparse", "pathspec-from-file"),
-        "pathspec-file-nul",
-    ),
-    frozenset({"pathspec-from-file"}),
-)
-
-
-def _removed_earlier(
-    command: str,
-    commands: list[ParsedCommand],
-    index: int,
-    roots: list[str],
-    toplevel: Path,
-) -> set[str]:
-    """Return the repo-relative names of the tracked files that the `git rm` steps right before the command at ``index`` delete from disk, in the repo at ``toplevel``.
-
-    Only `git rm`, `git add` and `cd` steps may sit between such a removal and the command, in a line of simple commands joined to it by `&&`.
-    A negated step, or one with an assignment or a substitution, ends the scan. A dry run, a removal from the index alone or one with a glob counts for none.
-    """
-    removed: set[str] = set()
-    steps = _chained_steps(command, index)
-    if steps is None:
-        return removed
-    for earlier in reversed(range(index)):
-        cmd = commands[earlier]
-        if (
-            steps[earlier].kind != "command"
-            or _kinds(steps[earlier]) & _UNSAFE_STEP_KINDS
-        ):
-            break
-        if cmd.name == "cd":
-            continue
-        words = cmd.words[subcommand_at(cmd.words) :]
-        if cmd.name != "git" or words[:1] not in (["rm"], ["add"]):
-            break
-        directory = git_directory(commands, earlier, roots)
-        repo = _repo(directory)
-        parsed = _RM_OPTIONS.parse(words[1:])
-        if words[0] == "add" or not repo or repo[0] != toplevel or not parsed:
-            continue
-        if (
-            parsed[1]
-            and not parsed[0] & {"dry-run", "cached", "pathspec-from-file"}
-            and not any(set(pathspec) & set("*?[") for pathspec in parsed[1])
-        ):
-            removed |= _ls_files(directory, "--", *parsed[1])
-    return removed
-
-
-def _and_chain(command: str, count: int) -> list[Any] | None:
-    """Return the bashlex nodes of the line's first ``count`` simple commands, or None unless `&&` alone joins them."""
-    nodes = shell_nodes(command)
-    if nodes is None or len(nodes) != 1:
-        return None
-    parts = nodes[0].parts if nodes[0].kind == "list" else [nodes[0]]
-    leading = parts[: 2 * count - 1]
-    commands = leading[::2]
-    return (
-        commands
-        if len(commands) == count
-        and all(part.kind == "command" for part in commands)
-        and all(part.kind == "operator" and part.op == "&&" for part in leading[1::2])
-        else None
-    )
-
-
-def _kinds(node: Any) -> set[str]:
-    """Return the kinds of the bashlex node and of every node inside it, leaving out a `$(cat <<EOF ...)` substitution, which only prints its heredoc."""
-    import bashlex.ast  # type: ignore[import-untyped]
-
-    kinds: set[str] = set()
-
-    class Collect(bashlex.ast.nodevisitor):  # type: ignore[misc]
-        def visitnode(self, n: Any) -> None:
-            parts = getattr(getattr(n, "command", None), "parts", [])
-            if not (
-                n.kind == "commandsubstitution"
-                and [part.kind for part in parts] == ["word", "redirect"]
-                and parts[0].word == "cat"
-                and parts[1].type in ("<<", "<<-")
-            ):
-                kinds.add(n.kind)
-
-    Collect().visit(node)
-    return kinds
-
-
-def _ls_files(directory: str, *args: str) -> set[str]:
-    """Return the repo-relative names `git ls-files` lists in the directory, or none where it fails."""
-    listed = subprocess.run(
-        ["git", "-C", directory, "ls-files", "--full-name", "-z", *args],
-        capture_output=True,
-        check=False,
-    )
-    return (
-        {name for name in os.fsdecode(listed.stdout).split("\0") if name}
-        if listed.returncode == 0
-        else set()
-    )
-
-
-def _named(names: set[str]) -> str:
-    """Return the names as a list of code spans, with undecodable bytes escaped."""
-    return ", ".join(
-        f"`{os.fsencode(name).decode(errors='backslashreplace')}`"
-        for name in sorted(names)
-    )
-
-
-def _stage(toplevel: Path, names: set[str]) -> bool:
-    """Stage the names in the repo and report whether git accepted them."""
-    pathspecs = [f":(literal){name}" for name in sorted(names)]
-    return not subprocess.run(
-        ["git", "-C", str(toplevel), "add", "--", *pathspecs],
-        capture_output=True,
-        check=False,
-    ).returncode
-
-
-def _chained_steps(command: str, index: int) -> list[Any] | None:
-    """Return the bashlex nodes of the line's simple commands up to the one at ``index``, or None unless `&&` alone joins them and that command has no assignment or substitution."""
-    steps = _and_chain(command, index + 1)
-    if steps is None or _kinds(steps[index]) & _UNSAFE_STEP_KINDS:
-        return None
-    return steps
-
-
-def _left_out(directory: str, words: list[str], names: set[str]) -> set[str]:
-    """Return the names a `git commit` with the arguments leaves out of the commit, by its pathspecs."""
-    parsed = COMMIT_OPTIONS.parse(words)
-    if parsed is None or "pathspec-from-file" in parsed[0]:
-        return names
-    options, pathspecs = parsed
-    if not pathspecs or "include" in options:
-        return set()
-    return names - _ls_files(directory, "--", *pathspecs)
-
-
-def _staged_by_commit(directory: str, words: list[str]) -> set[str]:
-    """Return the repo-relative names of the tracked, changed files that a `git commit -a` with the arguments stages."""
-    parsed = COMMIT_OPTIONS.parse(words)
-    if parsed is None or "all" not in parsed[0] or parsed[1]:
-        return set()
-    return _ls_files(directory, "-m", "--", ":/")
-
-
-def _added_earlier(
-    command: str,
-    commands: list[ParsedCommand],
-    index: int,
-    roots: list[str],
-    toplevel: Path,
-) -> set[str]:
-    """Return the repo-relative names of the tracked, changed files that the `git add` steps right before the command at ``index`` stage in full.
-
-    Only `git add` and `cd` steps may sit between such an add and the command, in a line of simple commands joined to it by `&&`.
-    An add that edits the index by hand counts for none.
-    Neither does any add before a step, or the command itself, with an assignment or a substitution.
-    """
-    added: set[str] = set()
-    steps = _chained_steps(command, index)
-    if steps is None:
-        return added
-    for earlier in reversed(range(index)):
-        cmd = commands[earlier]
-        if _kinds(steps[earlier]) & _UNSAFE_STEP_KINDS:
-            break
-        if cmd.name == "cd":
-            continue
-        words = cmd.words[subcommand_at(cmd.words) :]
-        if cmd.name != "git" or words[:1] != ["add"]:
-            break
-        directory = git_directory(commands, earlier, roots)
-        repo = _repo(directory)
-        parsed = _ADD_OPTIONS.parse(words[1:])
-        if not parsed or parsed[0] & _INDEX_EDITING_ADD_OPTIONS:
-            break
-        if not repo or repo[0] != toplevel:
-            continue
-        options, pathspecs = parsed
-        if options & _PARTIAL_ADD_OPTIONS or not (
-            pathspecs or options & _WHOLE_TREE_ADD_OPTIONS
-        ):
-            continue
-        added |= _ls_files(directory, "-m", "--", *(pathspecs or [":/"]))
-    return added
 
 
 class CommitGuard(GatePlugin):
