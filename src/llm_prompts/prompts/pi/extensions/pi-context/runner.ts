@@ -98,6 +98,8 @@ export class RpcChild {
 	private busy = false;
 	private inTurn = false;
 	private prompted = false;
+	/** The `MemoryMax=<bytes>` property of the child's scope, where it runs in a capped one. */
+	private memoryCap: string | undefined;
 	/** Steering messages that arrived before the first prompt, sent once the child takes it. */
 	private early: string[] | undefined = [];
 	/** The held steering messages that the child did not take. */
@@ -113,6 +115,7 @@ export class RpcChild {
 		const argv = [...(options.command ?? [process.execPath, process.argv[1] ?? "pi"]), ...options.args];
 		const capped = options.limits ? (options.cap ?? capCommand)(argv, options.limits) : undefined;
 		this.releaseScope = capped?.release;
+		this.memoryCap = capped?.command.find((arg) => arg.startsWith("MemoryMax="));
 		const [executable, ...args] = capped?.command ?? argv;
 		this.child = spawn(executable, args, {
 			cwd: options.cwd,
@@ -267,7 +270,8 @@ export class RpcChild {
 
 	private endReason(): string {
 		const { code, signal, reason } = this.ended ?? {};
-		const how = reason ?? `child exited (code ${code}${signal ? `, signal ${signal}` : ""})`;
+		let how = reason ?? `child exited (code ${code}${signal ? `, signal ${signal}` : ""})`;
+		if (!reason && signal === "SIGKILL" && this.memoryCap) how += `, most likely killed for going over its scope's memory cap (${this.memoryCap})`;
 		return this.stderrTail ? `${how}: ${this.stderrTail.trim()}` : how;
 	}
 
