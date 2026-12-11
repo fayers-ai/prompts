@@ -82,16 +82,20 @@ def _contribute_target(name: str) -> tuple[Path, str]:
     """Resolve the checkout path and repo-relative prompts prefix for a configured tool.
 
     Args:
-        name: The tool name to look up in config, e.g. "llm-prompts".
+        name: The tool to look up in config: a package name such as
+            "llm-prompts", or a shipped tool's id such as "memory".
 
     Returns:
         The local checkout path and the repo-relative prompts-dir prefix
         (e.g. "src/llm_prompts/prompts/"), trailing slash included.
     """
+    from llm_prompts.names import HOOKS, MEMORY, PROMPTS
     from llm_prompts.tools.setup import _expand, _is_local_path, _load_config
 
+    by_repo = {t.repo: t.package for t in (PROMPTS, HOOKS, MEMORY)}
+    wanted = {name, by_repo.get(name, name)}
     for tool in _load_config():
-        if str(tool.get("name", "")) == name:
+        if str(tool.get("name", "")) in wanted:
             source = str(tool.get("source", ""))
             if not _is_local_path(source):
                 print(
