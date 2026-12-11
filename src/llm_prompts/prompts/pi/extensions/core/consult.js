@@ -10,11 +10,16 @@ export const CONSULT_DESCRIPTION =
 export const QUESTION_DESCRIPTION = "The question for the expert.";
 export const EVIDENCE_DESCRIPTION = `Every excerpt the expert needs, at most ${MAX_EVIDENCE_BYTES} bytes in total. It cannot see the session.`;
 
+const PLACEHOLDER = /^(\$\([^()]*\)|\$\{?\w+\}?|<[^<>]+>)$/;
+
 /**
- * Throws when the evidence is over the byte limit.
+ * Throws when the evidence is over the byte limit, or an item is only an unexpanded placeholder such as `$(cat file)`.
  * @param {string[]} evidence
  */
 export function checkEvidence(evidence) {
+	evidence.forEach((text, index) => {
+		if (PLACEHOLDER.test(text.trim())) throw new Error(`evidence ${index + 1} is only the placeholder ${text.trim()}: paste the real text`);
+	});
 	const encoder = new TextEncoder();
 	const size = evidence.reduce((total, text) => total + encoder.encode(text).length, 0);
 	if (size > MAX_EVIDENCE_BYTES) throw new Error(`evidence is ${size} bytes, over the ${MAX_EVIDENCE_BYTES} limit`);
