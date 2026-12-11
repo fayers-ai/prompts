@@ -56,6 +56,10 @@ targets: claude-code, pi
 {% elif has_command("herdr") %}
 - MUST NOT say a message reached a peer until you confirm it: `herdr pane read <id>` shows the prompt submitted.
 {% endif %}
+{% if has_command("hc") %}
+- `hc ls` lists your own terminal, `$HC_TERMINAL_ID`. MUST NOT `hc send` to it.
+- `hc send --if` accepts only `idle` or `working`. MUST NOT pass it any other status.
+{% endif %}
 {% else %}
 - A cross-session exchange belongs to the main thread: a delegate's send goes out under the session's address and any reply lands there, not with the delegate,
   so it MUST report back, found work included, and let main send.
