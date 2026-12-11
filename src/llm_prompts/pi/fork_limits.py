@@ -13,7 +13,8 @@ from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import read_config
 from .afk import afk_factor
 from .context_settings import pace_minutes
-from .watchers.overlay import with_overlay_watchers
+from .watchers.migrate import migrate_watcher_settings
+from .watchers.overlay import custom_entries, with_overlay_watchers
 
 PROJECT_KEYS = {
     "work.max_in_flight": "maxWork",
@@ -31,31 +32,17 @@ CHECKPOINT_KEYS = {
 """The ``[context]`` key of each pi ``settings.json`` ``llmPrompts.checkpoint`` value."""
 
 
-def memory_watcher(config: dict[str, Any]) -> dict[str, Any]:
+def memory_watcher() -> dict[str, Any]:
     """Return the memory watcher's ``forks.json`` keys.
 
-    An unset ``memory.watcher`` is on where the old ``maintenance.watcher_memories`` is ``suggest``,
-    with ``maintenance.watcher_model`` and ``maintenance.watcher_budget_usd`` where its own ones are unset.
     An explicit ``memory.watcher_budget_usd = 0`` stays uncapped.
     """
     from ..config.settings import configured
 
-    memory = config.get("memory", {})
-    migrated = (
-        "watcher" not in memory
-        and config.get("maintenance", {}).get("watcher_memories") == "suggest"
-    )
     return {
-        "memoryWatcher": configured("memory.watcher") or migrated or None,
-        "memoryWatcherModel": configured("memory.watcher_model")
-        or (migrated and configured("maintenance.watcher_model"))
-        or None,
-        "memoryWatcherBudgetUsd": (
-            configured("memory.watcher_budget_usd")
-            if "watcher_budget_usd" in memory or not migrated
-            else configured("maintenance.watcher_budget_usd")
-        )
-        or None,
+        "memoryWatcher": configured("memory.watcher") or None,
+        "memoryWatcherModel": configured("memory.watcher_model") or None,
+        "memoryWatcherBudgetUsd": configured("memory.watcher_budget_usd") or None,
     }
 
 
@@ -68,50 +55,50 @@ CLAUDE_WORK_FLAGS = {
 
 
 def work_watcher(model: str | None = None) -> dict[str, Any]:
-    """Return the work watcher's ``forks.json`` keys, with ``model`` in place of ``work.watcher_model`` where given."""
+    """Return the work watcher's ``forks.json`` keys, with ``model`` in place of ``watcher.work_model`` where given."""
     from ..config.settings import configured
 
     return {
-        "workWatcher": configured("work.watcher") or None,
-        "workWatcherModel": model or configured("work.watcher_model") or None,
-        "workWatcherBudgetUsd": configured("work.watcher_budget_usd") or None,
-        "workWatcherDryRun": None if configured("work.watcher_dry_run") else False,
+        "workWatcher": configured("watcher.work") or None,
+        "workWatcherModel": model or configured("watcher.work_model") or None,
+        "workWatcherBudgetUsd": configured("watcher.work_budget_usd") or None,
+        "workWatcherDryRun": None if configured("watcher.work_dry_run") else False,
     }
 
 
 def agreeability_watcher(model: str | None = None) -> dict[str, Any]:
-    """Return the agreeability watcher's ``forks.json`` keys, with ``model`` in place of ``agreeability.watcher_model`` where given."""
+    """Return the agreeability watcher's ``forks.json`` keys, with ``model`` in place of ``watcher.agreeability_model`` where given."""
     from ..config.settings import configured
 
     return {
-        "agreeabilityWatcher": configured("agreeability.watcher") or None,
+        "agreeabilityWatcher": configured("watcher.agreeability") or None,
         "agreeabilityWatcherModel": model
-        or configured("agreeability.watcher_model")
+        or configured("watcher.agreeability_model")
         or None,
-        "agreeabilityWatcherBudgetUsd": configured("agreeability.watcher_budget_usd")
+        "agreeabilityWatcherBudgetUsd": configured("watcher.agreeability_budget_usd")
         or None,
     }
 
 
 WATCHER_SCOPES = ("lead", "maintenance")
-"""Where a ``[[watchers]]`` entry runs: every lead session, or maintenance mode only."""
+"""Where a ``[[watcher.custom]]`` entry runs: every lead session, or maintenance mode only."""
 
 WATCHER_TRIGGERS = ("turn", "user_message")
-"""When a ``[[watchers]]`` entry runs: at the end of each turn, or on each user message."""
+"""When a ``[[watcher.custom]]`` entry runs: at the end of each turn, or on each user message."""
 
 
 FINDINGS_ERROR = (
-    "needs one [[watchers.findings]] table per finding, each with a name and"
-    " a look_for text, or a [watchers.flags] table of finding names to what each"
+    "needs one [[watcher.custom.findings]] table per finding, each with a name and"
+    " a look_for text, or a [watcher.custom.flags] table of finding names to what each"
     " looks for"
 )
-"""The problem with a ``[[watchers]]`` entry that lists no valid findings."""
+"""The problem with a ``[[watcher.custom]]`` entry that lists no valid findings."""
 
 
 def watcher_flags(entry: dict[str, Any]) -> dict[str, str] | None:
-    """Return a ``[[watchers]]`` entry's finding names mapped to what each looks for, or None when malformed.
+    """Return a ``[[watcher.custom]]`` entry's finding names mapped to what each looks for, or None when malformed.
 
-    The entry lists them as ``[[watchers.findings]]`` tables, or as a ``[watchers.flags]`` table.
+    The entry lists them as ``[[watcher.custom.findings]]`` tables, or as a ``[watcher.custom.flags]`` table.
     """
     findings = entry.get("findings")
     if findings is None:
@@ -138,15 +125,15 @@ def watcher_flags(entry: dict[str, Any]) -> dict[str, str] | None:
 
 
 def watcher_errors(config: dict[str, Any]) -> list[str]:
-    """Return the problems with each ``[[watchers]]`` entry of a parsed config."""
-    entries = config.get("watchers", [])
+    """Return the problems with each ``[[watcher.custom]]`` entry of a parsed config."""
+    entries = custom_entries(config)
     if not isinstance(entries, list):
-        return ["[[watchers]] must be a list of tables"]
+        return ["[[watcher.custom]] must be a list of tables"]
     errors = []
     names = {"maintenance", "memory", "distill", "work", "agreeability", "frustration"}
     tooled = {"distill"}
     for index, entry in enumerate(entries):
-        where = f"[[watchers]] entry {index + 1}"
+        where = f"[[watcher.custom]] entry {index + 1}"
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
             errors.append(f"{where} needs a name")
             continue
@@ -180,7 +167,7 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
 
 
 def _before_errors(entry: dict[str, Any], where: str) -> list[str]:
-    """Return the problems with a ``[[watchers]]`` entry's ``before`` tool names."""
+    """Return the problems with a ``[[watcher.custom]]`` entry's ``before`` tool names."""
     before = entry.get("before", [])
     if not (isinstance(before, list) and all(isinstance(t, str) and t for t in before)):
         return [f"{where} before must be a list of tool names"]
@@ -192,7 +179,7 @@ def _before_errors(entry: dict[str, Any], where: str) -> list[str]:
 def _tool_errors(
     entry: dict[str, Any], earlier: set[str], tooled: set[str], where: str
 ) -> list[str]:
-    """Return the problems with a ``[[watchers]]`` entry's tool watcher keys.
+    """Return the problems with a ``[[watcher.custom]]`` entry's tool watcher keys.
 
     ``tooled`` names the built-in and earlier tool watchers, and gains this entry
     when it has tools.
@@ -227,7 +214,7 @@ def _tool_errors(
 
 
 def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """Return each ``[[watchers]]`` entry as pi-context reads it, or None with none."""
+    """Return each ``[[watcher.custom]]`` entry as pi-context reads it, or None with none."""
     if watcher_errors(config):
         return None
     return [
@@ -243,6 +230,11 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
             "sessionEntry": entry.get("session_entry", ""),
             "context": entry.get("context", []),
             "isolate": entry.get("isolate", False),
+            **(
+                {"claude_model": entry["claude_model"]}
+                if "claude_model" in entry
+                else {}
+            ),
             **{
                 key: entry[key]
                 for key in ("tools", "after", "task")
@@ -251,34 +243,31 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
             **({"dryRun": True} if entry.get("dry_run") else {}),
             **({"before": entry["before"]} if entry.get("before") else {}),
         }
-        for entry in config.get("watchers", [])
+        for entry in custom_entries(config)
     ] or None
 
 
 def claude_watchers_json() -> str:
-    """Return the maintenance, memory, ``[[watchers]]`` and compaction keys of ``forks.json`` with each model a Claude Code one, as JSON."""
+    """Return the maintenance, memory, ``[[watcher.custom]]`` and compaction keys of ``forks.json`` with each model a Claude Code one, as JSON."""
     from ..config.settings import configured, configured_list
 
     config = with_overlay_watchers(read_config())
-    claude_model = configured("memory.watcher_claude_model")
+    claude_model = configured("watcher.claude_model")
     values = (
-        memory_watcher(config)
+        memory_watcher()
         | work_watcher(str(claude_model))
         | agreeability_watcher(str(claude_model))
         | {
             "workWatcherFlags": CLAUDE_WORK_FLAGS
-            if configured("work.watcher")
+            if configured("watcher.work")
             else None
         }
         | {
             "memoryWatcherModel": claude_model,
             "watchers": [
-                each | {"model": entry.get("claude_model", claude_model)}
-                for each, entry in zip(
-                    custom_watchers(config) or [],
-                    config.get("watchers", []),
-                    strict=False,
-                )
+                {key: value for key, value in each.items() if key != "claude_model"}
+                | {"model": each.get("claude_model", claude_model)}
+                for each in custom_watchers(config) or []
                 if "tools" not in each
             ]
             or None,
@@ -349,20 +338,24 @@ def fork_limits_json() -> str:
         "maintenanceDir": str(Path(str(dir_)).expanduser().resolve())
         if (dir_ := configured("maintenance.dir"))
         else None,
-        "maintenanceWatcher": configured("maintenance.watcher") or None,
-        "watcherModel": configured("maintenance.watcher_model") or None,
-        "watcherBudgetUsd": configured("maintenance.watcher_budget_usd") or None,
-        "frustrationWatcher": configured("frustration.watcher") or None,
-        "frustrationWatcherModel": configured("frustration.watcher_model") or None,
-        "frustrationWatcherBudgetUsd": configured("frustration.watcher_budget_usd")
+        "maintenanceWatcher": configured("watcher.maintenance") or None,
+        "watcherModel": configured("watcher.maintenance_model") or None,
+        "watcherBudgetUsd": configured("watcher.maintenance_budget_usd") or None,
+        "frustrationWatcher": configured("watcher.frustration") or None,
+        "frustrationWatcherModel": configured("watcher.frustration_model") or None,
+        "frustrationWatcherBudgetUsd": configured("watcher.frustration_budget_usd")
         or None,
-        **memory_watcher(config),
+        **memory_watcher(),
         **work_watcher(),
         **agreeability_watcher(),
         "memoryDistill": configured("memory.distill") or None,
         "memoryDistillBudgetUsd": configured("memory.distill_budget_usd") or None,
-        "watcherExtensions": configured_list("pi.watcher_extensions") or None,
-        "watchers": custom_watchers(config),
+        "watcherExtensions": configured_list("watcher.extensions") or None,
+        "watchers": [
+            {key: value for key, value in each.items() if key != "claude_model"}
+            for each in custom_watchers(config) or []
+        ]
+        or None,
         "issueRepos": configured_list("work.issue_repos") or None,
         "contribute": contribute_setting(),
         "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,
@@ -438,6 +431,9 @@ def migrated_fork_limits_json(settings_file: Path) -> str:
     Returns:
         The ``fork_limits_json`` content.
     """
-    for note in migrate_checkpoint_settings(settings_file):
+    for note in (
+        *migrate_watcher_settings(),
+        *migrate_checkpoint_settings(settings_file),
+    ):
         log("warn", note)
     return fork_limits_json()

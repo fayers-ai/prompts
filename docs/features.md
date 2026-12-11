@@ -37,12 +37,12 @@ Items marked "Off by default" need a setting in `config.toml`. Run `llm-prompts 
 - Watchers are cheap models that read each turn and flag what you describe in `config.toml`. The agent gets each finding by its name, like `forgot instruction`. See [Watchers](reference.md#maintenance-mode).
 
   ```toml
-  [[watchers]]
+  [[watcher.custom]]
   name = "forgetting"
   model = "<provider>/<id>"
 
   # Each finding has a name. Its look_for text tells the model what to look for.
-  [[watchers.findings]]
+  [[watcher.custom.findings]]
   name = "forgot_instruction"
   look_for = "the agent did something the user or a rule told it not to."
   ```

@@ -1,4 +1,4 @@
-"""Overlay ``watchers.toml`` entries merged into the ``[[watchers]]`` config."""
+"""Overlay ``watchers.toml`` entries merged into the ``[[watcher.custom]]`` config."""
 
 from __future__ import annotations
 
@@ -7,6 +7,15 @@ from typing import Any
 
 from llm_prompts.common.console import log
 from llm_prompts.guards.push.submission import prompt_roots
+
+
+def custom_entries(config: dict[str, Any]) -> list[Any]:
+    """Return the ``[[watcher.custom]]`` value of a parsed config.
+
+    An unset value is an empty list.
+    """
+    table = config.get("watcher", {})
+    return table.get("custom", []) if isinstance(table, dict) else []
 
 
 def with_overlay_watchers(config: dict[str, Any]) -> dict[str, Any]:
@@ -19,9 +28,7 @@ def with_overlay_watchers(config: dict[str, Any]) -> dict[str, Any]:
     from llm_prompts.pi.fork_limits import watcher_errors
 
     entries = (
-        [*config.get("watchers", [])]
-        if isinstance(config.get("watchers", []), list)
-        else None
+        [*custom_entries(config)] if isinstance(custom_entries(config), list) else None
     )
     if entries is None:
         return config
@@ -36,9 +43,16 @@ def with_overlay_watchers(config: dict[str, Any]) -> dict[str, Any]:
                 log("warn", f"{root / 'watchers.toml'} skipped: {error}")
             continue
         for entry in found if isinstance(found, list) else []:
-            if problems := watcher_errors({"watchers": [*added, entry]}):
+            if problems := watcher_errors({"watcher": {"custom": [*added, entry]}}):
                 log("warn", f"{root / 'watchers.toml'}: {'; '.join(problems)}")
             elif entry["name"] not in names:
                 names.add(entry.get("name"))
                 added.append(entry)
-    return {**config, "watchers": [*added, *entries]} if added else config
+    return (
+        {
+            **config,
+            "watcher": {**config.get("watcher", {}), "custom": [*added, *entries]},
+        }
+        if added
+        else config
+    )

@@ -183,7 +183,7 @@ describe("maintenance watcher", () => {
 		const { calls, turn, note } = await load({ maintenanceWatcher: true });
 		await turn("hello");
 		assert.equal(calls.length, 0);
-		assert.match((await note())!, /watcher_model is not set/);
+		assert.match((await note())!, /watcher\.maintenance_model is not set/);
 	});
 
 	test("sends only user, assistant and tool result messages, each tool result capped as a whole", async () => {
@@ -233,20 +233,20 @@ describe("maintenance watcher", () => {
 		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.03 }, false, { input: 1, output: 0 });
 		await turn("first", heavy);
 		assert.equal(calls.length, 0);
-		assert.match((await note())!, /watcher_budget_usd is spent/);
+		assert.match((await note())!, /watcher\.maintenance_budget_usd is spent/);
 	});
 
 	test("skips a call whose most cost would overrun the budget", async () => {
 		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.5 }, false, { input: 0, output: 1000 });
 		await turn("first");
 		assert.equal(calls.length, 0);
-		assert.match((await note())!, /watcher_budget_usd is spent/);
+		assert.match((await note())!, /watcher\.maintenance_budget_usd is spent/);
 	});
 
 	test("stops and says so once the budget is spent", async () => {
 		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.01 });
 		await turn("first");
-		assert.match((await note())!, /watcher_budget_usd is spent/);
+		assert.match((await note())!, /watcher\.maintenance_budget_usd is spent/);
 		await turn("second");
 		assert.equal(calls.length, 1);
 		assert.doesNotMatch((await note()) ?? "", /budget/);

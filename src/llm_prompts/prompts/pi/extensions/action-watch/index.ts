@@ -1,6 +1,6 @@
 // Runs each action watcher (a custom watcher with `before` tools) on every call of those tools before the call runs, in a lead or delegate session.
 // Sends the tool name and input to the watcher's cheap model. A finding over the confidence threshold, or a check that fails, asks the user to allow the call once through the permission prompt, and blocks it when the user denies it or the session is headless. The agent cannot allow it. A dry-run watcher only shows a notice. Records each call's usage with `pi.appendUsage`.
-// Config: watchers (each custom watcher's name, label, flags, scope, enabled, model, dryRun and before) in pi-context/forks.json, from `[[watchers]]` in config.toml or an overlay's watchers.toml
+// Config: watchers (each custom watcher's name, label, flags, scope, enabled, model, dryRun and before) in pi-context/forks.json, from `[[watcher.custom]]` in config.toml or an overlay's watchers.toml
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Api, Model, Usage } from "@earendil-works/pi-ai";
 import { actionCall, checkAction, MAX_INPUT_CHARS, MAX_OUTPUT_TOKENS, type Watcher, watcherRegistry } from "../core/watcher/index.js";
