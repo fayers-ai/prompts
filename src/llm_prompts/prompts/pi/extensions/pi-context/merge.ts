@@ -80,6 +80,17 @@ async function addBranchWorktree(repo: string, dir: string, branch: string, from
 	return backup;
 }
 
+/** The last worktree add queued for each git common directory. Git fails a worktree command that reads the files another `git worktree add` is still writing. */
+const worktreeAdds = new Map<string, Promise<unknown>>();
+
+/** Runs `add` once the worktree adds queued before it for the repository at `repo` end. */
+async function oneAtATime<T>(repo: string, add: () => Promise<T>): Promise<T> {
+	const common = await gitOut(repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
+	const added = (worktreeAdds.get(common) ?? Promise.resolve()).then(add, add);
+	worktreeAdds.set(common, added.catch(() => undefined));
+	return added;
+}
+
 /** `dirs/name`, or `dirs/<name>-<n>` when that directory exists. */
 function freeDir(dirs: string, name: string): string {
 	for (let n = 1; ; n++) {
@@ -171,7 +182,7 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 	const provided = await provider()?.create(repo, branch, local ?? left?.from ?? base);
 	if (provided) return { repo, path: provided.path, checkout: await gitOut(provided.gitDir ?? provided.path, "rev-parse", "--show-toplevel"), provided: true, branch, base, snapshot, ...kept };
 	const dir = freeDir(dirs, free);
-	return { repo, path: dir, branch, base, snapshot, ...kept, backup: await addBranchWorktree(repo, dir, branch, local ?? left?.from ?? start ?? base, Boolean(own?.branch)) };
+	return { repo, path: dir, branch, base, snapshot, ...kept, backup: await oneAtATime(repo, () => addBranchWorktree(repo, dir, branch, local ?? left?.from ?? start ?? base, Boolean(own?.branch))) };
 }
 
 /** Has the worktree provider remove a worktree it made. */
