@@ -144,6 +144,19 @@ describe("work", () => {
 		assert.match((await ext.fire("before_agent_start", { prompt: "three" }, ctx))?.message.content, /Stale asks.*a \(no live fork or process on it\), b \(no/);
 	});
 
+	test("a fork waiting for its stub staffs its ask, so the ask is not flagged stale", async () => {
+		const registry = Symbol.for("pi-context.registry");
+		(globalThis as any)[registry] = { all: () => [], live: () => [], waiting: () => [{ name: "cold-a", task: "t", work: "a", stub: "stub-1", role: "reader", startedAt: 0 }], onChange: () => () => {} };
+		try {
+			const { ext, work, ctx } = await load();
+			await ext.fire("session_start", { reason: "startup" }, ctx);
+			await work({ action: "add", key: "a", text: "fix a" });
+			assert.equal(await ext.fire("before_agent_start", { prompt: "one" }, ctx), undefined);
+		} finally {
+			delete (globalThis as any)[registry];
+		}
+	});
+
 	test("start of a queued ask at the cap names the doing asks whose forks finished", async () => {
 		const { work } = await load(1);
 		const registry = Symbol.for("pi-context.registry");

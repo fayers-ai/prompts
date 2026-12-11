@@ -235,8 +235,13 @@ export function mainToolsContext(wake?: () => void): Promise<MainTools | undefin
 /** The file in a team's run dir where the team writes its members' state, for its lead's widget. */
 export const MEMBERS_FILE = "members.json";
 
+/** A cold worker that waits on the build of `stub` before it starts. */
+export type StubWaiter = Pick<Run, "name" | "role" | "agent" | "model" | "task" | "work" | "startedAt" | "endedAt"> & { waitsFor: string };
+
 export class Registry {
 	private runs = new Map<string, Run>();
+	/** The cold workers waiting on a stub build, by name. */
+	readonly stubWaiters = new Map<string, StubWaiter>();
 	/** The restored runs `restore` did not keep, which `unarchive` brings back. */
 	private archived = new Map<string, Run>();
 	private restored: string[] = [];
@@ -283,6 +288,12 @@ export class Registry {
 
 	live(): Run[] {
 		return this.all().filter(isLive);
+	}
+
+	/** The cold workers waiting on a stub build that have no live run yet. */
+	waiting(): StubWaiter[] {
+		const live = new Set(this.live().map((run) => run.name));
+		return [...this.stubWaiters.values()].filter((waiter) => !live.has(waiter.name));
 	}
 
 	onChange(listener: (run: Run) => void): () => void {

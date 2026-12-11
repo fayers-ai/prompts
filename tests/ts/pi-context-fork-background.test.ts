@@ -3,7 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
+import { addAsks } from "./work/asks.ts";
 import { AUTO_RESUME_LIMIT, processStart, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { registerForkList } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/list.ts";
+import { LiveView } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/live-view.ts";
 import { TEAM_TURNS } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/budget.ts";
 import { agentDir, FORKS_FILE, limit, branch, eventually, childStarted, reopen, start, fork, resetForks, SETTLE_MS } from "./fork-harness.ts";
 
@@ -147,6 +150,17 @@ describe("fork tool", () => {
 			assert.match((await launch({ task: "STUB_REPORT", name: "coldwriter", role: "writer", model: "prov/other", target: fs.realpathSync(tempDir("pi-context-cold-writer")) })).content[0].text, /\ncoldwriter starts when stub-\w+ finishes$/); await eventually(() => registryOf().all().find((run) => run.name === "coldwriter")?.state === "done");
 			const shared = fs.realpathSync(tempDir("pi-context-shared-stub")); await launch({ task: "STUB_REPORT", name: "sharedreader", model: "prov/cheap", target: shared }); assert.match((await launch({ task: "STUB_REPORT", name: "sharedwriter", role: "writer", model: "prov/cheap", target: shared })).content[0].text, /^started /); await eventually(() => registryOf().all().find((run) => run.name === "sharedwriter")?.state === "done");
 			fs.writeFileSync(gate, ""); await eventually(() => ["later", "blocked", "sharedreader"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"), SETTLE_MS);
+		});
+
+		test("fork_list shows a cold worker waiting for its stub as queued, naming the stub and its ask", async () => {
+			limit(1); const gate = path.join(agentDir, "gate-stub-list");
+			const { launch } = await start({ task: `STUB_GATE:${gate}`, name: "holder" }, addAsks(agentDir, tempDir("work-stub-list"), ["ask-b"]));
+			await launch({ task: "STUB_REPORT", name: "blocked", model: "prov/cheap", work: "ask-b" });
+			const tools: Record<string, any> = {};
+			registerForkList({ registerTool: (tool: any) => (tools[tool.name] = tool) } as any, new LiveView());
+			const text = await tools.fork_list.execute("l", {}, undefined, undefined, {}).then((result: any) => result.content[0].text, (error: Error) => error.message).finally(() => fs.writeFileSync(gate, ""));
+			assert.match(text, /^blocked \[reader \u00b7 cheap\] queued \u00b7 waits for stub-\w+ \u00b7 \d+s \u00b7 ask ask-b$/m);
+			await eventually(() => registryOf().all().find((run) => run.name === "blocked")?.state === "done", SETTLE_MS);
 		});
 
 		test("a queued team that fails when maxLive drops below 2 is not kept as queued", async () => {

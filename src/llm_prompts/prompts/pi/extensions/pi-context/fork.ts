@@ -16,7 +16,7 @@ import { type Priority, PRIORITY_PARAM, sharedSlotsDir, Slots } from "./forks/sl
 import { describeMain, readBridgeConfig } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
 import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-lock.ts";
-import { stubWaiters } from "./forks/cache/stub-waiters.ts";
+import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
 import { createWorktree, dropIfClean, land, type Landing, restoreWorktree, resumeWorktree, type Worktree } from "./merge.ts";
 import { declaredRole, expandHome, forwardCall, isTeam, type Role, ROLES } from "./roles.ts";
@@ -134,7 +134,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			assertMayStart(role);
 			const repeat = repeatNote(registry.all(), params.work);
 			const base = homeOf(ctx), pool = (params as { [STUB_BUILD]?: Pool })[STUB_BUILD];
-			const name = params.name ?? `fork-${randomUUID().slice(0, 6)}`;
+			const name = forkName(registry, params.name, (params as { [STUB_SOURCE]?: Run })[STUB_SOURCE] !== undefined);
 			const targetPath = params.target ?? (source && (source.target ?? source.cwd));
 			const dir = path.resolve(base, expandHome(targetPath ?? "."));
 			if (!fs.existsSync(dir)) throw new Error(`target ${targetPath} does not exist${similarDirs(dir)}`);
@@ -207,7 +207,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const stub = `stub-${hash}`;
 			const dir = path.join(stubsDir(), hash);
 			const lock = `${dir}.lock`;
-			const child = { name: params.name ?? `fork-${randomUUID().slice(0, 6)}`, task: params.task };
+			const child = { name: forkName(registry, params.name), task: params.task };
 			const common = { role: params.role, target: params.target, work: params.work, turns: params.turns, priority: params.priority };
 			const source: Run = { id: hash, name: stub, role: role.name, state: "done", task: "", model, files: dir, cwd: homeOf(ctx), startedAt: 0 };
 			const startChild = (task: ForkTask) => forkTool.execute(toolCallId, { ...common, ...task, [STUB_SOURCE]: source, [AGENT_TYPE]: agentOf(params) } as Static<typeof forkParams>, signal, onUpdate, ctx);
@@ -260,7 +260,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				}
 			}
 			background.waitFor(child.name);
-			detach(() => waiters.wait(child.name, { ...params, name: child.name }, () => awaitStub(dir, lock).then((ready) => (!background.isWaiting(child.name) ? undefined : ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))), (error) => (background.takeWaiting(child.name), failTask(ctx, params.role, child, error))))();
+			detach(() => waiters.wait({ ...child, role: role.name, agent: agentOf(params), model, work: params.work, waitsFor: stub, startedAt: Date.now() }, { ...params, name: child.name }, () => awaitStub(dir, lock).then((ready) => (!background.isWaiting(child.name) ? undefined : ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))), (error) => (background.takeWaiting(child.name), failTask(ctx, params.role, child, error))))();
 			return labelled(`${started}\n${child.name} starts when ${stub} finishes${started.startsWith("queued ") ? ", and the stub waits for a free slot" : ""}`, "waiting");
 		},
 	};
@@ -396,7 +396,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority }).catch((error: Error) => { throw withWorkKeyHint(error, target ? [] : registry.all(), name); });
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}` }], details: { name } };
 	}
-	const restored: [id: string, reason: string][] = [], waiters = stubWaiters(pi, () => background.closing);
+	const restored: [id: string, reason: string][] = [], waiters = stubWaiters(pi, () => background.closing, registry);
 	pi.on("session_shutdown", () => (recordMainTools(undefined), waiters.save()));
 	pi.on("session_start", (event, ctx) => void ((!process.env.PI_CONTEXT_CHILD || isTeam()) && (restored.push(...registry.takeRestored().map((id): [string, string] => [id, event.reason])), waiters.restore(event.reason, ctx.sessionManager))));
 	const resumeRestored = async (ctx: ExtensionContext) => {
