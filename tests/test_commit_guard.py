@@ -158,6 +158,14 @@ class TestCommitGuard:
         (repo / "a.txt").write_text("two", encoding="utf-8")
         assert tested() is not None
 
+    def test_a_chained_line_names_the_sub_command_that_was_blocked(
+        self, tested: Tested, repo: Path
+    ) -> None:
+        blocked = tested("git status && git push origin HEAD")
+        assert blocked is not None and "Blocked `git push origin HEAD`" in (
+            blocked.block or ""
+        )
+
     def test_a_mode_change_after_the_test_run_needs_a_new_run(
         self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:

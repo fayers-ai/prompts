@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
@@ -343,7 +344,7 @@ class CommitGuard(GatePlugin):
                     else ""
                 )
                 return HookResult(
-                    block=f"MUST run {gate.label} and see it pass on the current files before {submits}. Run it alone in its own shell call, then run {submits} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir` or `touch` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
+                    block=f"Blocked `{shlex.join([cmd.name, *cmd.words])}`: MUST run {gate.label} and see it pass on the current files before {submits}. Run it alone in its own shell call, then run {submits} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir` or `touch` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
                 )
         return None
 
