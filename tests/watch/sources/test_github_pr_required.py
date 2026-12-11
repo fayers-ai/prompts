@@ -66,6 +66,7 @@ def test_a_missing_required_check_keeps_ci_pending(github: FakeGithub) -> None:
     [
         ({}, [], [], "false"),
         ({"requested_reviewers": [{"login": "owner"}]}, [], [], "true"),
+        ({"requested_reviewers": [{"login": "Copilot"}]}, [], [], "false"),
         ({}, [{"user": {"login": "owner"}, "state": "CHANGES_REQUESTED"}], [], "true"),
         (
             {},

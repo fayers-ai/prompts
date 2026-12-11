@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from llm_prompts.watch.sources.github_triage import _gh
+from llm_prompts.watch.sources.github_triage import COPILOT_LOGIN, _gh
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -39,12 +39,17 @@ def review_required(
     """Read whether GitHub waits on a review of the PR.
 
     Returns:
-        Whether a reviewer is requested, changes are requested, or the PR has
-        fewer approvals than its branch rules require.
+        Whether a non-Copilot reviewer is requested, changes are requested,
+        or the PR has fewer approvals than its branch rules require.
     """
     latest = _latest_reviews(reviews)
+    humans = [
+        reviewer
+        for reviewer in pull.get("requested_reviewers") or []
+        if reviewer.get("login") != COPILOT_LOGIN
+    ]
     return (
-        bool(pull.get("requested_reviewers") or pull.get("requested_teams"))
+        bool(humans or pull.get("requested_teams"))
         or "CHANGES_REQUESTED" in latest
         or latest.count("APPROVED")
         < max(
