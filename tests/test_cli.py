@@ -2584,6 +2584,28 @@ class TestPrintParkedState:
 
 
 class TestRunSizeCheck:
+    def test_prints_measured_root_and_warns_on_other_checkout(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        root = tmp_path / "root"
+        (root / "shared" / "rules").mkdir(parents=True)
+        for target in CHECKED_TARGETS:
+            (root / target).mkdir(parents=True)
+            (root / target / "vars.json").write_text("{}", encoding="utf-8")
+        other = tmp_path / "other"
+        (other / "src" / "llm_prompts" / "prompts").mkdir(parents=True)
+        monkeypatch.chdir(other)
+
+        with patch("llm_prompts.cli._size_guard_roots", return_value=[root]):
+            _run_size_check()
+
+        captured = capsys.readouterr()
+        assert f"Measuring: {root}" in captured.out
+        assert "different llm-prompts checkout" in captured.err
+
     def test_clean_tree_passes_and_exits_zero(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
