@@ -52,6 +52,19 @@ def test_unfinished_ci_still_marks_the_pr_ready_and_names_the_watch_when_pending
     ) * (ci == "pending")
 
 
+def test_ready_on_a_merged_pr_says_so_and_succeeds(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    with (
+        patch("llm_prompts.github.contribute.GithubPrSource") as source,
+        patch("llm_prompts.github.contribute._run_with_retries") as run,
+    ):
+        source.return_value.poll.return_value = {"merged": "true", "state": "CLOSED"}
+        assert contribute.run_ready(tmp_path, 7, "agent", "octo/widgets") == 0
+    run.assert_not_called()
+    assert capsys.readouterr().out == "#7: already merged\n"
+
+
 def test_ready_does_not_stop_on_a_stale_conflicts_label() -> None:
     assert merge_blockers(["blocked:conflicts"], False) == []
     assert merge_blockers(["blocked:conflicts"], True) == ["a merge conflict"]
