@@ -137,6 +137,18 @@ def _push_block(repo: tuple[Path, Path], words: list[str], command: str) -> str 
         spec.removeprefix("+").startswith(("HEAD", "@")) for spec in refspecs
     ):
         return "MUST finish or abort the rebase, merge, cherry-pick, revert or bisect in progress before git push of HEAD: HEAD is not the branch's real tip yet."
+    missing = next(
+        (
+            target[0]
+            for index, spec in enumerate(refspecs)
+            if (target := _push_target(repo[0], spec))
+            and not (spec == "tag" and index + 1 < len(refspecs))
+            and _git_out(repo[0], "rev-parse", "--verify", "-q", target[0]) is None
+        ),
+        None,
+    )
+    if missing:
+        return f"MUST NOT git push {missing} to {remote}: {missing} is not a ref in this repo, so the refspec cannot be pushed. Check the remote name and the ref."
     emptied = next(
         (
             block

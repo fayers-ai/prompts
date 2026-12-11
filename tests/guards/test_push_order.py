@@ -77,3 +77,21 @@ def test_a_test_run_block_starts_the_order_with_the_configured_gate(
         command="git push",
     )
     assert "Order: git commit, `make check`" in str(blocked and blocked.block)
+
+
+@pytest.mark.real_io
+def test_a_push_of_a_missing_ref_names_the_ref_and_the_remote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit_all(tmp_path)
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
+    blocked = CommitGuard().on_hook(
+        "PreShell",
+        logger=logging.getLogger("test"),
+        workspace_roots=[str(tmp_path)],
+        command="git push fork asks-current",
+    )
+    assert blocked is not None
+    assert "asks-current" in (blocked.block or "")
+    assert "fork" in (blocked.block or "")
+    assert "pr-review" not in (blocked.block or "")
