@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { textOf } from "./core/value/index.js";
 
 const ENTRY_TYPE = "reply-lint";
 const REPLY_CHECKS = ["banned-word", "semicolon"];
@@ -31,7 +32,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("message_end", (event) => {
 		const message = event.message as { role: string; content?: { type: string; text?: string }[] };
 		if (message.role !== "assistant" || !Array.isArray(message.content)) return;
-		const found = failedChecks(message.content.flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("\n"));
+		const found = failedChecks(textOf(message.content));
 		pending = found.length ? `Your last reply broke the wording rules: ${found.join(", ")}. Split sentences instead of using semicolons, avoid banned words, and write each URL as a markdown link.` : undefined;
 	});
 	pi.on("before_agent_start", () => {

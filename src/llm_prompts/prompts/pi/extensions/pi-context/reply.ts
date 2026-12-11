@@ -1,6 +1,7 @@
 // Adds the reply tool a delegate ends its work with, and nudges a delegate that stops without calling it once per prompt, unless its own forks are live. Every session declares the tool, so a warm fork keeps the lead's tools and prompt cache.
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
+import { textOf } from "../core/value/index.js";
 import { MAX_BODY_CHARS, OUTCOME_CODES, parseOutcome } from "./outcome.ts";
 import { recordMainTools, registryOf } from "./registry.ts";
 
@@ -43,7 +44,6 @@ const replyTool = defineTool({
 });
 
 type Block = { type: string; text?: string };
-const textOf = (content: Block[]) => content.flatMap((block) => (block.type === "text" && block.text ? [block.text] : [])).join("\n");
 
 /** Registers reply: a delegate's call made alone ends its turn, and any other call returns an error result. A delegate whose last text holds a valid OUTCOME line, or that has live forks, is not nudged. */
 export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
