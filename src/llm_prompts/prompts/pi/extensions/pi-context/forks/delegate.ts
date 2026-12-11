@@ -14,6 +14,8 @@ import { FINISHED_MARK, forkSettings } from "./settings.ts";
 import { jsonl, keepSession, permissionParent, relayDialog, stubRole } from "./stub.ts";
 import { rehomeSession } from "./session.ts";
 import { readText } from "./report.ts";
+import { detach } from "../../core/detached.js";
+import { deltaLine, FORK_TURN_EVENT } from "../../core/watcher/index.js";
 
 export const newRunId = () => randomUUID().slice(0, 8);
 
@@ -109,7 +111,11 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		});
 		onChild?.(child);
 		const last: Pick<Run, "lastRequestAt" | "context"> = {};
+		const turnLines: string[] = [];
 		child.watch((record) => {
+			const line = record.type === "message_end" && record.message && deltaLine(record.message);
+			if (line) turnLines.push(line);
+			if (record.type === "agent_settled" && turnLines.length) { const turn = turnLines.splice(0).join("\n"); detach(() => pi.events.emit(FORK_TURN_EVENT, { fork: name, turn }))(); }
 			if (record.type !== "message_end" || record.message?.role !== "assistant") return;
 			const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = record.message.usage ?? {};
 			Object.assign(last, { lastRequestAt: Date.now(), context: input + output + cacheRead + cacheWrite });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { childReplyReader, maxCallCost, registerSource, toolWatcherPrompt, watcherPrompt, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
+import { childReplyReader, FORK_TURN_EVENT, maxCallCost, registerSource, toolWatcherPrompt, watcherPrompt, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
 
 const FINDINGS = {
@@ -126,6 +126,17 @@ describe("maintenance watcher", () => {
 		await turn("you did it again");
 		assert.doesNotMatch(JSON.stringify(calls[0]!.context), /frustration/);
 		assert.doesNotMatch((await note())!, /frustration/);
+	});
+
+	test("checks a fork's turn with only the maintenance and memory watchers and sends their findings to the lead, naming the fork", async () => {
+		const { ext, events, calls, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/small", frustrationWatcher: true, frustrationWatcherModel: "cheap/small" });
+		await ext.fire("session_start", { reason: "startup" }, ext.ctx);
+		events.emit(FORK_TURN_EVENT, { fork: "fixer", turn: "user: fix the build\nassistant: why is this broken again" });
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(calls.length, 1);
+		assert.match(calls[0]!.context.messages[0]!.content, /fix the build/);
+		assert.doesNotMatch(JSON.stringify(calls[0]!.context), /frustration/);
+		assert.match((await note())!, /fork fixer: .*ignored issue[\s\S]*fork fixer: .*memory candidate/);
 	});
 
 	test("flags frustration in a lead session outside maintenance mode and tells the lead to change course", async () => {

@@ -4,6 +4,10 @@
 export const MAX_OUTPUT_TOKENS = 1000;
 export const FRAMING_TOKENS = 100;
 export const WATCHER_EVENT = "maintenance-watcher:call";
+/** The event pi-context emits with `{ fork, turn }`, a fork's name and the delta of its settled turn, for the fork watchers to check. */
+export const FORK_TURN_EVENT = "llm-prompts:fork-turn";
+/** The watchers that also check each fork's turns. The rest check only the lead's. */
+export const FORK_WATCHERS = new Set(["maintenance", "memory"]);
 /**
  * The most a watcher call can cost in USD: one input token per UTF-8 byte of the request plus FRAMING_TOKENS, and the full output, at the model's per-million-token rates. Zero without rates.
  * @param {{ input?: number, output?: number } | undefined} cost
