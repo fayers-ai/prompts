@@ -31,14 +31,18 @@ def _git(repo: Path, *args: str) -> None:
     )
 
 
-def _repo_with_a_committed_finding(path: Path) -> Path:
+def _repo_with_a_committed_finding(path: Path, origin_head: bool = True) -> Path:
     path.mkdir()
     _git(path, "init", "-q")
+    _git(path, "config", "init.defaultBranch", "main")
     (path / "ruff.toml").write_text('[lint]\nselect = ["F401"]\n', encoding="utf-8")
     _git(path, "add", "-A")
     _git(path, "commit", "-qm", "base")
     _git(path, "update-ref", "refs/remotes/origin/main", "HEAD")
-    _git(path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    if origin_head:
+        _git(
+            path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"
+        )
     (path / "a.py").write_text("import os\n", encoding="utf-8")
     _git(path, "add", "-A")
     _git(path, "commit", "-qm", "add")
@@ -61,3 +65,20 @@ def test_a_push_is_blocked_only_while_the_agent_gate_finds_a_problem(
 
     assert (message is not None and "a.py" in message) is blocked
     assert (message is not None and push_order("`make check`") in message) is blocked
+
+
+def test_a_committed_finding_blocks_a_push_where_origin_head_is_unset(
+    isolated_config_dir: Path, tmp_path: Path
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        "[quality]\nenabled = true\nagent_gate = true\n", encoding="utf-8"
+    )
+    marker = state_dir(SINCE_FILE)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("0", encoding="utf-8")
+    repo = _repo_with_a_committed_finding(tmp_path / "r", origin_head=False)
+
+    message = quality_block(repo, "`make check`")
+
+    assert message is not None
+    assert "a.py" in message
