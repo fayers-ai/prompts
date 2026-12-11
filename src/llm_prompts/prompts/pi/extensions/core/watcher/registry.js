@@ -100,6 +100,17 @@ const BUILT_IN = [
 		},
 		labels: { agreeable_run: "agreeable run" },
 	},
+	{
+		name: "yappiness",
+		label: "Yappiness watcher",
+		scope: "lead",
+		table: "yappiness",
+		forks: ["yappinessWatcher", "yappinessWatcherModel", "yappinessWatcherBudgetUsd"],
+		flags: {
+			yappy_reply: "the lead's final reply of the turn holds a part the user did not ask for and need not decide, answer or do. Such parts are a recap of the lead's own steps, narration of its process, a status the user can read elsewhere, or detail beyond the question. Quote the extra part. Not a reply that holds only what the user asked for or must act on. On this flag the lead cuts such parts from its next reply.",
+		},
+		labels: { yappy_reply: "yappy reply" },
+	},
 ];
 
 /**
@@ -153,7 +164,7 @@ export function watcherRegistry(read) {
 		const spec = onlyFlags(full, read);
 		const [on, model, budget] = spec.forks.map(read);
 		const [modelKey, budgetKey] = spec.settingKeys ?? ["watcher_model", "watcher_budget_usd"];
-		const grouped = ["maintenance", "frustration", "work", "agreeability"].includes(spec.table);
+		const grouped = ["maintenance", "frustration", "work", "agreeability", "yappiness"].includes(spec.table);
 		const settings = grouped ? { model: `watcher.${spec.table}_model`, budget: `watcher.${spec.table}_budget_usd` } : { model: `${spec.table}.${modelKey}`, budget: `${spec.table}.${budgetKey}` };
 		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), dry: spec.dryKey ? read(spec.dryKey) !== false : false, settings });
 	});

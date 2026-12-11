@@ -338,6 +338,27 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "watcher",
+        "yappiness",
+        False,
+        "Run the yappiness watcher, which flags a reply with parts the user did not ask for and need not act on.",
+        rendered=True,
+    ),
+    Setting(
+        "watcher",
+        "yappiness_model",
+        "",
+        "The `<provider>/<id>` of the cheap model the yappiness watcher calls. Empty leaves the watcher off with a note. It never uses the main model.",
+        rendered=True,
+    ),
+    Setting(
+        "watcher",
+        "yappiness_budget_usd",
+        0.0,
+        "Most the yappiness watcher spends per session, in US dollars. 0 sets no cap.",
+        rendered=True,
+    ),
+    Setting(
         "session",
         "compact_turns",
         300,
