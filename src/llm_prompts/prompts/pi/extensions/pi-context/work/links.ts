@@ -195,7 +195,7 @@ const github = (kind: string, path: string, source: string, until: string, field
 		},
 		read: (refs, signal, time) => watchAll(source, ["--until", until, ...sinceArgs(time)], refs, signal),
 		stream: (refs, onFields, onFail, signal, time) =>
-			follow(["watch", source, ...refs, "--follow", ...fields.flatMap((field) => ["--until", `changed:${field}`]), ...sinceArgs(time), "--interval", STREAM_INTERVAL_S, "--json"], source, onFields, onFail, signal),
+			follow(["watch", source, ...refs, "--follow", ...fields.flatMap((field) => ["--until", `changed:${field}`]), "--until", "state=OPEN", ...sinceArgs(time), "--interval", STREAM_INTERVAL_S, "--json"], source, onFields, onFail, signal),
 	};
 };
 
