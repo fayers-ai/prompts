@@ -23,9 +23,27 @@ const heldStubLocks = new Map<string, string>();
 /** Whether the lock went unrefreshed for longer than its stale time and this process does not hold it. */
 const isStale = (lock: string, taken: fs.Stats): boolean => Date.now() - taken.mtimeMs > STUB_LOCK.staleMs && ownerOf(lock) !== heldStubLocks.get(lock);
 
+/** The file beside the lock that holds the owner token while the owner's stub run waits for a slot. */
+const queuedMark = (lock: string): string => `${lock}.queued`;
+
+/** Sets whether the build that holds the lock waits for a slot, so other processes can see it. */
+export function markStubQueued(lock: string, token: string, queued: boolean): void {
+	if (ownerOf(lock) !== token) return;
+	if (queued) fs.writeFileSync(queuedMark(lock), token);
+	else fs.rmSync(queuedMark(lock), { force: true });
+}
+
+/** Whether the live, current owner of the lock marked its build as waiting for a slot. */
+export function stubQueued(lock: string): boolean {
+	const taken = fs.statSync(lock, { throwIfNoEntry: false });
+	const owner = ownerOf(lock);
+	return !!taken && !isStale(lock, taken) && owner !== undefined && ownerOf(queuedMark(lock)) === owner;
+}
+
 /** Removes the lock where it still holds this build's token. */
 export function unlockStub(lock: string, token: string): void {
 	if (heldStubLocks.get(lock) === token) heldStubLocks.delete(lock);
+	if (ownerOf(lock) === token) fs.rmSync(queuedMark(lock), { force: true });
 	if (ownerOf(lock) === token) fs.rmSync(lock, { force: true });
 }
 
