@@ -47,6 +47,7 @@ from .home import account_home, is_rooted, set_root, tilde, user_home
 from .hooks.update.notice import settle_changes
 from .pi import models as pi_models
 from .pi.fork_limits import claude_watchers_json, migrated_fork_limits_json
+from .pi.limits.measured import keep_measured
 from .pi.permission_seed import fix_permission_config
 from .render import agent_levels, skill_owner
 from .render.mcp import (
@@ -3246,7 +3247,9 @@ def _write_pi_fork_limits(agents_dest: Path) -> Path:
     path = agents_dest.parent / "pi-context" / "forks.json"
     _write_if_changed(
         path,
-        migrated_fork_limits_json(agents_dest.parent / "settings.json"),
+        keep_measured(
+            path, migrated_fork_limits_json(agents_dest.parent / "settings.json")
+        ),
         path.name,
         "agents",
     )
