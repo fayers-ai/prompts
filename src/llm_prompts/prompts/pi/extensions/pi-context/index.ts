@@ -2,12 +2,13 @@
 // Commands: /ghost save <name> [param=value ...], /ghost list, ctrl+shift+b (collapse or expand the background fork list), /forks or ctrl+shift+o (pick a background fork, view its transcript and steer it)
 // Config: llmPrompts.orchestrate.mcp in pi settings (array of MCP tool names or globs the top-level session may call under --orchestrate, besides mcp__memory__*)
 // Config: llmPrompts.inlineGuard in pi settings ({tokens, commands, mcp}: the top-level session's context growth allowed inline since the last fork, ask_user or checkpoint rewind, default 25000 tokens, the shell command prefixes and MCP tool globs it does not count, default git push, gh pr, llm-prompts contribute and mcp__memory__*)
-// Env: PI_CONTEXT_CHILD (path of the handshake JSON `{role, worktree?, bridge?}`; set only in a delegated session), PI_CONTEXT_ROLE (`team` in a coordinator, the only delegate that forks), PI_CONTEXT_STATE_DIR (the root of runtime state such as fork run dirs, worktrees and AFK files, in place of `pi-context` in the pi agent directory)
+// Env: PI_CONTEXT_GATED (set in a delegated session whose parent took its fork slot, else the session takes one itself), PI_CONTEXT_CHILD (path of the handshake JSON `{role, worktree?, bridge?}`; set only in a delegated session), PI_CONTEXT_ROLE (`team` in a coordinator, the only delegate that forks), PI_CONTEXT_STATE_DIR (the root of runtime state such as fork run dirs, worktrees and AFK files, in place of `pi-context` in the pi agent directory)
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { registerAfkState } from "./afk-state.ts";
 import { registerAutoApprove } from "./permission/auto-approve.ts";
 import { afkOn, Background, registerBackgroundHooks, renderResults, RESULTS_TYPE } from "./background.ts";
 import { readBridgeConfig, registerChildBridge, trackPrefix, useCacheKey, useLeadPrefix, useServersSection, useStubPrefix } from "./bridge.ts";
+import { gateUngatedChild } from "./forks/child-gate.ts";
 import { maxLive, maxReaders, registerFork, sweepFinished, worktreesRoot } from "./fork.ts";
 import { pruneLanded } from "./merge.ts";
 import { registerForkList } from "./forks/list.ts";
@@ -38,6 +39,7 @@ export default function (pi: ExtensionAPI) {
 		pi.on("tool_call", childGuard(handshake));
 		const { role, inherited, cacheKey, section } = readHandshake(handshake) ?? {};
 		registerReply(pi, Boolean(role));
+		if (role) gateUngatedChild(pi, role);
 		if (!inherited) {
 			registerDelegateRules(pi, role?.name ?? "writer");
 			useStubPrefix(pi, handshake);
