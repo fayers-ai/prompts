@@ -26,6 +26,7 @@ import { keysOf } from "./work/rows.ts";
 import { resumedAsk, sessionWork, workFull, workNote, workWakes } from "../work.ts";
 import { branchOf } from "./branch.ts";
 import { removeScratchTmp, useScratchTmp } from "./tmp/scratch.ts";
+import { measureForks } from "./forks/measure/measured.ts";
 
 export default function (pi: ExtensionAPI) {
 	const scratchTmp = useScratchTmp();
@@ -67,6 +68,7 @@ export default function (pi: ExtensionAPI) {
 			session = ctx;
 			sweepFinished();
 			pruneKept(getAgentDir());
+			measureForks(getAgentDir(), ctx);
 			pruneLanded(worktreesRoot()).catch(() => undefined);
 		});
 	}

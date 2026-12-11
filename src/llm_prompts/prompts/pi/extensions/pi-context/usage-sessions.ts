@@ -11,7 +11,7 @@ type Entry = { type: string; id: string; parentId?: string | null; message?: { r
 export type ForkMode = "warm" | "cold" | "from" | "resume";
 export type ForkInfo = { role?: string; mode?: ForkMode; model?: string };
 /** Retained fork sessions: `pi-context` in `$PI_CODING_AGENT_SESSION_DIR`, else in `agentDir/sessions`. */
-const sessionsRoot = (agentDir: string) => path.join(process.env.PI_CODING_AGENT_SESSION_DIR || path.join(agentDir, "sessions"), "pi-context");
+export const sessionsRoot = (agentDir: string) => path.join(process.env.PI_CODING_AGENT_SESSION_DIR || path.join(agentDir, "sessions"), "pi-context");
 const hash = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 const signature = (entry: Entry) => hash(JSON.stringify(entry));
 const parse = (data: Buffer): Entry[] => {
