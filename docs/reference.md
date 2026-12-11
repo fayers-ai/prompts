@@ -221,12 +221,14 @@ In pi, the opt-in watcher sends each lead user turn to a cheap model in the back
 ```toml
 [maintenance]
 enabled = true
-watcher = true
-watcher_model = "<provider>/<id>"
-watcher_budget_usd = 2
+
+[watcher]
+maintenance = true
+maintenance_model = "<provider>/<id>"
+maintenance_budget_usd = 2
 ```
 
-The memory watcher works the same way in any pi lead session, with or without maintenance mode. It lists the lasting user preferences and facts a turn shows as memory candidates in a session message that waits for the next turn without waking the lead, which writes them itself. It also saves them in the pi session as a `memory-candidates` entry, `{"findings": [{"kind": "memory_candidates", "quote": "..."}]}`, for other tools to read. With both watchers on the same model, one call serves both and its cost splits evenly between their budgets. Each budget stops only its own watcher. A config with the old `maintenance.watcher_memories = "suggest"` and no `memory.watcher` turns the memory watcher on with `maintenance.watcher_model` and `maintenance.watcher_budget_usd`:
+The memory watcher works the same way in any pi lead session, with or without maintenance mode. It lists the lasting user preferences and facts a turn shows as memory candidates in a session message that waits for the next turn without waking the lead, which writes them itself. It also saves them in the pi session as a `memory-candidates` entry, `{"findings": [{"kind": "memory_candidates", "quote": "..."}]}`, for other tools to read. With both watchers on the same model, one call serves both and its cost splits evenly between their budgets. Each budget stops only its own watcher. A config with the old `maintenance.watcher_memories = "suggest"` and no `memory.watcher` turns the memory watcher on with `watcher.maintenance_model` and `watcher.maintenance_budget_usd`:
 
 ```toml
 [memory]
@@ -237,31 +239,31 @@ watcher_budget_usd = 1
 
 In pi, each watcher's findings also show as a notice in the UI when they arrive. `/watcher` shows each watcher's state, spend and recent findings, which a reload keeps.
 
-To add a watcher, add a `[[watchers]]` table, then a `[[watchers.findings]]` table for each finding it flags. A finding's `name` is a name you choose, and its `look_for` says what the watcher looks for. A finding shows as its name with spaces, such as `forgot instruction`. A `[watchers.flags]` table that maps each finding name to its `look_for` text also works, but an entry must not have both. `scope = "lead"` (the default) watches every pi lead session, and `"maintenance"` only maintenance mode. `trigger = "turn"` (the default) sends the watcher each finished turn, and `"user_message"` sends it each user message as the user sends it. A `user_message` watcher runs in the background, and its findings reach the agent as a note in that same run. `model` and `budget_usd` work like the built-in ones. `enabled = false` turns it off. `session_entry` saves its findings in the pi session as an entry of that custom type, in the memory watcher's shape. Watchers on the same model share one call per turn, unless a watcher sets `isolate = true`, which gives it its own call. A shared call whose reply is not valid JSON is asked again once for each watcher alone. `context` lists the names of context sources, which an extension registers. Built in: `work-asks` (open asks of this repo's sessions), `forks` (live forks and the asks they staff), `memory-tasks` (open memory tasks) and `github-issues` (open issues of the repos in `issue_repos` under `[work]`). The `fai` mod has no `work-asks`. Before each call, the sources a watcher names add a "Known work" block to the prompt. A source that fails or takes over 300 ms adds nothing, and a name with no source shows in `/watcher`. `llm-prompts settings` reports a malformed entry:
+To add a watcher, add a `[[watcher.custom]]` table, then a `[[watcher.custom.findings]]` table for each finding it flags. A finding's `name` is a name you choose, and its `look_for` says what the watcher looks for. A finding shows as its name with spaces, such as `forgot instruction`. A `[watcher.custom.flags]` table that maps each finding name to its `look_for` text also works, but an entry must not have both. `scope = "lead"` (the default) watches every pi lead session, and `"maintenance"` only maintenance mode. `trigger = "turn"` (the default) sends the watcher each finished turn, and `"user_message"` sends it each user message as the user sends it. A `user_message` watcher runs in the background, and its findings reach the agent as a note in that same run. `model` and `budget_usd` work like the built-in ones. `enabled = false` turns it off. `session_entry` saves its findings in the pi session as an entry of that custom type, in the memory watcher's shape. Watchers on the same model share one call per turn, unless a watcher sets `isolate = true`, which gives it its own call. A shared call whose reply is not valid JSON is asked again once for each watcher alone. `context` lists the names of context sources, which an extension registers. Built in: `work-asks` (open asks of this repo's sessions), `forks` (live forks and the asks they staff), `memory-tasks` (open memory tasks) and `github-issues` (open issues of the repos in `issue_repos` under `[work]`). The `fai` mod has no `work-asks`. Before each call, the sources a watcher names add a "Known work" block to the prompt. A source that fails or takes over 300 ms adds nothing, and a name with no source shows in `/watcher`. `llm-prompts settings` reports a malformed entry:
 
 ```toml
-[[watchers]]
+[[watcher.custom]]
 name = "forgetting"
 label = "Forgetting watcher"
 model = "<provider>/<id>"
 budget_usd = 1
 
-[[watchers.findings]]
+[[watcher.custom.findings]]
 name = "forgot_instruction"
 look_for = "the agent did something the user or a rule told it not to, or asked for something it was already told."
 
-[[watchers]]
+[[watcher.custom]]
 name = "tool-use"
 label = "Tool-use watcher"
 model = "<provider>/<id>"
 scope = "maintenance"
 
-[[watchers.findings]]
+[[watcher.custom.findings]]
 name = "wasteful_tool_use"
 look_for = "the agent repeated a call with the same result, read a whole large file for one fact, or ran many calls where one would do."
 ```
 
-A tool watcher acts on another watcher's findings with MCP tools. `tools` lists the `mcp__<server>__<tool>` tools it may call, `after` names the watcher whose findings it acts on, which must not be a tool watcher, and `task` says what to do with them. When that watcher flags a turn, pi runs the tool watcher as a `pi -p` child with only those tools and its MCP servers exposed directly, in its own directory under `pi-context/tool-watcher`. The child turns off the user's other MCP servers. The text of each context source in its `context` goes into the child's message. `isolate` does not apply to a tool watcher, which always runs alone, and setting it fails the config check. The other watcher's findings are held until its tool watchers end, then sent with their findings in one session message, or alone when they find nothing or fail. Tool watchers run one at a time. The child is stopped after 2 minutes, 10 turns, or once it spends the rest of its budget, and on session shutdown. Its spend counts against its budget even when it fails, and a stopped child is charged the most a message in flight can cost. When the child fails, a note says so, and other tool watchers keep their findings. `pi.watcher_extensions` lists extension paths the child loads, such as the provider extension of its model.
+A tool watcher acts on another watcher's findings with MCP tools. `tools` lists the `mcp__<server>__<tool>` tools it may call, `after` names the watcher whose findings it acts on, which must not be a tool watcher, and `task` says what to do with them. When that watcher flags a turn, pi runs the tool watcher as a `pi -p` child with only those tools and its MCP servers exposed directly, in its own directory under `pi-context/tool-watcher`. The child turns off the user's other MCP servers. The text of each context source in its `context` goes into the child's message. `isolate` does not apply to a tool watcher, which always runs alone, and setting it fails the config check. The other watcher's findings are held until its tool watchers end, then sent with their findings in one session message, or alone when they find nothing or fail. Tool watchers run one at a time. The child is stopped after 2 minutes, 10 turns, or once it spends the rest of its budget, and on session shutdown. Its spend counts against its budget even when it fails, and a stopped child is charged the most a message in flight can cost. When the child fails, a note says so, and other tool watchers keep their findings. `watcher.extensions` lists extension paths the child loads, such as the provider extension of its model.
 
 The built-in distill watcher is a tool watcher after the memory watcher. `memory.distill = true` turns it on, on `memory.watcher_model`, and `memory.distill_budget_usd` caps its spend. For each memory candidate it finds the project with `get_project_for_path`, searches memory, skips a fact memory already holds, adds each new fact with provenance `inferred`, creating an entity where none fits, and lists each fact it added as `memory added`:
 
@@ -270,67 +272,67 @@ The built-in distill watcher is a tool watcher after the memory watcher. `memory
 distill = true
 distill_budget_usd = 1
 
-[pi]
-watcher_extensions = ["~/path/to/provider-extension"]
+[watcher]
+extensions = ["~/path/to/provider-extension"]
 
-[[watchers]]
+[[watcher.custom]]
 name = "linker"
 after = "memory"
 tools = ["mcp__memory__search_nodes", "mcp__memory__create_relations"]
 task = "Relate each memory candidate's entity to the feature it concerns."
 model = "<provider>/<id>"
 
-[[watchers.findings]]
+[[watcher.custom.findings]]
 name = "linked"
 look_for = "each relation you created."
 ```
 
 The `fai` mods plugin runs no tool watchers.
 
-An action watcher checks a tool call before it runs. `before` lists the pi tool names it checks, such as `bash` or `write`. It sees the tool name and input, not the turn, and does not run after turns. A call over 20000 characters fails the check. A finding over the confidence threshold, or a check that fails, asks the user to allow the call once. In a headless session, or when the user says no, pi blocks the call. The agent cannot allow it. With `dry_run = true` it only shows a notice. `budget_usd` does not apply to an action watcher. An overlay can add watchers in a `watchers.toml` file of `[[watchers]]` tables at its prompt root. A `config.toml` entry with the same name replaces it:
+An action watcher checks a tool call before it runs. `before` lists the pi tool names it checks, such as `bash` or `write`. It sees the tool name and input, not the turn, and does not run after turns. A call over 20000 characters fails the check. A finding over the confidence threshold, or a check that fails, asks the user to allow the call once. In a headless session, or when the user says no, pi blocks the call. The agent cannot allow it. With `dry_run = true` it only shows a notice. `budget_usd` does not apply to an action watcher. An overlay can add watchers in a `watchers.toml` file of `[[watcher.custom]]` tables at its prompt root. A `config.toml` entry with the same name replaces it:
 
 ```toml
-[[watchers]]
+[[watcher.custom]]
 name = "secrets"
 before = ["bash", "write", "edit"]
 model = "<provider>/<id>"
 
-[watchers.flags]
+[watcher.custom.flags]
 secret = "the call writes or prints a credential or private key."
 ```
 
-The built-in frustration watcher runs in every pi lead session, in or out of maintenance mode. `frustration.watcher = true` turns it on, on `frustration.watcher_model`, and `frustration.watcher_budget_usd` caps its spend. It flags a user who is annoyed or repeats a correction (`frustration`). Its note tells the lead to stop, re-read the user's latest ask, then change course or track a fix:
+The built-in frustration watcher runs in every pi lead session, in or out of maintenance mode. `watcher.frustration = true` turns it on, on `watcher.frustration_model`, and `watcher.frustration_budget_usd` caps its spend. It flags a user who is annoyed or repeats a correction (`frustration`). Its note tells the lead to stop, re-read the user's latest ask, then change course or track a fix:
 
 ```toml
-[frustration]
-watcher = true
-watcher_model = "<provider>/<id>"
+[watcher]
+frustration = true
+frustration_model = "<provider>/<id>"
 ```
 
-The built-in work watcher checks each lead turn against the work asks, open issues, live forks and memory tasks. `work.watcher = true` turns it on, on `work.watcher_model`, and `work.watcher_budget_usd` caps its spend. It flags work that has no ask (`new_ask`) and work that overlaps an existing ask, open issue, live fork or open memory task (`overlap_ask`, `overlap_issue`, `overlap_fork`, `overlap_task`). A turn that already holds a `work add` is not sent to it. `work.watcher_dry_run` defaults to true. In dry run the watcher sees the same prompt and tools. Each action it finds is only logged, as `would: work add: "..."`. The log is in `/watcher`, the saved watcher state and the watcher telemetry event (outcome `would`). No note goes to the agent. Set it to false to send each finding to the agent as a note. A `[[watchers]]` entry takes `dry_run = true` for the same behaviour. The `fai` mod runs the work watcher too, without work asks to compare against:
+The built-in work watcher checks each lead turn against the work asks, open issues, live forks and memory tasks. `watcher.work = true` turns it on, on `watcher.work_model`, and `watcher.work_budget_usd` caps its spend. It flags work that has no ask (`new_ask`) and work that overlaps an existing ask, open issue, live fork or open memory task (`overlap_ask`, `overlap_issue`, `overlap_fork`, `overlap_task`). A turn that already holds a `work add` is not sent to it. `watcher.work_dry_run` defaults to true. In dry run the watcher sees the same prompt and tools. Each action it finds is only logged, as `would: work add: "..."`. The log is in `/watcher`, the saved watcher state and the watcher telemetry event (outcome `would`). No note goes to the agent. Set it to false to send each finding to the agent as a note. A `[[watcher.custom]]` entry takes `dry_run = true` for the same behaviour. The `fai` mod runs the work watcher too, without work asks to compare against:
 
 ```toml
-[work]
-watcher = true
-watcher_model = "<provider>/<id>"
-watcher_dry_run = false
+[watcher]
+work = true
+work_model = "<provider>/<id>"
+work_dry_run = false
 ```
 
-The built-in agreeability watcher flags a run of plain approvals of the lead's proposals (`agreeable_run`), so the lead can check that the user still weighs each proposal. `agreeability.watcher = true` turns it on, on `agreeability.watcher_model`, and `agreeability.watcher_budget_usd` caps its spend. It reads the last lead replies with the user's answer to each, runs only after 3 user turns since the session start or its last finding, and stays off while the session is AFK:
+The built-in agreeability watcher flags a run of plain approvals of the lead's proposals (`agreeable_run`), so the lead can check that the user still weighs each proposal. `watcher.agreeability = true` turns it on, on `watcher.agreeability_model`, and `watcher.agreeability_budget_usd` caps its spend. It reads the last lead replies with the user's answer to each, runs only after 3 user turns since the session start or its last finding, and stays off while the session is AFK:
 
 ```toml
-[agreeability]
-watcher = true
-watcher_model = "<provider>/<id>"
+[watcher]
+agreeability = true
+agreeability_model = "<provider>/<id>"
 ```
 
-With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `memory.watcher_claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watchers]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"` and `trigger` is `"turn"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`. The mod also checks each call of an action watcher's `before` tools, matching the tool name in any case, so `bash` also matches `Bash`. It denies a flagged call, or one it could not check, with no prompt to allow it. A dry-run watcher only shows a toast:
+With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `watcher.claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watcher.custom]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"` and `trigger` is `"turn"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`. The mod also checks each call of an action watcher's `before` tools, matching the tool name in any case, so `bash` also matches `Bash`. It denies a flagged call, or one it could not check, with no prompt to allow it. A dry-run watcher only shows a toast:
 
 ```toml
-[memory]
-watcher_claude_model = "haiku"
+[watcher]
+claude_model = "haiku"
 
-[[watchers]]
+[[watcher.custom]]
 name = "forgetting"
 claude_model = "claude-sonnet-5"
 ```

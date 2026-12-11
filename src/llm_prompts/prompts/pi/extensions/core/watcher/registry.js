@@ -152,7 +152,8 @@ export function watcherRegistry(read) {
 		const spec = onlyFlags(full, read);
 		const [on, model, budget] = spec.forks.map(read);
 		const [modelKey, budgetKey] = spec.settingKeys ?? ["watcher_model", "watcher_budget_usd"];
-		const settings = { model: `${spec.table}.${modelKey}`, budget: `${spec.table}.${budgetKey}` };
+		const grouped = ["maintenance", "frustration", "work", "agreeability"].includes(spec.table);
+		const settings = grouped ? { model: `watcher.${spec.table}_model`, budget: `watcher.${spec.table}_budget_usd` } : { model: `${spec.table}.${modelKey}`, budget: `${spec.table}.${budgetKey}` };
 		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), dry: spec.dryKey ? read(spec.dryKey) !== false : false, settings });
 	});
 	const names = new Set(builtIn.map(({ name }) => name));
@@ -160,7 +161,7 @@ export function watcherRegistry(read) {
 		const valid = typeof entry?.name === "string" && entry.flags && typeof entry.flags === "object" && Object.keys(entry.flags).length && !names.has(entry.name);
 		if (!valid) return [];
 		names.add(entry.name);
-		const settings = { model: `watchers.${entry.name}.model`, budget: `watchers.${entry.name}.budget_usd` };
+		const settings = { model: `watcher.custom.${entry.name}.model`, budget: `watcher.custom.${entry.name}.budget_usd` };
 		const spec = { name: entry.name, label: String(entry.label ?? `${entry.name} watcher`), scope: entry.scope === "maintenance" ? "maintenance" : "lead", flags: entry.flags, sessionEntry: entry.sessionEntry || undefined, context: [entry.context ?? []].flat().filter((/** @type {unknown} */ each) => typeof each === "string"), isolate: entry.isolate === true, trigger: entry.trigger === "user_message" ? "user_message" : "turn", actions: [entry.before ?? []].flat().filter((/** @type {unknown} */ each) => typeof each === "string"), ...toolKeys(entry) };
 		return [watcherOf(/** @type {any} */ (spec), { on: entry.enabled !== false, model: String(entry.model ?? ""), budget: Number(entry.budgetUsd ?? 0), dry: entry.dryRun === true, settings })];
 	});

@@ -11,10 +11,12 @@ import pytest
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.pi.fork_limits import (
     FINDINGS_ERROR,
+    claude_watchers_json,
     fork_limits_json,
     migrate_checkpoint_settings,
     watcher_errors,
 )
+from llm_prompts.pi.watchers.migrate import migrate_watcher_settings
 from llm_prompts.size.limits import BYTES_PER_TOKEN
 from llm_prompts.tools.repos import OWNER, REPO_NAMES
 
@@ -41,8 +43,8 @@ CONTRIBUTE = {
         ),
         (
             (
-                '[maintenance]\nwatcher = true\nwatcher_model = "cheap/small"\n'
-                "watcher_budget_usd = 2.5\n[memory]\nwatcher = true\n"
+                '[watcher]\nmaintenance = true\nmaintenance_model = "cheap/small"\n'
+                "maintenance_budget_usd = 2.5\n[memory]\nwatcher = true\n"
                 'watcher_model = "cheap/tiny"\nwatcher_budget_usd = 1.5\n'
             ),
             {
@@ -60,8 +62,8 @@ CONTRIBUTE = {
         ),
         (
             (
-                '[agreeability]\nwatcher = true\nwatcher_model = "cheap/small"\n'
-                "watcher_budget_usd = 0.5\n"
+                '[watcher]\nagreeability = true\nagreeability_model = "cheap/small"\n'
+                "agreeability_budget_usd = 0.5\n"
             ),
             {
                 "maxReaders": 10,
@@ -75,9 +77,10 @@ CONTRIBUTE = {
         ),
         (
             (
-                '[work]\nwatcher = true\nwatcher_model = "cheap/small"\n'
-                "watcher_budget_usd = 0.5\nwatcher_dry_run = false\n"
-                '[[watchers]]\nname = "w"\ndry_run = true\n[watchers.flags]\na = "b"\n'
+                '[watcher]\nwork = true\nwork_model = "cheap/small"\n'
+                "work_budget_usd = 0.5\nwork_dry_run = false\n"
+                '[[watcher.custom]]\nname = "w"\n'
+                'dry_run = true\n[watcher.custom.flags]\na = "b"\n'
             ),
             {
                 "maxReaders": 10,
@@ -108,8 +111,9 @@ CONTRIBUTE = {
         ),
         (
             (
-                '[maintenance]\nwatcher_model = "cheap/small"\n'
-                'watcher_memories = "suggest"\nwatcher_budget_usd = 2.5\n'
+                '[watcher]\nmaintenance_model = "cheap/small"\n'
+                "maintenance_budget_usd = 2.5\n[memory]\nwatcher = true\n"
+                'watcher_model = "cheap/small"\nwatcher_budget_usd = 2.5\n'
             ),
             {
                 "maxReaders": 10,
@@ -125,8 +129,8 @@ CONTRIBUTE = {
         ),
         (
             (
-                '[maintenance]\nwatcher_memories = "suggest"\n'
-                "watcher_budget_usd = 2.5\n[memory]\nwatcher_budget_usd = 0\n"
+                "[watcher]\nmaintenance_budget_usd = 2.5\n"
+                "[memory]\nwatcher = true\nwatcher_budget_usd = 0\n"
             ),
             {
                 "maxReaders": 10,
@@ -139,8 +143,8 @@ CONTRIBUTE = {
         ),
         (
             (
-                '[maintenance]\nwatcher_model = "cheap/small"\n'
-                'watcher_memories = "suggest"\n[memory]\nwatcher = false\n'
+                '[watcher]\nmaintenance_model = "cheap/small"\n'
+                "[memory]\nwatcher = false\n"
             ),
             {
                 "maxReaders": 10,
@@ -152,10 +156,13 @@ CONTRIBUTE = {
         ),
         (
             (
-                '[[watchers]]\nname = "forgetting"\nlabel = "Forgetting watcher"\n'
+                '[[watcher.custom]]\nname = "forgetting"\n'
+                'label = "Forgetting watcher"\n'
                 'model = "cheap/small"\nbudget_usd = 0.5\nscope = "maintenance"\n'
                 'session_entry = "forgetting-findings"\n'
-                '[watchers.flags]\nforgot_instruction = "ignored an instruction."\n'
+                "[watcher.custom.flags]\n"
+                'forgot_instruction = "ignored an instruction."\n'
+                ""
             ),
             {
                 "maxReaders": 10,
@@ -182,10 +189,11 @@ CONTRIBUTE = {
         (
             (
                 "[memory]\ndistill = true\ndistill_budget_usd = 0.5\n"
-                '[pi]\nwatcher_extensions = ["~/provider.ts"]\n'
-                '[[watchers]]\nname = "linker"\nafter = "memory"\ntask = "Link each."\n'
+                '[watcher]\nextensions = ["~/provider.ts"]\n'
+                '[[watcher.custom]]\nname = "linker"\n'
+                'after = "memory"\ntask = "Link each."\n'
                 'tools = ["mcp__memory__search_nodes"]\n'
-                '[watchers.flags]\nlinked = "each link it made."\n'
+                '[watcher.custom.flags]\nlinked = "each link it made."\n'
             ),
             {
                 "maxReaders": 10,
@@ -379,61 +387,84 @@ def test_install_moves_pi_checkpoint_settings_only_into_unset_context_keys(
 
 def test_watcher_errors_name_each_malformed_watchers_entry() -> None:
     config = {
-        "watchers": [
-            {"flags": {"a": "b"}},
-            {"name": "x", "flags": {}, "scope": "everywhere", "session_entry": ""},
-            {"name": "ok", "flags": {"a": "b"}},
-            {"name": "ok", "flags": {"a": "b"}},
-            {"name": "z", "flags": {"a": "b"}, "context": "issues", "isolate": 1},
-            {"name": "distill", "flags": {"a": "b"}},
-            {"name": "t", "flags": {"a": "b"}, "tools": "x", "after": "t", "task": 1},
-            {"name": "u", "flags": {"a": "b"}, "tools": ["bash"], "after": "memory"},
-            {"name": "v", "flags": {"a": "b"}, "tools": ["mcp__memory__search_nodes"]},
-            {"name": "w", "flags": {"a": "b"}, "tools": ["mcp__m"], "after": "distill"},
-            {"name": "y", "flags": {"a": "b"}, "tools": ["mcp__m"], "after": ["m"]},
-            {"name": "s", "flags": {"a": "b"}, "after": "memory"},
-            {
-                "name": "i",
-                "flags": {"a": "b"},
-                "tools": ["mcp__m"],
-                "after": "memory",
-                "isolate": True,
-            },
-            {"name": "work", "flags": {"a": "b"}, "dry_run": "yes"},
-            {"name": "frustration", "flags": {"a": "b"}, "trigger": "always"},
-        ]
+        "watcher": {
+            "custom": [
+                {"flags": {"a": "b"}},
+                {"name": "x", "flags": {}, "scope": "everywhere", "session_entry": ""},
+                {"name": "ok", "flags": {"a": "b"}},
+                {"name": "ok", "flags": {"a": "b"}},
+                {"name": "z", "flags": {"a": "b"}, "context": "issues", "isolate": 1},
+                {"name": "distill", "flags": {"a": "b"}},
+                {
+                    "name": "t",
+                    "flags": {"a": "b"},
+                    "tools": "x",
+                    "after": "t",
+                    "task": 1,
+                },
+                {
+                    "name": "u",
+                    "flags": {"a": "b"},
+                    "tools": ["bash"],
+                    "after": "memory",
+                },
+                {
+                    "name": "v",
+                    "flags": {"a": "b"},
+                    "tools": ["mcp__memory__search_nodes"],
+                },
+                {
+                    "name": "w",
+                    "flags": {"a": "b"},
+                    "tools": ["mcp__m"],
+                    "after": "distill",
+                },
+                {"name": "y", "flags": {"a": "b"}, "tools": ["mcp__m"], "after": ["m"]},
+                {"name": "s", "flags": {"a": "b"}, "after": "memory"},
+                {
+                    "name": "i",
+                    "flags": {"a": "b"},
+                    "tools": ["mcp__m"],
+                    "after": "memory",
+                    "isolate": True,
+                },
+                {"name": "work", "flags": {"a": "b"}, "dry_run": "yes"},
+                {"name": "frustration", "flags": {"a": "b"}, "trigger": "always"},
+            ]
+        }
     }
     assert watcher_errors(config) == [
-        "[[watchers]] entry 1 needs a name",
-        f"[[watchers]] entry 2 {FINDINGS_ERROR}",
-        "[[watchers]] entry 2 scope must be one of lead, maintenance",
-        "[[watchers]] entry 2 session_entry must be a non-empty string",
-        "[[watchers]] entry 4 name ok is already taken",
-        "[[watchers]] entry 5 context must be a list of source names",
-        "[[watchers]] entry 5 isolate must be true or false",
-        "[[watchers]] entry 6 name distill is already taken",
-        "[[watchers]] entry 7 tools must be a list of MCP tool names",
-        "[[watchers]] entry 7 after must name a built-in or earlier watcher",
-        "[[watchers]] entry 7 task must be a string",
-        "[[watchers]] entry 8 tools must be a list of MCP tool names",
-        "[[watchers]] entry 9 after must name the watcher it runs after",
-        "[[watchers]] entry 10 after must not name a tool watcher",
-        "[[watchers]] entry 11 after must be a string",
-        "[[watchers]] entry 12 after needs tools",
-        "[[watchers]] entry 13 isolate does not apply to a tool watcher",
-        "[[watchers]] entry 14 name work is already taken",
-        "[[watchers]] entry 14 dry_run must be true or false",
-        "[[watchers]] entry 15 name frustration is already taken",
-        "[[watchers]] entry 15 trigger must be one of turn, user_message",
+        "[[watcher.custom]] entry 1 needs a name",
+        f"[[watcher.custom]] entry 2 {FINDINGS_ERROR}",
+        "[[watcher.custom]] entry 2 scope must be one of lead, maintenance",
+        "[[watcher.custom]] entry 2 session_entry must be a non-empty string",
+        "[[watcher.custom]] entry 4 name ok is already taken",
+        "[[watcher.custom]] entry 5 context must be a list of source names",
+        "[[watcher.custom]] entry 5 isolate must be true or false",
+        "[[watcher.custom]] entry 6 name distill is already taken",
+        "[[watcher.custom]] entry 7 tools must be a list of MCP tool names",
+        "[[watcher.custom]] entry 7 after must name a built-in or earlier watcher",
+        "[[watcher.custom]] entry 7 task must be a string",
+        "[[watcher.custom]] entry 8 tools must be a list of MCP tool names",
+        "[[watcher.custom]] entry 9 after must name the watcher it runs after",
+        "[[watcher.custom]] entry 10 after must not name a tool watcher",
+        "[[watcher.custom]] entry 11 after must be a string",
+        "[[watcher.custom]] entry 12 after needs tools",
+        "[[watcher.custom]] entry 13 isolate does not apply to a tool watcher",
+        "[[watcher.custom]] entry 14 name work is already taken",
+        "[[watcher.custom]] entry 14 dry_run must be true or false",
+        "[[watcher.custom]] entry 15 name frustration is already taken",
+        "[[watcher.custom]] entry 15 trigger must be one of turn, user_message",
     ]
 
 
 def test_watcher_findings_tables_reach_pi_as_flags(isolated_config_dir: Path) -> None:
     (isolated_config_dir / "config.toml").write_text(
-        '[[watchers]]\nname = "forgetting"\n'
-        '[[watchers.findings]]\nname = "forgot_instruction"\n'
+        '[[watcher.custom]]\nname = "forgetting"\n'
+        '[[watcher.custom.findings]]\nname = "forgot_instruction"\n'
         'look_for = "ignored an instruction."\n'
-        '[[watchers.findings]]\nname = "repeated_ask"\nlook_for = "asked twice."\n',
+        "[[watcher.custom.findings]]\n"
+        'name = "repeated_ask"\nlook_for = "asked twice."\n',
         encoding="utf-8",
     )
     assert json.loads(fork_limits_json())["watchers"][0]["flags"] == {
@@ -444,9 +475,9 @@ def test_watcher_findings_tables_reach_pi_as_flags(isolated_config_dir: Path) ->
 
 def test_watcher_trigger_reaches_pi(isolated_config_dir: Path) -> None:
     (isolated_config_dir / "config.toml").write_text(
-        '[[watchers]]\nname = "tone"\ntrigger = "user_message"\n'
-        '[watchers.flags]\nangry = "the user is angry."\n'
-        '[[watchers]]\nname = "plain"\n[watchers.flags]\nx = "y."\n',
+        '[[watcher.custom]]\nname = "tone"\ntrigger = "user_message"\n'
+        '[watcher.custom.flags]\nangry = "the user is angry."\n'
+        '[[watcher.custom]]\nname = "plain"\n[watcher.custom.flags]\nx = "y."\n',
         encoding="utf-8",
     )
     watchers = json.loads(fork_limits_json())["watchers"]
@@ -455,14 +486,20 @@ def test_watcher_trigger_reaches_pi(isolated_config_dir: Path) -> None:
 
 def test_watcher_errors_name_a_malformed_findings_list() -> None:
     config = {
-        "watchers": [
-            {"name": "a", "findings": [{"name": "x"}]},
-            {"name": "b", "findings": [{"name": "x", "look_for": "y"}], "flags": {}},
-            {"name": "c", "findings": []},
-        ]
+        "watcher": {
+            "custom": [
+                {"name": "a", "findings": [{"name": "x"}]},
+                {
+                    "name": "b",
+                    "findings": [{"name": "x", "look_for": "y"}],
+                    "flags": {},
+                },
+                {"name": "c", "findings": []},
+            ]
+        }
     }
     assert watcher_errors(config) == [
-        f"[[watchers]] entry {n} {FINDINGS_ERROR}" for n in (1, 2, 3)
+        f"[[watcher.custom]] entry {n} {FINDINGS_ERROR}" for n in (1, 2, 3)
     ]
 
 
@@ -526,7 +563,11 @@ def test_an_overlay_adds_action_watchers_that_the_user_config_overrides(
         entry.format("x") + entry.format("y"), "utf-8"
     )
     (isolated_config_dir / "config.toml").write_text(
-        entry.format("y").replace("bash", "web_search"), "utf-8"
+        entry.format("y")
+        .replace("bash", "web_search")
+        .replace("[[watchers]]", "[[watcher.custom]]")
+        .replace("[watchers.flags]", "[watcher.custom.flags]"),
+        "utf-8",
     )
     monkeypatch.setattr(
         "llm_prompts.install._discover_overlay_paths", lambda **_: [overlay]
@@ -539,8 +580,8 @@ def test_an_overlay_adds_action_watchers_that_the_user_config_overrides(
         ("y", ["web_search"]),
     ]
     assert watcher_errors(
-        {"watchers": [{"name": "b", "flags": {"a": "b"}, "before": "bash"}]}
-    ) == ["[[watchers]] entry 1 before must be a list of tool names"]
+        {"watcher": {"custom": [{"name": "b", "flags": {"a": "b"}, "before": "bash"}]}}
+    ) == ["[[watcher.custom]] entry 1 before must be a list of tool names"]
 
 
 def test_an_overlay_tool_watcher_may_run_after_an_earlier_overlay_watcher(
@@ -561,3 +602,83 @@ def test_an_overlay_tool_watcher_may_run_after_an_earlier_overlay_watcher(
     watchers = json.loads(fork_limits_json())["watchers"]
 
     assert [each["name"] for each in watchers] == ["x", "y"]
+
+
+def test_old_flat_watcher_settings_move_under_watcher(
+    isolated_config_dir: Path,
+) -> None:
+    config = isolated_config_dir / "config.toml"
+    config.write_text(
+        '[maintenance]\nwatcher = true\nwatcher_model = "cheap/small"\n'
+        'watcher_budget_usd = 2.5\nwatcher_memories = "suggest"\n'
+        '[work]\nwatcher_dry_run = false\n[pi]\nwatcher_extensions = ["~/p.ts"]\n'
+        '[memory]\nwatcher_claude_model = "sonnet"\n'
+        '[[watchers]]\nname = "w"\n[watchers.flags]\na = "b"\n',
+        "utf-8",
+    )
+
+    notes = migrate_watcher_settings()
+
+    import tomllib
+
+    moved = tomllib.loads(config.read_text("utf-8"))
+    assert moved == {
+        "maintenance": {"watcher_memories": "suggest"},
+        "work": {},
+        "pi": {},
+        "memory": {
+            "watcher": True,
+            "watcher_model": "cheap/small",
+            "watcher_budget_usd": 2.5,
+        },
+        "watcher": {
+            "maintenance": True,
+            "maintenance_model": "cheap/small",
+            "maintenance_budget_usd": 2.5,
+            "work_dry_run": False,
+            "extensions": ["~/p.ts"],
+            "claude_model": "sonnet",
+            "custom": [{"name": "w", "flags": {"a": "b"}}],
+        },
+    }
+    assert "Moved maintenance.watcher_model to watcher.maintenance_model." in notes
+    assert "Moved [[watchers]] to [[watcher.custom]]." in notes
+    assert migrate_watcher_settings() == []
+
+
+def test_a_set_watcher_key_wins_over_the_old_key(isolated_config_dir: Path) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        "[maintenance]\nwatcher = true\n[watcher]\nmaintenance = false\n", "utf-8"
+    )
+
+    assert migrate_watcher_settings() == [
+        "maintenance.watcher ignored, config.toml watcher.maintenance wins."
+    ]
+
+
+def test_a_custom_watcher_keeps_its_own_claude_model(
+    isolated_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    overlay = tmp_path / "overlay"
+    overlay.mkdir()
+    (overlay / "watchers.toml").write_text(
+        '[[watchers]]\nname = "bad"\n'
+        '[[watchers]]\nname = "a"\nclaude_model = "opus"\n[watchers.flags]\nx = "y."\n',
+        "utf-8",
+    )
+    (isolated_config_dir / "config.toml").write_text(
+        '[watcher]\nclaude_model = "haiku"\n'
+        '[[watcher.custom]]\nname = "b"\n[watcher.custom.flags]\nx = "y."\n',
+        "utf-8",
+    )
+    monkeypatch.setattr(
+        "llm_prompts.install._discover_overlay_paths", lambda **_: [overlay]
+    )
+
+    watchers = json.loads(claude_watchers_json())["watchers"]
+
+    assert [(each["name"], each["model"]) for each in watchers] == [
+        ("a", "opus"),
+        ("b", "haiku"),
+    ]
+    assert "claude_model" not in json.loads(fork_limits_json())["watchers"][0]

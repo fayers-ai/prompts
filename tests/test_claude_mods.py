@@ -81,15 +81,16 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
     watchers = home / ".claude" / "skills" / "fai" / "watchers.json"
     (isolated_config_dir / "config.toml").write_text(
         '[memory]\nwatcher = true\nwatcher_model = "p/cheap"\nwatcher_budget_usd = 1\n'
-        '[[watchers]]\nname = "forgetting"\nmodel = "p/cheap"\n'
-        '[watchers.flags]\nforgot = "a forgotten instruction."\n'
-        '[[watchers]]\nname = "tools"\nclaude_model = "claude-sonnet-5"\n'
-        '[watchers.flags]\nslow = "a slow tool."\n'
-        '[[watchers]]\nname = "linker"\ntools = ["mcp__memory__search_nodes"]\nafter = "memory"\n'
-        '[watchers.flags]\nlinked = "a link."\n'
-        '[[watchers]]\nname = "guard"\nbefore = ["Bash"]\n'
-        '[watchers.flags]\nrisky = "a risky call."\n'
-        '[work]\nissue_repos = ["acme/app"]\nmax_in_flight = 2\nwatcher = true\nwatcher_model = "p/cheap"\n'
+        '[[watcher.custom]]\nname = "forgetting"\nmodel = "p/cheap"\n'
+        '[watcher.custom.flags]\nforgot = "a forgotten instruction."\n'
+        '[[watcher.custom]]\nname = "tools"\nclaude_model = "claude-sonnet-5"\n'
+        '[watcher.custom.flags]\nslow = "a slow tool."\n'
+        '[[watcher.custom]]\nname = "linker"\ntools = ["mcp__memory__search_nodes"]\nafter = "memory"\n'
+        '[watcher.custom.flags]\nlinked = "a link."\n'
+        '[[watcher.custom]]\nname = "guard"\nbefore = ["Bash"]\n'
+        '[watcher.custom.flags]\nrisky = "a risky call."\n'
+        '[work]\nissue_repos = ["acme/app"]\nmax_in_flight = 2\n'
+        '[watcher]\nwork = true\nwork_model = "p/cheap"\n'
         "[maintenance]\nenabled = true\n"
     )
 
@@ -125,7 +126,7 @@ def test_mods_install_writes_the_agreeability_watcher_with_a_claude_model(
     home = tmp_path / "home"
     watchers = home / ".claude" / "skills" / "fai" / "watchers.json"
     (isolated_config_dir / "config.toml").write_text(
-        '[agreeability]\nwatcher = true\nwatcher_model = "p/cheap"\nwatcher_budget_usd = 2\n'
+        '[watcher]\nagreeability = true\nagreeability_model = "p/cheap"\nagreeability_budget_usd = 2\n'
     )
 
     _install(home, tmp_path / "installed.json")
