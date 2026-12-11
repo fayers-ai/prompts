@@ -22,14 +22,15 @@ test("fork and fork_resume with a work key that names no ask fail and list the o
 	assert.deepEqual(registryOf().all(), []);
 });
 
-test("fork_resume and fork_steer given a work ask key name the fork that staffs it", async () => {
+test("fork_resume and fork_steer given a work ask key name the newest fork when several staff it", async () => {
 	const tools: Record<string, any> = {};
 	const pi = { on: () => {}, registerTool: (tool: any) => (tools[tool.name] = tool), getActiveTools: () => [], getAllTools: () => [] } as any;
 	registerFork(pi, [process.execPath], new Background(pi));
 	const cwd = addAsks(agentDir, tempDir("fork-work-key-repo"), ["staffed-ask"]);
 	const ctx = { cwd, model: { provider: "prov", id: "mod" }, sessionManager: { getSessionId: () => "main-id" } };
 	registryOf().start({ id: "staff1", name: "staffer", role: "writer", state: "done", task: "t", work: "staffed-ask", files: tempDir("fork-work-key-files"), startedAt: 1 });
-	const hint = /staffed-ask is a work ask key, not a fork\. Fork staffer staffs it\./;
+	registryOf().start({ id: "staff2", name: "staffer2", role: "writer", state: "done", task: "t", work: "staffed-ask", files: tempDir("fork-work-key-files2"), startedAt: 2 });
+	const hint = /staffed-ask is a work ask key, not a fork\. Fork staffer2 staffs it\./;
 	await assert.rejects(tools.fork_steer.execute("s", { name: "staffed-ask", message: "m" }, undefined, undefined, ctx), hint);
 	await assert.rejects(tools.fork_resume.execute("r", { name: "staffed-ask" }, undefined, undefined, ctx), hint);
 	await assert.rejects(tools.fork_resume.execute("r", { name: "staffed-ask", task: "t" }, undefined, undefined, ctx), hint);
