@@ -60,6 +60,7 @@ from .state.pull_requests import PrState as PrState
 from .state.pull_requests import pending_warnings
 from .state.unrecorded import without_open_prs
 from . import api as github_api
+from .pr_title import title_problem
 from .branch_move import move_branch, open_branch_kept
 from .ready_wait import not_ready, note_pending, post_local_review, thread_blockers
 
@@ -1110,6 +1111,9 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
     if fields.get("merged") == "true":
         print(f"#{number}: already merged")
         return 0
+    if (title := fields.get("title")) and (problem := title_problem(repo, title)):
+        print(f"#{number}: not marked ready ({problem})")
+        return 1
     blocked = (
         merge_blockers(
             fields["labels"].split(","),
@@ -1472,6 +1476,8 @@ def edit_record(
         )
     if options.title is not None:
         branch, title = options.title
+        if problem := title_problem(repo, title):
+            raise LookupError(problem)
         return _entry_edit(
             repo, entries, branch, lambda e: e._replace(title=title), "title recorded"
         )

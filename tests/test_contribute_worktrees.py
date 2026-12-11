@@ -2287,6 +2287,19 @@ def test_a_recorded_title_names_the_pr_sync_opens(project: Project) -> None:
     assert create[create.index("--title") + 1] == "feat: add a"
 
 
+def test_a_recorded_title_must_be_a_conventional_commit(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project.ready_worktree("feat/a", "feat: a", "fix: a")
+
+    assert project.run(title=("feat/a", "Add a")) == 1
+
+    assert "type(scope): subject" in capsys.readouterr().out
+    assert project.run(apply=True) == 0
+    [create] = project.gh_calls("pr", "create")
+    assert create[create.index("--title") + 1] != "Add a"
+
+
 def test_the_pr_what_leaves_merge_commits_out(project: Project) -> None:
     path = project.worktree("feat/a", "feat: a")
     git(path, "checkout", "-q", "-b", "side", "main")

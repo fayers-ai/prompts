@@ -15,6 +15,7 @@ from conftest import OPEN_PR_LIST_ARGV, ContributeRemote, FakeGitHub, FakeSubpro
 
 from llm_prompts.github import api as github_api
 from llm_prompts.github import contribute
+from llm_prompts.github.pr_title import title_problem
 from llm_prompts.github.contribute import (
     WHAT_MARK,
     Commit,
@@ -254,6 +255,7 @@ class TestRunReady:
         pull: dict[str, Any] | None = AUTO_MERGE_PULL,
         threads: tuple[str, ...] = (),
         failing: str = "",
+        title: str = "feat: a",
     ) -> int:
         fake_subprocess.on("remote", "get-url", "upstream", returncode=2)
         fake_subprocess.on(
@@ -284,14 +286,34 @@ class TestRunReady:
                     "conflicts": conflicts,
                     "failing": failing,
                     "auto_merge": "false",
+                    "title": title,
                 }
             )
-            with patch(
-                "llm_prompts.github.contribute.thread_blockers",
-                return_value=[f"unresolved review threads: {', '.join(threads)}"]
-                * bool(threads),
+            with (
+                patch(
+                    "llm_prompts.github.contribute.title_problem",
+                    side_effect=lambda _repo, text: (
+                        "not conventional" * (":" not in text)
+                    ),
+                ),
+                patch(
+                    "llm_prompts.github.contribute.thread_blockers",
+                    return_value=[f"unresolved review threads: {', '.join(threads)}"]
+                    * bool(threads),
+                ),
             ):
                 return contribute.run_ready(tmp_path, 7, tier, slug)
+
+    def test_a_title_that_is_not_a_conventional_commit_blocks_ready(
+        self,
+        fake_subprocess: FakeSubprocess,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        assert self._run(fake_subprocess, tmp_path, title="Add a") == 1
+
+        assert capsys.readouterr().out == "#7: not marked ready (not conventional)\n"
+        assert not any(verb.startswith("gh pr") for verb in fake_subprocess.verbs)
 
     def test_unresolved_review_threads_block_ready(
         self,
@@ -1339,3 +1361,35 @@ def test_a_failed_pr_create_prints_gh_stderr(
         contribute._open_pr(tmp_path, "origin/main", "topic", "me:", "t", [], body="b")
 
     assert "gh: no can do" in capsys.readouterr().err
+
+
+@pytest.mark.real_io
+def test_title_problem_needs_a_conventional_log(tmp_path: Path) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(
+            [
+                "/usr/bin/git",
+                "-C",
+                str(tmp_path),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@x",
+                *args,
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-q")
+    for subject in ("feat: a", "fix(x): b"):
+        git("commit", "-q", "--allow-empty", "-m", subject)
+
+    assert "type(scope): subject" in title_problem(tmp_path, "Add a")
+    assert title_problem(tmp_path, "feat(y): add a") == ""
+    assert title_problem(tmp_path, "feat(y): add a") == ""
+
+    for subject in ("Add b", "Fix c", "Add d"):
+        git("commit", "-q", "--allow-empty", "-m", subject)
+
+    assert title_problem(tmp_path, "Add a") == ""

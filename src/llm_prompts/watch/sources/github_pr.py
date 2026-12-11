@@ -501,6 +501,7 @@ class GithubPrSource(CachedRest):
                 )
             ).lower(),
             "branch": pull["head"]["ref"],
+            "title": pull.get("title") or "",
             "draft": str(bool(pull.get("draft"))).lower(),
             "auto_merge": "null"
             if pull.get("draft")
