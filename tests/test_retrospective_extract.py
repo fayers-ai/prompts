@@ -659,6 +659,46 @@ def test_cache_miss_names_a_provider_thinking_block_drop(
     assert [m["cause"] for m in misses] == ["provider thinking block drop"]
 
 
+def _pi_system(entry_id: str, **sections: str) -> dict[str, Any]:
+    return {
+        "type": "message",
+        "id": entry_id,
+        "message": {"role": "system", "content": "", "sections": sections},
+    }
+
+
+def test_cache_miss_names_the_changed_system_prompt_sections(
+    mod: ModuleType, homes: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, pi = homes
+    _write_jsonl(
+        pi / "r" / "s.jsonl",
+        [
+            _pi_start("s"),
+            _pi_system("s1", tools="a", mcp_servers="x", project_context="p"),
+            _pi_turn("t1", 1, write=50_000),
+            _pi_system("s2", mcp_servers="y", project_context="q"),
+            _pi_turn("t2", 2, write=52_000, cost=0.4),
+            _pi_turn("t3", 3, read=52_000, write=100),
+            _pi_system("s3", tools="a", project_context="r"),
+            _pi_turn("t4", 4, write=52_000, cost=0.3),
+            _pi_system("s4", mcp_servers="z"),
+            _pi_turn("t5", 40, write=52_000, cost=0.2),
+            {**_pi_system("s5"), "message": {"role": "system", "toolsAdded": [{}]}},
+            _pi_turn("t6", 41, write=52_000, cost=0.1),
+        ],
+    )
+
+    misses = _run(mod, capsys)["cache_misses"]
+
+    assert sorted(((m["request_cost"], m["cause"]) for m in misses), reverse=True) == [
+        (0.4, "system prompt change: mcp_servers"),
+        (0.3, "cause unknown"),
+        (0.2, "36 min idle gap"),
+        (0.1, "system prompt change: toolsAdded"),
+    ]
+
+
 def test_failures_recurring_across_sessions(
     mod: ModuleType, homes: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
