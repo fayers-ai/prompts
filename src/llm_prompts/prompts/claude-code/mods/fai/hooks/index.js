@@ -3,6 +3,7 @@ import { register as registerAfk, registerCommands as registerAfkCommands } from
 import { compactTurn, register as registerCompactNow, registerTools as registerCompactNowTools } from './compact/compact-now.js'
 import { register as registerConsult, registerTools as registerConsultTools } from './consult.js'
 import { forkDenial, landTurn, register as registerFork, registerTools as registerForkTools } from './agents/fork.js'
+import { addFailureNote, loadFailures, register as registerFailures } from './watchers/failures.js'
 import { register as registerHideTools } from './hide-tools.js'
 import { actionDenial } from './watchers/action-watch.js'
 import { completeTurn, register as registerIdleCompact } from './idle-compact.js'
@@ -23,6 +24,7 @@ export function register(on) {
     await registerForkTools($)
     await registerWorkTools($)
     await loadWatchers($)
+    await loadFailures($)
     return next(e)
   })
   on('turn.complete', async ($, e, next) => {
@@ -35,7 +37,7 @@ export function register(on) {
     await compactTurn($, e)
     return next(e)
   })
-  on('prompt.submit', async ($, e, next) => (e.command ? next(e) : ((await statusShortcut($, e)) ?? next(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(e)))))))))
+  on('prompt.submit', async ($, e, next) => (e.command ? next(e) : ((await statusShortcut($, e)) ?? next(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(addFailureNote(e))))))))))
   registerStatus(on)
   registerAfk(on)
   registerConsult(on)
@@ -50,4 +52,5 @@ export function register(on) {
   registerHideTools(on)
   registerWatcher(on)
   registerCacheMiss(on)
+  registerFailures(on)
 }

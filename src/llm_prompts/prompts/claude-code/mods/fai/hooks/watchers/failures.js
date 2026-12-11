@@ -1,0 +1,38 @@
+// In maintenance mode, flags each failed tool call of the main agent and adds the failure note to the next prompt.
+import { failureWatch } from '../../core/failures/index.js'
+import { readConfig } from './watcher.js'
+
+let failures
+
+/** The pi name of a tool: `bash` for Bash, and a fai tool without its server prefix. */
+const toolName = (tool) => (tool === 'Bash' ? 'bash' : String(tool).replace(/^mcp__fai__/, ''))
+
+/** Whether the event is a subagent's. */
+const isSubagent = (e) => Boolean(e.agent_id) || Boolean(e.agentId && e.agentId !== 'main')
+
+/** Starts watching for failures when the installed settings turn maintenance mode on. */
+export async function loadFailures($) {
+  failures = (await readConfig($)).maintenance ? failureWatch() : undefined
+}
+
+/** The prompt event with the failure note added to its context. */
+export function addFailureNote(e) {
+  const note = failures?.note()
+  return note ? { ...e, context: [...(e.context ?? []), note] } : e
+}
+
+/** Records a tool result of the main agent. */
+const watch = (e, isError, text) => {
+  if (failures && !isSubagent(e)) failures.result({ toolName: toolName(e.tool_name), input: e.tool_input, isError, text })
+}
+
+export function register(on) {
+  on('classic.PostToolUse', async ($, e, next) => {
+    watch(e, false, '')
+    return next(e)
+  })
+  on('classic.PostToolUseFailure', async ($, e, next) => {
+    watch(e, true, String(e.error ?? ''))
+    return next(e)
+  })
+}
