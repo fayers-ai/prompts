@@ -11,6 +11,7 @@ import { addCacheNote, register as registerCacheMiss } from './notes/cache-miss.
 import { addReplyNote, lintTurn } from './notes/reply-lint.js'
 import { countTurn, pinnedAsks, register as registerStatus, registerTools as registerStatusTools, statusShortcut } from './status.js'
 import { addWorkNote, landMerged, register as registerWork, registerTools as registerWorkTools } from './work/work.js'
+import { logToolCall } from './usage/ledger.js'
 import { addWatcherNote, loadWatchers, register as registerWatcher, watchTurn } from './watchers/watcher.js'
 
 export function register(on) {
@@ -39,7 +40,10 @@ export function register(on) {
   registerAfk(on)
   registerConsult(on)
   registerCompactNow(on)
-  on('tool.call', async ($, e, next) => forkDenial(e) ?? (await actionDenial($, e)) ?? next(e))
+  on('tool.call', async ($, e, next) => {
+    logToolCall($, e)
+    return forkDenial(e) ?? (await actionDenial($, e)) ?? next(e)
+  })
   registerFork(on)
   registerWork(on, pinnedAsks)
   registerIdleCompact(on)
