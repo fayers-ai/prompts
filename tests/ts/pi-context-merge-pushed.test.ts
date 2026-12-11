@@ -226,6 +226,17 @@ describe("landing", () => {
 			assert.equal(git(resumed.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "main"));
 		});
 
+		for (const first of [done, { type: "fork-failed" as const, reason: "out of turns" }]) {
+			test(`a resume continues from the pushed branch after a ${first.type} landing`, async () => {
+				const { tree } = await pushedFork(`pr-resume-${first.type}`);
+				const tip = git(tree.path, "rev-parse", "HEAD");
+				await land({ tree, first });
+				assert.ok(!fs.existsSync(tree.path));
+				const resumed = await resumeWorktree(tree, path.join(scratch, "worktrees"), `pr-resume-${first.type}`);
+				assert.equal(git(resumed.path, "rev-parse", "HEAD"), tip);
+			});
+		}
+
 		async function landedOwnPush(name: string) {
 			const fork = await pushedFork(name);
 			git(fork.tree.path, "push", "-q", "origin", `HEAD:${fork.tree.branch}`);

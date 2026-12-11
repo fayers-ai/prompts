@@ -93,6 +93,11 @@ describe("briefReason", () => {
 	test("stops at the first word that would pass the length limit", () => {
 		assert.equal(briefReason("the branch averyveryveryverylongbranchname was not pushed"), "the branch");
 	});
+
+	test("says the fork switched branch only when it left its branch", () => {
+		assert.equal(briefReason("the worktree left fork/a for refs/heads/b"), "fork switched branch");
+		assert.notEqual(briefReason("the worktree left out the contribute copies on main, and its commits could not be rebased onto main"), "fork switched branch");
+	});
 });
 
 describe("resolveModel", () => {
