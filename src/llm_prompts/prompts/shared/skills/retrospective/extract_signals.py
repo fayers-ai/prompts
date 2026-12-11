@@ -41,6 +41,8 @@ ERROR_TEXT_BOILERPLATE = (
     "REMINDER:",
 )
 MISS_TOKENS = 20_000
+# System prompt sections pi keeps unchanged after a session's first system message
+FROZEN = {"preamble", "docs", "addendum", "project_context", "skills"}
 
 
 class Request(TypedDict):
@@ -137,8 +139,8 @@ def _date(value: str) -> datetime:
     return parsed
 
 
-def _pi_cause(entry: dict[str, Any]) -> str | None:
-    """Name the pi session event that invalidates the prompt cache, as the cache-miss-notice extension does."""
+def _pi_cause(entry: dict[str, Any], sections: dict[str, Any]) -> str | None:
+    """Name the pi session event that invalidates the prompt cache, tracking the system prompt in `sections`."""
     kind, custom = entry.get("type"), entry.get("customType")
     if kind == "thinking_level_change":
         return f"thinking level change to {entry.get('thinkingLevel')}"
@@ -157,9 +159,14 @@ def _pi_cause(entry: dict[str, Any]) -> str | None:
         and str(first.get("text", "")).startswith("[checkpoint ")
     ):
         return "checkpoint rewind"
-    if entry.get("message", {}).get("role") == "system":
-        return "system prompt change"
-    return None
+    if entry.get("message", {}).get("role") != "system":
+        return None
+    message = entry["message"]
+    new = message.get("sections") or {}
+    changed = [n for n, t in new.items() if sections.get(n) != t and n not in FROZEN]
+    changed += [k for k in ("content", "toolsAdded", "toolsRemoved") if message.get(k)]
+    sections.update(new)
+    return f"system prompt change: {', '.join(changed)}" if changed else None
 
 
 def _pi_message(entry: dict[str, Any]) -> dict[str, Any] | None:
@@ -238,6 +245,7 @@ def parse_session(path: Path) -> SessionData:
     start: datetime | None = None
     header: dict[str, Any] = {}
     cause: str | None = None
+    sections: dict[str, Any] = {}
     request_ids: set[str] = set()
 
     for line in path.open():
@@ -271,7 +279,7 @@ def parse_session(path: Path) -> SessionData:
                 obj.get("id", ""),
                 obj["message"].get("model", ""),
             )
-            cause = _pi_cause(obj) or cause
+            cause = _pi_cause(obj, sections) or cause
         elif msg_type == "usage" and obj.get("kind") == "cache_warm":
             usage, entry_id, model = (
                 obj.get("usage"),
@@ -279,7 +287,7 @@ def parse_session(path: Path) -> SessionData:
                 obj.get("model", ""),
             )
         else:
-            cause = _pi_cause(obj) or cause
+            cause = _pi_cause(obj, sections) or cause
             continue
         if usage and entry_id not in request_ids:
             request_ids.add(entry_id)
@@ -628,7 +636,7 @@ def extract_cache_misses(
         )
         idle = f"{round(gap)} min idle gap" if gap > ttl_minutes else None
         drop = "provider thinking block drop" if cur["thinking_dropped"] else None
-        cause = cur["cause"] or idle or drop or "cause unknown"
+        cause = idle or cur["cause"] or drop or "cause unknown"
         misses.append(
             {
                 "session_id": session["session_id"],
