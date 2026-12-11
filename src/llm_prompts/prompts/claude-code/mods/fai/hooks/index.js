@@ -14,6 +14,7 @@ import { addReplyNote, lintTurn } from './notes/reply-lint.js'
 import { countPrompt, saveTurn, timeStep } from './telemetry/session-stats.js'
 import { countTurn, pinnedAsks, register as registerStatus, registerTools as registerStatusTools, statusShortcut } from './status.js'
 import { addWorkNote, landMerged, register as registerWork, registerTools as registerWorkTools } from './work/work.js'
+import { register as registerReplyQuote, tagPrompt } from './replies/quote.js'
 import { addWatcherNote, loadWatchers, register as registerWatcher, watchTurn } from './watchers/watcher.js'
 
 export function register(on) {
@@ -41,7 +42,7 @@ export function register(on) {
   })
   on('prompt.submit', async ($, e, next) => {
     await countPrompt($)
-    return e.command ? next(e) : ((await statusShortcut($, e)) ?? next(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(addFailureNote(e))))))))
+    return e.command ? next(e) : ((await statusShortcut($, e)) ?? next(tagPrompt(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(addFailureNote(e)))))))))
   })
   on('turn.step', async function* ($, e, next) {
     const result = yield* timeStep($, e, next)
@@ -60,4 +61,5 @@ export function register(on) {
   registerLongLinks(on)
   registerWatcher(on)
   registerFailures(on)
+  registerReplyQuote(on)
 }
