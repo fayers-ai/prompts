@@ -30,6 +30,8 @@ roles: lead, reasoner, worker, surveyor, reviewer
   Run long commands in the foreground with an explicit `timeout`.
 {% endif %}
 - To wait for an external event (PR, CI or command output), MUST run `llm-prompts watch` per the `lead` skill's `watch.md`, read before the first watch, not a `sleep` poll.
+  Kinds and `--until` aliases: `cmd` ok, update. `gh-issue` closed, comments, update, labels. `gh-triage` update, issue.
+  `gh-pr` merged, ci, ci=failure, ready, approval, stuck, update, comments, conflicts, blocked, merge_blocked, stalled, missing_checks, unqueued, dequeued.
   MUST NOT use `gh pr checks --watch` or loop `gh pr view`/`gh pr list`.
 - A delegate MUST run the watch in the foreground, alone in its own shell call with no `cd`, chaining or redirect.
 - Unless a skill sets the watch's `--timeout`, it passes `--timeout 540`, and on 124 reruns at most 3 times, then hands back with the watch command.
