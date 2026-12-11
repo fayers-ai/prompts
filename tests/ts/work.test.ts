@@ -542,7 +542,7 @@ describe("work", () => {
 				reset();
 			}
 			assert.match(await work({ action: "list" }), /\[o\/r#2\]\([^)]*\) ci-fail/);
-			assert.match(sent.map(([message]) => message.content).join("\n"), /work: done a, its PRs merged/);
+			await eventually(() => sent.some(([message]) => /work: done a, its PRs merged/.test(message.content)), 5000);
 		});
 
 		test("shutdown stops a running read, which then writes and sends nothing", async () => {
