@@ -1981,6 +1981,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
             patch("llm_prompts.install.try_install_memory_claude_code") as memory,
             patch("llm_prompts.install.try_allow_update_claude_code") as allow,
             patch("llm_prompts.install.try_install_memory_codex") as codex,
+            patch("llm_prompts.codex_hooks.try_install_hooks_codex") as codex_hooks,
             patch("llm_prompts.install.try_install_memory_pi") as pi_memory,
             patch("llm_prompts.install.try_install_memory_opencode") as opencode_memory,
             patch("llm_prompts.install.try_install_hooks_opencode") as opencode_hooks,
@@ -1993,6 +1994,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
             "memory": memory,
             "allow": allow,
             "codex": codex,
+            "codex_hooks": codex_hooks,
             "pi_memory": pi_memory,
             "opencode_memory": opencode_memory,
             "migrate": migrate,
@@ -2007,6 +2009,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
         mocks = self._run_update({"cline-hooks"})
         mocks["hooks"].assert_called_once_with()
         mocks["opencode_hooks"].assert_called_once_with()
+        mocks["codex_hooks"].assert_called_once_with()
         mocks["allow"].assert_called_once_with()
 
     def test_memory_config_and_db_wait_for_a_memory_change(self) -> None:
@@ -2093,6 +2096,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
             patch("llm_prompts.install.try_install_memory_claude_code") as memory,
             patch("llm_prompts.install.try_allow_update_claude_code") as allow,
             patch("llm_prompts.install.try_install_memory_codex") as codex,
+            patch("llm_prompts.codex_hooks.try_install_hooks_codex") as codex_hooks,
             patch("llm_prompts.install.try_install_memory_pi") as pi_memory,
             patch("llm_prompts.cli._auto_migrate_memory_db") as migrate,
             patch("llm_prompts.cli._restart_memory_service") as restart,
@@ -2101,6 +2105,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
             main()
 
         hooks.assert_called_once_with()
+        codex_hooks.assert_called_once_with()
         allow.assert_called_once_with()
         memory.assert_not_called()
         codex.assert_not_called()
