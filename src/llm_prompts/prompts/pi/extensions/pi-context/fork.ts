@@ -39,6 +39,16 @@ import { forkParamsOf } from "./forks/params.ts";
 import { cachedHint, freshStartCost, priceOf, savedPrice, startCosts } from "./forks/price.ts";
 import { describeLanding, endOf, readText, replyEvent, replyOf, report, sessionEntriesOf, textOf, worktreeLine } from "./forks/report.ts";
 
+/** ". Did you mean <dirs>?" for the directories beside a missing `dir` whose names contain its name, else "". */
+function similarDirs(dir: string): string {
+	const parent = path.dirname(dir), name = path.basename(dir);
+	let near: string[] = [];
+	try {
+		near = fs.readdirSync(parent, { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name.includes(name)).map((entry) => path.join(parent, entry.name));
+	} catch {}
+	return near.length ? `. Did you mean ${near.sort().join(" or ")}?` : "";
+}
+
 export function registerFork(pi: ExtensionAPI, command?: string[], background = new Background(pi), summarize: Summarize = summarizeSession) {
 	const registry = registryOf();
 
@@ -126,7 +136,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const name = params.name ?? `fork-${randomUUID().slice(0, 6)}`;
 			const targetPath = params.target ?? (source && (source.target ?? source.cwd));
 			const dir = path.resolve(base, expandHome(targetPath ?? "."));
-			if (!fs.existsSync(dir)) throw new Error(`target ${targetPath} does not exist`);
+			if (!fs.existsSync(dir)) throw new Error(`target ${targetPath} does not exist${similarDirs(dir)}`);
 			const checkout = await checkoutOf(dir, role.writes);
 			const home = targetPath === undefined ? base : role.writes ? (checkout ?? dir) : dir;
 			if (isTeam() && role.writes && params.branch === undefined) assertInside(base, home);
