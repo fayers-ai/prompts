@@ -372,9 +372,9 @@ export function integrationModel(): string {
 }
 
 /** Polls `done` every 10ms and fails when it is still false after `ms`. */
-export async function eventually(done: () => boolean, ms = 10_000): Promise<void> {
+export async function eventually(done: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> {
 	const deadline = Date.now() + ms;
-	while (!done()) {
+	while (!(await done())) {
 		if (Date.now() > deadline) throw new Error(`condition not reached within ${ms}ms`);
 		await new Promise((resolve) => setTimeout(resolve, 10));
 	}
