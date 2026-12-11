@@ -25,7 +25,8 @@ GITHUB_AUTH_FIX = "Run `gh auth login` then `gh auth setup-git`"
 OTHER_AUTH_FIX = "Fix the git credentials for its remote"
 
 
-def _rejected(fetch: subprocess.CompletedProcess[str]) -> bool:
+def credentials_rejected(fetch: subprocess.CompletedProcess[str]) -> bool:
+    """Return whether ``fetch`` failed because git rejected its credentials."""
     return fetch.returncode != 0 and bool(_CREDENTIAL_FAILURE.search(fetch.stderr))
 
 
@@ -47,9 +48,9 @@ def fetch_source(
         return subprocess.CompletedProcess([], 0, "", ""), ""
     args = ("fetch", "--quiet", "--tags", "--force")
     fetch = run_git(repo, *args)
-    if _rejected(fetch):
+    if credentials_rejected(fetch):
         fetch = run_git(repo, *args)
     error = f"[{name}] could not fetch: {fetch.stderr.strip()}"
-    if _rejected(fetch):
+    if credentials_rejected(fetch):
         error += f"\n[{name}] {_auth_fix(repo)}"
     return fetch, error

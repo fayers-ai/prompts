@@ -92,7 +92,7 @@ def _sync_local_source(
         Whether the source moved, and message lines describing the pull outcome.
     """
     from llm_prompts.git import worktrees
-    from llm_prompts.git.fetch_auth import fetch_source
+    from llm_prompts.git.fetch_auth import credentials_rejected, fetch_source
     from llm_prompts.git.main_sync import (
         GIT_TIMED_OUT,
         PRE_SYNC_REF,
@@ -109,14 +109,15 @@ def _sync_local_source(
     from llm_prompts.hooks.remedies import saved_conflict_notes
     from llm_prompts.tools.setup import _expand, _is_local_path
 
-    unchanged = _PullOutcome(name, False, [])
     if not _is_local_path(source):
-        return unchanged
+        return _PullOutcome(name, False, [])
     repo = _expand(source)
     if not (repo / ".git").is_dir():
-        return unchanged
+        return _PullOutcome(name, False, [])
     fetch, fetch_error = fetch_source(name, repo, repo in cli._FETCHED_REPOS)
-    fetch_failed = fetch.returncode != 0
+    skipped = fetch.returncode != 0 and credentials_rejected(fetch)
+    fetch_failed = fetch.returncode != 0 and not skipped
+    unchanged = _PullOutcome(name, False, [fetch_error] if skipped else [])
     fetch_failure = _PullOutcome(
         name, False, [fetch_error], failed="source_fetch_failed"
     )
@@ -231,7 +232,7 @@ def _sync_local_source(
             message += f"; replayed {synced.replayed} local commit(s)"
         message += f"; undo with: git reset --keep {PRE_SYNC_REF}"
     messages = [message, *pending]
-    if fetch_failed:
+    if fetch_failed or skipped:
         messages.append(fetch_error)
     if test and (synced.replayed or synced.mode == "rebased"):
         messages += _source_test_warnings(name, repo, test)
