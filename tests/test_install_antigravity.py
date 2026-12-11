@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from conftest import installed_agent_home
 
 from llm_prompts.install import get_managed_dirs
 from llm_prompts.install import main as install_main
@@ -46,14 +47,7 @@ class TestRenderForAntigravity:
 @pytest.fixture
 def antigravity_home(tmp_path: Path) -> Iterator[Path]:
     """Run `install antigravity` into a fake home with overlays and manifest redirected."""
-    home = tmp_path / "home"
-    home.mkdir()
-    with (
-        patch("llm_prompts.install.Path.home", return_value=home),
-        patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
-    ):
-        install_main(["antigravity"])
-        yield home
+    yield from installed_agent_home(tmp_path, "antigravity")
 
 
 class TestAntigravityInstallLayout:

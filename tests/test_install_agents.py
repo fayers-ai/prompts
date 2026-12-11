@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from conftest import installed_agent_home
 import yaml
 
 from llm_prompts import claude_models
@@ -846,14 +847,7 @@ class TestInstallAgents:
 @pytest.fixture
 def claude_home(tmp_path: Path) -> Iterator[Path]:
     """Run `install claude-code` into a fake home with overlays/manifest redirected."""
-    home = tmp_path / "home"
-    home.mkdir()
-    with (
-        patch("llm_prompts.install.Path.home", return_value=home),
-        patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
-    ):
-        install_main(["claude-code"])
-        yield home
+    yield from installed_agent_home(tmp_path, "claude-code")
 
 
 class TestClaudeCodeAgentsInstallLayout:

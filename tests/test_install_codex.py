@@ -7,7 +7,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from conftest import FakeSubprocess, fake_mcp_server, run_capturing_exit
+from conftest import (
+    FakeSubprocess,
+    fake_mcp_server,
+    installed_agent_home,
+    run_capturing_exit,
+)
 
 from llm_prompts.cli import main
 from llm_prompts.install import (
@@ -292,14 +297,7 @@ class TestCodexAgentsMdSkip(TestCodexAgentsMdConcat):
 @pytest.fixture
 def codex_home(tmp_path: Path) -> Iterator[Path]:
     """Run `install codex` into a fake home with overlays and manifest redirected."""
-    home = tmp_path / "home"
-    home.mkdir()
-    with (
-        patch("llm_prompts.install.Path.home", return_value=home),
-        patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
-    ):
-        install_main(["codex"])
-        yield home
+    yield from installed_agent_home(tmp_path, "codex")
 
 
 class TestCodexInstallLayout:

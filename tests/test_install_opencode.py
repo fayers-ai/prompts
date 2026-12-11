@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from conftest import FakeSubprocess, run_capturing_exit
+from conftest import FakeSubprocess, installed_agent_home, run_capturing_exit
 
 from llm_prompts.cli import main
 from llm_prompts.install import (
@@ -16,7 +16,6 @@ from llm_prompts.install import (
     try_install_hooks_opencode,
     try_install_memory_opencode,
 )
-from llm_prompts.install import main as install_main
 
 pytestmark = pytest.mark.usefixtures("bare_tree")
 
@@ -30,14 +29,7 @@ def _no_config_dir_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def opencode_home(tmp_path: Path) -> Iterator[Path]:
     """Run `install opencode` into a fake home with overlays redirected."""
-    home = tmp_path / "home"
-    home.mkdir()
-    with (
-        patch("llm_prompts.install.Path.home", return_value=home),
-        patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
-    ):
-        install_main(["opencode"])
-        yield home
+    yield from installed_agent_home(tmp_path, "opencode")
 
 
 class TestOpencodeInstallLayout:
