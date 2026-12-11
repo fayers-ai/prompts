@@ -785,6 +785,31 @@ def test_b_drop_removes_rules_from_the_b_build_only_and_names_them_in_the_report
     }
 
 
+def test_b_drop_runs_only_the_scenarios_that_cover_a_dropped_rule(
+    builds: Builds, add: Any, fake_agent: FakeAgent, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add(extra='agents = ["claude"]\ncovers = ["coding-python"]')
+    add("s2", extra='agents = ["claude"]\ncovers = ["delegation"]')
+    add("s3", extra='agents = ["claude"]')
+
+    assert run(b_drop=("coding-python",)) == 0
+    assert {cell.cell.scenario.id for cell in fake_agent.executed} == {"s1"}
+
+    fake_agent.executed.clear()
+    assert run(b_drop=("coding-python",), scenarios=("s3",)) == 0
+    assert {cell.cell.scenario.id for cell in fake_agent.executed} == {"s3"}
+
+    assert run(b_drop=("todos",)) == 2
+    assert "no scenario covers todos" in capsys.readouterr().err
+
+    add("s4", level="heavy", extra='agents = ["pi"]\ncovers = ["todos"]')
+    assert run(b_drop=("todos",)) == 2
+    assert (
+        "every scenario that covers todos is outside --level light and --agent claude"
+        in capsys.readouterr().err
+    )
+
+
 def test_b_drop_all_must_be_the_only_name(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli("--b-drop", "all", "--b-drop", "coding-python") == (2, [])
     assert "'all' must be the only --b-drop name" in capsys.readouterr().err
