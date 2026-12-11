@@ -66,7 +66,7 @@ export async function watchTurn($, e) {
 }
 
 /** The watcher settings install wrote beside the plugin's core, or none when the file is missing or unreadable. */
-async function readConfig($) {
+export async function readConfig($) {
   try {
     return JSON.parse(await $.fs.read(WATCHERS_FILE))
   } catch {

@@ -6,6 +6,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { CONTINUE_MESSAGE as CD_CONTINUE } from "./cd.ts";
+import { COMPACT_FAILED, CONTINUE_PREFIX, INSTRUCTIONS_DESCRIPTION, LONG_SESSION, noteText } from "./core/session/compact.js";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue } from "./pi-context/installed.ts";
 import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "./reload-now.ts";
@@ -13,20 +14,17 @@ import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "./restart.ts";
 
 const PARAMETERS = Type.Object({
 	instructions: Type.String({
-		description: "Summary the compacted context is replaced by: goals, then open tasks, asks and decisions, naming each in-progress memory `task/` entity with the project of its last memory read or write, with each PR, issue, CI or merge state timed or left out, and each action it names marked done with its time, or pending.",
+		description: INSTRUCTIONS_DESCRIPTION,
 	}),
 });
 
-const CONTINUE_MESSAGE =
-	"Compaction finished. Before acting, re-read each in-progress memory `task/` entity the summary names, in the memory project the summary names for it. Then continue the task from the summary. If nothing is open, ";
 export const continueMessage = (unanswered?: string, done: string[] = []) =>
-	CONTINUE_MESSAGE +
+	CONTINUE_PREFIX +
 	(process.env.PI_CONTEXT_CHILD ? "reply to your lead in your required format." : "end the turn with no reply text.") +
 	(done.length ? ` Already done: ${done.join(", ")}. Do not run them again for the changes before them.` : "") +
 	(unanswered === undefined ? "" : ` The user's last message has no reply yet. Reply to it: ${JSON.stringify(unanswered)}`);
 
-export const COMPACT_FAILED = "Compaction failed: ";
-const LONG_SESSION = "[session] This session has run";
+export { COMPACT_FAILED };
 /** Part of the context window the token limit stays under, so the note fires before pi auto-compacts at the window less its 16384-token reserve. */
 const WINDOW_FRACTION = 0.75;
 const COMPACTION_NOTE = /^\[[a-z-]+\] [\s\S]*\bcompact_now\b/;
@@ -114,7 +112,7 @@ export default function (pi: ExtensionAPI) {
 		const tokens = usage?.tokens ?? 0;
 		const tokenLimit = typeof maxTokens === "number" && usage?.contextWindow ? Math.min(maxTokens, usage.contextWindow * WINDOW_FRACTION) : maxTokens;
 		if ((turns < maxTurns && minutes < maxMinutes && (typeof tokenLimit !== "number" || tokens < tokenLimit)) || segment.some((entry) => entry.type === "message" && entry.message.role === "toolResult" && textOf(entry.message.content).includes(LONG_SESSION))) return;
-		const text = `${LONG_SESSION} ${turns} turns over ${minutes} minutes since its start or last compaction, and holds ${tokens} context tokens. Run compact_now at the next task boundary, and push more work to forks.`;
+		const text = noteText(turns, minutes, `, and holds ${tokens} context tokens`);
 		return { content: [...event.content, { type: "text" as const, text }] };
 	});
 
