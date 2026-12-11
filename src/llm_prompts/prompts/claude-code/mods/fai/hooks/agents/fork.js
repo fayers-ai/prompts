@@ -1,23 +1,28 @@
-// Adds the fork, fork_resume and fork_list tools. fork runs a task in a background agent. A reader may not edit files, and a writer works in its own git worktree, and its commits land on the main checkout when its turn ends.
+// Adds the fork, fork_resume and fork_list tools. fork runs a task in a background agent. A reader may not edit files, and a writer works in its own git worktree, and its commits land on the main checkout when its turn ends. A team works in its own worktree, forks readers and writers whose commits land there, and reports once its members finish.
 import { makeLanding } from '../../core/landing.js'
 
 const FORK_DESCRIPTION =
-  'Run a task in a background agent. A reader works in this repository and may not edit files. A writer works in its own git worktree, and when its turn ends its commits land on this checkout by fast-forward, one landing at a time. The result arrives as a note.'
+  'Run a task in a background agent. A reader works in this repository and may not edit files. A writer works in its own git worktree, and when its turn ends its commits land on this checkout by fast-forward, one landing at a time. A team is a writer that forks readers and writers as its members, and it reports once they finish. Only the main session and a team may fork. The result arrives as a note.'
 
 const FORK_RESUME_DESCRIPTION =
   "Send a new task to a running fork. A writer whose work landed gets its worktree back on its branch from this checkout's HEAD, and its next commits land too."
 
-const FORK_LIST_DESCRIPTION = "List this session's forks, one line each with role, state, and a writer's worktree and branch."
+const FORK_LIST_DESCRIPTION = "List the caller's forks, one line each with role, state, and a writer's or team's worktree and branch."
 
-/** The worktree of each writer agent whose work has not landed yet, by agentId. */
+const TEAM_CARD =
+  'You are the team coordinator that was asked for, so do not fork a team. Fork each member with the fork tool as a reader or writer, and give each branch its own writer. A member cannot fork. You work in your own git worktree, and your writers\' commits land there. After you fork them, end your turn without polling or sleeping: each result arrives as a message when its member finishes. Then put any ask of theirs in the asks of your own reply, and report once.'
+
+/** The worktree of each writer or team agent whose work has not landed yet, by agentId. */
 const forks = new Map()
-/** The agentId of each fork, and its worktree when it is a writer, by name. */
+/** Each fork's agentId, role, task, owning team's agentId, and worktree when it is not a reader, by `<team agentId>/<name>`, or bare name for the main session's forks. */
 const agents = new Map()
-/** The name of each reader fork, by agentId. */
-const readers = new Map()
-/** The name and task of each fork started, for the watchers' fork source. */
-export const forkTasks = () => [...agents].filter(([, { done }]) => !done).map(([name, { task }]) => ({ name, task }))
-const finish = (name) => agents.has(name) && (agents.get(name).done = true)
+const key = (owner, name) => (owner ? `${owner}/${name}` : name)
+/** The name and task of each fork the main session started, for the watchers' fork source. */
+export const forkTasks = () => [...agents.values()].filter(({ done, owner }) => !done && !owner).map(({ name, task }) => ({ name, task }))
+const forkOf = (agentId) => agentId && [...agents.values()].find((agent) => agent.agentId === agentId)
+const FORK_TOOLS = ['mcp__fai__fork', 'mcp__fai__fork_resume']
+/** The calling team's agentId, or undefined for the main session. */
+const teamOf = (agentId) => (forkOf(agentId)?.role === 'team' ? agentId : undefined)
 /** The tools a reader may not call, besides MCP tools with "write" in their name. */
 const READER_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Agent', 'Task', 'AskUserQuestion', 'mcp__fai__fork', 'mcp__fai__fork_resume']
 const UPGRADE_HINT = 'If the task needs this call, reply blocked so your lead can make it or start a writer fork.'
@@ -33,7 +38,7 @@ export async function registerTools($) {
       properties: {
         name: { type: 'string', description: 'Short name for the agent and its branch.', pattern: '^[a-z0-9-]{1,24}$' },
         task: { type: 'string', description: 'The self-contained task.' },
-        role: { type: 'string', enum: ['reader', 'writer'], description: 'reader (default) or writer.' },
+        role: { type: 'string', enum: ['reader', 'writer', 'team'], description: 'reader (default), writer, or team.' },
       },
       required: ['name', 'task'],
     },
@@ -54,8 +59,7 @@ export async function registerTools($) {
 }
 
 /** One line for a fork: name, role and state, then a writer's worktree and branch. */
-const forkLine = ([name, { tree, done }]) =>
-  `${name} [${tree ? 'writer' : 'reader'}] ${done ? 'done' : 'running'}${tree ? ` \u00b7 ${tree.path} (${tree.branch})` : ''}`
+const forkLine = ({ name, role, tree, done }) => `${name} [${role}] ${done ? 'done' : 'running'}${tree ? ` \u00b7 ${tree.path} (${tree.branch})` : ''}`
 
 /** The landing steps, with git run through the mod's process API. */
 async function landingFor($) {
@@ -70,15 +74,17 @@ async function landingFor($) {
   })
 }
 
-/** `<repo>-worktrees/<name>`, or `<name>-<n>` when that directory exists. */
+/** `<repo>-worktrees/<name>`, or `<name>-<n>` when that directory or its `fork/` branch exists. */
 async function freeDir($, repo, name) {
   for (let n = 1; ; n++) {
-    const dir = `${repo}-worktrees/${n === 1 ? name : `${name}-${n}`}`
-    if (!(await $.fs.exists(dir))) return dir
+    const leaf = n === 1 ? name : `${name}-${n}`
+    const dir = `${repo}-worktrees/${leaf}`
+    const branch = await $.process.run(['git', 'rev-parse', '--verify', '-q', `refs/heads/fork/${leaf}`], { cwd: repo })
+    if (branch.exitCode !== 0 && !(await $.fs.exists(dir))) return dir
   }
 }
 
-/** Makes a worktree on a new `fork/<name>` branch from the main checkout's HEAD. */
+/** Makes a worktree on a new `fork/<name>` branch from the HEAD of the checkout at root: the main checkout, or a team's worktree. */
 async function addWorktree($, root, name) {
   const steps = await landingFor($)
   const repo = await steps.gitOut(root, 'rev-parse', '--show-toplevel')
@@ -104,11 +110,19 @@ async function postNote($, text) {
   await $.session.append({ message: { type: 'user', name: 'fai.fork', content: [{ type: 'text', text }] } })
 }
 
-/** Posts a fork's answer as a note once its turn ends, after landing a writer's commits. */
+/** Sends a member's result to its team, or posts a note to the main session for its own forks and a member whose team is gone. */
+async function report($, agent, text) {
+  if (agent.owner && (await $.session.send({ to: { agentId: agent.owner }, text })).isDelivered) return
+  await postNote($, text)
+}
+
+/** Reports a fork's answer once its turn ends, after landing a writer's commits. A team waits until its members finish. */
 export async function landTurn($, e) {
-  const ended = [...agents].find(([, { agentId }]) => agentId === e.agentId)
-  if (ended) finish(ended[0])
-  if (readers.has(e.agentId)) return postNote($, `fork ${readers.get(e.agentId)} ${e.isAborted ? `failed: ${e.reason}` : `done: ${e.answer ?? ''}`}`)
+  const agent = forkOf(e.agentId)
+  if (!agent) return
+  if (agent.role === 'team' && [...agents.values()].some(({ owner, done }) => owner === e.agentId && !done)) return
+  agent.done = true
+  if (agent.role === 'reader') return report($, agent, `fork ${agent.name} ${e.isAborted ? `failed: ${e.reason}` : `done: ${e.answer ?? ''}`}`)
   const fork = forks.get(e.agentId)
   if (!fork) return
   forks.delete(e.agentId)
@@ -119,32 +133,46 @@ export async function landTurn($, e) {
   queues.set(fork.tree.repo, landing.catch(() => undefined))
   const result = await landing.catch((error) => ({ state: 'escalated', reason: error.message }))
   const text = result.state === 'landed' ? `fork ${fork.name} landed${result.sha ? ` ${result.sha}` : ''}${result.note ? `: ${result.note}` : ''}` : `fork ${fork.name} escalated: ${result.reason}`
-  await postNote($, e.answer ? `${text}\n\n${e.answer}` : text)
+  await report($, agent, e.answer ? `${text}\n\n${e.answer}` : text)
 }
 
 const readerMayNot = (tool) => READER_DENIED.includes(tool) || (tool.startsWith('mcp__') && /write/i.test(tool.split('__').slice(2).join('__')))
 
-/** The denial of a call a reader agent may not make, or none. */
-export const readerDenial = (e) => (readers.has(e.agentId) && readerMayNot(e.tool) ? { deny: `role reader may not use ${e.tool}. ${UPGRADE_HINT}` } : undefined)
+/** The deny result for a call the calling fork's role does not allow, or none. */
+export function forkDenial(e) {
+  const role = forkOf(e.agentId)?.role
+  if (role === 'reader' && readerMayNot(e.tool)) return { deny: `role reader may not use ${e.tool}. ${UPGRADE_HINT}` }
+  if (role && role !== 'team' && FORK_TOOLS.includes(e.tool)) return { deny: `role ${role} may not use ${e.tool}: only the main session and a team fork. ${UPGRADE_HINT}` }
+  if (role === 'team' && e.tool === 'mcp__fai__fork' && e.role === 'team') return { deny: 'a team may not fork a team: fork a reader or writer.' }
+}
 
 export function register(on) {
   on('tool.call', { tool: 'mcp__fai__fork' }, async ($, e) => {
+    const denied = forkDenial(e)
+    if (denied) return denied
     try {
-      const root = await $.session.root()
-      const tree = e.role === 'writer' ? await addWorktree($, root, e.name) : undefined
-      const { agentId } = await $.agent.spawn({ prompt: e.task, cwd: tree?.path ?? root, background: true, description: e.name, ...(tree ? {} : { subagentType: 'fai:reader' }) })
-      agents.set(e.name, { agentId, tree, task: e.task, done: false })
+      const owner = teamOf(e.agentId)
+      const root = owner ? forkOf(owner).tree.path : await $.session.root()
+      const role = e.role ?? 'reader'
+      const tree = role === 'reader' ? undefined : await addWorktree($, root, e.name)
+      const prompt = role === 'team' ? `${TEAM_CARD}\n\n${e.task}` : e.task
+      const { agentId } = await $.agent.spawn({ prompt, cwd: tree?.path ?? root, background: true, description: e.name, ...(tree ? {} : { subagentType: 'fai:reader' }) })
+      agents.set(key(owner, e.name), { name: e.name, agentId, role, owner, tree, task: e.task, done: false })
       if (tree) forks.set(agentId, { name: e.name, tree })
-      else readers.set(agentId, e.name)
       return { result: `started ${e.name} (${agentId})${tree ? ` in ${tree.path} on ${tree.branch}` : ''}` }
     } catch (error) {
       return { result: error.message }
     }
   })
-  on('tool.call', { tool: 'mcp__fai__fork_list' }, async () => ({ result: [...agents].map(forkLine).join('\n') || 'no forks' }))
+  on('tool.call', { tool: 'mcp__fai__fork_list' }, async ($, e) => {
+    const owner = teamOf(e.agentId)
+    return { result: [...agents.values()].filter((agent) => agent.owner === owner).map(forkLine).join('\n') || 'no forks' }
+  })
   on('tool.call', { tool: 'mcp__fai__fork_resume' }, async ($, e) => {
+    const denied = forkDenial(e)
+    if (denied) return denied
     try {
-      const agent = agents.get(e.name)
+      const agent = agents.get(key(teamOf(e.agentId), e.name))
       if (!agent) return { result: `no fork named ${e.name}` }
       if (agent.tree) forks.set(agent.agentId, { name: e.name, tree: await reopenWorktree($, agent.tree) })
       const { isDelivered } = await $.session.send({ to: { agentId: agent.agentId }, text: e.task })

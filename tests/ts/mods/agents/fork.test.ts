@@ -1,48 +1,10 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { commit, newRepo, subjects } from "../merge-helpers.ts";
-import { loadMod } from "../mod-helpers.ts";
-
-async function load(repo: string) {
-	const mod = await loadMod("index.js");
-	const spawned: any[] = [];
-	const appended: string[] = [];
-	const sent: any[] = [];
-	const run = (argv: string[], { cwd }: { cwd: string }) =>
-		new Promise((resolve) => execFile(argv[0], argv.slice(1), { cwd }, (error, stdout, stderr) => resolve({ exitCode: error ? 1 : 0, stdout, stderr })));
-	const $ = {
-		tool: { register: async () => {} },
-		command: { register: async () => {} },
-		ui: { invalidate: () => {} },
-		clock: { now: async () => 0 },
-		env: { get: async () => "/no/home" },
-		config: { list: async () => [] },
-		fs: { exists: async (file: string) => fs.existsSync(file), read: async () => { throw new Error("no file"); } },
-		process: { run },
-		agent: { spawn: async (request: any) => (spawned.push(request), { model: "m", agentId: `agent${spawned.length}` }) },
-		session: {
-			root: async () => repo,
-			usage: async () => ({ context: {}, promptCache: null }),
-			append: async ({ message }: any) => {
-				if (!message.content.every((block: any) => block?.type === "text" && typeof block.text === "string")) throw new Error("$.session.append takes content as an array of text blocks");
-				appended.push(message.content.map((block: any) => block.text).join(""));
-			},
-			send: async (request: any) => (sent.push(request), { isDelivered: true }),
-		},
-	};
-	await Promise.all(mod.fire("session.start", $, {}));
-	const use = async (event: object) => (await Promise.all(mod.fire("tool.call", $, event, async () => ({ result: "unhandled" }))))[0];
-	const call = (tool: string, input: object) => use({ tool: `mcp__fai__${tool}`, ...input });
-	const fork = (input: object) => call("fork", input);
-	const resume = (input: object) => call("fork_resume", input);
-	const finish = (agentId: string, answer = "done") => Promise.all(mod.fire("turn.complete", $, { agentId, answer, isAborted: false, reason: "answer" }));
-	const list = async () => (await Promise.all(mod.fire("tool.call", $, { tool: "mcp__fai__fork_list" }))).at(-1);
-	return { plugin: mod.plugin, spawned, appended, sent, use, fork, resume, finish, list };
-}
+import { commit, newRepo, subjects } from "../../merge-helpers.ts";
+import { load } from "./fork-stub.ts";
 
 test("a writer fork works in its own worktree and its commits land on the main checkout when its turn ends", async () => {
 	const repo = newRepo();
@@ -97,7 +59,7 @@ test("a reader fork may not edit files, while the main session and its other too
 	const { spawned, use, fork } = await load(newRepo());
 	await fork({ name: "look", task: "Read it." });
 	assert.equal(spawned[0].subagentType, "fai:reader");
-	const reader = fs.readFileSync(new URL("../../../src/llm_prompts/prompts/claude-code/mods/fai/agents/reader.md", import.meta.url), "utf8");
+	const reader = fs.readFileSync(new URL("../../../../src/llm_prompts/prompts/claude-code/mods/fai/agents/reader.md", import.meta.url), "utf8");
 	assert.match(reader, /^name: reader$/m);
 	assert.match(reader, /^disallowedTools: .*\bWrite\b/m);
 	assert.match((await use({ tool: "Write", file_path: "x", agentId: "agent1" })).deny, /role reader may not use Write/);
