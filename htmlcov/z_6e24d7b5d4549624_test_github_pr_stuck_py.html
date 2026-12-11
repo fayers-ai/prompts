@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">37 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">37<span class="text"> run</span></button>
+            <span class="text">41 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">41<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_6e24d7b5d4549624_test_github_triage_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-11 06:38 +0000
+            created at 2026-12-11 06:41 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -188,6 +188,20 @@
     <p class="run"><span class="n"><a id="t106" href="#t106">106</a></span><span class="t">    <span class="nam">pull</span><span class="op">.</span><span class="nam">update</span><span class="op">(</span><span class="nam">auto_merge</span><span class="op">=</span><span class="op">{</span><span class="str">&quot;merge_method&quot;</span><span class="op">:</span> <span class="str">&quot;squash&quot;</span><span class="op">}</span><span class="op">,</span> <span class="nam">mergeable_state</span><span class="op">=</span><span class="nam">state</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t107" href="#t107">107</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t108" href="#t108">108</a></span><span class="t">    <span class="key">assert</span> <span class="nam">GithubPrSource</span><span class="op">(</span><span class="str">&quot;o/r&quot;</span><span class="op">,</span> <span class="num">7</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span><span class="op">.</span><span class="nam">poll</span><span class="op">(</span><span class="op">)</span><span class="op">[</span><span class="str">&quot;unqueued&quot;</span><span class="op">]</span> <span class="op">==</span> <span class="nam">unqueued</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t109" href="#t109">109</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t110" href="#t110">110</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t111" href="#t111">111</a></span><span class="t"><span class="key">def</span> <span class="nam">test_the_failing_field_names_the_failed_runs_and_statuses</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t112" href="#t112">112</a></span><span class="t">    <span class="nam">github</span><span class="op">:</span> <span class="nam">FakeGithub</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t113" href="#t113">113</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t114" href="#t114">114</a></span><span class="t">    <span class="nam">github</span><span class="op">.</span><span class="nam">pr</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t115" href="#t115">115</a></span><span class="t">        <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t116" href="#t116">116</a></span><span class="t">            <span class="op">{</span><span class="str">&quot;name&quot;</span><span class="op">:</span> <span class="str">&quot;test&quot;</span><span class="op">,</span> <span class="str">&quot;status&quot;</span><span class="op">:</span> <span class="str">&quot;completed&quot;</span><span class="op">,</span> <span class="str">&quot;conclusion&quot;</span><span class="op">:</span> <span class="str">&quot;failure&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t117" href="#t117">117</a></span><span class="t">            <span class="op">{</span><span class="str">&quot;name&quot;</span><span class="op">:</span> <span class="str">&quot;lint&quot;</span><span class="op">,</span> <span class="str">&quot;status&quot;</span><span class="op">:</span> <span class="str">&quot;completed&quot;</span><span class="op">,</span> <span class="str">&quot;conclusion&quot;</span><span class="op">:</span> <span class="str">&quot;success&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t118" href="#t118">118</a></span><span class="t">        <span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t119" href="#t119">119</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t120" href="#t120">120</a></span><span class="t">    <span class="nam">github</span><span class="op">.</span><span class="nam">status</span><span class="op">(</span><span class="op">(</span><span class="str">&quot;pr-template-check&quot;</span><span class="op">,</span> <span class="str">&quot;failure&quot;</span><span class="op">)</span><span class="op">,</span> <span class="op">(</span><span class="str">&quot;local-review&quot;</span><span class="op">,</span> <span class="str">&quot;success&quot;</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t121" href="#t121">121</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t122" href="#t122">122</a></span><span class="t">    <span class="key">assert</span> <span class="nam">GithubPrSource</span><span class="op">(</span><span class="str">&quot;o/r&quot;</span><span class="op">,</span> <span class="num">7</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span><span class="op">.</span><span class="nam">poll</span><span class="op">(</span><span class="op">)</span><span class="op">[</span><span class="str">&quot;failing&quot;</span><span class="op">]</span> <span class="op">==</span> <span class="str">&quot;pr-template-check,test&quot;</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -197,7 +211,7 @@
             <a class="nav" href="z_6e24d7b5d4549624_test_github_triage_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-11 06:38 +0000
+            created at 2026-12-11 06:41 +0000
         </p>
     </div>
 </footer>
