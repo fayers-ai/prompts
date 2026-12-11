@@ -235,7 +235,8 @@ export function parseLink(ref: string, kind?: string): Link {
 	return { ref, kind: "link" };
 }
 
-const isNotFound = (error: unknown) => /HTTP 404/.test(String((error as { stderr?: string }).stderr));
+/** Whether a failed `gh api` call got a 404, which `gh` reports on stderr and in the response body on stdout. */
+const isNotFound = (error: unknown) => /HTTP 404|"status":\s*"404"/.test(["stderr", "stdout"].map((stream) => String((error as Record<string, unknown>)[stream] ?? "")).join("\n"));
 
 /** The error for a ref GitHub has no item for, naming the repo of the same owner with the most similar name where there is one. */
 async function missing(ref: string, cwd: string): Promise<Error> {
