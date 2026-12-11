@@ -327,7 +327,7 @@ SETTINGS = (
         "watcher",
         "agreeability_model",
         "",
-        "The `<provider>/<id>` model the agreeability watcher runs on. Empty uses the watcher default.",
+        "The `<provider>/<id>` of the cheap model the agreeability watcher calls. Empty leaves the watcher off with a note. It never uses the main model.",
         rendered=True,
     ),
     Setting(
