@@ -230,6 +230,22 @@ describe("landing", () => {
 		assert.equal(new Set([kept.path, member.path, again.path, kept.branch, member.branch, again.branch]).size, 6);
 	});
 
+	test("writers forked together from one repository run their git worktree commands one at a time", async () => {
+		const repo = newRepo();
+		const bin = fs.mkdtempSync(path.join(scratch, "bin-"));
+		const log = path.join(bin, "log");
+		const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+		fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n[ "$1" = worktree ] || exec ${real} "$@"\necho start >> ${log}\nsleep 0.2\n${real} "$@"\ncode=$?\necho end >> ${log}\nexit $code\n`, { mode: 0o755 });
+		const saved = process.env.PATH;
+		process.env.PATH = `${bin}${path.delimiter}${saved}`;
+		try {
+			await Promise.all(["together-1", "together-2"].map((name) => writer(repo, name)));
+		} finally {
+			process.env.PATH = saved;
+		}
+		assert.doesNotMatch(fs.readFileSync(log, "utf8"), /start\nstart/);
+	});
+
 	for (const [label, work, reused] of [
 		["holds nothing unmerged is deleted and its name reused", false, true],
 		["holds unmerged commits is kept", true, false],
