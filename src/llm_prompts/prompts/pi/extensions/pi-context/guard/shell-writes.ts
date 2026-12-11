@@ -2,7 +2,7 @@
 import os from "node:os";
 import path from "node:path";
 
-type Token = { word: string; op?: boolean; dynamic?: boolean };
+export type Token = { word: string; op?: boolean; dynamic?: boolean };
 
 const OPERATOR = /^(?:\d*>>?&?|&>>?|<<-?|<|&&|\|\||[;|&\n(){}])/;
 const SEPARATORS = new Set([";", "&&", "||", "|", "&", "\n", "(", ")", "{", "}"]);
@@ -55,7 +55,7 @@ function pushWord(command: string, start: number, tokens: Token[], heredocs: Her
 }
 
 /** Splits `command` into words and operators, dropping heredoc bodies. A word holding `$` or a backtick outside single quotes is `dynamic`. */
-function tokenize(command: string): Token[] | undefined {
+export function tokenize(command: string): Token[] | undefined {
 	const tokens: Token[] = [];
 	const heredocs: Heredoc[] = [];
 	let i = 0;
@@ -75,9 +75,9 @@ function tokenize(command: string): Token[] | undefined {
 }
 
 /** `words` without the leading `NAME=value` assignments that come before a command name. */
-const withoutAssignments = (words: Token[]) => words.slice(Math.max(0, words.findIndex(({ word }) => !/^[A-Za-z_]\w*=/.test(word))));
+export const withoutAssignments = (words: Token[]) => words.slice(Math.max(0, words.findIndex(({ word }) => !/^[A-Za-z_]\w*=/.test(word))));
 
-const homeWord = (word: string) => word.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, os.homedir());
+export const homeWord = (word: string) => word.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, os.homedir());
 
 /** The operands of a cp or mv that it writes: its `-t` directory, else its last operand when it has two or more. */
 function copyTarget(args: Token[]): Token | undefined {
