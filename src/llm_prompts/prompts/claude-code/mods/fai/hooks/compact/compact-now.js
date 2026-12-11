@@ -1,5 +1,6 @@
 // Adds the compact_now tool, which compacts the session with the given summary once the turn ends, and notes a long main session once per start or compaction.
 // Config: compactTurns and compactMinutes in watchers.json (from `compact_turns` and `compact_minutes` under `[session]` in config.toml).
+import { countCompaction } from '../telemetry/session-stats.js'
 import { COMPACT_DESCRIPTION, COMPACT_FAILED, CONTINUE_MESSAGE, INSTRUCTIONS_DESCRIPTION, QUEUED_MESSAGE, sessionNote } from '../../core/session/compact.js'
 import { readConfig } from '../watchers/watcher.js'
 
@@ -44,6 +45,7 @@ export async function compactTurn($, e) {
     } catch (error) {
       return append($, COMPACT_FAILED + error.message)
     }
+    countCompaction()
     turns = 0
     startedAt = now
     isNoted = false

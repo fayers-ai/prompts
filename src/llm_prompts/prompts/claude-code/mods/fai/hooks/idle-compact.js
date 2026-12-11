@@ -1,5 +1,7 @@
 // Compacts an idle session whose context is at least MIN_PERCENT full, LEAD_MS before its prompt cache expires, so the next prompt rebuilds only a small cache.
 
+import { countCompaction } from './telemetry/session-stats.js'
+
 const MIN_PERCENT = 50
 const LEAD_MS = 60_000
 
@@ -14,7 +16,7 @@ async function arm($) {
   const left = (promptCache?.expiresAt ?? 0) - (await $.clock.now())
   if (left > LEAD_MS) timer = $.clock.after(left - LEAD_MS, () => arm($))
   else if (left > 0 && !running.size && (context.percent ?? 0) >= MIN_PERCENT) {
-    await $.session.compact().catch(() => {})
+    await $.session.compact().then(countCompaction, () => {})
   }
 }
 

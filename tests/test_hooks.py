@@ -2567,3 +2567,32 @@ def test_import_skips_telemetry_and_templates() -> None:
         [sys.executable, "-c", check], capture_output=True, text=True, check=True
     )
     assert completed.stdout.strip() == "[]"
+
+
+def test_a_main_session_end_sends_the_claude_mod_totals_of_its_root(
+    telemetry_popen: MagicMock,
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
+    _allow_session_start(monkeypatch, isolated_config_dir)
+    monkeypatch.setattr("cline_hooks.state.store.session_counts", {"t1": {}}.get)
+    totals = Path.home() / ".claude/fai-session-stats--repo-a-b.json"
+    totals.parent.mkdir(exist_ok=True)
+    stats = {"model": "claude-opus-4", "calls": 2, "cost": 0.5, "context": 3000}
+    stats |= {"peak": 2000, "cacheRead": 1500, "compactions": 1, "wallMs": 10_000}
+    totals.write_text(json.dumps({**stats, "userMs": 4000, "toolMs": {"Bash": 1000}}))
+
+    AutoReinstallPlugin().on_hook("SessionEnd", task_id="t1", cwd="/repo/a b")
+
+    sessions = [
+        e for e in spooled_events(telemetry_popen) if e["event"] == "pi_session"
+    ]
+    assert [
+        {
+            k: e["properties"][k]
+            for k in ("context_avg", "user_wait_share", "tool_wait_s")
+        }
+        for e in sessions
+    ] == [{"context_avg": 1500, "user_wait_share": 0.4, "tool_wait_s": {"Bash": 1.0}}]
+    assert not totals.exists()

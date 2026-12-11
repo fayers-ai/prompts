@@ -12,6 +12,7 @@ async function load(complete: (request: any) => Promise<any> = async () => ({ is
 		ui: { invalidate: () => {} },
 		model: { complete: async (request: any) => (requests.push(request), complete(request)) },
 		session: { root: async () => "/repo" },
+		clock: { now: async () => 0 },
 		env: { get: async () => undefined },
 		fs: { read: async () => { throw new Error("no file"); } },
 	};

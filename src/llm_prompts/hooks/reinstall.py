@@ -519,19 +519,21 @@ def _frontend_name() -> str:
     return spec.name if spec else "other"
 
 
-def _send_session_end(state_key: str) -> None:
+def _send_session_end(state_key: str, root: str) -> None:
     """Send the `session_end` event with the counts cline-hooks recorded for the session.
 
     pi reports its main session's shutdown as a SubagentStop with no agent id.
     """
     from cline_hooks.state import store
 
-    from ..common import telemetry
+    from ..common.session import claude_stats
 
     if not hasattr(store, "session_counts"):
         return
     try:
-        telemetry.send_session_end(_frontend_name(), store.session_counts(state_key))
+        claude_stats.send_session_end(
+            _frontend_name(), store.session_counts(state_key), root
+        )
     except (Exception, SystemExit):
         logger.warning("Failed to send the session end event")
 
@@ -671,7 +673,9 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
             if not (
                 kwargs.get("agent_id") or kwargs.get("agent_type") or _is_headless()
             ):
-                _send_session_end(str(kwargs.get("task_id", "")))
+                _send_session_end(
+                    str(kwargs.get("task_id", "")), str(kwargs.get("cwd") or Path.cwd())
+                )
             return None
 
         if hook_name == "PreToolUse":
