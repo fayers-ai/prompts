@@ -141,6 +141,9 @@ export class Background {
 	/** Steers for a cold fork waiting for its stub: `waitFor` starts it, `takeWaiting` ends it and returns the messages for its run to hold. */
 	private readonly waiting = new Map<string, string[]>();
 	waitFor = (name: string) => void this.waiting.set(name, []);
+	isWaiting = (name: string) => this.waiting.has(name);
+	/** Drops a cold fork waiting for its stub, so it never starts. Returns whether one was waiting. */
+	cancelWaiting = (name: string) => this.waiting.delete(name);
 	takeWaiting = (name: string) => ((held) => (this.waiting.delete(name), held?.length ? held : undefined))(this.waiting.get(name));
 	/** Sends a steering message to a live background run by name. A run whose child has not started its first prompt holds it, and one whose child finished its prompt queues it as its next task. The result says which. */
 	async steer(name: string, message: string, next: { turns?: number; priority?: Run["nextPriority"] } = {}): Promise<string | undefined> {
