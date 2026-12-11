@@ -9,10 +9,10 @@
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), frustrationWatcher, frustrationWatcherModel and frustrationWatcherBudgetUsd, and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, workWatcher, workWatcherModel, workWatcherBudgetUsd and workWatcherDryRun (default true), agreeabilityWatcher, agreeabilityWatcherModel and agreeabilityWatcherBudgetUsd, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, enabled, model, budgetUsd, context, isolate, dryRun, tools, after, task and before), in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched), PI_WATCHER_PI (the command a tool watcher's child runs in place of pi, for tests)
-import { createHash } from "node:crypto";
 import path from "node:path";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { detach } from "./core/detached.js";
+import { failureWatch } from "./core/failures/index.js";
 import { toolFollowUp } from "./core/watch/tool-watcher.js";
 import { textOf } from "./core/value/index.js";
 import { INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
@@ -21,115 +21,11 @@ import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
 import { expandHome } from "./pi-context/roles.ts";
 import "./core/watcher-sources/index.js";
-const CLASS_CHARS = 120;
-const VARIABLE_PART = /"[^"]*"|'[^']*'|`[^`]*`|\b(?:tier|tool|name) [^\s:]+|\d+/g;
-const GUARD_REFUSAL = /\b(?:again|force: true)\b[^\n]*\banyway\b|\bMUST\b[^\n]*\bbefore running\b/;
-const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:(?:grep|egrep|fgrep|rg|pgrep|diff|cmp|test|\[)\s|git(?:\s+(?:-C\s+\S+|-P|--no-pager))*\s+(?:grep\s|diff\s[^|]*(?:--quiet|--exit-code)(?:\s|$)|merge-base\s+--is-ancestor\s|rev-parse\s+--verify\s|cat-file\s+-e\s|ls-files\s+--error-unmatch\s))[^|]*$/;
-const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g;
-const FORK_TOOLS = new Set(["fork", "fork_resume", "fork_steer"]);
-const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation|vote)/;
-const OWNING_WORK_ACTIONS = new Set(["add", "link", "start"]);
 /** Matches the session count at which cline-hooks reminds of a retrospective. */
 const RETROSPECTIVE_SESSIONS = 5;
 const RETROSPECTIVE_DUE = "Maintenance mode: retrospective due: you MUST run the retrospective skill.";
 
 type Block = { type: string; text?: string };
-
-const EXIT_LINE = /^Command exited with code (\d+)[ \t]*$/gm;
-const lastExit = (text: string) => [...text.matchAll(EXIT_LINE)].at(-1);
-const exitCode = (text: string) => lastExit(text)?.[1];
-/** The output up to its last exit line, so a note appended after it is ignored. */
-const untilExit = (text: string) => {
-	const exit = lastExit(text);
-	return exit ? text.slice(0, exit.index + exit[0].length) : text;
-};
-
-/** The command with quoted text and fd redirections masked, so their `;`, `&` or `|` do not split it. */
-const masked = (command: string) => command.trim().replace(QUOTED_OR_REDIRECT, "_");
-
-/** The masked command without a leading `cd <dir> &&`, whose failure prints an error and so still counts. */
-const afterCd = (command: string) => masked(command).replace(/^cd\s+\S+\s*&&\s*/, "");
-
-/** The command that set the exit status, and its exit code. That is the last `;` or newline part's last pipe stage, past a closing `done` or `fi` and an opening `do` or `then`. Where the part chains with `&&` or `||` or runs under pipefail, any command of it could have failed, so it names the part's first one. */
-const bashTool = (command: string, prefix = "") => {
-	const part = (afterCd(command).split(/;|\n/).map((each) => each.trim().replace(/^(?:do|then|else)\s+/, "")).filter((each) => !/^(?:done|fi|esac|\})$/.test(each)).at(-1) ?? "").trim();
-	return `bash[${(/&&|\|\|/.test(part) || /pipefail/.test(`${command} ${prefix}`) ? part : (part.split("|").at(-1) ?? "").trim()).split(/[\s;&|]/)[0]}]`;
-};
-const bashClass = (command: string, text: string, prefix = "") => `${bashTool(command, prefix)} exit ${exitCode(text) ?? "?"}`;
-
-const FIRST_STAGE = /\s*(?:\||&&|;).*$/s;
-
-/** A short hash of the tool and its exact input, which a retry repeats to show a failure was a one-off. */
-const exactCall = (toolName: string, input: Record<string, unknown> | undefined) =>
-	createHash("sha256").update(`${toolName} ${JSON.stringify(input ?? {})}`).digest("hex").slice(0, 12);
-
-type NestedCall = { name: string; args: string; status: string };
-
-/** The exact-call hashes of a codemode script's nested calls with this status. */
-const nestedCalls = (details: unknown, status: string) =>
-	((details as { calls?: NestedCall[] } | undefined)?.calls ?? []).filter((each) => each.status === status).map((each) => exactCall(each.name, { args: each.args }));
-
-/** The call a successful retry must repeat: a bash call's first stage after any `cd <dir> &&`, else the tool and its target path. */
-const callOf = (toolName: string, input: Record<string, unknown> | undefined) =>
-	toolName === "bash"
-		? afterCd(String(input?.command ?? "")).replace(FIRST_STAGE, "")
-		: `${toolName} ${input?.path ?? input?.file_path ?? ""}`;
-
-/** Whether a successful call is a fork or a work add, link or start. */
-const owns = (toolName: string, input: Record<string, unknown> | undefined) =>
-	FORK_TOOLS.has(toolName) || (toolName === "work" && OWNING_WORK_ACTIONS.has(String(input?.action)));
-
-/**
- * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, pgrep, diff, cmp, test, `[` or a git query (grep, diff --quiet, merge-base --is-ancestor, rev-parse --verify), that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
- * A guard or hook refusal that asks to repeat the call anyway or to read a skill part first is a prompt, not a fault. A command list could mean an earlier failure, so it still counts, unless the last `;` or newline part is itself such a pipeline, or the list joins with `&&` and printed a count, which shows its last stage ran.
- * A `;` or newline list exits with its last part, so earlier output does not count when that part is such a pipeline.
- * `||`, pipefail (in the command or the shell prefix) or other output still count.
- * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
- */
-const isNoMatch = (command: string, text: string, prefix: string) => {
-	if (GUARD_REFUSAL.test(text)) return true;
-	const exitOnly = /^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text));
-	const parts = afterCd(command).split(/;|\n/);
-	if (!exitOnly && !(parts.length > 1 && /Command exited with code 1\s*$/.test(untilExit(text)))) return false;
-	const last = afterCd(parts.at(-1) ?? "");
-	const bad = !exitOnly || !/^\s*\d/.test(text) ? /\|\||&|pipefail/ : /\|\||(?<!&)&(?!&)|pipefail/;
-	return !bad.test(`${last} ${/pipefail/.test(`${command} ${prefix}`) ? "pipefail" : ""}`) && NO_MATCH_LAST_STAGE.test(exitOnly ? (afterCd(command).split(/&&|;|\n/).at(-1) ?? "") : last);
-};
-
-/** The tool and its error line (a codemode script's `Script error:` line, else the first line past its header) with quoted names, a name after `tier`, `tool` or `name`, and numbers cut out, so one fault gives one class. */
-export function failureClass(toolName: string, content: Block[]): string {
-	return `${toolName}: ${failureLine(content).replace(VARIABLE_PART, (part) => (/^[a-z]+ /.test(part) ? `${part.split(" ")[0]} _` : "_")).slice(0, CLASS_CHARS)}`;
-}
-
-const texts = (value: unknown): string[] => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(texts) : []);
-
-/** The raw error line, as the note shows it. */
-function failureLine(content: Block[]): string {
-	const text = textOf(content);
-	const line =
-		/^Script error:\s*(.+)$/m.exec(text)?.[1] ??
-		/^Script failed:\s*(.+)$/m.exec(text)?.[1] ??
-		text.split("\n").find((each) => each.trim() && !/^(Script (failed|error|completed)|Wall time|Output:)/.test(each.trim())) ??
-		text.split("\n")[0] ??
-		"";
-	return line.trim();
-}
-
-type Entry = { failure: string; shown: string; count: number; isNew: boolean; open: boolean; covered: boolean };
-
-const noteText = (entries: Entry[]) =>
-	[
-		"Maintenance mode: failed tool calls since the last turn:",
-		...entries.map(({ shown, count, isNew, open, covered }) => `- ${isNew ? "NEW " : ""}${shown} (x${count})${open ? ", not acted on" : covered ? ", covered" : ""}`),
-		...(entries.some(({ isNew }) => isNew)
-			? [
-					"MUST start an investigation fork for each NEW class, `work add` it, and track it to a fix. Do not only record it. Where a fork or ask already owns the class, `fork_steer` that fork or `work link` that ask instead, which marks the class covered.",
-				]
-			: []),
-		...(entries.some(({ open }) => open)
-			? ["MUST act on each failure marked not acted on in your next call: fix its cause and record the mistake and fix in memory, or hand it to a fork or work ask."]
-			: []),
-	].join("\n");
 
 /** The session count since the last retrospective, from `cline-hook retro-count --get`, or Infinity when it cannot be read. */
 async function sessionsSinceRetrospective(pi: ExtensionAPI): Promise<number> {
@@ -379,72 +275,20 @@ function watchTurns(pi: ExtensionAPI) {
 	});
 }
 
-/** Failures by class, with how often each exact call, by hash, failed. */
-type Pending = Map<string, { shown: string; count: number; isNew: boolean; call: string; exact: Map<string, number>; open: boolean; noted: boolean }>;
-
-/** Drops each unnoted failure of these exact calls, and a class left with none, as the calls now work. */
-function dropRetried(pending: Pending, known: Set<string>, exacts: string[]) {
-	for (const [exact, [failure, each]] of exacts.flatMap((exact) => [...pending].map((entry) => [exact, entry] as const))) {
-		const repeats = each.exact.get(exact);
-		if (each.noted || !repeats) continue;
-		each.exact.delete(exact);
-		each.count -= repeats;
-		if (each.exact.size) continue;
-		pending.delete(failure);
-		if (each.isNew) known.delete(failure);
-	}
-}
-
 export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
-	const known = new Set<string>();
-	const covered = new Set<string>();
+	const failures = failureWatch();
 	watchRetrospective(pi);
 	watchTurns(pi);
-	let pending: Pending = new Map();
 
-	const actOn = (toolName: string, input: Record<string, unknown> | undefined, details: unknown) => {
-		dropRetried(pending, known, [exactCall(toolName, input), ...nestedCalls(details, "ok")]);
-		const owned = owns(toolName, input) ? texts(input).join("\n") : "";
-		const wrote = MEMORY_WRITE.test(toolName);
-		const call = callOf(toolName, input);
-		for (const [failure, each] of pending) {
-			const covers = [failure, each.shown].some((text) => owned.includes(text));
-			if (covers) covered.add(failure);
-			if (!(covers || wrote || each.call === call)) continue;
-			each.open = false;
-			if (each.noted && !covers) pending.delete(failure);
-		}
-	};
-
-	/** Adds a failure to its class, counting a class an earlier note showed afresh. */
-	const record = (failure: string, shown: string, call: string, exact: string) => {
-		const seen = pending.get(failure);
-		const fresh = seen?.noted ? undefined : seen;
-		const repeats = new Map(fresh?.exact);
-		repeats.set(exact, (repeats.get(exact) ?? 0) + 1);
-		pending.set(failure, { shown, count: (fresh?.count ?? 0) + 1, isNew: seen?.isNew ?? !known.has(failure), call, exact: repeats, open: !covered.has(failure), noted: false });
-		known.add(failure);
-	};
-
-	const shellPrefix = () => pi.getSettings().shellCommandPrefix ?? "";
 	pi.on("tool_result", (event, ctx) => {
 		if (!maintenanceOn(ctx.cwd)) return;
-		const input = event.input as Record<string, unknown> | undefined;
-		if (!event.isError) return actOn(event.toolName, input, event.details);
-		const call = callOf(event.toolName, input);
-		const command = event.toolName === "bash" ? String(input?.command ?? "") : "";
-		const text = textOf(event.content as Block[]);
-		if (isNoMatch(command, text, shellPrefix())) return;
-		const failure = command ? bashClass(command, text, shellPrefix()) : failureClass(event.toolName, event.content as Block[]);
-		const shown = command ? failure : `${event.toolName}: ${failureLine(event.content as Block[]).slice(0, CLASS_CHARS)}`;
-		record(failure, shown, call, nestedCalls(event.details, "error")[0] ?? exactCall(event.toolName, input));
+		const { toolName, isError, details } = event;
+		failures.result({ toolName, input: event.input as Record<string, unknown> | undefined, isError, text: textOf(event.content as Block[]), details, prefix: pi.getSettings().shellCommandPrefix ?? "" });
 	});
 
 	pi.on("before_agent_start", () => {
-		if (!pending.size) return undefined;
-		const entries = [...pending].map(([failure, each]) => ({ failure, ...each, isNew: each.isNew && !covered.has(failure) }));
-		pending = new Map(entries.filter(({ open }) => open).map(({ failure, ...each }) => [failure, { ...each, isNew: false, noted: true }]));
-		return { message: { customType: "failure-watch", content: noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) }))), display: false } };
+		const note = failures.note();
+		return note ? { message: { customType: "failure-watch", content: note, display: false } } : undefined;
 	});
 }
