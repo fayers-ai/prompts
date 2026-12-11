@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING
 from cline_hooks.state.files.disabled_plugins import disable
 import pytest
 from support.git_repo import git
-from support.hooks.agent_call import assert_blocked, record_review, shell_call
+from support.hooks.agent_call import (
+    assert_blocked,
+    record_review,
+    shell_call,
+    use_fresh_home,
+)
 
 from llm_prompts.guards.quality_scope import SINCE_FILE
 
@@ -29,14 +34,7 @@ print("me" if " user " in f" {{' '.join(sys.argv[1:])}} " else "")
 @pytest.fixture
 def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Give the hook a fresh home, a `gh` listing no PRs and no skill gate."""
-    for name, folder in [
-        ("HOME", "home"),
-        ("PI_CODING_AGENT_DIR", "agent"),
-        ("XDG_CONFIG_HOME", "config"),
-        ("XDG_DATA_HOME", "data"),
-        ("XDG_STATE_HOME", "state"),
-    ]:
-        monkeypatch.setenv(name, str(tmp_path / folder))
+    use_fresh_home(tmp_path, monkeypatch)
     monkeypatch.delenv("PI_CONTEXT_TEST_CMD", raising=False)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

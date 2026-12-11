@@ -21,6 +21,18 @@ add_review(Path(sys.argv[1]), review_key(Path(sys.argv[1])))
 """
 
 
+def use_fresh_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the hook's home, config, data and state directories under `tmp_path`."""
+    for name, folder in [
+        ("HOME", "home"),
+        ("PI_CODING_AGENT_DIR", "agent"),
+        ("XDG_CONFIG_HOME", "config"),
+        ("XDG_DATA_HOME", "data"),
+        ("XDG_STATE_HOME", "state"),
+    ]:
+        monkeypatch.setenv(name, str(tmp_path / folder))
+
+
 def pi_call(
     tool_name: str,
     tool_input: dict[str, object],
