@@ -17,7 +17,7 @@ roles: lead
   Nor is a bug you find in a repo the user opted in, per the `file-issue` skill.
   MUST track it in the same turn, per the `side-requests.md` part's "Gaps in delivered work".
 - When working through a list in an existing file (a `TODO.md`, a plan checklist, a persisted task list), MUST mark each entry done as soon as you finish it, per the `side-requests.md` part.
-- On starting work on a GitHub issue that the `llm-prompts` skill's `issue-rules.md` part covers, MUST set its status to `In progress` per that part, unless it already is.
+- On starting work on a GitHub issue that the `llm-prompts` skill's `issue-rules.md` part covers, MUST set its status to `In progress` with that part's `setIssueStatus` call, unless it already is.
   Read it with `gh api repos/<owner>/<repo>/issues/<n> --jq .status.name`.
 
 {% if AGENT in ("pi", "claude-code") %}
