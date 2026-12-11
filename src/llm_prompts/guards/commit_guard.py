@@ -155,7 +155,7 @@ class CommitGuard(GatePlugin):
         if commands is None:
             return self._unparsed(line, workspace_roots)
         for index in _decided(commands, line, tool_result, started=False):
-            run = _gate_run(commands, index, workspace_roots)
+            run = _gate_run(commands, index, workspace_roots, line)
             if run:
                 toplevel, directory, words = run
                 receipts, key = ReceiptStore(), _run_key(*run)
@@ -222,7 +222,7 @@ class CommitGuard(GatePlugin):
         commands = _parse(command)
         if not commands or len(commands) > 1 or _UNCHAINED.search(command):
             return None
-        run = _gate_run(commands, 0, workspace_roots)
+        run = _gate_run(commands, 0, workspace_roots, command)
         if (
             not run
             or commands[0].redirect_outputs

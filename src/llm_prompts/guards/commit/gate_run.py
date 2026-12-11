@@ -230,8 +230,21 @@ def _run_key(toplevel: Path, directory: str, words: list[str]) -> str:
     )
 
 
+def _changes_run(assignment: str) -> bool:
+    """Report whether a `NAME=VALUE` word sets PATH, a `JUST_*` variable or PYTEST_ADDOPTS, which can change what the test run does."""
+    name = assignment.partition("=")[0]
+    return name in {"PATH", "PYTEST_ADDOPTS"} or name.startswith("JUST_")
+
+
+def _prefix_assignments(line: str, cmd: ParsedCommand) -> list[str]:
+    """Return the `NAME=VALUE` words that directly precede the command in its segment of the line."""
+    start = cmd.name_end - len(cmd.typed_name or cmd.name)
+    segment = re.split(r"[;&|(){}\n]", line[: max(start, 0)])[-1]
+    return [word for word in segment.split() if re.match(r"\w+=", word)]
+
+
 def _gate_words(words: list[str]) -> list[str]:
-    """Drop a leading `timeout [options] <duration>` and `env` with only `-i`, `-u <name>` or `<name>=<value>` from the words."""
+    """Drop a leading `timeout [options] <duration>` and `env` with only `-i`, `-u <name>` or `<name>=<value>` from the words. An `env` that sets PATH, a `JUST_*` variable or PYTEST_ADDOPTS stays."""
     if not words:
         return words
     if words[0] == "env":
@@ -249,6 +262,8 @@ def _gate_words(words: list[str]) -> list[str]:
             else:
                 break
         rest = words[index:]
+        if any("=" in word and _changes_run(word) for word in words[1:index]):
+            return words
         return _gate_words(rest) if rest and not rest[0].startswith("-") else words
     if words[0] != "timeout":
         return words
@@ -298,9 +313,11 @@ def _step(
 
 
 def _gate_run(
-    commands: list[ParsedCommand], index: int, roots: list[str]
+    commands: list[ParsedCommand], index: int, roots: list[str], line: str
 ) -> tuple[Path, str, list[str]] | None:
     """Return the repo top level, directory and words of the command at ``index`` where it is the repo's test run, else None."""
+    if any(_changes_run(word) for word in _prefix_assignments(line, commands[index])):
+        return None
     step = _step(commands, index, roots)
     gate = step and _test_gate(step[0])
     return step if step and gate and gate.matches(step[2]) else None
