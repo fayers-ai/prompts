@@ -1,4 +1,4 @@
-// Removes finished worktrees of the current repository and every prompt source repository, and kills orphaned processes left by dead agent panes in the current Herdr workspace. Never uses --force or -D.
+// Removes finished worktrees of the current repository, every prompt source repository, and every repository with fork worktrees, and kills orphaned processes left by dead agent panes in the current Herdr workspace. Never uses --force or -D.
 // Commands: /pane-reaper on|off
 // Config: pane-reaper.json keys enabled, intervalSeconds
 // Env: HERDR_ENV (1 when running inside Herdr)
@@ -12,6 +12,7 @@ import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@e
 import { readJson } from "./pi-context/installed.ts";
 import { EXEC_MAX_BUFFER_BYTES } from "./pi-context/merge.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
+import { forkWorktreePaths } from "./pi-context/git/fork-worktrees.ts";
 
 const execFileAsync = promisify(execFile);
 const CONFIG_FILE = "pane-reaper.json";
@@ -67,6 +68,7 @@ const mainTipListings = new Map<string, Promise<string>>();
 let stableResults = new Map<string, Promise<unknown>>();
 let unusedResults = new Map<string, Promise<unknown>>();
 let sourceRepos: Promise<string[]> | undefined;
+let forkRepos: Promise<string[]> | undefined;
 let lastSweep: Promise<unknown> = Promise.resolve();
 
 function describeWorktree(worktree: Worktree): string {
@@ -295,8 +297,9 @@ const commonDir = (directory: string) => git(directory, ["rev-parse", "--path-fo
 /** One top level per repository to sweep, the cwd's first, so a linked worktree and its main checkout count once. */
 async function sweptRepos(): Promise<string[]> {
 	sourceRepos ??= listSourceRepos();
+	forkRepos ??= Promise.resolve().then(() => Promise.all(forkWorktreePaths().map(topLevel))).catch(() => []);
 	const byRepo = new Map<string, string>();
-	for (const repo of [await topLevel("."), ...(await sourceRepos)].filter(Boolean)) {
+	for (const repo of [await topLevel("."), ...(await sourceRepos), ...(await forkRepos)].filter(Boolean)) {
 		const key = await commonDir(repo);
 		if (key && !byRepo.has(key)) byRepo.set(key, repo);
 	}
