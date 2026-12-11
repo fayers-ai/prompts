@@ -104,10 +104,11 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/main\_sync.py                                       |      516 |       13 |     97% |259, 317-318, 330, 462-463, 548, 690-691, 866, 915-916, 1078 |
+| src/llm\_prompts/git/graceful.py                                         |       17 |        3 |     82% |     45-47 |
+| src/llm\_prompts/git/main\_sync.py                                       |      519 |       13 |     97% |264, 322-323, 335, 467-468, 553, 695-696, 871, 920-921, 1083 |
 | src/llm\_prompts/git/network.py                                          |       45 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
-| src/llm\_prompts/git/replay/rebuild.py                                   |      156 |       13 |     92% |50, 69-70, 88, 105, 118, 122, 158, 160, 225, 246, 320, 329 |
+| src/llm\_prompts/git/replay/rebuild.py                                   |      157 |       13 |     92% |51, 65-66, 84, 101, 114, 118, 154, 156, 221, 242, 316, 325 |
 | src/llm\_prompts/git/replay/resolution.py                                |       45 |        1 |     98% |       107 |
 | src/llm\_prompts/git/snapshot.py                                         |      158 |        7 |     96% |123, 167, 200, 213, 217, 231, 296 |
 | src/llm\_prompts/git/squash\_subject.py                                  |        6 |        0 |    100% |           |
@@ -285,7 +286,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      305 |        1 |     99% |       547 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       69 |        0 |    100% |           |
-| tests/conftest.py                                                        |      571 |       26 |     95% |190, 396-397, 400, 403, 406, 417, 473, 556-567, 572-574, 592-593, 607, 676-680, 775, 1010, 1050, 1060, 1248, 1275 |
+| tests/conftest.py                                                        |      575 |       26 |     95% |191, 406-407, 410, 413, 416, 427, 483, 566-577, 582-584, 602-603, 617, 686-690, 785, 1020, 1060, 1070, 1258, 1285 |
 | tests/contribute/optin/test\_issue\_repos\_opt\_in.py                    |       18 |        0 |    100% |           |
 | tests/contribute/test\_any\_repo.py                                      |      117 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
@@ -363,6 +364,7 @@
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
 | tests/test\_fork\_limits.py                                              |       95 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      182 |        0 |    100% |           |
+| tests/test\_git\_graceful.py                                             |       24 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
 | tests/test\_github\_api.py                                               |      166 |        0 |    100% |           |
 | tests/test\_handoff\_block.py                                            |       14 |        0 |    100% |           |
@@ -422,7 +424,7 @@
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
 | tests/test\_skill\_injection.py                                          |       63 |        0 |    100% |           |
 | tests/test\_squash\_subject.py                                           |        7 |        0 |    100% |           |
-| tests/test\_telemetry.py                                                 |      717 |        0 |    100% |           |
+| tests/test\_telemetry.py                                                 |      718 |        0 |    100% |           |
 | tests/test\_telemetry\_core.py                                           |      275 |        1 |     99% |       130 |
 | tests/test\_telemetry\_dedupe.py                                         |        8 |        0 |    100% |           |
 | tests/test\_todos\_script.py                                             |       82 |        0 |    100% |           |
@@ -449,7 +451,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54502** |  **969** | **98%** |           |
+| **TOTAL**                                                                | **54552** |  **972** | **98%** |           |
 
 
 ## Setup coverage badge
