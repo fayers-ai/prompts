@@ -152,6 +152,7 @@
 | src/llm\_prompts/hooks/gates/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/gates/skill\_owner.py                             |       23 |        1 |     96% |        51 |
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
+| src/llm\_prompts/hooks/headless\_block.py                                |       16 |        0 |    100% |           |
 | src/llm\_prompts/hooks/peer\_sessions.py                                 |       68 |        2 |     97% |    28, 63 |
 | src/llm\_prompts/hooks/reinstall.py                                      |      440 |       25 |     94% |84-85, 91-93, 142, 247, 260-261, 532, 535-536, 564-565, 591-593, 720-721, 746, 754, 764-765, 840-841 |
 | src/llm\_prompts/hooks/remedies.py                                       |       18 |        0 |    100% |           |
@@ -166,7 +167,7 @@
 | src/llm\_prompts/pi/cleanup/herdsman.py                                  |       19 |        0 |    100% |           |
 | src/llm\_prompts/pi/context\_settings.py                                 |       27 |        1 |     96% |       144 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
-| src/llm\_prompts/pi/fork\_limits.py                                      |      150 |        6 |     96% |126, 166, 210, 375, 389, 408 |
+| src/llm\_prompts/pi/fork\_limits.py                                      |      150 |        6 |     96% |127, 167, 211, 376, 390, 409 |
 | src/llm\_prompts/pi/models.py                                            |       23 |        5 |     78% |15-16, 43-44, 46 |
 | src/llm\_prompts/pi/permission\_seed.py                                  |       28 |        0 |    100% |           |
 | src/llm\_prompts/pi/watchers/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
@@ -267,7 +268,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      305 |        1 |     99% |       547 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       69 |        0 |    100% |           |
-| tests/conftest.py                                                        |      565 |       26 |     95% |190, 384-385, 388, 391, 394, 405, 461, 544-555, 560-562, 580-581, 595, 664-668, 763, 998, 1038, 1048, 1235, 1262 |
+| tests/conftest.py                                                        |      565 |       26 |     95% |190, 384-385, 388, 391, 394, 405, 461, 544-555, 560-562, 580-581, 595, 664-668, 763, 998, 1038, 1048, 1236, 1263 |
 | tests/contribute/optin/test\_issue\_repos\_opt\_in.py                    |       18 |        0 |    100% |           |
 | tests/contribute/test\_any\_repo.py                                      |      117 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
@@ -292,6 +293,7 @@
 | tests/guards/test\_receipts.py                                           |       12 |        0 |    100% |           |
 | tests/handoff/test\_install\_hc.py                                       |       46 |        0 |    100% |           |
 | tests/install/test\_agent\_specific\_rules.py                            |       18 |        0 |    100% |           |
+| tests/install/test\_ask\_user\_rule.py                                   |        9 |        0 |    100% |           |
 | tests/install/test\_claude\_env.py                                       |       72 |        0 |    100% |           |
 | tests/install/test\_internal\_sources.py                                 |       56 |        0 |    100% |           |
 | tests/install/test\_maintenance\_rule.py                                 |       13 |        0 |    100% |           |
@@ -346,6 +348,7 @@
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
 | tests/test\_github\_api.py                                               |      166 |        0 |    100% |           |
 | tests/test\_handoff\_block.py                                            |       14 |        0 |    100% |           |
+| tests/test\_headless\_block.py                                           |       10 |        0 |    100% |           |
 | tests/test\_home.py                                                      |      112 |        0 |    100% |           |
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
 | tests/test\_hooks.py                                                     |     1105 |        0 |    100% |           |
@@ -357,7 +360,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      267 |        1 |     99% |       312 |
 | tests/test\_install\_codex.py                                            |      291 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       66 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     1951 |        1 |     99% |      2854 |
+| tests/test\_install\_pi.py                                               |     1953 |        1 |     99% |      2854 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       54 |        3 |     94% |26, 57, 96 |
@@ -428,7 +431,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54212** |  **962** | **98%** |           |
+| **TOTAL**                                                                | **54249** |  **962** | **98%** |           |
 
 
 ## Setup coverage badge
