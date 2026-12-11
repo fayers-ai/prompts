@@ -10,7 +10,8 @@ import { installedOr } from "./pi-context/installed.ts";
 const MISS_TOKENS = 20_000;
 
 type Usage = { input: number; cacheRead: number; cacheWrite: number; cost?: { input: number; cacheRead: number; cacheWrite: number } };
-type Request = { usage: Usage; timestamp: number };
+type Diagnostic = { details?: { transformations?: { type?: string }[] } };
+type Request = { usage: Usage; timestamp: number; diagnostics?: Diagnostic[] };
 type Entry = {
 	type: string;
 	timestamp?: string;
@@ -73,6 +74,7 @@ function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = 
 		(prefixChanges.length > 0 ? `a ${prefixChanges.map((part) => PREFIX_NAMES[part] ?? part).join(" and ")} change` : undefined) ??
 		messageChange ??
 		idle ??
+		(current.diagnostics?.some((d) => d.details?.transformations?.some((t) => t.type === "thinking_dropped")) ? "a provider thinking block drop" : undefined) ??
 		"cause unknown";
 	const paid = usage.input + usage.cacheWrite;
 	const cost = usage.cost && paid > 0 && usage.cacheRead > 0 ? missed * Math.max(0, (usage.cost.input + usage.cost.cacheWrite) / paid - usage.cost.cacheRead / usage.cacheRead) : undefined;
@@ -98,10 +100,10 @@ export default function (pi: ExtensionAPI) {
 		previousMessages = json;
 	});
 	pi.on("message_end", (event, ctx) => {
-		const message = event.message as { role: string; usage?: Usage; timestamp?: number };
+		const message = event.message as { role: string; usage?: Usage; timestamp?: number; diagnostics?: Diagnostic[] };
 		if (message.role !== "assistant" || !message.usage) return;
 		if (skipNext) return void (skipNext = false);
-		pending = findMiss(branchOf(ctx.sessionManager) as Entry[], { usage: message.usage, timestamp: message.timestamp ?? Date.now() }, prefixChanges, messageChange) ?? pending;
+		pending = findMiss(branchOf(ctx.sessionManager) as Entry[], { usage: message.usage, timestamp: message.timestamp ?? Date.now(), diagnostics: message.diagnostics }, prefixChanges, messageChange) ?? pending;
 	});
 	pi.on("before_agent_start", () => {
 		if (!pending) return;
