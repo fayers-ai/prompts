@@ -10,6 +10,7 @@ import { budgetTurns } from "./forks/budget.ts";
 import type { LiveView, Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
 import { isTeam, ROLES } from "./roles.ts";
+import { replyText } from "./reply.ts";
 import { afterSent, askLines, capDigest, collapseDigest, digestLine, needsLead, replyRef, sendNote, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
@@ -189,7 +190,7 @@ export class Background {
 		const current = this.registry.get(runId);
 		if (!current || !isLive(current)) return;
 		const held = this.holding;
-		const ended = { ...current, ...patch, prs: writerPrs(current, text), replyRef: replyRef(text), autoResumes: undefined, endedAt: Date.now() };
+		const ended = { ...current, ...patch, prs: writerPrs(current, text), replyRef: replyRef(text), replyLine: (typeof text === "string" ? text : replyText(text)).split("\n")[0], autoResumes: undefined, endedAt: Date.now() };
 		if (ended.stub && ended.state === "done") {
 			this.registry.update(runId, ended);
 			return;

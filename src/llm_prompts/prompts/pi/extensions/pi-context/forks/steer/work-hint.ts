@@ -23,3 +23,9 @@ export const staffedBy = (runs: Run[], key: string): { fork: string; note: strin
 	const forks = [...new Set(real.filter((run) => run.work === key).map((run) => run.name))];
 	return forks.length === 1 ? { fork: forks[0], note: `fork ${forks[0]} staffs ask ${key}` } : undefined;
 };
+
+/** `Earlier fork X for KEY replied: <first reply line>` for the newest earlier fork on the work ask `key` that ended found-it or blocked-on-user, else empty. */
+export const repeatNote = (runs: Run[], key?: string): string => {
+	const earlier = key === undefined ? undefined : runs.filter((run) => !run.stub && run.work === key && run.replyLine && (run.outcome === "found-it" || run.outcome === "blocked-on-user")).at(-1);
+	return earlier ? `Earlier fork ${earlier.name} for ${key} replied: ${earlier.replyLine}` : "";
+};

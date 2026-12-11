@@ -26,7 +26,7 @@ import { stateDir } from "./state/dir.ts";
 import { branchOf } from "./branch.ts";
 import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts";
 import { watchContext } from "./forks/steer/context-trim.ts";
-import { attachWork, staffedBy, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts";
+import { attachWork, repeatNote, staffedBy, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts";
 import { cacheKeyOf } from "./forks/cache/warmup.ts";
 import { resolveAgent, withAgentSkills } from "./forks/agent.ts";
 import { resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
@@ -132,6 +132,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (source) await background.ended(source.id);
 			const role: Role = withAgentSkills(ROLES[params.role ?? (source?.role as keyof typeof ROLES | undefined) ?? "reader"], agentOf(params));
 			assertMayStart(role);
+			const repeat = repeatNote(registry.all(), params.work);
 			const base = homeOf(ctx), pool = (params as { [STUB_BUILD]?: Pool })[STUB_BUILD];
 			const name = params.name ?? `fork-${randomUUID().slice(0, 6)}`;
 			const targetPath = params.target ?? (source && (source.target ?? source.cwd));
@@ -185,7 +186,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				let summaryUsage: Usage | undefined;
 				detach(() => summaryOf(ctx, entries, (usage) => (summaryUsage = usage)).then((summary) => launch(summary, cancelled, summaryUsage)).catch(onFail))();
 			} else queued = await launch();
-			return { content: [{ type: "text", text: [`${queued ? "queued" : "started"} ${cold ?? `fork ${name}`} (background)${queued ? `: starts when ${slotsOf(role, pool).overloaded && params.priority !== "urgent" ? "the machine load drops" : "a running fork finishes"}, at ${params.priority ?? "normal"} priority` : busy ? ": no slot is free now, so it may wait for one once its summary is built" : ""}`, hint].filter(Boolean).join("\n") }], details: { name, runId } };
+			return { content: [{ type: "text", text: [`${queued ? "queued" : "started"} ${cold ?? `fork ${name}`} (background)${queued ? `: starts when ${slotsOf(role, pool).overloaded && params.priority !== "urgent" ? "the machine load drops" : "a running fork finishes"}, at ${params.priority ?? "normal"} priority` : busy ? ": no slot is free now, so it may wait for one once its summary is built" : ""}`, hint, repeat].filter(Boolean).join("\n") }], details: { name, runId } };
 		},
 	});
 	/** Starts a cold worker as a copy of the stub shared by the cold workers of its model, effort, role, main checkout and prompt files, in main or a team. The first worker without one, or whose stub went unused past `CACHE_LIFE_MS`, builds it under a lock file, and the others, in any session, wait for it to be published, except an urgent one, or one whose pool has a free slot while the build queues, which starts cold without it. */
