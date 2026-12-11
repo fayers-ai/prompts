@@ -13,7 +13,7 @@ async function load(settings: unknown = {}, usage?: unknown, shape: object = {})
 		streamSimple: (model: unknown, context: unknown, options: unknown) => (calls.push({ model, context, options }), { result: async () => reply("Use the index.", usage, shape) }),
 	};
 	const ext = await loadExtension("consult", { pi: { getSettings: () => settings } as any, ctx: { model: SESSION_MODEL, modelRegistry } as any });
-	const ask = (signal = new AbortController().signal) => ext.tools.consult.execute("id", { question: "Why is it slow?", evidence: ["log line", "query"] }, signal, undefined, ext.ctx);
+	const ask = (signal = new AbortController().signal, evidence = ["log line", "query"]) => ext.tools.consult.execute("id", { question: "Why is it slow?", evidence }, signal, undefined, ext.ctx);
 	return { ask, calls };
 }
 
@@ -30,6 +30,14 @@ test("by default the session's model answers in a fresh context with no tools at
 	assert.match(calls[0].context.messages[0].content, /Why is it slow\?[\s\S]*log line[\s\S]*query/);
 	assert.equal(calls[0].options.signal, controller.signal);
 	assert.equal(calls[0].options.reasoning, "max");
+});
+
+test("evidence that is only an unexpanded placeholder is rejected without calling the model", async () => {
+	const { ask, calls } = await load();
+	for (const placeholder of ["$(cat src/app.py)", " $LOG ", "${LOG}", "<file contents>"]) {
+		await assert.rejects(ask(undefined, ["log line", placeholder]), /evidence 2 is only the placeholder .*paste the real text/);
+	}
+	assert.equal(calls.length, 0);
 });
 
 test("llmPrompts.consult.model picks the expert, and a model without reasoning gets no thinking level", async () => {
