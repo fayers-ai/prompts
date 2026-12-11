@@ -17,6 +17,15 @@ export function installedAgents(agentDir = getAgentDir()): string {
 	}
 }
 
+/** The model alias and effort each generic level (`role@low|mid|deep`) names, as in `BRAIN_LEVELS` of render/agent_levels.py. */
+const LEVELS: Record<string, [string, string]> = { low: ["haiku", "medium"], mid: ["sonnet", "medium"], deep: ["opus", "high"] };
+
+/** The alias and effort a `role@alias:effort` names, where a generic level such as `low` stands for its model alias and default effort when the role has no alias of that name. */
+function withLevel(aliases: RoleVariants[string], alias: string | undefined, effort: string | undefined): { alias: string | undefined; effort: string | undefined } {
+	const level = alias && !aliases[alias] ? LEVELS[alias] : undefined;
+	return level && aliases[level[0]] ? { alias: level[0], effort: effort ?? level[1] } : { alias, effort };
+}
+
 /** The agent type, model and role an `agent` value (`role`, `role@alias` or `role@alias:effort`) names, from the installed `agent-role-variants.json` and the role's installed agent file. */
 export function resolveAgent(agent: string, agentDir = getAgentDir()): { name: string; model: string; role: "reader" | "writer" } {
 	let variants: RoleVariants;
@@ -25,13 +34,14 @@ export function resolveAgent(agent: string, agentDir = getAgentDir()): { name: s
 	} catch {
 		throw new Error("agent needs agent-role-variants.json in the pi agent directory, which is missing or unreadable: run llm-prompts update");
 	}
-	const [spec, effort] = agent.split(":", 2);
-	const [name, alias] = spec.split("@", 2);
+	const [spec, given] = agent.split(":", 2);
+	const [name, level] = spec.split("@", 2);
 	const aliases = variants[name];
 	if (!aliases) throw new Error(`unknown agent ${name}: use one of ${listed(Object.keys(variants))}`);
+	const { alias, effort } = withLevel(aliases, level, given);
 	const variant = aliases[alias ?? Object.keys(aliases)[0]];
 	if (!variant) {
-		const others = Object.entries(variants).filter(([other, theirs]) => other !== name && alias in theirs).map(([other]) => other);
+		const others = Object.entries(variants).filter(([other, theirs]) => other !== name && alias && alias in theirs).map(([other]) => other);
 		const also = others.length ? `. Also with alias ${alias}: ${listed(others)}. Add role writer to run ${others[0]}@${alias} as a writer` : "";
 		throw new Error(`unknown alias ${alias} for ${name}: use one of ${listed(Object.keys(aliases))}${also}`);
 	}
