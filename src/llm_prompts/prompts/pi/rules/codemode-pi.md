@@ -12,7 +12,8 @@ roles: all
   MUST NOT add a memory write, checkpoint or file write after a one- or two-step task is answered, unless it found a lasting fact, decision or gotcha.
 - MUST NOT declare a codemode script variable named `tools`.
 - `api` is a global: call `await api(name)`, never `tools.api`. It takes a server, a tool name or `{ query, namespace? }`.
-- Where the tool name is known, MUST NOT search for it. MUST call `api("<server>.<name>")` in the same script as the tool's first call, once per tool per task,
+- Where the tool name is known, MUST NOT search for it. MUST call `api("<server>.<name>")` in the same script as the tool's first call, once per tool per task.
+  Look up every tool the script calls in that script,
   unless the MCP tool list already shows all its arguments or its full schema is already in context.
   A one-line signature with `object` or `object[]` arguments is not the schema.
   Each call MUST pass every argument that schema marks required.
