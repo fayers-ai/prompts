@@ -14,6 +14,7 @@ from llm_prompts.size.guard import (
     ceiling_for,
     check,
     check_source,
+    format_report,
     resolve_skip_set,
 )
 from llm_prompts.size.limits import (
@@ -342,3 +343,8 @@ class TestSkillParts:
         assert [(v.metric, v.dest_name) for v in result.violations] == [
             (SKILL_BODY_BYTES, "grp/part.md")
         ]
+
+
+def test_template_failure_tells_to_update_an_older_install() -> None:
+    violation = Violation(TEMPLATE_RENDERS, "pi", "a.md", False, True, Path("a.md"))
+    assert "llm-prompts update" in format_report([violation])
