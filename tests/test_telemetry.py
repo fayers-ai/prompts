@@ -1669,6 +1669,10 @@ def test_a_held_source_sends_the_fixed_kind_of_its_cause(
     fake.on(*route, side_effect=subprocess.TimeoutExpired(cmd=["git"], timeout=30))
     fake.on("rev-list", "--count", stdout=f"{behind}\n")
     monkeypatch.setattr("subprocess.run", fake.run)
+    monkeypatch.setattr(
+        "llm_prompts.git.graceful.run",
+        lambda argv, *, stdin_text=None, **kw: fake.run(argv, input=stdin_text, **kw),
+    )
     monkeypatch.setattr("llm_prompts.cli._pull_local_sources", _pull_local_sources)
     monkeypatch.setenv("LLM_PROMPTS_CONTRIBUTE_RECORD", str(tmp_path / "record.json"))
     monkeypatch.setattr(

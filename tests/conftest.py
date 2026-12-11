@@ -21,6 +21,7 @@ from typing import Any, Self, cast, TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
+from llm_prompts.git import graceful
 from support.hooks.data_dir import (
     isolated_cline_hooks_data_dir,  # ruff: ignore[unused-import]
 )
@@ -271,6 +272,15 @@ def fake_subprocess(monkeypatch: pytest.MonkeyPatch) -> FakeSubprocess:
         stdout=json.dumps({"nameWithOwner": "octo/widgets"}),
     )
     monkeypatch.setattr(subprocess, "run", fake.run)
+
+    def graceful_run(
+        argv: list[str], *, stdin_text: str | None = None, **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        return fake.run(
+            argv, input=stdin_text, capture_output=True, check=False, **kwargs
+        )
+
+    monkeypatch.setattr(graceful, "run", graceful_run)
     return fake
 
 

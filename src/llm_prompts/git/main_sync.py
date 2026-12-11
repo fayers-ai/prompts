@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Literal, NamedTuple
 
 from ..tools.setup import GIT_TIMEOUT, release_version
+from . import graceful
 from .network import run_with_retries
 from .squash_subject import SQUASH_SUFFIX as _SQUASH_SUFFIX
 from .squash_subject import squash_pr_number
@@ -101,16 +102,20 @@ def run_git(
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     argv = ["git", "-C", str(repo), *args]
-    run = run_with_retries if args[0] in _NETWORK_COMMANDS else subprocess.run
+    full_env = {**os.environ, **env} if env else None
     try:
-        return run(
-            argv,
-            input=input,
-            env={**os.environ, **env} if env else None,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=GIT_TIMEOUT,
+        if args[0] in _NETWORK_COMMANDS:
+            return run_with_retries(
+                argv,
+                input=input,
+                env=full_env,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=GIT_TIMEOUT,
+            )
+        return graceful.run(
+            argv, stdin_text=input, env=full_env, text=True, timeout=GIT_TIMEOUT
         )
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(

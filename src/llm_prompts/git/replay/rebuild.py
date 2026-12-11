@@ -10,6 +10,7 @@ from itertools import takewhile
 from pathlib import Path
 
 from ...tools.setup import GIT_TIMEOUT
+from .. import graceful
 from .resolution import drop_resolve_worktree, record_resolution
 from ..main_sync import (
     _MERGE_FILE_MAX_CONFLICTS,
@@ -59,12 +60,7 @@ def _lost_paths(repo: Path, tip: str, sha: str, kept: Collection[str]) -> list[s
 
 def _git_bytes(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     try:
-        return subprocess.run(
-            ["git", "-C", str(repo), *args],
-            capture_output=True,
-            check=False,
-            timeout=GIT_TIMEOUT,
-        )
+        return graceful.run(["git", "-C", str(repo), *args], timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired as expired:
         raise _Bail(f"git {args[0]} timed out") from expired
 
