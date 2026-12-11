@@ -246,7 +246,7 @@
 | src/llm\_prompts/watch/sources/pr/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/blockers.py                            |        9 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/jobs.py                                |       20 |        1 |     95% |        51 |
-| src/llm\_prompts/watch/sources/pr/reviews.py                             |       21 |        0 |    100% |           |
+| src/llm\_prompts/watch/sources/pr/reviews.py                             |       22 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/runs.py                                |       22 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/suites.py                              |       14 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/rest.py                                   |       98 |        5 |     95% |31-32, 71-72, 94 |
@@ -454,7 +454,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54883** |  **974** | **98%** |           |
+| **TOTAL**                                                                | **54884** |  **974** | **98%** |           |
 
 
 ## Setup coverage badge
