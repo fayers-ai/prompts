@@ -8,8 +8,9 @@ import { register as registerHideTools } from './hide-tools.js'
 import { actionDenial } from './watchers/action-watch.js'
 import { completeTurn, register as registerIdleCompact } from './idle-compact.js'
 import { addNoYapState } from './no-yap.js'
-import { addCacheNote, register as registerCacheMiss } from './notes/cache-miss.js'
+import { addCacheNote, checkStep } from './notes/cache-miss.js'
 import { addReplyNote, lintTurn } from './notes/reply-lint.js'
+import { countPrompt, saveTurn, timeStep, timeTool } from './telemetry/session-stats.js'
 import { countTurn, pinnedAsks, register as registerStatus, registerTools as registerStatusTools, statusShortcut } from './status.js'
 import { addWorkNote, landMerged, register as registerWork, registerTools as registerWorkTools } from './work/work.js'
 import { logToolCall } from './usage/ledger.js'
@@ -29,6 +30,7 @@ export function register(on) {
   })
   on('turn.complete', async ($, e, next) => {
     countTurn(e)
+    await saveTurn($, e)
     await completeTurn($, e)
     await landTurn($, e)
     if (!e.agentId || e.agentId === 'main') await landMerged($)
@@ -37,20 +39,27 @@ export function register(on) {
     await compactTurn($, e)
     return next(e)
   })
-  on('prompt.submit', async ($, e, next) => (e.command ? next(e) : ((await statusShortcut($, e)) ?? next(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(addFailureNote(e))))))))))
+  on('prompt.submit', async ($, e, next) => {
+    await countPrompt($)
+    return e.command ? next(e) : ((await statusShortcut($, e)) ?? next(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(addFailureNote(e))))))))
+  })
+  on('turn.step', async function* ($, e, next) {
+    const result = yield* timeStep($, e, next)
+    await checkStep($, e, result)
+    return result
+  })
   registerStatus(on)
   registerAfk(on)
   registerConsult(on)
   registerCompactNow(on)
   on('tool.call', async ($, e, next) => {
     logToolCall($, e)
-    return forkDenial(e) ?? (await actionDenial($, e)) ?? next(e)
+    return forkDenial(e) ?? (await actionDenial($, e)) ?? timeTool($, e, next)
   })
   registerFork(on)
   registerWork(on, pinnedAsks)
   registerIdleCompact(on)
   registerHideTools(on)
   registerWatcher(on)
-  registerCacheMiss(on)
   registerFailures(on)
 }

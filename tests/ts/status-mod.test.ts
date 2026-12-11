@@ -9,7 +9,7 @@ function fakeSession(surface: object | null = { id: "tui" }) {
 	const registered: string[] = [];
 	const run = async (_argv: string[], options?: { cwd?: string }) => (options?.cwd === ROOT ? { exitCode: 0, stdout: PORCELAIN, stderr: "" } : { exitCode: 128, stdout: "", stderr: "not a git repository" });
 	const appended: unknown[] = [];
-	const $ = { session: { root: async () => ROOT, surface: async () => surface, append: async (m: unknown) => appended.push(m) }, tool: { register: async () => {} }, command: { register: async ({ name }: { name: string }) => registered.push(name) }, ui: { invalidate: () => {} }, process: { run }, env: { get: async () => undefined }, fs: { read: async () => { throw new Error("no file"); } } };
+	const $ = { clock: { now: async () => 0 }, session: { root: async () => ROOT, surface: async () => surface, append: async (m: unknown) => appended.push(m) }, tool: { register: async () => {} }, command: { register: async ({ name }: { name: string }) => registered.push(name) }, ui: { invalidate: () => {} }, process: { run }, env: { get: async () => undefined }, fs: { read: async () => { throw new Error("no file"); } } };
 	return { $, registered, appended };
 }
 

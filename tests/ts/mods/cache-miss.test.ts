@@ -26,7 +26,7 @@ function session() {
 
 /** The mod's cache-miss hooks, and the context its note adds to the next prompt. */
 async function load() {
-	const { plugin, fire } = await loadMod("notes/cache-miss.js");
+	const { plugin, fire } = await loadMod("index.js");
 	const { addCacheNote } = await import(pathToFileURL(join(plugin, "hooks/notes/cache-miss.js")).href);
 	return { fire, submitted: () => addCacheNote({ text: "next" }).context };
 }

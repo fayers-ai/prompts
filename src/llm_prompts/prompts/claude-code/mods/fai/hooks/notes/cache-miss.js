@@ -31,10 +31,7 @@ export function addCacheNote(e) {
   return { ...e, context: [...(e.context ?? []), note] }
 }
 
-export function register(on) {
-  on('turn.step', async function* ($, e, next) {
-    const result = yield* next(e)
-    if (result?.usage) await checkRequest($, e.agentId, result.usage)
-    return result
-  })
+/** Checks the finished model request `result` of the `turn.step` event `e` for a cache miss. */
+export async function checkStep($, e, result) {
+  if (result?.usage) await checkRequest($, e.agentId, result.usage)
 }
