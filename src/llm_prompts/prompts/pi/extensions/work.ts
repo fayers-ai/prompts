@@ -112,11 +112,12 @@ function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: stri
 	return rows.flatMap((row) => {
 		const own = ownForks(row, rows, [...(runs?.all() ?? []), ...processes]);
 		const staffed = own.some((fork) => live.has(fork));
-		const linked = linkReason(row, staffed);
-		if (linked) return [{ key: row.key, reason: linked }];
-		if (row.status === "doing" && !staffed && (own.length || unstaffed) && !prsUnread(row.links)) return [{ key: row.key, reason: `${own.length ? "its forks finished" : "no live fork or process on it"}${loose}` }];
-		if (row.status === "waiting" && own.some((fork) => !live.has(fork) && (fork.endedAt ?? 0) > row.at)) return [{ key: row.key, reason: "a fork finished since it waited" }];
-		return [];
+		const reasons = [
+			row.status === "doing" && !staffed && (own.length || unstaffed) && !prsUnread(row.links) ? `${own.length ? "its forks finished" : "no live fork or process on it"}${loose}` : undefined,
+			row.status === "waiting" && own.some((fork) => !live.has(fork) && (fork.endedAt ?? 0) > row.at) ? "a fork finished since it waited" : undefined,
+			linkReason(row, staffed),
+		].filter((reason): reason is string => !!reason);
+		return reasons.length ? [{ key: row.key, reason: reasons.join(", ") }] : [];
 	});
 }
 
