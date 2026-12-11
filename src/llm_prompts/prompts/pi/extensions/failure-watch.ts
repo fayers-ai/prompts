@@ -8,14 +8,14 @@
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), frustrationWatcher, frustrationWatcherModel and frustrationWatcherBudgetUsd, and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, workWatcher, workWatcherModel, workWatcherBudgetUsd and workWatcherDryRun (default true), agreeabilityWatcher, agreeabilityWatcherModel and agreeabilityWatcherBudgetUsd, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, trigger, enabled, model, budgetUsd, context, isolate, dryRun, tools, after, task and before), in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
-// Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched), PI_WATCHER_PI (the command a tool watcher's child runs in place of pi, for tests)
+// Env: PI_CONTEXT_CHILD (set in a delegate, which runs no watcher. The lead checks each fork turn pi-context sends with only the maintenance and memory watchers, the rest stay lead-only), PI_WATCHER_PI (the command a tool watcher's child runs in place of pi, for tests)
 import path from "node:path";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { detach } from "./core/detached.js";
 import { failureWatch } from "./core/failures/index.js";
 import { toolFollowUp } from "./core/watch/tool-watcher.js";
 import { textOf } from "./core/value/index.js";
-import { INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
+import { INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
 import { afkActive } from "./pi-context/afk-state.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
@@ -214,6 +214,18 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 	return { stateOf, charge, callsFor, affordable, watching, watcherModel };
 }
 
+/** Passes each fork's settled turn that pi-context sends to `check`, with the session's context. */
+function forkTurns(pi: ExtensionAPI, check: (ctx: ExtensionContext, fork: string, turn: string) => void) {
+	let lastCtx: ExtensionContext | undefined;
+	pi.on("session_start", (_event, ctx) => {
+		lastCtx = ctx;
+	});
+	pi.events.on(FORK_TURN_EVENT, (data) => {
+		const { fork, turn } = data as { fork: string; turn: string };
+		if (lastCtx) check(lastCtx, fork, turn);
+	});
+}
+
 /** Sends each lead user turn's delta in the background to each watcher that is on, one call per model, shows each call's findings in the UI, and sends them to the lead as a session message, waking an idle lead for a finding of a watcher that wakes. */
 function watchTurns(pi: ExtensionAPI) {
 	const delta: string[] = [];
@@ -237,23 +249,24 @@ function watchTurns(pi: ExtensionAPI) {
 	};
 
 	/** Keeps a watcher's finding lines, shows them in the UI and returns them. */
-	const keep = (ctx: ExtensionContext, watcher: Watcher, lines: string[]) => {
+	const keep = (ctx: ExtensionContext, watcher: Watcher, found: string[], fork?: string) => {
+		const lines = fork ? found.map((line) => `fork ${fork}: ${line}`) : found;
 		if (watcher.dry) return lines;
 		findings.push(...lines, ...(lines.length && watcher.act ? [watcher.act] : [])); wakes ||= watcher.wakes && lines.length > 0;
 		if (lines.length && ctx.hasUI) ctx.ui.notify([`${watcher.label} flagged:`, ...lines].join("\n"), "warning");
 		return lines;
 	};
 	/** Charges a call to its watchers and keeps their findings, and a failure unless the call is asked again. A watcher with tool watchers after it has its findings held, then sent with what those find in the background, or alone if they find nothing. */
-	const take = (ctx: ExtensionContext, group: Watcher[], call: WatcherCall, retried: boolean, turn: string) => {
+	const take = (ctx: ExtensionContext, group: Watcher[], call: WatcherCall, retried: boolean, turn: string, fork?: string) => {
 		for (const [index, watcher] of group.entries()) {
 			const lines = charge(watcher, call, index, group.length);
-			if (!lines.length || watcher.dry || !followUp.follows(ctx, watcher).length) keep(ctx, watcher, lines); else detach(() => followUp(ctx, watcher, lines, turn, notices).then((ran) => { for (const each of [{ watcher, lines }, ...ran]) keep(ctx, each.watcher, each.lines); deliver(); }))();
+			if (!lines.length || watcher.dry || fork || !followUp.follows(ctx, watcher).length) keep(ctx, watcher, lines, fork); else detach(() => followUp(ctx, watcher, lines, turn, notices).then((ran) => { for (const each of [{ watcher, lines }, ...ran]) keep(ctx, each.watcher, each.lines); deliver(); }))();
 		}
 		if (call.failure && !retried) notices.push(`${group.map(({ label }) => label).join(" and ")} call failed: ${call.failure}`);
 	};
 
 	/** Asks each call's watchers about a turn or user message and keeps their findings. */
-	const ask = (ctx: ExtensionContext, calls: ReturnType<typeof callsFor>, turn: string) => Promise.all(calls.map((call) => askTurn(pi, ctx, budgets, call, turn).then((results) => { for (const { watchers: group, call: result, retried } of results) take(ctx, group, result, retried, turn); })));
+	const ask = (ctx: ExtensionContext, calls: ReturnType<typeof callsFor>, turn: string, fork?: string) => Promise.all(calls.map((call) => askTurn(pi, ctx, budgets, call, turn).then((results) => { for (const { watchers: group, call: result, retried } of results) take(ctx, group, result, retried, turn, fork); })));
 	/** Sends the delta up to the last settle when a user message came before it and no call is running, then checks again once the calls end. */
 	const check = (ctx: ExtensionContext) => {
 		if (inFlight) return;
@@ -266,8 +279,8 @@ function watchTurns(pi: ExtensionAPI) {
 	};
 
 	/** Asks the user-message watchers about each user message in the background as it arrives, one message at a time so each call sees the budget the last one spent, so their findings steer the same run. */
-	let asking: Promise<unknown> = Promise.resolve();
-	pi.on("input", (event, ctx) => { const message = event.source === "extension" ? "" : deltaLine({ role: "user", content: event.text }); if (!message) return; const next = asking.then(() => { const calls = callsFor(ctx, message, "user_message"); return calls.length ? ask(ctx, calls, message).then(deliver) : undefined; }); asking = next.catch(() => undefined); detach(() => next)(); });
+	let asking: Promise<unknown> = Promise.resolve(), queue = (run: () => Promise<unknown> | undefined) => { const next = asking.then(run); asking = next.catch(() => undefined); detach(() => next)(); }; forkTurns(pi, (ctx, fork, turn) => queue(() => { const calls = callsFor(ctx, turn, "turn", (watcher) => FORK_WATCHERS.has(watcher.name)); return calls.length ? ask(ctx, calls, turn, fork).then(deliver) : undefined; }));
+	pi.on("input", (event, ctx) => { const message = event.source === "extension" ? "" : deltaLine({ role: "user", content: event.text }); if (!message) return; queue(() => { const calls = callsFor(ctx, message, "user_message"); return calls.length ? ask(ctx, calls, message).then(deliver) : undefined; }); });
 	pi.on("agent_before_settle", (_event, ctx) => {
 		[settled, settledSpoke, userSpoke] = [delta.length, settledSpoke || userSpoke, false];
 		check(ctx);
