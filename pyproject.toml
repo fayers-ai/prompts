@@ -369,7 +369,7 @@ fayers-configs = { git = "https://github.com/alexfayers/fayers-configs" }
 cline-hooks = { git = "https://github.com/fayers-ai/hooks.git" }
 
 [tool.pylint.main]
-jobs = 0
+jobs = 1
 
 [tool.pylint.similarities]
 min-similarity-lines = 6
