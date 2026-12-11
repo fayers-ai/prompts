@@ -108,6 +108,8 @@ _COLUMN_METRICS = {
 _COLUMN_OF = {
     metric: column for column, metrics in _COLUMN_METRICS.items() for metric in metrics
 }
+# Percent change below this rounds to "<0.1%".
+_TINY_PCT = 0.05
 _ROLE_NOTE = "pi role prompts grew because their inlined rules changed:"
 _SUMMARY_COLUMNS = (
     "rules",
@@ -211,7 +213,7 @@ def _pct(row: Row) -> str:
         return "-"
     if not row.delta:
         return "0%"
-    return "<0.1%" if abs(row.pct) < 0.05 else f"{row.pct:+.1f}%"
+    return "<0.1%" if abs(row.pct) < _TINY_PCT else f"{row.pct:+.1f}%"
 
 
 def _trend(delta: int) -> str:

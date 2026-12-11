@@ -29,6 +29,8 @@ HOOK_FEEDBACK_WRAPPERS = (
     ("<system-reminder>", "</system-reminder>"),
 )
 ERROR_TEXT_LIMIT = 300
+LONG_SESSION_TURNS = 50
+LONG_SESSION_MINUTES = 60
 ERROR_TEXT_CAP = 5
 ERROR_TEXT_BOILERPLATE = (
     *HOOK_FEEDBACK_MARKERS,
@@ -740,7 +742,10 @@ def main(argv: list[str] | None = None) -> None:
         all_retries.extend(extract_retries(session))
         tool_totals += extract_tool_patterns(session)
         meta = compute_session_meta(session)
-        if meta["turns"] >= 50 or meta["duration_minutes"] >= 60:
+        if (
+            meta["turns"] >= LONG_SESSION_TURNS
+            or meta["duration_minutes"] >= LONG_SESSION_MINUTES
+        ):
             long_sessions.append(meta)
 
     result = {
