@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BUDGET_STEER, budgetTurns, startTurns, TEAM_TURNS, WRAP_UP_TURNS, watchBudget, wrapUpSteer } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/budget.ts";
+import { BUDGET_STEER, budgetTurns, startTurns, TEAM_TURNS, WRAP_UP_TURNS, watchBudget, wrapUpSteer, wrapUpTurns } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/budget.ts";
 import { Registry } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 /** A registry holding running fork `a` with `turnLimit`, and a child whose assistant turns `turn()` ends, recording each steer. */
@@ -31,6 +31,19 @@ test("a writer on its own branch is told to wrap up and push once when its budge
 	await turn();
 	await turn();
 	assert.deepEqual(steered, [wrapUpSteer(WRAP_UP_TURNS, true)]);
+});
+
+test("a writer with a large budget is told to wrap up with 40% of it left, and the steer orders sync, pr-review, ready", async () => {
+	assert.equal(wrapUpTurns(10), WRAP_UP_TURNS);
+	assert.equal(wrapUpTurns(40), 16);
+	const tree = { repo: "r", path: "p", branch: "b", base: "main", snapshot: "s", own: true };
+	const { steered, turn } = forkWith(40, undefined, undefined, { role: "writer", tree });
+	for (let index = 0; index < 23; index++) await turn();
+	assert.deepEqual(steered, []);
+	await turn();
+	assert.deepEqual(steered, [wrapUpSteer(16, true)]);
+	const text: string = wrapUpSteer(16, true);
+	assert.ok(text.indexOf("contribute sync") < text.indexOf("pr-review") && text.indexOf("pr-review") < text.indexOf("contribute ready"));
 });
 
 test("a writer with a budget under the wrap-up threshold is told to commit on its first turn", async () => {
