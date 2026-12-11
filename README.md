@@ -104,10 +104,10 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/main\_sync.py                                       |      508 |       13 |     97% |244, 302-303, 315, 447-448, 533, 675-676, 851, 900-901, 1063 |
+| src/llm\_prompts/git/main\_sync.py                                       |      516 |       13 |     97% |259, 317-318, 330, 462-463, 548, 690-691, 866, 915-916, 1078 |
 | src/llm\_prompts/git/network.py                                          |       45 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
-| src/llm\_prompts/git/replay/rebuild.py                                   |      154 |       12 |     92% |49, 68-69, 87, 104, 117, 121, 157, 222, 243, 317, 326 |
+| src/llm\_prompts/git/replay/rebuild.py                                   |      156 |       13 |     92% |50, 69-70, 88, 105, 118, 122, 158, 160, 225, 246, 320, 329 |
 | src/llm\_prompts/git/replay/resolution.py                                |       45 |        1 |     98% |       107 |
 | src/llm\_prompts/git/snapshot.py                                         |      158 |        7 |     96% |123, 167, 200, 213, 217, 231, 296 |
 | src/llm\_prompts/git/squash\_subject.py                                  |        6 |        0 |    100% |           |
@@ -346,7 +346,7 @@
 | tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |       85 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1271 |        1 |     99% |      1523 |
+| tests/test\_cli.py                                                       |     1271 |        1 |     99% |      1525 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      794 |        7 |     99% |502-503, 517, 1258-1259, 1270-1271 |
@@ -356,7 +356,7 @@
 | tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      518 |        0 |    100% |           |
 | tests/test\_contribute\_worktrees.py                                     |     3054 |        0 |    100% |           |
-| tests/test\_e2e\_git.py                                                  |      450 |        0 |    100% |           |
+| tests/test\_e2e\_git.py                                                  |      453 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |       88 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
@@ -448,7 +448,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54441** |  **968** | **98%** |           |
+| **TOTAL**                                                                | **54454** |  **969** | **98%** |           |
 
 
 ## Setup coverage badge
