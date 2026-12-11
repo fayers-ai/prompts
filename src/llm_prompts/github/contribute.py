@@ -1107,6 +1107,9 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
     except WatchError as error:
         print(f"#{number}: not marked ready ({error})")
         return 1
+    if fields.get("merged") == "true":
+        print(f"#{number}: already merged")
+        return 0
     blocked = (
         merge_blockers(
             fields["labels"].split(","),
