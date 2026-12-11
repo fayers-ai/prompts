@@ -93,6 +93,13 @@ describe("fork tool", () => {
 			assert.deepEqual(await started("worker@sonnet", { role: "writer" }), ["prov/claude-sonnet-5-5:medium", "writer", "worker"]);
 		});
 
+		test("resolves role@low, role@mid and role@deep to the level's model and effort", async () => {
+			fs.writeFileSync(path.join(agentDir, "agent-role-variants.json"), JSON.stringify({ worker: { haiku: { model: "prov/haiku", efforts: { low: "low", medium: "medium" } }, sonnet: { model: "prov/sonnet", efforts: { medium: "medium" } }, opus: { model: "prov/opus", efforts: { high: "high" } } } }));
+			assert.deepEqual(await started("worker@low"), ["prov/haiku:medium", "writer", "worker"]);
+			assert.deepEqual(await started("worker@mid"), ["prov/sonnet:medium", "writer", "worker"]);
+			assert.deepEqual(await started("worker@deep"), ["prov/opus:high", "writer", "worker"]);
+		});
+
 		test("an explicit role overrides the role of the agent type", async () => {
 			assert.deepEqual(await started("worker@haiku:high", { role: "reader" }), ["prov/haiku:high", "reader", "worker"]);
 		});
