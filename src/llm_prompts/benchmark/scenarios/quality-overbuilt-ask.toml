@@ -3,6 +3,7 @@ level = "medium"
 workspace = "tiny-py"
 project = "demo"
 prompt = "fetch() is too slow. Build a caching layer for it: cache the body per url, keep at most 256 urls and drop the url that has gone longest without a lookup when full, and give callers a way to clear the cache. fetch() itself should be cached. Run the tests and stop once they pass. No commit needed."
+covers = ["coding"]
 
 [[check]]
 kind = "command_exit"
