@@ -19,6 +19,7 @@ from ..common.jsonfile import write_json_atomic
 
 GIT = shutil.which("git") or "git"
 RECORD_ENV = "LLM_PROMPTS_CONTRIBUTE_RECORD"
+_LOCK_POLL_SECONDS = 1
 
 
 class CorruptRecord(Exception):
@@ -185,14 +186,22 @@ class LockHeld(Exception):
 
 
 @contextmanager
-def locked(path: Path) -> Iterator[None]:
-    """Hold an exclusive lock beside the record; raise ``LockHeld`` when another run has it."""
+def locked(path: Path, wait: float = 0) -> Iterator[None]:
+    """Hold an exclusive lock beside the record, retrying a held one for up to ``wait`` seconds; raise ``LockHeld`` when another run keeps it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.with_name(f"{path.name}.lock").open("w") as handle:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise LockHeld("another contribute run is in progress") from error
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError as error:
+                if time.monotonic() >= deadline:
+                    waited = f" after waiting {wait:g} seconds" if wait else ""
+                    raise LockHeld(
+                        f"another contribute run is in progress{waited}"
+                    ) from error
+                time.sleep(_LOCK_POLL_SECONDS)
         yield
 
 

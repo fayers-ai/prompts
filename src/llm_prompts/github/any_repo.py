@@ -202,6 +202,7 @@ def run_open(slug: str, why: str, title: str | None, closes: Sequence[int] = ())
 def _record_opened(checkout: Path, branch: str, number: int, why: str) -> None:
     """Record ``branch`` with its open PR ``number``, so ``contribute sync`` knows it."""
     from ..git import worktrees
+    from ..tools.auto_update import lock_wait
     from . import contribute
 
     common = contribute._git(
@@ -220,7 +221,7 @@ def _record_opened(checkout: Path, branch: str, number: int, why: str) -> None:
     )
     path = worktrees.record_path()
     try:
-        with worktrees.locked(path):
+        with worktrees.locked(path, lock_wait()):
             entries = worktrees.load_entries(path)
             worktrees.save_entries(path, _with_entry(entries, entry))
     except (worktrees.LockHeld, worktrees.CorruptRecord) as error:

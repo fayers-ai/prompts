@@ -2704,6 +2704,12 @@ class _RepoSync:
         )
 
     def run(self) -> tuple[int, list[WorktreeEntry]]:
+        self.prepare()
+        self.publish()
+        return self.status, self.entries
+
+    def prepare(self) -> tuple[int, list[WorktreeEntry]]:
+        """Do every step of ``run`` before ``publish``, the steps that edit the record and local main."""
         fetch_base(self.repo, self.base.split("/", 1)[0])
         self.refresh_upstream()
         if (stale := stale_main_warning(self.repo, self.main_base)) is not None:
@@ -2731,7 +2737,6 @@ class _RepoSync:
                 self.pull(entry)
         if self.copy_into_main(fail_stopped=True):
             self.finish_cleanup()
-        self.publish()
         return self.status, self.entries
 
     def landed_copies(self) -> list[str]:
@@ -3295,19 +3300,6 @@ def _cached_refs(entries: Sequence[WorktreeEntry]) -> list[WorktreeEntry]:
     ]
 
 
-def _sync_repo(
-    repo: Path,
-    entries: list[WorktreeEntry],
-    apply: bool,
-    login: str,
-    others: Sequence[WorktreeEntry] = (),
-    tool: str = "NAME",
-    selected: str | None = None,
-) -> tuple[int, list[WorktreeEntry]]:
-    """Sync one repo's recorded worktrees, or only the ``selected`` branch, and return the status and the updated entries."""
-    return _RepoSync(repo, entries, apply, login, others, tool, selected=selected).run()
-
-
 def copy_recorded(
     repo: Path, entries: list[WorktreeEntry], others: Sequence[WorktreeEntry], tool: str
 ) -> tuple[int, list[WorktreeEntry], bool]:
@@ -3520,7 +3512,9 @@ def _sync_locked(
     login: str,
     options: SyncOptions,
     tools: Sequence[Target],
+    deferred: list[_RepoSync] | None = None,
 ) -> int:
+    """Edit the record or sync each target, leaving each repo's publish to the caller through ``deferred`` when given."""
     path = worktrees.record_path()
     try:
         entries = worktrees.load_entries(path)
@@ -3558,9 +3552,14 @@ def _sync_locked(
         entries = _cached_refs(entries)
         mine = [e for e in entries if e.repo == key]
         others = [e for e in entries if e.repo != key]
-        repo_status, updated = _sync_repo(
-            repo, mine, options.apply, login, others, tool, options.only
+        sync = _RepoSync(
+            repo, mine, options.apply, login, others, tool, selected=options.only
         )
+        if deferred is None:
+            repo_status, updated = sync.run()
+        else:
+            repo_status, updated = sync.prepare()
+            deferred.append(sync)
         status = max(status, repo_status)
         entries = [e for e in entries if e.repo != key] + updated
     if editing or options.rescan or options.apply:
@@ -3579,6 +3578,10 @@ def sync_targets(
     ``tools`` are the tools a link may name, ``targets`` when empty.
     """
     _refs_moved()
+    if options.only and options.apply and not options.edits_record:
+        from .sync.branch import sync_branch
+
+        return sync_branch(targets, login, options, tools or targets)
     try:
         with worktrees.locked(worktrees.record_path()):
             return _sync_locked(targets, login, options, tools or targets)
