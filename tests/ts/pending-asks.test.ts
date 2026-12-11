@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { describe, test } from "node:test";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { loadExtension, makeEvents, renderWidget, tempDir } from "./helpers.ts";
@@ -258,5 +260,56 @@ describe("pending asks", () => {
 		assert.equal(lines.length, 10);
 		assert.match(lines.at(-1)!, /^\.\.\. \(\d+ more\)$/);
 		assert.deepEqual(lastWidget(8)!.filter((line) => line.length > 8), []);
+	});
+});
+
+describe("asks tied to a PR", () => {
+	async function withGh(state: object) {
+		const bin = tempDir("gh-bin");
+		const file = path.join(bin, "pr.json");
+		fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncat ${file}\n`, { mode: 0o755 });
+		const set = (next: object) => fs.writeFileSync(file, JSON.stringify(next));
+		set(state);
+		const saved = process.env.PATH;
+		process.env.PATH = `${bin}${path.delimiter}${saved}`;
+		return { set, restore: () => void (process.env.PATH = saved) };
+	}
+	const open = { state: "OPEN", isDraft: false, comments: [], reviews: [] };
+
+	for (const [label, state, words] of [
+		["merges", { ...open, state: "MERGED" }, "merged"],
+		["closes", { ...open, state: "CLOSED" }, "closed"],
+		["goes back to draft", { ...open, isDraft: true }, "went back to draft"],
+	] as const) {
+		test(`an ask is resolved and the lead told once its PR ${label}`, async () => {
+			const gh = await withGh(open);
+			try {
+				const { ext, ctx } = await load();
+				await ext.callTool("asks", { action: "add", text: "approve?", options, pr: "acme/app#7" }, ctx);
+				assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ctx), undefined);
+				gh.set(state);
+				const result = await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+				assert.match(result.message.content, new RegExp(`resolved a1: PR acme/app#7 ${words}`));
+				assert.deepEqual(openIds(ext), []);
+			} finally {
+				gh.restore();
+			}
+		});
+	}
+
+	test("new comments or reviews flag the ask and leave it open", async () => {
+		const gh = await withGh(open);
+		try {
+			const { ext, ctx } = await load();
+			await ext.callTool("asks", { action: "add", text: "approve?", options, pr: "acme/app#7" }, ctx);
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			gh.set({ ...open, reviews: [{}] });
+			const result = await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			assert.match(result.message.content, /a1: PR acme\/app#7 has new comments or reviews/);
+			assert.deepEqual(openIds(ext), ["a1"]);
+			assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ctx), undefined);
+		} finally {
+			gh.restore();
+		}
 	});
 });

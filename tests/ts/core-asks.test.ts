@@ -31,6 +31,25 @@ describe("shared ask store", () => {
 	});
 });
 
+describe("asks tied to a PR", () => {
+	const pinPr = (events: AskEvent[], pr: string): AskEvent[] => [...events, askEvent(events, { action: "add", text: "approve?", pr }).event!];
+
+	test("a PR URL is stored as owner/repo#N", () => {
+		const events = pinPr([], "https://github.com/acme/app/pull/7");
+		assert.equal(openAsks(events)[0]!.pr, "acme/app#7");
+	});
+
+	test("a second open ask for the same PR is refused, a resolved one is not", () => {
+		const events = pinPr([], "acme/app#7");
+		assert.throws(() => askEvent(events, { action: "add", text: "again", pr: "https://github.com/acme/app/pull/7" }), /ask a1 already pins acme\/app#7: resolve it first/);
+		assert.ok(askEvent([...events, { action: "resolve", id: "a1" }], { action: "add", text: "again", pr: "acme/app#7" }).event);
+	});
+
+	test("a bad pr throws", () => {
+		assert.throws(() => askEvent([], { action: "add", text: "x", pr: "7" }), /pr must be owner\/repo#N or a GitHub PR URL/);
+	});
+});
+
 describe("shared answer", () => {
 	test("resolves the named ask and words the answer", () => {
 		const events = pin(pin([], "pick a name"), "ok to push?");

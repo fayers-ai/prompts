@@ -1,6 +1,8 @@
 // Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule in a headless session.
 // Commands: /answer [<id> [<text>]] (with no id, or ctrl+shift+a, steps through every open ask and sends the answers as one message)
 // Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { askEvent, listAsks as listAskEvents, openAsks as openAskEvents, type Ask, type AskEvent, type AskOption as Option } from "./core/asks.js";
@@ -13,12 +15,14 @@ const ENTRY_TYPE = "pending-asks";
 const WIDGET_KEY = "pending-asks";
 const RULE_TYPE = "pending-asks-rule";
 const REMIND_TYPE = "pending-asks-remind";
+const PR_TYPE = "pending-asks-pr";
+const PR_TIMEOUT_MS = 10_000;
 const REMIND_TURNS = 5;
 const ANSWER_SHORTCUT = "ctrl+shift+a";
 const ASK_USER_TOOL = "ask_user";
 const RESTATE_RULE = `Where something awaits the user's decision, MUST restate EVERY pending ask in full in each message until it is answered. MUST NOT back-reference them ("the two from earlier", "the previous proposal").`;
 
-type AskEntry = { type: string; customType?: string; message?: { role?: string }; data?: { action?: "add" | "resolve"; id?: string; text?: string; options?: Option[] } };
+type AskEntry = { type: string; customType?: string; message?: { role?: string }; data?: { action?: "add" | "resolve"; id?: string; text?: string; options?: Option[]; pr?: string } };
 const OWN_ANSWER = "Type my own answer";
 const SKIP = "Skip";
 const MIN_OPTIONS = 2;
@@ -31,6 +35,7 @@ const ASKS_PARAMETERS = Type.Object({
 		}),
 	),
 	id: Type.Optional(Type.String({ description: "The ask to resolve. Not allowed with add" })),
+	pr: Type.Optional(Type.String({ description: "The PR the ask is about, as owner/repo#N or its GitHub URL. Only for add. One open ask per PR. The ask resolves once the PR merges, closes or goes back to draft, and is flagged on new comments or reviews" })),
 });
 
 const askEvents = (entries: AskEntry[]): AskEvent[] => entries.flatMap((entry) => (entry.type === "custom" && entry.customType === ENTRY_TYPE && entry.data ? [entry.data as AskEvent] : []));
@@ -135,6 +140,39 @@ const namedAsks = (asks: Ask[], input: AskUserInput): string[] => {
 	return asks.flatMap((ask) => (words.has(ask.id) ? [ask.id] : []));
 };
 
+type PrState = { state: string; isDraft: boolean; comments: unknown[]; reviews: unknown[] };
+const execFileAsync = promisify(execFile);
+
+async function readPr(pr: string): Promise<PrState | undefined> {
+	const [repo, number] = pr.split("#");
+	try {
+		const { stdout } = await execFileAsync("gh", ["pr", "view", number, "-R", repo, "--json", "state,isDraft,comments,reviews"], { timeout: PR_TIMEOUT_MS });
+		return JSON.parse(stdout) as PrState;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Resolves the open asks whose PR merged, closed or went back to draft, and flags those whose PR got new comments or reviews since the last read. */
+async function checkPrs(pi: Pick<ExtensionAPI, "appendEntry">, ctx: AskContext, seen: Map<string, number>): Promise<string[]> {
+	const notes: string[] = [];
+	for (const ask of openAsks(branchEntries(ctx))) {
+		const state = ask.pr ? await readPr(ask.pr) : undefined;
+		if (!ask.pr || !state) continue;
+		const why = state.state === "MERGED" ? "merged" : state.state === "CLOSED" ? "closed" : state.isDraft ? "went back to draft" : undefined;
+		if (why) {
+			resolveAsk(pi, ctx, ask.id);
+			notes.push(`[asks] resolved ${ask.id}: PR ${ask.pr} ${why}`);
+			continue;
+		}
+		const count = state.comments.length + state.reviews.length;
+		const before = seen.get(ask.id);
+		if (before !== undefined && count > before) notes.push(`[asks] ${ask.id}: PR ${ask.pr} has new comments or reviews, check the ask still stands`);
+		seen.set(ask.id, count);
+	}
+	return notes;
+}
+
 function remindMessage(ctx: ExtensionContext) {
 	const content = reminder(branchEntries(ctx));
 	return content ? { customType: REMIND_TYPE, content, display: false } : undefined;
@@ -169,6 +207,12 @@ export default function (pi: ExtensionAPI) {
 	pi.on("before_agent_start", (_event, ctx) => {
 		const message = remindMessage(ctx);
 		if (message) return { message };
+	});
+
+	const seenActivity = new Map<string, number>();
+	pi.on("before_agent_start", async (_event, ctx) => {
+		const notes = await checkPrs(pi, ctx, seenActivity);
+		if (notes.length) return { message: { customType: PR_TYPE, content: notes.join("\n"), display: false } };
 	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
