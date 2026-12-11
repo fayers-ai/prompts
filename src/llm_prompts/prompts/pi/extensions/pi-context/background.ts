@@ -185,6 +185,7 @@ export class Background {
 	/** Records how a background run ended and gives main its digest. A cancelled run is ignored, and a stub that finished done is recorded without a message. */
 	finish(ctx: Pick<ExtensionContext, "isIdle">, runId: string, patch: Partial<Run>, text: string | Reply, note?: string): void {
 		this.controllers.delete(runId);
+		this.nudged = undefined;
 		const dropped = this.dropHeld(runId);
 		this.children.delete(runId);
 		const current = this.registry.get(runId);
@@ -232,7 +233,7 @@ export class Background {
 		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: unread.some(showsUser), details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
 	}
 
-	/** While AFK is on with a writer slot free, a results message telling main to staff open work: with no fork live here or in another pi process, or with forks live and work below its cap. It comes once per change in forks, slots or work, until a fork starts or `userWrote` is called. */
+	/** While AFK is on with a writer slot free, a results message telling main to staff open work: with no fork live here or in another pi process, or with forks live and work below its cap. It comes once per change in forks, slots or work, until a fork starts or finishes. */
 	idleNudge(): { customType: string; content: string; display: false } | undefined {
 		if (!this.capacity?.afk?.() || this.headless) return undefined;
 		const live = this.registry.live();
@@ -250,11 +251,6 @@ export class Background {
 		const saved = this.sessionFile ? savedRunsIn(this.sessionFile) : new Map<string, Run>();
 		for (const run of this.registry.all()) if (run.state === "lost" && !saved.has(run.id)) saved.set(run.id, { ...run, state: "running" });
 		return [...saved.values()].some((run) => isLive(run) && runsElsewhere(run));
-	}
-
-	/** Lets the idle nudge fire again after a user message. */
-	userWrote() {
-		this.nudged = undefined;
 	}
 
 	/** A space and the capacity's work note, or "" with none. */
@@ -419,8 +415,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 		if (isTeam()) await stopped;
 	});
 
-	pi.on("before_agent_start", (event) => {
-		if (event?.messageType === "user") background.userWrote();
+	pi.on("before_agent_start", () => {
 		const message = background.digestMessage();
 		return message ? { message: { ...message, details: { ...message.details, wakes: false } } } : undefined;
 	});

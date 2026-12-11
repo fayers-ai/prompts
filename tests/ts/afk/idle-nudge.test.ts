@@ -24,7 +24,7 @@ const session = (afk: () => boolean) => {
 	return { handlers, registry, background, settle };
 };
 
-test("while AFK is on with no fork live and a writer slot free, main's settle carries one nudge to staff open work until a fork runs or the user writes", async () => {
+test("while AFK is on with no fork live and a writer slot free, main's settle carries one nudge to staff open work until a fork runs or finishes, even after the user writes", async () => {
 	let afk = true;
 	const { handlers, registry, background, settle } = session(() => afk);
 	const userWrites = () => handlers.before_agent_start({ messageType: "user", prompt: "hi" }, {});
@@ -37,7 +37,7 @@ test("while AFK is on with no fork live and a writer slot free, main's settle ca
 	assert.deepEqual(await settle(), nudge);
 	assert.equal(await settle(), undefined);
 	userWrites();
-	assert.deepEqual(await settle(), nudge);
+	assert.equal(await settle(), undefined);
 	registry.start({ ...run("b"), role: "writer" });
 	background.track("b");
 	background.capacity!.limit = () => 1;
