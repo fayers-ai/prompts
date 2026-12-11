@@ -190,7 +190,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return { count: Number(await gitOut(tree.repo, "rev-list", "--count", `refs/heads/${tree.branch}`, "--not", ...(await existing(tree.repo, up)), ...(await notOwn(tree.repo, tree)), `--remotes=${PUSH_REMOTE}`)) || 0, upstream: up };
 	}
 
-	/** Removes the worktree and its branch when the fork left no changes besides untracked `.context` files, every commit in it is on the remote, and a base that is the fork branch's remote branch still exists. Records the accepted tip of the fork branch's `PUSH_REMOTE` branch as `pushedTip`, so a resume continues from it. @param {Worktree} tree */
+	/** Removes the worktree and its branch when the fork left no changes besides untracked `.context` files, every commit in it is on the remote, and a base that is the fork branch's remote branch still exists. Records the accepted tip of the remote branch it was pushed to, else the fork branch's `PUSH_REMOTE` branch, as `pushedTip`, so a resume continues from it. @param {Worktree} tree */
 	async function dropIfClean(tree) {
 		if (!(await exists(tree.path)) || (await ownRemoteGone(tree))) return false;
 		const status = await git(checkoutOf(tree), "status", "--porcelain");
@@ -198,7 +198,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if (status.code || ahead.code || status.out.split("\n").some((line) => line && !CONTEXT_FILES.test(line))) return false;
 		const committed = ahead.out.trim() !== "0";
 		if (committed && !(await onRemote(tree))) return false;
-		const tip = committed && !tree.own ? await acceptedTip(checkoutOf(tree), tree.branch, await gitOut(checkoutOf(tree), "rev-parse", "HEAD")) : undefined;
+		const tip = committed && !tree.own ? await acceptedTip(checkoutOf(tree), (await pushedTo(tree, undefined))?.remote ?? `${PUSH_REMOTE}/${tree.branch}`, await gitOut(checkoutOf(tree), "rev-parse", "HEAD")) : undefined;
 		if ((await cleanup(tree, committed || tree.replayed !== undefined)) !== undefined) return false;
 		if (tip) tree.pushedTip = tip;
 		return true;
@@ -248,10 +248,9 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if ((await git(checkout, "rebase", "-q", ...(tree.replayed ? ["--onto", tree.base, tree.replayed] : [tree.base]))).code) await git(checkout, "rebase", "--abort");
 	}
 
-	/** The tip of the `PUSH_REMOTE` branch named `branch` when it holds `sha` or has its tree, as a landing by push accepts it. @param {string} checkout @param {string} branch @param {string} sha */
-	async function acceptedTip(checkout, branch, sha) {
-		const remote = `refs/remotes/${PUSH_REMOTE}/${branch}`;
-		const tip = (await git(checkout, "rev-parse", "--verify", "--quiet", `${remote}^{commit}`)).out.trim();
+	/** The tip of the remote branch `remote`, such as `origin/<branch>`, when it holds `sha` or has its tree, as a landing by push accepts it. @param {string} checkout @param {string} remote @param {string} sha */
+	async function acceptedTip(checkout, remote, sha) {
+		const tip = (await git(checkout, "rev-parse", "--verify", "--quiet", `refs/remotes/${remote}^{commit}`)).out.trim();
 		if (!tip) return undefined;
 		if ((await git(checkout, "merge-base", "--is-ancestor", sha, tip)).code === 0) return tip;
 		return (await gitOut(checkout, "rev-parse", `${tip}^{tree}`)) === (await gitOut(checkout, "rev-parse", `${sha}^{tree}`)) ? tip : undefined;
@@ -308,7 +307,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if (pushed && pushed.head !== `refs/heads/${tree.branch}` && (await hasLocal(tree.repo, tree.branch)) && (await unmerged(tree.repo, tree.branch, tree.base))) return escalate(`pushed ${pushed.remote} but kept ${tree.branch} with unpushed commits`);
 		if (pushed) tree.pushedRef = await pushedRefOf(tree, pushed);
 		const sha = pushed && (await gitOut(checkoutOf(tree), "rev-parse", pushed.head));
-		if (pushed) tree.pushedTip = pushed.head === `refs/heads/${tree.branch}` ? await acceptedTip(checkoutOf(tree), tree.branch, /** @type {string} */ (sha)) : undefined;
+		if (pushed) tree.pushedTip = pushed.head === `refs/heads/${tree.branch}` ? await acceptedTip(checkoutOf(tree), pushed.remote, /** @type {string} */ (sha)) : undefined;
 		if (pushed) return { state: "landed", sha, note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
 		if (tree.own) return !(await ownRemoteGone(tree)) && (await gitOut(checkoutOf(tree), "rev-list", "--count", "HEAD", "--not", ...(await existing(checkoutOf(tree), tree.base)))) === "0" ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);
 		if (rebase || tree.replayed) await rebaseOntoBase(tree);

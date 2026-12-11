@@ -20,7 +20,7 @@ const BRIEF_CHARS = 40;
 
 /** A landing's escalation reason in a few whole words without paths, such as `fork switched branch`. */
 export const briefReason = (reason = ""): string => {
-	if (/^the worktree left /.test(reason)) return "fork switched branch";
+	if (/^the worktree left \S+ for /.test(reason)) return "fork switched branch";
 	const words = reason.split(/[:;]/)[0].split(/\s+/).filter((word) => word && !word.includes("/"));
 	let text = "";
 	for (const word of words) {
