@@ -56,6 +56,7 @@ class Request(TypedDict):
     cost: float | None
     long_cache: bool
     cause: str | None
+    thinking_dropped: bool
 
 
 class SessionData(TypedDict):
@@ -200,14 +201,14 @@ def _pi_message(entry: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _request(
-    entry_id: str, model: str, when: Any, usage: dict[str, Any], cause: str | None
+    entry_id: str, model: str, obj: Any, usage: dict[str, Any], cause: str | None
 ) -> Request:
     pi = "cacheRead" in usage
     cost = usage.get("cost", {}).get("total") if pi else None
     return {
         "id": entry_id,
         "model": model or "unknown",
-        "timestamp": _time(when),
+        "timestamp": _time(obj.get("timestamp")),
         "input": usage.get("input" if pi else "input_tokens", 0),
         "output": usage.get("output" if pi else "output_tokens", 0),
         "cache_read": usage.get("cacheRead" if pi else "cache_read_input_tokens", 0),
@@ -220,6 +221,11 @@ def _request(
             or usage.get("cache_creation", {}).get("ephemeral_1h_input_tokens")
         ),
         "cause": cause,
+        "thinking_dropped": any(
+            t.get("type") == "thinking_dropped"
+            for d in (obj.get("message") or {}).get("diagnostics") or []
+            for t in d.get("details", {}).get("transformations", [])
+        ),
     }
 
 
@@ -277,9 +283,7 @@ def parse_session(path: Path) -> SessionData:
             continue
         if usage and entry_id not in request_ids:
             request_ids.add(entry_id)
-            requests.append(
-                _request(entry_id, model, obj.get("timestamp"), usage, cause)
-            )
+            requests.append(_request(entry_id, model, obj, usage, cause))
             cause = None
 
     return {
@@ -622,9 +626,9 @@ def extract_cache_misses(
             if cur["timestamp"] and prev["timestamp"]
             else 0
         )
-        cause = cur["cause"] or (
-            f"{round(gap)} min idle gap" if gap > ttl_minutes else "cause unknown"
-        )
+        idle = f"{round(gap)} min idle gap" if gap > ttl_minutes else None
+        drop = "provider thinking block drop" if cur["thinking_dropped"] else None
+        cause = cur["cause"] or idle or drop or "cause unknown"
         misses.append(
             {
                 "session_id": session["session_id"],

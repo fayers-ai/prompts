@@ -638,6 +638,27 @@ def test_cache_misses_name_their_cause(
     ]
 
 
+def test_cache_miss_names_a_provider_thinking_block_drop(
+    mod: ModuleType, homes: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, pi = homes
+    miss = _pi_turn("t2", 2, write=52_000)
+    miss["message"]["diagnostics"] = [
+        {
+            "type": "anthropic_input_transformations",
+            "details": {"transformations": [{"type": "thinking_dropped"}]},
+        }
+    ]
+    _write_jsonl(
+        pi / "r" / "s.jsonl",
+        [_pi_start("s"), _pi_turn("t1", 1, write=50_000), miss],
+    )
+
+    misses = _run(mod, capsys)["cache_misses"]
+
+    assert [m["cause"] for m in misses] == ["provider thinking block drop"]
+
+
 def test_failures_recurring_across_sessions(
     mod: ModuleType, homes: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:

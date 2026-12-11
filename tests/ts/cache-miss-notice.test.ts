@@ -33,6 +33,14 @@ describe("cache miss notice", () => {
 		assert.equal(await ext.fire("tool_result", result), undefined);
 	});
 
+	test("names a provider thinking block drop on the missed request as the cause of a miss", async () => {
+		const ext = await loadExtension("cache-miss-notice");
+		ext.ctx.sessionManager.getBranch = () => [{ type: "message", message: assistant(100_000, 40_000, 0) }] as never;
+		const diagnostics = [{ type: "anthropic_input_transformations", details: { transformations: [{ type: "thinking_dropped" }] } }];
+		await ext.fire("message_end", { message: { ...assistant(1_000, 140_000, 60_000), diagnostics } });
+		assert.match((await ext.fire("tool_result", result)).content[1].text, / after a provider thinking block drop\. /);
+	});
+
 	for (const [shape, rewind] of [
 		["message", [{ type: "context_edit", targetId: "a", replacement: null }, { type: "custom_message", customType: "checkpoint-fold", content: "[checkpoint summary to \"m\"] ..." }]],
 		["result", [{ type: "context_edit", targetId: "a", replacement: null }, { type: "context_edit", targetId: "r", replacement: { content: [{ type: "text", text: "[checkpoint summary to \"m\"] ..." }] } }]],
