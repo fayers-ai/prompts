@@ -3058,6 +3058,7 @@ class _RepoSync:
                     branch_refspec(entry.branch, name),
                 )
                 or check_tip(self.repo, tip, self.base)
+                or _overlap_block(self.repo, number, name, self.commits(entry, tip))
                 or (
                     action == "push"
                     and pr
@@ -3429,6 +3430,25 @@ def _on_main_only(repo: Path, base: str, entry: WorktreeEntry, sha: str) -> bool
         _contains(repo, sha, "main")
         and not _contains(repo, sha, base)
         and _commit_identity(repo, sha) != entry.copied
+    )
+
+
+def _overlap_block(
+    repo: Path, number: int | None, branch: str, commits: Sequence[Commit]
+) -> str | None:
+    """Return why ``commits`` include a commit of another open PR, else None."""
+    shas = {c.sha for c in commits}
+    subjects = {c.subject for c in commits}
+    return next(
+        (
+            f"it carries a commit of PR #{o.pr.number} ({o.branch}), "
+            "wait for that PR to merge, then rebase onto the base"
+            for o in open_prs(repo)[0]
+            if o.pr.number != number
+            and o.branch != branch
+            and any(c.sha in shas or c.subject in subjects for c in o.commits)
+        ),
+        None,
     )
 
 

@@ -118,6 +118,23 @@ def main(argv: list[str]) -> int:
             pr["body"] = option(argv, "--body")
     elif argv[:2] == ["pr", "ready"]:
         state["prs"][argv[2]]["isDraft"] = "--undo" in argv
+    elif argv[:2] == ["pr", "view"] and "commits" in argv:
+        items = state["prs"][argv[2]].get("commits", [])
+        print(
+            json.dumps(
+                {
+                    "commits": [
+                        {
+                            "oid": sha,
+                            "messageHeadline": subject,
+                            "messageBody": "",
+                            "authoredDate": "2023-11-14T00:00:00Z",
+                        }
+                        for sha, subject in items
+                    ]
+                }
+            )
+        )
     elif argv[:2] == ["pr", "view"]:
         number = next(
             n for n, pr in state["prs"].items() if pr["headRefName"] == argv[2]
