@@ -156,11 +156,14 @@ describe("fork tool", () => {
 			limit(1); const gate = path.join(agentDir, "gate-stub-list");
 			const { launch } = await start({ task: `STUB_GATE:${gate}`, name: "holder" }, addAsks(agentDir, tempDir("work-stub-list"), ["ask-b"]));
 			await launch({ task: "STUB_REPORT", name: "blocked", model: "prov/cheap", work: "ask-b" });
+			const stubs = path.join(agentDir, "pi-context", "stubs");
+			assert.equal(fs.readdirSync(stubs).filter((entry) => entry.endsWith(".lock.queued")).length, 1, "a stub that waits for a slot is marked queued where other sessions see it");
 			const tools: Record<string, any> = {};
 			registerForkList({ registerTool: (tool: any) => (tools[tool.name] = tool) } as any, new LiveView());
 			const text = await tools.fork_list.execute("l", {}, undefined, undefined, {}).then((result: any) => result.content[0].text, (error: Error) => error.message).finally(() => fs.writeFileSync(gate, ""));
 			assert.match(text, /^blocked \[reader \u00b7 cheap\] queued \u00b7 waits for stub-\w+ \u00b7 \d+s \u00b7 ask ask-b$/m);
 			await eventually(() => registryOf().all().find((run) => run.name === "blocked")?.state === "done", SETTLE_MS);
+			await eventually(() => fs.readdirSync(stubs).every((entry) => !entry.endsWith(".lock.queued")), SETTLE_MS);
 		});
 
 		test("a queued team that fails when maxLive drops below 2 is not kept as queued", async () => {

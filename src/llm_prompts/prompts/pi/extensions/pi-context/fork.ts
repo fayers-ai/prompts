@@ -15,7 +15,7 @@ import { Background, type Pool, RESULTS_TYPE } from "./background.ts";
 import { type Priority, PRIORITY_PARAM, sharedSlotsDir, Slots } from "./forks/slots.ts";
 import { describeMain, readBridgeConfig } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
-import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-lock.ts";
+import { awaitStub, lockStub, markStubQueued, STUB_LOCK, stubQueued, unlockStub } from "./forks/cache/stub-lock.ts";
 import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
 import { createWorktree, dropIfClean, land, type Landing, restoreWorktree, resumeWorktree, type Worktree } from "./merge.ts";
@@ -215,7 +215,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			sweepFinished();
 			if (warmMark(dir)) return labelled(textOf(await startChild(child)));
 			let started = "", token = lockStub(lock);
-			if (!token && (params.priority === "urgent" || (registry.live().some((run) => run.name === stub && run.queued) && !slotsOf(role).full(role.name === "team", params.priority)))) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
+			if (!token && (params.priority === "urgent" || ((registry.live().some((run) => run.name === stub && run.queued) || stubQueued(lock)) && !slotsOf(role).full(role.name === "team", params.priority)))) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
 			if (token) {
 				if (warmMark(dir, true)) {
 					unlockStub(lock, token);
@@ -230,6 +230,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				};
 				/** Publishes the stub and unlocks once its run has ended, once only. */
 				const settle = (run: Run | undefined) => {
+					if (run?.id === stubId) markStubQueued(lock, token, !!run?.queued && isLive(run));
 					if (stubId === undefined || run?.id !== stubId || isLive(run)) return;
 					stubId = undefined;
 					try {
