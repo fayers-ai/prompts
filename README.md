@@ -409,6 +409,7 @@
 | tests/test\_pr.py                                                        |      232 |        0 |    100% |           |
 | tests/test\_prompt\_checks\_entry\_points.py                             |       13 |        0 |    100% |           |
 | tests/test\_prompt\_sizes.py                                             |      853 |        0 |    100% |           |
+| tests/test\_pylint\_config.py                                            |        6 |        0 |    100% |           |
 | tests/test\_quality\_eslint.py                                           |       28 |        0 |    100% |           |
 | tests/test\_quality\_gate.py                                             |       44 |        0 |    100% |           |
 | tests/test\_quality\_limits.py                                           |      178 |        0 |    100% |           |
@@ -460,7 +461,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **55415** |  **983** | **98%** |           |
+| **TOTAL**                                                                | **55421** |  **983** | **98%** |           |
 
 
 ## Setup coverage badge
