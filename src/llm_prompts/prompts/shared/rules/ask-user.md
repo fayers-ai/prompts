@@ -1,6 +1,7 @@
 ---
 audience: main
-roles: lead, coordinator, reasoner
+roles: lead
+pi_load_when: tool:ask_user
 targets: claude-code, pi
 ---
 
