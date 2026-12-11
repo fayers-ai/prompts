@@ -124,9 +124,10 @@ export async function landTurn($, e) {
 
 const readerMayNot = (tool) => READER_DENIED.includes(tool) || (tool.startsWith('mcp__') && /write/i.test(tool.split('__').slice(2).join('__')))
 
+/** The denial of a call a reader agent may not make, or none. */
+export const readerDenial = (e) => (readers.has(e.agentId) && readerMayNot(e.tool) ? { deny: `role reader may not use ${e.tool}. ${UPGRADE_HINT}` } : undefined)
+
 export function register(on) {
-  on('tool.call', async ($, e, next) =>
-    readers.has(e.agentId) && readerMayNot(e.tool) ? { deny: `role reader may not use ${e.tool}. ${UPGRADE_HINT}` } : next(e))
   on('tool.call', { tool: 'mcp__fai__fork' }, async ($, e) => {
     try {
       const root = await $.session.root()
