@@ -5,7 +5,7 @@ import os from "node:os";
 import net from "node:net";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import { decide, isProxied, mayUse, type Role } from "./roles.ts";
+import { declaredRole, decide, isProxied, mayUse, type ReadMcp, type Role, withReadMcp } from "./roles.ts";
 
 export type BridgeResult = { content: { type: string; text?: string }[]; details?: unknown; structuredContent?: unknown; isError: boolean };
 type Request = { id: number; tool: string; args: unknown };
@@ -144,6 +144,9 @@ export function describeMain(pi: ExtensionAPI, ctx: Pick<ExtensionToolContext, "
 
 /** The bridge config cut to the tools `role` may use. */
 export const narrowBridge = (config: BridgeConfig, role: Role): BridgeConfig => ({ ...config, activeTools: config.activeTools.filter((name) => mayUse(role, name)), tools: config.tools.filter(({ name }) => mayUse(role, name)) });
+
+/** The bridge a team forwards to a delegate of `role`, cut to the tools `role` may use, or for a `cold` worker to the tools its role declares, so a reader stub and the writers copied from it declare the same tools. */
+export const forwardedBridge = (forward: BridgeConfig, role: Role, readMcp: ReadMcp[], cold: boolean): BridgeConfig => narrowBridge(forward, withReadMcp(cold ? declaredRole(role) : role, readMcp));
 
 /** The bridge the handshake file describes, or undefined for a delegate that runs its own MCP servers. */
 export function readBridgeConfig(handshakeFile: string): BridgeConfig | undefined {

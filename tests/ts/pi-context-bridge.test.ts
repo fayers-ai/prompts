@@ -5,8 +5,9 @@ import path from "node:path";
 import net from "node:net";
 import { after, describe, mock, test } from "node:test";
 import { loadExtension, useEnv } from "./helpers.ts";
-import { makeSocketDir, connectBridge, describeMain, LEAD_PREFIX_MISS, serveBridge, trackPrefix, writeLeadPrefix } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
+import { type BridgeConfig, makeSocketDir, connectBridge, describeMain, forwardedBridge, LEAD_PREFIX_MISS, serveBridge, trackPrefix, writeLeadPrefix } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 import { ROLES, withReadMcp } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
+import { stubRole } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/stub.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-bridge-"));
 after(() => fs.rmSync(dir, { recursive: true }));
@@ -367,6 +368,11 @@ describe("a cold worker's requests", () => {
 		fs.writeFileSync(path.join(scratch, "stub-prefix.json"), "{");
 		fs.writeFileSync(handshake, JSON.stringify({ role: "reader" }));
 		assert.equal(await (await loadExtension("pi-context/index")).fire("before_provider_request", { payload: child }), undefined);
+	});
+
+	test("a team's reader stub and its writer declare the same forwarded tools", () => {
+		const forward: BridgeConfig = { socket: "/tmp/unused.sock", activeTools: ["read", "bash", "edit", "write", "process", "grep"], tools: [{ name: "mcp__example__lookup", description: "", parameters: {}, exposure: "direct" }] };
+		assert.deepEqual(forwardedBridge(forward, stubRole(ROLES.writer), [], true), forwardedBridge(forward, ROLES.writer, [], true));
 	});
 });
 
