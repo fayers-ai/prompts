@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Input, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { errorMessage } from "../core/value/index.js";
+import { errorMessage, textOf } from "../core/value/index.js";
 import { RESULTS_TYPE } from "./background.ts";
 import { steerTarget } from "./fork.ts";
 import { membersOf, type LiveView } from "./live-view.ts";
@@ -31,7 +31,7 @@ const flat = (text: string, max: number): string => {
 	const line = text.replace(/\s+/g, " ").trim();
 	return line.length > max ? `${line.slice(0, max - 3)}...` : line;
 };
-const textOf = (content: Message["content"]): string => (typeof content === "string" ? content : (content ?? []).flatMap((block) => (block.type === "text" && block.text ? [block.text] : [])).join("\n"));
+const messageText = (content: Message["content"]): string => (typeof content === "string" ? content : textOf(content ?? []));
 const argOf = (args: Record<string, unknown> = {}): string => {
 	const value = args.command ?? args.path ?? Object.values(args).find((arg) => typeof arg === "string");
 	return typeof value === "string" ? `: ${flat(value, ARG_CHARS)}` : "";
@@ -77,11 +77,11 @@ function transcriptLines(entries: Entry[] | undefined, pending: Message[], paint
 	if (!all.length) return [paint.fg("dim", "(no transcript yet)")];
 	return all.flatMap(({ type, message }): string[] => {
 		if (type !== "message" || !message) return [];
-		if (message.role === "user") return textOf(message.content).split("\n").map((line, index) => paint.fg("accent", `${index ? "  " : "> "}${line}`));
+		if (message.role === "user") return messageText(message.content).split("\n").map((line, index) => paint.fg("accent", `${index ? "  " : "> "}${line}`));
 		if (message.role === "assistant" && Array.isArray(message.content))
 			return message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? block.text.trim().split("\n") : block.type === "toolCall" ? [paint.fg("muted", `\u2192 ${block.name}${argOf(block.arguments)}`)] : []));
 		if (message.role !== "toolResult") return [];
-		const lines = textOf(message.content).trimEnd().split("\n");
+		const lines = messageText(message.content).trimEnd().split("\n");
 		const more = lines.length - RESULT_LINES;
 		return [...lines.slice(0, RESULT_LINES), ...(more > 0 ? [`... ${more} more line${more === 1 ? "" : "s"}`] : [])].map((line) => paint.fg("dim", `  ${line}`));
 	});

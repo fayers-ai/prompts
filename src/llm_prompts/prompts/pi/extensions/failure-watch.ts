@@ -14,6 +14,7 @@ import path from "node:path";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { detach } from "./core/detached.js";
 import { toolFollowUp } from "./core/watch/tool-watcher.js";
+import { textOf } from "./core/value/index.js";
 import { INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
@@ -33,7 +34,6 @@ const RETROSPECTIVE_DUE = "Maintenance mode: retrospective due: you MUST run the
 
 type Block = { type: string; text?: string };
 
-const textOf = (content: Block[]) => content.flatMap((block) => (block.type === "text" && block.text ? [block.text] : [])).join("\n");
 const EXIT_LINE = /^Command exited with code (\d+)[ \t]*$/gm;
 const lastExit = (text: string) => [...text.matchAll(EXIT_LINE)].at(-1);
 const exitCode = (text: string) => lastExit(text)?.[1];
