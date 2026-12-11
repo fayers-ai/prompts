@@ -15,12 +15,44 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-pytestmark = pytest.mark.usefixtures("no_open_threads")
+pytestmark = pytest.mark.usefixtures("no_open_threads", "no_yappy_tiers")
 
 
 @pytest.fixture
 def no_open_threads(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(contribute, "thread_blockers", lambda _slug, _number: [])
+
+
+@pytest.fixture
+def no_yappy_tiers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ready_wait, "yappy_labels", lambda _slug: [])
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize("label", ["slightly yappy", "yappy"])
+def test_ready_refuses_a_pr_with_a_yappy_label(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    label: str,
+) -> None:
+    monkeypatch.setattr(
+        ready_wait, "yappy_labels", lambda _slug: ["slightly yappy", "yappy"]
+    )
+    with (
+        patch("llm_prompts.github.contribute.GithubPrSource") as source,
+        patch("llm_prompts.github.contribute._run_with_retries") as run,
+    ):
+        source.return_value.poll.return_value = {
+            "ci": "pass",
+            "labels": f"review:agent,{label}",
+            "conflicts": "false",
+            "auto_merge": "false",
+        }
+        assert contribute.run_ready(tmp_path, 7, "agent", "octo/widgets") == 1
+
+    run.assert_not_called()
+    assert capsys.readouterr().out == f"#7: not marked ready (blocked by {label})\n"
 
 
 @pytest.mark.real_io

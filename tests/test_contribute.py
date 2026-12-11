@@ -274,6 +274,12 @@ class TestRunReady:
             returncode=labels_returncode,
             stderr="boom\n" * bool(labels_returncode),
         )
+        fake_subprocess.on(
+            "gh",
+            "api",
+            f"repos/{slug or 'octo/widgets'}/contents/.github/pr-body.json",
+            stdout=json.dumps({"yappyTiers": [{"label": "yappy"}]}),
+        )
         with patch("llm_prompts.github.contribute.GithubPrSource") as source:
             source.return_value.poll.side_effect = (
                 ci

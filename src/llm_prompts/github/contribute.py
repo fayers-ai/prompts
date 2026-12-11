@@ -61,7 +61,13 @@ from .state.pull_requests import pending_warnings
 from .state.unrecorded import without_open_prs
 from . import api as github_api
 from .branch_move import move_branch, open_branch_kept
-from .ready_wait import not_ready, note_pending, post_local_review, thread_blockers
+from .ready_wait import (
+    not_ready,
+    note_pending,
+    post_local_review,
+    thread_blockers,
+    yappy_blockers,
+)
 
 _DEPENDS_PREFIX = "Depends on "
 WHAT_MARK = " [](#sync)"
@@ -1100,7 +1106,7 @@ REVIEW_LABEL_PREFIX = "review:"
 
 
 def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
-    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, it has no unresolved review thread where the base branch rules require them resolved, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
+    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no yappy tier label, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, it has no unresolved review thread where the base branch rules require them resolved, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
     try:
         fields = GithubPrSource(f"{owner}/{name}", number, None).poll()
@@ -1111,7 +1117,8 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
         print(f"#{number}: already merged")
         return 0
     blocked = (
-        merge_blockers(
+        yappy_blockers(f"{owner}/{name}", fields["labels"].split(","))
+        + merge_blockers(
             fields["labels"].split(","),
             fields["conflicts"] == "true",
             not (failed := fields["ci"] in {"fail", "cancelled"}),

@@ -1150,6 +1150,9 @@ def test_ready_accepts_a_pr_blocked_only_by_dependencies_with_a_pending_unblocke
     github.status(("unblocked", "pending"))
     fake_subprocess.on("remote", "get-url", "upstream", returncode=2)
     fake_subprocess.on("remote", "get-url", "origin", stdout="git@github.com:o/r.git\n")
+    fake_subprocess.on(
+        "gh", "api", "repos/o/r/contents/.github/pr-body.json", stdout="{}"
+    )
     fake_subprocess.on("gh", "api", "repos/o/r/labels", stdout="review:agent\n")
     fake_subprocess.on("gh", "api", "graphql", returncode=1)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import partial
+import json
 import shutil
 import subprocess
 import sys
@@ -163,3 +164,42 @@ def note_pending(ci: str, slug: str, number: int) -> None:
             f"Wait with: llm-prompts watch gh-pr --repo {slug} {number} --until ci.",
             file=sys.stderr,
         )
+
+
+def yappy_labels(slug: str) -> list[str]:
+    """Read the yappy tier labels from the PR body limits of ``slug``.
+
+    Returns:
+        The labels, none where ``slug`` has no limits file.
+
+    Raises:
+        CalledProcessError: When GitHub fails other than with a missing file.
+    """
+    try:
+        text = subprocess.run(
+            [
+                *("gh", "api", f"repos/{slug}/contents/.github/pr-body.json"),
+                *("-H", "Accept: application/vnd.github.raw+json"),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    except subprocess.CalledProcessError as error:
+        if "404" in (error.stderr or ""):
+            return []
+        raise
+    return [tier["label"] for tier in json.loads(text).get("yappyTiers", [])]
+
+
+def yappy_blockers(slug: str, labels: list[str]) -> list[str]:
+    """List the yappy tier labels among ``labels`` of a PR of ``slug``.
+
+    Returns:
+        The labels that block marking the PR ready.
+    """
+    try:
+        tiers = yappy_labels(slug)
+    except subprocess.CalledProcessError as error:
+        return [f"unreadable PR body limits ({stderr_text(error)})"]
+    return [label for label in labels if label in tiers]
