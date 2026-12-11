@@ -4,7 +4,9 @@
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `cline-hook retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
 // Runs the watchers of the registry in core/watcher/: the built-in maintenance watcher (maintenance mode only), frustration watcher and memory watcher (any lead session), the built-in distill watcher, and each custom one from `[[watcher.custom]]` in config.toml. A tool watcher (one with tools and an after watcher) runs as a `pi -p` child with only its MCP tools on each turn its after watcher flagged, and that watcher's findings are held and sent with its findings, or alone when it finds nothing. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model (or per watcher with `isolate`) with its cost split evenly between the watchers it serves, adding the text of each context source a watcher names, and asking an unparsable shared reply again for each watcher alone, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and sends them at once as a saved session message, which wakes an idle lead for a maintenance finding and waits for the next turn for a memory candidate. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals.
+// In maintenance mode, a session outside maintenanceDir still runs the maintenance watchers, but appends their findings to pi-context/maintenance-queue.jsonl in the agent dir and sends itself nothing. A maintaining session gets a short note when the queue grows, and the maintenance_queue tool (hidden elsewhere) lists the queue by kind and resolves findings by id.
 // Commands: /watcher (each watcher's state, spend and recent findings)
+// Tools: maintenance_queue (list or resolve the queued maintenance findings)
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), frustrationWatcher, frustrationWatcherModel and frustrationWatcherBudgetUsd, and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, workWatcher, workWatcherModel, workWatcherBudgetUsd and workWatcherDryRun (default true), agreeabilityWatcher, agreeabilityWatcherModel and agreeabilityWatcherBudgetUsd, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, trigger, enabled, model, budgetUsd, context, isolate, dryRun, tools, after, task and before), in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
@@ -15,10 +17,12 @@ import { detach } from "./core/detached.js";
 import { failureWatch } from "./core/failures/index.js";
 import { toolFollowUp } from "./core/watch/tool-watcher.js";
 import { textOf } from "./core/value/index.js";
+import { Type } from "typebox";
 import { INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
 import { afkActive } from "./pi-context/afk-state.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
+import { queueFindings, queuedFindings, queueListing, resolveQueued } from "./pi-context/queue/index.js";
 import { expandHome } from "./pi-context/roles.ts";
 import "./core/watcher-sources/index.js";
 /** Matches the session count at which cline-hooks reminds of a retrospective. */
@@ -26,6 +30,10 @@ const RETROSPECTIVE_SESSIONS = 5;
 const RETROSPECTIVE_DUE = "Maintenance mode: retrospective due: you MUST run the retrospective skill.";
 
 type Block = { type: string; text?: string };
+const QUEUE_PARAMETERS = Type.Object({
+	action: Type.Union([Type.Literal("list"), Type.Literal("resolve")]),
+	ids: Type.Optional(Type.Array(Type.String(), { description: "The ids to resolve" })),
+});
 
 /** The session count since the last retrospective, from `cline-hook retro-count --get`, or Infinity when it cannot be read. */
 async function sessionsSinceRetrospective(pi: ExtensionAPI): Promise<number> {
@@ -177,7 +185,7 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 		if (!stateOf(watcher.name).exhausted) notices.push(budgetReached(watcher));
 		stateOf(watcher.name).exhausted = true;
 	};
-	const watching = (ctx: ExtensionContext, watcher: Watcher) => watcher.on && (watcher.scope === "lead" || maintenanceOn(ctx.cwd)) && !stateOf(watcher.name).exhausted && !(watcher.afkQuiet && afkActive(getAgentDir(), ctx.sessionManager.getSessionId()));
+	const watching = (ctx: ExtensionContext, watcher: Watcher) => watcher.on && (watcher.scope === "lead" || installedValue("maintenance") === true) && !stateOf(watcher.name).exhausted && !(watcher.afkQuiet && afkActive(getAgentDir(), ctx.sessionManager.getSessionId()));
 	/** The watchers whose even share of the call's most cost, with `prompt` or their own system prompt plus `known`, fits their budget, stopping each other one. */
 	const affordable = (model: Model, watchers: Watcher[], turn: string, known = "", prompt?: string): Watcher[] => {
 		const most = maxCallCost(model.cost, [(prompt ?? watcherPrompt(watchers)) + known, turn]) / watchers.length;
@@ -226,6 +234,13 @@ function forkTurns(pi: ExtensionAPI, check: (ctx: ExtensionContext, fork: string
 	});
 }
 
+/** Queues a maintenance watcher's findings for triage outside a maintaining session, returning whether it queued them. */
+function queued(cwd: string, watcher: Watcher, found: string[]) {
+	if (watcher.scope !== "maintenance" || maintenanceOn(cwd)) return false;
+	queueFindings(getAgentDir(), cwd, found);
+	return true;
+}
+
 /** Sends each lead user turn's delta in the background to each watcher that is on, one call per model, shows each call's findings in the UI, and sends them to the lead as a session message, waking an idle lead for a finding of a watcher that wakes. */
 function watchTurns(pi: ExtensionAPI) {
 	const delta: string[] = [];
@@ -251,7 +266,7 @@ function watchTurns(pi: ExtensionAPI) {
 	/** Keeps a watcher's finding lines, shows them in the UI and returns them. */
 	const keep = (ctx: ExtensionContext, watcher: Watcher, found: string[], fork?: string) => {
 		const lines = fork ? found.map((line) => `fork ${fork}: ${line}`) : found;
-		if (watcher.dry) return lines;
+		if (watcher.dry || queued(ctx.cwd, watcher, found)) return lines;
 		findings.push(...lines, ...(lines.length && watcher.act ? [watcher.act] : [])); wakes ||= watcher.wakes && lines.length > 0;
 		if (lines.length && ctx.hasUI) ctx.ui.notify([`${watcher.label} flagged:`, ...lines].join("\n"), "warning");
 		return lines;
@@ -287,6 +302,31 @@ function watchTurns(pi: ExtensionAPI) {
 	});
 }
 
+/** Registers `maintenance_queue` for a maintaining session, hidden elsewhere, and returns the note telling a maintaining session of findings queued since its last note. */
+function maintenanceQueue(pi: ExtensionAPI) {
+	let noted = 0;
+	pi.on("session_start", (_event, ctx) => {
+		if (!maintenanceOn(ctx.cwd)) pi.setActiveTools(pi.getActiveTools().filter((name) => name !== "maintenance_queue"));
+	});
+	pi.registerTool({
+		name: "maintenance_queue",
+		label: "Maintenance queue",
+		description: "List the open maintenance findings other sessions queued, grouped by kind, or resolve them by id once filed or dismissed.",
+		promptSnippet: "List or resolve queued maintenance findings",
+		parameters: QUEUE_PARAMETERS,
+		async execute(_toolCallId, params) {
+			const text = params.action === "resolve" ? `Resolved ${resolveQueued(getAgentDir(), params.ids ?? [])} findings.` : queueListing(queuedFindings(getAgentDir()));
+			return { content: [{ type: "text", text }], details: {} };
+		},
+	});
+	return (ctx: ExtensionContext) => {
+		if (!maintenanceOn(ctx.cwd)) return undefined;
+		const count = queuedFindings(getAgentDir()).length, grew = count > noted;
+		noted = count;
+		return grew ? `Maintenance queue: ${count} open maintenance findings from other sessions. List them with the maintenance_queue tool, file an issue for each real problem, and resolve each one you file or dismiss.` : undefined;
+	};
+}
+
 export default function (pi: ExtensionAPI) {
 	if (process.env.PI_CONTEXT_CHILD) return;
 	const failures = failureWatch();
@@ -299,8 +339,9 @@ export default function (pi: ExtensionAPI) {
 		failures.result({ toolName, input: event.input as Record<string, unknown> | undefined, isError, text: textOf(event.content as Block[]), details, prefix: pi.getSettings().shellCommandPrefix ?? "" });
 	});
 
-	pi.on("before_agent_start", () => {
-		const note = failures.note();
+	const queueNote = maintenanceQueue(pi);
+	pi.on("before_agent_start", (_event, ctx) => {
+		const note = [failures.note(), queueNote(ctx)].filter(Boolean).join("\n");
 		return note ? { message: { customType: "failure-watch", content: note, display: false } } : undefined;
 	});
 }
