@@ -78,7 +78,8 @@
 | src/llm\_prompts/common/jsonfile.py                                      |       27 |        0 |    100% |           |
 | src/llm\_prompts/common/python\_argv.py                                  |        5 |        0 |    100% |           |
 | src/llm\_prompts/common/session/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
-| src/llm\_prompts/common/session/speed.py                                 |       33 |        0 |    100% |           |
+| src/llm\_prompts/common/session/claude\_stats.py                         |       17 |        0 |    100% |           |
+| src/llm\_prompts/common/session/speed.py                                 |       34 |        0 |    100% |           |
 | src/llm\_prompts/common/session/watcher.py                               |       12 |        0 |    100% |           |
 | src/llm\_prompts/common/telemetry.py                                     |      203 |        2 |     99% |   475-476 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
@@ -172,7 +173,7 @@
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
 | src/llm\_prompts/hooks/headless\_block.py                                |       16 |        0 |    100% |           |
 | src/llm\_prompts/hooks/peer\_sessions.py                                 |       68 |        2 |     97% |    28, 63 |
-| src/llm\_prompts/hooks/reinstall.py                                      |      440 |       25 |     94% |84-85, 91-93, 142, 247, 260-261, 532, 535-536, 564-565, 591-593, 720-721, 746, 754, 764-765, 840-841 |
+| src/llm\_prompts/hooks/reinstall.py                                      |      440 |       25 |     94% |84-85, 91-93, 142, 247, 260-261, 532, 537-538, 566-567, 593-595, 724-725, 750, 758, 768-769, 844-845 |
 | src/llm\_prompts/hooks/remedies.py                                       |       18 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       14 |        0 |    100% |           |
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |26, 45, 51, 79 |
@@ -371,7 +372,7 @@
 | tests/test\_headless\_block.py                                           |       10 |        0 |    100% |           |
 | tests/test\_home.py                                                      |      112 |        0 |    100% |           |
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
-| tests/test\_hooks.py                                                     |     1105 |        0 |    100% |           |
+| tests/test\_hooks.py                                                     |     1118 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       71 |        0 |    100% |           |
 | tests/test\_install.py                                                   |     1850 |        0 |    100% |           |
 | tests/test\_install\_agents.py                                           |      678 |        0 |    100% |           |
@@ -451,7 +452,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54607** |  **972** | **98%** |           |
+| **TOTAL**                                                                | **54638** |  **972** | **98%** |           |
 
 
 ## Setup coverage badge
