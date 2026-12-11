@@ -11,6 +11,8 @@ Before working an issue in a repo `{{SKILL_DIR}}/contribute.md` covers, MUST add
 - An issue MUST hold everything anyone needs to pick it up and finish it, without asking. A design-needed issue MUST state the core idea to design from.
 - MUST keep it short and leave out the obvious.
 - MUST end with `## Success criteria`: checkable bullets that say when it is done.
+  Each bullet MUST state an outcome. MUST NOT name a solution that still needs design, such as a setting or a UI field.
+  Put candidate designs in their own `## Ideas` section, before `## Success criteria`.
 - MUST link related issues as `#<n>` in the body.
 - A pure idea with no research MUST get the `idea` label. Where the repo lacks it: `gh label create idea --color FBCA04 -d "A pure idea, not researched yet" -R <owner/name>`.
 
