@@ -2754,6 +2754,14 @@ class TestContributeTarget:
                     "src/pkg/prompts/",
                 )
 
+    def test_resolves_tool_id_to_package_entry(self, tmp_path: Path) -> None:
+        (tmp_path / "src" / "pkg" / "prompts").mkdir(parents=True)
+        config = [{"name": "mcp-memory", "source": str(tmp_path)}]
+        with patch("llm_prompts.tools.setup.config_path") as mock_config:
+            mock_config.return_value.exists.return_value = True
+            with patch("llm_prompts.tools.setup._load_config", return_value=config):
+                assert _contribute_target("memory") == (tmp_path, "src/pkg/prompts/")
+
     def test_exits_when_source_is_not_local(self) -> None:
         config = [{"name": "llm-prompts", "source": "git+https://example.com/x.git"}]
         with (
