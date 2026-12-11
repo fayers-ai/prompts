@@ -92,6 +92,15 @@ describe("failure-watch", () => {
 		assert.match((await note())!, /reload_now: boom/);
 	});
 
+	test("ignores a guard block or refusal that names a command or skill to run", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", failed("codemode", "Error: MUST NOT use `gh` to ready a PR in acme/widgets. MUST run `llm-prompts contribute ready 12`."));
+		await ext.fire("tool_result", bash("llm-prompts contribute ready 12", "not marked ready (blocked by MUST run the pr-review skill on the diff)\n\nCommand exited with code 1"));
+		assert.equal(await note(), undefined);
+		await ext.fire("tool_result", failed("codemode", "Error: MUST NOT write outside the worktree"));
+		assert.match((await note())!, /outside the worktree/);
+	});
+
 	test("counts a no-match exit 1 that printed an error, or ran under a pipefail shell prefix", async () => {
 		const plain = await load(true);
 		await plain.ext.fire("tool_result", bash("grep x f > /dev/null/out", "bash: /dev/null/out: Not a directory\n\nCommand exited with code 1"));
