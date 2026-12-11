@@ -47,3 +47,17 @@ describe("writer guard on bash writes", () => {
 		for (const command of ["echo x > /agent/f", "echo $(date) > /agent/f", "(cat a) | tee /agent/f"]) assert.match(block(command), /may not change installed prompt files under \/agent/, command);
 	});
 });
+
+describe("writer guard on package manager caches", () => {
+	test("bash may write the pnpm store and the uv cache, but not their siblings", () => {
+		const env = { ...process.env };
+		Object.assign(process.env, { PNPM_HOME: "/cache/pnpm", UV_CACHE_DIR: "/cache/uv" });
+		try {
+			assert.equal(block("echo x > /cache/pnpm/store/v11/f"), "");
+			assert.equal(block("echo x > /cache/uv/f"), "");
+			assert.match(block("echo x > /cache/other/f"), /may write only inside/);
+		} finally {
+			process.env = env;
+		}
+	});
+});

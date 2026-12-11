@@ -6,6 +6,7 @@ import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEve
 import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
+import { toolCacheRoots } from "./guard/tool-caches.ts";
 import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./guard/inline.ts";
 import { DEFAULT_GROWTH_TOKENS, growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
 import { mainCheckout } from "./git/checkout.ts";
@@ -230,7 +231,7 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	}
 	if (worktree && SHELL_TOOLS.includes(toolName) && typeof input.command === "string") {
 		const cwd = typeof input.cwd === "string" ? path.resolve(worktree, expandHome(input.cwd)) : worktree;
-		const blocked = (shellWrites(input.command, cwd) ?? []).map((target) => writeBlock(role, target, worktree, repo, agentDir, SCRATCH_ROOTS)).find(Boolean);
+		const blocked = (shellWrites(input.command, cwd) ?? []).map((target) => writeBlock(role, target, worktree, repo, agentDir, [...TEMP_ROOTS, "/dev", ...toolCacheRoots()])).find(Boolean);
 		if (blocked) return blocked;
 	}
 	if (SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && GIT_STASH.test(input.command.replace(QUOTED, "''"))) return { block: true, reason: `role ${role.name} may not run git stash, because every worktree of the repo shares one stash list. Make a WIP commit or use git diff > file instead` };
@@ -242,8 +243,6 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 
 /** Directories a writer may write scratch files to besides the worktree. */
 const TEMP_ROOTS = [...new Set(["/tmp", os.tmpdir()])];
-/** Directories a shell command may write to besides the worktree: temp files and devices. */
-const SCRATCH_ROOTS = [...TEMP_ROOTS, "/dev"];
 
 /** The block for a write to `resolved`, which may land only inside `worktree` or one of `extraRoots`. */
 function writeBlock(role: Role, lexical: string | undefined, worktree: string, repo: string | undefined, agentDir: string, extraRoots: string[] = []): Block | undefined {
