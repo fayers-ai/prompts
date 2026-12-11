@@ -65,7 +65,12 @@ for (const [label, output, code, hint, tools = []] of [
 	["redefinition", "Script error:\nSyntaxError: invalid redefinition of lexical identifier", "const tools = ALL_TOOLS", "`tools` is reserved"],
 	["mcp-timeout", "Script error:\nError: MCP request timed out", "", "MCP call timed out"],
 	["structured-content-read", `Script error:\n${UNDEFINED_READ}`, "return r.structuredContent.slice(0, 5)", "read r.content[0].text"],
-	["mcp-not-a-function", "Script error:\nTypeError: not a function", "return (await tools.mcp__srv__search({})).slice(0, 5)", "an MCP result is an object"],
+	["mcp-not-a-function", "Script error:\nTypeError: not a function", "return (await tools.mcp__srv__search({})).split('\n')", "an MCP result is an object"],
+	["mcp-array-method-not-a-function", "Script error:\nTypeError: not a function", "const j = await tools.mcp__memory__search_all_projects({}); return (j.entities || j.results).map((e) => e.name)", undefined, [{ name: "mcp__memory__search_all_projects" }]],
+	["mcp-array-method-with-unrelated-string-method", "Script error:\nTypeError: not a function", "const j = await tools.mcp__memory__search_all_projects({}); const ok = names.includes('a'); return (j.entities || j.results).map((e) => e.name)", undefined, [{ name: "mcp__memory__search_all_projects" }]],
+	["mcp-paren-spans-newline", "Script error:\nTypeError: not a function", "const a = await tools.mcp__memory__search_all_projects({})\nconst b = foo(bar(x)).trim()", undefined, [{ name: "mcp__memory__search_all_projects" }]],
+	["mcp-slice-not-a-function", "Script error:\nTypeError: not a function", "const r = await tools.mcp__memory__search_all_projects({}); return r.slice(0, 5)", "an MCP result is an object", [{ name: "mcp__memory__search_all_projects" }]],
+	["mcp-endswith-not-a-function", "Script error:\nTypeError: not a function", "const r = await tools.mcp__memory__search_all_projects({}); return r.endsWith(\"x\")", "an MCP result is an object", [{ name: "mcp__memory__search_all_projects" }]],
 	["mcp-not-found", "Script error:\nError: Entity 'task/x' not found in project p", "await tools.mcp__memory__get_entity_with_relations({})", "a search or list result"],
 	["memory-missing-target", "Script error:\nError: Target entity 'feature/afk-mode' not found in project p", "await tools.mcp__memory__create_entities({})", "search_nodes for the feature/ name, or create it in the same call"],
 	["other-error", `Script error:\nError: boom`, "return r.structuredContent.id"],
@@ -102,17 +107,16 @@ test("a delegate's call to a tool its role blocks says the role blocks it", asyn
 	assert.ok(hints.includes("Hint: tools.mcp__memory__create_entities does not exist here: role reader may not use mcp__memory__create_entities"));
 });
 
-const MCP_HINT = "Hint: an MCP result is an object, not a string: read its fields, or JSON.stringify it first";
 for (const [label, code, item] of [
 	["arrow callback", "const n = ALL_TOOLS.filter(n => n.startsWith('mcp__memory__'));", "n"],
 	["block callback", "ALL_TOOLS.filter((t) => { const p = 'mcp__'; return t.startsWith(p); });", "t"],
 	["for-of loop", "for (const tool of ALL_TOOLS) { if (tool.includes('memory')) out.push(tool); }", "tool"],
 ]) {
-	test(`a string method on an ALL_TOOLS item gets the ALL_TOOLS hint first: ${label}`, async () => {
+	test(`a string method on an ALL_TOOLS item gets the ALL_TOOLS hint: ${label}`, async () => {
 		ext.pi.allTools = [{ name: "mcp__memory__search_nodes" }] as typeof ext.pi.allTools;
 		const input = { code: `${code}\nawait tools.mcp__memory__search_nodes({})` };
 		const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
 		const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
-		assert.deepEqual(hints, [`Hint: ALL_TOOLS items are { name, description }: read ${item}.name`, MCP_HINT]);
+		assert.deepEqual(hints, [`Hint: ALL_TOOLS items are { name, description }: read ${item}.name`]);
 	});
 }
