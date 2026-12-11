@@ -292,6 +292,16 @@ describe("child mode", () => {
 		assert.equal((await call(undefined, "fork", {})).result, undefined);
 	});
 
+	test("a writer may not symlink to a path outside its worktree", async () => {
+		const file = handshake({ role: "writer", worktree: "/wt/a" });
+		for (const command of ["ln -s /home/u/.pi/agent/npm/node_modules /wt/a/node_modules", "ln -sf $TMPDIR/nm node_modules", "ln -s /tmp/nm /wt/a/node_modules", "cp -s /etc/x /wt/a/x", "cd /wt/a && ln -s ../b node_modules"]) {
+			assert.match(String(((await call(file, "bash", { command })).result as any)?.reason), /may not link to .* not inside \/wt\/a/, command);
+		}
+		for (const command of ["ln -s ./src/a b", "ln -s /wt/a/src/a /wt/a/b", "ln -s ../a/x y", "ln file hard"]) {
+			assert.equal((await call(file, "bash", { command })).result, undefined, command);
+		}
+	});
+
 	test("a writer's calls are rewritten into its worktree and blocked outside the role", async () => {
 		const file = handshake({ role: "writer", worktree: "/wt/a" });
 		const input = { command: "ls /main" };

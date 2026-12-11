@@ -6,6 +6,7 @@ import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEve
 import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
+import { symlinkEscapes } from "./guard/symlinks.ts";
 import { toolCacheRoots } from "./guard/tool-caches.ts";
 import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./guard/inline.ts";
 import { DEFAULT_GROWTH_TOKENS, growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
@@ -233,6 +234,8 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 		const cwd = typeof input.cwd === "string" ? path.resolve(worktree, expandHome(input.cwd)) : worktree;
 		const blocked = (shellWrites(input.command, cwd) ?? []).map((target) => writeBlock(role, target, worktree, repo, agentDir, [...tempRoots(), "/dev", ...toolCacheRoots()])).find(Boolean);
 		if (blocked) return blocked;
+		const linkOut = symlinkEscapes(input.command, cwd, worktree)[0];
+		if (linkOut) return { block: true, reason: `role ${role.name} may not link to ${linkOut}, which is not inside ${worktree}. A symlink out of the worktree lets a later install write through it` };
 	}
 	if (SHELL_TOOLS.includes(toolName) && typeof input.command === "string" && GIT_STASH.test(input.command.replace(QUOTED, "''"))) return { block: true, reason: `role ${role.name} may not run git stash, because every worktree of the repo shares one stash list. Make a WIP commit or use git diff > file instead` };
 	if (!(WRITE_TOOLS.includes(toolName) || startsProcess(toolName, input))) return undefined;
