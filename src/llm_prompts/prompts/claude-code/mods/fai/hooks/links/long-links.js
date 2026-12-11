@@ -10,6 +10,16 @@ async function urlFile(home, url) {
   return `${home}/.claude/long-links/${hex}.url`
 }
 
+/** Writes the URL to its file, readable by its owner only, and resolves whether both steps worked. $.fs.write takes no file mode. */
+async function saveUrl($, file, url) {
+  try {
+    await $.fs.write(file, url)
+    return (await $.process.run(['chmod', '600', file])).exitCode === 0
+  } catch {
+    return false
+  }
+}
+
 /** The markdown with its long links shortened, after writing each new long URL to its file. */
 export async function shortenText($, markdown) {
   const fresh = new Set()
@@ -18,7 +28,7 @@ export async function shortenText($, markdown) {
     const home = await $.env.get('HOME')
     for (const url of fresh) {
       const file = await urlFile(home, url)
-      if (await $.fs.write(file, url).then(() => true, () => false)) files.set(url, file)
+      if (await saveUrl($, file, url)) files.set(url, file)
     }
   }
   return shortenLongLinks(markdown, (url) => files.get(url))
