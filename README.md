@@ -78,7 +78,7 @@
 | src/llm\_prompts/config/editor/rows.py                                   |      109 |        9 |     92% |62, 74, 88, 122, 152, 157-158, 188, 192 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      101 |        1 |     99% |       385 |
+| src/llm\_prompts/config/settings.py                                      |      101 |        1 |     99% |       391 |
 | src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |75, 105, 137-140, 150-151, 458-460, 539, 597, 601, 636, 671, 706, 713-714, 726, 735, 738, 752, 776-780, 784, 787, 810, 820-821 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -115,6 +115,7 @@
 | src/llm\_prompts/guards/full\_read.py                                    |      194 |        6 |     97% |121-122, 187-188, 263, 347 |
 | src/llm\_prompts/guards/gate.py                                          |       56 |        2 |     96% |     39-40 |
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
+| src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/options.py                                       |       37 |        3 |     92% |34, 37, 41 |
 | src/llm\_prompts/guards/pr/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/pr/contribute.py                                 |       56 |        4 |     93% |     52-55 |
@@ -275,7 +276,7 @@
 | tests/guards/primary/test\_message.py                                    |       24 |        0 |    100% |           |
 | tests/guards/primary/test\_reset.py                                      |       51 |        0 |    100% |           |
 | tests/guards/test\_draft\_pr.py                                          |       29 |        0 |    100% |           |
-| tests/guards/test\_fails\_closed.py                                      |       44 |        0 |    100% |           |
+| tests/guards/test\_fails\_closed.py                                      |       45 |        0 |    100% |           |
 | tests/guards/test\_leak\_names.py                                        |      155 |        0 |    100% |           |
 | tests/guards/test\_pi\_blocks.py                                         |       70 |        0 |    100% |           |
 | tests/guards/test\_primary\_push.py                                      |       71 |        0 |    100% |           |
@@ -353,6 +354,7 @@
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       54 |        3 |     94% |26, 57, 96 |
 | tests/test\_main\_sync.py                                                |      368 |        0 |    100% |           |
+| tests/test\_managed\_scope.py                                            |       29 |        0 |    100% |           |
 | tests/test\_manifest.py                                                  |      101 |        0 |    100% |           |
 | tests/test\_mcp.py                                                       |       53 |        2 |     96% |     71-72 |
 | tests/test\_network.py                                                   |       36 |        0 |    100% |           |
@@ -418,7 +420,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54063** |  **964** | **98%** |           |
+| **TOTAL**                                                                | **54135** |  **964** | **98%** |           |
 
 
 ## Setup coverage badge
