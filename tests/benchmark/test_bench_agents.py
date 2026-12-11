@@ -85,7 +85,7 @@ def test_pi_rejects_the_warm_fork_and_warm_fork_summary_features_together(
 
 def test_the_summary_usage_file_name_is_the_same_in_python_and_typescript() -> None:
     root = Path(__file__).parents[2]
-    fork = root / "src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts"
+    fork = root / "src/llm_prompts/prompts/pi/extensions/pi-context/forks/settings.ts"
     stub = root / "tests/ts/fixtures/fork-stub.mjs"
     assert f'"{SUMMARY_USAGE}"' in fork.read_text()
     assert SUMMARY_USAGE in stub.read_text()

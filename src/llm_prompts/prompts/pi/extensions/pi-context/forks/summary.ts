@@ -1,0 +1,14 @@
+import type { Usage } from "@earendil-works/pi-ai";
+import type { ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { Summarize } from "./settings.ts";
+
+/** The summary of the session up to `entries`. Forks of the same snapshot share the call that is running. */
+export function summaryCache(summarize: Summarize) {
+	const summaries = new Map<string, Promise<string>>();
+	return (ctx: ExtensionContext, entries: SessionEntry[], onUsage: (usage: Usage) => void): Promise<string> => {
+		const key = `${ctx.sessionManager.getHeader()?.id}:${entries.at(-1)?.id}`;
+		const running = summaries.get(key) ?? summarize(ctx, entries, onUsage).finally(() => summaries.delete(key));
+		summaries.set(key, running);
+		return running;
+	};
+}

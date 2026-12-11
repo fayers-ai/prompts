@@ -3,559 +3,46 @@
 // Config: agent-role-variants.json in the pi agent directory, written by llm-prompts install (the models and efforts per role that the fork tool's agent param picks from)
 // Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install from `max_live` under `[forks]` in config.toml (most writer and team forks that run at once, default 10: more wait in a queue), `max_readers` under `[forks]` (most forks of a role that does not write that run at once, default 10), `maxWork` from `max_in_flight` under `[work]` (most user asks in progress at once in one session, default 3), `maxWorkAfk` from `afk_max_in_flight` under `[work]` (the same while a session is AFK, default 10), and `maxFileLines` from `max_file_lines` under `[quality]` (a writer task header lists the files the task names that are near this line limit or over it, except test files that match `testPath`, and `maxGrownFileLines` is the 10% larger limit for a file that already exists). Its `projects` map, from `[projects."<path>"]` tables, holds per-directory `maxWork`, `maxWorkAfk`, `maxFileLines` and `maxGrownFileLines` for the longest path holding the cwd or file. `warmForkMaxTokens` and `resumeRewindTokens` come from `[tuning]` (the context size over which a fork starts cold, default 100000, and at which a resumed fork is told to rewind, default 80000)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which cannot fork unless its role is team), PI_CONTEXT_ROLE, PI_CONTEXT_RUN_ID and PI_CONTEXT_FORK_MODE (set for a delegate: warm, cold, from or resume), PI_CONTEXT_WORKTREE (set for a writer: its worktree, for hooks that resolve the session repo), PI_CONTEXT_MEMBERS_FILE (set for a team: the file where its registry writes its members' state), PI_CONTEXT_SLOTS_DIR (the fork slot files the root session and its delegates share, so the fork limit counts every delegate in the tree), PI_CACHE_RETENTION (set to short for a delegate other than a team, so its prompt cache lives five minutes)
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
-import { buildSessionContext, defineTool, generateSummaryWithUsage, getAgentDir, loadProjectContextFiles, type AgentToolResult, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
-import { Type, type Static } from "typebox";
-import { detach } from "../core/detached.js"; import { errorMessage } from "../core/value/index.js"; import { parseOutcome, projectResult } from "./outcome.ts";
-import { replyText } from "./reply.ts";
-import { Background, RESULTS_TYPE, type Pool } from "./background.ts"; import { PRIORITY_PARAM, sharedSlotsDir, Slots, TEAM_LIMIT_ERROR, type Priority } from "./forks/slots.ts";
-import { describeMain, LEAD_PREFIX_FILE, narrowBridge, readBridgeConfig, serveBridge, STUB_PREFIX_FILE, writeLeadPrefix, type BridgeConfig, type BridgeOptions, type MainDescription } from "./bridge.ts";
+import { type AgentToolResult, defineTool, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import { type Static, Type } from "typebox";
+import { detach } from "../core/detached.js";
+import { errorMessage } from "../core/value/index.js";
+import { Background, type Pool, RESULTS_TYPE } from "./background.ts";
+import { type Priority, PRIORITY_PARAM, sharedSlotsDir, Slots } from "./forks/slots.ts";
+import { describeMain, readBridgeConfig } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
-import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-lock.ts"; import { stubWaiters } from "./forks/cache/stub-waiters.ts"; import { warmMark } from "./forks/cache/cache-life.ts";
-import { createWorktree, dropIfClean, land, PUSH_REMOTE, restoreWorktree, resumeWorktree, type Event, type Landing, type Worktree } from "./merge.ts";
-import { checkReadMcp, COLD_CARD, declaredRole, delegateRulesFile, expandHome, forwardCall, isTeam, mainCheckout, readHandshake, readOnlyMcp, ROLES, withReadMcp, WRITER_RULES, type ReadMcp, type Role } from "./roles.ts";
-import { findModel, tokens } from "./live-view.ts";
-import { autoResumes, restartsCold, cacheLeftMs, cacheRetentionOf, cacheText, canResume, thousands, claimStart, queueNote, FINISHED, isLive, MAIN_TOOLS_WAKE, mainToolsContext, MEMBERS_FILE, recordMainTools, registryOf, runsElsewhere, sessionFileOf, slotDeadline, type ForkMode, type Registry, type Run, type RunState } from "./registry.ts";
-import type { ForkLimits } from "./cap.ts";
-import { RpcChild, type Turn, type UiAnswer, type UiRequest } from "./runner.ts";
-import { retainSession } from "./usage-sessions.ts"; import { stateDir } from "./state/dir.ts";
-import { branchOf } from "./branch.ts"; import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts"; import { watchContext } from "./forks/steer/context-trim.ts"; import { DEFAULT_TIERS, newestOfTier } from "./forks/tiers.ts"; import { assertWorkAsk } from "./forks/ask.ts"; import { checkoutNotes } from "./forks/dir/notes.ts"; import { attachWork, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts"; import { cacheKeyOf, resumeKey, warmUp } from "./forks/cache/warmup.ts";
-import { installedAgents, resolveAgent, withAgentSkills } from "./forks/agent.ts"; import { coldArgs, skillPrompt } from "./forks/cold/skills.ts"; import { afkActive, afkScaled } from "./afk-state.ts";
-import { installedOr, installedValue } from "./installed.ts";
-import { bytesToTokens, utf8Bytes } from "./tokens.ts";
+import { awaitStub, lockStub, STUB_LOCK, unlockStub } from "./forks/cache/stub-lock.ts";
+import { stubWaiters } from "./forks/cache/stub-waiters.ts";
+import { warmMark } from "./forks/cache/cache-life.ts";
+import { createWorktree, dropIfClean, land, type Landing, restoreWorktree, resumeWorktree, type Worktree } from "./merge.ts";
+import { declaredRole, expandHome, forwardCall, isTeam, type Role, ROLES } from "./roles.ts";
+import { autoResumes, cacheLeftMs, cacheRetentionOf, canResume, claimStart, type ForkMode, isLive, MAIN_TOOLS_WAKE, mainToolsContext, queueNote, recordMainTools, registryOf, restartsCold, type Run, runsElsewhere, slotDeadline, thousands } from "./registry.ts";
+import type { Turn } from "./runner.ts";
+import { stateDir } from "./state/dir.ts";
+import { branchOf } from "./branch.ts";
+import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts";
+import { watchContext } from "./forks/steer/context-trim.ts";
+import { attachWork, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts";
+import { cacheKeyOf } from "./forks/cache/warmup.ts";
+import { resolveAgent, withAgentSkills } from "./forks/agent.ts";
+import { resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
+import { maxReaders, QUEUED_ENTRIES, SUMMARY_USAGE_FILE, type Summarize, coldLabel, forkSettings, idleResumeMax, maxLive, proxiesMcp, resumeRewind, summarizeSession, trimContext, warmMax } from "./forks/settings.ts";
+import { AGENT_TYPE, COLD_STUB_TEXT, STUB_BUILD, STUB_SOURCE, agentOf, coldStubHash, publishStub, stubRole, stubTask, stubsDir, sweepFinished } from "./forks/stub.ts";
+import { type DelegateOptions, newRunId, runDelegate } from "./forks/delegate.ts";
+import { assertInside, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, sameDir, steerTarget, worktreesRoot } from "./forks/session.ts";
+import { summaryCache } from "./forks/summary.ts";
+import { forkParamsOf } from "./forks/params.ts";
+import { cachedHint, freshStartCost, priceOf, savedPrice, startCosts } from "./forks/price.ts";
+import { describeLanding, endOf, readText, replyEvent, replyOf, report, sessionEntriesOf, textOf, worktreeLine } from "./forks/report.ts";
 
-const holdsCall = (entry: SessionEntry, toolCallId: string) =>
-	entry.type === "message" && entry.message.role === "assistant" && entry.message.content.some((block) => block.type === "toolCall" && block.id === toolCallId);
-
-const SAVED_STATE = new Set(["hide-tools", "pending-asks"]);
-
-/** The entries before the assistant message holding the call, from the last compaction's first kept entry: what the lead's model saw in the last request. The saved state pi and the extensions read from before it stays, chained ahead of them: the system messages that record the tool loadout, tool visibility, pending asks, and each capped result a kept entry names. */
-export function seedEntries(branch: SessionEntry[], toolCallId: string): SessionEntry[] {
-	const at = branch.findIndex((entry) => holdsCall(entry, toolCallId.split("/")[0]));
-	const sent = at < 0 ? branch : branch.slice(0, at);
-	const compaction = [...sent].reverse().find((entry) => entry.type === "compaction");
-	if (!compaction) return sent;
-	const firstKept = Math.max(0, sent.findIndex((entry) => entry.id === compaction.firstKeptEntryId));
-	const kept = sent.slice(firstKept);
-	const keptText = JSON.stringify(kept);
-	const isSaved = (entry: SessionEntry) =>
-		(entry.type === "message" && entry.message.role === "system") ||
-		(entry.type === "custom" && (SAVED_STATE.has(entry.customType) || (entry.customType === "result-cap" && keptText.includes((entry.data as { ref: string }).ref))));
-	const chained = [...sent.slice(0, firstKept).filter(isSaved), ...kept];
-	return chained.map((entry, index) => ({ ...entry, parentId: chained[index - 1]?.id ?? null }));
-}
-
-type CappedEntry = SessionEntry & { type: "custom"; customType: string; data?: { ref: string; text: string } };
-const cappedText = (entries: SessionEntry[], ref: string) => (entries as CappedEntry[]).filter((entry) => entry.type === "custom" && entry.customType === "result-cap" && entry.data?.ref === ref).at(-1)?.data?.text;
-
-export const NAMED_REF_MAX_CHARS = 20_000;
-
-/** `text` with the text of each of the lead's result refs it names appended, up to `NAMED_REF_MAX_CHARS` each, so the fork can read them. Refs the fork's copied session `seen` already holds stay out. */
-export function withNamedRefs(branch: SessionEntry[], text: string, seen: SessionEntry[] = []): string {
-	const named = [...new Set(text.match(/\b(?:rc|fold)-[\w-]+(?:\/\d+)?/g) ?? [])];
-	const appended = named.flatMap((ref) => {
-		const full = cappedText(seen, ref) === undefined ? cappedText(branch, ref) : undefined;
-		if (full === undefined) return [];
-		const cut = full.length > NAMED_REF_MAX_CHARS ? `\n[cut at ${NAMED_REF_MAX_CHARS} of ${full.length} chars]` : "";
-		return [`Text of ref ${ref}:\n${full.slice(0, NAMED_REF_MAX_CHARS)}${cut}`];
-	});
-	return [text, ...appended].join("\n\n");
-}
-
-/** The model a fork's `model` names: a provider/id as given, or a tier alias from the installed `pi-context/models.json`. A default tier the install maps nothing for resolves to the newest `available` model of its family, else stays as named. */
-export function resolveModel(model: string, agentDir = getAgentDir(), available: Parameters<typeof newestOfTier>[1] = []): string {
-	if (model.includes("/")) return model;
-	let tiers: Record<string, string> = {};
-	try {
-		tiers = JSON.parse(fs.readFileSync(path.join(agentDir, "pi-context", "models.json"), "utf8"));
-	} catch {}
-	const [tier, effort] = model.split(":", 2);
-	const resolved = tiers[tier] ?? (DEFAULT_TIERS.includes(tier) ? (newestOfTier(tier, available) ?? tier) : undefined);
-	if (!resolved) throw new Error(`unknown model tier ${tier}: use provider/id or one of ${Object.keys(tiers).sort().join(", ")}`);
-	return effort ? `${resolved}:${effort}` : resolved;
-}
-
-/** A warm fork copies the session, so one over this many tokens of context starts cold with a summary instead. A resumed fork whose prompt cache expired does so past 0.4 times that, since a warm resume would write its whole context to the cache again. */
-export const WARM_FORK_MAX_TOKENS = 100_000;
-const warmMax = () => installedOr("warmForkMaxTokens", WARM_FORK_MAX_TOKENS), idleResumeMax = () => warmMax() * 0.4, trimContext = () => warmMax() * 0.8;
-/** A fork given a new task past this many tokens of context is asked to rewind its earlier tasks first. */
-const resumeRewind = () => installedOr("resumeRewindTokens", 80_000);
-
-export type Summarize = (ctx: ExtensionContext, entries: SessionEntry[], onUsage?: (usage: Usage) => void) => Promise<string>;
-
-/** The file in a fork's run directory that holds the usage of the summary call it started with. */
-export const SUMMARY_USAGE_FILE = "summary-usage.json";
-
-/** Summarises the session entries with main's model, and passes the call's usage to `onUsage`. */
-export const summarizeSession: Summarize = async (ctx, entries, onUsage) => {
-	const { model } = ctx;
-	if (!model) throw new Error("Cannot summarize without a model.");
-	const { text, usage } = await generateSummaryWithUsage(buildSessionContext(entries).messages, model, undefined, undefined, undefined, undefined, undefined, undefined, undefined, (model, context, options) => ctx.modelRegistry.streamSimple(model, context, options));
-	if (usage) onUsage?.(usage);
-	return text;
-};
-
-export function coldLabel(name: string, model: string, resolved: string): string {
-	return `cold worker ${name} on ${model === resolved ? model : `${model} = ${resolved}`} (no shared context)`;
-}
-
-const FINISHED_MARK = "finished";
-const STUB_SUFFIX = 'That is all the shared context. Once you have read it, call reply with {"outcome":"done","ref":""} and stop. Your specific task arrives next.';
-/** The conversation a queued fork was called with, kept in its files so a resume starts it from that point. */
-const QUEUED_ENTRIES = "queued-entries.json";
-
-const DEFAULT_MAX_LIVE = 10, DEFAULT_MAX_READERS = 10, DEFAULT_MAX_WORK = 3, DEFAULT_MAX_WORK_AFK = 10;
-
-/** Whether a warm fork runs its MCP calls in main: unless `mcpProxy` is false, and, when it is unset, not after a reload, because main runs no MCP call until it next runs a tool. */
-const proxiesMcp = (mcpProxy: boolean | undefined, reloaded = false) => mcpProxy ?? !reloaded;
-
-type ForkSettings = { mcpProxy?: boolean; privateNames?: string; readMcp?: unknown } & ForkLimits;
-
-/** The `llmPrompts.forks` object of pi's settings. */
-const rawForkSettings = (pi: ExtensionAPI) => ((pi.getSettings?.() as { llmPrompts?: { forks?: object } } | undefined)?.llmPrompts?.forks ?? {}) as ForkSettings;
-
-/** The most writer and team forks, and the most forks of a role that does not write, that run at once, scaled by `afkFactor` of the installed `pi-context/forks.json` while a session is AFK: `maxLive` and `maxReaders` of that file when each is a positive integer, else the default. */
-export const maxLive = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxLive", DEFAULT_MAX_LIVE, agentDir), installedValue("afkFactor", agentDir), agentDir), maxReaders = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxReaders", DEFAULT_MAX_READERS, agentDir), installedValue("afkFactor", agentDir), agentDir);
-
-/** The most user asks in progress at once in session `sessionId` in `cwd`: `maxWorkAfk` of the installed `pi-context/forks.json` while that session is AFK, else `maxWork`, for `cwd`, when it is a positive integer, else the default. */
-export const maxWork = (agentDir = getAgentDir(), cwd?: string, sessionId?: string) => sessionId !== undefined && afkActive(agentDir, sessionId) ? installedLimit("maxWorkAfk", DEFAULT_MAX_WORK_AFK, agentDir, cwd) : installedLimit("maxWork", DEFAULT_MAX_WORK, agentDir, cwd);
-
-function installedLimit(key: string, fallback: number, agentDir: string, cwd?: string): number {
-	const limit = installedValue(key, agentDir, cwd);
-	return Number.isInteger(limit) && (limit as number) > 0 ? (limit as number) : fallback;
-}
-
-function forkSettings(pi: ExtensionAPI, ctx?: ExtensionContext): { mcpProxy?: boolean; privateNames?: string; readMcp: ReadMcp[] } & ForkLimits {
-	const forks = rawForkSettings(pi);
-	const { valid, dropped } = checkReadMcp(forks.readMcp);
-	const warning = `pi-context: dropped invalid llmPrompts.forks.readMcp entries: ${JSON.stringify(dropped)}`;
-	if (dropped.length && ctx?.hasUI) ctx.ui.notify(warning, "warning");
-	else if (dropped.length) process.stderr.write(`${warning}\n`);
-	return { ...forks, readMcp: valid };
-}
-
-/** Archives the full session outside the usage store and retains only the delegate's entries for accounting. */
-export async function keepSession(files: string, cold: boolean, name: string, runId: string, agentDir = getAgentDir()): Promise<void> {
-	const session = sessionFileOf(files, cold);
-	if (!session) return;
-	const handshake = readHandshake(path.join(files, "handshake.json"));
-	if (!cold && handshake?.inherited === undefined) throw new Error("Cannot retain a warm session without its inherited boundary");
-	await retainSession(session, `${name}-${runId}.jsonl`, (cold ? handshake?.billedFrom : handshake?.inherited) ?? undefined, agentDir);
-}
-
-/** How long a finished fork's files stay, so its session and cost can still be read. */
-export const KEEP_FINISHED_MS = 24 * 60 * 60_000;
-
-/** Removes the files of forks that finished more than `KEEP_FINISHED_MS` ago. */
-export function sweepFinished(root = stateDir(), now = Date.now()): void {
-	if (!fs.existsSync(root)) return;
-	for (const dir of fs.readdirSync(root)) {
-		const mark = path.join(root, dir, FINISHED_MARK);
-		const stat = fs.statSync(mark, { throwIfNoEntry: false });
-		if (stat && now - stat.mtimeMs > KEEP_FINISHED_MS) fs.rmSync(path.join(root, dir), { recursive: true, force: true });
-	}
-	const stubs = path.join(root, STUBS);
-	for (const entry of fs.existsSync(stubs) ? fs.readdirSync(stubs) : []) if (now - fs.statSync(path.join(stubs, entry)).mtimeMs > KEEP_FINISHED_MS) fs.rmSync(path.join(stubs, entry), { recursive: true, force: true });
-}
-
-const stubTask = (shared: string) => `${shared}\n\n${STUB_SUFFIX}`;
-const COLD_STUB_TEXT = "You hold the system prompt, rules and context that the cold workers on your model share.";
-
-const STUBS = "stubs";
-const stubsDir = () => stateDir(undefined, STUBS);
-/** Names the published stub a child copies, which no `from` can name. */
-const STUB_SOURCE = Symbol("stubSource");
-/** Marks the run that builds a stub, which no public fork control reaches, with the pool of the cold worker that asked for it, which the build takes a slot of. */
-const STUB_BUILD = Symbol("stubBuild");
-/** The agent type a cold worker started as, which the run records for the views. */
-const AGENT_TYPE = Symbol("agentType"); const agentOf = (params: object): string | undefined => (params as { [AGENT_TYPE]?: string })[AGENT_TYPE];
-
-/** The files a cold worker of `role` in `dir` reads into its prompt: the context files pi loads for `dir`, with the agent dir's AGENTS.md replaced by its delegate rules as the worker does, and the SYSTEM.md and APPEND_SYSTEM.md files. */
-function promptInputs(role: Role, dir: string): [string, string | undefined][] {
-	const agentDir = getAgentDir();
-	const rules = path.resolve(agentDir, "AGENTS.md");
-	const rulesFile = delegateRulesFile(role.name, agentDir);
-	const delegateRules = rulesFile && readText(rulesFile);
-	const context = loadProjectContextFiles({ cwd: dir, agentDir }).map(({ path: file, content }): [string, string | undefined] => [file, path.resolve(file) === rules ? (delegateRules ?? content) : content]);
-	const system = ["SYSTEM.md", "APPEND_SYSTEM.md"].flatMap((name) => [path.join(dir, ".pi", name), path.join(agentDir, name)]).map((file): [string, string | undefined] => [file, readText(file)]);
-	return [...context, ...system];
-}
-
-/** The role a stub is built as: a team's own, else a reader's with the role's skills, so readers and writers of one agent type share one stub. */
-const stubRole = (role: Role): Role => (role.name === "team" ? role : { ...ROLES.reader, skills: role.skills });
-
-/** The hash that names the stub for a cold worker: it changes with the model and effort, stub role, skills, main checkout of the directory and the prompt files loaded there, by path inside the directory, so a changed prompt builds a new stub. */
-const coldStubHash = (role: Role, model: string, dir: string, mcp: MainDescription): string =>
-	createHash("sha256").update(JSON.stringify([model, role.name, COLD_CARD, role.skills, mainCheckout(dir) ?? dir, promptInputs(role, dir).map(([file, text]) => [file.startsWith(dir + path.sep) ? path.relative(dir, file) : file, text]), skillPrompt(role, dir), mcp.tools.map(({ name }) => name), mcp.section])).digest("hex").slice(0, 16);
-
-/** The files that hold the system prompt and tools a copied session must keep sending. */
-const PREFIX_FILES = [LEAD_PREFIX_FILE, STUB_PREFIX_FILE];
-
-/** Copies what a child needs of the stub run's files to `dir` in one rename, so no reader sees half a stub. */
-function publishStub(files: string, dir: string): void {
-	const temp = `${dir}.${randomUUID()}.tmp`;
-	fs.mkdirSync(temp, { recursive: true });
-	fs.cpSync(path.join(files, "session"), path.join(temp, "session"), { recursive: true });
-	for (const name of ["handshake.json", ...PREFIX_FILES]) if (fs.existsSync(path.join(files, name))) fs.copyFileSync(path.join(files, name), path.join(temp, name));
-	try {
-		fs.renameSync(temp, dir);
-	} catch (error) {
-		fs.rmSync(temp, { recursive: true, force: true });
-		if (!fs.existsSync(dir)) throw error;
-	}
-}
-
-const jsonl = (records: unknown[]) => records.map((record) => `${JSON.stringify(record)}\n`).join("");
-
-function relayDialog(name: string, ctx: ExtensionContext) {
-	return async (request: UiRequest): Promise<UiAnswer | undefined> => {
-		if (!ctx.hasUI) return undefined;
-		const title = `[fork ${name}] ${request.title}`;
-		if (request.method === "confirm") return { confirmed: await ctx.ui.confirm(title, String(request.message ?? "")) };
-		if (request.method === "select") return { value: await ctx.ui.select(title, request.options as string[]) };
-		if (request.method === "input") return { value: await ctx.ui.input(title, request.placeholder as string | undefined) };
-		return undefined;
-	};
-}
-
-/** The session that answers the delegate's permission asks: main, which a team passes on to its members. */
-const permissionParent = (ctx: ExtensionContext) => (process.env.PI_CONTEXT_CHILD && process.env.PI_SUBAGENT_PARENT_SESSION) || ctx.sessionManager.getSessionId();
-
-export const newRunId = () => randomUUID().slice(0, 8);
-
-export type DelegateOptions = {
-	role: Role;
-	/** How the delegate starts. */
-	mode: ForkMode;
-	name: string;
-	entries?: SessionEntry[];
-	message: string;
-	signal?: AbortSignal;
-	command?: string[];
-	/** Names the run in the delegate's environment (PI_CONTEXT_RUN_ID). */
-	runId?: string;
-	/** Runs the delegate as a cold worker on this model: an empty session, and only the role's skills and MCP tools. */
-	model?: string;
-	/** Runs the delegate's MCP calls in main, so the delegate starts no MCP servers of its own. */
-	mcp?: BridgeOptions["execute"];
-	/** Main's bridge, which a team passes to its member in place of serving one. */
-	forward?: BridgeConfig;
-	/** The worktree a writer works in. */
-	worktree?: string;
-	/** The main checkout the writer's worktree belongs to. */
-	repo?: string;
-	/** The directory the delegate works in instead of main's. */
-	cwd?: string;
-	/** The run's file directory. A new one is made when it is not given. */
-	files?: string;
-	/** Continue the session already in `files` instead of seeding a new one. */
-	resume?: boolean;
-	/** With `resume`: wait for another fork resuming on the same prompt prefix to end its first request, as the prefix's cache expired. */
-	stagger?: boolean;
-	/** Starts without naming the role: a stub that cold workers of every role copy. */
-	stub?: boolean;
-	/** Keeps the run's files when the delegate ends, so a lost run can resume. */
-	keep?: () => boolean;
-	/** Keeps the run's files for `sweepFinished` to remove after `KEEP_FINISHED_MS`, so the finished run can continue. */
-	continuable?: boolean;
-	/** Receives the child once it has started. */
-	onChild?: (child: RpcChild) => void;
-	/** Runs while a cold worker waits for another to write the prompt cache it shares, and with false once it stops waiting. */
-	onWarmup?: (waiting: boolean) => void;
-	/** Runs after the first turn while the session is still open; `resume` prompts it again. */
-	onTurn?: (turn: Turn) => Promise<void>;
-};
-
-/** Runs the role's session on a copy of the given entries with main's model, thinking level and directory, or as a cold worker with `model`, and returns its first turn. */
-export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, { role, mode, name, entries = [], message, signal, command, runId = newRunId(), model, mcp, forward, worktree, repo, cwd, files = stateDir(undefined, randomUUID()), resume, stagger, stub, keep, continuable, onChild, onWarmup, onTurn }: DelegateOptions): Promise<Turn & Pick<Run, "lastRequestAt" | "context">> {
-	if (!ctx.model) throw new Error("Cannot start a delegate without a model.");
-	const session = resume && model ? sessionFileOf(files, true) : undefined;
-	if (resume && model && !session) throw new Error("The cold worker's session is gone.");
-	const agentDir = getAgentDir();
-	registryOf().update(runId, { files, model });
-	const seed = path.join(files, "seed.jsonl");
-	const handshake = path.join(files, "handshake.json");
-	const cardFile = path.join(files, "card.md");
-	const sessionDir = path.join(files, "session");
-	const started = resume ? readHandshake(handshake) : undefined;
-	const inherited = resume ? started?.inherited : model ? undefined : (entries.at(-1)?.id ?? null);
-	const warm = { model: started?.model ?? `${ctx.model.provider}/${ctx.model.id}`, thinking: started?.thinking ?? pi.getThinkingLevel() };
-	if (!model && inherited === undefined) throw new Error("Cannot resume a warm fork without its inherited boundary");
-	let bridge: Awaited<ReturnType<typeof serveBridge>> | undefined;
-	let child: RpcChild | undefined;
-	let warmed: (() => void) | undefined;
-	try {
-		fs.mkdirSync(files, { recursive: true, mode: 0o700 });
-		fs.rmSync(path.join(files, FINISHED_MARK), { force: true });
-		const settings = forkSettings(pi, ctx);
-		const { memoryMax, cpuQuota } = settings;
-		const readMcp = [...settings.readMcp, ...readOnlyMcp(withReadMcp(role, settings.readMcp), pi.getAllTools())];
-		const allowed = withReadMcp(role, readMcp);
-		bridge = mcp && (await serveBridge({ role: allowed, execute: mcp }));
-		const main = bridge && ((started?.role.name === role.name && readBridgeConfig(handshake)) || describeMain(pi, ctx, model ? (role.name === "team" ? allowed : declaredRole(role)) : undefined, readBridgeConfig(handshake)?.tools));
-		const route = main && bridge ? { ...main, socket: bridge.socket } : forward && narrowBridge(forward, allowed);
-		fs.writeFileSync(handshake, JSON.stringify({ role: role.name, ...(stub && { stub }), worktree, repo, inherited, ...(!model && warm), ...(model && started && { billedFrom: started.billedFrom, cacheKey: started.cacheKey }), readMcp, bridge: route, section: started ? started.section : (main || describeMain(pi, ctx)).section }), { mode: 0o600 });
-		if (model) fs.writeFileSync(cardFile, COLD_CARD, { mode: 0o600 });
-		else if (!resume) {
-			writeLeadPrefix(files);
-			fs.writeFileSync(seed, jsonl([{ ...ctx.sessionManager.getHeader(), id: randomUUID(), ...(cwd && { cwd }), piContextFork: { parentSessionId: ctx.sessionManager.getHeader()?.id, inherited } }, ...entries]), { mode: 0o600 });
-		}
-		const childCwd = (model && worktree) || cwd || ctx.cwd;
-		if (session) rehomeSession(session, childCwd);
-		child = RpcChild.start({
-			command,
-			limits: { memoryMax, cpuQuota },
-			cwd: childCwd,
-			args: model
-				? coldArgs(role, { model, sessionDir, cardFile, skillsDir: path.join(agentDir, "skills"), session })
-				: ["--mode", "rpc", "--session", seed, "--model", warm.model, "--thinking", warm.thinking, ...(route ? ["--no-mcp"] : [])],
-			env: { ...process.env, PI_CONTEXT_CHILD: handshake, PI_CONTEXT_ROLE: role.name, PI_CONTEXT_RUN_ID: runId, PI_CONTEXT_FORK_MODE: mode, PI_CONTEXT_WORKTREE: worktree, PI_SUBAGENT_PARENT_SESSION: permissionParent(ctx), PI_CONTEXT_MEMBERS_FILE: role.name === "team" ? path.join(files, MEMBERS_FILE) : "", PI_CONTEXT_SLOTS_DIR: sharedSlotsDir(), PI_CACHE_RETENTION: cacheRetentionOf(role.name) },
-			signal,
-			onUi: relayDialog(name, ctx),
-		});
-		onChild?.(child);
-		const last: Pick<Run, "lastRequestAt" | "context"> = {};
-		child.watch((record) => {
-			if (record.type !== "message_end" || record.message?.role !== "assistant") return;
-			const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = record.message.usage ?? {};
-			Object.assign(last, { lastRequestAt: Date.now(), context: input + output + cacheRead + cacheWrite });
-			warmed?.();
-		});
-		const prefix = resume ? stagger && resumeKey(files, Boolean(model)) : model && JSON.stringify([model, stubRole(role).name, stubRole(role).skills, childCwd, main ?? route]);
-		if (prefix) warmed = await warmUp(prefix, onWarmup, signal);
-		const roleChanged = started !== undefined && !started.stub && started.role.name !== role.name;
-		const announced = mode === "cold" || roleChanged;
-		const roleChange = roleChanged ? `Your role is now ${role.name}. Earlier role instructions no longer apply.` : "";
-		const coldWriter = model && role.name === "writer";
-		const where = coldWriter && worktree ? `You work in your worktree ${worktree}, not in the directory your system prompt names.` : "";
-		const intro = stub ? undefined : !model && !resume ? role.card : announced ? [roleChange, role.duty, where, coldWriter && readText(path.join(agentDir, WRITER_RULES))].filter(Boolean).join("\n\n") : undefined;
-		const turn = await child.prompt(intro ? `${intro}\n\n${message}` : message);
-		await onTurn?.(turn);
-		return { ...turn, ...last };
-	} finally {
-		warmed?.();
-		await child?.close();
-		await bridge?.close();
-		let retained = true;
-		try { if (child) await keepSession(files, Boolean(model), name, runId, agentDir); } catch (error) {
-			retained = false;
-			console.warn(`pi-context: could not retain session in ${files}; keeping the full run for recovery: ${String(error)}`);
-		}
-		const kept = keep?.();
-		if (retained && !kept && continuable && child) fs.writeFileSync(path.join(files, FINISHED_MARK), "");
-		else if (retained && !kept) fs.rmSync(files, { recursive: true, force: true });
-	}
-}
-
-export const worktreesRoot = () => stateDir(undefined, "worktrees");
-
-/** Throws when a delegate starts a team, so a team's members cannot fork, or when the cap leaves a team no slot for a member. */
-function assertMayStart(role: Role) {
-	if (role.name === "team" && process.env.PI_CONTEXT_CHILD) throw new Error("A team cannot start a team.");
-	if (role.name === "team" && maxLive() < 2) throw new Error(TEAM_LIMIT_ERROR);
-}
-
-/** The directory a fork of this session works in by default: a team's own worktree, which a warm team's process does not start in. */
-const homeOf = (ctx: Pick<ExtensionContext, "cwd">) => (isTeam() && process.env.PI_CONTEXT_WORKTREE) || ctx.cwd;
-
-/** Throws when a team's writer without its own branch would work outside the team's worktree. */
-function assertInside(base: string, dir: string) {
-	const relative = path.relative(fs.realpathSync(base), fs.realpathSync(dir));
-	if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error(`a team's writer may work outside the team's worktree ${base} only with branch, which it pushes, not in ${dir}`);
-}
-
-/** Throws in a delegate that is not a team, so a team's members cannot fork. */
-export function assertMayFork(ctx?: ExtensionToolContext, work?: string) {
-	if (process.env.PI_CONTEXT_CHILD && !isTeam()) throw new Error("Only the top-level session or a team can fork."); else if (ctx) assertWorkAsk(ctx, work);
-}
-
-const sameDir = (a: string, b: string) => fs.realpathSync(a) === fs.realpathSync(b);
-
-/** Whether a finished run's session is still there to continue with a new task. */
-export const canContinue = (run: Run): boolean => !run.stub && [...FINISHED, "cancelled"].includes(run.state) && Boolean(run.files && sessionFileOf(run.files, Boolean(run.model)));
-
-/** The latest finished run named `name` whose session is still there. */
-/** The run `fork_steer` reaches by `name`: its first live fork, else its newest finished one it can continue. */
-export const steerTarget = (registry: Registry, name: string): Run | undefined => registry.live().find((run) => !run.stub && run.name === name) ?? registry.all().filter((run) => run.name === name && canContinue(run)).at(-1);
-
-export function finishedRun(runs: Run[], name: string): Run & { files: string } {
-	const finished = runs.filter(canContinue);
-	const run = finished.filter((candidate) => candidate.name === name).at(-1);
-	if (!run?.files) throw new Error(`no finished fork ${name}. Finished: ${finished.map((candidate) => candidate.name).join(", ") || "none"}${workKeyHint(runs, name)}`);
-	return { ...run, files: run.files };
-}
-
-/** Copies the session of the finished run in `source` into the new run directory `files`, for a child to continue: a warm seed or a cold worker's newest session, under a new header id with the source as its parent, with the source's handshake and lead prefix. The last copied entry becomes the warm handshake's `inherited` or the cold one's `billedFrom`, so the child is billed only for its own turns, and a cold copy sends its source's prompt cache key. */
-export function copySession(source: string, files: string, cold: boolean): void {
-	const session = sessionFileOf(source, cold);
-	if (!session) throw new Error(`the session in ${source} is gone`);
-	const copy = cold ? path.join(files, "session", path.basename(session)) : path.join(files, "seed.jsonl");
-	fs.mkdirSync(path.dirname(copy), { recursive: true, mode: 0o700 });
-	const [header, ...rest] = fs.readFileSync(session, "utf8").split("\n").filter(Boolean);
-	const parent = JSON.parse(header);
-	const inherited = rest.length ? (JSON.parse(rest.at(-1)!).id as string) : null;
-	const forked = { ...parent.piContextFork, parentSessionId: parent.id, ...(!cold && { inherited }) };
-	fs.writeFileSync(copy, `${[JSON.stringify({ ...parent, id: randomUUID(), piContextFork: forked }), ...rest].join("\n")}\n`, { mode: 0o600 });
-	const handshake = readText(path.join(source, "handshake.json"));
-	const sourceHandshake = handshake ? JSON.parse(handshake) : undefined;
-	const boundary = cold ? { billedFrom: inherited, cacheKey: sourceHandshake?.cacheKey ?? parent.id } : { inherited };
-	if (sourceHandshake) fs.writeFileSync(path.join(files, "handshake.json"), JSON.stringify({ ...sourceHandshake, ...boundary }), { mode: 0o600 });
-	for (const name of PREFIX_FILES) if (fs.existsSync(path.join(source, name))) fs.copyFileSync(path.join(source, name), path.join(files, name));
-}
-
-/** Points the session's header at `cwd`, where the child continues it: pi refuses a session whose stored directory is gone, such as a stub's removed worktree. */
-export function rehomeSession(session: string, cwd: string): void {
-	const [header, ...rest] = fs.readFileSync(session, "utf8").split("\n").filter(Boolean);
-	fs.writeFileSync(session, `${[JSON.stringify({ ...JSON.parse(header), cwd }), ...rest].join("\n")}\n`, { mode: 0o600 });
-}
-
-const PER_MILLION_TOKENS = 1_000_000;
-
-type Price = { input: number; cacheRead: number; cacheWrite: number };
-/** The prices of a cold worker's model, or of the session's model for a warm fork. Undefined where the registry does not know them. */
-const priceOf = (ctx: ExtensionContext, model?: string): Price | undefined => (model ? findModel(model, ctx.modelRegistry)?.cost : ctx.model?.cost);
-
-/** The prices of the model a finished run resumes on: a cold worker's, or the one a warm fork's handshake saved. */
-const savedPrice = (ctx: ExtensionContext, run: Run): Price | undefined => {
-	const model = run.model ?? (run.files ? readHandshake(path.join(run.files, "handshake.json"))?.model : undefined);
-	return model ? priceOf(ctx, model) : undefined;
-};
-
-/** Dollars per million tokens of a cache read. A cache read price of 0 means reads bill at the input price. */
-const readPrice = (price: Price) => price.cacheRead || price.input;
-/** Dollars per million tokens of a cache write. A cache write price of 0 means writes bill at the input price. */
-const writePrice = (price: Price) => price.cacheWrite || price.input;
-
-/** Tokens a cold fork starts with, measured: its prompt, the summary and the task. */
-const COLD_START_TOKENS = 35_000;
-/** Follow-up calls a fork makes after its start, the median per role of a lead session's cold forks. */
-const FOLLOW_UP_CALLS = { reader: 10, writer: 20 };
-
-/** What a fork of `role` costs in dollars over its life, warm on a `context` copy or cold with a summary: the cold side pays a summary call over `context`, then each follow-up call reads the side's context from the cache. Undefined without prices.
- * shortcut: warm assumes main's cache is warm, so a lapsed cache favours cold more than this prices, upgrade when the cache time left is known here. */
-export function startCosts(price: Price | undefined, context: number, writes: boolean): { warm: number; cold: number } | undefined {
-	if (!price) return undefined;
-	const calls = FOLLOW_UP_CALLS[writes ? "writer" : "reader"];
-	const [read, write] = [readPrice(price), writePrice(price)];
-	const millionTokensCost = (tokensTimesPrice: number) => tokensTimesPrice / PER_MILLION_TOKENS;
-	return {
-		warm: millionTokensCost(context * read * (1 + calls)),
-		cold: millionTokensCost(context * write + COLD_START_TOKENS * (write + calls * read)),
-	};
-}
-
-/** What a fresh fork on `model` would pay to start, in dollars. Without `model`, the cheaper of reading a warm copy and writing a cold summary's start; with one, a cold worker writes its card and task uncached. Undefined without the model's prices. */
-function freshStartCost(ctx: ExtensionContext, role: Role, task: string, model?: string): number | undefined {
-	const price = priceOf(ctx, model);
-	if (!price) return undefined;
-	if (!model) {
-		const context = ctx.getContextUsage()?.tokens ?? 0;
-		return (Math.min(context * readPrice(price), (context + COLD_START_TOKENS) * writePrice(price))) / PER_MILLION_TOKENS;
-	}
-	return (bytesToTokens(utf8Bytes(COLD_CARD + role.duty + task)) * price.input) / PER_MILLION_TOKENS;
-}
-
-/** Lines naming every finished fork `fork_resume` would pick by name, of `role` in `dir`, with at most `WARM_FORK_MAX_TOKENS` of context, whose prompt cache is still warm and whose context costs less to read from the cache, at its own model's price, than `freshCost`, newest first, each with its context size and cache time left, or undefined. */
-function cachedHint(runs: Run[], role: string, dir: string, priceOfRun: (run: Run) => Price | undefined, freshCost: number | undefined, now = Date.now()): string | undefined {
-	if (freshCost === undefined) return undefined;
-	const picked = new Map(runs.filter(canContinue).map((run) => [run.name, run]));
-	const cached = [...picked.values()].filter((run) => {
-		const price = priceOfRun(run);
-		return run.role === role && (run.target ?? run.cwd) === dir && (run.context ?? 0) <= warmMax() && (cacheLeftMs(run, now) ?? 0) > 0 && price !== undefined && ((run.context ?? 0) * readPrice(price)) / PER_MILLION_TOKENS < freshCost;
-	});
-	if (!cached.length) return undefined;
-	const lines = cached.sort((a, b) => (b.lastRequestAt ?? 0) - (a.lastRequestAt ?? 0)).map((run) => `fork ${run.name}: ${tokens(run.context ?? 0)} ctx, ${cacheText(cacheLeftMs(run, now) ?? 0)} left`);
-	return [...lines, "fork_resume({name, task}) is cheaper than a fresh fork"].join("\n");
-}
-
-const readText = (file: string) => {
-	try {
-		return fs.readFileSync(file, "utf8");
-	} catch {
-		return undefined;
-	}
-};
-
-const BRIEF_CHARS = 40;
-
-/** A landing's escalation reason in a few whole words without paths, such as `fork switched branch`. */
-export const briefReason = (reason = ""): string => {
-	if (/^the worktree left /.test(reason)) return "fork switched branch";
-	const words = reason.split(/[:;]/)[0].split(/\s+/).filter((word) => word && !word.includes("/"));
-	let text = "";
-	for (const word of words) {
-		if (`${text} ${word}`.trim().length > BRIEF_CHARS) break;
-		text = `${text} ${word}`.trim();
-	}
-	return text;
-};
-
-/** A landing as one short phrase, or with the worktree path and the full reason when `full`. */
-function describeLanding(landing: Landing, tree: Worktree, full = false): string {
-	if (landing.state === "escalated") {
-		if (landing.removed) return full ? `escalated: ${landing.reason}\nworktree removed: clean` : "worktree removed: clean";
-		return full ? `escalated: ${landing.reason}\nworktree kept at ${tree.path} on branch ${tree.branch}` : `kept worktree: ${briefReason(landing.reason)}`;
-	}
-	return [landing.sha ? `landed ${landing.sha.slice(0, 9)}` : "nothing to land", landing.note].filter(Boolean).join("; ");
-}
-
-/** Tells a writer where its commits land, that it must not name its own checkout or other worktrees, and which files its `task` names are near the file-length limit, or that it writes in place in `dir`, which is not a git checkout. Empty for a reader. */
-export const worktreeLine = (tree?: Worktree, dir?: string, task = "") =>
-	tree ? `Your worktree: ${tree.path}. ${tree.own ? `Your branch is ${tree.branch}, from ${tree.base.startsWith(`${PUSH_REMOTE}/`) ? "" : "the local branch "}${tree.base}. Push it to ${PUSH_REMOTE}: in a contribute repo, open the PR with \`llm-prompts contribute open\`.${tree.backup ? ` The old local ${tree.branch} held commits ${tree.base} lacks, so it is kept as ${tree.backup}: report that name.` : ""}` : `Your commits land on ${tree.branch} in ${tree.repo} when you finish.${tree.held ? ` Warning: your worktree holds the contribute copies of other PRs on ${tree.base}, because ${tree.held}. Keep them out of any PR you open.` : ""}`} Do not name ${tree.repo} or other worktrees in commands.\n${checkoutNotes(tree, task)}` : dir ? `${dir} is not a git checkout, so you have no worktree: write in place there. Nothing lands.\n` : "";
-
-/** The delegate's reply: its reply call's arguments in the OUTCOME format, or else its last text. */
-const replyOf = (turn: Turn): string => (turn.reply ? replyText(turn.reply) : turn.text);
-
-/** The code and notify flag of the delegate's reply call, or else of its OUTCOME line. */
-const outcomeOf = (turn: Turn): { code: string; notify: boolean } | undefined => (turn.reply ? { code: turn.reply.outcome, notify: Boolean(turn.reply.notify) } : parseOutcome(turn.text));
-
-/** What a delegate's reply says about its work: done, or an outcome that stops the landing. A reply without a reply call or a valid OUTCOME line counts as failed. */
-function replyEvent(turn: Turn): Extract<Event, { type: "fork-done" | "fork-failed" | "fork-blocked" }> {
-	const reason = turn.error ?? projectResult(replyOf(turn));
-	const code = outcomeOf(turn)?.code;
-	if (turn.error || code === "failed") return { type: "fork-failed", reason };
-	if (code === "blocked-on-user") return { type: "fork-blocked", reason };
-	return code === "done" || code === "found-it" ? { type: "fork-done" } : { type: "fork-failed", reason: `the reply has no valid OUTCOME line\n${reason}` };
-}
-
-function finalState(code: string | undefined, landing: Landing | undefined): RunState {
-	if (code === "failed") return "failed";
-	if (code === "blocked-on-user" || landing?.state === "escalated") return "blocked";
-	return code === "found-it" || code === "done" ? code : "failed";
-}
-
-/** The run fields a finished delegate's reply decides. */
-function endOf(ref: string, turn: Turn, landing: Landing | undefined): Pick<Run, "state" | "outcome" | "notify" | "ref"> {
-	const parsed = outcomeOf(turn);
-	if (turn.error) return { state: "failed", ref };
-	return { state: finalState(parsed?.code, landing), outcome: parsed?.code, notify: parsed?.notify, ref };
-}
-
-function report(ctx: ExtensionContext, error: unknown) {
-	const message = `fork: ${errorMessage(error)}`;
-	try {
-		if (ctx.hasUI) ctx.ui.notify(message, "error");
-		else process.stderr.write(`${message}\n`);
-	} catch {
-		process.stderr.write(`${message}\n`);
-	}
-}
-
-const sessionEntriesOf = (files: string, cold: boolean) => (readText(sessionFileOf(files, cold) ?? "") ?? "").split("\n").filter(Boolean).slice(1).map((line) => JSON.parse(line) as SessionEntry);
 export function registerFork(pi: ExtensionAPI, command?: string[], background = new Background(pi), summarize: Summarize = summarizeSession) {
 	const registry = registryOf();
-	const summaries = new Map<string, Promise<string>>();
 
-	/** The summary of the session up to `entries`. Forks of the same snapshot share the call that is running. Shortcut: the call has no abort signal, so a cancelled fork lets it finish, upgrade when a call can be shared by refcount. */
-	function summaryOf(ctx: ExtensionContext, entries: SessionEntry[], onUsage: (usage: Usage) => void): Promise<string> {
-		const key = `${ctx.sessionManager.getHeader()?.id}:${entries.at(-1)?.id}`;
-		const running = summaries.get(key) ?? summarize(ctx, entries, onUsage).finally(() => summaries.delete(key));
-		summaries.set(key, running);
-		return running;
-	}
+	const summaryOf = summaryCache(summarize);
 	const memberLoad = isTeam() ? () => 0 : undefined, pools: Record<Pool, Slots> = { writer: new Slots(maxLive, undefined, memberLoad), reader: new Slots(maxReaders, path.join(sharedSlotsDir(), "readers"), () => 0) }, poolOf = (role: Role): Pool => (role.writes ? "writer" : "reader"), slotsOf = (role: Role, pool = poolOf(role)) => pools[pool];
 	if (background.capacity) background.capacity.live = (pool) => pools[pool].live;
 
@@ -615,20 +102,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		background.finish(ctx, id, { state: "failed" }, errorMessage(error));
 	};
 
-	const textOf = (result: AgentToolResult<unknown>) => result.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
-	const forkParams = Type.Object({
-		task: Type.String({ description: "What the delegate should find out or check" }),
-		role: Type.Optional(Type.Union([Type.Literal("reader"), Type.Literal("writer"), Type.Literal("team")], { description: "reader (default) reads only, writer commits in its own worktree, team forks readers and writers as its members, can own one change through push and PR to merge, and reports once" })),
-		name: Type.Optional(Type.String({ pattern: "^[a-z0-9-]{1,24}$", description: "Short name for the delegate" })),
-		target: Type.Optional(Type.String({ description: "Path of another directory, git checkout or worktree to read or land in, instead of this session's" })),
-		base: Type.Optional(Type.String({ description: "Writer or team only, with a new branch: the ref it starts from, such as origin/main, or the branch name itself to continue a kept local branch from its tip. Default: the current branch" })),
-		branch: Type.Optional(Type.String({ description: "Writer or team only: a branch for its worktree to start on, which it pushes instead of landing on the current branch. A branch already on origin, such as an open PR's, starts from its origin tip, without base" })),
-		from: Type.Optional(Type.String({ pattern: "^[a-z0-9-]{1,24}$", description: "Name of a finished fork: run on a new copy of its session, at its model and effort, instead of on this session" })),
-		model: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9][\\w./:@-]*$", description: "Run as a cold worker on this model: provider/id (optionally :thinking) or a tier name such as sol or opus. Any model starts an empty session with no context and no prompt cache from you, so the task must be self-contained" })),
-		agent: Type.Optional(Type.String({ pattern: "^[a-z][\\w-]*(@[\\w.-]+(:[\\w-]+)?)?$", description: `Run as a cold worker of this agent type: <role>, <role>@<alias> or <role>@<alias>:<effort>, such as worker or reasoner@opus:xhigh. It picks the model and, unless role is set, the role. A missing alias or effort is the first installed one.${installedAgents()} Not with model, from or mode` })),
-		mode: Type.Optional(Type.Literal("cold", { description: "cold, without model or from: start cold on your model with a summary of this session instead of a copy" })),
-		work: Type.Optional(Type.String({ description: "The key of the work ask this fork staffs, so the work tool counts the ask as staffed while the fork is live. The key must come from an earlier work add or a listed open ask" })), turns: TURNS_PARAM, priority: PRIORITY_PARAM,
-	});
+	const forkParams = forkParamsOf();
 	const forkTool = defineTool({
 		name: "fork",
 		label: "Fork",
@@ -789,7 +263,6 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		const delegate = queued ? { entries: JSON.parse(readText(path.join(run.files, QUEUED_ENTRIES)) ?? "[]") as SessionEntry[], message, resume: queued.resume, stagger: reloaded } : { message, resume: !fresh, stagger: reloaded };
 		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${callId}`, role, tree: run.tree, target: run.target, model: queued?.model ?? run.model, files: run.files, reloaded, mode: queued?.mode ?? (fresh ? "cold" : "resume") }, delegate);
 	}
-
 	/** Gives a finished run a new task on its own session and model, in the background: on its own role, or as a writer in a new worktree when `upgrade` is set on a reader. */
 	async function continueRun(ctx: ExtensionToolContext, name: string, task: string, toolCallId: string, upgradeRequested = false, work?: string, turns?: number, priority?: Priority) {
 		sweepFinished(); registry.unarchive(name);
@@ -821,7 +294,6 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${toolCallId}`, role, tree, target: run.target ?? run.cwd, model: cold ? (run.model ?? (ctx.model && `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}`)) : run.model, files: run.files, mode: cold ? "cold" : "resume" }, { message, resume: !cold, stagger: cacheLeftMs(run) === 0 });
 		return { content: [{ type: "text" as const, text: `continued fork ${run.name}${cold ? ` cold with a summary: ${context <= warmMax() ? `its cache expired and it holds ~${thousands(context)} tokens, over ${thousands(idleResumeMax())}` : `it holds ~${thousands(context)} tokens, over ${thousands(warmMax())}`}` : ""} (background)${upgrade ? " as a writer" : ""}` }], details: { name: run.name, runId: run.id } };
 	}
-
 	pi.registerTool({
 		name: "fork_cancel",
 		label: "Fork cancel",
@@ -890,7 +362,6 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			return steerFork(ctx, params.name, params.message, toolCallId, true, params.turns, params.priority);
 		},
 	});
-
 	/** Steers the live fork `name`, or continues it with `message` as its new task when it finished. `refs` names the lead's refs in a live fork's message. */
 	async function steerFork(ctx: ExtensionToolContext, name: string, message: string, callId: string, refs: boolean, turns?: number, priority?: Priority) {
 		const target = (registry.unarchive(name), steerTarget(registry, name));
@@ -898,7 +369,6 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority }).catch((error: Error) => { throw withWorkKeyHint(error, target ? [] : registry.all(), name); });
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}` }], details: { name } };
 	}
-
 	const restored: [id: string, reason: string][] = [], waiters = stubWaiters(pi, () => background.closing);
 	pi.on("session_shutdown", () => (recordMainTools(undefined), waiters.save()));
 	pi.on("session_start", (event, ctx) => void ((!process.env.PI_CONTEXT_CHILD || isTeam()) && (restored.push(...registry.takeRestored().map((id): [string, string] => [id, event.reason])), waiters.restore(event.reason, ctx.sessionManager))));
@@ -920,3 +390,9 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	const steerOutside = async (ctx: ExtensionContext, name: string, message: string) => (await steerFork(ctx as ExtensionToolContext, name, message, `view-${newRunId()}`, false)).content[0].text;
 	return { steer: steerOutside };
 }
+export { assertMayFork, copySession, rehomeSession, steerTarget, worktreesRoot } from "./forks/session.ts";
+export { briefReason, worktreeLine } from "./forks/report.ts";
+export { KEEP_FINISHED_MS, sweepFinished } from "./forks/stub.ts";
+export { coldLabel, maxLive, maxReaders, maxWork, summarizeSession, type Summarize, WARM_FORK_MAX_TOKENS } from "./forks/settings.ts";
+export { NAMED_REF_MAX_CHARS, resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
+export { startCosts } from "./forks/price.ts";
