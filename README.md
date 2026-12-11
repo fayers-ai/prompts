@@ -296,7 +296,8 @@
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
 | tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       104 |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
-| tests/guards/e2e/test\_gates.py                                          |       95 |        0 |    100% |           |
+| tests/guards/e2e/test\_gates.py                                          |       94 |        0 |    100% |           |
+| tests/guards/e2e/test\_skill\_gates.py                                   |       37 |        0 |    100% |           |
 | tests/guards/edits/test\_pi\_edit\_gates.py                              |       41 |        0 |    100% |           |
 | tests/guards/names/test\_publish.py                                      |       88 |        1 |     99% |        24 |
 | tests/guards/primary/test\_message.py                                    |       24 |        0 |    100% |           |
@@ -327,7 +328,7 @@
 | tests/support/claude/binary.py                                           |        5 |        0 |    100% |           |
 | tests/support/git\_repo.py                                               |       14 |        0 |    100% |           |
 | tests/support/hooks/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
-| tests/support/hooks/agent\_call.py                                       |       18 |        1 |     94% |        72 |
+| tests/support/hooks/agent\_call.py                                       |       21 |        1 |     95% |        84 |
 | tests/support/hooks/data\_dir.py                                         |       13 |        0 |    100% |           |
 | tests/support/just\_stub.py                                              |       20 |        1 |     95% |        34 |
 | tests/support/run/\_\_init\_\_.py                                        |        0 |        0 |    100% |           |
@@ -448,7 +449,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54454** |  **969** | **98%** |           |
+| **TOTAL**                                                                | **54493** |  **969** | **98%** |           |
 
 
 ## Setup coverage badge
