@@ -40,7 +40,8 @@ async function load(repo: string) {
 	const fork = (input: object) => call("fork", input);
 	const resume = (input: object) => call("fork_resume", input);
 	const finish = (agentId: string, answer = "done") => Promise.all(mod.fire("turn.complete", $, { agentId, answer, isAborted: false, reason: "answer" }));
-	return { plugin: mod.plugin, spawned, appended, sent, use, fork, resume, finish };
+	const list = async () => (await Promise.all(mod.fire("tool.call", $, { tool: "mcp__fai__fork_list" }))).at(-1);
+	return { plugin: mod.plugin, spawned, appended, sent, use, fork, resume, finish, list };
 }
 
 test("a writer fork works in its own worktree and its commits land on the main checkout when its turn ends", async () => {
@@ -103,4 +104,14 @@ test("a reader fork may not edit files, while the main session and its other too
 	assert.match((await use({ tool: "mcp__memory__write_note", agentId: "agent1" })).deny, /role reader may not use/);
 	assert.equal((await use({ tool: "Read", file_path: "x", agentId: "agent1" })).result, "unhandled");
 	assert.equal((await use({ tool: "Write", file_path: "x" })).result, "unhandled");
+});
+
+test("fork_list shows each fork's role and state, and a writer's worktree and branch", async () => {
+	const repo = newRepo();
+	const { spawned, fork, finish, list } = await load(repo);
+	assert.deepEqual(await list(), { result: "no forks" });
+	await fork({ name: "look", task: "Read it." });
+	await fork({ name: "fix", task: "Fix it.", role: "writer" });
+	await finish("agent1");
+	assert.deepEqual(await list(), { result: `look [reader] done\nfix [writer] running \u00b7 ${spawned[1].cwd} (fork/fix)` });
 });
