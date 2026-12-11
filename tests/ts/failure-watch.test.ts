@@ -65,6 +65,17 @@ describe("failure-watch", () => {
 		assert.equal(await note(), undefined);
 	});
 
+	test("ignores a guard refusal that asks to repeat the call anyway", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", failed("reload_now", "background forks a, b are still running. A reload ends them. Call reload_now again to reload anyway."));
+		await ext.fire("tool_result", failed("checkpoint", 'rewind to "user" costs more than it saves. Keep working, or pass force: true to rewind anyway.'));
+		await ext.fire("tool_result", failed("checkpoint", 'rewind to "user" costs more than it saves: it writes ~7K tokens to the cache again (~$0.04), and folding ~5K tokens saves ~$0.02 over the next 10 requests. Keep working, or pass force: true to rewind anyway.'));
+		await ext.fire("tool_result", failed("codemode", "Script error: MUST use the llm-prompts/contribute.md skill part before running this command."));
+		assert.equal(await note(), undefined);
+		await ext.fire("tool_result", failed("reload_now", "boom"));
+		assert.match((await note())!, /reload_now: boom/);
+	});
+
 	test("counts a no-match exit 1 that printed an error, or ran under a pipefail shell prefix", async () => {
 		const plain = await load(true);
 		await plain.ext.fire("tool_result", bash("grep x f > /dev/null/out", "bash: /dev/null/out: Not a directory\n\nCommand exited with code 1"));
@@ -110,6 +121,13 @@ describe("failure-watch", () => {
 	test("ignores a no-match exit 1 followed by a trailing note", async () => {
 		const { ext, note } = await load(true);
 		await ext.fire("tool_result", bash("rg x dir", "(no output)\n\nCommand exited with code 1\nFailed tool call `execute_command`: (no output)."));
+		assert.equal(await note(), undefined);
+	});
+
+	test("ignores a git query whose exit 1 is its answer", async () => {
+		const { ext, note } = await load(true);
+		for (const command of ["git diff --quiet", "git merge-base --is-ancestor a b", "git -C d rev-parse --verify refs/x", "git grep foo", "git -P grep foo", "git --no-pager diff --quiet", "egrep -r x dir", "fgrep x f", "git -P -C d grep x"])
+			await ext.fire("tool_result", bash(command, "(no output)\n\nCommand exited with code 1"));
 		assert.equal(await note(), undefined);
 	});
 

@@ -1,4 +1,4 @@
-// In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep or test that found nothing) and tells it to start an investigation fork for each new class of failure and track it to a fix.
+// In maintenance mode, flags each failed tool call of the lead (a bash call by its command and exit code, skipping a trailing grep or test that found nothing, and a guard or hook refusal) and tells it to start an investigation fork for each new class of failure and track it to a fix.
 // A failure whose identical call (same tool and input, or for a codemode script its failed nested call) later succeeds is dropped, as a one-off fault such as an MCP timeout or a confirm-then-retry guard.
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
@@ -21,8 +21,8 @@ import { expandHome } from "./pi-context/roles.ts";
 import "./core/watcher-sources/index.js";
 const CLASS_CHARS = 120;
 const VARIABLE_PART = /"[^"]*"|'[^']*'|`[^`]*`|\b(?:tier|tool|name) [^\s:]+|\d+/g;
-
-const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:grep|rg|test|\[|git(?:\s+-C\s+\S+)?\s+grep)\s[^|]*$/;
+const GUARD_REFUSAL = /\b(?:again|force: true)\b[^\n]*\banyway\b|\bMUST\b[^\n]*\bbefore running\b/;
+const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:(?:grep|egrep|fgrep|rg|test|\[)\s|git(?:\s+(?:-C\s+\S+|-P|--no-pager))*\s+(?:grep\s|diff\s[^|]*(?:--quiet|--exit-code)(?:\s|$)|merge-base\s+--is-ancestor\s|rev-parse\s+--verify\s|cat-file\s+-e\s|ls-files\s+--error-unmatch\s))[^|]*$/;
 const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g;
 const FORK_TOOLS = new Set(["fork", "fork_resume", "fork_steer"]);
 const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation|vote)/;
@@ -76,15 +76,15 @@ const owns = (toolName: string, input: Record<string, unknown> | undefined) =>
 	FORK_TOOLS.has(toolName) || (toolName === "work" && OWNING_WORK_ACTIONS.has(String(input?.action)));
 
 /**
- * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, git grep, test or `[`, that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
- * A command list could mean an earlier failure, so it still counts, unless the last `;` or newline part is itself such a pipeline, or the list joins with `&&` and printed a count, which shows its last stage ran.
+ * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, test, `[` or a git query (grep, diff --quiet, merge-base --is-ancestor, rev-parse --verify), that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
+ * A guard or hook refusal that asks to repeat the call anyway or to read a skill part first is a prompt, not a fault. A command list could mean an earlier failure, so it still counts, unless the last `;` or newline part is itself such a pipeline, or the list joins with `&&` and printed a count, which shows its last stage ran.
  * `||`, pipefail (in the command or the shell prefix) or other output still count.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
  */
 const isNoMatch = (command: string, text: string, prefix: string) =>
-	/^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text)) &&
+	GUARD_REFUSAL.test(text) || (/^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text)) &&
 	!(/^\s*\d/.test(text) ? /\|\||(?<!&)&(?!&)|pipefail/ : /\|\||&|pipefail/).test(`${afterCd(afterCd(command).split(/;|\n/).at(-1) ?? "")} ${/pipefail/.test(`${command} ${prefix}`) ? "pipefail" : ""}`) &&
-	NO_MATCH_LAST_STAGE.test(afterCd(command).split(/&&|;|\n/).at(-1) ?? "");
+		NO_MATCH_LAST_STAGE.test(afterCd(command).split(/&&|;|\n/).at(-1) ?? ""));
 
 /** The tool and its error line (a codemode script's `Script error:` line, else the first line past its header) with quoted names, a name after `tier`, `tool` or `name`, and numbers cut out, so one fault gives one class. */
 export function failureClass(toolName: string, content: Block[]): string {
