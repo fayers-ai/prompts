@@ -7,6 +7,9 @@ import { forkTasks } from '../agents/fork.js'
 const WATCHERS_FILE = new URL('../../watchers.json', import.meta.url).pathname
 
 let watchers = []
+
+/** The live watchers loaded from the watcher settings. */
+export const loadedWatchers = () => watchers
 const states = new Map()
 const findings = []
 const turns = userTurns()
@@ -47,7 +50,7 @@ async function ask($, model, group, turn) {
 /** For a main-session turn, sends the messages since the last call, or all of them after a compaction, to each model of the live watchers, once a new user message is among them and no call is running. */
 export async function watchTurn($, e) {
   if (e.agentId && e.agentId !== 'main') return
-  const live = watchers.filter((watcher) => watcher.on && watcher.model)
+  const live = watchers.filter((watcher) => watcher.on && watcher.model && !watcher.actions.length)
   if (inFlight || !live.length) return
   const messages = await $.session.messages()
   if (messages.length < seen) seen = 0

@@ -27,16 +27,15 @@ const shapedReply = (reply, { kinds }) => {
 
 /**
  * The problem lines a watcher has with a call: its findings, or why it could not check the call. Empty when the call is fine.
- * `find` looks up the watcher's model, `ask` sends it the system prompt and call, and `usage` records the answer's usage.
+ * `find` looks up the watcher's model by its configured name, `ask` sends it the system prompt and call, and `usage` records the answer's usage.
  * @template Model
  * @param {Watcher} watcher
  * @param {string} call
- * @param {{ find: (provider: string, id: string) => Model | undefined, ask: (model: Model, systemPrompt: string, call: string) => Promise<{ usage?: unknown, stopReason?: string, errorMessage?: string, content: { type: string, text?: string }[] }>, usage: (model: Model, usage: unknown) => void }} pi
+ * @param {{ find: (name: string) => Model | undefined, ask: (model: Model, systemPrompt: string, call: string) => Promise<{ usage?: unknown, stopReason?: string, errorMessage?: string, content: { type: string, text?: string }[] }>, usage: (model: Model, usage: unknown) => void }} pi
  * @returns {Promise<string[]>}
  */
 export async function checkAction(watcher, call, { find, ask, usage }) {
-	const [provider, ...id] = watcher.model.split("/");
-	const model = provider && id.length ? find(provider, id.join("/")) : undefined;
+	const model = find(watcher.model);
 	const failed = (/** @type {string} */ why) => [`${watcher.label} could not check this call: ${why}`];
 	if (call.length > MAX_INPUT_CHARS) return failed(`its input is over ${MAX_INPUT_CHARS} characters`);
 	if (!model) return failed(`no model ${JSON.stringify(watcher.model)}`);

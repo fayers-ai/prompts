@@ -87,6 +87,8 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
         '[watchers.flags]\nslow = "a slow tool."\n'
         '[[watchers]]\nname = "linker"\ntools = ["mcp__memory__search_nodes"]\nafter = "memory"\n'
         '[watchers.flags]\nlinked = "a link."\n'
+        '[[watchers]]\nname = "guard"\nbefore = ["Bash"]\n'
+        '[watchers.flags]\nrisky = "a risky call."\n'
         '[work]\nissue_repos = ["acme/app"]\nwatcher = true\nwatcher_model = "p/cheap"\n'
     )
 
@@ -108,7 +110,9 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
     assert [(each["name"], each["model"]) for each in values["watchers"]] == [
         ("forgetting", "haiku"),
         ("tools", "claude-sonnet-5"),
+        ("guard", "haiku"),
     ]
+    assert values["watchers"][2]["before"] == ["Bash"]
     assert "maintenanceWatcher" not in values
 
 

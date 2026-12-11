@@ -271,7 +271,7 @@ def claude_watchers_json() -> str:
                     config.get("watchers", []),
                     strict=False,
                 )
-                if "tools" not in each and "before" not in each
+                if "tools" not in each
             ]
             or None,
             "issueRepos": configured_list("work.issue_repos") or None,

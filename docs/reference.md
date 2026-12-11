@@ -317,7 +317,7 @@ watcher = true
 watcher_model = "<provider>/<id>"
 ```
 
-With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `memory.watcher_claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watchers]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`:
+With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `memory.watcher_claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watchers]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`. The mod also checks each call of an action watcher's `before` tools, matching the tool name in any case, so `bash` also matches `Bash`. It denies a flagged call, or one it could not check, with no prompt to allow it. A dry-run watcher only shows a toast:
 
 ```toml
 [memory]

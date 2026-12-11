@@ -9,7 +9,10 @@ import { installedValue, maintenanceOn } from "../pi-context/installed.ts";
 
 /** The model lookup, model call and usage record a watcher's check of a call uses. */
 const checkWith = (pi: ExtensionAPI, ctx: ExtensionContext, watcher: Watcher) => ({
-	find: (provider: string, id: string) => ctx.modelRegistry.find(provider, id),
+	find: (name: string) => {
+		const [provider, ...id] = name.split("/");
+		return provider && id.length ? ctx.modelRegistry.find(provider, id.join("/")) : undefined;
+	},
 	ask: (model: Model<Api>, systemPrompt: string, call: string) =>
 		ctx.modelRegistry.streamSimple(model, { systemPrompt, messages: [{ role: "user", content: call, timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS, cacheRetention: "none" }).result(),
 	usage: (model: Model<Api>, usage: unknown) => pi.appendUsage({ kind: "watcher", provider: model.provider, model: model.id, usage: usage as Usage, note: watcher.name }),
