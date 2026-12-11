@@ -309,7 +309,14 @@ export function useServersSection(pi: ExtensionAPI, section: string): void {
 	});
 }
 
-/** In a delegate without MCP servers: registers main's MCP tools as proxies and declares main's tools and servers section. */
+/** True when each line of `section` names a `codemode` server one of `tools` belongs to, so the codemode section lists them all. */
+const listedByCodemode = (section: string, tools: ProxyTool[]) => {
+	const namespaces = new Set(tools.map(({ namespace }) => (namespace as { name?: string } | undefined)?.name));
+	const lines = section.split("\n").filter((line) => line.startsWith("- "));
+	return lines.length > 0 && lines.every((line) => namespaces.has(/^- (\S+) \(codemode\)/.exec(line)?.[1]));
+};
+
+/** In a delegate without MCP servers: registers main's MCP tools as proxies and declares main's tools, and main's servers section unless the codemode section lists its servers. */
 export function registerChildBridge(pi: ExtensionAPI, config: BridgeConfig): void {
 	let connection: Promise<BridgeClient> | undefined;
 	const connected = () =>
@@ -340,7 +347,7 @@ export function registerChildBridge(pi: ExtensionAPI, config: BridgeConfig): voi
 		pi.setActiveTools(config.activeTools);
 	});
 	pi.on("before_agent_start", ({ systemPromptOptions: { sections } }) => {
-		if (config.section) sections[SERVERS_SECTION] = config.section;
+		if (config.section && !listedByCodemode(config.section, config.tools)) sections[SERVERS_SECTION] = config.section;
 		else delete sections[SERVERS_SECTION];
 	});
 }
