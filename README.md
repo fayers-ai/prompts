@@ -195,7 +195,7 @@
 | src/llm\_prompts/prompts/shared/skills/git-usage/check\_repos.py         |       67 |       12 |     82% |44-45, 47, 66, 76-78, 98-99, 127-128, 162 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/inspect\_range.py       |       57 |        3 |     95% |62-63, 109 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/rewrite\_range.py       |       90 |        3 |     97% |64, 67, 204 |
-| src/llm\_prompts/prompts/shared/skills/pr-review/filter\_findings.py     |       75 |        3 |     96% |45-46, 104 |
+| src/llm\_prompts/prompts/shared/skills/pr-review/filter\_findings.py     |       80 |        3 |     96% |45-46, 109 |
 | src/llm\_prompts/prompts/shared/skills/retrospective/extract\_signals.py |      361 |       28 |     92% |124, 135, 143, 147, 149, 158, 160, 181, 240-241, 249, 251, 315-324, 333-334, 424, 455, 466, 469, 478, 566, 584-585, 681, 701-702, 773 |
 | src/llm\_prompts/prompts/shared/skills/session-start/checklist.py        |       74 |        2 |     97% |   79, 148 |
 | src/llm\_prompts/prompts/shared/skills/tidy-code/check\_reduction.py     |       42 |        1 |     98% |       100 |
@@ -361,7 +361,7 @@
 | tests/test\_contribute\_worktrees.py                                     |     3054 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      466 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
-| tests/test\_filter\_findings\_script.py                                  |       88 |        0 |    100% |           |
+| tests/test\_filter\_findings\_script.py                                  |       95 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
 | tests/test\_fork\_limits.py                                              |       95 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      182 |        0 |    100% |           |
@@ -452,7 +452,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54746** |  **974** | **98%** |           |
+| **TOTAL**                                                                | **54758** |  **974** | **98%** |           |
 
 
 ## Setup coverage badge
