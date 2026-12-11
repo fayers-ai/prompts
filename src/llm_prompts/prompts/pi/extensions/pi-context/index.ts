@@ -28,13 +28,11 @@ import { loadPerCore, MAX_LOAD_PER_CORE } from "./forks/slots.ts";
 import { keysOf } from "./work/rows.ts";
 import { resumedAsk, sessionWork, workFull, workNote, workWakes } from "../work.ts";
 import { branchOf } from "./branch.ts";
-import { removeScratchTmp, useScratchTmp } from "./scratch-tmp.ts";
+import { removeScratchTmp, useScratchTmp } from "./tmp/scratch.ts";
 
 export default function (pi: ExtensionAPI) {
 	const scratchTmp = useScratchTmp();
-	pi.on("session_shutdown", (event) => {
-		if (event.reason !== "reload") removeScratchTmp(scratchTmp);
-	});
+	pi.on("session_shutdown", () => removeScratchTmp(scratchTmp));
 	const background = new Background(pi);
 	background.view = new LiveView(undefined, (run) => background.received(run), pi.events);
 	const handshake = process.env.PI_CONTEXT_CHILD;

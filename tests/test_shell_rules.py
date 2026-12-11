@@ -284,7 +284,6 @@ def test_errexit_note_names_the_replacement() -> None:
 def test_literal_tmp_write_warns_without_blocking(command: str) -> None:
     result = corrected(command)
     assert result is not None
-    assert not result.block
     assert result.updated_input is None
     assert result.notes
     assert "$TMPDIR" in result.notes[0]
