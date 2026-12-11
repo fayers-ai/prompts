@@ -257,7 +257,7 @@ SETTINGS = (
         "work",
         "watcher",
         False,
-        "Run the work watcher in pi and the Claude Code `fai` mod after each turn: it flags work with no work ask, or that overlaps an existing ask, open issue or live fork.",
+        "Run the work watcher in pi and the Claude Code `fai` mod after each turn: it flags work with no work ask, or that overlaps an existing ask, open issue, live fork or memory task.",
         rendered=True,
     ),
     Setting(

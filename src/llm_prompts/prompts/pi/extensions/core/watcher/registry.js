@@ -70,8 +70,9 @@ const BUILT_IN = [
 			overlap_ask: "the turn's work overlaps an existing work ask.",
 			overlap_issue: "the turn's work overlaps an open issue.",
 			overlap_fork: "the turn's work overlaps a live fork.",
+			overlap_task: "the turn's work overlaps an open memory task.",
 		},
-		labels: { new_ask: "work add", overlap_ask: "work link ask", overlap_issue: "work link issue", overlap_fork: "work link fork" },
+		labels: { new_ask: "work add", overlap_ask: "work link ask", overlap_issue: "work link issue", overlap_fork: "work link fork", overlap_task: "work add task" },
 	},
 ];
 

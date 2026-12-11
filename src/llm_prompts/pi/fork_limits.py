@@ -62,6 +62,7 @@ def memory_watcher(config: dict[str, Any]) -> dict[str, Any]:
 CLAUDE_WORK_FLAGS = {
     "overlap_issue": "link the issue",
     "overlap_fork": "reuse the fork",
+    "overlap_task": "resume the memory task",
 }
 """The work watcher flags the fai mod keeps, each with the action a Claude Code agent takes, as it has no work asks."""
 
