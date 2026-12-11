@@ -5,11 +5,11 @@ import { loadMod } from "./mod-helpers.ts";
 const PORCELAIN = "## main...origin/main [ahead 2]\n M a.ts\n?? b.ts\n";
 const ROOT = "/work/repo";
 
-function fakeSession() {
+function fakeSession(surface: object | null = { id: "tui" }) {
 	const registered: string[] = [];
 	const run = async (_argv: string[], options?: { cwd?: string }) => (options?.cwd === ROOT ? { exitCode: 0, stdout: PORCELAIN, stderr: "" } : { exitCode: 128, stdout: "", stderr: "not a git repository" });
 	const appended: unknown[] = [];
-	const $ = { session: { root: async () => ROOT, append: async (m: unknown) => appended.push(m) }, tool: { register: async () => {} }, command: { register: async ({ name }: { name: string }) => registered.push(name) }, ui: { invalidate: () => {} }, process: { run }, env: { get: async () => undefined }, fs: { read: async () => { throw new Error("no file"); } } };
+	const $ = { session: { root: async () => ROOT, surface: async () => surface, append: async (m: unknown) => appended.push(m) }, tool: { register: async () => {} }, command: { register: async ({ name }: { name: string }) => registered.push(name) }, ui: { invalidate: () => {} }, process: { run }, env: { get: async () => undefined }, fs: { read: async () => { throw new Error("no file"); } } };
 	return { $, registered, appended };
 }
 
@@ -34,6 +34,21 @@ test("the answer command resolves the ask and sends the answer as a user message
 	assert.equal(await run("a1 yes"), "answered a1");
 	assert.deepEqual(appended, [{ message: { type: "user", name: "fai.answer", content: [{ type: "text", text: "Answer to a1: yes" }] } }]);
 	assert.equal((await Promise.all(mod.fire("command.run", $, { command: "asks", args: "" })))[0].text, "no pending asks");
+});
+
+/** What the mod answers to a typed prompt: its text, or the prompt it passes on to the model. */
+async function submit(text: string, surface?: object | null) {
+	const mod = await loadMod("index.js");
+	const { $ } = fakeSession(surface);
+	await Promise.all(mod.fire("tool.call", $, { action: "add", text: "ok to push?" }));
+	return (await Promise.all(mod.fire("prompt.submit", $, { text }, async (e) => ({ passed: e.text }))))[0];
+}
+
+test("the bare words status and asks answer without a model turn in a session something draws", async () => {
+	assert.deepEqual(await submit("status"), { text: "git: main [ahead 2], 2 dirty\nwaiting on you:\n  ask a1: ok to push?" });
+	assert.deepEqual(await submit(" Asks? "), { text: "a1: ok to push?" });
+	assert.deepEqual(await submit("status of the build"), { passed: "status of the build" });
+	assert.deepEqual(await submit("status", null), { passed: "status" });
 });
 
 test("the state command shows git and the pinned asks without a model turn", async () => {

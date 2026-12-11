@@ -4,7 +4,7 @@ import { landTurn, register as registerFork, registerTools as registerForkTools 
 import { register as registerHideTools } from './hide-tools.js'
 import { completeTurn, register as registerIdleCompact } from './idle-compact.js'
 import { addNoYapState } from './no-yap.js'
-import { countTurn, register as registerStatus, registerTools as registerStatusTools } from './status.js'
+import { countTurn, register as registerStatus, registerTools as registerStatusTools, statusShortcut } from './status.js'
 import { addWatcherNote, loadWatchers, register as registerWatcher, watchTurn } from './watchers/watcher.js'
 
 export function register(on) {
@@ -22,7 +22,7 @@ export function register(on) {
     await watchTurn($, e)
     return next(e)
   })
-  on('prompt.submit', async ($, e, next) => next(e.command ? e : addNoYapState(addWatcherNote(e))))
+  on('prompt.submit', async ($, e, next) => (e.command ? next(e) : ((await statusShortcut($, e)) ?? next(addNoYapState(addWatcherNote(e))))))
   registerStatus(on)
   registerConsult(on)
   registerFork(on)

@@ -1,4 +1,4 @@
-// Shows context use, the prompt cache, the tokens billed since Claude Code started with their pace, the cost, and the pending asks as rows of the status line, adds the asks tool to pin and resolve them, and answers /asks and /state without a model turn, and /answer to resolve an ask and send its answer.
+// Shows context use, the prompt cache, the tokens billed since Claude Code started with their pace, the cost, and the pending asks as rows of the status line, adds the asks tool to pin and resolve them, and answers /asks and /state, and the bare words status and asks typed as a prompt, without a model turn, and /answer to resolve an ask and send its answer.
 import { answerEvent, askEvent, askLines, listAsks, openAsks } from '../core/asks.js'
 import { askRows, formatGit, GIT_STATUS_ARGS, group, paceLabel, trackRate, usageRow } from '../core/status.js'
 
@@ -25,7 +25,18 @@ async function readGit($) {
   }
 }
 
-const stateView = async ($) => [`git: ${formatGit(await readGit($))}`, ...group('waiting on you', askRows(openAsks(events)))].join('\n')
+async function stateView($) {
+  return [`git: ${formatGit(await readGit($))}`, ...group('waiting on you', askRows(openAsks(events)))].join('\n')
+}
+
+const SHORTCUT = /^(status|asks)\??$/i
+
+/** Answers the bare word status or asks typed as a prompt, in a session something draws, without a model turn. Returns undefined for any other prompt. */
+export async function statusShortcut($, e) {
+  const word = e.text?.trim().match(SHORTCUT)?.[1].toLowerCase()
+  if (!word || (await $.session.surface()) === null) return undefined
+  return { text: word === 'asks' ? listAsks(events) : await stateView($) }
+}
 
 /** Adds the tokens billed for a completed turn to the total since this process started. */
 export function countTurn(e) {
