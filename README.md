@@ -22,7 +22,7 @@
 | src/llm\_prompts/benchmark/cell/variants.py                              |      276 |       14 |     95% |62-63, 181, 207-208, 237, 391-392, 436, 473-476, 478 |
 | src/llm\_prompts/benchmark/cli/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/cli/arguments.py                              |       27 |        0 |    100% |           |
-| src/llm\_prompts/benchmark/command.py                                    |      240 |        1 |     99% |        90 |
+| src/llm\_prompts/benchmark/command.py                                    |      248 |        1 |     99% |        90 |
 | src/llm\_prompts/benchmark/fail\_fast.py                                 |       54 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/guard/\_\_init\_\_.py                         |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/guard/claude.py                               |       26 |        1 |     96% |        64 |
@@ -261,7 +261,7 @@
 | tests/benchmark/test\_bench\_cell.py                                     |      249 |        4 |     98% |218, 342, 347, 459 |
 | tests/benchmark/test\_bench\_check\_sandbox.py                           |       66 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_checks.py                                   |      212 |        0 |    100% |           |
-| tests/benchmark/test\_bench\_command.py                                  |      500 |        2 |     99% |   54, 823 |
+| tests/benchmark/test\_bench\_command.py                                  |      514 |        2 |     99% |   54, 848 |
 | tests/benchmark/test\_bench\_e2e.py                                      |       56 |       32 |     43% |38-40, 51-57, 61, 69-116 |
 | tests/benchmark/test\_bench\_env.py                                      |       62 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_fail\_fast.py                               |       42 |        0 |    100% |           |
@@ -458,7 +458,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **55242** |  **977** | **98%** |           |
+| **TOTAL**                                                                | **55264** |  **977** | **98%** |           |
 
 
 ## Setup coverage badge
