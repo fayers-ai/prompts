@@ -6,6 +6,7 @@ import { landTurn, register as registerFork, registerTools as registerForkTools 
 import { addFailureNote, loadFailures, register as registerFailures } from './watchers/failures.js'
 import { register as registerHideTools } from './hide-tools.js'
 import { register as registerToolChecks } from './checks/tool-call.js'
+import { register as registerLongLinks } from './links/long-links.js'
 import { completeTurn, register as registerIdleCompact } from './idle-compact.js'
 import { addNoYapState } from './no-yap.js'
 import { addCacheNote, checkStep } from './notes/cache-miss.js'
@@ -56,6 +57,7 @@ export function register(on) {
   registerWork(on, pinnedAsks)
   registerIdleCompact(on)
   registerHideTools(on)
+  registerLongLinks(on)
   registerWatcher(on)
   registerFailures(on)
 }
