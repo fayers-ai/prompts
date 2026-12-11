@@ -70,6 +70,7 @@
         "src/llm_prompts/prompts/pi/extensions/context-total.ts",
         "src/llm_prompts/prompts/pi/extensions/core/landing.js",
         "src/llm_prompts/prompts/pi/extensions/diff-preview.ts",
+        "src/llm_prompts/prompts/pi/extensions/herdr-core-forks-working.ts",
         "src/llm_prompts/prompts/pi/extensions/herdr-forks-working.ts",
         "src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts",
         "src/llm_prompts/prompts/pi/extensions/pane-reaper.ts",
