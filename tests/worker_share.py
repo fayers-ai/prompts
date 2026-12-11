@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import io
 import os
 import select
+import stat
 import subprocess
 import sys
 from collections.abc import Buffer
@@ -18,7 +20,11 @@ MIN_WORKERS = 2
 # node --test runs one file per core but one, so 3 on a 4-core host.
 MIN_NODE_FILES = 3
 # A fixed local path: sessions set their own TMPDIR, and runs must see each other.
-RUN_DIR = Path("/tmp") / f"llm-prompts-pytest-runs-{os.getuid()}"
+# LLM_PROMPTS_RUN_DIR gives one session its own run dir, apart from other sessions.
+RUN_DIR = Path(
+    os.environ.get("LLM_PROMPTS_RUN_DIR")
+    or Path("/tmp") / f"llm-prompts-pytest-runs-{os.getuid()}"
+)
 
 _held: dict[Path, IO[str]] = {}
 
@@ -44,12 +50,28 @@ def _is_running(run_file: Path) -> bool:
         return False
 
 
+def _ensure_private_dir(run_dir: Path) -> None:
+    """Create `run_dir` private to this user. Tighten an open one of ours.
+
+    Raises:
+        PermissionError: `run_dir` is a link or belongs to someone else.
+    """
+    run_dir.parent.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(FileExistsError):
+        run_dir.mkdir(mode=0o700)
+    info = run_dir.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise PermissionError(f"{run_dir} is not a directory owned by this user")
+    if info.st_mode & 0o077:
+        run_dir.chmod(0o700)
+
+
 def register_run(run_dir: Path, pid: int) -> None:
     """Hold a lock on this run's file until it is released or the process ends."""
     run_file = run_dir / str(pid)
     if run_file in _held:
         return
-    run_dir.mkdir(parents=True, exist_ok=True)
+    _ensure_private_dir(run_dir)
     staged = run_dir / f".{pid}"
     handle = staged.open("a")
     fcntl.flock(handle, fcntl.LOCK_EX)
