@@ -1,0 +1,172 @@
+"""Prompt sources and the size and extension checks."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from llm_prompts.size.guard import Artifact
+
+from llm_prompts import cli
+
+
+def _get_root_dir() -> Path:
+    """Return the llm-prompts package data directory."""
+    return cli.prompts_dir("llm_prompts")
+
+
+def _collect_sources(agent: str) -> dict[str, Path]:
+    """Collect source files for an agent, respecting overlay priority.
+
+    Returns a dict mapping destination filename to source path. Overlays
+    take priority over shared sources, and agent-specific sources are
+    added if they don't exist in shared.
+    """
+    from llm_prompts.install import (
+        _agent_source_dirs,
+        _discover_overlay_paths,
+        content_subdirs,
+    )
+
+    root = cli._get_root_dir()
+
+    with contextlib.redirect_stderr(io.StringIO()):
+        overlay_dirs = _discover_overlay_paths()
+
+    sources: dict[str, Path] = {}
+
+    for subdir in content_subdirs(agent):
+        # Overlay sources (highest priority)
+        for overlay_dir in overlay_dirs:
+            overlay_src = overlay_dir / "shared" / subdir
+            if overlay_src.is_dir():
+                for f in sorted(overlay_src.glob("*.md")):
+                    sources.setdefault(f"{subdir}/{f.name}", f)
+
+        # Shared sources
+        shared_src = root / "shared" / subdir
+        if shared_src.is_dir():
+            for f in sorted(shared_src.glob("*.md")):
+                sources.setdefault(f"{subdir}/{f.name}", f)
+
+        # Agent-specific sources (only if not in shared)
+        agent_src = root / agent / subdir
+        if agent_src.is_dir():
+            for f in sorted(agent_src.glob("*.md")):
+                sources.setdefault(f"{subdir}/{f.name}", f)
+
+        # Overlay agent-specific sources
+        for overlay_dir in overlay_dirs:
+            overlay_agent_src = overlay_dir / agent / subdir
+            if overlay_agent_src.is_dir():
+                for f in sorted(overlay_agent_src.glob("*.md")):
+                    sources.setdefault(f"{subdir}/{f.name}", f)
+
+    # Skills
+    for skill_src in [d / "shared" / "skills" for d in overlay_dirs] + [
+        root / "shared" / "skills"
+    ]:
+        if skill_src.is_dir():
+            for skill_dir in sorted(skill_src.iterdir()):
+                skill_file = skill_dir / "SKILL.md"
+                if skill_file.is_file():
+                    sources.setdefault(f"skills/{skill_dir.name}", skill_file)
+
+    # Agents
+    if agent in ("claude-code", "pi"):
+        for agents_src in _agent_source_dirs(root, overlay_dirs, agent):
+            if agents_src.is_dir():
+                for f in sorted(agents_src.glob("*.md")):
+                    sources.setdefault(f"agents/{f.name}", f)
+
+    # Extensions and seed files (pi only); the last overlay wins, as when installed
+    if agent == "pi":
+        for prompts in [root, *overlay_dirs]:
+            for ext in sorted((prompts / "pi" / "extensions").glob("*.ts")):
+                sources[f"extensions/{ext.name}"] = ext
+            seed_dir = prompts / "pi" / "seed"
+            for seed in sorted(seed_dir.rglob("*")):
+                if seed.is_file():
+                    sources[f"seed/{seed.relative_to(seed_dir)}"] = seed
+
+    return sources
+
+
+def _print_sources(agent: str) -> None:
+    """Print source file paths for an agent."""
+    sources = _collect_sources(agent)
+    if not sources:
+        print(f"No sources found for agent '{agent}'.")
+        return
+
+    current_section = ""
+    for key in sorted(sources):
+        section = key.split("/")[0]
+        if section != current_section:
+            if current_section:
+                print()
+            print(f"{section}:")
+            current_section = section
+        print(f"  {sources[key]}")
+
+
+def _size_guard_roots() -> list[Path]:
+    """Return this package's own prompts dir plus every discovered overlay's.
+
+    Used by the `check` subcommand, which measures the full checked union a
+    real install would see - unlike the pytest suite, which is confined to
+    this package's own root (see `size.guard`'s module docstring).
+    """
+    from llm_prompts.install import _discover_overlay_paths
+
+    with contextlib.redirect_stderr(io.StringIO()):
+        overlay_dirs = _discover_overlay_paths()
+    return [cli._get_root_dir(), *overlay_dirs]
+
+
+def _print_parked_state(artifacts: list[Artifact]) -> None:
+    """Print one visibility line per metric with artifacts still over final.
+
+    Args:
+        artifacts: Every measured artifact from a `size.guard.check()` run.
+    """
+    from llm_prompts.size.guard import parked_state_lines
+
+    for line in parked_state_lines(artifacts):
+        print(line)
+
+
+def _run_size_check() -> None:
+    """Run the prompt-size guard against the full checked union and report."""
+    from llm_prompts.size.guard import check as run_size_check
+
+    result = run_size_check(cli._size_guard_roots())
+    print(result.report)
+    if not result.passed:
+        sys.exit(1)
+    _print_parked_state(result.artifacts)
+    for line in result.stale:
+        print(line)
+
+
+def _run_extension_factory_check() -> None:
+    """Report pi extensions lacking a default factory or summary header and exit 1 if any."""
+    from llm_prompts.pi.extension_factories import (
+        find_missing_default_factory,
+        find_missing_summary_header,
+    )
+
+    roots = cli._size_guard_roots()
+    missing = find_missing_default_factory(roots)
+    unsummarised = find_missing_summary_header(roots)
+    for extension in missing:
+        print(f"{extension}: no default factory function")
+    for extension in unsummarised:
+        print(f"{extension}: missing summary header")
+    if missing or unsummarised:
+        sys.exit(1)

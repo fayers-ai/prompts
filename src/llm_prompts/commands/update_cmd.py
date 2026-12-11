@@ -1,0 +1,164 @@
+"""Run the ``update`` command."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+from typing import TYPE_CHECKING
+
+from llm_prompts.common.console import log
+from llm_prompts.common.exit_reason import ExitReason, Reason, error_kind
+from llm_prompts.home import old_memory_source
+from llm_prompts.install import REMOVED_AGENTS
+from llm_prompts.tools.services import serves_another_home
+
+if TYPE_CHECKING:
+    import argparse
+
+    from llm_prompts.common import telemetry
+
+from llm_prompts import cli
+
+from .constants import _MEMORY_TOOL, _PARTIAL_INSTALL_FAILURES, _UPDATE_RESUME_ENV
+from .helpers import _print_held
+from .installed import _reexec_update
+
+
+def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
+    """Run the ``update`` command."""
+    if args.check:
+        from llm_prompts.tools.auto_update import busy_message, lock
+
+        with lock(check=True) as free:
+            if not free:
+                raise ExitReason("update_running", busy_message())
+            cli._check_for_updates()
+        sys.exit(0)
+
+    from llm_prompts.render.manifest import read_manifest
+    from llm_prompts.tools.setup import (
+        config_path,
+        detect_changed_configured_tools,
+        detect_stale_local_tools,
+        run_setup,
+    )
+
+    move_failures = cli.move_old_layout()
+    manifest = read_manifest()
+    for name in REMOVED_AGENTS:
+        if manifest.pop(name, None) is not None:
+            log(
+                "warn",
+                f"[{name}] no longer supported. Run `llm-prompts uninstall {name}`.",
+            )
+    if not manifest:
+        raise ExitReason(
+            "no_installed_agents",
+            "No installed agents found. Run `llm-prompts install <agent>` first.",
+        )
+
+    from llm_prompts.install import (
+        main as install_main,
+        partial_source,
+    )
+
+    only_sources = dict.fromkeys(map(partial_source, args.only))
+    if args.only and None not in only_sources:
+        for only_source in only_sources:
+            if failure := install_main(
+                list(manifest), only=only_source, verbose=args.verbose
+            ):
+                run.fail_install(failure)
+                sys.exit(1)
+        sys.exit(cli.PARTIAL_UPDATE_EXIT if move_failures else 0)
+
+    resumed = os.environ.pop(_UPDATE_RESUME_ENV, None)
+    if resumed is None:
+        from llm_prompts.size.guard import snapshot_sources
+
+        failed_sources: dict[str, Reason] = {}
+        kinds: dict[str, str] = {}
+        hold = {name for name in args.hold if not name.startswith("plugin:")}
+        with run.stage("pull"):
+            cli._print_update_status()
+            size_baseline = snapshot_sources(cli._size_guard_roots())
+            changed_sources = cli._pull_local_sources(failed_sources, hold, kinds)
+            hold |= set(failed_sources)
+
+            from llm_prompts.tools.plugins import pull_plugin_sources
+
+            failed_plugins = pull_plugin_sources(
+                {
+                    n.removeprefix("plugin:")
+                    for n in args.hold
+                    if n.startswith("plugin:")
+                }
+            )
+            failed_sources |= {
+                f"plugin:{name}": reason for name, reason in failed_plugins.items()
+            }
+
+        def held_reasons() -> dict[str, list[str]]:
+            return {
+                name: [reason, kinds.get(name) or error_kind(reason)]
+                for name, reason in failed_sources.items()
+            }
+
+        with run.stage("setup"):
+            dists_before_setup = {
+                name: cli._get_installed_dist(name)
+                for name in cli._RUN_SETUP_TRACKED_TOOLS
+            }
+            standalone_before_setup = cli._standalone_tool_envs()
+            stale = detect_stale_local_tools()
+            changed_sources |= detect_changed_configured_tools()
+            try:
+                upgraded = config_path().exists() and run_setup(
+                    force_reinstall=stale or None, hold=hold, held=failed_sources
+                )
+            except BaseException:
+                _print_held(held_reasons())
+                raise
+            held = held_reasons()
+            for name in cli._RUN_SETUP_TRACKED_TOOLS:
+                if cli._get_installed_dist(name) != dists_before_setup[name]:
+                    changed_sources.add(name)
+            changed_sources |= standalone_before_setup - cli._standalone_tool_envs()
+        if upgraded:
+            _reexec_update(changed_sources, size_baseline, run, held)
+    else:
+        state = json.loads(resumed)
+        run.restore(state.get("telemetry"))
+        held = state.get("held", {})
+        changed_sources = set(state["changed_sources"])
+        size_baseline = {Path(path): h for path, h in state["size_baseline"].items()}
+
+    with run.stage("install"):
+        install_failure = install_main(
+            list(manifest), size_baseline=size_baseline, verbose=args.verbose
+        )
+
+    memory_changed = _MEMORY_TOOL in changed_sources
+    with run.stage("finish"):
+        if changed_sources:
+            cli._reconfigure_agents(manifest, memory_changed=memory_changed)
+        if (
+            (source := old_memory_source()) or memory_changed
+        ) and not serves_another_home():
+            cli._flush_memory_telemetry()
+            held.update(cli._auto_migrate_memory_db(source))
+            cli._restart_memory_service()
+
+    if install_failure in _PARTIAL_INSTALL_FAILURES:
+        run.fail_install(install_failure)
+        held["prompts"] = [str(install_failure), str(run.error_kind)]
+    elif install_failure:
+        run.fail_install(install_failure)
+        sys.exit(1)
+    if held := move_failures | held:
+        run.outcome = "partial"
+        run.error_kind = next(iter(held.values()))[1]
+        _print_held(held)
+        raise ExitReason("partial_update", code=cli.PARTIAL_UPDATE_EXIT)
