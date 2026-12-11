@@ -208,6 +208,19 @@ describe("RpcChild shutdown", { timeout: 10_000 }, () => {
 });
 
 describe("RpcChild scope", { timeout: 10_000 }, () => {
+	const selfKill = [process.execPath, "-e", "process.kill(process.pid, 'SIGKILL')"];
+
+	test("names the memory cap when a capped child is killed by SIGKILL", async () => {
+		const child = start({ command: selfKill, limits: {}, cap: (command) => ({ command: [...command, "MemoryMax=1000"], release: async () => undefined }) });
+		const result = await child.prompt("hi");
+		assert.match(result.error ?? "", /child exited \(code null, signal SIGKILL\).*memory cap \(MemoryMax=1000\)/);
+	});
+
+	test("leaves a SIGKILL of an uncapped child as it was", async () => {
+		const child = start({ command: selfKill });
+		assert.equal((await child.prompt("hi")).error, "child exited (code null, signal SIGKILL)");
+	});
+
 	test("is stopped when the child exits, before an orphan holding its output lets it close", async () => {
 		const orphanMs = 1500;
 		const orphan = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, ${orphanMs})'], { stdio: 'inherit' }).unref()`;
