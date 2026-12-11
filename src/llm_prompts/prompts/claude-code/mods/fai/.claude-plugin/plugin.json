@@ -1,7 +1,7 @@
 {
   "name": "fai",
   "version": "0.1.0",
-  "description": "llm-prompts mods for Claude Code: context, cache and pending asks in the status line, and the consult and fork tools.",
+  "description": "llm-prompts mods for Claude Code: context, cache, pending asks and AFK in the status line, /back, and the consult and fork tools.",
   "author": { "name": "llm-prompts" },
   "license": "MIT",
   "userConfig": {
