@@ -1,4 +1,4 @@
-// Adds the fork and fork_resume tools. fork runs a task in a background agent. A reader may not edit files, and a writer works in its own git worktree, and its commits land on the main checkout when its turn ends.
+// Adds the fork, fork_resume and fork_list tools. fork runs a task in a background agent. A reader may not edit files, and a writer works in its own git worktree, and its commits land on the main checkout when its turn ends.
 import { makeLanding } from '../../core/landing.js'
 
 const FORK_DESCRIPTION =
@@ -6,6 +6,8 @@ const FORK_DESCRIPTION =
 
 const FORK_RESUME_DESCRIPTION =
   "Send a new task to a running fork. A writer whose work landed gets its worktree back on its branch from this checkout's HEAD, and its next commits land too."
+
+const FORK_LIST_DESCRIPTION = "List this session's forks, one line each with role, state, and a writer's worktree and branch."
 
 /** The worktree of each writer agent whose work has not landed yet, by agentId. */
 const forks = new Map()
@@ -48,7 +50,12 @@ export async function registerTools($) {
       required: ['name', 'task'],
     },
   })
+  await $.tool.register({ name: 'fork_list', description: FORK_LIST_DESCRIPTION, inputSchema: { type: 'object', properties: {} } })
 }
+
+/** One line for a fork: name, role and state, then a writer's worktree and branch. */
+const forkLine = ([name, { tree, done }]) =>
+  `${name} [${tree ? 'writer' : 'reader'}] ${done ? 'done' : 'running'}${tree ? ` \u00b7 ${tree.path} (${tree.branch})` : ''}`
 
 /** The landing steps, with git run through the mod's process API. */
 async function landingFor($) {
@@ -133,6 +140,7 @@ export function register(on) {
       return { result: error.message }
     }
   })
+  on('tool.call', { tool: 'mcp__fai__fork_list' }, async () => ({ result: [...agents].map(forkLine).join('\n') || 'no forks' }))
   on('tool.call', { tool: 'mcp__fai__fork_resume' }, async ($, e) => {
     try {
       const agent = agents.get(e.name)
