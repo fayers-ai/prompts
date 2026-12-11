@@ -274,6 +274,18 @@ def fake_subprocess(monkeypatch: pytest.MonkeyPatch) -> FakeSubprocess:
     return fake
 
 
+def installed_agent_home(tmp_path: Path, agent: str) -> Iterator[Path]:
+    """Run `install <agent>` into a fake home with overlays redirected, then yield it."""
+    home = tmp_path / "home"
+    home.mkdir()
+    with (
+        patch("llm_prompts.install.Path.home", return_value=home),
+        patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
+    ):
+        install.main([agent])
+        yield home
+
+
 def skill_script_path(skill: str, filename: str) -> Path:
     """The path of a script shipped in a shared skill."""
     return (
