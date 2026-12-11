@@ -163,6 +163,13 @@ A fork or `work start` on an ask whose work is in one of `issue_repos` and has n
 issue_repos = ["owner/repo", "other/repo"]
 ```
 
+`own_repos` is the one list of repos or projects where agents file issues, PRs, code reviews and comments without asking, and where AFK decides reversible choices alone. Each entry is a plain text pattern with `*` globs. It is matched against the repo's remote string as written, in any remote form, including a local path. The default is an empty list, which allows none:
+
+```toml
+[work]
+own_repos = ["github.com/my-org/*", "*git.example.com*/pkg/Team*", "/srv/git/*"]
+```
+
 ### MCP tool list
 
 In pi, the codemode MCP tool list shows each tool's required args, and its optional args where the entry stays short. For each server in `full_schema_servers`, it shows every arg with its full nested type and no caps. Each listed server makes the base context larger. The value is a list of server names, and a string of names split by commas or spaces also works. The default is empty:

@@ -17,7 +17,8 @@ pi_load_when: cwd:{{ setting("maintenance.dir") }}
   Then call `reload_now` where the change touches the running agent.
   MUST NOT ask the user to run `/reload` or `llm-prompts update`. Run the update and call `reload_now` yourself.
 {% endif %}
-- MUST NOT dismiss an agent setup problem. MAY open a GitHub issue in the repo that owns it without asking, and MUST tell the user afterwards.
+- MUST NOT dismiss an agent setup problem. MAY open an issue without asking only in the user's own repos per the `verify-before-acting` rule,
+  and MUST tell the user afterwards.
   This setup ships only {{ shipped() | join(", ") }}. A fix for any other tool goes to the user's own config or an overlay, never to these repos.
 - MUST investigate odd delegate behaviour, such as a permission denial, a tool its role should not need, an edit outside its worktree, unexpected git state or an ignored instruction.
   Without waiting for the user, start an investigation delegate{% if AGENT == "pi" %}, `work add` it,{% endif %} and track it to a fix. Do not only relay it or steer the delegate.

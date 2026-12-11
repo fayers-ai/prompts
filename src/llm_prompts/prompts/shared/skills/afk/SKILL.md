@@ -9,10 +9,12 @@ metadata:
 
 ## Decisions
 
-- MUST park a step per `## User input` only where it is blocked on the user (a login, a secret, a missing fact),
-  or is destructive, irreversible, production or shared-state, or a rule or skill edit. Such a step MUST wait for the answer.
-- MUST decide every other choice, approval and preference alone.
-- `000-rule-precedence.md`'s "in any doubt, MUST stop" line still holds. Where in doubt whether a step is reversible, MUST park it.
+- MUST park a step per `## User input` only where it is blocked on the user (a login, a secret, a missing fact) or is hard to undo.
+  Hard to undo means irreversible, production, spend, account risk, a write outside the user's own repos per the `verify-before-acting` rule, or a rule or skill edit.
+  Such a step MUST wait for the answer.
+- MUST decide every other choice, approval and preference alone and act on it, such as closing a done issue or keeping a default.
+- MUST answer a delegate's `ASK:` line for such a choice itself and resume the delegate. MUST NOT park it.
+- `000-rule-precedence.md`'s "in any doubt, MUST stop" line still holds. Where in doubt whether a step can be undone, MUST park it.
 - MUST list each choice decided alone in the handover summary. MUST NOT notify for it.
 
 ## User input
