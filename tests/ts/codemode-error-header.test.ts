@@ -63,6 +63,7 @@ const VALIDATION = 'Error: Validation failed for tool "mcp__docs__ReadActions":\
 
 for (const [label, output, code, hint, tools = []] of [
 	["redefinition", "Script error:\nSyntaxError: invalid redefinition of lexical identifier", "const tools = ALL_TOOLS", "`tools` is reserved"],
+	["process-undefined", "Script error:\nReferenceError: process is not defined", "return process.env.HOME", "no `process` global: run tools.bash"],
 	["mcp-timeout", "Script error:\nError: MCP request timed out", "", "MCP call timed out"],
 	["structured-content-read", `Script error:\n${UNDEFINED_READ}`, "return r.structuredContent.slice(0, 5)", "read r.content[0].text"],
 	["mcp-undefined-field", `Script error:\n${UNDEFINED_READ}`, "const r = await tools.mcp__srv__search({}); return r.items.slice(0, 5)", "an MCP result field was undefined"],
