@@ -28,6 +28,18 @@ test("a team's writers land in the team's worktree, and the team lands and repor
 	assert.match(appended[0], /^fork crew landed .*\n\nAll fixed\.$/s);
 });
 
+test("a team that aborts while its members run stops them and reports to the lead", async () => {
+	const { appended, called, fork, abort, finish } = await load(newRepo());
+	await fork({ name: "crew", task: "Fix it all.", role: "team" });
+	await fork({ name: "fix", task: "Fix it.", role: "writer", agentId: "agent1" });
+	await fork({ name: "look", task: "Read it.", agentId: "agent1" });
+	await abort("agent1");
+	assert.deepEqual(called, [{ tool: "TaskStop", task_id: "agent2" }, { tool: "TaskStop", task_id: "agent3" }]);
+	assert.match(appended[0], /^fork crew escalated: .*\n\nstopped fix, look$/s);
+	await finish("agent2", "Late.");
+	assert.equal(appended.length, 1);
+});
+
 test("only the main session and a team may fork, a team may not fork a team, and fork_list shows the caller's own forks", async () => {
 	const { fork, list } = await load(newRepo());
 	await fork({ name: "fix", task: "Fix it.", role: "writer" });

@@ -116,12 +116,19 @@ async function report($, agent, text) {
   await postNote($, text)
 }
 
-/** Reports a fork's answer once its turn ends, after landing a writer's commits. A team waits until its members finish. */
+/** Reports a fork's answer once its turn ends, after landing a writer's commits. A team waits until its members finish, and a team that aborts stops its running members. */
 export async function landTurn($, e) {
   const agent = forkOf(e.agentId)
   if (!agent) return
-  if (agent.role === 'team' && [...agents.values()].some(({ owner, done }) => owner === e.agentId && !done)) return
+  const running = [...agents.entries()].filter(([, { owner, done }]) => agent.role === 'team' && owner === e.agentId && !done)
+  if (running.length && !e.isAborted) return
   agent.done = true
+  for (const [name, member] of running) {
+    agents.delete(name)
+    forks.delete(member.agentId)
+    await $.tool.call({ tool: 'TaskStop', task_id: member.agentId }).catch(() => undefined)
+  }
+  const stopped = running.length ? `\n\nstopped ${running.map(([, { name }]) => name).join(', ')}` : ''
   if (agent.role === 'reader') return report($, agent, `fork ${agent.name} ${e.isAborted ? `failed: ${e.reason}` : `done: ${e.answer ?? ''}`}`)
   const fork = forks.get(e.agentId)
   if (!fork) return
@@ -133,7 +140,7 @@ export async function landTurn($, e) {
   queues.set(fork.tree.repo, landing.catch(() => undefined))
   const result = await landing.catch((error) => ({ state: 'escalated', reason: error.message }))
   const text = result.state === 'landed' ? `fork ${fork.name} landed${result.sha ? ` ${result.sha}` : ''}${result.note ? `: ${result.note}` : ''}` : `fork ${fork.name} escalated: ${result.reason}`
-  await report($, agent, e.answer ? `${text}\n\n${e.answer}` : text)
+  await report($, agent, `${e.answer ? `${text}\n\n${e.answer}` : text}${stopped}`)
 }
 
 const readerMayNot = (tool) => READER_DENIED.includes(tool) || (tool.startsWith('mcp__') && /write/i.test(tool.split('__').slice(2).join('__')))

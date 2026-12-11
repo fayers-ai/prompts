@@ -8,10 +8,11 @@ export async function load(repo: string) {
 	const spawned: any[] = [];
 	const appended: string[] = [];
 	const sent: any[] = [];
+	const called: any[] = [];
 	const run = (argv: string[], { cwd }: { cwd: string }) =>
 		new Promise((resolve) => execFile(argv[0], argv.slice(1), { cwd }, (error, stdout, stderr) => resolve({ exitCode: error ? 1 : 0, stdout, stderr })));
 	const $ = {
-		tool: { register: async () => {} },
+		tool: { register: async () => {}, call: async (request: any) => (called.push(request), {}) },
 		command: { register: async () => {} },
 		ui: { invalidate: () => {} },
 		clock: { now: async () => 0 },
@@ -36,6 +37,7 @@ export async function load(repo: string) {
 	const fork = (input: object) => call("fork", input);
 	const resume = (input: object) => call("fork_resume", input);
 	const finish = (agentId: string, answer = "done") => Promise.all(mod.fire("turn.complete", $, { agentId, answer, isAborted: false, reason: "answer" }));
+	const abort = (agentId: string, reason = "cancelled") => Promise.all(mod.fire("turn.complete", $, { agentId, isAborted: true, reason }));
 	const list = async (agentId?: string) => (await Promise.all(mod.fire("tool.call", $, { tool: "mcp__fai__fork_list", agentId }))).at(-1);
-	return { plugin: mod.plugin, spawned, appended, sent, use, fork, resume, finish, list };
+	return { plugin: mod.plugin, spawned, appended, sent, called, use, fork, resume, finish, abort, list };
 }
