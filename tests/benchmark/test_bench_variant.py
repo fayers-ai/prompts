@@ -384,6 +384,22 @@ def test_build_drop_removes_the_rules_from_a_separately_keyed_source(
     )
 
 
+def test_build_drop_all_removes_every_rule(
+    repo: Path, fake_subprocess: FakeSubprocess
+) -> None:
+    fake_subprocess.on(
+        "ls-files", stdout=f"tracked.txt\0{RULES}/one.md\0{RULES}/two.md\0"
+    )
+    for name in ("one", "two"):
+        (repo / RULES).mkdir(parents=True, exist_ok=True)
+        (repo / RULES / f"{name}.md").write_text(name)
+
+    bare = variants.build("b", WORKTREE, ("pi",), (), drop=("all",), repo=repo)
+
+    assert not list((bare.src / RULES).glob("*.md"))
+    assert (bare.src / "tracked.txt").read_text() == "one"
+
+
 @pytest.mark.parametrize("name", ["../outside", "sub/inner"])
 def test_build_drop_rejects_a_name_that_is_not_a_plain_rule(
     repo: Path, fake_subprocess: FakeSubprocess, name: str

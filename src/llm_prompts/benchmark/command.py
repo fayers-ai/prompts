@@ -88,7 +88,10 @@ PINNED_RULES = frozenset({"stop-on-fail"})
 def _unpinned_rules(names: Sequence[str] | None) -> tuple[str, ...]:
     if pinned := PINNED_RULES.intersection(names or ()):
         raise ValueError(f"{', '.join(sorted(pinned))}: pinned, never demoted")
-    return tuple(dict.fromkeys(names or ()))
+    kept = tuple(dict.fromkeys(names or ()))
+    if variants.ALL_RULES in kept and len(kept) > 1:
+        raise ValueError(f"'{variants.ALL_RULES}' must be the only --b-drop name")
+    return kept
 
 
 def _features(names: Sequence[str] | None) -> tuple[str, ...]:
@@ -449,7 +452,7 @@ def _build_report(
             options.b_drop,
             {scenario.id: scenario.covers for scenario in planned},
         )
-        if options.b_drop
+        if options.b_drop and options.b_drop != (variants.ALL_RULES,)
         else None,
         options.min_pass_rate if options.absolute else None,
         breaches,
