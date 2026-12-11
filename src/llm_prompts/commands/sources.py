@@ -5,11 +5,10 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from llm_prompts.size.guard import Artifact
 
 from llm_prompts import cli
@@ -141,11 +140,33 @@ def _print_parked_state(artifacts: list[Artifact]) -> None:
         print(line)
 
 
+def _cwd_checkout_prompts(roots: list[Path]) -> Path | None:
+    """Return the cwd checkout's prompts dir when it is not among `roots`.
+
+    Args:
+        roots: The prompts directories being measured.
+    """
+    for parent in (Path.cwd(), *Path.cwd().parents):
+        candidate = parent / "src" / "llm_prompts" / "prompts"
+        if candidate.is_dir():
+            resolved = [root.resolve() for root in roots]
+            return None if candidate.resolve() in resolved else candidate
+    return None
+
+
 def _run_size_check() -> None:
     """Run the prompt-size guard against the full checked union and report."""
     from llm_prompts.size.guard import check as run_size_check
 
-    result = run_size_check(cli._size_guard_roots())
+    roots = cli._size_guard_roots()
+    print(f"Measuring: {', '.join(str(root) for root in roots)}")
+    other = _cwd_checkout_prompts(roots)
+    if other is not None:
+        print(
+            f"Warning: the current directory holds a different llm-prompts checkout ({other}). It is not measured.",
+            file=sys.stderr,
+        )
+    result = run_size_check(roots)
     print(result.report)
     if not result.passed:
         sys.exit(1)
