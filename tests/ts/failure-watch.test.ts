@@ -96,6 +96,7 @@ describe("failure-watch", () => {
 		const { ext, note } = await load(true);
 		await ext.fire("tool_result", failed("codemode", "Error: MUST NOT use `gh` to ready a PR in acme/widgets. MUST run `llm-prompts contribute ready 12`."));
 		await ext.fire("tool_result", bash("llm-prompts contribute ready 12", "not marked ready (blocked by MUST run the pr-review skill on the diff)\n\nCommand exited with code 1"));
+		await ext.fire("tool_result", failed("codemode", "Error: blocked. MUST use the `git-usage/tidy.md` skill part"));
 		assert.equal(await note(), undefined);
 		await ext.fire("tool_result", failed("codemode", "Error: MUST NOT write outside the worktree"));
 		assert.match((await note())!, /outside the worktree/);
