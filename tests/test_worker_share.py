@@ -183,3 +183,23 @@ def test_a_stream_on_a_non_blocking_pipe_writes_past_a_full_buffer() -> None:
     os.close(read_fd)
 
     assert received.decode() == text
+
+
+@pytest.mark.real_io
+def test_runs_under_different_tmpdirs_share_one_run_dir(tmp_path: Path) -> None:
+    code = "import worker_share; print(worker_share.RUN_DIR)"
+    dirs = set()
+    for name in ("a", "b"):
+        tmp = tmp_path / name
+        tmp.mkdir()
+        out = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=Path(__file__).parent,
+            env={**os.environ, "TMPDIR": str(tmp)},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        dirs.add(out.stdout.strip())
+    assert len(dirs) == 1
+    assert not next(iter(dirs)).startswith(str(tmp_path))

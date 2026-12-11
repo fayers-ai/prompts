@@ -8,7 +8,6 @@ import os
 import select
 import subprocess
 import sys
-import tempfile
 from collections.abc import Buffer
 from pathlib import Path
 from typing import IO, Any, TextIO
@@ -18,7 +17,8 @@ from xdist.scheduler import WorkStealingScheduling  # type: ignore[import-untype
 MIN_WORKERS = 2
 # node --test runs one file per core but one, so 3 on a 4-core host.
 MIN_NODE_FILES = 3
-RUN_DIR = Path(tempfile.gettempdir()) / f"llm-prompts-pytest-runs-{os.getuid()}"
+# A fixed local path: sessions set their own TMPDIR, and runs must see each other.
+RUN_DIR = Path("/tmp") / f"llm-prompts-pytest-runs-{os.getuid()}"
 
 _held: dict[Path, IO[str]] = {}
 
