@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { childReplyReader, FORK_TURN_EVENT, maxCallCost, registerSource, toolWatcherPrompt, watcherPrompt, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
+import { queueFindings, queuedFindings } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/queue/index.js";
 
 const FINDINGS = {
 	frustration: { quote: "you did it again", confidence: 0.9 },
@@ -625,5 +626,38 @@ describe("tool watchers", () => {
 		release("issue 7 tracks uv");
 		assert.match((await settle(note, /memory candidate/))!, /- memory candidate: "always use uv"/);
 		assert.ok(!fs.existsSync(record), "no child starts after session shutdown");
+	});
+});
+
+describe("maintenance queue", () => {
+	useEnv({ PI_CONTEXT_CHILD: undefined });
+	const outside = () => ({ maintenanceWatcher: true, watcherModel: "cheap/small", maintenanceDir: tempDir("maintained") });
+
+	test("queues a maintenance finding of a session outside maintenanceDir and sends it nothing", async () => {
+		const { agentDir, calls, turn, note } = await load(outside());
+		await turn("why is this broken again");
+		assert.equal(calls.length, 1);
+		assert.equal(await note(), undefined);
+		assert.deepEqual(queuedFindings(agentDir).map(({ cwd, kind, quote }) => ({ cwd, kind, quote })), [{ cwd: "/", kind: "ignored issue", quote: "why is this broken again" }]);
+	});
+
+	test("hides the maintenance_queue tool outside maintenanceDir", async () => {
+		const { ext } = await load(outside());
+		ext.pi.activeTools = ["read", "maintenance_queue"];
+		await ext.fire("session_start", { reason: "startup" }, ext.ctx);
+		assert.deepEqual(ext.pi.activeTools, ["read"]);
+	});
+
+	test("notes new queued findings to the maintaining session once, and lists them by kind and resolves them with maintenance_queue", async () => {
+		const { ext, agentDir } = await load({});
+		queueFindings(agentDir, "/repo", ["- ignored issue: \"a\"", "- setup problem: \"b\"", "- ignored issue: \"c\""]);
+		const [first, again] = [await ext.fire("before_agent_start", {}, ext.ctx), await ext.fire("before_agent_start", {}, ext.ctx)];
+		assert.match(JSON.stringify(first), /3 open maintenance findings[\s\S]*maintenance_queue/);
+		assert.doesNotMatch(JSON.stringify(again ?? ""), /maintenance findings/);
+		const listed = (await ext.callTool("maintenance_queue", { action: "list" })).content[0].text as string;
+		assert.match(listed, /ignored issue \(2\):\n.*"a".*\n.*"c"[\s\S]*setup problem \(1\):\n.*"b"/);
+		const [id] = queuedFindings(agentDir).map((each) => each.id);
+		await ext.callTool("maintenance_queue", { action: "resolve", ids: [id] });
+		assert.deepEqual(queuedFindings(agentDir).map(({ quote }) => quote), ["b", "c"]);
 	});
 });
