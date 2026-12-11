@@ -26,6 +26,8 @@ export type Run = {
 	/** The key of the work ask the run staffs. */
 	work?: string;
 	outcome?: string;
+	/** The first line of the run's last reply. */
+	replyLine?: string;
 	notify?: boolean;
 	ref?: string;
 	/** The `ref` the run's reply names, such as its PR URL. */
