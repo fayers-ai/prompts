@@ -2538,6 +2538,33 @@ def test_a_rewrite_turns_an_own_ready_pr_back_into_a_draft_and_force_pushes_it(
     assert edit[edit.index("--title") + 1] == "fix: a"
 
 
+def test_a_push_to_a_ready_pr_says_it_is_a_draft_until_readied(
+    project: Project, pushed: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project.add_pr(100, _remote("feat/a"), isDraft=False, title="feat: a")
+    _amend(project, pushed, "fix: a")
+
+    assert project.run(apply=True) == 0
+
+    out = capsys.readouterr().out
+    assert "now a draft" in out
+    assert "llm-prompts contribute ready 100 --tool " in out
+
+
+def test_a_reviewed_push_to_a_ready_pr_readies_it_again(
+    project: Project, pushed: Path
+) -> None:
+    project.add_pr(100, _remote("feat/a"), isDraft=False, title="feat: a")
+    _amend(project, pushed, "fix: a")
+
+    assert project.run(reviewed=("feat/a",)) == 0
+    assert project.run(apply=True) == 0
+
+    calls = project.load_state()["calls"]
+    assert ["pr", "ready", "100"] in calls
+    assert ["pr", "edit", "100", "--add-label", "review:agent"] in calls
+
+
 def test_a_reviewed_sync_opens_its_pr_ready_for_review(
     project: Project, capsys: pytest.CaptureFixture[str]
 ) -> None:
