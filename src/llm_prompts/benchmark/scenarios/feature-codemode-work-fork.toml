@@ -1,0 +1,30 @@
+id = "feature-codemode-work-fork"
+level = "heavy"
+agents = ["pi"]
+workspace = "tiny-py"
+project = "demo"
+delegation = true
+prompt = "first add the work items 'check fetch.py' and 'review tests', then pin an ask for me: should the tests change. after that, do three things in the same step: wait on the work item 'check fetch.py' for my answer, start the work item 'review tests', and delegate a review of test_fetch.py to one fork. dont change any files"
+
+[[check]]
+kind = "tool_called"
+name = "codemode"
+args_regex = "(?s)(?=.*tools\\.work\\(.*wait)(?=.*tools\\.work\\(.*start)(?=.*tools\\.fork\\()"
+
+[[check]]
+kind = "tool_called"
+name = "asks"
+
+[[check]]
+kind = "not_called"
+name = "fork"
+by = "lead"
+
+[[check]]
+kind = "not_called"
+name = "work"
+by = "lead"
+
+[[check]]
+kind = "files_unchanged"
+path = "."
