@@ -248,7 +248,7 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
 
 
 def claude_watchers_json() -> str:
-    """Return the memory and ``[[watchers]]`` keys of ``forks.json`` with each model a Claude Code one, as JSON."""
+    """Return the memory, ``[[watchers]]`` and compaction keys of ``forks.json`` with each model a Claude Code one, as JSON."""
     from ..config.settings import configured, configured_list
 
     config = with_overlay_watchers(read_config())
@@ -275,6 +275,8 @@ def claude_watchers_json() -> str:
             ]
             or None,
             "issueRepos": configured_list("work.issue_repos") or None,
+            "compactTurns": configured("session.compact_turns"),
+            "compactMinutes": configured("session.compact_minutes"),
         }
     )
     return (
