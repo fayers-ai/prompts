@@ -798,6 +798,8 @@ class TestCommitGuard:
         self, hook: RunHook, repo: Path, marker: str
     ) -> None:
         (repo / "justfile").unlink()
+        git = _with_remote(repo)
+        subprocess.run([*git, "tag", "v1.0"], check=True)
         (repo / ".git" / marker).mkdir()
         for command in ("git push --force-with-lease origin HEAD:pr", "git push"):
             blocked = hook("PreShell", command=command)
