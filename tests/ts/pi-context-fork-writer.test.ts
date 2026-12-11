@@ -302,6 +302,12 @@ describe("fork tool", () => {
 			assert.equal(git(repo, "rev-parse", "HEAD"), before);
 		});
 
+		test("a failed writer's stored result counts the kept branch's unpushed commits", async () => {
+			const { appended } = await fork({ task: "STUB_WRITE STUB_NO_OUTCOME", role: "writer", name: "unpushed" }, repo);
+			const stored = (appended.find(([type]) => type === "result-cap")?.[1] as { text: string }).text;
+			assert.match(stored, /\nbranch fork\/unpushed: 1 commit not on origin\/main or any origin branch: not pushed\]$/m);
+		});
+
 		test("with a target lands its commits on the target and leaves the session repo untouched", async () => {
 			const other = fs.realpathSync(tempDir("pi-context-target"));
 			after(() => fs.rmSync(other, { recursive: true }));
