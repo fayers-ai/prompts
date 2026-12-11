@@ -2757,6 +2757,19 @@ def test_a_branch_whose_just_fails_is_not_pushed_and_its_output_tail_is_shown(
     assert "early" not in out
 
 
+def test_a_branch_carrying_another_open_prs_commit_is_not_pushed(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _ready_worktree(project)
+    project.add_pr(50, "feat/other", commits=[["abc123", "feat: a"]])
+
+    assert project.run(apply=True) == 1
+
+    out = capsys.readouterr().out
+    assert project.remote_branches() == []
+    assert "feat/a: not pushed, it carries a commit of PR #50" in out
+
+
 def test_a_branch_sending_a_listed_name_to_a_public_remote_is_not_pushed(
     project: Project, isolated_config_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
