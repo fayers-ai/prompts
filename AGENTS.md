@@ -32,7 +32,8 @@ Rules, skills, workflows and agents live under `src/llm_prompts/prompts/`.
 - Pi checks `load_when` in the session, where `tool:` also matches a pi tool, for a rule with no roles or only `roles: lead`. With several conditions, install decides the `env:` and `tool:` ones and the session checks the one left. Every other case is decided at install. Pi's session also checks `cwd:<dir>`, which holds when the working directory is `<dir>` (`~` expanded) or inside it, or `<dir>` is empty, and `ui:none`, which holds in a session with no UI (print or JSON mode) or with `PI_CONTEXT_HEADLESS=1` set. Other condition kinds go to `conditional-rules.json` for another extension to check.
 - `roles:` (pi only) limits a rule to the roles in `_RULE_ROLES` in `install.py`. No `roles`, or `roles: all`, reaches every role.
 - `audience: main` keeps a rule out of `AGENTS.delegate.md`. `audience: writer` also keeps it out of `AGENTS.reader.md`.
-- `load_when` cannot be combined with `paths` or `audience: writer`. `audience` cannot be combined with `paths`. An unknown frontmatter value fails the install.
+  `audience: team` keeps it out of `AGENTS.reader.md` only, so readers and writers, which cannot fork, skip it.
+- `load_when` cannot be combined with `paths`, `audience: writer` or `audience: team`. `audience` cannot be combined with `paths`. An unknown frontmatter value fails the install.
 - A skill with `inject_at_start: true` in its `metadata` is injected as a `Startup block` at the start of a main session.
 - `read_when: tool:<command>` (one item or a list, like `load_when`) on a skill means running `<command>` needs the skill read first. Install writes `skill-commands.json` into each agent's skills directory, mapping each such command to `{"skill": <name>, "block": <bool>}` entries. `block` is true where the skill's `metadata` sets `block_command: true`.
 - An agent source with `rules` gets only those rules, and `omitClaudeMd: true` gets none.

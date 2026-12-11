@@ -1,5 +1,6 @@
 ---
 roles: lead, coordinator, reasoner
+audience: team
 targets: claude-code, pi
 ---
 

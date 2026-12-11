@@ -1063,7 +1063,8 @@ _AGENT_ROLES = tuple(
 _RULE_ROLES = frozenset({"lead", *_AGENT_ROLES})
 _MAIN_AUDIENCE = "main"
 _WRITER_AUDIENCE = "writer"
-_AUDIENCES = (_MAIN_AUDIENCE, _WRITER_AUDIENCE)
+_TEAM_AUDIENCE = "team"
+_AUDIENCES = (_MAIN_AUDIENCE, _WRITER_AUDIENCE, _TEAM_AUDIENCE)
 _LOAD_WHEN_PREFIX = "when:"
 _PATHS_PREFIX = "paths:"
 _MAIN_ONLY_KEY = "audience:main"
@@ -1134,9 +1135,9 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
 
     Raises:
         ValueError: A removed ``requires_*`` key is declared, ``audience`` is
-            not ``main`` or ``writer``, or is combined with ``paths``, or ``load_when`` is
+            not ``main``, ``writer`` or ``team``, or is combined with ``paths``, or ``load_when`` is
             empty, has ``env:`` or ``tool:`` without a value, is combined with
-            ``paths`` or ``audience: writer``, or has more than one other condition, or one with
+            ``paths`` or ``audience: writer`` or ``team``, or has more than one other condition, or one with
             ``roles`` other than ``lead``. A ``read_when`` or ``<target>_load_when``
             follows the same rules, and may also be ``[]``.
     """
@@ -1167,8 +1168,10 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
             )
         if "paths" in declared:
             raise ValueError(f"{label}: {key} cannot be combined with paths")
-        if audience == [_WRITER_AUDIENCE]:
-            raise ValueError(f"{label}: {key} cannot be combined with audience: writer")
+        if audience and audience[0] in (_WRITER_AUDIENCE, _TEAM_AUDIENCE):
+            raise ValueError(
+                f"{label}: {key} cannot be combined with audience: {audience[0]}"
+            )
         other = [
             c for c, (k, _, _) in zip(conditions, split) if k not in _LOAD_WHEN_KINDS
         ]
@@ -1245,7 +1248,7 @@ def _parse_roles(content: str, label: str) -> frozenset[str]:
         ``{"when:<condition>"}``, with ``pi_load_when`` replacing ``load_when``,
         plus ``main`` when ``audience: main`` keeps the rule out of delegates,
         when ``_split_conditions`` leaves a condition to the session, else the declared roles, or ``{"core"}`` when it declares
-        none or declares ``all``, plus the audience (``main`` or ``writer``),
+        none or declares ``all``, plus the audience (``main``, ``writer`` or ``team``),
         plus ``paths:<glob>`` for each ``paths`` glob.
 
     Raises:
@@ -2691,8 +2694,8 @@ class _PiRuleBundle:
         Args:
             delegate: Leave out the ``audience: main`` rules, for
                 ``AGENTS.delegate.md``.
-            reader: Also leave out the ``audience: writer`` rules, for
-                ``AGENTS.reader.md``.
+            reader: Also leave out the ``audience: writer`` and
+                ``audience: team`` rules, for ``AGENTS.reader.md``.
             writer: Keep only the ``audience: writer`` rules, for
                 ``AGENTS.writer.md``.
 
@@ -2701,7 +2704,7 @@ class _PiRuleBundle:
         """
         left_out = {
             *([_MAIN_AUDIENCE] if delegate or reader else []),
-            *([_WRITER_AUDIENCE] if reader else []),
+            *([_WRITER_AUDIENCE, _TEAM_AUDIENCE] if reader else []),
         }
         return normalize_whitespace(
             "\n\n".join(
@@ -3508,7 +3511,8 @@ def _install_pi_rule_files(bundle: _PiRuleBundle, rules_dir: Path) -> set[str]:
 def _install_pi_lead_rules(agent: _Agent, bundle: _PiRuleBundle) -> set[str]:
     """Write the global ``AGENTS.md`` holding the core and lead rules, and
     ``AGENTS.delegate.md`` holding them without the ``audience: main`` rules,
-    ``AGENTS.reader.md`` also without the ``audience: writer`` rules, and
+    ``AGENTS.reader.md`` also without the ``audience: writer`` and
+    ``audience: team`` rules, and
     ``AGENTS.writer.md`` holding only the ``audience: writer`` rules.
 
     Also writes the ``load_when`` rule list when any rule declares a condition.
