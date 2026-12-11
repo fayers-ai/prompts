@@ -72,6 +72,17 @@ GREEN: Write minimal code to pass -> test passes
 
 This is your tracer bullet - proves the path works end-to-end.
 
+To prove a test fails without the fix, MUST NOT use `git stash`, as worktrees share one stash list. Save the diff instead:
+
+```
+p=$(mktemp)                          # per-run path, not shared
+git add -N <fix paths>               # count new files too, skip the test
+git diff HEAD -- <fix paths> > "$p"  # save the fix, staged or not
+git apply -R "$p"                  # drop it, keep the new test
+<run the test>                       # must fail
+git apply "$p"                     # restore the fix
+```
+
 ### 3. Goal test
 
 - The tracer-bullet test is the goal test. Write only enough code to pass it, then refactor.
