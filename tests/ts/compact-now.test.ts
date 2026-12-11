@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { CONTINUE_MESSAGE as CD_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/cd.ts";
@@ -308,5 +309,42 @@ describe("long session nudge", () => {
 		} finally {
 			process.env.PI_CONTEXT_CHILD = "";
 		}
+	});
+});
+
+describe("compact_now scope inherited", () => {
+	const entries = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }].map((entry) => ({ ...entry, type: "message", message: { role: "user" } }));
+	const warmFork = (inherited: string | null) => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inherited-"));
+		const handshake = path.join(dir, "handshake.json");
+		fs.writeFileSync(handshake, JSON.stringify({ role: "writer", inherited, readMcp: [] }));
+		process.env.PI_CONTEXT_CHILD = handshake;
+		process.env.PI_CONTEXT_FORK_MODE = "warm";
+	};
+	useEnv({ PI_CONTEXT_FORK_MODE: "" });
+
+	test("is refused outside a warm fork", async () => {
+		const ext = await loadExtension("compact-now", { ctx: {} });
+		const result = await ext.callTool("compact_now", { instructions: "s", scope: "inherited" });
+		assert.equal(result.isError, true);
+		assert.match(result.content[0].text, /only in a warm fork/);
+	});
+
+	test("keeps the entries after the inherited one", async () => {
+		warmFork("b");
+		const again = await loadExtension("compact-now", { ctx: { compact: (options: any) => options.onComplete() } });
+		await again.callTool("compact_now", { instructions: "summary", scope: "inherited" });
+		await again.fire("turn_end", turnEnd);
+		const result = await beforeCompact(again, entries, "d");
+		assert.equal(result.compaction.firstKeptEntryId, "c");
+	});
+
+	test("keeps every entry when nothing was inherited", async () => {
+		warmFork(null);
+		const again = await loadExtension("compact-now", { ctx: { compact: (options: any) => options.onComplete() } });
+		await again.callTool("compact_now", { instructions: "summary", scope: "inherited" });
+		await again.fire("turn_end", turnEnd);
+		const result = await beforeCompact(again, entries, "d");
+		assert.equal(result.compaction.firstKeptEntryId, "a");
 	});
 });

@@ -2,11 +2,12 @@
 // A call refused for a missing reply is queued and runs when the run ends.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
 // Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
-// Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead in its required format)
+// Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead in its required format), PI_CONTEXT_FORK_MODE (scope inherited needs warm)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { CONTINUE_MESSAGE as CD_CONTINUE } from "./cd.ts";
 import { COMPACT_FAILED, CONTINUE_PREFIX, INSTRUCTIONS_DESCRIPTION, LONG_SESSION, noteText } from "./core/session/compact.js";
+import { firstOwnEntryId, isWarmFork, NOT_WARM } from "./pi-context/compact/inherited.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue } from "./pi-context/installed.ts";
 import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "./reload-now.ts";
@@ -16,6 +17,7 @@ const PARAMETERS = Type.Object({
 	instructions: Type.String({
 		description: INSTRUCTIONS_DESCRIPTION,
 	}),
+	scope: Type.Optional(Type.Literal("inherited", { description: "Only in a warm fork: the summary replaces only the context inherited from main, and your own work stays." })),
 });
 
 export const continueMessage = (unanswered?: string, done: string[] = []) =>
@@ -80,7 +82,8 @@ const unansweredText = (entries: Entry[]) => {
 
 export default function (pi: ExtensionAPI) {
 	let pendingSummary: string | undefined;
-	let requested: { instructions: string; unanswered?: string; done: string[] } | undefined;
+	let pendingScope: "inherited" | undefined;
+	let requested: { instructions: string; unanswered?: string; done: string[]; scope?: "inherited" } | undefined;
 	let deferred: string | undefined;
 	let callResultEntryId: string | undefined;
 	let shutDown = false;
@@ -118,9 +121,15 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_before_compact", (event) => {
 		const summary = pendingSummary;
+		const scope = pendingScope;
 		pendingSummary = undefined;
+		pendingScope = undefined;
 		if (summary === undefined || event.customInstructions !== summary) return;
 		const entries = event.branchEntries;
+		if (scope === "inherited") {
+			const firstKeptEntryId = firstOwnEntryId(entries);
+			return firstKeptEntryId === undefined ? { cancel: true } : { compaction: { summary, firstKeptEntryId, tokensBefore: event.preparation.tokensBefore } };
+		}
 		const callIndex = entries.findIndex((entry) => entry.id === callResultEntryId);
 		const entryAfterCall = callIndex < 0 ? undefined : entries[callIndex + 1];
 		const isLaterCut =
@@ -137,8 +146,9 @@ export default function (pi: ExtensionAPI) {
 		};
 	});
 
-	const startCompaction = (ctx: ExtensionContext, { instructions, unanswered, done }: { instructions: string; unanswered?: string; done: string[] }) => {
+	const startCompaction = (ctx: ExtensionContext, { instructions, unanswered, done, scope }: { instructions: string; unanswered?: string; done: string[]; scope?: "inherited" }) => {
 		pendingSummary = instructions;
+		pendingScope = scope;
 		notify(ctx, "Compaction started");
 		ctx.compact({
 			customInstructions: instructions,
@@ -149,6 +159,7 @@ export default function (pi: ExtensionAPI) {
 				}),
 			onError: (error) => {
 				pendingSummary = undefined;
+				pendingScope = undefined;
 				whileLive(() => {
 					notify(ctx, `Compaction failed: ${error.message}`, "error");
 					pi.sendUserMessage(`${COMPACT_FAILED}${error.message}. Continue the task.`, { deliverAs: "followUp" });
@@ -186,6 +197,7 @@ export default function (pi: ExtensionAPI) {
 		promptSnippet: "Compact the session context with a model-written summary",
 		parameters: PARAMETERS,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+			if (params.scope === "inherited" && !isWarmFork()) return { content: [{ type: "text", text: NOT_WARM }], details: {}, isError: true };
 			const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 			const unanswered = process.env.PI_CONTEXT_CHILD ? undefined : unansweredText(branch);
 			deferred = undefined;
@@ -193,7 +205,7 @@ export default function (pi: ExtensionAPI) {
 				deferred = params.instructions;
 				return { content: [{ type: "text", text: NO_REPLY }], details: {}, isError: true };
 			}
-			requested = { instructions: params.instructions, unanswered: unanswered?.text, done: doneActions(branch) };
+			requested = { instructions: params.instructions, scope: params.scope, unanswered: unanswered?.text, done: doneActions(branch) };
 			return {
 				content: [{ type: "text", text: "Compaction requested. The turn ends and pi compacts now, then sends a message to continue." }],
 				details: {},
