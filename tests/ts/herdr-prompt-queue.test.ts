@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { type LoadedExtension, loadExtension, useEnv } from "./helpers.ts";
-import { PASTE_WINDOW_MS, QUIET_MS } from "../../src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts";
+import { HERDR_ENTER_DELAY_MS, QUIET_MS } from "../../src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts";
 
 const PASTE = /^\x1b\[200~([\s\S]*)\x1b\[201~$/;
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 const flush = () => new Promise((done) => setImmediate(done));
+/** Sends a paste, then Enter after the delay `herdr agent prompt` uses. Returns whether the Enter was consumed. */
+const herdrPrompt = (text: string) => (key(paste(text)), mock.timers.tick(HERDR_ENTER_DELAY_MS), key("\r"));
 
 let inputs: Set<(data: string) => { consume?: boolean } | undefined>;
 let editor: string;
@@ -50,8 +52,7 @@ async function start() {
 const queueWhileIdle = async () => {
 	idle = true;
 	await start();
-	key(paste("from herdr"));
-	key("\r");
+	herdrPrompt("from herdr");
 };
 
 useEnv({ HERDR_ENV: "1", HC_TERMINAL_ID: undefined });
@@ -68,8 +69,7 @@ afterEach(() => mock.timers.reset());
 
 test("a paste then Enter while streaming is queued as a follow-up and the draft is restored", async () => {
 	await start();
-	assert.equal(key(paste("from herdr")), false);
-	assert.equal(key("\r"), true);
+	assert.equal(herdrPrompt("from herdr"), true);
 	assert.deepEqual(ext.pi.sent, [["from herdr", { deliverAs: "followUp" }]]);
 	assert.equal(editor, "draft");
 });
@@ -77,8 +77,7 @@ test("a paste then Enter while streaming is queued as a follow-up and the draft 
 test("a paste at a cursor inside the draft is queued and the draft is restored", async () => {
 	cursor = 2;
 	await start();
-	key(paste("from herdr"));
-	assert.equal(key("\r"), true);
+	assert.equal(herdrPrompt("from herdr"), true);
 	assert.deepEqual(ext.pi.sent, [["from herdr", { deliverAs: "followUp" }]]);
 	assert.equal(editor, "draft");
 });
@@ -116,8 +115,7 @@ test("a prompt queued during idle compaction is sent after a quiet period once c
 	idle = true;
 	await start();
 	await ext.fire("session_before_compact", { reason: "threshold" });
-	key(paste("from herdr"));
-	key("\r");
+	herdrPrompt("from herdr");
 	mock.timers.tick(QUIET_MS);
 	assert.deepEqual(ext.pi.sent, []);
 	await ext.fire("session_compact", { reason: "threshold" });
@@ -146,9 +144,17 @@ test("a paste followed by another key stays in the editor", async () => {
 test("an Enter after the window passes through", async () => {
 	await start();
 	key(paste("mine"));
-	mock.timers.tick(PASTE_WINDOW_MS + 1);
+	mock.timers.tick(HERDR_ENTER_DELAY_MS + 201);
 	assert.equal(key("\r"), false);
 	assert.equal(editor, "draftmine");
+	assert.deepEqual(ext.pi.sent, []);
+});
+
+test("an Enter right after a paste, before Herdr's delay, submits the paste with the draft", async () => {
+	await start();
+	key(paste(" https://example.com/pull/1"));
+	assert.equal(key("\r"), false);
+	assert.equal(editor, "draft https://example.com/pull/1");
 	assert.deepEqual(ext.pi.sent, []);
 });
 
@@ -207,8 +213,7 @@ test("a queued prompt shows a status line until it is sent", async () => {
 test("a prompt that arrives during compaction waits until compaction ends", async () => {
 	await start();
 	await ext.fire("session_before_compact", { reason: "threshold" });
-	key(paste("from herdr"));
-	key("\r");
+	herdrPrompt("from herdr");
 	assert.deepEqual(ext.pi.sent, []);
 	assert.match(lastStatus() ?? "", /herdr prompt queued/);
 	await ext.fire("session_compact", { reason: "threshold" });
@@ -219,8 +224,7 @@ test("a prompt that arrives during compaction waits until compaction ends", asyn
 test("a failed compaction also sends the waiting prompt", async () => {
 	await start();
 	await ext.fire("session_before_compact", { reason: "manual" });
-	key(paste("from herdr"));
-	key("\r");
+	herdrPrompt("from herdr");
 	assert.deepEqual(ext.pi.sent, []);
 	await ext.fire("session_compact_failed", { reason: "manual" });
 	await flush();

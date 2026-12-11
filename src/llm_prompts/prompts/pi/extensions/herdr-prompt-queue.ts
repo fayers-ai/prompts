@@ -3,9 +3,11 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { detach } from "./core/detached.js";
 
-export const PASTE_WINDOW_MS = 50;
+/** `herdr agent prompt` presses Enter 300ms after its paste, so a faster Enter is the user's. */
+export const HERDR_ENTER_DELAY_MS = 300;
+const HERDR_WINDOW_MS = [HERDR_ENTER_DELAY_MS - 50, HERDR_ENTER_DELAY_MS + 200];
 /** `hc send` presses Enter about 200ms after its paste. */
-const HC_PASTE_WINDOW_MS = 500;
+const HC_WINDOW_MS = [0, 500];
 export const QUIET_MS = 2000;
 const STATUS_KEY = "herdr-prompt-queue";
 const PASTE = /^\x1b\[200~([\s\S]*)\x1b\[201~$/;
@@ -50,12 +52,13 @@ export default function (pi: ExtensionAPI) {
 		unsubscribe?.();
 		unsubscribe = undefined;
 		const herdr = process.env.HERDR_ENV === "1";
-		const window = herdr ? PASTE_WINDOW_MS : process.env.HC_TERMINAL_ID ? HC_PASTE_WINDOW_MS : undefined;
+		const window = herdr ? HERDR_WINDOW_MS : process.env.HC_TERMINAL_ID ? HC_WINDOW_MS : undefined;
 		if (ctx.mode !== "tui" || window === undefined) return;
 		unsubscribe = ctx.ui.onTerminalInput((data) => {
 			const paste = held;
 			held = undefined;
-			if (paste && ENTER.test(data) && Date.now() - paste.at <= window) {
+			const gap = paste ? Date.now() - paste.at : -1;
+			if (paste && ENTER.test(data) && gap >= window[0] && gap <= window[1]) {
 				const now = ctx.ui.getEditorText();
 				if (now !== paste.draft) {
 					// shortcut: the restore puts the cursor at the end and expands [paste #N] markers inline, upgrade when pi exposes cursor and paste-marker APIs to extensions.
