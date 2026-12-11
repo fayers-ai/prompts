@@ -6,7 +6,12 @@ import { branchOf } from "./pi-context/branch.ts";
 const CWD_SECTION = "cwd";
 const MOVED_SECTIONS = [CWD_SECTION];
 const BUILT_IN_SECTIONS = new Set(["preamble", "tools", "rules", "docs", "addendum", "project_context", "skills", CWD_SECTION]);
-const FROZEN_SECTIONS = new Set([...BUILT_IN_SECTIONS].filter((name) => !["tools", "rules", ...MOVED_SECTIONS].includes(name)));
+// MCP extensions list their servers here and rewrite the list when a server connects or drops
+const LISTING_SECTIONS = new Set(["mcp_servers", "codemode", "human-mcp"]);
+const FROZEN_SECTIONS = new Set([
+	...[...BUILT_IN_SECTIONS].filter((name) => !["tools", "rules", ...MOVED_SECTIONS].includes(name)),
+	...LISTING_SECTIONS,
+]);
 
 type Message = {
 	role: string;
@@ -33,7 +38,8 @@ export function stabilizeSystemMessages(messages: Message[], options: Options): 
 				([name, text]) =>
 					text !== null
 						? !FROZEN_SECTIONS.has(name)
-						: !reAdded(name) &&
+						: !LISTING_SECTIONS.has(name) &&
+						!reAdded(name) &&
 						(!options.triggered || (message.timestamp ?? 0) <= options.since || BUILT_IN_SECTIONS.has(name)),
 			),
 		);
@@ -53,10 +59,39 @@ export function stabilizeMergedHead(messages: Message[], branchSystemMessages: M
 	return stabilized && [{ ...head, sections: getCurrentSystemMessage(stabilized as never)?.sections }, ...rest];
 }
 
+const asBlocks = (texts: string[]) => texts.map((text) => ({ type: "text", text }));
+const withBlocks = (message: Message, before: unknown[], after: unknown[]) => {
+	const text = typeof message.content === "string" ? (message.content ? [{ type: "text", text: message.content }] : []) : (message.content ?? []);
+	return { ...message, content: [...before, ...text, ...after] };
+};
+
+// The frozen listings hide a server that connects later, so its new lines go once into the first message after the change.
+// A line that is a prefix of a known line, such as a server listed before it connects, is not new.
+export function addLateServerLines(messages: Message[]): Message[] | undefined {
+	const known: string[] = [];
+	const addedBefore = new Map<number, string[]>();
+	let pending: string[] = [];
+	messages.forEach((message, index) => {
+		if (message.role !== "system" && pending.length > 0) {
+			addedBefore.set(index, pending);
+			pending = [];
+		}
+		if (message.role !== "system" || !message.sections) return;
+		for (const [name, text] of Object.entries(message.sections)) {
+			if (!LISTING_SECTIONS.has(name) || typeof text !== "string") continue;
+			const lines = text.split("\n").filter((line) => line.trim() && line !== `<${name}>` && line !== `</${name}>`);
+			const fresh = lines.filter((line) => !known.some((seen) => seen.startsWith(line)));
+			known.push(...fresh);
+			if (index > 0 && fresh.length > 0) pending.push(`<${name}>\n${fresh.join("\n")}\n</${name}>`);
+		}
+	});
+	if (addedBefore.size === 0) return undefined;
+	return messages.map((message, index) => (addedBefore.has(index) ? withBlocks(message, [], asBlocks(addedBefore.get(index)!)) : message));
+}
+
 // A startup turn can hold only custom messages, so the first custom message counts too and cwd never moves later.
 export function moveCwdToFirstUserMessage(messages: Message[]): Message[] | undefined {
 	const firstUser = messages.findIndex((message) => message.role === "user" || message.role === "custom");
-	const asBlocks = (texts: string[]) => texts.map((text) => ({ type: "text", text }));
 	const current = new Map<string, string | undefined>();
 	const initial: string[] = [];
 	const changedBefore = new Map<number, string[]>();
@@ -78,10 +113,6 @@ export function moveCwdToFirstUserMessage(messages: Message[]): Message[] | unde
 		}
 	});
 	if (firstUser < 0 || initial.length === 0) return undefined;
-	const withBlocks = (message: Message, before: unknown[], after: unknown[]) => {
-		const text = typeof message.content === "string" ? (message.content ? [{ type: "text", text: message.content }] : []) : (message.content ?? []);
-		return { ...message, content: [...before, ...text, ...after] };
-	};
 	return messages.flatMap((message, index) => {
 		if (index === firstUser || changedBefore.has(index))
 			return [withBlocks(message, index === firstUser ? asBlocks(initial) : [], asBlocks(changedBefore.get(index) ?? []))];
@@ -163,7 +194,8 @@ export default function (pi: ExtensionAPI) {
 							? [entry.systemMessage as Message]
 							: [],
 				);
-			stabilized = stabilizeSystemMessages(eventMessages, options) ?? stabilizeMergedHead(eventMessages, branchSystemMessages, options);
+			stabilized =
+				stabilizeSystemMessages(addLateServerLines(eventMessages) ?? eventMessages, options) ?? stabilizeMergedHead(eventMessages, branchSystemMessages, options);
 		}
 		const messages = moveCwdToFirstUserMessage(stabilized ?? eventMessages) ?? stabilized;
 		return messages && { messages: messages as typeof event.messages };
