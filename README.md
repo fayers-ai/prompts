@@ -140,7 +140,7 @@
 | src/llm\_prompts/guards/commit/worktree.py                               |       38 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit\_guard.py                                 |      152 |        5 |     97% |211, 261, 273, 325, 330 |
 | src/llm\_prompts/guards/full\_read.py                                    |      194 |        6 |     97% |121-122, 187-188, 263, 347 |
-| src/llm\_prompts/guards/gate.py                                          |       56 |        2 |     96% |     39-40 |
+| src/llm\_prompts/guards/gate.py                                          |       58 |        2 |     97% |     45-46 |
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/options.py                                       |       37 |        3 |     92% |34, 37, 41 |
@@ -287,7 +287,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      305 |        1 |     99% |       547 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       69 |        0 |    100% |           |
-| tests/conftest.py                                                        |      575 |       26 |     95% |191, 406-407, 410, 413, 416, 427, 483, 566-577, 582-584, 602-603, 617, 686-690, 785, 1020, 1060, 1070, 1258, 1285 |
+| tests/conftest.py                                                        |      576 |       26 |     95% |191, 406-407, 410, 413, 416, 427, 483, 566-577, 582-584, 602-603, 617, 686-690, 785, 1021, 1061, 1071, 1259, 1286 |
 | tests/contribute/optin/test\_issue\_repos\_opt\_in.py                    |       18 |        0 |    100% |           |
 | tests/contribute/test\_any\_repo.py                                      |      117 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
@@ -298,6 +298,8 @@
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
 | tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       104 |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
+| tests/guards/claude/test\_claude\_blocks.py                              |       86 |        0 |    100% |           |
+| tests/guards/claude/test\_gate.py                                        |        7 |        0 |    100% |           |
 | tests/guards/e2e/test\_gates.py                                          |       94 |        0 |    100% |           |
 | tests/guards/e2e/test\_skill\_gates.py                                   |       37 |        0 |    100% |           |
 | tests/guards/edits/test\_pi\_edit\_gates.py                              |       41 |        0 |    100% |           |
@@ -452,7 +454,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54758** |  **974** | **98%** |           |
+| **TOTAL**                                                                | **54854** |  **974** | **98%** |           |
 
 
 ## Setup coverage badge
