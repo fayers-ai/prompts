@@ -47,8 +47,8 @@ const checkInLine = (name: string, minutes: number, turns: number, passed: numbe
 export type Pool = "writer" | "reader";
 const POOLS: Pool[] = ["writer", "reader"];
 
-/** Each pool's fork limit, the forks running in it in the whole delegate tree when known, the work note, whether AFK is on, for the digest's slots note, and the work ask a resumed fork staffs. */
-export type Capacity = { limit: (pool: Pool) => number; live?: (pool: Pool) => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; queuedAsks?: () => string[]; workWakes?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
+/** Each pool's fork limit, the forks running in it in the whole delegate tree when known, the work note, whether AFK is on, the live-fork target the AFK staff line stays under, whether the load gate is closed (no staff line then), for the digest's slots note, and the work ask a resumed fork staffs. */
+export type Capacity = { limit: (pool: Pool) => number; live?: (pool: Pool) => number; workNote?: () => string; afk?: () => boolean; workFull?: () => boolean; target?: () => number; loadClosed?: () => boolean; queuedAsks?: () => string[]; workWakes?: () => boolean; resumedAsk?: (next: { name: string; task: string }, run: { name: string; task: string; work?: string }) => string | undefined };
 
 /** The free writer and reader slots. Without a live count, a pool counts the `running` forks of its roles, and the stubs built for it. */
 const freeSlots = (capacity: Capacity, running: { role: string; stub?: Pool | true }[]) => POOLS.map((pool) => Math.max(0, capacity.limit(pool) - (capacity.live?.(pool) ?? running.filter((run) => (typeof run.stub === "string" ? run.stub : ROLES[run.role as keyof typeof ROLES]?.writes ? "writer" : "reader") === pool).length)));
@@ -276,7 +276,9 @@ export class Background {
 	/** While AFK is on with a UI, a writer slot free and work below its cap, a newline and the line telling main it must staff each free writer slot, else "". */
 	private staffNote(running: { role: string; stub?: Pool | true }[]): string {
 		const capacity = this.capacity;
-		const [writer] = capacity?.afk?.() && !this.headless && !capacity.workFull?.() ? freeSlots(capacity, running) : [0];
+		const open = capacity?.afk?.() && !this.headless && !capacity.workFull?.() && !capacity.loadClosed?.();
+		const [free] = open ? freeSlots(capacity!, running) : [0];
+		const writer = Math.min(free, Math.max(0, (capacity?.target?.() ?? Infinity) - (POOLS.reduce((sum, pool) => sum + (capacity?.live?.(pool) ?? 0), 0) || running.length)));
 		return writer ? `\n${staffLine(writer, capacity!.queuedAsks?.() ?? [])}` : "";
 	}
 

@@ -80,6 +80,15 @@ PI_SETTINGS = (
     ),
     (
         "tuning",
+        "afk_target_forks",
+        10,
+        (
+            "Live forks the pi AFK note asks main to keep running, so free slots"
+            " above it are not staffed."
+        ),
+    ),
+    (
+        "tuning",
         "cache_miss_tokens",
         20_000,
         (
@@ -99,6 +108,7 @@ PI_COUNTS = (
     "tuning.warm_fork_max_tokens",
     "tuning.resume_rewind_tokens",
     "tuning.trim_step_tokens",
+    "tuning.afk_target_forks",
     "tuning.cache_miss_tokens",
 )
 FOLD_SHAPES = ("message", "result")

@@ -1295,6 +1295,7 @@ PI_FORK_DEFAULTS = {
     "resumeRewindTokens": 48_000,
     "trimStepTokens": 20_000,
     "maxLoadPerCore": 1.5,
+    "afkTargetForks": 10,
     "cacheMissTokens": 20_000,
     "bytesPerToken": 2.5,
 }
