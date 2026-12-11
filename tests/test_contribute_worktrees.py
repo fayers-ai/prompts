@@ -31,7 +31,7 @@ from llm_prompts.github.contribute import (
 from llm_prompts.guards.quality_scope import SINCE_FILE
 from llm_prompts.guards.receipts import add_review, review_key
 from llm_prompts.home import state_dir
-from llm_prompts.tools import repos, setup
+from llm_prompts.tools import auto_update, repos, setup
 
 pytestmark = pytest.mark.real_io
 
@@ -2141,6 +2141,34 @@ def test_a_ready_worktree_is_pushed_and_opens_a_draft_pr(
     ) == (100, "OPEN", tip, True, "origin/tester/contribute/feat/a")
     [pr] = project.load_state()["prs"].values()
     assert pr["headRefName"] == "tester/contribute/feat/a"
+
+
+def test_a_branch_sync_publishes_without_holding_the_record_or_update_lock(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project.ready_worktree("feat/a", "feat: a")
+    project.worktree("feat/b", "feat: b")
+    project.run(branch="feat/b")
+    publish_one = contribute._RepoSync.publish_one
+
+    def publish_while_another_run_edits(
+        sync: contribute._RepoSync, entry: WorktreeEntry, tip: str
+    ) -> None:
+        with worktrees.locked(project.record), auto_update.lock() as held:
+            assert held
+            entries = project.entries()
+            other = next(e for e in entries if e.branch == "feat/b")
+            entries[entries.index(other)] = other._replace(why="edited meanwhile")
+            worktrees.save_entries(project.record, entries)
+        publish_one(sync, entry, tip)
+
+    monkeypatch.setattr(
+        contribute._RepoSync, "publish_one", publish_while_another_run_edits
+    )
+
+    assert project.run(apply=True, only="feat/a") == 0
+    entries = {e.branch: e for e in project.entries()}
+    assert (entries["feat/a"].pr, entries["feat/b"].why) == (100, "edited meanwhile")
 
 
 @pytest.mark.parametrize(

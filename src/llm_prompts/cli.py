@@ -106,6 +106,7 @@ def _changes_installed_versions(args: argparse.Namespace) -> bool:
         args.command == "contribute"
         and args.contribute_command == "sync"
         and bool(args.apply)
+        and not args.only
     )
 
 

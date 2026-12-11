@@ -44,9 +44,16 @@ def test_a_lock_gives_up_once_the_wait_ends(
 
 def test_contribute_sync_apply_takes_the_update_lock() -> None:
     args = argparse.Namespace(
-        command="contribute", contribute_command="sync", apply=True
+        command="contribute", contribute_command="sync", apply=True, only=None
     )
     assert _changes_installed_versions(args)
+
+
+def test_a_branch_sync_takes_the_update_lock_only_while_it_edits_main() -> None:
+    args = argparse.Namespace(
+        command="contribute", contribute_command="sync", apply=True, only="feat/a"
+    )
+    assert not _changes_installed_versions(args)
 
 
 def test_the_reinstall_hook_does_not_wait_for_the_lock(
