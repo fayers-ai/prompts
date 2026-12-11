@@ -96,6 +96,9 @@ def agreeability_watcher(model: str | None = None) -> dict[str, Any]:
 WATCHER_SCOPES = ("lead", "maintenance")
 """Where a ``[[watchers]]`` entry runs: every lead session, or maintenance mode only."""
 
+WATCHER_TRIGGERS = ("turn", "user_message")
+"""When a ``[[watchers]]`` entry runs: at the end of each turn, or on each user message."""
+
 
 FINDINGS_ERROR = (
     "needs one [[watchers.findings]] table per finding, each with a name and"
@@ -154,6 +157,10 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
             errors.append(f"{where} {FINDINGS_ERROR}")
         if entry.get("scope", "lead") not in WATCHER_SCOPES:
             errors.append(f"{where} scope must be one of {', '.join(WATCHER_SCOPES)}")
+        if entry.get("trigger", "turn") not in WATCHER_TRIGGERS:
+            errors.append(
+                f"{where} trigger must be one of {', '.join(WATCHER_TRIGGERS)}"
+            )
         errors += _tool_errors(entry, names - {entry["name"]}, tooled, where)
         entry_type = entry.get("session_entry")
         if "session_entry" in entry and not (
@@ -231,6 +238,7 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
             "model": entry.get("model", ""),
             "budgetUsd": entry.get("budget_usd", 0),
             "scope": entry.get("scope", "lead"),
+            "trigger": entry.get("trigger", "turn"),
             "enabled": entry.get("enabled", True),
             "sessionEntry": entry.get("session_entry", ""),
             "context": entry.get("context", []),

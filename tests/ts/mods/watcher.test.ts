@@ -122,3 +122,12 @@ test("a dry work watcher logs its finding as would: in /watcher, adds no note an
 	globalThis.fetch = realFetch;
 	assert.equal(calls.length, 1);
 });
+
+test("a user-message watcher gets no turn", async () => {
+	const mod = await loadMod("index.js");
+	const { $, calls } = fakeSession({ watchers: [{ name: "tone", flags: { rude: "the user is rude." }, model: "haiku", trigger: "user_message" }] });
+	await Promise.all(mod.fire("session.start", $, {}));
+	await Promise.all(mod.fire("turn.complete", $, { agentId: "main" }));
+	await settle();
+	assert.equal(calls.length, 0);
+});

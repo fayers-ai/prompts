@@ -6,7 +6,7 @@
 // Runs the watchers of the registry in core/watcher/: the built-in maintenance watcher (maintenance mode only), frustration watcher and memory watcher (any lead session), the built-in distill watcher, and each custom one from `[[watchers]]` in config.toml. A tool watcher (one with tools and an after watcher) runs as a `pi -p` child with only its MCP tools on each turn its after watcher flagged, and that watcher's findings are held and sent with its findings, or alone when it finds nothing. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model (or per watcher with `isolate`) with its cost split evenly between the watchers it serves, adding the text of each context source a watcher names, and asking an unparsable shared reply again for each watcher alone, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and sends them at once as a saved session message, which wakes an idle lead for a maintenance finding and waits for the next turn for a memory candidate. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals.
 // Commands: /watcher (each watcher's state, spend and recent findings)
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
-// Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), frustrationWatcher, frustrationWatcherModel and frustrationWatcherBudgetUsd, and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, workWatcher, workWatcherModel, workWatcherBudgetUsd and workWatcherDryRun (default true), agreeabilityWatcher, agreeabilityWatcherModel and agreeabilityWatcherBudgetUsd, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, enabled, model, budgetUsd, context, isolate, dryRun, tools, after, task and before), in pi-context/forks.json
+// Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), frustrationWatcher, frustrationWatcherModel and frustrationWatcherBudgetUsd, and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, workWatcher, workWatcherModel, workWatcherBudgetUsd and workWatcherDryRun (default true), agreeabilityWatcher, agreeabilityWatcherModel and agreeabilityWatcherBudgetUsd, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, trigger, enabled, model, budgetUsd, context, isolate, dryRun, tools, after, task and before), in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which is not watched), PI_WATCHER_PI (the command a tool watcher's child runs in place of pi, for tests)
 import path from "node:path";
@@ -187,11 +187,11 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 		return over.length && kept.length ? affordable(model, kept, turn, known, prompt) : kept;
 	};
 
-	/** The calls to make for one turn: one per group, each with the watchers on it that are on and `ready`. */
-	const callsFor = (ctx: ExtensionContext, turn = "", ready = (_watcher: Watcher) => true) => {
+	/** The calls to make for one turn or user message, by `trigger`: one per group, each with the watchers on it that are on and `ready`. */
+	const callsFor = (ctx: ExtensionContext, turn = "", trigger: Watcher["trigger"] = "turn", ready = (_watcher: Watcher) => true) => {
 		const byModel = new Map<string, { model: Model; watchers: Watcher[] }>();
 		for (const watcher of registry()) {
-			const model = !watcher.after && !watcher.actions.length && !skipsTurn(watcher, turn) && ready(watcher) && watching(ctx, watcher) ? watcherModel(ctx, watcher) : undefined, key = groupKey(watcher);
+			const model = watcher.trigger === trigger && !watcher.after && !watcher.actions.length && !skipsTurn(watcher, turn) && ready(watcher) && watching(ctx, watcher) ? watcherModel(ctx, watcher) : undefined, key = groupKey(watcher);
 			if (model) byModel.set(key, { model, watchers: [...(byModel.get(key)?.watchers ?? []), watcher] });
 		}
 		return [...byModel.values()];
@@ -252,23 +252,22 @@ function watchTurns(pi: ExtensionAPI) {
 		if (call.failure && !retried) notices.push(`${group.map(({ label }) => label).join(" and ")} call failed: ${call.failure}`);
 	};
 
+	/** Asks each call's watchers about a turn or user message and keeps their findings. */
+	const ask = (ctx: ExtensionContext, calls: ReturnType<typeof callsFor>, turn: string) => Promise.all(calls.map((call) => askTurn(pi, ctx, budgets, call, turn).then((results) => { for (const { watchers: group, call: result, retried } of results) take(ctx, group, result, retried, turn); })));
 	/** Sends the delta up to the last settle when a user message came before it and no call is running, then checks again once the calls end. */
 	const check = (ctx: ExtensionContext) => {
 		if (inFlight) return;
 		const [turn, spoke] = [delta.splice(0, settled).join("\n"), settledSpoke];
 		[settled, settledSpoke] = [0, false];
-		const calls = spoke ? callsFor(ctx, turn, turns.spoke(registry())) : [];
+		const calls = spoke ? callsFor(ctx, turn, "turn", turns.spoke(registry())) : [];
 		if (!calls.length) return deliver();
 		inFlight = true;
-		detach(() =>
-			Promise.all(calls.map((call) => askTurn(pi, ctx, budgets, call, turn).then((results) => { for (const { watchers: group, call: result, retried } of results) take(ctx, group, result, retried, turn); }))).then(() => {
-				inFlight = false;
-				deliver();
-				check(ctx);
-			}),
-		)();
+		detach(() => ask(ctx, calls, turn).then(() => { inFlight = false; deliver(); check(ctx); }))();
 	};
 
+	/** Asks the user-message watchers about each user message in the background as it arrives, one message at a time so each call sees the budget the last one spent, so their findings steer the same run. */
+	let asking: Promise<unknown> = Promise.resolve();
+	pi.on("input", (event, ctx) => { const message = event.source === "extension" ? "" : deltaLine({ role: "user", content: event.text }); if (!message) return; const next = asking.then(() => { const calls = callsFor(ctx, message, "user_message"); return calls.length ? ask(ctx, calls, message).then(deliver) : undefined; }); asking = next.catch(() => undefined); detach(() => next)(); });
 	pi.on("agent_before_settle", (_event, ctx) => {
 		[settled, settledSpoke, userSpoke] = [delta.length, settledSpoke || userSpoke, false];
 		check(ctx);
