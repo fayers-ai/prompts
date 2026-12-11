@@ -92,6 +92,10 @@ _SKIPPED_RUN = (
 )
 
 
+_UNSAFE_CD = re.compile(r"^-|[$`~*?\[\]{}\\]")
+_REDIRECT_TAIL = re.compile(r"\s(>>?\s*([\w./+-]+))(?:\s+2>&1)?\s*$")
+
+
 _UNPARSED_RUN = "\0unparsed"
 
 
@@ -220,19 +224,34 @@ class CommitGuard(GatePlugin):
     def _skip(self, command: str, workspace_roots: list[str]) -> HookResult | None:
         """Return a replacement command that skips a test run by itself where the same command last passed on the same files and tool versions."""
         commands = _parse(command)
-        if not commands or len(commands) > 1 or _UNCHAINED.search(command):
+        if not commands or len(commands) > 2 or _UNCHAINED.search(command):
             return None
-        run = _gate_run(commands, 0, workspace_roots, command)
+        index, head = len(commands) - 1, ""
+        if index:
+            cd = commands[0]
+            if (
+                cd.name != "cd"
+                or len(cd.words) != 1
+                or _UNSAFE_CD.search(cd.words[0])
+                or command.count("&&") != 1
+            ):
+                return None
+            head = command.split("&&", 1)[0].rstrip() + " && "
+        run = _gate_run(commands, index, workspace_roots, command)
+        redirects = commands[index].redirect_outputs
+        found = _REDIRECT_TAIL.search(command)
         if (
             not run
-            or commands[0].redirect_outputs
+            or bool(redirects) != bool(found)
+            or (found and shlex.split(found[2]) != redirects)
             or not ReceiptStore().fresh(
                 run[0], _run_fingerprint(run[0]), _run_key(*run)
             )
         ):
             return None
+        tail = command[found.start() :].rstrip() if found else ""
         return HookResult(
-            updated_input={"command": _SKIPPED_RUN},
+            updated_input={"command": head + _SKIPPED_RUN + tail},
             fallback_notes=[
                 "MUST NOT run the tests again: they already passed on these exact files and tool versions."
             ],
