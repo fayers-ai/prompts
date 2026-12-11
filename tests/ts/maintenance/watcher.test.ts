@@ -104,6 +104,19 @@ describe("maintenance watcher", () => {
 		assert.equal(calls.length, before);
 	});
 
+	test("attaches a frustration finding to the request that first carries an idle user message", async () => {
+		const { ext, sent, release } = await load({ frustrationWatcher: true, frustrationWatcherModel: "cheap/small" }, true);
+		const idle = Object.assign(Object.create(ext.ctx), { isIdle: () => true });
+		await ext.fire("input", { text: "you did it again", source: "interactive" }, idle);
+		const start = ext.fire("before_agent_start", { prompt: "you did it again" }, idle);
+		await new Promise((resolve) => setImmediate(resolve));
+		await release();
+		const result = (await start) as { message: { customType: string; content: string } };
+		assert.match(result.message.content, /frustration: "you did it again"/);
+		assert.equal(result.message.customType, "failure-watch");
+		assert.equal(sent().length, 0);
+	});
+
 	test("asks about a user message only once the last one's call is charged, so the budget holds", async () => {
 		const { ext, calls, release } = await load({ frustrationWatcher: true, frustrationWatcherModel: "cheap/small", frustrationWatcherBudgetUsd: 0.01 }, true);
 		await ext.fire("input", { text: "you did it again", source: "interactive" }, ext.ctx);
