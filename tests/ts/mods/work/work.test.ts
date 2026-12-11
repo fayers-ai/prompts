@@ -70,3 +70,23 @@ test("an ask waiting on its PR ends once the PR merges, with a note on the next 
 	const submitted = await submit("next");
 	assert.ok(submitted.context.includes("work: done fix-login, its PRs merged."));
 });
+
+test("an ask with only an issue link waits on the issue and is started to close out once it closes", async () => {
+	let state = "OPEN";
+	const { work, submit, turn } = await session({ maxWork: 1 }, () => state);
+	await work({ action: "add", key: "upstream-fix", text: "wait for the upstream fix", ref: "https://github.com/acme/lib/issues/9" });
+	assert.equal(await work({ action: "wait", key: "upstream-fix", on: "pr" }), "waiting on its issues to close: upstream-fix.");
+	await turn();
+	assert.equal(await work({ action: "list" }), "WAITING upstream-fix: wait for the upstream fix\n  issue acme/lib#9");
+	state = "CLOSED";
+	await turn();
+	assert.equal(await work({ action: "list" }), "DOING upstream-fix: wait for the upstream fix\n  issue acme/lib#9");
+	const submitted = await submit("next");
+	assert.ok(submitted.context.includes("work: started upstream-fix to close it out, its issues closed. MUST end it with work done or work drop, or pick up the fix."));
+});
+
+test("an ask cannot wait on an issue that is already closed", async () => {
+	const { work } = await session({ maxWork: 1 }, () => "CLOSED");
+	await work({ action: "add", key: "upstream-fix", text: "wait for the upstream fix", ref: "https://github.com/acme/lib/issues/9" });
+	assert.equal(await work({ action: "wait", key: "upstream-fix", on: "pr" }), "upstream-fix: acme/lib#9 did not read open.");
+});
