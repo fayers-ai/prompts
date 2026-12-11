@@ -9,7 +9,7 @@ const LABEL = String.raw`\[(?<label>(?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]`;
 const DESTINATION = String.raw`(?:<(?<angled>[^<>\n]*)>|(?<bare>(?:[^()\s]|\([^()\s]*\))+))`;
 const LINK = String.raw`(?<image>!?)${LABEL}(?:\(\s*${DESTINATION}${TITLE}\s*\)|\[(?<ref>[^\[\]\n]*)\])?`;
 const AUTOLINK = String.raw`<(?<autolink>[a-zA-Z][a-zA-Z0-9+.-]*:[^<>\s]*)>`;
-const TRAILING_PUNCTUATION = String.raw`[.,:;!?'"*_~]*`;
+const TRAILING_PUNCTUATION = `[.,:;!?'"*_~]*`;
 const BARE_URL = String.raw`(?<url>https?:\/\/(?:[^\s<()]|\([^\s<()]*\))+?)(?=${TRAILING_PUNCTUATION}(?:[\s<)]|$))`;
 const ONLY_TRAILING_PUNCTUATION = new RegExp(`^${TRAILING_PUNCTUATION}$`);
 const CODE_OR_DEFINITION = new RegExp(`${CODE}|${DEFINITION}`, "g");
