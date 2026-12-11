@@ -7,8 +7,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
-import { type AgentToolResult, defineTool, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
-import { type Static, Type } from "typebox";
+import { type AgentToolResult, defineTool, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { type Static, type TSchema, Type } from "typebox";
 import { detach } from "../core/detached.js";
 import { errorMessage } from "../core/value/index.js";
 import { Background, type Pool, RESULTS_TYPE } from "./background.ts";
@@ -26,7 +26,7 @@ import { stateDir } from "./state/dir.ts";
 import { branchOf } from "./branch.ts";
 import { budgetTurns, startTurns, TURNS_PARAM, watchBudget } from "./forks/budget.ts";
 import { watchContext } from "./forks/steer/context-trim.ts";
-import { attachWork, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts";
+import { attachWork, staffedBy, withWorkKeyHint, workKeyHint } from "./forks/steer/work-hint.ts";
 import { cacheKeyOf } from "./forks/cache/warmup.ts";
 import { resolveAgent, withAgentSkills } from "./forks/agent.ts";
 import { resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
@@ -305,7 +305,16 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${toolCallId}`, role, tree, target: run.target ?? run.cwd, model: cold ? (run.model ?? (ctx.model && `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}`)) : run.model, files: run.files, mode: cold ? "cold" : "resume" }, { message, resume: !cold, stagger: cacheLeftMs(run) === 0 });
 		return { content: [{ type: "text" as const, text: `continued fork ${run.name}${cold ? ` cold with a summary: ${context <= warmMax() ? `its cache expired and it holds ~${thousands(context)} tokens, over ${thousands(idleResumeMax())}` : `it holds ~${thousands(context)} tokens, over ${thousands(warmMax())}`}` : ""} (background)${upgrade ? " as a writer" : ""}` }], details: { name: run.name, runId: run.id } };
 	}
-	pi.registerTool({
+	/** Registers a tool whose `name` may be a work ask key that exactly one fork staffs: it acts on that fork and says so first in its result. */
+	function registerStaffed<T extends TSchema, D>(tool: ToolDefinition<T, D>) {
+		pi.registerTool({ ...tool, async execute(callId, params, ...rest) {
+			const named = params as { name: string };
+			const staffed = staffedBy(registry.all(), named.name);
+			const result = await tool.execute(callId, (staffed ? { ...params, name: staffed.fork } : params) as typeof params, ...rest);
+			return staffed ? { ...result, content: [{ type: "text" as const, text: `${staffed.note}: ${result.content[0].type === "text" ? result.content[0].text : ""}` }, ...result.content.slice(1)] } : result;
+		} });
+	}
+	registerStaffed({
 		name: "fork_cancel",
 		label: "Fork cancel",
 		description: "Stop a live background fork by name, or drop the task fork_resume queued for it first, also one a finished fork kept. A writer's worktree stays where it is.",
@@ -325,7 +334,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			return { content: [{ type: "text", text: [`cancelled fork ${run.name}${run.worktree ? ` (worktree ${run.worktree} kept)` : ""}`, run.dropped].filter(Boolean).join(" ") }], details: { name: run.name } };
 		},
 	});
-	pi.registerTool({
+	registerStaffed({
 		name: "fork_resume",
 		label: "Fork resume",
 		description:
@@ -363,7 +372,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			return { content: [{ type: "text", text: `resumed fork ${run.name} (background)` }], details: { name: run.name, runId: run.id } };
 		},
 	});
-	pi.registerTool({
+	registerStaffed({
 		name: "fork_steer",
 		label: "Fork steer",
 		description: "Send a message to a live background fork. It reaches the fork after its current tool calls, before its next model call. A finished fork instead resumes in the background with the message as its new task, at priority when given. A fork whose last prompt ended before it replied queues the message as its next task.",

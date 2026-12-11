@@ -15,3 +15,11 @@ export const attachWork = (registry: Registry, name: string, work?: string) => {
 	const running = work !== undefined && registry.live().find((live) => !live.stub && live.name === name);
 	if (running) registry.update(running.id, { work });
 };
+
+/** The one fork that staffs the work ask `key`, when no fork is named `key` and exactly one fork name staffs it, with a note saying so. */
+export const staffedBy = (runs: Run[], key: string): { fork: string; note: string } | undefined => {
+	const real = runs.filter((run) => !run.stub);
+	if (real.some((run) => run.name === key)) return undefined;
+	const forks = [...new Set(real.filter((run) => run.work === key).map((run) => run.name))];
+	return forks.length === 1 ? { fork: forks[0], note: `fork ${forks[0]} staffs ask ${key}` } : undefined;
+};
