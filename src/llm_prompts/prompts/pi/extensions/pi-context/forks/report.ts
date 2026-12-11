@@ -34,7 +34,9 @@ export const briefReason = (reason = ""): string => {
 export function describeLanding(landing: Landing, tree: Worktree, full = false): string {
 	if (landing.state === "escalated") {
 		if (landing.removed) return full ? `escalated: ${landing.reason}\nworktree removed: clean` : "worktree removed: clean";
-		return full ? `escalated: ${landing.reason}\nworktree kept at ${tree.path} on branch ${tree.branch}` : `kept worktree: ${briefReason(landing.reason)}`;
+		if (!full) return `kept worktree: ${briefReason(landing.reason)}`;
+		const unpushed = landing.unpushed?.count ? `\nbranch ${tree.branch}: ${landing.unpushed.count} commit${landing.unpushed.count === 1 ? "" : "s"} not on ${landing.unpushed.upstream} or any ${PUSH_REMOTE} branch: not pushed` : "";
+		return `escalated: ${landing.reason}\nworktree kept at ${tree.path} on branch ${tree.branch}${unpushed}`;
 	}
 	return [landing.sha ? `landed ${landing.sha.slice(0, 9)}` : "nothing to land", landing.note].filter(Boolean).join("; ");
 }

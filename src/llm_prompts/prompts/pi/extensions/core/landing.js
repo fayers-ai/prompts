@@ -32,6 +32,7 @@ const SQUASH_SUFFIX = / \(#\d+\)$/;
  * @property {string} [reason]
  * @property {string} [note]
  * @property {boolean} [removed] The fork left the worktree clean, so it and its branch were removed.
+ * @property {{ count: number, upstream: string }} [unpushed] For a kept worktree: how many commits of its branch neither the upstream nor a `PUSH_REMOTE` branch holds.
  */
 /**
  * @typedef {object} LandOptions
@@ -183,6 +184,12 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 	/** Whether the base is the `PUSH_REMOTE` branch of the fork branch's name and a prune fetch finds it gone, or the fetch fails. @param {Worktree} tree */
 	const ownRemoteGone = async (tree) => tree.base === `${PUSH_REMOTE}/${tree.branch}` && ((await git(checkoutOf(tree), "fetch", "-q", "--prune", PUSH_REMOTE)).code !== 0 || !(await existing(checkoutOf(tree), tree.base)).length);
 
+	/** How many of the fork's own commits neither the upstream nor a `PUSH_REMOTE` branch holds. @param {Worktree} tree */
+	async function unpushedOf(tree) {
+		const up = await upstream(tree.repo);
+		return { count: Number(await gitOut(tree.repo, "rev-list", "--count", `refs/heads/${tree.branch}`, "--not", ...(await existing(tree.repo, up)), ...(await notOwn(tree.repo, tree)), `--remotes=${PUSH_REMOTE}`)) || 0, upstream: up };
+	}
+
 	/** Removes the worktree and its branch when the fork left no changes besides untracked `.context` files, every commit in it is on the remote, and a base that is the fork branch's remote branch still exists. Records the accepted tip of the fork branch's `PUSH_REMOTE` branch as `pushedTip`, so a resume continues from it. @param {Worktree} tree */
 	async function dropIfClean(tree) {
 		if (!(await exists(tree.path)) || (await ownRemoteGone(tree))) return false;
@@ -292,7 +299,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 	/** Lands the worktree's commits on its main checkout now, without a queue. Never pushes. @param {LandOptions} options @returns {Promise<Landing>} */
 	async function landNow({ tree, first, privateNames: extraNames, signal, rebase }) {
 		/** @param {string} reason @returns {Promise<Landing>} */
-		const escalate = async (reason) => ({ state: "escalated", reason, removed: await dropIfClean(tree) });
+		const escalate = async (reason) => ((await dropIfClean(tree)) ? { state: "escalated", reason, removed: true } : { state: "escalated", reason, removed: false, unpushed: await unpushedOf(tree) });
 		if (signal?.aborted) return escalate(CANCELLED);
 		if (first.type === "fork-failed") return escalate(`fork failed: ${first.reason}`);
 		if (first.type === "fork-blocked") return escalate(`fork is blocked: ${first.reason}`);
