@@ -325,6 +325,15 @@ describe("fork tool", () => {
 			assert.equal(forkDirs().some((dir) => String(dir).includes("badtier")), false);
 		});
 
+		test("a missing target names the sibling directories whose names contain its name", async () => {
+			const parent = fs.realpathSync(tempDir("pi-context-guess"));
+			after(() => fs.rmSync(parent, { recursive: true }));
+			fs.mkdirSync(path.join(parent, "prompts-ci"));
+			fs.mkdirSync(path.join(parent, "other"));
+			const { tool } = await fork({ task: "STUB_INSPECT", name: "guess", target: path.join(parent, "ci") }, repo);
+			assert.match(String(tool), new RegExp(`target ${path.join(parent, "ci")} does not exist\\. Did you mean ${path.join(parent, "prompts-ci")}\\?$`));
+		});
+
 		test("a writer that switches branch keeps its worktree, with a short digest phrase and the full reason in the stored result", async () => {
 			const { tool, appended } = await fork({ task: "STUB_SWITCH", role: "writer", name: "switcher" }, repo);
 			assert.match(tool.details.digest, /\[merge: kept worktree: fork switched branch\]/);
