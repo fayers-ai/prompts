@@ -1,6 +1,6 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead to pin an ask for the user's approval. A merge alone does not start the lead's turn.
 // Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork, `work add` or `work start` on an ask whose work is in one of these repos and has no linked issue gets a note naming the `work link` fix, and the work note lists such asks. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
-// Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks)
+// Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
 // Keys: ctrl+shift+l expands or collapses the work list, collapsed by default to one line that names the asks waiting on approval and with failed CI.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -14,7 +14,7 @@ import { collapsedMeta, registerWorkCollapse } from "./pi-context/work/view/coll
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { sendNote } from "./pi-context/wake.ts";
-import { applyStates, checkLink, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, useLinkSources } from "./pi-context/work/links.ts";
+import { applyStates, checkLink, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
@@ -169,9 +169,26 @@ export default function (pi: ExtensionAPI) {
 	let generation = 0;
 	let abort = new AbortController();
 	let timer: ReturnType<typeof setInterval> | undefined;
+	let stream = new AbortController();
+	let streamKey = "";
 	let unsubscribe: (() => void) | undefined;
 
-	/** Reads the state of this session's tracked links at most every LINK_REFRESH_MS, with tick (the refresh timer) whenever it fires, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged, tells the lead once of the wake events links newly show, with force of each link the read showed no state for, and with wake also of new stale asks, starting its turn unless the events are all QUIET_EVENTS and no queued ask can start. */
+	/** Streams the state of this session's tracked GitHub links that have state into `applyRead` (`refreshLinks` reads a link with none), starting the stream again when the set of those links changes. */
+	function follow(ctx: ExtensionContext): void {
+		const links = trackedLinks(sessionWork(ctx)).filter(streamed);
+		const key = [...new Set(links.map((link) => `${link.kind} ${link.ref}`))].sort().join(" ");
+		if (key === streamKey) return;
+		streamKey = key;
+		stream.abort();
+		stream = new AbortController();
+		if (links.length) streamStates(links, (states, missed) => {
+			const known = new Set(trackedLinks(sessionWork(ctx)).filter((link) => link.events).map((link) => `${link.kind} ${link.ref}`));
+			applyRead(ctx, new Map([...states].filter(([key]) => known.has(key))), missed);
+			follow(ctx);
+		}, stream.signal);
+	}
+
+	/** Reads the state of this session's tracked links once each while they have none, and the links that do not stream at most every LINK_REFRESH_MS, with tick (the refresh timer) whenever it fires, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged, tells the lead once of the wake events links newly show, with force of each link the read showed no state for, and with wake also of new stale asks, starting its turn unless the events are all QUIET_EVENTS and no queued ask can start. */
 	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true, tick = false } = {}): Promise<void> {
 		const started = generation;
 		if (reading) {
@@ -183,31 +200,37 @@ export default function (pi: ExtensionAPI) {
 			return followUp ?? reading;
 		}
 		if (!force && !tick && Date.now() - lastRead < LINK_REFRESH_MS) return Promise.resolve();
-		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => !force || !link.events);
+		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => !link.events || (!force && !streamed(link)));
 		if (!tracked.length) return Promise.resolve();
 		if (!force) lastRead = Date.now();
 		reading = (async () => {
 			const states = await readStates(tracked, abort.signal);
 			if (started !== generation) return;
-			const before = new Set(staleAsks(ctx, true).map(({ key, reason }) => `${key} ${reason}`));
-			const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
-			const rows = readFile(file).rows;
-			const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states, tracked) }));
-			const changed = applied.some((row) => row.changed);
-			const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${linkMarkdown(link)}`)) : [];
-			const woke = [...applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)), ...missed].join(", ");
-			const waited = waitAsks(rows);
-			const landed = landAsks(rows, ctx);
-			const next = waited.length && !landed ? nextLine(rows, ctx) : "";
-			if (!changed && !landed && !waited.length && !missed.length) return;
-			writeFile(file, rows);
-			refresh(ctx);
-			const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
-			const content = [woke && `work: ${woke}.`, landed, next && `work: ${waited.join(", ")} waits on its PRs.${next}`, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
-			const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(next) || Boolean(landed && nextLine(rows, ctx));
-			if (content) sendNote(pi, { customType: LINKS_TYPE, content, display: false }, wakes);
+			applyRead(ctx, states, tracked, { force, wake });
+			follow(ctx);
 		})().finally(() => (reading = undefined));
 		return reading;
+	}
+
+	/** Applies what a read or the stream showed of the links of `tracked` to this session's asks, and tells the lead as `refreshLinks` says. */
+	function applyRead(ctx: ExtensionContext, states: Parameters<typeof applyStates>[1], tracked: Link[], { force = false, wake = true } = {}): void {
+		const before = new Set(staleAsks(ctx, true).map(({ key, reason }) => `${key} ${reason}`));
+		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
+		const rows = readFile(file).rows;
+		const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states, tracked) }));
+		const changed = applied.some((row) => row.changed);
+		const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${linkMarkdown(link)}`)) : [];
+		const woke = [...applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)), ...missed].join(", ");
+		const waited = waitAsks(rows);
+		const landed = landAsks(rows, ctx);
+		const next = waited.length && !landed ? nextLine(rows, ctx) : "";
+		if (!changed && !landed && !waited.length && !missed.length) return;
+		writeFile(file, rows);
+		refresh(ctx);
+		const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
+		const content = [woke && `work: ${woke}.`, landed, next && `work: ${waited.join(", ")} waits on its PRs.${next}`, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
+		const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(next) || Boolean(landed && nextLine(rows, ctx));
+		if (content) sendNote(pi, { customType: LINKS_TYPE, content, display: false }, wakes);
 	}
 
 	/** Links each GitHub PR and issue in the ref a finished fork's reply names to the ask of this session the fork staffs, and returns whether it linked any. */
@@ -242,6 +265,7 @@ export default function (pi: ExtensionAPI) {
 		Object.assign(told, { turn: "", reply: "" });
 		lastRead = 0;
 		refresh(ctx);
+		follow(ctx);
 		clearInterval(timer);
 		timer = setInterval(detach(() => refreshLinks(ctx, { tick: true })), LINK_REFRESH_MS);
 		timer.unref();
@@ -256,11 +280,14 @@ export default function (pi: ExtensionAPI) {
 		abort.abort();
 		abort = new AbortController();
 		clearInterval(timer);
+		streamKey = "";
+		stream.abort();
 		unsubscribe?.();
 	});
 
 	pi.on("before_agent_start", (_event, ctx) => {
 		detach(refreshLinks)(ctx);
+		follow(ctx);
 		const content = [offered ? undefined : pickup(ctx), staleLine("turn", staleAsks(ctx, true))].filter(Boolean).join("\n");
 		offered = true;
 		if (content) return { message: { customType: PICKUP_TYPE, content, display: false } };
