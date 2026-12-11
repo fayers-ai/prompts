@@ -177,7 +177,23 @@ def test_a_failed_receipt_write_keeps_the_output_and_notes_it(
     captured = capsys.readouterr()
     assert code == 0
     assert json.loads(captured.out) == []
-    assert captured.err == "Could not store the clean review receipt.\n"
+    assert captured.err.startswith("Could not store the clean review receipt")
+
+
+def test_a_failed_receipt_write_shows_the_exit_code_and_stderr(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    fake_subprocess.on("llm-prompts", returncode=3, stderr="not a git repo")
+    with (
+        patch("sys.argv", ["filter_findings.py"]),
+        patch("sys.stdin", io.StringIO("[]")),
+    ):
+        mod.main()
+    err = capsys.readouterr().err
+    assert "exit code 3" in err
+    assert "not a git repo" in err
 
 
 def test_a_review_receipt_outside_a_repo_fails(

@@ -50,12 +50,17 @@ def pr_base() -> str:
 
 
 def write_receipt(receipt: str) -> None:
+    message = f"Could not store the {receipt} review receipt."
     try:
-        failed = run("llm-prompts", "review-receipt", receipt, check=False).returncode
+        result = run("llm-prompts", "review-receipt", receipt, check=False)
     except FileNotFoundError:
-        failed = True
-    if failed:
-        print(f"Could not store the {receipt} review receipt.", file=sys.stderr)
+        print(f"{message} llm-prompts was not found.", file=sys.stderr)
+        return
+    if result.returncode:
+        detail = f"exit code {result.returncode}"
+        if result.stderr.strip():
+            detail += f": {result.stderr.strip()}"
+        print(f"{message} ({detail})", file=sys.stderr)
 
 
 def scope() -> str:
