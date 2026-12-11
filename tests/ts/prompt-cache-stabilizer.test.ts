@@ -85,6 +85,15 @@ describe("merged head", () => {
 		assert.equal(await handle(FOLDING_MODEL, [compacted, user(5)], false, history), undefined);
 	});
 
+	test("a reinstall's project_context change with tool description changes keeps the frozen project_context after compaction", async () => {
+		const compacted = head({ skills: "S", project_context: "P1" });
+		const tool = (description: string) => ({ name: "work", description, parameters: {} });
+		const reinstall = { ...system(5, { project_context: "P2" }), toolsAdded: [tool("new")], toolsRemoved: [tool("old")] };
+		const history = [{ type: "compaction", systemMessage: compacted }, user(4), reinstall];
+		const out = await handle(FOLDING_MODEL, [compacted, user(4), reinstall, user(6)], true, history);
+		assert.equal(folded(out.messages).project_context, "P1");
+	});
+
 	for (const [label, prompted, sections] of [
 		["head-not-from-branch", false, { skills: "S", other: "O" }],
 	] as const) {
