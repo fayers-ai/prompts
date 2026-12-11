@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, mock, test } from "node:test";
-import { tempDir, useEnv, waitForEntry } from "./helpers.ts";
+import { eventually, tempDir, useEnv, waitForEntry } from "./helpers.ts";
 import { LINK_REFRESH_MS } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { load, storedFile } from "./work/helpers.ts";
 
@@ -389,7 +389,7 @@ describe("work", () => {
 			const [message, options] = await waitForEntry(() => sent, ([m]) => /work: done a/.test(m.content), 5000);
 			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 			assert.match(message.content, /work: done a, its PRs merged\. Next queued: b\./);
-			assert.match(await work({ action: "list" }), /done a: fix a[\s\S]*b \(its PR merged\)/);
+			await eventually(async () => /done a: fix a[\s\S]*b \(its PR merged\)/.test(await work({ action: "list" })), 5000);
 		});
 
 		test("a merged PR ends the ask waiting on it without starting a lead turn when nothing else needs the lead", async () => {
