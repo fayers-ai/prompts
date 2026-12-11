@@ -347,7 +347,7 @@
 | tests/test\_check\_reduction\_script.py                                  |       43 |        0 |    100% |           |
 | tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
-| tests/test\_claude\_mods.py                                              |       99 |        0 |    100% |           |
+| tests/test\_claude\_mods.py                                              |      100 |        0 |    100% |           |
 | tests/test\_cli.py                                                       |     1271 |        1 |     99% |      1525 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
@@ -451,7 +451,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54560** |  **972** | **98%** |           |
+| **TOTAL**                                                                | **54561** |  **972** | **98%** |           |
 
 
 ## Setup coverage badge
