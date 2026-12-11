@@ -233,6 +233,12 @@ export class Background {
 		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: unread.some(showsUser), details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
 	}
 
+	/** Keeps the staff nudge quiet after a reload when the session's last results message is that nudge. */
+	restoreNudged(entries: readonly { type?: string; customType?: string; content?: unknown }[]): void {
+		const last = [...entries].reverse().find((entry) => entry.type === "custom_message" && entry.customType === RESULTS_TYPE);
+		this.nudged = typeof last?.content === "string" && /^\d+ forks? running.* while AFK\./.test(last.content) ? last.content : undefined;
+	}
+
 	/** While AFK is on with a writer slot free, a results message telling main to staff open work: with no fork live here or in another pi process, or with forks live and work below its cap. It comes once per change in forks, slots or work, and again after a fork starts or finishes, whatever starts the turn between. */
 	idleNudge(): { customType: string; content: string; display: false } | undefined {
 		if (!this.capacity?.afk?.() || this.headless) return undefined;
@@ -391,6 +397,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 		background.closing = false;
 		stopSaving?.();
 		const entries = entriesOf(ctx.sessionManager);
+		background.restoreNudged(entries);
 		const latest = savedRuns(entries, RUN_TYPE, runSaves);
 		const runs = [...latest.values()];
 		const recent = new Set(runs.slice(-RECENT_RUNS_KEPT).map((run) => run.id));
