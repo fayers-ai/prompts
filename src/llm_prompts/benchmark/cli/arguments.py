@@ -38,7 +38,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--b-drop",
         action="append",
         metavar="RULE",
-        help="Leave this shared rule out of ref B's build. Repeatable. `all` alone leaves out every shared rule.",
+        help="Leave this shared rule out of ref B's build. Repeatable. `all` alone leaves out every shared rule. Without --scenario, only the scenarios that cover a named rule run, with the base scenarios they extend.",
     )
     add(
         "--feature",

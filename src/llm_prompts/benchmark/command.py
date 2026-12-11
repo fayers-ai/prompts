@@ -218,7 +218,24 @@ class RunOptions:
 
 
 def _scenarios(options: RunOptions) -> list[Scenario]:
-    return scenarios.load(options.level, options.agents, options.scenarios)
+    loaded = scenarios.load(options.level, options.agents, options.scenarios)
+    if options.scenarios or options.b_drop in {(), (variants.ALL_RULES,)}:
+        return loaded
+    covering = tuple(s.id for s in loaded if set(s.covers) & set(options.b_drop))
+    if not covering:
+        rules = ", ".join(options.b_drop)
+        excluded = any(
+            set(s.covers) & set(options.b_drop)
+            for s in scenarios.load(get_args(Level)[-1], get_args(Agent))
+        )
+        raise ScenarioError(
+            scenarios.DATA_DIR,
+            f"every scenario that covers {rules} is outside --level {options.level}"
+            f" and --agent {', '.join(options.agents)}"
+            if excluded
+            else f"no scenario covers {rules}",
+        )
+    return scenarios.load(options.level, options.agents, covering)
 
 
 def _reused(
