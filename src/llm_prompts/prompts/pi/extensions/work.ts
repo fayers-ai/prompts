@@ -162,7 +162,7 @@ export default function (pi: ExtensionAPI) {
 	useLinkSources(pi.events);
 	useIssueNotes(pi, sessionWork);
 	expanded = registerWorkCollapse(pi, refresh);
-	let offered = false;
+	let offered = false, dropped = new Set<string>(); // dropped: the ask keys dropped this session
 	/** The sorted stale ask keys last told per call site, so each tells the lead only when its stale set changes. */
 	const told = { turn: "", reply: "" };
 	const staleLine = (site: keyof typeof told, stale: { key: string; reason: string }[]) => {
@@ -376,7 +376,7 @@ export default function (pi: ExtensionAPI) {
 				}
 				if (!row) {
 					const own = (forkRegistry()?.all() ?? []).find((fork) => fork.name === key && askOf(rows, fork));
-					throw new Error(`unknown ask "${key}"${own ? `. ${key} is a fork name, not an ask key. Fork ${key} works ask ${askOf(rows, own)}.` : ""}`);
+					throw new Error(`unknown ask "${key}"${own ? `. ${key} is a fork name, not an ask key. Fork ${key} works ask ${askOf(rows, own)}.` : dropped.has(key) ? `. ${key} was dropped earlier this session. Run \`work add ${key} <text> ref:<ref>\` to track it again` : ""}`);
 				}
 				if (params.action === "link" || params.action === "unlink") {
 					if (!params.ref) throw new Error(`${params.action} needs ref`);
@@ -422,7 +422,7 @@ export default function (pi: ExtensionAPI) {
 				const keep = "keep the ask doing with a fork on it, or `work drop` it.";
 				const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && !issuesWaitable(row.links) && `${key} needs linked PRs or other change links that all read open or merged. \`work link ${key} <ref>\`, then \`work wait ${key} on pr\`, or unlink a closed one, first. Where another ask's change carries its fix, \`work drop\` it and give its goal to that ask's fork. Else ${keep}` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait, ${keep}`);
 				if (refusal) throw new Error(refusal);
-				if (params.action === "drop") rows.splice(rows.indexOf(row), 1);
+				if (params.action === "drop" && dropped.add(key)) rows.splice(rows.indexOf(row), 1);
 				else if (params.action === "start") {
 					if (row.status === "waiting") row.closeout = true;
 					else if (row.status !== "doing" && active(rows) >= cap) {

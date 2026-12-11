@@ -56,3 +56,11 @@ test("work given a fork name as the key names the ask that fork works", async ()
 	registryOf().start({ id: "named1", name: "scribe", role: "writer", state: "running", task: "t", work: "real-ask", startedAt: 1 });
 	await assert.rejects(work({ action: "wait", key: "scribe", on: "pr" }), /unknown ask "scribe"\. scribe is a fork name, not an ask key\. Fork scribe works ask real-ask\./);
 });
+
+test("work on a key dropped earlier names the drop and how to track it again, and a never-seen key stays bare", async () => {
+	const { work } = await load();
+	await work({ action: "add", key: "gone-ask", text: "fix it" });
+	await work({ action: "drop", key: "gone-ask" });
+	for (const action of ["link", "wait", "done", "start"] as const) await assert.rejects(work({ action, key: "gone-ask", ref: "#1", on: "pr" }), /^Error: unknown ask "gone-ask"\. gone-ask was dropped earlier this session\. Run `work add gone-ask <text> ref:<ref>` to track it again$/);
+	await assert.rejects(work({ action: "link", key: "never-ask", ref: "#1" }), /^Error: unknown ask "never-ask"$/);
+});
