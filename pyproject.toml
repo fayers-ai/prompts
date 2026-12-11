@@ -317,6 +317,7 @@ ignore = [
 "src/llm_prompts/render/agent_levels.py" = ["typing-only-standard-library-import"]
 "src/llm_prompts/render/skill_owner.py" = ["line-too-long", "unsorted-imports", "typing-only-standard-library-import", "relative-imports"]
 "tests/contribute/test_any_repo.py" = ["unsorted-imports", "start-process-with-partial-path", "line-too-long"]
+"tests/test_git_graceful.py" = ["start-process-with-partial-path"]
 "tests/support/temp_root.py" = ["line-too-long", "unsorted-imports", "docstring-missing-returns"]
 "tests/contribute/test_merge_queue.py" = ["line-too-long", "unsorted-imports", "typing-only-standard-library-import", "typing-only-third-party-import", "any-type"]
 "tests/guards/test_receipts.py" = ["typing-only-third-party-import"]
