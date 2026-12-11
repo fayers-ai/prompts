@@ -29,6 +29,7 @@ from ..main_sync import (
     _ReplayConflict,
     _Stopped,
     holds_changes,
+    _index_locked,
     resolve_worktree,
     run_git,
 )
@@ -155,6 +156,8 @@ def rebuild_local(
     """
     if (operation := _operation_in_progress(repo)) is not None:
         return SyncResult("failed", detail=f"a {operation} is in progress")
+    if locked := _index_locked(repo):
+        return locked
     try:
         branch = _read(repo, "symbolic-ref", "--short", "-q", "HEAD").strip()
         if branch != "main":

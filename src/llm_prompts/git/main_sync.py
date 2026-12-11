@@ -134,6 +134,19 @@ def _operation_in_progress(repo: Path) -> str | None:
     )
 
 
+def _index_locked(repo: Path) -> SyncResult | None:
+    """Return a failed result naming the index lock of ``repo`` and how to remove it, or ``None`` without one."""
+    index = run_git(repo, "rev-parse", "--git-path", "index").stdout.strip()
+    lock = repo / f"{index}.lock"
+    if not lock.is_file():
+        return None
+    return SyncResult(
+        "failed",
+        detail=f"{lock} exists; if no git process is running, remove it with:"
+        f" rm {shlex.quote(str(lock))}",
+    )
+
+
 def _recovery(repo: Path) -> str:
     heads = run_git(repo, "rev-parse", "HEAD", PRE_SYNC_REF).stdout.split()
     operation = _operation_in_progress(repo)
@@ -227,6 +240,8 @@ def keep_edits(repo: Path, sync: Callable[[], SyncResult]) -> SyncResult:
 
     Edits that would not apply on the moved main put main back where it was, with the edits, and the result is ``held``.
     """
+    if locked := _index_locked(repo):
+        return locked
     created = head = ""
     if run_git(repo, "status", "--porcelain").stdout.strip():
         head = run_git(repo, "rev-parse", "HEAD").stdout.strip()
