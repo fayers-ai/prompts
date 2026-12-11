@@ -204,7 +204,7 @@
 | src/llm\_prompts/render/manifest.py                                      |      130 |        2 |     98% |   88, 288 |
 | src/llm\_prompts/render/mcp.py                                           |       94 |        2 |     98% |   92, 165 |
 | src/llm\_prompts/render/overlay.py                                       |      132 |       11 |     92% |88, 126, 149, 157-163, 165, 169, 217, 220 |
-| src/llm\_prompts/render/shipped.py                                       |       28 |        2 |     93% |    19, 27 |
+| src/llm\_prompts/render/shipped.py                                       |       33 |        2 |     94% |    20, 28 |
 | src/llm\_prompts/render/skill\_owner.py                                  |       52 |        0 |    100% |           |
 | src/llm\_prompts/render/template.py                                      |      202 |       14 |     93% |154, 519-520, 529-546, 558-562, 566 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
@@ -385,7 +385,7 @@
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       54 |        3 |     94% |26, 57, 96 |
 | tests/test\_main\_sync.py                                                |      368 |        0 |    100% |           |
-| tests/test\_managed\_scope.py                                            |       29 |        0 |    100% |           |
+| tests/test\_managed\_scope.py                                            |       39 |        0 |    100% |           |
 | tests/test\_manifest.py                                                  |      101 |        0 |    100% |           |
 | tests/test\_mcp.py                                                       |       53 |        2 |     96% |     71-72 |
 | tests/test\_network.py                                                   |       36 |        0 |    100% |           |
@@ -451,7 +451,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       88 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **54561** |  **972** | **98%** |           |
+| **TOTAL**                                                                | **54576** |  **972** | **98%** |           |
 
 
 ## Setup coverage badge
