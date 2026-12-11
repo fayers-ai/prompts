@@ -28,9 +28,13 @@ describe("decide", () => {
 		assert.equal(ROLES.team.writes, true);
 	});
 
-	test("a writer may use every tool main has but fork, asks and ask_user", () => {
-		for (const tool of ["sleep", "reload_now", "some_extension_tool"]) assert.equal(decide(ROLES.writer, tool, {}, "/wt"), undefined);
+	test("a writer may use every tool main has but the fork, ask and main-only tools", () => {
+		for (const tool of ["sleep", "some_extension_tool"]) assert.equal(decide(ROLES.writer, tool, {}, "/wt"), undefined);
 		for (const tool of ["asks", "ask_user", "fork"]) assert.equal(decide(ROLES.writer, tool, {}, "/wt")?.block, true);
+	});
+
+	test("no delegate role gets the tools only a main session can run", () => {
+		for (const role of [ROLES.reader, ROLES.writer, ROLES.team]) for (const tool of ["restart", "reload_now", "change_dir"]) assert.equal(decide(role, tool, {}, "/wt", "/repo")?.block, true, `${role.name} ${tool}`);
 	});
 
 	test("MCP tools follow the role's allowlist, including nested calls", () => {
