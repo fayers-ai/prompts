@@ -437,7 +437,7 @@
 | tests/test\_tool\_paths.py                                               |       43 |        0 |    100% |           |
 | tests/test\_tool\_settings.py                                            |      149 |        0 |    100% |           |
 | tests/test\_uninstall.py                                                 |      186 |        0 |    100% |           |
-| tests/test\_worker\_share.py                                             |      117 |        0 |    100% |           |
+| tests/test\_worker\_share.py                                             |      136 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/update/test\_auto\_update\_record.py                               |        5 |        0 |    100% |           |
 | tests/update/test\_fetch\_auth.py                                        |       40 |        0 |    100% |           |
@@ -456,8 +456,8 @@
 | tests/watch/sources/test\_github\_triage.py                              |      148 |        1 |     99% |        97 |
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
-| tests/worker\_share.py                                                   |       87 |        1 |     99% |       125 |
-| **TOTAL**                                                                | **55100** |  **975** | **98%** |           |
+| tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
+| **TOTAL**                                                                | **55130** |  **975** | **98%** |           |
 
 
 ## Setup coverage badge
