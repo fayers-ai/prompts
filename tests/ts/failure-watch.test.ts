@@ -56,7 +56,7 @@ describe("failure-watch", () => {
 
 	test("ignores a bash call whose only failure is a trailing grep or test finding nothing", async () => {
 		const { ext, note } = await load(true);
-		for (const command of ["echo 'a;b && c' 2>&1 | rg foo", "test -f a", "[ -d a ]", "cd repo && rg -n foo src", "git grep -n foo", "git -C repo grep foo -- src", "cd x && git log -3 | head; rg -n foo file", "ls a\nrg foo"]) {
+		for (const command of ["echo 'a;b && c' 2>&1 | rg foo", "test -f a", "[ -d a ]", "cd repo && rg -n foo src", "git grep -n foo", "git -C repo grep foo -- src", "cd x && git log -3 | head; rg -n foo file", "ls a\nrg foo", "pgrep -f server", "diff a b", "cmp a b"]) {
 			await ext.fire("tool_result", bash(command, "(no output)\n\nCommand exited with code 1"));
 		}
 		for (const command of ["ls | grep -c x", "git worktree remove a && git worktree list | grep -c resolve", "ls a; ls b | grep -c x"]) {
