@@ -68,9 +68,10 @@ describe("work", () => {
 		await work({ action: "add", key: "a", text: "fix a" });
 		await work({ action: "add", key: "b", text: "fix b" });
 		await work({ action: "add", key: "c", text: "fix c" });
-		await assert.rejects(work({ action: "start", key: "b" }), /cap/);
+		await assert.rejects(work({ action: "start", key: "b" }), /at the cap of 1: finish or wait an ask first\. Doing: a$/);
 		pin();
 		assert.match(await work({ action: "wait", key: "a" }), /waiting on the user: a\. Next queued: b/);
+		assert.match(await work({ action: "wait", key: "a" }), /^a was already waiting, so no slot was freed\. waiting on the user: a\./);
 		await work({ action: "start", key: "b" });
 		assert.deepEqual(lastWidget(), ["Work \u00b7 1/1", " doing    b", " queued   c", " waiting  a"]);
 		assert.equal(await work({ action: "start", key: "a" }), "started a to close it out, outside the cap (1/1)");
@@ -150,7 +151,7 @@ describe("work", () => {
 		try {
 			await work({ action: "add", key: "a", text: "fix a" });
 			await work({ action: "add", key: "b", text: "fix b" });
-			await assert.rejects(work({ action: "start", key: "b" }), /at the cap of 1: finish or wait an ask first\. Doing asks whose forks finished, so `work wait` or `work done` them: a/);
+			await assert.rejects(work({ action: "start", key: "b" }), /at the cap of 1: finish or wait an ask first\. Doing: a\. Doing asks whose forks finished, so `work wait` or `work done` them: a/);
 		} finally {
 			delete (globalThis as any)[registry];
 		}
