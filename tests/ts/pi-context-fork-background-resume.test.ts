@@ -231,6 +231,24 @@ describe("fork tool", () => {
 			assert.equal(continued.content[0].text, "continued fork archived (background)");
 		});
 
+		test("fork_resume without a task continues a cancelled fork that a new session archived, on its own session", async () => {
+			const modes = path.join(agentDir, "stopped-modes.log");
+			try {
+				process.env.STUB_MODES = modes;
+				const { tools, ctx } = await start({ task: "STUB_STEER", name: "stopped" });
+				const id = registryOf().all().find((candidate) => candidate.name === "stopped")!.id;
+				await childStarted(modes, id);
+				await tools.fork_cancel.execute("c", { name: "stopped" }, undefined, undefined, ctx);
+				await eventually(() => registryOf().get(id)?.state === "cancelled");
+				registryOf().restore(registryOf().all(), () => false);
+				await assert.rejects(tools.fork_resume.execute("r", { name: "other" }, undefined, undefined, ctx), /Resumable: stopped/);
+				assert.equal((await tools.fork_resume.execute("r", { name: "stopped" }, undefined, undefined, ctx)).content[0].text, "resumed fork stopped (background)");
+				await childStarted(modes, id, "resume");
+			} finally {
+				delete process.env.STUB_MODES;
+			}
+		});
+
 		const holding = (name: string, context: number, lastRequestAt?: number) => {
 			const run = registryOf().all().find((candidate) => candidate.name === name)!;
 			registryOf().update(run.id, { context, ...(lastRequestAt && { lastRequestAt }) });
