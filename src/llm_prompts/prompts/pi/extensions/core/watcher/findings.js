@@ -72,6 +72,17 @@ function balancedEnd(text, start) {
  * A finding: its reply key and the quote from the turn.
  */
 /**
+ * The quote, or when over MAX_QUOTE_CHARS its start cut at a word boundary with "..." added.
+ * @param {string} quote
+ */
+function clipQuote(quote) {
+	if (quote.length <= MAX_QUOTE_CHARS) return quote;
+	const room = quote.slice(0, MAX_QUOTE_CHARS - 3);
+	const boundary = quote[MAX_QUOTE_CHARS - 3] === " " ? room : room.slice(0, room.lastIndexOf(" "));
+	return `${(boundary || room).trimEnd()}...`;
+}
+
+/**
  * The findings of each named watcher over the confidence threshold, or undefined when the reply holds no valid JSON object.
  * @param {string} reply the model's reply text
  * @param {Watcher[]} watchers
@@ -85,7 +96,7 @@ export function watcherFindings(reply, watchers) {
 	/** @param {string} key */
 	const listed = (key) => [findings?.[key]].flat().filter(strong);
 	return Object.fromEntries(
-		watchers.map(({ name, kinds }) => [name, kinds.flatMap(([kind]) => listed(kind).map((/** @type {{ quote: string }} */ each) => ({ kind, quote: each.quote.slice(0, MAX_QUOTE_CHARS) })))]),
+		watchers.map(({ name, kinds }) => [name, kinds.flatMap(([kind]) => listed(kind).map((/** @type {{ quote: string }} */ each) => ({ kind, quote: clipQuote(each.quote) })))]),
 	);
 }
 
