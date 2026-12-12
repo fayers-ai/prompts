@@ -1,10 +1,10 @@
-// Registers the context sources a watcher can name: work-asks (open asks of this and other sessions), forks (live forks and the asks they staff), memory-tasks, github-issues, tracked-projects (the projects whose tasks need an issue or ticket), and recent-replies (the last lead replies with the user answer to each).
+// Registers the context sources a watcher can name: work-asks (open asks of this and other sessions), forks (live forks and the asks they staff), memory-tasks, github-issues, tracked-projects (the projects whose tasks need an issue or ticket), and recent-replies (the last lead replies with the user answer to each), and turn-waste (calls of the turn that repeat, differ only in numbers, page by offset or read a path again).
 // Config: issueRepos and trackedProjects in pi-context/forks.json (from `issue_repos` and `tracked_projects` under `[work]` in config.toml)
 // Env: MCP_MEMORY_URL (the memory server for memory-tasks, else the memory server of mcp.json, else port 8000)
 import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { registerSource } from "../core/watcher/index.js";
+import { registerSource, turnWaste } from "../core/watcher/index.js";
 import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, recentReplies, shortlist } from "../core/readers/index.js";
 import { installedValue } from "../pi-context/installed.ts";
 import { registryOf } from "../pi-context/registry.ts";
@@ -26,6 +26,7 @@ export default function (pi: ExtensionAPI) {
 		return files.flatMap((name) => readFile(path.join(dir, name)).rows).filter((row) => row.status !== "done");
 	};
 
+	registerSource("turn-waste", async (delta) => turnWaste(delta));
 	registerSource("work-asks", async (delta) => shortlist(openAsks().map((row) => ({ id: row.key, title: row.text })), delta));
 	registerSource("forks", async (delta) => {
 		const rows = openAsks();

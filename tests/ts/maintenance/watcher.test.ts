@@ -215,6 +215,11 @@ describe("maintenance watcher", () => {
 		assert.match(prompt, /wasted_call: a tool call that repeated an earlier call, or split one result across calls/);
 	});
 
+	test("gives the maintenance watcher the turn-waste context source", async () => {
+		const core = await import("../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js");
+		assert.deepEqual(core.watcherRegistry(() => undefined).find((each) => each.name === "maintenance")?.context, ["turn-waste"]);
+	});
+
 	test("reports a call the budget skipped", async () => {
 		const { turn, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.5 }, false, { input: 0, output: 1000 });
 		await turn("first");
