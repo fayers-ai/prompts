@@ -224,7 +224,10 @@
 | src/llm\_prompts/pi/watchers/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/watchers/migrate.py                                  |       64 |        3 |     95% |76, 105-106 |
 | src/llm\_prompts/pi/watchers/overlay.py                                  |       30 |        2 |     93% |    34, 43 |
-| src/llm\_prompts/prompts/shared/skills/eagle-vision/focus.py             |      689 |       10 |     99% |111, 162, 274, 679, 693, 1217-1220, 1314 |
+| src/llm\_prompts/prompts/shared/skills/eagle-vision/ev\_cli.py           |       79 |       49 |     38% |19-49, 62, 76, 90-92, 97, 102-145 |
+| src/llm\_prompts/prompts/shared/skills/eagle-vision/ev\_gate.py          |      121 |       94 |     22% |31-32, 37-46, 51-56, 61-70, 75-77, 82-92, 97-99, 104-110, 115-129, 134-175, 180-191, 196-214, 219-221, 226-232 |
+| src/llm\_prompts/prompts/shared/skills/eagle-vision/ev\_run.py           |       68 |       38 |     44% |24-34, 60-85, 91-97, 108, 112, 117, 122, 127, 131, 137, 143, 147-148, 154-159, 163-164, 168-170 |
+| src/llm\_prompts/prompts/shared/skills/eagle-vision/focus.py             |      692 |       10 |     99% |114, 165, 277, 682, 696, 1222-1225, 1319 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/check\_repos.py         |       67 |       12 |     82% |44-45, 47, 66, 76-78, 98-99, 127-128, 162 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/inspect\_range.py       |       57 |        3 |     95% |62-63, 109 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/rewrite\_range.py       |       90 |        3 |     97% |64, 67, 204 |
@@ -403,6 +406,7 @@
 | tests/test\_contribute.py                                                |      540 |        0 |    100% |           |
 | tests/test\_contribute\_worktrees.py                                     |     3119 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      474 |        0 |    100% |           |
+| tests/test\_ev\_gate.py                                                  |      384 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |      109 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
@@ -498,7 +502,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **56824** | **1010** | **98%** |           |
+| **TOTAL**                                                                | **57479** | **1191** | **98%** |           |
 
 
 ## Setup coverage badge
