@@ -695,7 +695,12 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
             return self._after_shell(kwargs.get("changed_paths"))
 
         edited = self._edited_installed_file(kwargs)
-        return self._run_update([edited]) if edited else None
+        if not edited:
+            return None
+        partial, full = split_partial_paths([edited])
+        if partial:
+            return self._run_update(partial)
+        return HookResult(notes=[full_update_note(full)])
 
     def _send_pr_opened(self, kwargs: dict[str, object]) -> None:
         """Send a `pr_opened` event after a `gh pr create` that printed a PR URL, except in pi, whose extension sends it."""
