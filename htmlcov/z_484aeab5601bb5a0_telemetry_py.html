@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_3eae02b0190bb2b4_problems_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-12 16:08 +0000
+            created at 2026-12-12 16:18 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -210,14 +210,14 @@
     <p class="pln"><span class="n"><a id="t128" href="#t128">128</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t129" href="#t129">129</a></span><span class="t"><span class="str">    Args:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t130" href="#t130">130</a></span><span class="t"><span class="str">        stats: The session&#x27;s role, model and totals, ``{&quot;event&quot;: &quot;pr_opened&quot;, &quot;model&quot;: ...}``,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t131" href="#t131">131</a></span><span class="t"><span class="str">            ``{&quot;event&quot;: &quot;maintenance_watcher&quot;, ...}``, or None to only flush.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t131" href="#t131">131</a></span><span class="t"><span class="str">            ``{&quot;event&quot;: &quot;watcher&quot;, ...}``, or None to only flush.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t132" href="#t132">132</a></span><span class="t"><span class="str">    &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t133" href="#t133">133</a></span><span class="t">    <span class="key">if</span> <span class="nam">stats</span> <span class="key">is</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t134" href="#t134">134</a></span><span class="t">        <span class="nam">telemetry_core</span><span class="op">.</span><span class="nam">flush</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t135" href="#t135">135</a></span><span class="t">    <span class="key">elif</span> <span class="nam">stats</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&quot;event&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="str">&quot;pr_opened&quot;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t136" href="#t136">136</a></span><span class="t">        <span class="nam">send_pr_opened</span><span class="op">(</span><span class="nam">str</span><span class="op">(</span><span class="nam">stats</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&quot;via&quot;</span><span class="op">)</span><span class="op">)</span><span class="op">,</span> <span class="nam">str</span><span class="op">(</span><span class="nam">stats</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&quot;model&quot;</span><span class="op">)</span> <span class="key">or</span> <span class="str">&quot;&quot;</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t137" href="#t137">137</a></span><span class="t">    <span class="key">elif</span> <span class="nam">stats</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&quot;event&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="str">&quot;maintenance_watcher&quot;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t138" href="#t138">138</a></span><span class="t">        <span class="nam">_send_workflow</span><span class="op">(</span><span class="str">&quot;maintenance_watcher&quot;</span><span class="op">,</span> <span class="nam">watcher_properties</span><span class="op">(</span><span class="nam">stats</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t137" href="#t137">137</a></span><span class="t">    <span class="key">elif</span> <span class="nam">stats</span><span class="op">.</span><span class="nam">get</span><span class="op">(</span><span class="str">&quot;event&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="str">&quot;watcher&quot;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t138" href="#t138">138</a></span><span class="t">        <span class="nam">_send_workflow</span><span class="op">(</span><span class="str">&quot;watcher&quot;</span><span class="op">,</span> <span class="nam">watcher_properties</span><span class="op">(</span><span class="nam">stats</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t139" href="#t139">139</a></span><span class="t">    <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t140" href="#t140">140</a></span><span class="t">        <span class="nam">_send_workflow</span><span class="op">(</span><span class="str">&quot;pi_session&quot;</span><span class="op">,</span> <span class="nam">_session_properties</span><span class="op">(</span><span class="nam">stats</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t141" href="#t141">141</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -619,7 +619,7 @@
             <a class="nav" href="z_3eae02b0190bb2b4_problems_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-12 16:08 +0000
+            created at 2026-12-12 16:18 +0000
         </p>
     </div>
 </footer>

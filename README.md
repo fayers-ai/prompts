@@ -80,7 +80,7 @@
 | src/llm\_prompts/common/session/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/session/claude\_stats.py                         |       17 |        0 |    100% |           |
 | src/llm\_prompts/common/session/speed.py                                 |       34 |        0 |    100% |           |
-| src/llm\_prompts/common/session/watcher.py                               |       12 |        0 |    100% |           |
+| src/llm\_prompts/common/session/watcher.py                               |       13 |        0 |    100% |           |
 | src/llm\_prompts/common/telemetry.py                                     |      203 |        2 |     99% |   475-476 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/checks/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -470,7 +470,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **56047** |  **996** | **98%** |           |
+| **TOTAL**                                                                | **56048** |  **996** | **98%** |           |
 
 
 ## Setup coverage badge
