@@ -122,14 +122,14 @@ test("a thinking label set by another extension after session start is cleared a
 	assert.equal(ui.hiddenThinkingLabel, "");
 });
 
-test("session start tells pi-compact-tools to leave thinking and tool rows to this extension, and keeps its other settings", async () => {
+test("session start tells pi-compact-tools to leave thinking to this extension, turns custom tools compact again, and keeps its other settings", async () => {
 	const dir = forksAgentDir({ collapseTurns: true });
-	writeFileSync(join(dir, "compact-tools.json"), JSON.stringify({ style: "claude", custom_tools: { auto_compact: false } }));
+	writeFileSync(join(dir, "compact-tools.json"), JSON.stringify({ style: "claude", custom_tools: { auto_compact: false, enabled: false } }));
 	const ext = await loadExtension("collapse-turns/index", { agentDir: dir });
 	await ext.fire("session_start", {}, ext.makeCtx({ ui: { ...ext.ctx.ui, setHiddenThinkingLabel() {}, getToolsExpanded: () => false } }));
 	assert.deepEqual(JSON.parse(readFileSync(join(dir, "compact-tools.json"), "utf8")), {
 		style: "claude",
 		thinking: false,
-		custom_tools: { auto_compact: false, enabled: false },
+		custom_tools: { auto_compact: false },
 	});
 });
