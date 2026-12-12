@@ -258,3 +258,48 @@ for (const [label, compacted, expected] of [
 		assert.deepEqual([names(result), notes(result).map((note) => note.split(":")[0].replace("Schema of ", ""))], expected);
 	});
 }
+
+const STATUS = tool("memory", "set_entity_status", { type: "object", properties: { name: { type: "string" }, status: { type: "string" } }, required: ["name", "status"] });
+const CREATE = tool("memory", "create_entities", {
+	type: "object",
+	properties: { entities: { type: "array", items: { type: "object", properties: { name: { type: "string" }, relations: { type: "array", items: { type: "object", properties: { target: { type: "string" }, type: { type: "string" } }, required: ["target", "type"] } } } } } },
+	required: ["entities"],
+});
+
+test("a scripted MCP call with an argument name the schema lacks is blocked, naming the right one", async () => {
+	const inner = (toolName: string, input: Json): Step => ["tool_call", { toolName, toolCallId: "run/1", parentToolCallId: "run", input }];
+	const [top, nested, valid] = await play(
+		[
+			inner(STATUS.name, { entityName: "task/x", status: "resolved" }),
+			inner(CREATE.name, { entities: [{ name: "a", relations: [{ target: "b", relationType: "implements" }] }] }),
+			inner(CREATE.name, { entities: [{ name: "a", relations: [{ target: "b", type: "implements" }] }] }),
+		],
+		[STATUS, CREATE],
+	);
+	assert.equal(top.block, true);
+	assert.match(top.reason, /^mcp__memory__set_entity_status: entityName is not an argument: use "name"/);
+	assert.equal(nested.block, true);
+	assert.match(nested.reason, /entities\[0\]\.relations\[0\]\.relationType.*use "type"/);
+	assert.equal(valid, undefined);
+});
+
+test("a scripted create_entities call that omits the inline relations its tool description requires is blocked", async () => {
+	const inner = (input: Json): Step => ["tool_call", { toolName: CREATE.name, toolCallId: "run/1", parentToolCallId: "run", input }];
+	const entity = { type: "object", properties: { name: { type: "string" }, entityType: { type: "string" }, relations: { type: "array" } } };
+	const described = { ...CREATE, parameters: { type: "object", properties: { entities: { type: "array", items: entity } } }, description: "Create entities. Unless entityType is project, pass non-empty relations inline (none: nothing is created)." };
+	const rel = [{ target: "b", type: "implements" }];
+	const [none, empty, ok, project] = await play(
+		[
+			inner({ entities: [{ name: "pattern/x", entityType: "pattern" }] }),
+			inner({ entities: [{ name: "pattern/x", entityType: "pattern", relations: [] }] }),
+			inner({ entities: [{ name: "pattern/x", entityType: "pattern", relations: rel }] }),
+			inner({ entities: [{ name: "project/x", entityType: "project" }] }),
+		],
+		[described],
+	);
+	assert.equal(none.block, true);
+	assert.match(none.reason, /entities\[0\] \(pattern\/x\) needs non-empty "relations"/);
+	assert.equal(empty.block, true);
+	assert.equal(ok, undefined);
+	assert.equal(project, undefined);
+});

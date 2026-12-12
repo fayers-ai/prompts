@@ -142,6 +142,38 @@ function hintText(tool: Schema): string | undefined {
 	return compact.length <= LIMITS.noteChars ? compact : undefined;
 }
 
+/** The schema property a wrongly named key most likely meant: one that ends with the same word, else the only required property left unset. */
+function meant(key: string, properties: Json, given: Json, required: unknown): string | undefined {
+	const unset = Object.keys(properties).filter((name) => !(name in given));
+	const lower = key.toLowerCase();
+	const alike = unset.filter((name) => lower.endsWith(name.toLowerCase()) || name.toLowerCase().endsWith(lower));
+	const needed = unset.filter((name) => Array.isArray(required) && required.includes(name));
+	return alike.length === 1 ? alike[0] : alike.length === 0 && needed.length === 1 ? needed[0] : undefined;
+}
+
+/** Each argument name, at any depth, that the schema's properties lack, with the name it likely meant. */
+function unknownArgs(schema: unknown, value: unknown, path = ""): string[] {
+	if (!isRecord(schema)) return [];
+	if (Array.isArray(value)) return value.flatMap((item, index) => (schema.type === "array" ? unknownArgs(schema.items, item, `${path}[${index}]`) : []));
+	if (!isRecord(value) || !isRecord(schema.properties) || schema.additionalProperties === true || isRecord(schema.additionalProperties)) return [];
+	const properties = schema.properties;
+	return Object.entries(value).flatMap(([key, each]) => {
+		const where = path === "" ? key : `${path}.${key}`;
+		if (key in properties) return unknownArgs(properties[key], each, where);
+		const right = meant(key, properties, value, schema.required);
+		return [`${where} is not an argument${right ? `: use "${right}"` : ` (allowed: ${Object.keys(properties).join(", ")})`}`];
+	});
+}
+
+/** Each entity of a create call with no non-empty inline relations, where the tool description says relations are required unless the entityType is project. */
+function missingRelations(description: string, input: unknown): string[] {
+	if (!/non-empty relations inline/.test(description) || !isRecord(input) || !Array.isArray(input.entities)) return [];
+	return input.entities.flatMap((entity, index) => {
+		if (!isRecord(entity) || entity.entityType === "project" || (Array.isArray(entity.relations) && entity.relations.length > 0)) return [];
+		return [`entities[${index}] (${String(entity.name)}) needs non-empty "relations"`];
+	});
+}
+
 function mentionPosition(prompt: string, tool: Schema, tools: Schema[]): number {
 	const find = (name: string) => prompt.search(new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")}(?![A-Za-z0-9_])`));
 	const bare = bareName(tool.name);
@@ -204,11 +236,15 @@ export default function (pi: ExtensionAPI) {
 	let state = newState();
 	const liveTools = () => (pi.getAllTools() as Schema[]).filter(({ name }) => serverOf(name) !== undefined);
 	pi.on("session_start", (_event, ctx) => void (state = sentState(ctx, liveTools())));
-	pi.on("tool_call", ({ toolName, parentToolCallId: parent }) => {
+	pi.on("tool_call", ({ toolName, parentToolCallId: parent, input }) => {
+		const live = parent !== undefined && serverOf(toolName) ? liveTools().find(({ name }) => name === toolName) : undefined;
+		const wrong = live ? [...unknownArgs(live.parameters, input), ...missingRelations(live.description, input)] : [];
+		if (wrong.length > 0) return { block: true, reason: `${toolName}: ${wrong.join("; ")}. Fix the arguments and retry.` };
 		const tool = parent !== undefined && serverOf(toolName) && !state.seen.has(toolName) && !pi.getActiveTools().includes(toolName) ? loadCache(liveTools())[toolName] : undefined;
 		const text = tool && hintText(tool);
 		if (parent !== undefined && text !== undefined) state.pending.set(parent, [...(state.pending.get(parent) ?? []), text]);
 		state.seen.add(toolName);
+		return undefined;
 	});
 	pi.on("tool_result", (event) => {
 		const hints = state.pending.get(event.toolCallId);
