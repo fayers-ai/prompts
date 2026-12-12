@@ -64,11 +64,20 @@ _NODE_REPO = (
 )
 _MUTATION = re.compile(r"\bmutation\b")
 _VARIABLE = re.compile(r"\$(?:(\w+)|\{(\w+)\})")
+_NODE_LOOKUP = re.compile(
+    r"\$\(gh api /?repos/([\w.-]+/[\w.-]+)/(?:issues|pulls)/\d+"
+    r" (?:-q|--jq)[ =](['\"]?)\.node_id\2\)"
+)
 _MESSAGE = (
     "MUST NOT file or change an issue, PR, review or comment in {repo}: "
     "it is outside `work.own_repos`. "
     "MUST ask the user to say so for that item, "
     "or tell the user what you would file and stop."
+)
+_UNRESOLVED_MESSAGE = (
+    "MUST NOT run a GraphQL mutation whose target repo the guard cannot resolve. "
+    "MUST pass each node ID as a literal `-f` field, "
+    "or set it with `id=$(gh api repos/OWNER/REPO/issues/N --jq .node_id)` first."
 )
 
 
@@ -220,16 +229,20 @@ def _node_repo(node_id: str) -> str | None:
     return out if "/" in out else ""
 
 
-def _assignments(trees: list[object]) -> list[tuple[int, str, str | None]]:
+_Assignment = tuple[int, str, str | None, str | None]
+
+
+def _assignments(trees: list[object]) -> list[_Assignment]:
     """Return the shell variable assignments later commands in the list see.
 
     Returns:
         The end position, name and value of each assignment, the value None
-        where it expands something.
+        where it expands something, and the repo of a node ID that
+        `$(gh api repos/OWNER/REPO/issues/N --jq .node_id)` looks up.
     """
     import bashlex  # type: ignore[import-untyped]
 
-    found: list[tuple[int, str, str | None]] = []
+    found: list[_Assignment] = []
 
     class Visitor(bashlex.ast.nodevisitor):  # type: ignore[misc]
         def visitcommand(self, _node: object, parts: list[object]) -> None:
@@ -238,22 +251,28 @@ def _assignments(trees: list[object]) -> list[tuple[int, str, str | None]]:
             for part in parts:
                 name, _, value = part.word.partition("=")  # type: ignore[attr-defined]
                 plain = not re.search(r"[$`]", value)
-                found.append((part.pos[1], name, value if plain else None))  # type: ignore[attr-defined]
+                lookup = _NODE_LOOKUP.fullmatch(value)
+                found.append(
+                    (
+                        part.pos[1],  # type: ignore[attr-defined]
+                        name,
+                        value if plain else None,
+                        lookup[1] if lookup else None,
+                    )
+                )
 
     for tree in trees:
         Visitor().visit(tree)
     return sorted(found)
 
 
-def _expand(
-    words: list[str], assignments: list[tuple[int, str, str | None]], end: int
-) -> list[str]:
+def _expand(words: list[str], assignments: list[_Assignment], end: int) -> list[str]:
     """Replace each `$NAME` the assignments before `end` set to a plain value.
 
     Returns:
         The words with those variables expanded.
     """
-    values = {name: value for pos, name, value in assignments if pos <= end}
+    values = {name: value for pos, name, value, _repo in assignments if pos <= end}
     return [
         _VARIABLE.sub(lambda match: values.get(match[1] or match[2]) or match[0], word)
         for word in words
@@ -282,6 +301,29 @@ def _own(repo: str) -> bool:
     )
 
 
+def _graphql_block(
+    words: list[str], assignments: list[_Assignment], name_end: int
+) -> str | None:
+    """Return a block for a GraphQL mutation outside `work.own_repos`, else None.
+
+    Returns:
+        The block message.
+    """
+    node_ids = _node_ids(words)
+    referenced = {
+        name for word in words for match in _VARIABLE.findall(word) for name in match
+    }
+    repos = [_node_repo(node_id) for node_id in node_ids or []] + [
+        repo
+        for pos, name, _value, repo in assignments
+        if pos <= name_end and repo and name in referenced
+    ]
+    if node_ids is None or None in repos or not any(repos):
+        return _UNRESOLVED_MESSAGE
+    foreign = next((repo for repo in repos if repo and not _own(repo)), None)
+    return _MESSAGE.format(repo=foreign) if foreign else None
+
+
 def external_repo_block(command: str, root: str = "") -> str | None:
     """Return a block for a `gh` write aimed outside `work.own_repos`, else None.
 
@@ -308,12 +350,9 @@ def external_repo_block(command: str, root: str = "") -> str | None:
         if cmd.name != "gh" or not _writes(words):
             continue
         if "graphql" in _command(words):
-            repos = [_node_repo(node_id) for node_id in _node_ids(words) or []]
-            if any(repos) and all(
-                repo is not None and (not repo or _own(repo)) for repo in repos
-            ):
-                continue
-            return _MESSAGE.format(repo="the target of a GraphQL mutation")
+            if block := _graphql_block(words, assignments, cmd.name_end):
+                return block
+            continue
         repo = _repo(words) or _checkout_repo(
             effective_cwd(commands, index, root or str(Path.cwd()))
         )
