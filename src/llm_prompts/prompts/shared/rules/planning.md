@@ -39,14 +39,15 @@ targets: claude-code, pi
 - Keep a session to one coherent change.
 - Once unrelated changes have accumulated, SHOULD commit what is done, record the rest as TODOs, and {% if AGENT == "pi" %}compact with `compact_now`{% else %}suggest a new session{% endif %}.
 {% if AGENT == "pi" %}
-- After a `[session]` note on a tool result, MUST `checkpoint rewind` finished detours, then compact with `compact_now`
-  and an `instructions` summary that follows the Checkpoint rewind rules, before any research or plan-writing for a new large task.
+- After a `[session]` note on a tool result, MUST `checkpoint rewind` finished detours, then compact with `compact_now` at the next task boundary.
+  Its `instructions` summary MUST follow the Checkpoint rewind rules.
 - MUST NOT offer or suggest a handoff to a fresh session.
 - At a clean point (work small, committed, verified, nothing mid-flight), SHOULD run `compact_now` or persist the plan and TODOs as memory `task/` entities rather than asking the user to pick.
 {% else %}
 - MUST NOT start a new large task late in a long or high-context session. Park it, and proceed only on the user's explicit override, not a one-line aside.
 - This gates calling `EnterPlanMode` however trivial, before any research or plan-writing spend.
   A context-usage notice stays live until a new session.
+- After a `[session]` note on a tool result, a lead session MUST run `handoff` at the next task boundary.
 - Once the user approves continuing past a context-usage notice, the approval stands for the session. MUST NOT re-ask, except on a worse notice tier not yet seen
   or a task the approval wouldn't cover.
 - At a clean handoff point (work small, committed, verified, nothing mid-flight), SHOULD run `handoff` or persist the plan and TODOs as memory `task/` entities rather than asking the user to pick.

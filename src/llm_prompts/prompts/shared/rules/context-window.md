@@ -4,6 +4,7 @@
 - Where code (a script, hook or injected context) can do a step, MUST do it in code, deterministically, not with a model call
 {% if AGENT != "pi" %}
 - SHOULD use dedicated read/search/edit/write tools over shell commands for file operations - a dedicated tool returns only the relevant content
+- MUST change a source, test or config file only with the edit or write tool, never `sed -i`, a heredoc or a `python3 -` script.
 {% endif %}
 {% if AGENT != "pi" %}
 - MUST NOT read or filter a whole file's contents via shell commands (e.g. `cat`, `grep`, `head`, `tail`) when a dedicated read/search tool is available
