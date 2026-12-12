@@ -15,6 +15,7 @@ from unittest.mock import patch
 import pytest
 from conftest import run_capturing_exit
 
+from support.contribute_patch import patch_contribute, set_contribute
 from llm_prompts import cli
 from llm_prompts.common.exit_reason import Reason
 from llm_prompts.git import main_sync, network, worktrees
@@ -93,8 +94,8 @@ class Project:
         monkeypatch.setattr(
             github_api, "base_repo", lambda repo: ("o", Path(repo).name)
         )
-        monkeypatch.setattr(contribute, "_gh_installed", lambda: True)
-        monkeypatch.setattr(contribute, "post_local_review", self.post_local_review)
+        set_contribute(monkeypatch, "_gh_installed", lambda: True)
+        set_contribute(monkeypatch, "post_local_review", self.post_local_review)
 
     def post_local_review(
         self, repo: Path, owner: str, name: str, number: int
@@ -511,7 +512,7 @@ def test_copying_restores_a_recorded_branch_deleted_while_its_pr_state_is_read(
         git(project.repo, "branch", "-D", "feat/a")
         return read_states(*args)
 
-    with patch.object(contribute, "pr_states", delete_then_read):
+    with patch_contribute("pr_states", delete_then_read):
         assert copy_recorded(project) == 0
 
     assert git(project.repo, "rev-parse", "feat/a") == tip
@@ -722,8 +723,8 @@ def test_update_holds_a_source_whose_copy_fails_and_still_reinstalls(
     project.run(branch="feat/a")
 
     with (
-        patch(
-            "llm_prompts.github.contribute.copy_recorded",
+        patch_contribute(
+            "copy_recorded",
             side_effect=subprocess.CalledProcessError(1, "git", stderr="boom"),
         ),
     ):
@@ -1045,7 +1046,7 @@ def test_update_names_why_it_could_not_check_for_unrecorded_branches(
     configure_sources(project)
     failure = subprocess.CalledProcessError(1, "git", stderr="fatal: broken\n")
 
-    with patch.object(contribute, "unrecorded_warning", side_effect=failure):
+    with patch_contribute("unrecorded_warning", side_effect=failure):
         cli._pull_local_sources()
 
     assert (
@@ -4200,7 +4201,7 @@ def test_a_pr_reference_link_is_refused_when_the_draft_check_fails(
     [entry] = project.entries()
     capsys.readouterr()
 
-    with patch.object(contribute, "pr_states", side_effect=[states]):
+    with patch_contribute("pr_states", side_effect=[states]):
         assert project.run(depends_on=("feat/a", "o/ci#23")) == 1
 
     out = capsys.readouterr().out
@@ -4977,7 +4978,7 @@ def test_unrecorded_check_skips_a_branch_tip_it_already_found_landed(
     _landed_branch(project)
     assert contribute.unrecorded_warning(project.repo, []) is None
 
-    with patch.object(contribute, "_landed", side_effect=AssertionError):
+    with patch_contribute("_landed", side_effect=AssertionError):
         assert contribute.unrecorded_warning(project.repo, []) is None
 
 
@@ -4987,7 +4988,7 @@ def test_unrecorded_check_skips_a_branch_tip_it_already_found_not_landed(
     project.worktree("feat/a", "feat: a")
     assert "feat/a" in (contribute.unrecorded_warning(project.repo, []) or "")
 
-    with patch.object(contribute, "_landed", side_effect=AssertionError):
+    with patch_contribute("_landed", side_effect=AssertionError):
         assert "feat/a" in (contribute.unrecorded_warning(project.repo, []) or "")
 
 
@@ -4998,8 +4999,8 @@ def test_unrecorded_check_rechecks_not_landed_tips_when_the_rules_change(
     assert contribute.unrecorded_warning(project.repo, []) is not None
 
     with (
-        patch.object(contribute, "LANDED_RULES", "changed"),
-        patch.object(contribute, "_landed", return_value=True),
+        patch_contribute("LANDED_RULES", "changed"),
+        patch_contribute("_landed", return_value=True),
     ):
         assert contribute.unrecorded_warning(project.repo, []) is None
 
@@ -5182,7 +5183,7 @@ def test_sync_does_not_cache_a_branch_whose_landed_check_failed(
     _gone_login_branch(project)
     _land_upstream(project, "c.txt")
     error = subprocess.CalledProcessError(1, "git", stderr="boom")
-    with patch.object(contribute, "_landed", side_effect=error):
+    with patch_contribute("_landed", side_effect=error):
         assert project.run(apply=True) == 0
     assert "tester/c" in _local_branches(project)
 
@@ -5196,7 +5197,7 @@ def test_sync_skips_a_branch_tip_it_already_found_not_landed(
     _gone_login_branch(project)
     assert project.run(apply=True) == 0
 
-    with patch.object(contribute, "_landed", side_effect=AssertionError):
+    with patch_contribute("_landed", side_effect=AssertionError):
         assert project.run(apply=True) == 0
     assert "tester/c" in _local_branches(project)
 
@@ -5282,7 +5283,7 @@ def test_sync_prune_keeps_going_past_a_failing_git_call(
             raise subprocess.CalledProcessError(1, "git", stderr="fatal: broken\n")
         return landed(repo, base, squashes, branch)
 
-    monkeypatch.setattr(contribute, "_landed", failing)
+    set_contribute(monkeypatch, "_landed", failing)
 
     assert project.run(apply=True) == 0
 

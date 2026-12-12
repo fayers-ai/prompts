@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from conftest import FakeSubprocess, run_cli
 
+from support.contribute_patch import set_contribute
 from llm_prompts.github import contribute
 from llm_prompts.home import live_dir
 from llm_prompts.watch.core.runner import watch
@@ -25,7 +26,7 @@ pytestmark = pytest.mark.usefixtures("no_open_threads")
 
 @pytest.fixture
 def no_open_threads(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(contribute, "thread_blockers", lambda _slug, _number: [])
+    set_contribute(monkeypatch, "thread_blockers", lambda _slug, _number: [])
 
 
 class FakeGithub:

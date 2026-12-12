@@ -16,6 +16,7 @@ from unittest.mock import ANY, MagicMock, call, patch
 import pytest
 from conftest import FakeSubprocess, run_capturing_exit
 
+from support.contribute_patch import patch_contribute
 from llm_prompts import cli
 from llm_prompts.cli import (
     UpdateCheckFailure,
@@ -2944,9 +2945,7 @@ class TestContributeSubcommand:
         with (
             patch("sys.argv", ["llm-prompts", "contribute", "list"]),
             patch("llm_prompts.cli._contribute_targets", return_value=targets),
-            patch(
-                "llm_prompts.github.contribute.list_targets", return_value=0
-            ) as mock_list,
+            patch_contribute("list_targets", return_value=0) as mock_list,
         ):
             assert main() == 0
         mock_list.assert_called_once_with(targets)
@@ -2960,9 +2959,7 @@ class TestContributeSubcommand:
             ),
             patch("llm_prompts.cli._get_gh_login", return_value="octocat"),
             patch("llm_prompts.cli._contribute_targets", return_value=targets),
-            patch(
-                "llm_prompts.github.contribute.sync_targets", return_value=0
-            ) as mock_sync,
+            patch_contribute("sync_targets", return_value=0) as mock_sync,
         ):
             assert main() == 0
         mock_sync.assert_called_once_with(
@@ -3007,9 +3004,7 @@ class TestContributeSubcommand:
                 return_value=(tmp_path, "src/pkg/prompts/"),
             ),
             patch("llm_prompts.cli._contribute_targets", return_value=every),
-            patch(
-                "llm_prompts.github.contribute.sync_targets", return_value=0
-            ) as mock_sync,
+            patch_contribute("sync_targets", return_value=0) as mock_sync,
         ):
             assert main() == 0
         linking = options.depends_on or options.no_depends_on
@@ -3027,7 +3022,7 @@ class TestContributeSubcommand:
                 "llm_prompts.cli._contribute_target",
                 return_value=(tmp_path, "src/pkg/prompts/"),
             ) as mock_target,
-            patch("llm_prompts.github.contribute.list_targets", return_value=0),
+            patch_contribute("list_targets", return_value=0),
         ):
             main()
         mock_target.assert_called_once_with("mcp-memory")
@@ -3117,9 +3112,7 @@ class TestContributeSubcommand:
         with (
             patch("sys.argv", ["llm-prompts", "contribute", "update", "--apply"]),
             patch("llm_prompts.cli._contribute_targets", return_value=targets),
-            patch(
-                "llm_prompts.github.contribute.update_targets", return_value=0
-            ) as mock,
+            patch_contribute("update_targets", return_value=0) as mock,
         ):
             assert main() == 0
         mock.assert_called_once_with(targets, True, (), False)
@@ -3134,9 +3127,7 @@ class TestContributeSubcommand:
                 ["llm-prompts", "contribute", "update", "--include-auto-merge"],
             ),
             patch("llm_prompts.cli._contribute_targets", return_value=targets),
-            patch(
-                "llm_prompts.github.contribute.update_targets", return_value=0
-            ) as mock,
+            patch_contribute("update_targets", return_value=0) as mock,
         ):
             assert main() == 0
         mock.assert_called_once_with(targets, False, (), True)
@@ -3154,9 +3145,7 @@ class TestContributeSubcommand:
                 "llm_prompts.cli._contribute_target",
                 return_value=(tmp_path, "src/pkg/prompts/"),
             ),
-            patch(
-                "llm_prompts.github.contribute.update_targets", return_value=0
-            ) as mock,
+            patch_contribute("update_targets", return_value=0) as mock,
         ):
             assert main() == 0
         assert mock.call_args.args[1:] == (False, [3, 4], False)
@@ -3194,7 +3183,7 @@ class TestContributeSubcommand:
                 "llm_prompts.cli._contribute_target",
                 return_value=(tmp_path, "src/pkg/prompts/"),
             ),
-            patch("llm_prompts.github.contribute.run_ready", return_value=0) as mock,
+            patch_contribute("run_ready", return_value=0) as mock,
         ):
             assert main() == 0
         mock.assert_called_once_with(tmp_path, 3, "human", slug)

@@ -7,10 +7,11 @@ from typing import TYPE_CHECKING
 
 from cline_hooks.core.plugin import HookResult
 import pytest
+from support.contribute_patch import set_contribute
 from support.git_repo import git
 
 from llm_prompts.common.exit_reason import ExitReason
-from llm_prompts.github import contribute, unready
+from llm_prompts.github import unready
 from llm_prompts.guards.pr.contribute import ContributeGuard
 
 if TYPE_CHECKING:
@@ -51,8 +52,8 @@ def test_push_makes_a_ready_pr_a_draft(
     git(tmp_path, "init", "-q", "-b", "feature")
     git(tmp_path, "commit", "-q", "--allow-empty", "-m", "base")
     git(tmp_path, "branch", "other")
-    monkeypatch.setattr(contribute, "_pr_number_of", _number_of)
-    monkeypatch.setattr(contribute, "_pr_view", lambda _r, n, _f: {"isDraft": n == 9})
+    set_contribute(monkeypatch, "_pr_number_of", _number_of)
+    set_contribute(monkeypatch, "_pr_view", lambda _r, n, _f: {"isDraft": n == 9})
     monkeypatch.setattr(unready, "run_unready", lambda _r, n: n == 10)
     kwargs = {"workspace_roots": [str(tmp_path)], "command": command}
     result = (

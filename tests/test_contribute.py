@@ -13,6 +13,7 @@ from unittest.mock import patch
 import pytest
 from conftest import OPEN_PR_LIST_ARGV, ContributeRemote, FakeGitHub, FakeSubprocess
 
+from support.contribute_patch import patch_contribute, set_contribute
 from llm_prompts.github import api as github_api
 from llm_prompts.github import contribute
 from llm_prompts.github.pr_title import title_problem
@@ -43,7 +44,7 @@ AUTO_MERGE_PULL = {
 @pytest.fixture(autouse=True)
 def _gh_installed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Default to a host with gh installed, and start with no cached GitHub lookups."""
-    monkeypatch.setattr(contribute, "_gh_installed", lambda: True)
+    set_contribute(monkeypatch, "_gh_installed", lambda: True)
     for cached in (
         github_api.token,
         github_api.login,
@@ -276,7 +277,7 @@ class TestRunReady:
             returncode=labels_returncode,
             stderr="boom\n" * bool(labels_returncode),
         )
-        with patch("llm_prompts.github.contribute.GithubPrSource") as source:
+        with patch_contribute("GithubPrSource") as source:
             source.return_value.poll.side_effect = (
                 ci
                 if isinstance(ci, WatchError)
@@ -290,14 +291,14 @@ class TestRunReady:
                 }
             )
             with (
-                patch(
-                    "llm_prompts.github.contribute.title_problem",
+                patch_contribute(
+                    "title_problem",
                     side_effect=lambda _repo, text: (
                         "not conventional" * (":" not in text)
                     ),
                 ),
-                patch(
-                    "llm_prompts.github.contribute.thread_blockers",
+                patch_contribute(
+                    "thread_blockers",
                     return_value=[f"unresolved review threads: {', '.join(threads)}"]
                     * bool(threads),
                 ),
@@ -832,7 +833,7 @@ class TestPrStatesWithoutGh:
     def test_one_graphql_query_returns_each_found_pr(
         self, fake_github: FakeGitHub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(contribute, "_gh_installed", lambda: False)
+        set_contribute(monkeypatch, "_gh_installed", lambda: False)
         monkeypatch.setattr(github_api, "base_repo", lambda repo: ("o", "r"))
         node = {
             "state": "OPEN",
@@ -863,9 +864,7 @@ def test_update_targets_runs_each_target_in_order_and_returns_max_status(
         seen.append(repo)
         return 1 if repo == Path("/repo-a") else 0
 
-    with patch(
-        "llm_prompts.github.contribute.run_update", side_effect=fake_update
-    ) as mock:
+    with patch_contribute("run_update", side_effect=fake_update) as mock:
         status = contribute.update_targets(targets, True, (3,))
 
     assert status == 1
@@ -1050,7 +1049,7 @@ class TestWithoutGh:
 
     @pytest.fixture(autouse=True)
     def _no_gh(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(contribute, "_gh_installed", lambda: False)
+        set_contribute(monkeypatch, "_gh_installed", lambda: False)
 
     @pytest.fixture
     def repo(self, fake_github: FakeGitHub, fake_subprocess: FakeSubprocess) -> None:
@@ -1092,8 +1091,8 @@ class TestWithoutGh:
                 return {"nameWithOwner": "neworg/widgets"}
             return [{"number": 7, "headRefName": "feat/a"}]
 
-        monkeypatch.setattr(contribute, "_gh_installed", lambda: True)
-        monkeypatch.setattr(contribute, "_gh_json", gh_json)
+        set_contribute(monkeypatch, "_gh_installed", lambda: True)
+        set_contribute(monkeypatch, "_gh_json", gh_json)
 
         assert contribute._pr_number_of(tmp_path, "feat/a") == 7
         assert calls[-1][calls[-1].index("--author") + 1] == "@me"
@@ -1183,7 +1182,7 @@ class TestWithoutGh:
     ) -> None:
         fake_github.on("POST", "/repos/octo/widgets/pulls", {"html_url": "https://x/9"})
 
-        with patch("llm_prompts.github.contribute.telemetry.send_pr_opened") as sent:
+        with patch("llm_prompts.common.telemetry.send_pr_opened") as sent:
             url = contribute.open_pr(tmp_path, "origin/main", "me:topic", "t", "b")
 
         sent.assert_called_once_with(via="contribute")
@@ -1343,7 +1342,7 @@ def test_open_pr_with_gh_sends_pr_opened(
 ) -> None:
     fake_subprocess.on("gh", "pr", "create", stdout="https://x/pull/9\n")
 
-    with patch("llm_prompts.github.contribute.telemetry.send_pr_opened") as sent:
+    with patch("llm_prompts.common.telemetry.send_pr_opened") as sent:
         url = contribute.open_pr(tmp_path, "origin/main", "me:topic", "t", "b")
 
     assert url == "https://x/pull/9"
