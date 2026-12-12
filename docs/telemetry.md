@@ -29,7 +29,7 @@ Paths, usernames, hostnames, repo names, PR numbers, branches, titles, review te
 - `watcher` sends one event per watcher for each call. It holds the watcher, the model tier, an outcome code (`findings`, `clean`, `failed`, `budget` or `other`), the cost, the input and output token counts and the number of findings. The watcher is a built-in name such as `maintenance`, `memory`, `frustration`, `agreeability` or `work`. A watcher from `[[watcher.custom]]` is `custom`. A call shared by two watchers splits its cost and token counts evenly between their events. It never sends the turn, the findings or the model name.
 - `pi_session` is sent only if an llm-prompts command recorded the opt-out choice in the last 24 hours.
 - Overlay versions come from an anonymous GitHub API call.
-- Telemetry stays anonymous. PostHog links each event to a person keyed by the random install id. llm-prompts sets no person properties, so the person holds no name unless you name it yourself in PostHog, such as with a `known_as` property.
+- Telemetry stays anonymous. PostHog links each event to a person keyed by the random install id. llm-prompts sets only these person properties: `llm_prompts_release`, `os`, `python`, `frontend` and `first_llm_prompts_release`. Any other property, such as a `known_as` name you set yourself in PostHog, is kept.
 
 `src/llm_prompts/common/telemetry.py`, the pi extension `session-telemetry.ts` and the Claude Code `fai` mod's `session-stats.js` build the events.
 The `fai` mod counts only the compactions it starts itself.

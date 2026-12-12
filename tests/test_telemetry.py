@@ -128,7 +128,16 @@ def test_event_carries_only_allowlisted_properties(
         *("subcommand", "trigger"),
         *("pi_failed", "error_kind", "failure_detail", "run_id", "stages"),
         *("size_guard_files", "failed_env"),
-        *("flags", "duration_s", "os", "python", "schema", "llm_prompts_release"),
+        *(
+            "flags",
+            "duration_s",
+            "os",
+            "python",
+            "schema",
+            "llm_prompts_release",
+            "$set",
+            "$set_once",
+        ),
     }
     assert properties["from"]["cline-hooks"] == {
         "commit": None,
@@ -707,7 +716,14 @@ def test_a_failed_command_also_sends_an_exception_event_without_paths(
     assert set(raised["properties"]) == {
         "$exception_list",
         *telemetry._EXCEPTION_CONTEXT,
-        *("llm_prompts_commit", "versions", "dependency", "llm_prompts_release"),
+        *(
+            "llm_prompts_commit",
+            "versions",
+            "dependency",
+            "llm_prompts_release",
+            "$set",
+            "$set_once",
+        ),
     }
     assert set(raised["properties"]["llm_prompts_commit"]) == VERSION_KEYS
     assert all(
@@ -1281,7 +1297,15 @@ def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
         *("inference_s", "command_wait_s", "user_wait_s"),
         *("inference_share", "command_wait_share", "user_wait_share"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
-        *("os", "python", "schema", "llm_prompts_release", "dedupe_saved_chars"),
+        *(
+            "os",
+            "python",
+            "schema",
+            "llm_prompts_release",
+            "$set",
+            "$set_once",
+            "dedupe_saved_chars",
+        ),
         *("input_tokens", "output_tokens", "cache_write_tokens"),
         *("tool_wait_s", "shell_wait_s", "fork_wait_s"),
     }
@@ -1314,7 +1338,7 @@ def test_a_finished_review_loop_sends_only_its_rounds_end_deferred_and_version(
     assert set(properties) == {
         *("rounds", "end", "deferred"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
-        *("os", "python", "schema", "llm_prompts_release"),
+        *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
     assert (properties["rounds"], properties["end"], properties["deferred"]) == (
         *(2, "escalated", 1),
@@ -1346,7 +1370,7 @@ def test_a_session_end_names_only_public_prompts_and_plugins(
     assert set(properties) == {
         *("frontend", "agents", "skills", "commands", "blocks", "plugins"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
-        *("os", "python", "schema", "llm_prompts_release"),
+        *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
     assert {k: properties[k] for k in telemetry.COUNT_KINDS} == {
         "agents": {"reasoner": 2, "Explore": 1, "other": 3},
@@ -1545,7 +1569,7 @@ def test_an_opened_pr_sends_only_its_time_role_tier_and_version(
     assert set(properties) == {
         *("role", "model_tier", "time_to_pr_s", "via"),
         *("llm_prompts", "cline_hooks", "mcp_memory"),
-        *("os", "python", "schema", "llm_prompts_release"),
+        *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
     assert (properties["role"], properties["model_tier"]) == ("writer", tier)
     assert properties["via"] == "gh"
@@ -1612,7 +1636,7 @@ def test_a_watcher_call_sends_its_watcher_tier_outcome_cost_and_counts_only(
         *("watcher", "model_tier", "outcome", "cost", "input_tokens"),
         "output_tokens",
         *("findings", "llm_prompts", "cline_hooks", "mcp_memory"),
-        *("os", "python", "schema", "llm_prompts_release"),
+        *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
     assert properties["model_tier"] == "haiku"
     assert (properties["watcher"], properties["outcome"]) == sent
