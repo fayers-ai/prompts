@@ -372,7 +372,7 @@ export class Background {
 }
 
 const lostNote = (run: Run, { endedBy, worktree, task, autoResumes: tries = 0 } = run) =>
-	`${endedBy === "reload" ? "a /reload ended it" : "its session ended"} before it finished.${tries >= AUTO_RESUME_LIMIT ? ` It stopped resuming by itself after ${tries} tries without a reply.` : ""}${worktree ? ` Its worktree ${worktree} is kept.` : ""}${canResume(run) ? ` fork_resume ${run.name} continues it.` : ""} Task: ${task}`;
+	`${endedBy === "reload" ? "a /reload ended it" : "its session ended"} before it finished.${tries >= AUTO_RESUME_LIMIT ? ` It stopped resuming by itself after ${tries} tries without a reply.` : ""}${worktree ? ` Its worktree ${worktree} is kept.` : ""}${canResume(run) ? ` fork_resume ${run.name} continues it.` : " It cannot resume: start it again with fork."} Task: ${task}`;
 
 /** How many of the newest restored runs stay in the registry to continue; `Registry.unarchive` brings back an older one. */
 export const RECENT_RUNS_KEPT = 50;

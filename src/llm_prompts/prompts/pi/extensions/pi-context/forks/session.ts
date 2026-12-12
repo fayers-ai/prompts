@@ -11,6 +11,8 @@ import { workKeyHint } from "./steer/work-hint.ts";
 import { maxLive } from "./settings.ts";
 import { PREFIX_FILES } from "./stub.ts";
 import { readText } from "./report.ts";
+import { checkoutOf } from "./dir/checkout.ts";
+import { createWorktree, restoreWorktree } from "../merge.ts";
 
 export const worktreesRoot = () => stateDir(undefined, "worktrees");
 
@@ -74,3 +76,16 @@ export function rehomeSession(session: string, cwd: string): void {
 	fs.writeFileSync(session, `${[JSON.stringify({ ...JSON.parse(header), cwd }), ...rest].join("\n")}\n`, { mode: 0o600 });
 }
 
+type Tree = NonNullable<Run["tree"]>;
+
+/** The worktree a resumed run works in: its kept one, or a new one for a writer that started without it (a summary fork that was lost before its worktree existed). */
+export async function resumeTree(registry: Registry, run: Run, writes: boolean, dir: string, root: string): Promise<Tree | undefined> {
+	if (run.tree) {
+		await restoreWorktree(run.tree);
+		return run.tree;
+	}
+	const checkout = writes ? await checkoutOf(path.resolve(dir), true) : undefined;
+	const tree = checkout ? await createWorktree(checkout, root, run.name, run.own) : undefined;
+	if (tree) registry.update(run.id, { worktree: tree.path, branch: tree.branch, tree });
+	return tree;
+}

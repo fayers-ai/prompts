@@ -19,7 +19,7 @@ import { checkoutOf } from "./forks/dir/checkout.ts";
 import { awaitStub, lockStub, markStubQueued, STUB_LOCK, stubQueued, unlockStub } from "./forks/cache/stub-lock.ts";
 import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
-import { createWorktree, dropIfClean, land, type Landing, restoreWorktree, resumeWorktree, type Worktree } from "./merge.ts";
+import { createWorktree, dropIfClean, land, type Landing, resumeWorktree, type Worktree } from "./merge.ts";
 import { declaredRole, expandHome, forwardCall, isTeam, type Role, ROLES } from "./roles.ts";
 import { autoResumes, cacheLeftMs, cacheRetentionOf, canResume, claimStart, continuesCancelled, type ForkMode, isLive, MAIN_TOOLS_WAKE, mainToolsContext, queueNote, recordMainTools, registryOf, restartsCold, type Run, runsElsewhere, slotDeadline, thousands } from "./registry.ts";
 import type { Turn } from "./runner.ts";
@@ -34,7 +34,7 @@ import { resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
 import { maxReaders, QUEUED_ENTRIES, SUMMARY_USAGE_FILE, type Summarize, coldLabel, forkSettings, idleResumeMax, maxLive, proxiesMcp, resumeRewind, summarizeSession, trimContext, warmMax } from "./forks/settings.ts";
 import { AGENT_TYPE, COLD_STUB_TEXT, STUB_BUILD, STUB_SOURCE, agentOf, coldStubHash, publishStub, stubRole, stubTask, stubsDir, sweepFinished } from "./forks/stub.ts";
 import { type DelegateOptions, newRunId, runDelegate } from "./forks/delegate.ts";
-import { assertInside, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, sameDir, steerTarget, worktreesRoot } from "./forks/session.ts";
+import { assertInside, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, resumeTree, sameDir, steerTarget, worktreesRoot } from "./forks/session.ts";
 import { pastSummary, summaryCache } from "./forks/summary.ts";
 import { forkParamsOf } from "./forks/params.ts";
 import { measuredCalls, modelKey, warmCutoff } from "./forks/measure/measured.ts";
@@ -156,9 +156,9 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const cold = tooLarge ? `fork ${name} cold on ${model} with a summary${params.mode === "cold" ? "" : mainTokens > limit ? `: context over ${limit} tokens` : ": cheaper than a copy"}` : params.model && model ? coldLabel(name, params.model, model) : undefined;
 			const hint = source ? undefined : cachedHint(registry.all(), role.name, target ?? ctx.cwd, (run) => savedPrice(ctx, run), freshStartCost(ctx, role, params.task, model));
 			let [queued, busy] = [false, false];
+			const files = stateDir(undefined, randomUUID());
 			const launch = async (summary?: string, cancelled?: AbortSignal, summaryUsage?: Usage) => {
 				if (cancelled?.aborted) return false;
-				const files = stateDir(undefined, randomUUID());
 				if (source) copySession(source.files, files, Boolean(source.model));
 				const tree = role.writes && checkout ? await createWorktree(home, worktreesRoot(), name, params).catch((error: unknown) => {
 					fs.rmSync(files, { recursive: true, force: true });
@@ -184,7 +184,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (tooLarge) {
 				signal?.throwIfAborted();
 				busy = slotsOf(role, pool).full(role.name === "team", params.priority);
-				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, state: "running", held: background.takeWaiting(name), task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
+				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, files, ...((params.branch || params.base) && { own: { branch: params.branch, base: params.base } }), state: "running", held: background.takeWaiting(name), task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const cancelled = background.track(runId);
 				const onFail = (error: unknown) => !cancelled.aborted && background.finish(ctx, runId, { state: "failed" }, errorMessage(error));
 				let summaryUsage: Usage | undefined;
@@ -281,12 +281,12 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	/** Restarts a lost run on its own session and worktree. */
 	async function resumeRun(ctx: ExtensionToolContext, run: Run & { files: string }, callId: string, reloaded = false, turns?: number, priority?: Priority) {
 		const role = withAgentSkills(ROLES[run.role as keyof typeof ROLES], run.agent); assertMayStart(role);
-		if (run.tree) await restoreWorktree(run.tree);
+		const tree = await resumeTree(registry, run, role.writes, path.resolve(homeOf(ctx), expandHome(run.target ?? run.cwd ?? ".")), worktreesRoot());
 		const { queued } = run, fresh = restartsCold(run);
 		registry.update(run.id, { state: "running", firstStartedAt: run.firstStartedAt ?? run.startedAt, startedAt: Date.now(), endedAt: undefined, endedBy: undefined, queued: undefined, ...(!queued && { queuedAt: undefined }), ...(turns && { turnLimit: budgetTurns(registry, run.id, turns) }), ...(priority && { priority }) });
-		const message = queued?.message ?? (fresh ? `${worktreeLine(run.tree, role.writes ? (run.target ?? homeOf(ctx)) : undefined, run.task)}Task: ${withNamedRefs(branchOf(ctx.sessionManager), run.task, [])}` : `${worktreeLine(run.tree)}Your session stopped before you finished. Continue the task from where you left off, and end by calling reply.`);
+		const message = queued?.message ?? (fresh ? `${worktreeLine(tree, role.writes ? (run.target ?? homeOf(ctx)) : undefined, run.task)}Task: ${withNamedRefs(branchOf(ctx.sessionManager), run.task, [])}` : `${worktreeLine(tree)}Your session stopped before you finished. Continue the task from where you left off, and end by calling reply.`);
 		const delegate = queued ? { entries: JSON.parse(readText(path.join(run.files, QUEUED_ENTRIES)) ?? "[]") as SessionEntry[], message, resume: queued.resume, stagger: reloaded } : { message, resume: !fresh, stagger: reloaded };
-		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${callId}`, role, tree: run.tree, target: run.target, model: queued?.model ?? run.model, files: run.files, reloaded, mode: queued?.mode ?? (fresh ? "cold" : "resume") }, delegate);
+		startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${callId}`, role, tree, target: run.target, model: queued?.model ?? run.model, files: run.files, reloaded, mode: queued?.mode ?? (fresh ? "cold" : "resume") }, delegate);
 	}
 	/** Gives a finished run a new task on its own session and model, in the background: on its own role, or as a writer in a new worktree when `upgrade` is set on a reader. */
 	async function continueRun(ctx: ExtensionToolContext, name: string, task: string, toolCallId: string, upgradeRequested = false, work?: string, turns?: number, priority?: Priority) {

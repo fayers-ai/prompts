@@ -7,6 +7,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { tempDir, useEnv } from "./helpers.ts";
 import { MAX_LOAD_PER_CORE } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 import { isLive, MEMBERS_FILE, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { Background, registerBackgroundHooks } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { WARM_FORK_MAX_TOKENS, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import { agentDir, state, forkDirs, eventually, withLongRetention, settle, reopen, start, fork, resetForks } from "./fork-harness.ts";
 
@@ -208,6 +209,28 @@ describe("fork tool", () => {
 			await tools.fork_cancel.execute("c", { name: "bigfiles" }, undefined, undefined, ctx);
 			await new Promise((resolve) => setTimeout(resolve, 500));
 			assert.deepEqual(fs.readdirSync(runs).filter((entry) => !before.has(entry) && entry !== "worktrees"), []);
+		});
+
+		test("a writer lost during its summary resumes cold from its task on the branch and base it asked for", async () => {
+			git(repo, "branch", "summary-base", "main");
+			const life = path.join(agentDir, "lostsum.log");
+			const hooks: Record<string, (event: any, ctx: any) => any> = {}, saved: { type: string; customType: string; data: unknown }[] = [];
+			registerBackgroundHooks({ on: (event: string, handler: any) => (hooks[event] = handler), sendMessage: () => undefined, appendEntry: (customType: string, data: unknown) => saved.push({ type: "custom", customType, data }) } as any, new Background({ on: () => undefined, sendMessage: () => undefined } as any));
+			await hooks.session_start({ reason: "startup" }, { cwd: repo, sessionManager: { getEntries: () => saved } });
+			const { tools, ctx } = await start({ task: `STUB_STEER STUB_LIFE:${life}`, role: "writer", name: "lostsum", mode: "cold", branch: "summary-branch", base: "summary-base" }, repo, undefined, undefined, undefined, () => new Promise<string>(() => undefined));
+			const run = () => registryOf().all().find((candidate) => candidate.name === "lostsum")!;
+			await eventually(() => Boolean(run()));
+			const session = { ...ctx, sessionManager: { getEntries: () => saved } };
+			await hooks.session_shutdown({ reason: "reload" }, session);
+			registryOf().restore([]);
+			await hooks.session_start({ reason: "reload" }, session);
+			assert.equal(run().state, "lost");
+			assert.equal(run().worktree, undefined);
+			assert.match((await tools.fork_resume.execute("r", { name: "lostsum" }, undefined, undefined, ctx)).content[0].text, /resumed fork lostsum/);
+			await eventually(() => fs.existsSync(life));
+			assert.equal(git(run().worktree!, "rev-parse", "--abbrev-ref", "HEAD"), "summary-branch");
+			assert.equal(git(run().worktree!, "rev-parse", "HEAD"), git(repo, "rev-parse", "summary-base"));
+			await tools.fork_cancel.execute("c", { name: "lostsum" }, undefined, undefined, ctx);
 		});
 
 		test("fork_resume with a task continues a cancelled writer in its kept worktree, with its session", async () => {

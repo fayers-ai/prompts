@@ -42,6 +42,8 @@ export type Run = {
 	cwd?: string;
 	/** The run id of the team that started it, absent for a run main started. */
 	owner?: string;
+	/** The branch and base a writer fork asked for, kept so a resume that has to create its worktree again uses them. */
+	own?: { branch?: string; base?: string };
 	/** The directory of the delegate's seed, handshake and session files. */
 	files?: string;
 	/** The name of the fork that began the prompt cache group it joined by starting from a finished fork's session. */
