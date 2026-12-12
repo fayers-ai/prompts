@@ -2,7 +2,7 @@
 
 Rules that need `herdr` are measured as if it is on PATH.
 
-Every measurement replicates the render-vs-linked dispatch `install.py` itself
+Every measurement replicates the render-vs-linked dispatch `install/__init__.py` itself
 uses (`_collect_content_srcs`'s `agent_specific` flag): shared sources are
 rendered per target, agent-specific sources are substituted with the agent's
 vars.json and stripped of their gating keys. Calling a per-target render function directly, or

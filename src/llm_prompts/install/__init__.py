@@ -1,7 +1,6 @@
 """Install rules, workflows, skills, and prompts for each supported agent."""
 
 import contextlib
-import hashlib
 import json
 import os
 import re
@@ -35,22 +34,22 @@ from urllib.request import url2pathname
 
 from jinja2 import TemplateError
 
-from . import telemetry_core
-from .claude_models import catalogue
-from .common import console
-from .common.colors import paint
-from .common.console import LogLevel, log
-from .common.exit_reason import ExitReason, size_guard_files
-from .common.jsonfile import write_text_atomic
-from .config.claude.env import try_set_claude_code_env
-from .home import account_home, is_rooted, set_root, tilde, user_home
-from .hooks.update.notice import settle_changes
-from .pi import models as pi_models
-from .pi.fork_limits import claude_watchers_json, migrated_fork_limits_json
-from .pi.limits.measured import keep_measured
-from .pi.permission_seed import fix_permission_config
-from .render import agent_levels, skill_owner
-from .render.mcp import (
+from llm_prompts import telemetry_core
+from llm_prompts.claude_models import catalogue
+from llm_prompts.common import console
+from llm_prompts.common.colors import paint
+from llm_prompts.common.console import LogLevel, log
+from llm_prompts.common.exit_reason import ExitReason, size_guard_files
+from llm_prompts.common.jsonfile import write_text_atomic
+from llm_prompts.config.claude.env import try_set_claude_code_env
+from llm_prompts.home import account_home, is_rooted, set_root, tilde, user_home
+from llm_prompts.hooks.update.notice import settle_changes
+from llm_prompts.pi import models as pi_models
+from llm_prompts.pi.fork_limits import claude_watchers_json, migrated_fork_limits_json
+from llm_prompts.pi.limits.measured import keep_measured
+from llm_prompts.pi.permission_seed import fix_permission_config
+from llm_prompts.render import agent_levels, skill_owner
+from llm_prompts.render.mcp import (
     CLAUDE_NAMING,
     PI_NAMING,
     McpSources,
@@ -58,14 +57,14 @@ from .render.mcp import (
     pi_tool_name,
     read_only_tools,
 )
-from .render.overlay import (
+from llm_prompts.render.overlay import (
     merge_agent_text,
     merged_seed_text,
     record_internal_sources,
     tag_internal_rule,
     tag_internal_skill,
 )
-from .render.template import (
+from llm_prompts.render.template import (
     CLAUDE_CODE_PATHS,
     _read_text,
     _scoped_paths,
@@ -84,10 +83,15 @@ from .render.template import (
     substitute_template,
     substitute_variables,
 )
-from .size.prompt_lint import CHECKS
-from .tools.services import services
-from .watcher_sources import copy_core, watcher_source_files
-from .tools.setup import (
+from llm_prompts.size.prompt_lint import CHECKS
+from .permissions import (
+    _claude_default_permissions as _claude_default_permissions,
+    _seed_claude_permissions,
+    _settled_claude_permissions,
+)
+from llm_prompts.tools.services import services
+from llm_prompts.watcher_sources import copy_core, watcher_source_files
+from llm_prompts.tools.setup import (
     _extract_git_url,
     _is_local_path,
     _load_config,
@@ -97,7 +101,7 @@ from .tools.setup import (
 )
 
 if TYPE_CHECKING:
-    from .render.manifest import AgentManifest, ClaudePermissionState
+    from llm_prompts.render.manifest import AgentManifest, ClaudePermissionState
 
 _LOAD_WHEN_KINDS = ("env", "tool")
 _REMOVED_GATE = "requires_"
@@ -619,7 +623,7 @@ def _discover_overlay_paths(*, quiet: bool = False) -> list[Path]:
     # An install run from an env without an overlay would render without it,
     # so add the overlays of the installed tool env too.
     seen = {p.resolve() for p in paths}
-    from .config.file import config_path as user_config_path
+    from llm_prompts.config.file import config_path as user_config_path
 
     for extra in (
         _installed_overlay_paths() if user_config_path().exists() else None
@@ -877,7 +881,7 @@ class _CodexAgent(_Agent):
         skip_set: Container[Path] = frozenset(),
         previous_manifest: "dict[str, AgentManifest] | None" = None,
     ) -> set[str]:
-        from .render.manifest import read_rendered_rule, write_rendered_rules
+        from llm_prompts.render.manifest import read_rendered_rule, write_rendered_rules
 
         dest_dir = self.dest_dir("rules")
         vars_path = self.vars_path()
@@ -1066,7 +1070,9 @@ _AGENT_ROLES = tuple(
     sorted(
         {
             frontmatter["name"]
-            for source in (Path(__file__).parent / "prompts").glob("*/agents/*.md")
+            for source in (Path(__file__).parent.parent / "prompts").glob(
+                "*/agents/*.md"
+            )
             if (frontmatter := parse_frontmatter(source.read_text(encoding="utf-8"))[1])
             and frontmatter.get("omitClaudeMd") != "true"
         }
@@ -2613,7 +2619,7 @@ class _PiRuleBundle:
         Returns:
             The bundle.
         """
-        from .render.manifest import read_rendered_rule
+        from llm_prompts.render.manifest import read_rendered_rule
 
         vars_path = vars_path or agent.vars_path()
         cached_roles = (
@@ -3537,7 +3543,7 @@ def _install_pi_lead_rules(agent: _Agent, bundle: _PiRuleBundle) -> set[str]:
     Returns:
         The installed filenames.
     """
-    from .render.manifest import write_rendered_rules
+    from llm_prompts.render.manifest import write_rendered_rules
 
     log("debug", f"[{agent.name}] Installing rules...")
     dest_dir = agent.dest_dir("rules")
@@ -3958,7 +3964,7 @@ def _install_claude_mods(
         Names of the installed plugins; a later source wins on a name collision.
         Each plugin also gets ``watchers.json``, the watcher settings ``core/watcher/index.js`` reads.
     """
-    from .config.settings import configured
+    from llm_prompts.config.settings import configured
 
     if not configured("claude.mods") or (version := _claude_version()) is None:
         return set()
@@ -4603,7 +4609,7 @@ def _claude_plugin_skill_dirs() -> list[str] | None:
 
     Returns an empty list when the ``pi.claude_plugin_skills`` setting is off.
     """
-    from .config.settings import configured
+    from llm_prompts.config.settings import configured
 
     if not configured("pi.claude_plugin_skills"):
         return []
@@ -4956,153 +4962,6 @@ def try_allow_update_claude_code() -> None:
         log("success", "Added Bash(llm-prompts update *) to Claude Code permissions.")
 
 
-_PERMISSION_LISTS = ("deny", "ask", "allow")
-
-
-def _claude_default_permissions(prompt_dirs: Sequence[Path]) -> dict[str, list[str]]:
-    """Collect the permission defaults declared by every ``claude-code/permissions.json``.
-
-    Args:
-        prompt_dirs: Core prompts directory, then overlay prompts directories.
-
-    Returns:
-        Rules by list name, each rule in one list only: the strictest list that
-        declares it, in the order ``deny``, ``ask``, ``allow``.
-    """
-    declared = [
-        json.loads(_read_text(fragment))
-        for base in prompt_dirs
-        if (fragment := base / "claude-code" / "permissions.json").is_file()
-    ]
-    defaults: dict[str, list[str]] = {name: [] for name in _PERMISSION_LISTS}
-    taken: set[str] = set()
-    for name, rules in defaults.items():
-        for fragment_rules in (d.get(name, []) for d in declared):
-            rules.extend(r for r in dict.fromkeys(fragment_rules) if r not in taken)
-            taken.update(rules)
-    return defaults
-
-
-def _text_digest(text: str) -> str:
-    """Return the SHA-256 hex digest of ``text``."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def _settled_claude_permissions(
-    state: "ClaudePermissionState | None", text: str | None
-) -> dict[str, list[str]]:
-    """Return the rules llm-prompts owns in a settings file.
-
-    A pending rule counts as owned only when the file's content is exactly what
-    the interrupted run was about to write.
-
-    Args:
-        state: Rules the manifest records for the file.
-        text: Current content of the file, or None when it is missing.
-    """
-    owned = state["owned"] if state else {}
-    committed = (
-        state is not None
-        and text is not None
-        and state.get("digest") == _text_digest(text)
-    )
-    pending = state["pending"] if committed and state else {}
-    return {
-        name: [*owned.get(name, []), *pending.get(name, [])]
-        for name in _PERMISSION_LISTS
-    }
-
-
-def _with_claude_state(
-    states: "dict[str, ClaudePermissionState]",
-    path: str,
-    owned: dict[str, list[str]],
-    pending: dict[str, list[str]] | None = None,
-    digest: str = "",
-) -> "dict[str, ClaudePermissionState]":
-    """Return ``states`` with one settings file's rules replaced, dropping a file with none.
-
-    Args:
-        states: Rules the manifest records, by resolved settings path.
-        path: Resolved settings path to replace.
-        owned: Rules llm-prompts owns in the file.
-        pending: Rules about to be written.
-        digest: Digest of the content the file holds once the pending rules are written.
-    """
-    state: ClaudePermissionState = {
-        "owned": {name: rules for name, rules in owned.items() if rules},
-        "pending": {name: rules for name, rules in (pending or {}).items() if rules},
-    }
-    if state["pending"]:
-        state["digest"] = digest
-    others = {key: value for key, value in states.items() if key != path}
-    return {**others, path: state} if state["owned"] or state["pending"] else others
-
-
-def _seed_claude_permissions(
-    prompt_dirs: Sequence[Path], previous: "dict[str, ClaudePermissionState] | None"
-) -> "dict[str, ClaudePermissionState] | None":
-    """Add the default permission rules that Claude Code settings lack.
-
-    A rule the user already lists in any of the three lists is left alone. A rule
-    added by an earlier run is not added again, in any list, so a rule the user
-    removed stays gone. The manifest lists new rules as pending, with the digest
-    of the content about to be written, before the settings file changes, and as
-    owned after. A later run owns a pending rule only when the file still has
-    that content, so a rule the user adds after an interrupted run is never claimed.
-
-    Args:
-        prompt_dirs: Core prompts directory, then overlay prompts directories.
-        previous: Rules the manifest records, by resolved settings path.
-
-    Returns:
-        The rules llm-prompts manages, by resolved settings path, or ``previous``
-        when the settings could not be read.
-    """
-    from .render.manifest import record_claude_permissions
-
-    settings_path = (user_home() / ".claude" / "settings.json").resolve()
-    key = str(settings_path)
-    states = previous or {}
-    text = _read_text(settings_path) if settings_path.exists() else None
-    try:
-        settings = json.loads(text) if text is not None else {}
-    except json.JSONDecodeError:
-        log("warn", "Could not parse Claude settings, skipping default permissions.")
-        return previous
-    permissions: dict[str, list[str]] = settings.setdefault("permissions", {})
-    owned = _settled_claude_permissions(states.get(key), text)
-    settled = _with_claude_state(states, key, owned)
-    known = {
-        rule for lists in (permissions, owned) for r in lists.values() for rule in r
-    }
-    new: dict[str, list[str]] = {name: [] for name in _PERMISSION_LISTS}
-    for name, rules in _claude_default_permissions(prompt_dirs).items():
-        for rule in rules:
-            if rule not in known:
-                new[name].append(rule)
-    if not any(new.values()):
-        return settled or None
-    for name, rules in new.items():
-        if rules:
-            permissions.setdefault(name, []).extend(rules)
-    written = json.dumps(settings, indent=2) + "\n"
-    record_claude_permissions(
-        _with_claude_state(states, key, owned, new, _text_digest(written))
-    )
-    try:
-        write_text_atomic(settings_path, written)
-    except OSError as error:
-        log("warn", f"Could not seed permissions in {settings_path}: {error}")
-        record_claude_permissions(settled or None)
-        return settled or None
-    log("success", "Added default permissions to Claude Code settings.")
-    added = {name: [*owned[name], *new[name]] for name in _PERMISSION_LISTS}
-    final = _with_claude_state(states, key, added)
-    record_claude_permissions(final)
-    return final
-
-
 def _memory_service_exists() -> bool:
     """Check whether the mcp-memory background service is installed."""
     return services().memory_unit.exists()
@@ -5116,7 +4975,7 @@ def _install_memory(agent: str, label: str, kiro_agent_config: str = "") -> None
         label: The agent's display name.
         kiro_agent_config: The Kiro agent JSON to patch, for Kiro.
     """
-    from .render.manifest import record_memory
+    from llm_prompts.render.manifest import record_memory
 
     binary = user_binary("mcp-memory")
     if not binary:
@@ -5218,7 +5077,7 @@ def _cleanup_stale(
         current_files: Currently installed file paths for this agent.
         previous_manifest: The manifest from the previous installation.
     """
-    from .render.manifest import read_rendered_rule
+    from llm_prompts.render.manifest import read_rendered_rule
 
     rules_dir = _get_dirs().get(agent_name, {}).get("rules")
     previous_entry = previous_manifest.get(agent_name, {})
@@ -5430,7 +5289,7 @@ def _run_teardown(
 
 def _teardown_memory(remaining: "Mapping[str, AgentManifest]") -> None:
     """Remove the memory setup of the agents and Kiro configs no longer installed."""
-    from .render.manifest import read_memory_record, write_memory_record
+    from llm_prompts.render.manifest import read_memory_record, write_memory_record
 
     record = read_memory_record()
     kept_configs = {
@@ -5467,7 +5326,7 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
         verbose: Show debug-level output.
     """
     console._verbose = verbose
-    from .render.manifest import (
+    from llm_prompts.render.manifest import (
         delete_agent,
         delete_rendered_rules,
         read_manifest,
@@ -5699,9 +5558,9 @@ def main(
             "Run the installed llm-prompts to remove them.",
         )
 
-    from .render.manifest import read_manifest
-    from .size.guard import check as run_size_check
-    from .size.guard import (
+    from llm_prompts.render.manifest import read_manifest
+    from llm_prompts.size.guard import check as run_size_check
+    from llm_prompts.size.guard import (
         check_source,
         format_report,
         largest_contributors,
@@ -5790,8 +5649,8 @@ def main(
         _isolated, active_targets=active_targets, failed_tools=failed_tools
     )
 
-    from .tools.skills.commands import detected_commands, ensure_generated
-    from .tools.plugins import (
+    from llm_prompts.tools.skills.commands import detected_commands, ensure_generated
+    from llm_prompts.tools.plugins import (
         _load_plugins,
         _stringify_override,
         _validate_plugins,
@@ -6161,7 +6020,7 @@ def main(
                 for name in review_targets:
                     installed_files[name].append(str(profile))
 
-    from .render.manifest import write_manifest
+    from llm_prompts.render.manifest import write_manifest
 
     pi_skills: list[str] | None = previous_manifest.get("pi", {}).get("skills")
     pi_mcp_rules: list[str] | None = previous_manifest.get("pi", {}).get(
@@ -6301,7 +6160,7 @@ def get_managed_files() -> set[str]:
     Returns:
         Set of absolute file path strings from the manifest.
     """
-    from .render.manifest import read_manifest
+    from llm_prompts.render.manifest import read_manifest
 
     files: set[str] = set()
     for entry in read_manifest().values():
@@ -6319,7 +6178,7 @@ def get_source_for_managed_file(path: str) -> str | None:
         Source file path, or None where no unambiguous source resolves
         (variant-generated agents, plugin skills, concatenated targets).
     """
-    from .cli import _collect_sources
+    from llm_prompts.cli import _collect_sources
 
     dest = Path(path)
     if dest.parent == _pi_rules_dir():
@@ -6352,7 +6211,7 @@ def partial_source(path: Path) -> Path | None:
         reinstalled on its own (variables, settings, allowances, concatenated
         or plugin-sourced files, files outside every prompts root).
     """
-    from .size.guard import _owning_root
+    from llm_prompts.size.guard import _owning_root
 
     source = path.resolve()
     managed = get_managed_files()
