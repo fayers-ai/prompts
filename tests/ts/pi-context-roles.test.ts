@@ -463,7 +463,7 @@ describe("inline-work guard", () => {
 		assert.equal(await s.run("edit"), false);
 		for (const reset of ["fork", "fork_resume", "fork_steer", "ask_user"]) {
 			await s.run(reset);
-			for (const toolName of ["find", "mcp__semble__search", "result_query"]) assert.equal(await s.run(toolName, {}, 400), false, `${reset} ${toolName}`);
+			for (const toolName of ["find", "mcp__semble__search", "web_search"]) assert.equal(await s.run(toolName, {}, 400), false, `${reset} ${toolName}`);
 			assert.equal(await s.run("result_fetch"), true, reset);
 		}
 		await s.run("checkpoint", { action: "rewind" }, 0, { details: { action: "rewind", target: "-1" } });

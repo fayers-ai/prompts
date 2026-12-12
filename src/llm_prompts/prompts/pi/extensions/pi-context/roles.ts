@@ -35,7 +35,7 @@ export type ReadMcp = { tool: string; argsMatch?: Record<string, string> };
 const WARM_OPENING = "You are a fork. Do not call fork.";
 const COLD_OPENING = "You are a delegate given one self-contained task, so do not call fork. Checkpoint rewind each detour (a test run, a debug loop, a large log or diff) once acted on. End with a `reply` call: your outcome, ref and report, and in `asks` any question only the user can answer, never asked directly.";
 const OUTCOME = "Rewind each finished detour. End with `reply`: outcome, ref, report, and user-only questions in `asks`.";
-const READ_TOOLS = ["checkpoint", "read", "grep", "find", "bash", "codemode", "web_search", "fetch_content", "get_search_content", "result_fetch", "result_query", "transcript", "reply", "compact_now", "consult", "sleep"];
+const READ_TOOLS = ["checkpoint", "read", "grep", "find", "bash", "codemode", "web_search", "fetch_content", "get_search_content", "result_fetch", "transcript", "reply", "compact_now", "consult", "sleep"];
 const FORK_TOOLS = ["fork", "fork_resume", "fork_cancel", "fork_steer", "fork_list"];
 const ASK_TOOLS = ["ask_user", "asks"];
 /** Tools that refuse to run in a delegate, so a role's glob never grants them. */
@@ -84,7 +84,7 @@ const ORCHESTRATOR: Role = {
 	name: "orchestrator",
 	duty: "",
 	card: "",
-	tools: [...FORK_TOOLS, "asks", "ask_user", "checkpoint", "result_fetch", "result_query", "transcript", "compact_now", "reload_now", "codemode", "sleep", "read"],
+	tools: [...FORK_TOOLS, "asks", "ask_user", "checkpoint", "result_fetch", "transcript", "compact_now", "reload_now", "codemode", "sleep", "read"],
 	mcp: ["mcp__memory__*"],
 	skills: [],
 	writes: false,
@@ -329,7 +329,7 @@ export function registerOrchestrator(pi: ExtensionAPI, agentDir = getAgentDir())
 	});
 }
 
-const INLINE_WORK_TOOLS = ["bash", "read", "grep", "find", "ls", "web_search", "fetch_content", "get_search_content", "result_fetch", "result_query", "transcript", "mcp__*"];
+const INLINE_WORK_TOOLS = ["bash", "read", "grep", "find", "ls", "web_search", "fetch_content", "get_search_content", "result_fetch", "transcript", "mcp__*"];
 const INLINE_RESET_TOOLS = ["fork", "fork_resume", "fork_steer", "ask_user"];
 const INLINE_EXEMPT_COMMANDS = ["git push", "gh pr", "llm-prompts contribute"];
 const INLINE_EXEMPT_MCP = ["mcp__memory__*"];
@@ -346,7 +346,7 @@ const resetsInlineWork = ({ message }: Entry) =>
  * In a top-level session with the fork tool active, blocks a work call once context grew by `llmPrompts.inlineGuard.tokens` tokens since the last fork, fork_resume, fork_steer or ask_user result or successful checkpoint rewind, across user messages and reloads.
  * A codemode script's first counted call decides for all its counted calls, and its later blocked calls get a short reason. A delegate's MCP call that main runs for it is not blocked.
  * Exempt: shell commands of `commands`, with file writes before them, MCP tools of `mcp`, a result_fetch of a fork report, and a read of a file that a user message or tool result named by path since then, or that `mayReadDoc` allows.
- * Also exempt since then: a non-shell call whose input strings, other than `action`, a user message or an earlier allowed call named, and a result_fetch or result_query of a ref a tool result named.
+ * Also exempt since then: a non-shell call whose input strings, other than `action`, a user message or an earlier allowed call named, and a result_fetch of a ref a tool result named.
  */
 export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()): void {
 	const mayRead = docReader(pi, agentDir);
