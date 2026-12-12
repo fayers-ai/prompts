@@ -323,7 +323,7 @@
 | tests/benchmark/test\_bench\_user.py                                     |      265 |        2 |     99% |   158-159 |
 | tests/benchmark/test\_bench\_variant.py                                  |      313 |        1 |     99% |       563 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
-| tests/cli/test\_cli\_commands.py                                         |       93 |        0 |    100% |           |
+| tests/cli/test\_cli\_commands.py                                         |       98 |        0 |    100% |           |
 | tests/conftest.py                                                        |      582 |       26 |     96% |192, 407-408, 411, 414, 417, 428, 484, 567-578, 583-585, 603-604, 618, 687-691, 795, 1032, 1072, 1082, 1270, 1297 |
 | tests/contribute/optin/test\_issue\_repos\_opt\_in.py                    |       18 |        0 |    100% |           |
 | tests/contribute/test\_any\_repo.py                                      |      131 |        0 |    100% |           |
@@ -503,7 +503,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **57552** | **1191** | **98%** |           |
+| **TOTAL**                                                                | **57557** | **1191** | **98%** |           |
 
 
 ## Setup coverage badge
