@@ -457,6 +457,21 @@ class TestExternalRepoWrites:
         )
         assert bool(result and result.block) is blocked
 
+    def test_graphql_mutation_reads_a_review_thread_repo(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def gh(args: list[str], **_k: object) -> subprocess.CompletedProcess[str]:
+            reads = "...on PullRequestReviewThread{pullRequest{repository{" in args[4]
+            maps = ".pullRequest.repository.nameWithOwner" in args[-1]
+            out = "mine/prompts" if reads and maps else "PullRequestReviewThread"
+            return subprocess.CompletedProcess([], 0, f"{out}\n")
+
+        monkeypatch.setattr(subprocess, "run", gh)
+        result = corrected(
+            "gh api graphql -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t}){thread{id}}}' -f t=PRRT_kwDOabcdef12"
+        )
+        assert not (result and result.block)
+
     @pytest.mark.parametrize(
         ("stdout", "repo"),
         [("mine/prompts\n", "mine/prompts"), ("PlanningStatus\n", ""), ("", None)],
