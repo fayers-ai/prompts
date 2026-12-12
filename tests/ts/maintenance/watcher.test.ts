@@ -153,6 +153,17 @@ describe("maintenance watcher", () => {
 		assert.match((await note())!, /fork fixer: .*ignored issue[\s\S]*fork fixer: .*memory candidate/);
 	});
 
+	test("drops new work from a fork's turn but keeps its memory candidates", async () => {
+		const work = JSON.stringify({ memory_candidates: [{ quote: "always use uv", confidence: 0.8 }], new_work: [{ quote: "add a dark mode toggle", confidence: 0.9 }] });
+		const { ext, events, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small" }, false, undefined, work);
+		await ext.fire("session_start", { reason: "startup" }, ext.ctx);
+		events.emit(FORK_TURN_EVENT, { fork: "fixer", turn: "user: add a dark mode toggle\nassistant: always use uv" });
+		await new Promise((resolve) => setImmediate(resolve));
+		const shown = (await note())!;
+		assert.match(shown, /fork fixer: .*memory candidate: "always use uv"/);
+		assert.doesNotMatch(shown, /- new work:/);
+	});
+
 	test("flags frustration in a lead session outside maintenance mode and tells the lead to change course", async () => {
 		const { ext, calls, sent, release } = await load({ maintenance: false, frustrationWatcher: true, frustrationWatcherModel: "cheap/small" }, true);
 		await ext.fire("input", { text: "you did it again", source: "interactive" }, ext.ctx);
