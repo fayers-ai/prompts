@@ -9,13 +9,13 @@ read_when: tool:git
 These rules MUST override others.
 
 - If the invocation text names a part (e.g. `tidy`), MUST read that part's file before anything else.
-- MUST use `-P` for paginated/scrollable output (e.g. `git -P log`).
+- MUST use `-P` for paginated output (e.g. `git -P log`).
 - MUST use conventional commits in personal repos or where `git -P log --oneline -20` shows them, otherwise match the existing style.
 - A commit subject MUST be one short, plain idea saying what changed. MUST NOT list changes ("X, Y and Z"). In conventional commits, MUST use a scope only where it fits.
 - Where the user dictates a commit message, MUST use it verbatim, including case - MUST NOT restyle it to match `git log`.
 - A commit MUST reflect the change as the package's consumers see it.
 - MUST NOT add a commit body.
-- A commit message SHOULD NOT list test names or claim that the build, tests, checks or CI pass.
+- A commit message SHOULD NOT list test names or claim the build, tests, checks or CI pass.
 - SHOULD commit early and often, right after each change. Rule/skill/workflow/agent source edits MUST commit same-turn.
 - MUST run `cd <repo> && git add ... && git commit ...` as one command. MUST NOT use `git -C <repo>` or `git -c <k>=<v>` on commit.
 - Before the commit call, MUST run the repo's check command alone in its own shell call and see it pass. A guard blocks a commit without that fresh pass.
@@ -31,7 +31,7 @@ These rules MUST override others.
 - Before amending, MUST check `git -P log --oneline @{u}..HEAD`. Empty output means HEAD is pushed - MUST NOT amend.
   MUST make a new commit instead, except each change to your own PR branch (see `llm-prompts` skill `contribute.md`).
   With no upstream the check fails (exit 128): MUST check `git -P log --oneline HEAD --not --remotes` instead. A failed check is not empty output.
-- If using a focus chain, the last task MUST be committing the changes.
+- In a focus chain, the last task MUST commit the changes.
 - MUST work in a worktree, never the primary checkout or a fresh clone: `git worktree add -b <login>/<slug> ../<repo>-worktrees/<slug> origin/HEAD`.
   Land through the repo's PR or review flow. Where the repo or user opts in to local landing: rebase onto the default branch, `git merge --ff-only` on it, then drop the worktree and branch.
 - MUST keep history linear, no merge commits. MUST fold one branch into another via `git rebase` or fast-forward. `git merge` only for an already-pushed/shared branch you can't rewrite.
@@ -54,12 +54,12 @@ To squash, fixup, reorder, reword, or drop unpushed commits, MUST read and follo
 ## Checking for uncommitted/unpushed changes across repos
 
 The co-located `check_repos.py` sweeps every named workspace root for uncommitted and unpushed changes. MUST NOT run unasked.
-MAY use it to check outstanding changes or confirm a repo is clean before ending a session:
+MAY use it to confirm repos are clean before ending a session:
 
 ```bash
 uv run --script "{{SKILL_DIR}}/check_repos.py" [--workspace <path>]
 ```
 
 MUST pass `--workspace` once per extra touched repo root (default: cwd). It auto-adds prompt/skill source repos (via `llm-prompts source <agent>`).
-Prints JSON (`repos` of `{path, uncommitted, unpushed, no_upstream}`, plus `clean`), exiting non-zero when anything is outstanding (`no_upstream` excepted).
-MUST commit `uncommitted` entries. MUST report `unpushed` entries to the user. If any repo reports an `error`, MUST investigate first.
+Prints JSON (`repos` of `{path, uncommitted, unpushed, no_upstream}`, plus `clean`), exiting non-zero if anything but `no_upstream` is outstanding.
+MUST commit `uncommitted` entries. MUST report `unpushed` entries to the user. MUST investigate any repo's `error` first.
