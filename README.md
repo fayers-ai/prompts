@@ -14,13 +14,15 @@ Run it again to repair an install that cannot start. It puts back the copy saved
 ## Quick start
 
 ```bash
-llm-prompts install <agent>    # set up a new agent (`llm-prompts install --help` lists them)
-llm-prompts update             # pull new versions and apply changes
-llm-prompts uninstall <agent>  # remove installed files
-llm-prompts settings --check   # print the config and list files left at old paths
-llm-prompts settings set telemetry.enabled=false   # change one setting (`get` reads it)
-llm-prompts --help             # all commands and flags
+fai-prompts install <agent>    # set up a new agent (`fai-prompts install --help` lists them)
+fai-prompts update             # pull new versions and apply changes
+fai-prompts uninstall <agent>  # remove installed files
+fai-prompts settings --check   # print the config and list files left at old paths
+fai-prompts settings set telemetry.enabled=false   # change one setting (`get` reads it)
+fai-prompts --help             # all commands and flags
 ```
+
+`llm-prompts` still works as a deprecated alias for `fai-prompts` and prints a warning.
 
 ## Features
 

@@ -181,3 +181,32 @@ def test_ready_help_shows_a_tier_example(
     assert "llm-prompts contribute ready <number> --tool NAME --tier agent --wait" in (
         capsys.readouterr().out
     )
+
+
+class TestFaiPromptsName:
+    def test_the_old_name_warns_and_names_the_new_one(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from llm_prompts.cli import main_deprecated
+
+        with (
+            patch("sys.argv", ["llm-prompts", "--version"]),
+            patch("llm_prompts.cli.main", return_value=0) as run,
+        ):
+            assert main_deprecated() == 0
+        run.assert_called_once_with()
+        err = capsys.readouterr().err
+        assert "llm-prompts" in err
+        assert "deprecated" in err
+        assert "fai-prompts" in err
+
+    def test_the_new_name_is_a_console_script(self) -> None:
+        from pathlib import Path
+        import tomllib
+
+        root = Path(__file__).resolve().parents[2]
+        scripts = tomllib.loads((root / "pyproject.toml").read_text())["project"][
+            "scripts"
+        ]
+        assert scripts["fai-prompts"] == "llm_prompts.cli:main"
+        assert scripts["llm-prompts"] == "llm_prompts.cli:main_deprecated"

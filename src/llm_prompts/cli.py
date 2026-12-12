@@ -98,6 +98,15 @@ def main() -> int | None:
         return _run_command(run, stack)
 
 
+def main_deprecated() -> int | None:
+    """Run the CLI under its old ``llm-prompts`` name, warning that ``fai-prompts`` replaces it."""
+    print(
+        "warning: llm-prompts is deprecated. Use fai-prompts instead.",
+        file=sys.stderr,
+    )
+    return main()
+
+
 def _changes_installed_versions(args: argparse.Namespace) -> bool:
     """Whether the command moves installed versions, and so must not run alongside another that does."""
     if args.command == "update":
