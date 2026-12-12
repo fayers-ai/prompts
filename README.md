@@ -63,7 +63,7 @@
 | src/llm\_prompts/commands/parser\_watch.py                               |       16 |        0 |    100% |           |
 | src/llm\_prompts/commands/setup\_cmd.py                                  |       18 |        2 |     89% |    20, 32 |
 | src/llm\_prompts/commands/sources.py                                     |      109 |       17 |     84% |66-67, 93-94, 101-114 |
-| src/llm\_prompts/commands/targets.py                                     |       67 |        0 |    100% |           |
+| src/llm\_prompts/commands/targets.py                                     |       83 |        1 |     99% |       133 |
 | src/llm\_prompts/commands/update\_cmd.py                                 |       99 |        0 |    100% |           |
 | src/llm\_prompts/commands/update\_flow.py                                |      124 |        8 |     94% |196, 233-235, 248-251 |
 | src/llm\_prompts/commands/update\_messages.py                            |       94 |        1 |     99% |        37 |
@@ -364,7 +364,7 @@
 | tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |      111 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1292 |        1 |     99% |      1525 |
+| tests/test\_cli.py                                                       |     1300 |        1 |     99% |      1525 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      815 |        7 |     99% |510-511, 525, 1291-1292, 1303-1304 |
@@ -468,7 +468,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **55919** |  **991** | **98%** |           |
+| **TOTAL**                                                                | **55943** |  **992** | **98%** |           |
 
 
 ## Setup coverage badge
