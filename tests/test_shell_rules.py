@@ -442,6 +442,33 @@ class TestExternalRepoWrites:
         assert bool(result and result.block) is blocked
 
     @pytest.mark.parametrize(
+        ("loop", "blocked"),
+        [
+            ("for id in I_kwDOmine0001 I_kwDOmine0002; do {gh} -f i=$id; done", False),
+            (
+                'for id in I_kwDOmine0001 I_kwDOmine0002; do {gh} -f i="$id"; done',
+                False,
+            ),
+            ("for id in I_kwDOmine0001 I_kwDOother001; do {gh} -f i=$id; done", True),
+            ("for id in I_kwDOmine0001 I_kwDOunknown1; do {gh} -f i=$id; done", True),
+            ("for id in I_kwDOmine0001 $(cat ids); do {gh} -f i=$id; done", True),
+            ("for id in I_kwDOmine0001; do {gh} -f i=$other; done", True),
+        ],
+    )
+    def test_graphql_mutation_checks_every_for_loop_value(
+        self, monkeypatch: pytest.MonkeyPatch, loop: str, blocked: bool
+    ) -> None:
+        repos = {
+            "I_kwDOmine0001": "mine/prompts",
+            "I_kwDOmine0002": "mine/prompts",
+            "I_kwDOother001": "acme/other",
+        }
+        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        query = "mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}"
+        result = corrected(loop.format(gh=f"gh api graphql -f query='{query}'"))
+        assert bool(result and result.block) is blocked
+
+    @pytest.mark.parametrize(
         ("lookup", "block"),
         [
             ("repos/mine/prompts/issues/2899 --jq .node_id", None),
