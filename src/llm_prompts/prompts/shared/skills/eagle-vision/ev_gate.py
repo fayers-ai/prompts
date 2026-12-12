@@ -1,0 +1,248 @@
+"""The steps of the gate, probe and tests of an eagle-vision node."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import re
+from typing import TYPE_CHECKING
+
+from ev_run import ERR_RE, HaltError, Run
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+MAX_ROUNDS = {"GATE": 2, "TESTS": 2}
+EXITED_RE = re.compile(rf"{ERR_RE.pattern}| exited [0-9]+$")
+TEST_PATH_RE = re.compile(
+    r"[ /](tests?|tst|__tests__)/|[ /]test_[^/ ]+[.]py|_test[.](py|go)$|[.](test|spec)[.][jt]sx?$"
+)
+LINE_COL_RE = re.compile(r":[0-9]+(:[0-9]+)?:")
+DIFF_LINE_RE = re.compile(r"^[-+][^-+]")
+STEPS = {
+    "GATE": ["sync", "deps", "build", "lint", "check", "commit"],
+    "PROBE": ["add", "sync", "deps", "build", "smoke", "baseline"],
+    "TESTS": ["files", "build", "collect"],
+}
+OWN_CHECKOUT = ("add", "sync")
+
+
+def worktree_add(run: Run) -> None:
+    """Create the worktree."""
+    if run.hook("ev_worktree_add", Path(f"{run.stem}-add.log")).returncode:
+        raise run.state("worktree add failed")
+
+
+def sync(run: Run) -> None:
+    """Fast-forward the worktree to the target."""
+    fail = next(
+        (
+            x
+            for x in run.hook("ev_sync").stdout.splitlines()
+            if x.startswith("SYNC_FAIL")
+        ),
+        "",
+    )
+    if fail:
+        raise run.state(fail)
+
+
+def deps(run: Run) -> None:
+    """Install the dependencies when the checkouts changed since the last install."""
+    marker, log = run.root / f"{run.name}.deps", Path(f"{run.stem}-deps.log")
+    if marker.exists() and marker.read_text().strip() == run.fingerprint:
+        return
+    if run.hook("ev_deps", log).returncode:
+        raise run.state(f"dependencies failed {log}")
+    marker.write_text(f"{run.fingerprint}\n")
+
+
+def build(run: Run) -> None:
+    """Mark the node built, then build it."""
+    log = Path(f"{run.stem}-build.log")
+    if (
+        run.node_id
+        and (run.node_file().exists() or run.node_file("building").exists())
+        and run.focus("built", str(run.plan), run.node_id)
+    ):
+        raise run.state("focus.py built failed")
+    if run.hook("ev_build", log).returncode:
+        run.fail_node("build failed")
+        raise run.failed("build failed", log)
+
+
+def smoke(run: Run) -> None:
+    """Smoke-test the probe."""
+    log = Path(f"{run.stem}-smoke.log")
+    if run.hook("ev_smoke", log).returncode:
+        raise run.failed("smoke failed", log)
+
+
+def lint_findings(run: Run, raw: Path) -> list[str]:
+    """The sorted, unique findings of a raw lint log, without checkout paths or positions."""
+    paths = [
+        f"{line.split(' ', 1)[1]}/"
+        for line in run.value('ev_worktree_paths "$@"', run.name, run.dir).splitlines()
+    ]
+    finding = re.compile(run.value('printf %s "$EV_LINT_RE"'))
+    lines = [
+        re.sub("|".join(map(re.escape, paths)), "", x)
+        for x in raw.read_text(errors="replace").splitlines()
+        if finding.search(x)
+    ]
+    return sorted({LINE_COL_RE.sub(":", x, count=1) for x in lines})
+
+
+def lint_base(run: Run) -> tuple[Path, Path]:
+    """The files holding the findings and the exit code of the lint baseline."""
+    base = run.root / "lint-base"
+    base.mkdir(parents=True, exist_ok=True)
+    return base / f"{run.fingerprint}.txt", base / f"{run.fingerprint}.rc"
+
+
+def baseline(run: Run) -> None:
+    """Record the lint findings of the target, once per target."""
+    found, code = lint_base(run)
+    if code.exists():
+        return
+    raw = Path(f"{run.stem}-lint.raw")
+    exit_code = run.hook("ev_lint", raw).returncode
+    found.write_text("".join(f"{x}\n" for x in lint_findings(run, raw)))
+    code.write_text(f"{exit_code}\n")
+
+
+def lint(run: Run) -> None:
+    """Fail on lint findings that the baseline lacks."""
+    if run.node_file("done").exists():
+        return
+    found, code = lint_base(run)
+    if not code.exists():
+        raise run.state(f"no lint baseline for {code.stem}")
+    raw, new = Path(f"{run.stem}-lint.raw"), Path(f"{run.stem}-lint.new")
+    exit_code = run.hook("ev_lint", raw).returncode
+    added = sorted(set(lint_findings(run, raw)) - set(found.read_text().splitlines()))
+    new.write_text("".join(f"{x}\n" for x in added))
+    if added:
+        run.fail_node("lint: new findings")
+        raise run.failed("lint: new findings", new, re.compile(r""))
+    if exit_code and int(code.read_text()) == 0:
+        run.fail_node("lint exited non-zero, baseline 0")
+        raise run.failed(f"lint exited {exit_code}, baseline 0", raw)
+
+
+def check(run: Run) -> None:
+    """Fail on tests changed since their commit, then run the node's test and the plan's Checks."""
+    if run.node_file("done").exists():
+        return
+    pkg, record = run.checkout(), run.root / f"{run.name}.tests"
+    commit, *files = (record.read_text().split() if record.exists() else []) or [""]
+    diff = Path(f"{run.stem}-tests.diff")
+    if commit and files:
+        diff.write_text(run.git("diff", commit, "--", *files))
+        if diff.read_text():
+            raise run.failed(
+                f"tests changed since test commit {commit}, escalate",
+                diff,
+                DIFF_LINE_RE,
+            )
+    log = Path(f"{run.stem}-check.log")
+    code = run.focus(
+        "check",
+        str(run.plan),
+        run.node_id or "",
+        "--node-only",
+        "--base",
+        run.target,
+        log=log,
+        cwd=pkg,
+    )
+    if code:
+        reason = next(
+            (
+                x
+                for x in log.read_text(errors="replace").splitlines()
+                if x.startswith(f"fail {run.slug}: ")
+            ),
+            "",
+        )
+        raise (
+            run.failed(reason, log)
+            if reason
+            else run.state(
+                f"focus.py check exited {code} without failing the node: {log}"
+            )
+        )
+    if not run.node_file("done").exists():
+        raise run.state("check exited 0 but the node is not in nodes/done")
+
+
+def commit(run: Run) -> None:
+    """Commit the node's changes with its subject."""
+    if not run.node_file("done").exists():
+        raise run.state("the node is not in nodes/done")
+    run.checkout()
+    if run.git("branch", "--show-current") == run.target:
+        raise run.state("worktree is on the target branch")
+    subject = run.value('ev_subject "$@"', run.node_id or "")
+    if run.git("status", "--porcelain"):
+        run.git("add", "-A")
+        run.git("commit", "-q", "-m", subject)
+    if run.git("log", "-1", "--format=%s") != subject:
+        raise run.state("HEAD is not the node commit")
+    print(f"GATE_PASS {run.git('rev-parse', 'HEAD')}")
+
+
+def written_tests(run: Run) -> None:
+    """Require changed or added test files, those of the test commit when there is one."""
+    run.checkout()
+    lines = (
+        run.git("diff-tree", "--no-commit-id", "--name-only", "-r", run.test_commit)
+        if run.test_commit
+        else run.git("status", "--porcelain")
+    )
+    files = [
+        x.split(maxsplit=1)[-1]
+        for x in lines.splitlines()
+        if TEST_PATH_RE.search(f" {x}" if run.test_commit else x)
+    ]
+    if not files:
+        print("TESTS_MISSING")
+        raise HaltError
+    if run.test_commit:
+        (run.root / f"{run.name}.tests").write_text(
+            " ".join([run.test_commit, *files]) + "\n"
+        )
+    print("TESTS_OK")
+
+
+def build_tests(run: Run) -> None:
+    """Build the node so its tests can run."""
+    log = Path(f"{run.stem}-build.log")
+    if run.hook("ev_build", log).returncode:
+        raise run.state(f"build failed {log}")
+
+
+def collect_tests(run: Run) -> None:
+    """Require that the node's test command selects tests."""
+    log = Path(f"{run.stem}-collect.log")
+    if run.focus(
+        "collect", str(run.plan), run.node_id or "", log=log, cwd=run.checkout()
+    ):
+        print(f"TESTS_EMPTY {log}")
+        raise HaltError
+    print("TESTS_COLLECTED")
+
+
+ACTIONS: dict[str, dict[str, Callable[[Run], None]]] = {
+    "GATE": {
+        "add": worktree_add,
+        "sync": sync,
+        "deps": deps,
+        "build": build,
+        "smoke": smoke,
+        "baseline": baseline,
+        "lint": lint,
+        "check": check,
+        "commit": commit,
+    },
+    "TESTS": {"files": written_tests, "build": build_tests, "collect": collect_tests},
+}

@@ -19,6 +19,9 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any, NoReturn, TypedDict
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ev_cli
+
 SECTION_ORDER = [
     "Goal",
     "Approach",
@@ -1071,6 +1074,7 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser.add_argument("--node-only", action="store_true")
     add_cmd("check-wave", "Run the plan's Checks once; exit 1 at the first failure")
     add_cmd("collect", "Dry-run a node's test command selection").add_argument("id")
+    ev_cli.add_parsers(add_cmd)
     add_cmd(
         "show", "Print all a builder needs: plan, node, dependencies' Out"
     ).add_argument("id")
@@ -1115,6 +1119,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
     "check": lambda a: cmd_check(a.dir, a.id, a.base, a.node_only),
     "check-wave": lambda a: cmd_check_wave(a.dir),
     "collect": lambda a: cmd_collect(a.dir, a.id),
+    **ev_cli.COMMANDS,
     "show": lambda a: cmd_show(a.dir, a.id),
     "briefs": lambda a: cmd_briefs(a.dir, a.out),
     "ready": lambda a: cmd_ready(a.dir, a.id),
