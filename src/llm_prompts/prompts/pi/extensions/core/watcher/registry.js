@@ -86,7 +86,7 @@ const BUILT_IN = [
 		forks: ["workWatcher", "workWatcherModel", "workWatcherBudgetUsd"],
 		dryKey: "workWatcherDryRun",
 		flagsKey: "workWatcherFlags",
-		skip: '^(assistant: )?call work .*"action":"add"',
+		skip: String.raw`^(assistant: )?call (work .*"action":"(add|link)"|codemode .*tools\.work\(\{[^}]*\baction\\?["']?\s*:\s*\\?["'](add|link)\\?["'])`,
 		context: ["work-asks", "forks", "memory-tasks", "github-issues", "tracked-projects"],
 		flags: {
 			new_ask: "the turn starts work that has no work ask yet.",
