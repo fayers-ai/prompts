@@ -50,7 +50,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      250 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |      166 |        5 |     97% |256, 340-342, 346 |
+| src/llm\_prompts/cli.py                                                  |      169 |        5 |     97% |265, 349-351, 355 |
 | src/llm\_prompts/codex\_hooks.py                                         |       14 |        0 |    100% |           |
 | src/llm\_prompts/commands/\_\_init\_\_.py                                |        0 |        0 |    100% |           |
 | src/llm\_prompts/commands/constants.py                                   |       18 |        0 |    100% |           |
@@ -249,7 +249,7 @@
 | src/llm\_prompts/telemetry\_core.py                                      |      338 |       13 |     96% |82-83, 91-92, 231, 312-313, 517-518, 556-558, 640 |
 | src/llm\_prompts/tool\_paths.py                                          |       26 |        0 |    100% |           |
 | src/llm\_prompts/tools/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
-| src/llm\_prompts/tools/auto\_update.py                                   |      207 |        5 |     98% |46, 191-194 |
+| src/llm\_prompts/tools/auto\_update.py                                   |      210 |        6 |     97% |46, 191-194, 362 |
 | src/llm\_prompts/tools/clones.py                                         |      248 |       11 |     96% |75, 93-94, 167, 169, 200-201, 211, 316-318 |
 | src/llm\_prompts/tools/env/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/env/extras.py                                     |       28 |        0 |    100% |           |
@@ -318,7 +318,7 @@
 | tests/benchmark/test\_bench\_user.py                                     |      265 |        2 |     99% |   158-159 |
 | tests/benchmark/test\_bench\_variant.py                                  |      313 |        1 |     99% |       563 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
-| tests/cli/test\_cli\_commands.py                                         |       69 |        0 |    100% |           |
+| tests/cli/test\_cli\_commands.py                                         |       86 |        0 |    100% |           |
 | tests/conftest.py                                                        |      580 |       26 |     96% |191, 406-407, 410, 413, 416, 427, 483, 566-577, 582-584, 602-603, 617, 686-690, 794, 1030, 1070, 1080, 1268, 1295 |
 | tests/contribute/optin/test\_issue\_repos\_opt\_in.py                    |       18 |        0 |    100% |           |
 | tests/contribute/test\_any\_repo.py                                      |      118 |        0 |    100% |           |
@@ -496,7 +496,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **56630** | **1003** | **98%** |           |
+| **TOTAL**                                                                | **56653** | **1004** | **98%** |           |
 
 
 ## Setup coverage badge
