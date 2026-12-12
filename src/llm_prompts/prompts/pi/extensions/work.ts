@@ -128,7 +128,7 @@ const nextLine = (rows: WorkRow[], ctx: Session) => {
 	const next = active(rows) < workCap(ctx) ? keysOf(rows, "queued")[0] : undefined;
 	return next ? ` Next queued: ${next}. Start it now.` : "";
 };
-const trackedLinks = (rows: WorkRow[]) => rows.filter((row) => row.status !== "done").flatMap((row) => row.links ?? []).filter((link) => link.kind !== "link" && !link.events?.includes("merged"));
+const trackedLinks = (rows: WorkRow[]) => rows.flatMap((row) => (row.links ?? []).filter((link) => (row.status !== "done" || !link.events) && link.kind !== "link" && !link.events?.includes("merged")));
 
 /** Moves each doing ask whose forks all ended, the last not blocked on the user, and whose PRs are ready to merge to waiting on them, and returns their keys. */
 function waitAsks(rows: WorkRow[]): string[] {
@@ -141,7 +141,7 @@ function waitAsks(rows: WorkRow[]): string[] {
 
 /** Ends each ask waiting on PRs that all merged, and returns the line that says so, or "". */
 function landAsks(rows: WorkRow[], ctx: Session): string {
-	const landed = rows.filter((row) => row.status === "waiting" && row.on === "pr" && prsLanded(row.links));
+	const landed = rows.filter((row) => row.status === "waiting" && row.on === "pr" && prsLanded(row.links) && !ownForks(row, rows, [...(forkRegistry()?.live() ?? []), ...(forkRegistry()?.waiting?.() ?? []), ...liveProcesses()]).length);
 	for (const row of landed) {
 		Object.assign(row, { status: "done", at: Date.now() });
 		delete row.on;

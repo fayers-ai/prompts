@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, mock, test } from "node:test";
+import { after, describe, mock, test } from "node:test";
 import { eventually, tempDir, useEnv, waitForEntry } from "./helpers.ts";
 import { LINK_REFRESH_MS } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { load, storedFile } from "./work/helpers.ts";
@@ -428,6 +428,31 @@ describe("work", () => {
 			const [message, options] = await waitForEntry(() => sent, () => true, 5000);
 			assert.deepEqual(options, { deliverAs: "steer" });
 			assert.match(message.content, /work: done a, its PRs merged\.$/);
+		});
+
+		test("a merged PR does not end an ask a live fork still staffs", async () => {
+			const { ext, work, ctx } = await load(1, tempDir("work-agent"));
+			const registry = Symbol.for("pi-context.registry");
+			after(() => delete (globalThis as any)[registry]);
+			(globalThis as any)[registry] = { all: () => [{ name: "w", task: "t", work: "a", state: "running", startedAt: 0 }], live: () => [{ name: "w", task: "t", work: "a", state: "running", startedAt: 0 }], onChange: () => () => {} };
+			report(prLine("o/r#1", {}));
+			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
+			await work({ action: "wait", key: "a", on: "pr" });
+			report(prLine("o/r#1", { state: "CLOSED", merged: "true" }));
+			await ext.fire("session_start", { reason: "reload" }, ctx);
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			assert.doesNotMatch(await work({ action: "list" }), /done a/);
+		});
+
+		test("wait on pr reads a PR linked to an ask that is already done", async () => {
+			const { work, pin } = await load();
+			report(prLine("o/r#1", {}), prLine("o/r#2", {}));
+			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
+			await work({ action: "done", key: "a" });
+			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });
+			pin();
+			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /a/);
 		});
 
 		test("wait refuses an ask with no open pinned ask, and wait on pr one whose linked PRs are not all read and open or merged, naming the alternatives", async () => {
