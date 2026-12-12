@@ -224,7 +224,9 @@ class CommitGuard(GatePlugin):
     def _skip(self, command: str, workspace_roots: list[str]) -> HookResult | None:
         """Return a replacement command that skips a test run by itself where the same command last passed on the same files and tool versions."""
         commands = _parse(command)
-        if not commands or len(commands) > 2 or _UNCHAINED.search(command):
+        if commands and _UNCHAINED.search(command):
+            return self._skip_wrapped(command, commands, workspace_roots)
+        if not commands:
             return None
         index, head = len(commands) - 1, ""
         if index:
@@ -256,6 +258,35 @@ class CommitGuard(GatePlugin):
                 "MUST NOT run the tests again: they already passed on these exact files and tool versions."
             ],
         )
+
+    def _skip_wrapped(
+        self, command: str, commands: list[ParsedCommand], workspace_roots: list[str]
+    ) -> HookResult | None:
+        """Return the command with only its deciding test run replaced by a skip, keeping the read-only steps and the redirect around it."""
+        for index in _decided(commands, command, None, started=True):
+            run = _gate_run(commands, index, workspace_roots, command)
+            if (
+                run
+                and all(
+                    cmd.name in {"mktemp", *_READ_ONLY_AFTER_TEST}
+                    for cmd in commands[:index]
+                )
+                and ReceiptStore().fresh(
+                    run[0], _run_fingerprint(run[0]), _run_key(*run)
+                )
+            ):
+                cmd = commands[index]
+                start = cmd.name_end - len(cmd.typed_name or cmd.name)
+                end = cmd.word_ends[-1] if cmd.word_ends else cmd.name_end
+                return HookResult(
+                    updated_input={
+                        "command": command[:start] + _SKIPPED_RUN + command[end:]
+                    },
+                    fallback_notes=[
+                        "MUST NOT run the tests again: they already passed on these exact files and tool versions."
+                    ],
+                )
+        return None
 
     def _check(self, command: str, workspace_roots: list[str]) -> HookResult | None:
         """Return a block for a gh call sending a listed name, or a git commit or submission command in a repo whose tests have not passed on its current files."""

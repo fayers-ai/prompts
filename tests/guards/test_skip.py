@@ -65,3 +65,22 @@ def test_a_fresh_run_skips_keeping_its_cd_and_redirect(
     assert _run(Path(fill[session]), command.format(**fill)) == (
         expected and expected.format(**fill)
     )
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        (
+            "f=$(mktemp) && echo $f && just > $f 2>&1; echo exit=$?",
+            "f=$(mktemp) && echo $f && {skip} > $f 2>&1; echo exit=$?",
+        ),
+        ("just > out.log 2>&1; echo exit=$?", "{skip} > out.log 2>&1; echo exit=$?"),
+        ("just > out.log 2>&1; rm -r build", None),
+        ("f=$(mktemp) && rm -r build && just > $f 2>&1; echo exit=$?", None),
+    ],
+)
+def test_a_wrapped_run_skips_keeping_its_wrapper(
+    repos: tuple[Path, Path], command: str, expected: str | None
+) -> None:
+    assert _run(repos[0], command) == (expected and expected.format(skip=_SKIPPED_RUN))
