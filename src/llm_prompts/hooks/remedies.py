@@ -46,3 +46,34 @@ def reinstall_failure_note(
         return f"Failed to auto-reinstall prompt files:\n{output}"
     note = f"Failed to auto-reinstall prompt files: llm-prompts update exited with {returncode}"
     return f"{note}:\n{output}" if output else note
+
+
+def split_partial_paths(paths: list[Path]) -> tuple[list[Path], list[Path]]:
+    """Split ``paths`` into those a partial update can reinstall and those that need a full update.
+
+    Args:
+        paths: The changed prompt files.
+
+    Returns:
+        The paths a partial update can reinstall, then the paths that need a full update.
+    """
+    from ..install import partial_source
+
+    partial = [path for path in paths if partial_source(path) is not None]
+    return partial, [path for path in paths if path not in partial]
+
+
+def full_update_note(paths: list[Path]) -> str:
+    """Return the note that tells the agent to run a full update for the changed ``paths``.
+
+    Args:
+        paths: The changed prompt files that a partial update cannot reinstall.
+
+    Returns:
+        The note naming those files.
+    """
+    names = ", ".join(path.name for path in paths)
+    return (
+        f"Changed prompt files need a full update ({names})."
+        " Run `llm-prompts update` to apply them."
+    )

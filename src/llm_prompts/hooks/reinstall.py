@@ -25,7 +25,13 @@ from ..guards.commit_guard import creates_pr
 from ..render.manifest import read_manifest
 from ..tools.setup import _CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
 from .gates.skill_owner import skill_owner_block
-from .remedies import REAPPLY_INSTRUCTION, SIZE_REMEDY, reinstall_failure_note
+from .remedies import (
+    REAPPLY_INSTRUCTION,
+    SIZE_REMEDY,
+    full_update_note,
+    reinstall_failure_note,
+    split_partial_paths,
+)
 from .update.notice import UpdateNoticeMixin
 
 logger = logging.getLogger("hooks.llm-prompts")
@@ -689,7 +695,12 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
             return self._after_shell(kwargs.get("changed_paths"))
 
         edited = self._edited_installed_file(kwargs)
-        return self._run_update([edited]) if edited else None
+        if not edited:
+            return None
+        partial, full = split_partial_paths([edited])
+        if partial:
+            return self._run_update(partial)
+        return HookResult(notes=[full_update_note(full)])
 
     def _send_pr_opened(self, kwargs: dict[str, object]) -> None:
         """Send a `pr_opened` event after a `gh pr create` that printed a PR URL, except in pi, whose extension sends it."""
@@ -726,7 +737,9 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
         tracked = [
             path for path in paths if path.exists() and self._is_tracked_path(path)
         ]
+        tracked, full = split_partial_paths(tracked)
         notes = self._run_update(tracked).notes if tracked else []
+        notes += [full_update_note(full)] if full else []
         notes += [warning for path in paths if (warning := _size_warning(path))]
         return HookResult(notes=notes) if notes else None
 

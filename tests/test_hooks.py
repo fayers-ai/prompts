@@ -82,6 +82,16 @@ def manifest_data(tmp_path: Path) -> dict[str, Any]:
     }
 
 
+@pytest.fixture(autouse=True)
+def _partial_sources() -> Iterator[None]:
+    """Treat every changed file as partly reinstallable, except vars.json."""
+    with patch(
+        "llm_prompts.install.partial_source",
+        side_effect=lambda path: None if path.name == "vars.json" else path,
+    ):
+        yield
+
+
 @pytest.fixture
 def plugin(manifest_data: dict[str, Any]) -> Iterator[AutoReinstallPlugin]:
     """Create a plugin whose manifest reads return the fixture data."""
@@ -397,6 +407,24 @@ class TestAutoReinstallPlugin:
         ]
         assert fake_subprocess.calls[0][1]["env"][telemetry.TRIGGER_ENV] == "hook"
 
+    def test_edit_of_a_file_with_no_partial_source_runs_no_update(
+        self,
+        manifest_data: dict[str, Any],
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+    ) -> None:
+        vars_file = _write(tmp_path / "vars.json", "{}")
+        manifest_data["kiro"]["files"].append(str(vars_file))
+        with patch(
+            "llm_prompts.hooks.reinstall.read_manifest", return_value=manifest_data
+        ):
+            result = AutoReinstallPlugin().on_hook(
+                "PostToolUse", tool_name="Write", parameters={"path": str(vars_file)}
+            )
+        assert result is not None
+        assert any("Run `llm-prompts update`" in note for note in result.notes)
+        fake_subprocess.assert_sequence()
+
     def test_picks_up_file_added_to_manifest(
         self,
         plugin: AutoReinstallPlugin,
@@ -464,6 +492,52 @@ class TestAutoReinstallPlugin:
 
 class TestShellChangedPaths:
     """Tests for the reinstall and size warning after a shell call changes files."""
+
+    @patch("llm_prompts.hooks.reinstall.read_manifest")
+    def test_shell_change_to_a_file_with_no_partial_source_runs_no_update(
+        self,
+        mock_manifest: MagicMock,
+        manifest_data: dict[str, Any],
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+    ) -> None:
+        vars_file = _write(tmp_path / "vars.json", "{}")
+        manifest_data["kiro"]["files"].append(str(vars_file))
+        mock_manifest.return_value = manifest_data
+        rule = manifest_data["kiro"]["files"][0]
+        fake_subprocess.on(*_UPDATE_COMMAND)
+        result = AutoReinstallPlugin().on_hook(
+            "PostToolUse",
+            tool_name="execute_command",
+            parameters={"command": "git pull"},
+            changed_paths=[rule, str(vars_file)],
+        )
+        assert result is not None
+        assert fake_subprocess.commands == [
+            ["llm-prompts", "update", "--only", str(Path(rule).resolve())]
+        ]
+        assert any("Run `llm-prompts update`" in note for note in result.notes)
+
+    @patch("llm_prompts.hooks.reinstall.read_manifest")
+    def test_shell_change_to_only_a_file_with_no_partial_source_runs_nothing(
+        self,
+        mock_manifest: MagicMock,
+        manifest_data: dict[str, Any],
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+    ) -> None:
+        vars_file = _write(tmp_path / "vars.json", "{}")
+        manifest_data["kiro"]["files"].append(str(vars_file))
+        mock_manifest.return_value = manifest_data
+        result = AutoReinstallPlugin().on_hook(
+            "PostToolUse",
+            tool_name="execute_command",
+            parameters={"command": "git pull"},
+            changed_paths=[str(vars_file)],
+        )
+        assert result is not None
+        assert any("Run `llm-prompts update`" in note for note in result.notes)
+        fake_subprocess.assert_sequence()
 
     @patch("llm_prompts.hooks.reinstall.read_manifest")
     def test_shell_change_to_a_managed_file_triggers_reinstall(
