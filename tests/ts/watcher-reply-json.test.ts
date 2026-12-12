@@ -10,5 +10,7 @@ describe("replyObject", () => {
 	});
 	test("skips leading prose braces", () => assert.deepEqual(replyObject('see {not json} then {"a":2}'), { a: 2 }));
 	test("handles braces inside strings", () => assert.deepEqual(replyObject('{"q":"a } b"} done }'), { q: "a } b" }));
+	test("reads a quote holding a raw newline and tab", () => assert.deepEqual(replyObject('{"q":{"quote":"a\nb\tc","confidence":0.9}}'), { q: { quote: "a\nb\tc", confidence: 0.9 } }));
+	test("returns undefined for an invalid object", () => assert.equal(replyObject('{"q": nope}'), undefined));
 	test("returns undefined without an object", () => assert.equal(replyObject("no json {"), undefined));
 });

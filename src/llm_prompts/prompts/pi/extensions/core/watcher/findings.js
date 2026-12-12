@@ -44,15 +44,20 @@ export function deltaLine(message) {
 	return cap(`${`result ${message.toolName ?? ""}`.trim()}: ${parts.join("\n")}`);
 }
 
+/** The object text with each raw control character inside a string escaped, as a quote copied from a turn holds raw newlines and tabs. @param {string} text */
+const escapeControls = (text) => text.replace(/"(?:[^"\\]|\\.)*"/gs, (string) => string.replace(/\p{Cc}/gu, (char) => JSON.stringify(char).slice(1, -1)));
+
 /** The JSON object in a watcher's reply, or undefined when it holds none. @param {string} reply @returns {Record<string, any> | undefined} */
 export function replyObject(reply) {
 	for (let start = reply.indexOf("{"); start !== -1; start = reply.indexOf("{", start + 1)) {
 		const end = balancedEnd(reply, start);
 		if (end === -1) continue;
-		try {
-			const value = JSON.parse(reply.slice(start, end + 1));
-			if (value && typeof value === "object" && !Array.isArray(value)) return value;
-		} catch {}
+		for (const text of [reply.slice(start, end + 1), escapeControls(reply.slice(start, end + 1))]) {
+			try {
+				const value = JSON.parse(text);
+				if (value && typeof value === "object" && !Array.isArray(value)) return value;
+			} catch {}
+		}
 	}
 	return undefined;
 }
