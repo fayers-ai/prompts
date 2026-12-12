@@ -149,7 +149,7 @@ SETTINGS = (
         "work",
         "issue_repos",
         (),
-        "`owner/repo` names whose work a GitHub issue tracks. A pi fork or `work start` on an ask in one of them with no linked issue gets a note naming the `work link` fix. Empty turns the note off.",
+        "`owner/repo` names whose work a GitHub issue tracks. A pi fork or `work start` on an ask in one of them with no linked issue is refused, and the refusal names the `work link` fix. Empty turns the refusal off.",
         rendered=True,
     ),
     Setting(
