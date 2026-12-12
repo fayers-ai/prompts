@@ -206,6 +206,15 @@ describe("maintenance watcher", () => {
 		assert.match(calls[0]!.context.systemPrompt, /at most 200 characters/);
 	});
 
+	test("asks the maintenance watcher to flag wasted cost, tokens and time in the same call", async () => {
+		const { turn, calls } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
+		await turn("first");
+		assert.equal(calls.length, 1);
+		const prompt = calls[0]!.context.systemPrompt;
+		for (const flag of ["wasted_call", "reread", "wide_read", "serial_calls", "slow_step"]) assert.match(prompt, new RegExp(`${flag}: `));
+		assert.match(prompt, /wasted_call: a tool call that repeated an earlier call, or split one result across calls/);
+	});
+
 	test("reports a call the budget skipped", async () => {
 		const { turn, reports } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 0.5 }, false, { input: 0, output: 1000 });
 		await turn("first");
