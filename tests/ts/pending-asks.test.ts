@@ -297,6 +297,18 @@ describe("asks tied to a PR", () => {
 		});
 	}
 
+	test("an ask pinned on a PR that is already a draft stays open", async () => {
+		const gh = await withGh({ ...open, isDraft: true });
+		try {
+			const { ext, ctx } = await load();
+			await ext.callTool("asks", { action: "add", text: "approve?", options, pr: "acme/app#7" }, ctx);
+			assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ctx), undefined);
+			assert.deepEqual(openIds(ext), ["a1"]);
+		} finally {
+			gh.restore();
+		}
+	});
+
 	test("new comments or reviews flag the ask and leave it open", async () => {
 		const gh = await withGh(open);
 		try {
