@@ -18,7 +18,7 @@ import { failureWatch } from "./core/failures/index.js";
 import { toolFollowUp } from "./core/watch/tool-watcher.js";
 import { textOf } from "./core/value/index.js";
 import { Type } from "typebox";
-import { INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
+import { CAP_FAILURE, INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
 import { afkActive } from "./pi-context/afk-state.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
@@ -99,6 +99,7 @@ async function askWatcher(pi: ExtensionAPI, ctx: ExtensionContext, model: Model,
 	if (answer.usage) pi.appendUsage({ kind: "watcher", provider: model.provider, model: model.id, usage: answer.usage, note: watchers.map(({ name }) => name).join(", ") });
 	const usage = { cost: answer.usage?.cost?.total ?? 0, inputTokens: answer.usage?.input ?? 0, outputTokens: answer.usage?.output ?? 0 };
 	if (answer.stopReason === "error" || answer.stopReason === "aborted") return { ...usage, found: {}, failure: answer.errorMessage ?? answer.stopReason };
+	if (answer.stopReason === "length") return { ...usage, found: {}, failure: CAP_FAILURE };
 	const text = answer.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
 	const found = watcherFindings(text, watchers);
 	return { ...usage, found: found ?? {}, failure: found ? undefined : INVALID_JSON };

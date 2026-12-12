@@ -1,5 +1,6 @@
 // The system prompts of the watchers, and the message, `pi -p` arguments and MCP config of a tool watcher child. Keep it free of pi imports.
 /** @import { Watcher } from "./registry.js" */
+import { MAX_QUOTE_CHARS } from "./findings.js";
 
 /**
  * The system prompt asking for the reply keys of these watchers.
@@ -8,7 +9,7 @@
 export const watcherPrompt = (watchers) =>
 	[
 		"You watch one turn of a coding agent's session. You see the user's message, the agent's replies, and its tool calls and results.",
-		`Reply with only JSON: {${watchers.map(({ keys }) => keys).join(", ")}}, where each F is null or {"quote": "<exact text from the turn>", "confidence": <0 to 1>}.`,
+		`Reply with only JSON: {${watchers.map(({ keys }) => keys).join(", ")}}, where each F is null or {"quote": "<at most ${MAX_QUOTE_CHARS} characters of exact text from the turn>", "confidence": <0 to 1>}.`,
 		...watchers.map(({ meaning }) => meaning),
 	].join("\n");
 

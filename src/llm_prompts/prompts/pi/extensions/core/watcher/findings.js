@@ -1,13 +1,17 @@
 // The transcript delta a watcher reads, and the findings, note lines and grouped asks of its replies. Keep it free of pi imports.
 /** @import { Watcher } from "./registry.js" */
+import { MAX_OUTPUT_TOKENS } from "./state.js";
 
 export const MAX_PART_CHARS = 2000;
 export const MIN_CONFIDENCE = 0.7;
+export const MAX_QUOTE_CHARS = 200;
 export const INVALID_JSON = "the reply is not valid JSON";
+/** The failure of a reply cut off at the output token cap. */
+export const CAP_FAILURE = `the reply hit the ${MAX_OUTPUT_TOKENS}-token cap`;
 const WATCHED_ROLES = new Set(["user", "assistant", "toolResult"]);
 
 /**
- * Asks for a group of watchers. A reply that is not valid JSON from a shared call is asked again once for each watcher alone, and a watcher whose ask gives nothing is left out. Each call comes back with its watchers, and `retried` where its reply was asked again.
+ * Asks for a group of watchers. A reply that is not valid JSON or hit the token cap from a shared call is asked again once for each watcher alone, and a watcher whose ask gives nothing is left out. Each call comes back with its watchers, and `retried` where its reply was asked again.
  * @template {{ failure?: string }} Call
  * @param {(watchers: Watcher[]) => Promise<Call | undefined>} ask
  * @param {Watcher[]} watchers
@@ -16,7 +20,7 @@ const WATCHED_ROLES = new Set(["user", "assistant", "toolResult"]);
 export async function askGrouped(ask, watchers) {
 	const call = await ask(watchers);
 	if (!call) return [];
-	if (call.failure !== INVALID_JSON || watchers.length < 2) return [{ watchers, call, retried: false }];
+	if ((call.failure !== INVALID_JSON && call.failure !== CAP_FAILURE) || watchers.length < 2) return [{ watchers, call, retried: false }];
 	const alone = await Promise.all(watchers.map(async (watcher) => ({ watchers: [watcher], call: await ask([watcher]), retried: false })));
 	return [{ watchers, call, retried: true }, ...alone.flatMap(({ call, ...each }) => (call ? [{ ...each, call }] : []))];
 }
@@ -67,7 +71,7 @@ export function watcherFindings(reply, watchers) {
 	/** @param {string} key */
 	const listed = (key) => [findings?.[key]].flat().filter(strong);
 	return Object.fromEntries(
-		watchers.map(({ name, kinds }) => [name, kinds.flatMap(([kind]) => listed(kind).map((/** @type {{ quote: string }} */ each) => ({ kind, quote: each.quote })))]),
+		watchers.map(({ name, kinds }) => [name, kinds.flatMap(([kind]) => listed(kind).map((/** @type {{ quote: string }} */ each) => ({ kind, quote: each.quote.slice(0, MAX_QUOTE_CHARS) })))]),
 	);
 }
 
