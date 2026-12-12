@@ -19,6 +19,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from cline_hooks.core.payload import diff_envelope
 from cline_hooks.core.plugin import HookResult
+from cline_hooks.core.vocabulary import CanonicalHook
 from cline_hooks.proc.limits import lift_cpu_limit
 from cline_hooks.settings import load_settings
 from cline_hooks.state.paths import get_data_dir
@@ -1262,10 +1263,11 @@ def _allow_session_start(
     monkeypatch: pytest.MonkeyPatch,
     config_dir: Path,
     spec: SimpleNamespace | None = _PI_SPEC,
+    fires: Callable[[str], bool] = lambda _hook: True,
 ) -> None:
     monkeypatch.setattr(
         "llm_prompts.hooks.reinstall.get_protocol",
-        lambda: SimpleNamespace(frontend_spec=spec),
+        lambda: SimpleNamespace(frontend_spec=spec, fires=fires),
     )
     record = {"install_id": "synthetic-id", "opted_out": False, "at": time.time()}
     (config_dir / "telemetry.json").write_text(json.dumps(record))
@@ -1612,6 +1614,36 @@ class TestUpdateCheckOnTaskStart:
             *("os", "python", "schema", "llm_prompts_release"),
         }
         assert all(set(starts[0][tool]) == VERSION_KEYS for tool in tools)
+
+    def test_antigravity_pre_tool_use_sends_one_session_start_per_session(
+        self,
+        tmp_path: Path,
+        telemetry_popen: MagicMock,
+        isolated_config_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        _allow_session_start(
+            monkeypatch,
+            isolated_config_dir,
+            SimpleNamespace(name="antigravity"),
+            fires=lambda hook: hook != CanonicalHook.TASK_START,
+        )
+        monkeypatch.setattr(
+            "cline_hooks.state.paths.get_data_dir", lambda: tmp_path / "data"
+        )
+        plugin = AutoReinstallPlugin()
+        for task_id in ("t1", "t1", "t2"):
+            plugin.on_hook(
+                "PreToolUse", task_id=task_id, tool_name="read", workspace_roots=[]
+            )
+        starts = [
+            e["properties"]
+            for e in spooled_events(telemetry_popen)
+            if e["event"] == "session_start"
+        ]
+        assert [(p["frontend"], p["source"]) for p in starts] == [
+            ("antigravity", "fresh")
+        ] * 2
 
     @pytest.mark.parametrize(
         ("cached", "flags"),

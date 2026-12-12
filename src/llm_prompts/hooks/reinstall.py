@@ -17,7 +17,7 @@ from typing import Any
 
 from cline_hooks.core.plugin import HookResult, HooksPlugin, UserFacingNote
 from cline_hooks.core.protocol import get_protocol
-from cline_hooks.core.vocabulary import CanonicalTool
+from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool
 from cline_hooks.proc.limits import lift_cpu_limit
 
 from ..common.python_argv import python_argv
@@ -32,6 +32,7 @@ from .remedies import (
     reinstall_failure_note,
     split_partial_paths,
 )
+from .session.implied_start import send_implied_session_start
 from .update.notice import UpdateNoticeMixin
 
 logger = logging.getLogger("hooks.llm-prompts")
@@ -685,6 +686,12 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
             return None
 
         if hook_name == "PreToolUse":
+            if not (kwargs.get("agent_id") or kwargs.get("agent_type")):
+                send_implied_session_start(
+                    str(kwargs.get("task_id", "")),
+                    _frontend_name,
+                    lambda: get_protocol().fires(CanonicalHook.TASK_START),
+                )
             return self._gate_edit(kwargs)
 
         if hook_name != "PostToolUse":
