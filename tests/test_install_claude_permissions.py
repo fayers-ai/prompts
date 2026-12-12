@@ -9,12 +9,14 @@ from unittest.mock import patch
 import pytest
 
 from llm_prompts.install import (
-    _claude_default_permissions,
-    _seed_claude_permissions,
     prompts_dir,
     uninstall,
 )
 from llm_prompts.install import main as install_main
+from llm_prompts.install.permissions import (
+    _claude_default_permissions,
+    _seed_claude_permissions,
+)
 from llm_prompts.render import manifest
 from llm_prompts.render.manifest import (
     ClaudePermissionState,
@@ -353,7 +355,8 @@ class TestInstallAndUninstall:
             )
             before = settings.read_text("utf-8")
             with patch(
-                "llm_prompts.install.write_text_atomic", side_effect=OSError("ro")
+                "llm_prompts.install.write_text_atomic",
+                side_effect=OSError("ro"),
             ):
                 uninstall(["claude-code"])
 
@@ -428,7 +431,10 @@ class TestInstallAndUninstall:
 
         with (
             patch("llm_prompts.install.Path.home", return_value=home),
-            patch("llm_prompts.install.write_text_atomic", side_effect=OSError("ro")),
+            patch(
+                "llm_prompts.install.permissions.write_text_atomic",
+                side_effect=OSError("ro"),
+            ),
         ):
             added = _seed_claude_permissions([core], None)
 
@@ -446,7 +452,8 @@ class TestInterruptedSeeding:
         with (
             patch("llm_prompts.install.Path.home", return_value=home),
             patch(
-                "llm_prompts.install.write_text_atomic", side_effect=KeyboardInterrupt
+                "llm_prompts.install.permissions.write_text_atomic",
+                side_effect=KeyboardInterrupt,
             ),
             pytest.raises(KeyboardInterrupt),
         ):
@@ -469,7 +476,8 @@ class TestInterruptedSeeding:
         with (
             patch("llm_prompts.install.Path.home", return_value=home),
             patch(
-                "llm_prompts.install.write_text_atomic", side_effect=KeyboardInterrupt
+                "llm_prompts.install.permissions.write_text_atomic",
+                side_effect=KeyboardInterrupt,
             ),
             pytest.raises(KeyboardInterrupt),
         ):
