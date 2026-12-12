@@ -273,6 +273,10 @@ def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
         from .install import uninstall
 
         uninstall(None if args.agent == "all" else [args.agent], verbose=args.verbose)
+    elif args.command == "eta" and args.eta_command == "build":
+        from .eta.table import write_table
+
+        print(write_table())
     elif args.command == "dev" and args.dev_command == "check":
         with run.exit_outcome("check_failed"):
             _run_size_check()

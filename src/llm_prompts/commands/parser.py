@@ -145,6 +145,9 @@ def _add_core_parsers(
         type=json.loads,
         help="The session's totals as JSON. Without it, only the spooled events are posted.",
     )
+    eta_parser = subparsers.add_parser("eta")
+    eta_sub = eta_parser.add_subparsers(dest="eta_command")
+    eta_sub.add_parser("build", help="Write eta/table.json from the actuals file.")
     review_receipt_parser = subparsers.add_parser("review-receipt")
     review_receipt_parser.add_argument(
         "receipt",
