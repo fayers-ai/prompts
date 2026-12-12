@@ -26,7 +26,8 @@ test("change_dir moves after the turn and continues", async () => {
 	await ext.runCommand("cd", "/");
 	assert.deepEqual(ext.pi.sent, [["/cd /", { expandPromptTemplates: true }]]);
 	assert.deepEqual(ext.ctx.switched, [join("/", "fork-of-s.jsonl")]);
-	assert.deepEqual(ext.ctx.continued, [["Directory changed. Continue the task."]]);
+	assert.deepEqual(ext.ctx.continued, []);
+	assert.deepEqual(ext.ctx.continuedMessages, [[{ customType: "session-continue", content: "Directory changed. Continue the task.", display: false }, { deliverAs: "followUp", triggerTurn: true }]]);
 });
 
 test("/cd refuses to move while a background fork is live", async () => {

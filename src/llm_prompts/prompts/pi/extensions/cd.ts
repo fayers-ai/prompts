@@ -6,6 +6,7 @@ import path from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { sendContinue } from "./pi-context/continue.ts";
 import { forkRegistry } from "./pi-context/registry.ts";
 
 const PARAMETERS = Type.Object({
@@ -77,7 +78,7 @@ export default function (pi: ExtensionAPI) {
 			const sessionFile = sessionFileIn(target, ctx.sessionManager as SessionManager);
 			const { cancelled } = await ctx.switchSession(sessionFile, {
 				withSession: async (replaced) => {
-					if (continueTask) await replaced.sendUserMessage(CONTINUE_MESSAGE);
+					if (continueTask) await sendContinue(replaced, CONTINUE_MESSAGE);
 				},
 			});
 			if (cancelled) fs.rmSync(sessionFile, { force: true });

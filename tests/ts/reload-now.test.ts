@@ -66,13 +66,15 @@ describe("reload_now", () => {
 	test("the command reloads, then the new copy continues the task", async () => {
 		const ext = await loadExtension("reload-now");
 		const { copies: [copy] } = await runCommand(ext, true);
-		assert.deepEqual(copy.pi.sent, [[CONTINUE, { deliverAs: "followUp" }]]);
+		assert.deepEqual(copy.pi.sent, []);
+		assert.deepEqual(copy.pi.sentMessages, [[{ customType: "session-continue", content: CONTINUE, display: false }, { deliverAs: "followUp", triggerTurn: true }]]);
 		assert.deepEqual(ext.pi.sent, []);
 	});
 
 	test("the new copy continues the task when a run already started after the reload", async () => {
 		const ext = await loadExtension("reload-now");
 		const { copies: [copy] } = await runCommand(ext, true, true, true);
-		assert.deepEqual(copy.pi.sent, [[CONTINUE, { deliverAs: "followUp" }]]);
+		assert.deepEqual(copy.pi.sent, []);
+		assert.deepEqual(copy.pi.sentMessages, [[{ customType: "session-continue", content: CONTINUE, display: false }, { deliverAs: "followUp", triggerTurn: true }]]);
 	});
 });
