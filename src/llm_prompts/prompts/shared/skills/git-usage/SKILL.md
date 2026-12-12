@@ -18,6 +18,7 @@ These rules MUST override others.
 - A commit message SHOULD NOT list test names or claim that the build, tests, checks or CI pass.
 - SHOULD commit early and often, right after each change. Rule/skill/workflow/agent source edits MUST commit same-turn.
 - MUST run `cd <repo> && git add ... && git commit ...` as one command. MUST NOT use `git -C <repo>` or `git -c <k>=<v>` on commit.
+- Before the commit call, MUST run the repo's check command alone in its own shell call and see it pass. A guard blocks a commit without that fresh pass.
 - After staging explicit paths (not `git add -A`) and committing, MUST re-check `git -P status --short`. Anything still modified/untracked was missed - MUST `--fixup=<sha>` it in.
 - Before staging an edited file, MUST run `git -P diff <path>` for foreign unstaged hunks - `git add <path>` stages the WHOLE file.
   MUST stage only your hunks with `git add -p <path>`, confirm with `git -P diff --cached <path>`.
