@@ -28,6 +28,10 @@ describe("decide", () => {
 		assert.equal(ROLES.team.writes, true);
 	});
 
+	test("no role gets the ls tool, as bash and find cover it", () => {
+		for (const role of Object.values(ROLES)) assert.ok(!role.tools.includes("ls"), role.name);
+	});
+
 	test("a writer may use every tool main has but the fork, ask and main-only tools", () => {
 		for (const tool of ["sleep", "some_extension_tool"]) assert.equal(decide(ROLES.writer, tool, {}, "/wt"), undefined);
 		for (const tool of ["asks", "ask_user", "fork"]) assert.equal(decide(ROLES.writer, tool, {}, "/wt")?.block, true);

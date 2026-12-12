@@ -35,7 +35,7 @@ export type ReadMcp = { tool: string; argsMatch?: Record<string, string> };
 const WARM_OPENING = "You are a fork. Do not call fork.";
 const COLD_OPENING = "You are a delegate given one self-contained task, so do not call fork. Checkpoint rewind each detour (a test run, a debug loop, a large log or diff) once acted on. End with a `reply` call: your outcome, ref and report, and in `asks` any question only the user can answer, never asked directly.";
 const OUTCOME = "Rewind each finished detour. End with `reply`: outcome, ref, report, and user-only questions in `asks`.";
-const READ_TOOLS = ["checkpoint", "read", "grep", "find", "ls", "bash", "codemode", "web_search", "fetch_content", "get_search_content", "result_fetch", "result_query", "transcript", "reply", "compact_now", "consult", "sleep"];
+const READ_TOOLS = ["checkpoint", "read", "grep", "find", "bash", "codemode", "web_search", "fetch_content", "get_search_content", "result_fetch", "result_query", "transcript", "reply", "compact_now", "consult", "sleep"];
 const FORK_TOOLS = ["fork", "fork_resume", "fork_cancel", "fork_steer", "fork_list"];
 const ASK_TOOLS = ["ask_user", "asks"];
 /** Tools that refuse to run in a delegate, so a role's glob never grants them. */
