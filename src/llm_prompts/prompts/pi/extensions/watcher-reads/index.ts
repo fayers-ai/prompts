@@ -1,12 +1,13 @@
-// Registers the context sources a watcher can name: work-asks (open asks of this and other sessions), forks (live forks and the asks they staff), memory-tasks, github-issues, tracked-projects (the projects whose tasks need an issue or ticket), and recent-replies (the last lead replies with the user answer to each), and turn-waste (calls of the turn that repeat, differ only in numbers, page by offset or read a path again).
-// Config: issueRepos and trackedProjects in pi-context/forks.json (from `issue_repos` and `tracked_projects` under `[work]` in config.toml)
+// Registers the context sources a watcher can name: work-asks (open asks of this and other sessions), forks (live forks and the asks they staff), memory-tasks, github-issues, tracked-projects (the memory project of the folder, whose tasks need an issue or ticket where its origin repo, its origin host/path or its own name is in issueRepos), and recent-replies (the last lead replies with the user answer to each), and turn-waste (calls of the turn that repeat, differ only in numbers, page by offset or read a path again).
+// Config: issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml)
 // Env: MCP_MEMORY_URL (the memory server for memory-tasks, else the memory server of mcp.json, else port 8000)
 import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { registerSource, turnWaste } from "../core/watcher/index.js";
-import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, recentReplies, shortlist } from "../core/readers/index.js";
+import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, projectOf, recentReplies, shortlist } from "../core/readers/index.js";
 import { installedValue } from "../pi-context/installed.ts";
+import { isGithubSlug, originPath, originRepo } from "../pi-context/work/issue-note.ts";
 import { registryOf } from "../pi-context/registry.ts";
 import { askOf } from "../pi-context/work/rows.ts";
 import { readFile, repoDir } from "../pi-context/work/store.ts";
@@ -32,14 +33,20 @@ export default function (pi: ExtensionAPI) {
 		const rows = openAsks();
 		return shortlist(registryOf().live().map((run) => ({ id: run.name, title: `${askOf(rows, run) ?? "no ask"}: ${run.task}` })), delta);
 	});
-	registerSource("memory-tasks", memoryTasks({ cwd, call: memoryCall(memoryUrl(process.env.MCP_MEMORY_URL, readText(path.join(getAgentDir(), "mcp.json")))) }));
+	const call = memoryCall(memoryUrl(process.env.MCP_MEMORY_URL, readText(path.join(getAgentDir(), "mcp.json"))));
+	const issueRepos = () => (installedValue("issueRepos") as string[] | undefined) ?? [];
+	registerSource("memory-tasks", memoryTasks({ cwd, call }));
 	registerSource("recent-replies", async () => recentReplies(session?.sessionManager.getBranch() ?? []));
 	registerSource("tracked-projects", async () => {
-		const projects = (installedValue("trackedProjects") as string[] | undefined) ?? [];
-		return projects.length ? `\n\nTasks of these projects need an issue or ticket: ${projects.join(", ")}` : "";
+		const entries = issueRepos().map((repo) => repo.toLowerCase());
+		if (!entries.length) return "";
+		const origins = [originRepo(cwd()), originPath(cwd())].flatMap((name) => name?.toLowerCase() ?? []);
+		const named = await projectOf(cwd(), call);
+		const project = origins.some((name) => entries.includes(name)) || (named && entries.includes(named.toLowerCase())) ? named : undefined;
+		return project ? `\n\nTasks of these projects need an issue or ticket: ${project}` : "";
 	});
 	registerSource("github-issues", githubIssues({
-		repos: () => (installedValue("issueRepos") as string[] | undefined) ?? [],
+		repos: () => issueRepos().filter(isGithubSlug),
 		list: async (repo) => JSON.parse((await pi.exec("gh", issueListArgs(repo), { timeout: GH_TIMEOUT_MS })).stdout),
 	}));
 }
