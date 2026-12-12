@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import call, patch
 
 import pytest
+from support.contribute_patch import patch_contribute, set_contribute
 from support.git_repo import git, tagged_remote
 
 from llm_prompts.github import contribute, ready_wait
@@ -20,7 +21,7 @@ pytestmark = pytest.mark.usefixtures("no_open_threads")
 
 @pytest.fixture
 def no_open_threads(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(contribute, "thread_blockers", lambda _slug, _number: [])
+    set_contribute(monkeypatch, "thread_blockers", lambda _slug, _number: [])
 
 
 @pytest.mark.real_io
@@ -29,10 +30,10 @@ def test_unfinished_ci_still_marks_the_pr_ready_and_names_the_watch_when_pending
     capsys: pytest.CaptureFixture[str], tmp_path: Path, ci: str
 ) -> None:
     with (
-        patch("llm_prompts.github.contribute.GithubPrSource") as source,
+        patch_contribute("GithubPrSource") as source,
         patch("llm_prompts.github.api.merge_state", return_value="auto-merge on"),
-        patch(
-            "llm_prompts.github.contribute._run_with_retries",
+        patch_contribute(
+            "_run_with_retries",
             side_effect=["review:agent", "", "", ""],
         ) as run,
     ):
@@ -56,8 +57,8 @@ def test_ready_on_a_merged_pr_says_so_and_succeeds(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     with (
-        patch("llm_prompts.github.contribute.GithubPrSource") as source,
-        patch("llm_prompts.github.contribute._run_with_retries") as run,
+        patch_contribute("GithubPrSource") as source,
+        patch_contribute("_run_with_retries") as run,
     ):
         source.return_value.poll.return_value = {"merged": "true", "state": "CLOSED"}
         assert contribute.run_ready(tmp_path, 7, "agent", "octo/widgets") == 0
@@ -87,10 +88,10 @@ def test_ready_with_a_stale_conflicts_label_marks_the_pr_ready(
         "auto_merge": "false",
     }
     with (
-        patch("llm_prompts.github.contribute.GithubPrSource") as source,
+        patch_contribute("GithubPrSource") as source,
         patch("llm_prompts.github.api.merge_state", return_value="auto-merge on"),
-        patch(
-            "llm_prompts.github.contribute._run_with_retries",
+        patch_contribute(
+            "_run_with_retries",
             side_effect=["review:agent", "", "", ""],
         ),
     ):
@@ -131,10 +132,10 @@ def test_a_pi_session_readies_only_a_reviewed_pr_head_and_posts_local_review(
 
     def ready() -> int:
         with (
-            patch("llm_prompts.github.contribute.GithubPrSource") as source,
+            patch_contribute("GithubPrSource") as source,
             patch("llm_prompts.github.api.merge_state", return_value="auto-merge on"),
-            patch(
-                "llm_prompts.github.contribute._run_with_retries",
+            patch_contribute(
+                "_run_with_retries",
                 side_effect=["review:agent", "", "", ""],
             ),
         ):

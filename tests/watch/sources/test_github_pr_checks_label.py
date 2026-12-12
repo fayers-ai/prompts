@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+from support.contribute_patch import set_contribute
 from test_github_pr import FakeGithub
 
 from llm_prompts.github import contribute
@@ -25,7 +26,7 @@ pytestmark = pytest.mark.usefixtures("no_open_threads")
 
 @pytest.fixture
 def no_open_threads(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(contribute, "thread_blockers", lambda _slug, _number: [])
+    set_contribute(monkeypatch, "thread_blockers", lambda _slug, _number: [])
 
 
 @pytest.fixture

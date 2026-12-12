@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
+from support.contribute_patch import patch_contribute
 from llm_prompts import cli
 from llm_prompts.git import worktrees
 from llm_prompts.github import contribute
@@ -62,7 +63,7 @@ def test_ready_handles_each_number_and_fails_if_any_fails(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    with patch.object(contribute, "run_ready", side_effect=[1, 0]) as ready:
+    with patch_contribute("run_ready", side_effect=[1, 0]) as ready:
         assert (
             _run(monkeypatch, "ready", "1", "2", "--repo", "o/ci", "--tier", "agent")
             == 1
@@ -97,9 +98,9 @@ def test_open_pushes_the_branch_and_opens_its_draft_only_past_the_gates(
 ) -> None:
     with (
         patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
-        patch.object(contribute, "_review_block", return_value=review_block),
-        patch.object(contribute, "_review_limit_block", return_value=None),
-        patch.object(contribute, "_open_pr", return_value=(7, False)) as open_pr,
+        patch_contribute("_review_block", return_value=review_block),
+        patch_contribute("_review_limit_block", return_value=None),
+        patch_contribute("_open_pr", return_value=(7, False)) as open_pr,
     ):
         status = cli_status(monkeypatch, "open", "--repo", repo, "--why", "Stalls.")
     assert (status == 0) == pushed
@@ -123,9 +124,9 @@ def test_open_puts_each_closes_issue_under_issues(
 ) -> None:
     with (
         patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
-        patch.object(contribute, "_review_block", return_value=None),
-        patch.object(contribute, "_review_limit_block", return_value=None),
-        patch.object(contribute, "_open_pr", return_value=(7, False)) as open_pr,
+        patch_contribute("_review_block", return_value=None),
+        patch_contribute("_review_limit_block", return_value=None),
+        patch_contribute("_open_pr", return_value=(7, False)) as open_pr,
     ):
         argv = ("open", "--repo", "o/ci", "--why", "W.")
         assert cli_status(monkeypatch, *argv, "--closes", "12", "--closes", "13") == 0
@@ -142,9 +143,9 @@ def test_sync_knows_a_branch_opened_with_open(
     _git(tmp_path / "wt", "commit", "-q", "--allow-empty", "-m", "fix: wt")
     with (
         patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
-        patch.object(contribute, "_review_block", return_value=None),
-        patch.object(contribute, "_review_limit_block", return_value=None),
-        patch.object(contribute, "_open_pr", return_value=(7, False)),
+        patch_contribute("_review_block", return_value=None),
+        patch_contribute("_review_limit_block", return_value=None),
+        patch_contribute("_open_pr", return_value=(7, False)),
     ):
         assert cli_status(monkeypatch, "open", "--repo", "o/ci", "--why", "W.") == 0
     options = contribute.SyncOptions(only="wt", title=("wt", "New title"))
@@ -166,7 +167,7 @@ def test_update_with_repo_updates_the_checkout_here(
     monkeypatch.chdir(tmp_path)
     with (
         patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
-        patch.object(contribute, "update_targets", return_value=0) as update,
+        patch_contribute("update_targets", return_value=0) as update,
     ):
         assert _run(monkeypatch, "update", "--repo", "o/ci", "--pr", "4") == 0
     assert update.call_args.args[0] == [("o/ci", tmp_path, "")]
@@ -189,9 +190,9 @@ def test_open_checks_the_body_against_the_template_when_the_base_has_no_body_che
     _git(checkout, "rebase", "-q", "main")
     with (
         patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
-        patch.object(contribute, "_review_block", return_value=None),
-        patch.object(contribute, "_review_limit_block", return_value=None),
-        patch.object(contribute, "_open_pr", return_value=(7, False)) as open_pr,
+        patch_contribute("_review_block", return_value=None),
+        patch_contribute("_review_limit_block", return_value=None),
+        patch_contribute("_open_pr", return_value=(7, False)) as open_pr,
     ):
         status = cli_status(monkeypatch, "open", "--repo", "o/ci", "--why", why)
     assert (status == 0, open_pr.called) == (opened, opened)
@@ -211,10 +212,10 @@ def test_open_uses_the_built_body_when_the_base_has_no_pr_template(
     _git(checkout, "rebase", "-q", "main")
     with (
         patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
-        patch.object(contribute, "_review_block", return_value=None),
-        patch.object(contribute, "_review_limit_block", return_value=None),
-        patch.object(
-            contribute, "open_pr", return_value="https://github.com/o/ci/pull/7"
+        patch_contribute("_review_block", return_value=None),
+        patch_contribute("_review_limit_block", return_value=None),
+        patch_contribute(
+            "open_pr", return_value="https://github.com/o/ci/pull/7"
         ) as open_pr,
     ):
         assert (
