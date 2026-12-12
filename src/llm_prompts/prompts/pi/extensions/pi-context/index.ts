@@ -1,5 +1,5 @@
-// Runs delegated pi sessions as cache-sharing forks and workers, shows their results collapsed in the chat, lists them with the fork_list tool, restricts a delegate to its role and the top-level session to orchestration under --orchestrate, gives a cold worker AGENTS.reader.md (a team AGENTS.delegate.md) in place of AGENTS.md, resumes its lost forks by itself after a reload, restart or crash of the same session, and records and replays ghosts.
-// Commands: /ghost save <name> [param=value ...], /ghost list, ctrl+shift+b (collapse or expand the background fork list), /forks or ctrl+shift+o (pick a background fork, view its transcript and steer it)
+// Runs delegated pi sessions as cache-sharing forks and workers, shows their results collapsed in the chat, lists them with the fork_list tool, restricts a delegate to its role and the top-level session to orchestration under --orchestrate, gives a cold worker AGENTS.reader.md (a team AGENTS.delegate.md) in place of AGENTS.md, and resumes its lost forks by itself after a reload, restart or crash of the same session.
+// Commands: ctrl+shift+b (collapse or expand the background fork list), /forks or ctrl+shift+o (pick a background fork, view its transcript and steer it)
 // Config: llmPrompts.orchestrate.mcp in pi settings (array of MCP tool names or globs the top-level session may call under --orchestrate, besides mcp__memory__*)
 // Config: llmPrompts.inlineGuard in pi settings ({tokens, commands, mcp}: the top-level session's context growth allowed inline since the last fork, ask_user or checkpoint rewind, default 25000 tokens, the shell command prefixes and MCP tool globs it does not count, default git push, gh pr, llm-prompts contribute and mcp__memory__*)
 // Env: TMPDIR (set to a new `pi-tmp-*` directory per session and fork, removed when it ends), PI_CONTEXT_GATED (set in a delegated session whose parent took its fork slot, else the session takes one itself), PI_CONTEXT_CHILD (path of the handshake JSON `{role, worktree?, bridge?}`; set only in a delegated session), PI_CONTEXT_ROLE (`team` in a coordinator, the only delegate that forks), PI_CONTEXT_STATE_DIR (the root of runtime state such as fork run dirs, worktrees and AFK files, in place of `pi-context` in the pi agent directory)
@@ -13,9 +13,6 @@ import { maxLive, maxReaders, registerFork, sweepFinished, worktreesRoot } from 
 import { pruneLanded } from "./merge.ts";
 import { registerForkList } from "./forks/list.ts";
 import { usePrefixCacheKey } from "./forks/cache/prefix-key.ts";
-import { registerGhostCommand } from "./ghost/command.ts";
-import { Recorder, registerRecorder } from "./ghost/recorder.ts";
-import { registerGhostRun } from "./ghost/run.ts";
 import { LiveView, registerLiveView } from "./live-view.ts";
 import { registryOf } from "./registry.ts";
 import { registerHeadlessAnswer } from "./headless/answer.ts";
@@ -57,9 +54,6 @@ export default function (pi: ExtensionAPI) {
 		if (section !== undefined) useServersSection(pi, section);
 	} else {
 		registerReply(pi, false);
-		const recorder = new Recorder();
-		registerRecorder(pi, recorder);
-		registerGhostCommand(pi, recorder);
 		usePrefixCacheKey(pi);
 		trackPrefix(pi);
 		registerBackgroundHooks(pi, background);
@@ -76,7 +70,6 @@ export default function (pi: ExtensionAPI) {
 			pruneLanded(worktreesRoot()).catch(() => undefined);
 		});
 	}
-	registerGhostRun(pi);
 	const forks = registerFork(pi, undefined, background);
 	registerForkList(pi, background.view);
 	if (!handshake) registerForkPicker(pi, forks.steer, undefined, background.view);
