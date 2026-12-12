@@ -2,7 +2,7 @@
 // Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `cacheMissTokens` from `cache_miss_tokens` under `[tuning]` in config.toml (the cache write and miss size that gets a notice, default 20000)
 // Env: PI_CACHE_RETENTION (long means a one hour cache, otherwise five minutes), PI_CONTEXT_CHILD (a delegate's handshake, whose first request misses by design unless it resumes), PI_CONTEXT_FORK_MODE (resume for a delegate that continues its own session)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { changedPrefixParts } from "./prompt-cache-stabilizer.ts";
+import { changedPrefixParts, FROZEN_SECTIONS } from "./prompt-cache-stabilizer.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedOr } from "./pi-context/installed.ts";
 
@@ -48,6 +48,15 @@ const asRequest = (entry: Entry): Request | undefined => {
 	if (entry.type === "message" && entry.message?.role === "assistant" && entry.message.usage) return { usage: entry.message.usage, timestamp: entry.message.timestamp ?? Number.NaN };
 };
 
+// the stabilizer drops frozen sections from the request, so only the rest can change it
+function systemCause(message: { sections?: Record<string, unknown>; content?: unknown[]; toolsAdded?: unknown[]; toolsRemoved?: unknown[] }): string | undefined {
+	const changed = Object.keys(message.sections ?? {}).filter((name) => !FROZEN_SECTIONS.has(name));
+	if (message.content?.length) changed.push("content");
+	if (message.toolsAdded?.length || message.toolsRemoved?.length) changed.push("tools");
+	const names = [...new Set(changed)];
+	return names.length > 0 ? `a system prompt change to ${names.join(" and ")}` : undefined;
+}
+
 const entryCause = (entry: Entry): string | undefined => {
 	if (entry.type === "thinking_level_change") return `a thinking level change to ${entry.thinkingLevel}`;
 	if (entry.type === "model_change") return `a model change to ${entry.modelId}`;
@@ -55,7 +64,7 @@ const entryCause = (entry: Entry): string | undefined => {
 	if (entry.type === "custom" && entry.customType === "context-fold") return "a context fold";
 	if (entry.type === "custom_message" && entry.customType === "checkpoint-fold") return "a checkpoint rewind";
 	if (entry.type === "context_edit" && Array.isArray(entry.replacement?.content) && entry.replacement.content[0]?.text?.startsWith("[checkpoint ")) return "a checkpoint rewind";
-	if (entry.type === "message" && entry.message?.role === "system") return "a system prompt change";
+	if (entry.type === "message" && entry.message?.role === "system") return systemCause(entry.message as Parameters<typeof systemCause>[0]);
 };
 
 function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = [], messageChange?: string): string | undefined {

@@ -33,6 +33,18 @@ describe("cache miss notice", () => {
 		assert.equal(await ext.fire("tool_result", result), undefined);
 	});
 
+	test("names the changed sections of a system prompt change, and ignores frozen sections", async () => {
+		for (const [sections, expected] of [[{ tools: "t", rules: "r", mcp_servers: "m" }, "a system prompt change to tools and rules"], [{ mcp_servers: "m", skills: "s" }, "cause unknown"]] as const) {
+			const branch: unknown[] = [{ type: "message", message: assistant(100_000, 40_000, 0) }, { type: "message", message: { role: "system", sections } }];
+			const ext = await loadExtension("cache-miss-notice");
+			ext.ctx.sessionManager.getBranch = () => branch as never;
+			await ext.fire("message_end", { message: assistant(1_000, 140_000, 1_000) });
+			const out = await ext.fire("tool_result", result);
+			assert.match(out.content[1].text, new RegExp(expected === "cause unknown" ? expected : `after ${expected}`));
+			if (expected === "cause unknown") assert.doesNotMatch(out.content[1].text, /system prompt/);
+		}
+	});
+
 	test("names a provider thinking block drop on the missed request as the cause of a miss", async () => {
 		const ext = await loadExtension("cache-miss-notice");
 		ext.ctx.sessionManager.getBranch = () => [{ type: "message", message: assistant(100_000, 40_000, 0) }] as never;

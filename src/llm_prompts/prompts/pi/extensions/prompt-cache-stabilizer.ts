@@ -8,7 +8,7 @@ const MOVED_SECTIONS = [CWD_SECTION];
 const BUILT_IN_SECTIONS = new Set(["preamble", "tools", "rules", "docs", "addendum", "project_context", "skills", CWD_SECTION]);
 // MCP extensions list their servers here and rewrite the list when a server connects or drops
 const LISTING_SECTIONS = new Set(["mcp_servers", "codemode", "human-mcp"]);
-const FROZEN_SECTIONS = new Set([
+export const FROZEN_SECTIONS = new Set([
 	...[...BUILT_IN_SECTIONS].filter((name) => !["tools", "rules", ...MOVED_SECTIONS].includes(name)),
 	...LISTING_SECTIONS,
 ]);
