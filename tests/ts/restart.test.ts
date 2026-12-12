@@ -4,6 +4,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
+import { startReason } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/start-reason.ts";
 import { CONTINUE_MESSAGE, paneAgentName, restartScript, systemdArgv } from "../../src/llm_prompts/prompts/pi/extensions/restart.ts";
 
 const bin = tempDir("restart-test");
@@ -140,6 +141,15 @@ describe("/restart", () => {
 		assert.equal(quit, 1);
 		assert.equal(calls[0][0], join(bin, "systemd-run"));
 		assert.match(calls[0].at(-1)!, /agent start 'pi-w1-p2' --kind pi --pane 'w1:p2'/);
+	});
+
+	test("in Herdr it marks the session file, so the next start resumes lost forks at once and a later one holds them", async () => {
+		herdrEnv();
+		const file = join(tempDir("restart-marker-"), "s.jsonl");
+		const ext = await loadExtension("restart", { mocks: { "node:child_process": { execFileSync: () => JSON.stringify({ result: { agent: { name: null } } }), spawnSync: () => ({ status: 0 }) } } });
+		await ext.runCommand("restart", "", ext.makeCtx({ ...idle, shutdown: () => {}, sessionManager: { getSessionFile: () => file, getCustomSessionDir: () => "/sd" } } as any));
+		assert.equal(startReason("startup", file), "restart");
+		assert.equal(startReason("startup", join(tempDir("restart-other-"), "t.jsonl")), "held");
 	});
 
 	test("in Herdr it falls back to a detached sh when systemd-run fails", async () => {

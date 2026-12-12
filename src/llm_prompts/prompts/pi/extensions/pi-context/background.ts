@@ -5,12 +5,12 @@ import { staffLine } from "./work/nudge.ts";
 import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { clickToOpen, forgetClick } from "./click-open.ts";
+import { startReason } from "./start-reason.ts";
 import { AUTO_RESUME_LIMIT, autoResumes, canResume, isLive, restartsCold, registryOf, runsElsewhere, sessionFileOf, type Registry, type Run } from "./registry.ts";
 import { budgetTurns } from "./forks/budget.ts";
 import { elapsed, type LiveView, type Watchable } from "./live-view.ts";
-import type { Reply } from "./reply.ts";
 import { isTeam, ROLES } from "./roles.ts";
-import { replyText } from "./reply.ts";
+import { replyText, type Reply } from "./reply.ts";
 import { afterSent, askLines, capDigest, collapseDigest, digestLine, needsLead, replyRef, sendNote, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
@@ -410,7 +410,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 				continue;
 			}
 			save(run);
-			if (autoResumes(run, event.reason)) continue;
+			if (autoResumes(run, startReason(event.reason, background.sessionFile))) continue;
 			pi.sendMessage({ customType: RESULTS_TYPE, content: digestLine(run, lostNote(run)), display: true, details: { forks: [digestFork(run)], wakes: false } }, { deliverAs: "nextTurn" });
 		}
 		stopSaving = registry.onChange(save);
