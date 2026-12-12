@@ -48,6 +48,7 @@ _NODE_QUERY = (
     "...on PullRequest{repository{nameWithOwner}}}}"
 )
 _MUTATION = re.compile(r"\bmutation\b")
+_VARIABLE = re.compile(r"\$(?:(\w+)|\{(\w+)\})")
 _MESSAGE = (
     "MUST NOT file or change an issue, PR, review or comment in {repo}: "
     "it is outside `work.own_repos`. "
@@ -196,6 +197,46 @@ def _node_repo(node_id: str) -> str | None:
     return "" if re.fullmatch(r"\w+", out) else None
 
 
+def _assignments(trees: list[object]) -> list[tuple[int, str, str | None]]:
+    """Return the shell variable assignments later commands in the list see.
+
+    Returns:
+        The end position, name and value of each assignment, the value None
+        where it expands something.
+    """
+    import bashlex  # type: ignore[import-untyped]
+
+    found: list[tuple[int, str, str | None]] = []
+
+    class Visitor(bashlex.ast.nodevisitor):  # type: ignore[misc]
+        def visitcommand(self, _node: object, parts: list[object]) -> None:
+            if any(part.kind != "assignment" for part in parts):  # type: ignore[attr-defined]
+                return
+            for part in parts:
+                name, _, value = part.word.partition("=")  # type: ignore[attr-defined]
+                plain = not re.search(r"[$`]", value)
+                found.append((part.pos[1], name, value if plain else None))  # type: ignore[attr-defined]
+
+    for tree in trees:
+        Visitor().visit(tree)
+    return sorted(found)
+
+
+def _expand(
+    words: list[str], assignments: list[tuple[int, str, str | None]], end: int
+) -> list[str]:
+    """Replace each `$NAME` the assignments before `end` set to a plain value.
+
+    Returns:
+        The words with those variables expanded.
+    """
+    values = {name: value for pos, name, value in assignments if pos <= end}
+    return [
+        _VARIABLE.sub(lambda match: values.get(match[1] or match[2]) or match[0], word)
+        for word in words
+    ]
+
+
 def _own(repo: str) -> bool:
     """Report whether a `work.own_repos` pattern matches the repo.
 
@@ -228,26 +269,29 @@ def external_repo_block(command: str, root: str = "") -> str | None:
     Returns:
         The block message.
     """
-    import bashlex  # type: ignore[import-untyped]
+    import bashlex
     import bashlex.errors  # type: ignore[import-untyped]
 
     if not configured("work.own_repos_guard"):
         return None
     try:
-        commands = extract_commands(bashlex.parse(command))
+        trees = bashlex.parse(command)
+        commands = extract_commands(trees)
     except (bashlex.errors.ParsingError, NotImplementedError):
         return None
+    assignments = _assignments(trees)
     for index, cmd in enumerate(commands):
-        if cmd.name != "gh" or not _writes(cmd.words):
+        words = _expand(cmd.words, assignments, cmd.name_end)
+        if cmd.name != "gh" or not _writes(words):
             continue
-        if "graphql" in _command(cmd.words):
-            repos = [_node_repo(node_id) for node_id in _node_ids(cmd.words) or []]
+        if "graphql" in _command(words):
+            repos = [_node_repo(node_id) for node_id in _node_ids(words) or []]
             if any(repos) and all(
                 repo is not None and (not repo or _own(repo)) for repo in repos
             ):
                 continue
             return _MESSAGE.format(repo="the target of a GraphQL mutation")
-        repo = _repo(cmd.words) or _checkout_repo(
+        repo = _repo(words) or _checkout_repo(
             effective_cwd(commands, index, root or str(Path.cwd()))
         )
         if not repo:
