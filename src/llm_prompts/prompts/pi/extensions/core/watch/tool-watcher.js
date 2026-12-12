@@ -91,12 +91,12 @@ async function askToolWatcher(run, watcher, model, appendUsage, turn) {
  * @template {{ cwd: string }} C
  * @template {{ provider: string, id: string, cost?: { input?: number, output?: number } }} M
  * @param {{ appendUsage: (entry: any) => void, on: (event: "session_shutdown", handler: () => void) => void }} pi
- * @param {{ watching: (ctx: C, watcher: Watcher) => boolean, watcherModel: (ctx: C, watcher: Watcher) => M | undefined, charge: (watcher: Watcher, call: ToolWatcherCall, index: number, count: number) => string[], affordable: (model: M, watchers: Watcher[], turn: string, known?: string, prompt?: string) => Watcher[], stateOf: (name: string) => { spent: number } }} budgets
+ * @param {{ watching: (ctx: C, watcher: Watcher) => boolean, watcherModel: (ctx: C, watcher: Watcher) => M | undefined, charge: (watcher: Watcher, call: ToolWatcherCall, index: number, count: number) => string[], affordable: (model: M, watchers: Watcher[], turn: string, known?: string, prompt?: string) => Watcher[], stateOf: (name: string) => { spent: number }, running?: Set<string>, refresh?: (ctx: C) => void }} budgets
  * @param {() => Watcher[]} registry
  * @param {(pi: any, watcher: string, model: M, call: ToolWatcherCall) => void} report
  * @param {() => { agentDir: string, extensions: string[] }} run
  */
-export function toolFollowUp(pi, { watching, watcherModel, charge, affordable, stateOf }, registry, report, run) {
+export function toolFollowUp(pi, { watching, watcherModel, charge, affordable, stateOf, running, refresh }, registry, report, run) {
 	let [queue, ended] = [Promise.resolve(), false];
 	pi.on("session_shutdown", () => {
 		ended = true;
@@ -117,11 +117,18 @@ export function toolFollowUp(pi, { watching, watcherModel, charge, affordable, s
 				if (ended) return [];
 				const appendUsage = (/** @type {any} */ usage) => pi.appendUsage({ kind: "watcher", provider: model.provider, model: model.id, usage, note: watcher.name });
 				const maxCost = watcher.budget > 0 ? watcher.budget - stateOf(watcher.name).spent : 0;
-				const call = await askToolWatcher(run(), watcher, `${model.provider}/${model.id}`, appendUsage, { cwd: ctx.cwd, lines, turn, known, maxCost, rates: model.cost });
-				report(pi, watcher.name, model, call);
-				const own = charge(watcher, call, 0, 1);
-				if (call.failure) failures.push(`${watcher.label} call failed: ${call.failure}`);
-				return [{ watcher, lines: call.failure ? [] : own }];
+				running?.add(watcher.name);
+				refresh?.(ctx);
+				try {
+					const call = await askToolWatcher(run(), watcher, `${model.provider}/${model.id}`, appendUsage, { cwd: ctx.cwd, lines, turn, known, maxCost, rates: model.cost });
+					report(pi, watcher.name, model, call);
+					const own = charge(watcher, call, 0, 1);
+					if (call.failure) failures.push(`${watcher.label} call failed: ${call.failure}`);
+					return [{ watcher, lines: call.failure ? [] : own }];
+				} finally {
+					running?.delete(watcher.name);
+					refresh?.(ctx);
+				}
 			}),
 		);
 		return runs.flat();
