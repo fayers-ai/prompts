@@ -421,6 +421,43 @@ class TestExternalRepoWrites:
         assert bool(result and result.block) is blocked
 
     @pytest.mark.parametrize(
+        ("command", "blocked"),
+        [
+            ('I=I_kwDOabcdef12; {gh} -f i="$I"', False),
+            ("I='I_kwDOabcdef12' && {gh} -f i=${{I}}", False),
+            ('I=$(cat id); {gh} -f i="$I"', True),
+            ('{gh} -f i="$I"; I=I_kwDOabcdef12', True),
+            ('I=I_kwDOabcdef12 {gh} -f i="$I"', True),
+            ("Q='mutation {{ x }}'; gh api graphql -f query=\"$Q\"", True),
+        ],
+    )
+    def test_graphql_mutation_reads_shell_variables(
+        self, monkeypatch: pytest.MonkeyPatch, command: str, blocked: bool
+    ) -> None:
+        monkeypatch.setattr(
+            external_repo, "_node_repo", {"I_kwDOabcdef12": "mine/prompts"}.get
+        )
+        query = "mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}"
+        result = corrected(command.format(gh=f"gh api graphql -f query='{query}'"))
+        assert bool(result and result.block) is blocked
+
+    @pytest.mark.parametrize(
+        ("owner", "blocked"), [("mine/*", False), ("acme/*", True)]
+    )
+    def test_graphql_mutation_reads_a_node_owned_by_an_account(
+        self, monkeypatch: pytest.MonkeyPatch, owner: str, blocked: bool
+    ) -> None:
+        monkeypatch.setattr(
+            subprocess,
+            "run",
+            lambda *_a, **_k: subprocess.CompletedProcess([], 0, f"{owner}\n"),
+        )
+        result = corrected(
+            "gh api graphql -f query='mutation($i:ID!){updateProjectV2ItemFieldValue(input:{itemId:$i}){clientMutationId}}' -f i=PVTI_lADOabcdef12"
+        )
+        assert bool(result and result.block) is blocked
+
+    @pytest.mark.parametrize(
         ("stdout", "repo"),
         [("mine/prompts\n", "mine/prompts"), ("PlanningStatus\n", ""), ("", None)],
     )
