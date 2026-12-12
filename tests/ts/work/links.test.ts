@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { applyStates, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
+import { applyStates, type Link, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { tempDir, useEnv, waitForEntry } from "../helpers.ts";
 import { load, storedFile } from "./helpers.ts";
 
@@ -99,10 +99,15 @@ describe("work link wakes", () => {
 		["the approval label", { review_required: "false", labels: "pending:approval,tests" }],
 	] as const)
 	test(`a PR waiting on ${waits} wakes the lead to pin an ask, and its waiting ask shows as approval, also while it waits on the user`, async () => {
-		const { work, wakes, pin } = await lead();
+		const { work, wakes, pin, ext, ctx, sent } = await lead();
 		pr({ ci: "pass", head: "4e4f59e0123", review_required: "false" });
 		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
 		pr({ ci: "pass", head: "4e4f59e0123", ...fields });
+		await ext.fire("session_start", { reason: "reload" }, ctx);
+		await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+		while (!/ approval$/m.test((await work({ action: "list" })) as string)) await new Promise((resolve) => setTimeout(resolve, 20));
+		assert.equal(sent.length, 0);
+		pr({ ci: "pass", head: "4e4f59e0123", ...fields, again: "1" });
 		const [message] = await wakes(1);
 		assert.match(message.content, /a: acme\/widgets#5 waits on the user's approval at head 4e4f59e: pin an ask for it/);
 		assert.match(await work({ action: "wait", key: "a", on: "pr" }), /^waiting on the user's approval: a\./);
@@ -334,6 +339,17 @@ describe("work link stale reasons", () => {
 		const { woke, urgent } = applyStates([link], new Map([["pr acme/widgets#5", { state: "open", events: ["open", "findings 0"], readAt: "2026-01-01T00:00:00Z" }]]));
 		assert.deepEqual({ woke, urgent }, { woke: [], urgent: false });
 		assert.equal(waiting(["open", "findings 0"]), undefined);
+	});
+});
+
+describe("work link approval wake", () => {
+	const read = (events: string[]) => new Map([["pr acme/widgets#5", { state: "approval", events, readAt: "2026-01-01T00:00:00Z" }]]);
+
+	test("a user-approval event that is gone on the next read never wakes", () => {
+		const link: Link = { ref: "acme/widgets#5", kind: "pr", events: ["open"] };
+		applyStates([link], read(["open", "user-approval abc1234"]));
+		assert.deepEqual(applyStates([link], read(["open"])).woke, []);
+		assert.deepEqual(applyStates([link], read(["open"])).woke, []);
 	});
 });
 
