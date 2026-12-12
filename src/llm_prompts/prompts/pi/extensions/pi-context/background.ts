@@ -17,6 +17,8 @@ import { entriesOf } from "./branch.ts";
 import { isHeadless } from "./headless/mode.ts";
 import { RUN_TYPE, RunSaves, savedRuns, savedRunsIn } from "./run-saves.ts";
 import { RESULTS_TYPE } from "./pace/growth.ts";
+import { recordActual } from "./eta/actuals.ts";
+import type { Usage } from "./runner.ts";
 
 export { RESULTS_TYPE };
 
@@ -182,8 +184,8 @@ export class Background {
 		return dropped.length ? `[held steers not delivered: ${dropped.map((message) => JSON.stringify(message.slice(0, DROPPED_PREVIEW_CHARS))).join(", ")}]` : undefined;
 	}
 
-	/** Records how a background run ended and gives main its digest. A cancelled run is ignored, and a stub that finished done is recorded without a message. */
-	finish(ctx: Pick<ExtensionContext, "isIdle">, runId: string, patch: Partial<Run>, text: string | Reply, note?: string): void {
+	/** Records how a background run ended and gives main its digest. A cancelled run is ignored, and a stub that finished done is recorded without a message. A run that is not a stub also gets a row in the ETA actuals file, with `usage` as its tokens. */
+	finish(ctx: Pick<ExtensionContext, "isIdle">, runId: string, patch: Partial<Run>, text: string | Reply, note?: string, usage?: Usage): void {
 		this.controllers.delete(runId);
 		this.nudged = undefined;
 		const dropped = this.dropHeld(runId);
@@ -192,6 +194,7 @@ export class Background {
 		if (!current || !isLive(current)) return;
 		const held = this.holding;
 		const ended = { ...current, ...patch, prs: writerPrs(current, text), replyRef: replyRef(text), replyLine: (typeof text === "string" ? text : replyText(text)).split("\n")[0], autoResumes: undefined, endedAt: Date.now() };
+		if (!ended.stub) recordActual(ended, usage);
 		if (ended.stub && ended.state === "done") {
 			this.registry.update(runId, ended);
 			return;
