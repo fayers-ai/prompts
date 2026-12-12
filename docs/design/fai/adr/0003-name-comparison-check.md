@@ -1,4 +1,4 @@
-# 0003 Name comparison ratchet
+# 0003 Name comparison check
 
 ## Status
 
@@ -13,7 +13,7 @@ Removing them in one change is too large to review.
 
 - A rule in `.github/AGENTS.shared.md` applies the principle to every fai repo.
 - A CI check fails on a new name comparison outside a frontend's or model's own definition.
-- Existing comparisons go in a shrink-only allowlist.
+- Existing comparisons go in a shrink-only allowlist, which only ever loses entries.
 - They migrate one area per PR. Each PR removes its area's allowlist entries.
 
 ## Consequences
