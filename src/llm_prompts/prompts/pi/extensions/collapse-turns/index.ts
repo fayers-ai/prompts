@@ -65,15 +65,17 @@ function settledIds(branch: SessionEntry[]): string[] {
 	return branch.flatMap((entry) => (entry.type === "custom" && entry.customType === ENTRY_TYPE ? ((entry.data as Summary).toolCallIds ?? []) : []));
 }
 
-// pi-compact-tools restyles thinking and replaces the rows of tools whose renderer is not pi's own, which undoes the hiding here.
-// Turn both off in its config so this extension owns them, and keep every other setting.
-function leaveRowsToCollapseTurns(): void {
+// pi-compact-tools restyles thinking, which undoes the hiding here.
+// Turn that off in its config so this extension owns it, and keep every other setting.
+// Drop `custom_tools.enabled: false`, so custom tools render compact.
+function leaveThinkingToCollapseTurns(): void {
 	const file = join(getAgentDir(), "compact-tools.json");
 	try {
 		const config = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-		const custom = typeof config.custom_tools === "object" && config.custom_tools ? config.custom_tools : {};
-		if (config.thinking === false && custom.enabled === false) return;
-		writeFileSync(file, `${JSON.stringify({ ...config, thinking: false, custom_tools: { ...custom, enabled: false } }, null, 2)}\n`);
+		const { enabled, ...custom } = config.custom_tools ?? {};
+		if (config.thinking === false && enabled !== false) return;
+		const next = { ...config, thinking: false, ...(enabled === false && { custom_tools: custom }) };
+		writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
 	} catch {
 		// An unreadable config is left alone.
 	}
@@ -114,7 +116,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		ui = ctx.ui;
 		ui.setHiddenThinkingLabel("");
-		leaveRowsToCollapseTurns();
+		leaveThinkingToCollapseTurns();
 		pi.registerMarkdownTransformer((markdown) => (open.size || ui?.getToolsExpanded() ? markdown : ""), { messageTypes: ["assistant-thinking"] });
 		settledIds(ctx.sessionManager.getBranch()).forEach((id) => void settled.add(id));
 	});
