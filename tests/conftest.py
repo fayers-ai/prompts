@@ -42,6 +42,7 @@ from worker_share import (
 
 from llm_prompts import cli, install, telemetry_core, tool_paths
 from llm_prompts.common import telemetry
+from llm_prompts.common.session import tag
 from llm_prompts.github import api as github_api
 from llm_prompts.github.contribute import Pr
 from llm_prompts.size.guard import CheckResult
@@ -789,10 +790,11 @@ def unfetched_repos(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def no_pi_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Drop every PI_* variable and CLAUDECODE, so tests do not depend on the agent running them."""
+    """Drop every PI_* variable, CLAUDECODE and the session id, so tests do not depend on the agent running them."""
     for name in [name for name in os.environ if name.startswith("PI_")]:
         monkeypatch.delenv(name)
     monkeypatch.delenv("CLAUDECODE", raising=False)
+    monkeypatch.delenv(tag.ENV, raising=False)
 
 
 _GIT_LOCATION_VARS = (
