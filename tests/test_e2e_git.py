@@ -300,6 +300,18 @@ class TestPullLocalSourceE2E:
         assert git(clone, "status", "--porcelain") == ""
         assert subjects(clone) == ["upstream change", "base"]
 
+    def test_e2e_a_saved_conflict_branch_whose_change_landed_upstream_is_not_reported(
+        self, clone: Path, other: Path
+    ) -> None:
+        commit_file(clone, "shared.txt", "local\n", "local change")
+        push_commit(other, "upstream change", "up\n")
+        cli._pull_one_local_source("core", str(clone))
+        assert main_sync.saved_conflicts(clone)
+        push_commit(other, "local change", "local\n")
+        git(clone, "pull", "-q", "--ff-only")
+
+        assert main_sync.saved_conflicts(clone) == []
+
     @pytest.mark.parametrize(
         ("rule_file", "mode", "replayed", "main_subjects"),
         [

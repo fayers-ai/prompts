@@ -1382,7 +1382,14 @@ class TestPrimaryCheckoutGuard:
         for args in (
             ["add", "a.txt"],
             [*identity, "commit", "-qm", "base"],
-            ["branch", "llm-prompts/conflict-0123"],
+            ["switch", "-qc", "llm-prompts/conflict-0123"],
+        ):
+            subprocess.run(["git", "-C", str(repo), *args], check=True)
+        (repo / "saved.txt").write_text("saved\n")
+        for args in (
+            ["add", "saved.txt"],
+            [*identity, "commit", "-qm", "saved"],
+            ["switch", "-q", "-"],
         ):
             subprocess.run(["git", "-C", str(repo), *args], check=True)
         (repo / "a.txt").write_text("edited\n")
