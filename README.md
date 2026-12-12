@@ -197,9 +197,9 @@
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
 | src/llm\_prompts/hooks/headless\_block.py                                |       16 |        0 |    100% |           |
 | src/llm\_prompts/hooks/peer\_sessions.py                                 |       68 |        2 |     97% |    28, 63 |
-| src/llm\_prompts/hooks/reinstall.py                                      |      450 |       24 |     95% |91-92, 98-100, 149, 254, 267-268, 539, 544-545, 573-574, 600-602, 742-743, 778, 788-789, 864-865 |
-| src/llm\_prompts/hooks/remedies.py                                       |       25 |        0 |    100% |           |
-| src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       14 |        0 |    100% |           |
+| src/llm\_prompts/hooks/reinstall.py                                      |      455 |       24 |     95% |92-93, 99-101, 150, 266, 279-280, 551, 556-557, 585-586, 612-614, 764-765, 800, 810-811, 886-887 |
+| src/llm\_prompts/hooks/remedies.py                                       |       31 |        0 |    100% |           |
+| src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       16 |        0 |    100% |           |
 | src/llm\_prompts/hooks/session/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/session/implied\_start.py                         |       31 |        5 |     84% |39-40, 42, 55-56 |
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |26, 45, 51, 79 |
@@ -414,7 +414,7 @@
 | tests/test\_headless\_block.py                                           |       10 |        0 |    100% |           |
 | tests/test\_home.py                                                      |      112 |        0 |    100% |           |
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
-| tests/test\_hooks.py                                                     |     1159 |        0 |    100% |           |
+| tests/test\_hooks.py                                                     |     1169 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       71 |        0 |    100% |           |
 | tests/test\_install.py                                                   |     1869 |        0 |    100% |           |
 | tests/test\_install\_agents.py                                           |      678 |        0 |    100% |           |
@@ -450,7 +450,7 @@
 | tests/test\_quality\_notes.py                                            |       24 |        0 |    100% |           |
 | tests/test\_quality\_ruff.py                                             |       24 |        0 |    100% |           |
 | tests/test\_quality\_scope.py                                            |       88 |        0 |    100% |           |
-| tests/test\_removed\_agents\_notice.py                                   |       29 |        0 |    100% |           |
+| tests/test\_removed\_agents\_notice.py                                   |       42 |        0 |    100% |           |
 | tests/test\_render\_template.py                                          |      203 |        0 |    100% |           |
 | tests/test\_retrospective\_extract.py                                    |      227 |        0 |    100% |           |
 | tests/test\_review\_limit.py                                             |      111 |        0 |    100% |           |
@@ -496,7 +496,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **56577** | **1003** | **98%** |           |
+| **TOTAL**                                                                | **56613** | **1003** | **98%** |           |
 
 
 ## Setup coverage badge
