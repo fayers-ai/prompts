@@ -825,3 +825,31 @@ def test_date_window_picks_forks_by_their_own_start(
     result = _run(mod, capsys, "--since", "2026-11-21", "--until", "2026-11-30")
 
     assert list(result["usage"]["by_model"]) == ["opus", "fork"]
+
+
+def test_session_cost_includes_its_forks_in_both_modes(
+    mod: ModuleType, homes: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, pi = homes
+    _write_jsonl(
+        pi / "r" / "lead.jsonl", [_pi_start("lead"), _pi_turn("l1", 1, cost=1.0)]
+    )
+    for minute, (name, parent) in enumerate(
+        {"team": "lead", "member": "team"}.items(), 2
+    ):
+        _write_jsonl(
+            pi / "pi-context" / f"{name}.jsonl",
+            [
+                {**_pi_start(name), "piContextFork": {"parentSessionId": parent}},
+                _pi_turn(f"{name}1", minute, model=name, cost=2.0),
+            ],
+        )
+
+    counted = _run(mod, capsys, "--sessions", "1")
+    windowed = _run(mod, capsys, "--since", "2026-11-01")
+
+    for result in (counted, windowed):
+        top = result["usage"]["top_sessions"]
+        assert [(s["session_id"], s["calls"], s["cost"]) for s in top] == [
+            ("lead", 3, 5.0)
+        ]
