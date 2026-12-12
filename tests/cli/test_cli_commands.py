@@ -210,6 +210,16 @@ class TestFaiPromptsName:
             assert run_capturing_exit(main) == 0
         assert "usage: fai-prompts check" in capsys.readouterr().out
 
+    @pytest.mark.parametrize(
+        "args", [["--help"], ["dev", "--help"], ["dev", "benchmark", "--help"]]
+    )
+    def test_help_never_names_the_old_command(
+        self, capsys: pytest.CaptureFixture[str], args: list[str]
+    ) -> None:
+        with patch("sys.argv", ["fai-prompts", *args]):
+            assert run_capturing_exit(main) == 0
+        assert "llm-prompts" not in capsys.readouterr().out
+
     def test_the_new_name_is_a_console_script(self) -> None:
         from pathlib import Path
         import tomllib
