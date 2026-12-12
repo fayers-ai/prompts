@@ -1,6 +1,7 @@
-// Adds the fork_list tool, which lists the session's running, queued and finished forks, one line each.
+// Adds the fork_list tool, which lists the session's running, queued and finished forks, one line each, or with a name shows one fork's recent activity.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { forkActivity } from "../transcript-view.ts";
 import { assertMayFork } from "./session.ts";
 import { elapsed, shortModel, tilde, tokens, type LiveView } from "../live-view.ts";
 import { cacheLeftMs, cacheText, isLive, recordMainTools, registryOf, type Registry, type Run, type StubWaiter } from "../registry.ts";
@@ -10,6 +11,9 @@ const labelled = (prefix: string, value: string | number | undefined): string =>
 
 /** The most finished forks the list shows, the latest first to end. */
 const FINISHED_SHOWN = 5;
+
+/** The activity lines shown for a fork by default. */
+const ACTIVITY_LINES = 40;
 
 /** One line for `run`: name, role, agent type and model, status, turns, elapsed time, context size, cache time left, work ask, last tool call and worktree, each part only when known. */
 function forkLine(run: Run & { waitsFor?: string }, view: LiveView, now: number): string {
@@ -37,10 +41,18 @@ export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Reg
 		label: "Fork list",
 		description: "List the background forks of this session: running, queued and the latest finished, one line each with role, agent type, model, status, turns, elapsed time, context size, cache time left, work ask, last tool call and worktree.",
 		promptSnippet: "List the background forks and their state",
-		parameters: Type.Object({}),
-		async execute(toolCallId, _params, _signal, _onUpdate, ctx) {
+		parameters: Type.Object({
+			name: Type.Optional(Type.String({ description: "A fork to show the recent activity of instead of the list: its latest prompts, steers it received, tool calls, results and text, then the steers it holds and has not received yet." })),
+			lines: Type.Optional(Type.Number({ description: `How many activity lines to show. Default ${ACTIVITY_LINES}.` })),
+		}),
+		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			assertMayFork();
 			recordMainTools(ctx, toolCallId);
+			if (params.name) {
+				const run = registry.all().find((candidate) => !candidate.stub && candidate.name === params.name);
+				if (!run) throw new Error(`no fork ${params.name}. Run fork_list for the fork names`);
+				return { content: [{ type: "text", text: forkActivity(run, view.pending(run.id), Math.max(1, params.lines ?? ACTIVITY_LINES)) }], details: {} };
+			}
 			const now = Date.now();
 			const runs = registry.all().filter((run) => !run.stub);
 			const finished = runs.filter((run) => !isLive(run)).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));

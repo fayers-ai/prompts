@@ -412,7 +412,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		const target = (registry.unarchive(name), steerTarget(registry, name));
 		if (target && !isLive(target)) return continueRun(ctx, name, message, callId, false, undefined, turns, priority);
 		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority }).catch((error: Error) => { throw withWorkKeyHint(error, target ? [] : registry.all(), name); });
-		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}` }], details: { name } };
+		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}. Run fork_list with name ${name} to see whether it received the message.` }], details: { name } };
 	}
 	let waitersHeld = false;
 	const restored: [id: string, reason: string][] = [], waiters = stubWaiters(pi, () => background.closing, registry);
