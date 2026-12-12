@@ -678,6 +678,28 @@ def _add_usage(by_model: dict[str, dict[str, Any]], request: Request) -> None:
         totals["cost"] = (totals["cost"] or 0) + request["cost"]
 
 
+def _roll_up_forks(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add each fork's usage to its root session's entry when that is analysed."""
+    by_id = {e["id"]: e for e in entries if e["id"]}
+
+    def root(e: dict[str, Any]) -> dict[str, Any]:
+        return root(by_id[e["parent"]]) if e["parent"] in by_id else e
+
+    return [
+        {
+            **{k: v for k, v in r.items() if k not in ("id", "parent")},
+            "calls": sum(e["calls"] for e in family),
+            "tokens": sum(e["tokens"] for e in family),
+            "cost": sum(c)
+            if (c := [e["cost"] for e in family if e["cost"] is not None])
+            else None,
+        }
+        for r in entries
+        if root(r) is r
+        for family in [[e for e in entries if root(e) is r]]
+    ]
+
+
 def main(argv: list[str] | None = None) -> None:
     """Run the signal extraction pipeline."""
     parser = argparse.ArgumentParser(
@@ -747,6 +769,8 @@ def main(argv: list[str] | None = None) -> None:
         costs = [r["cost"] for r in new if r["cost"] is not None]
         session_usage.append(
             {
+                "id": session["id"],
+                "parent": session["parent"],
                 "session_id": session["session_id"],
                 "project": session["project"],
                 "title": session["title"],
@@ -781,7 +805,9 @@ def main(argv: list[str] | None = None) -> None:
         "usage": {
             "by_model": by_model,
             "top_sessions": sorted(
-                session_usage, key=lambda s: (s["cost"] or 0, s["tokens"]), reverse=True
+                _roll_up_forks(session_usage),
+                key=lambda s: (s["cost"] or 0, s["tokens"]),
+                reverse=True,
             )[:10],
         },
     }
