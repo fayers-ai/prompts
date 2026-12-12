@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 
 from ...git.network import raise_showing_stderr, with_retries
+from ...guards.commit.gate_run import _run_fingerprint, _run_key
+from ...guards.receipts import ReceiptStore
 from .. import api as github_api
 from ..state.pull_requests import PrState as PrState
 from .body import open_pr, pr_body, pr_template
@@ -144,7 +146,8 @@ def check_tip(repo: Path, tip: str, base: str) -> str | None:
     """Run the repo's CI checks on a fresh clone of ``tip``, and return the first failing command with its output tail, or None.
 
     The clone sits apart from the repo's other checkouts, so a justfile finds no
-    sibling checkout to install as editable. A tip with no justfile passes.
+    sibling checkout to install as editable. A tip with no justfile passes. A tip
+    whose tree holds a fresh passing receipt for `just` skips that step.
     """
     base_sha = _git("rev-parse", base, repo=repo)
     env = {k: v for k, v in os.environ.items() if k not in _DEV_ENV_VARS}
@@ -162,7 +165,14 @@ def check_tip(repo: Path, tip: str, base: str) -> str | None:
         _git("checkout", "--quiet", "--detach", tip, repo=checkout)
         if not any((checkout / name).exists() for name in _JUSTFILES):
             return None
+        tested = ReceiptStore().fresh(
+            repo,
+            _run_fingerprint(checkout, tip),
+            _run_key(repo, str(repo), ["just"]),
+        )
         for argv in _check_commands(checkout, base_sha):
+            if tested and argv == ["just"]:
+                continue
             if shutil.which(argv[0]) is None:
                 return f"`{argv[0]}` is not installed. Install it to run the repo's checks."
             try:
