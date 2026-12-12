@@ -18,7 +18,12 @@ from .pr.blockers import (
     blocking_labels,
     merge_blockers,
 )
-from .pr.reviews import approved, review_required
+from .pr.reviews import (
+    approved,
+    open_threads,
+    review_required,
+    thread_resolution_required,
+)
 from .pr.jobs import ADVISORY_JOBS, advisory_job, ignored_statuses, workflow_run_id
 from .pr.runs import current_runs
 from .pr.suites import copilot_review, required_checks, settle_ci
@@ -364,6 +369,16 @@ class GithubPrSource(CachedRest):
             else None
         )
 
+    def _threads_block(self, pull: dict[str, Any]) -> bool:
+        """Whether review threads the base branch rules require resolved are open."""
+        return bool(
+            pull["state"] == "open"
+            and not pull.get("draft")
+            and pull.get("review_comments")
+            and thread_resolution_required(self._rules(pull))
+            and open_threads(self._repo, self._number)[1]
+        )
+
     def _ci_state(
         self, pull: dict[str, Any], labels: list[str]
     ) -> tuple[str, bool, bool, str]:
@@ -492,7 +507,8 @@ class GithubPrSource(CachedRest):
             "failing": failing,
             "labels": ",".join(labels),
             "blocked": str(
-                bool(blocking_labels(labels)) and not (pull.get("draft") or queued)
+                (bool(blocking_labels(labels)) or self._threads_block(pull))
+                and not (pull.get("draft") or queued)
             ).lower(),
             "conflicts": str(pull.get("mergeable") is False).lower(),
             "merge_blocked": str(
