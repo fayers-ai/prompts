@@ -9,7 +9,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
   then MUST run `contribute ready --tool NAME N --tier TIER` without waiting for CI. It sets squash auto-merge and `review:<tier>`.
   It refuses failed CI, `blocked*` labels but `blocked:dependencies`, and open threads the repo requires resolved. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
-- MUST use `--tier human` only for a PR whose main change is rule or skill wording, else `--tier agent`.
+- MUST use `--tier agent` by default. MUST use `--tier human` only on the criteria in `edit.md` section 7.
   Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless a human tier is set.
   Copilot reviews only ready human-tier PRs, so MUST NOT wait for it on a draft or agent-tier PR.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open` plus `--closes N` per closed issue.
