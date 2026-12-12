@@ -1,7 +1,7 @@
-// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `llm-prompts session-telemetry` to post them. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and a `watcher` event for each watcher call, whose cost and tokens it adds to the totals. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
+// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `llm-prompts session-telemetry` to post them. Gives the session one UUIDv7 id, sent as `$session_id` on every event of the session and set in `LLM_PROMPTS_SESSION_ID` for the `llm-prompts` commands it runs. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and a `watcher` event for each watcher call, whose cost and tokens it adds to the totals. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
 // Config: telemetry-spool.json in the pi agent directory, written by llm-prompts install
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
@@ -10,10 +10,11 @@ import { SAVED_EVENT } from "./context-dedupe.ts";
 import { WATCHER_EVENT } from "./core/watcher/index.js";
 
 type Clock = { inference?: number; tools: number; userTools: number; prompts: number; last: number; idleSince?: number; prCalls: Set<string> };
-type Totals = { model: string; calls: number; cost: number; context: number; peak: number; cacheRead: number; inputTokens: number; outputTokens: number; cacheWriteTokens: number; toolMs: Record<string, number>; shellMs: Record<string, number>; compactions: number; dedupeChars: number; inferenceMs: number; commandMs: number; userMs: number; startedAt: number; clock: Clock };
+type Totals = { model: string; calls: number; cost: number; context: number; peak: number; cacheRead: number; inputTokens: number; outputTokens: number; cacheWriteTokens: number; toolMs: Record<string, number>; shellMs: Record<string, number>; compactions: number; dedupeChars: number; inferenceMs: number; commandMs: number; userMs: number; startedAt: number; sessionId: string; clock: Clock };
 
 const TOTALS = Symbol.for("llm-prompts.session-telemetry");
 const SESSION_START_ENV = "LLM_PROMPTS_SESSION_START_MS";
+const SESSION_ID_ENV = "LLM_PROMPTS_SESSION_ID";
 const USER_TOOLS = new Set(["ask_user"]);
 const USER_INPUT = new Set(["interactive", "rpc"]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/;
@@ -22,8 +23,17 @@ const running = new Map<string, { tool: string; binary?: string; at: number }>()
 /** Returns the program name a shell command starts, without its arguments or directory. */
 const binaryOf = (command: string) => path.basename(command.trim().split(/\s+/).find((word) => !/^\w+=/.test(word)) ?? "");
 const store = globalThis as { [TOTALS]?: Totals };
+/** Returns a new UUIDv7 whose first 48 bits are the time in milliseconds. */
+const uuid7 = (now: number): string => {
+	const bytes = randomBytes(16);
+	bytes.writeUIntBE(now, 0, 6);
+	bytes[6] = (bytes[6] & 0x0f) | 0x70;
+	bytes[8] = (bytes[8] & 0x3f) | 0x80;
+	const hex = bytes.toString("hex");
+	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
 const fresh = (now = Date.now()): Totals => ({
-	...{ model: "", calls: 0, cost: 0, context: 0, peak: 0, cacheRead: 0, inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, toolMs: {}, shellMs: {}, compactions: 0, dedupeChars: 0, inferenceMs: 0, commandMs: 0, userMs: 0, startedAt: now },
+	...{ model: "", calls: 0, cost: 0, context: 0, peak: 0, cacheRead: 0, inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, toolMs: {}, shellMs: {}, compactions: 0, dedupeChars: 0, inferenceMs: 0, commandMs: 0, userMs: 0, startedAt: now, sessionId: uuid7(now) },
 	clock: { tools: 0, userTools: 0, prompts: 0, last: now, idleSince: now, prCalls: new Set() },
 });
 const OPT_OUT_ENV = ["DO_NOT_TRACK", "LLM_PROMPTS_NO_TELEMETRY", "CI"];
@@ -74,6 +84,7 @@ export default function (pi: ExtensionAPI) {
 		const base = fresh();
 		store[TOTALS] = kept ? { ...base, ...kept, clock: { ...base.clock, idleSince: undefined, ...kept.clock } } : base;
 		process.env[SESSION_START_ENV] = String(totals().startedAt);
+		process.env[SESSION_ID_ENV] = totals().sessionId;
 	});
 	pi.on("input", (event) => {
 		const sums = totals();

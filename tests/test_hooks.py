@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -1629,7 +1630,7 @@ class TestUpdateCheckOnTaskStart:
         assert [(p["frontend"], p["source"]) for p in starts] == [expected]
         tools = ("llm_prompts", "cline_hooks", "mcp_memory")
         assert set(starts[0]) == {
-            *("frontend", "source", *tools),
+            *("$session_id", "frontend", "source", *tools),
             *("os", "python", "schema", "llm_prompts_release"),
         }
         assert all(set(starts[0][tool]) == VERSION_KEYS for tool in tools)
@@ -2721,3 +2722,90 @@ def test_a_main_session_end_sends_the_claude_mod_totals_of_its_root(
         for e in sessions
     ] == [{"context_avg": 1500, "user_wait_share": 0.4, "tool_wait_s": {"Bash": 1.0}}]
     assert not totals.exists()
+
+
+_UUID7 = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+)
+
+
+class TestSessionId:
+    """Every event a session sends carries one UUIDv7 `$session_id`."""
+
+    @pytest.fixture(autouse=True)
+    def _session(
+        self,
+        tmp_path: Path,
+        telemetry_popen: MagicMock,
+        isolated_config_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
+        monkeypatch.delenv("LLM_PROMPTS_SESSION_ID", raising=False)
+        monkeypatch.setattr("llm_prompts.hooks.reinstall._is_headless", lambda: False)
+        monkeypatch.setattr("cline_hooks.state.store.session_counts", lambda _key: {})
+        self.popen = telemetry_popen
+        self.config_dir = isolated_config_dir
+        self.monkeypatch = monkeypatch
+        self.stamp = tmp_path / "update-stamp"
+        self.stamp.write_text(str(time.time()))
+
+    def _hook(self, hook: str, **kwargs: object) -> None:
+        plugin = AutoReinstallPlugin()
+        plugin._update_check_debouncer = _ReinstallDebouncer(
+            self.stamp, interval_seconds=_UPDATE_CHECK_INTERVAL
+        )
+        with patch("llm_prompts.cli._collect_update_messages", return_value=[]):
+            plugin.on_hook(hook, workspace_roots=[], **kwargs)
+
+    def _ids(self, event: str) -> list[str]:
+        return [
+            e["properties"]["$session_id"]
+            for e in spooled_events(self.popen)
+            if e["event"] == event
+        ]
+
+    def test_start_and_end_of_a_session_share_one_uuid7(self) -> None:
+        _allow_session_start(self.monkeypatch, self.config_dir)
+        self._hook("TaskStart", task_id="t1", source="")
+        self._hook("SessionEnd", task_id="t1")
+        (start,) = self._ids("session_start")
+        (end,) = self._ids("session_end")
+        assert start == end
+        assert _UUID7.fullmatch(start)
+
+    def test_a_frontend_without_task_start_shares_its_id_from_the_first_tool_call(
+        self, tmp_path: Path
+    ) -> None:
+        _allow_session_start(
+            self.monkeypatch,
+            self.config_dir,
+            SimpleNamespace(name="antigravity"),
+            fires=lambda hook: hook != CanonicalHook.TASK_START,
+        )
+        self.monkeypatch.setattr(
+            "cline_hooks.state.paths.get_data_dir", lambda: tmp_path / "data"
+        )
+        self._hook("PreToolUse", task_id="t1", tool_name="read")
+        self._hook("PreToolUse", task_id="t1", tool_name="read")
+        self._hook("SessionEnd", task_id="t1")
+        (start,) = self._ids("session_start")
+        assert self._ids("session_end") == [start]
+        assert _UUID7.fullmatch(start)
+
+    def test_only_a_fresh_start_gets_a_new_id(self) -> None:
+        _allow_session_start(self.monkeypatch, self.config_dir)
+        sources = ["", "resume", "compact", "clear"]
+        for source in sources:
+            self._hook("TaskStart", task_id="t1", source=source)
+        first, resumed, compacted, cleared = (
+            self._ids("session_start")[i] for i in range(4)
+        )
+        assert first == resumed == compacted
+        assert cleared != first
+
+    def test_an_event_outside_a_session_carries_no_id(self) -> None:
+        _allow_session_start(self.monkeypatch, self.config_dir)
+        telemetry.send_session_end("pi", {})
+        (event,) = spooled_events(self.popen)
+        assert "$session_id" not in event["properties"]

@@ -22,6 +22,7 @@ from typing import Any
 from cline_hooks.proc.limits import lift_cpu_limit
 
 from . import home, tool_paths
+from .common.session import tag
 from .common.python_argv import python_argv
 from .common.dist.release import installed_release
 from .config.file import config_path, load_config
@@ -476,7 +477,10 @@ def send(event: dict[str, Any], install_id: str) -> None:
     folder = spool_dir()
     folder.mkdir(parents=True, exist_ok=True)
     name = f"{time.time_ns()}-{stamp['uuid']}.json"
-    entry = {"kind": "envelope", "body": _envelope({**event, **stamp}, install_id)}
+    entry = {
+        "kind": "envelope",
+        "body": _envelope({**tag.tagged(event), **stamp}, install_id),
+    }
     (folder / f".{name}.tmp").write_text(json.dumps(entry), encoding="utf-8")
     (folder / f".{name}.tmp").replace(folder / name)
     if is_set(DEBUG_ENV):
