@@ -240,6 +240,7 @@ def send_session_start(frontend: str, source: str) -> None:
         "session_start",
         {
             "frontend": _frontend_code(frontend),
+            "$set": {"frontend": _frontend_code(frontend)},
             "source": _SESSION_START_SOURCES.get(source, "other"),
         },
     )

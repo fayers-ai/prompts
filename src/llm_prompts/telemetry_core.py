@@ -433,6 +433,13 @@ def _envelope(event: dict[str, Any], install_id: str) -> str:
             "properties": {
                 **event.get("properties", {}),
                 "llm_prompts_release": installed_release(OWN),
+                "$set": {
+                    **event.get("properties", {}).get("$set", {}),
+                    "llm_prompts_release": installed_release(OWN),
+                    "os": platform.system(),
+                    "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+                },
+                "$set_once": {"first_llm_prompts_release": installed_release(OWN)},
             },
             "api_key": POSTHOG_TOKEN,
             "distinct_id": install_id,

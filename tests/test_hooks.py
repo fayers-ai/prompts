@@ -1632,6 +1632,7 @@ class TestUpdateCheckOnTaskStart:
         assert set(starts[0]) == {
             *("$session_id", "frontend", "source", *tools),
             *("os", "python", "schema", "llm_prompts_release"),
+            *("$set", "$set_once"),
         }
         assert all(set(starts[0][tool]) == VERSION_KEYS for tool in tools)
 

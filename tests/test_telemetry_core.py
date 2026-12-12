@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import runpy
 import subprocess
 import sys
@@ -234,10 +235,15 @@ def test_post_event_adds_the_envelope_and_returns_delivery(
     body = json.loads(posted.call_args.args[0])
     assert delivered is False
     assert body["api_key"] == telemetry_core.POSTHOG_TOKEN
-    assert (body["distinct_id"], body["properties"]) == (
-        "id-1",
-        {"llm_prompts_release": version("llm-prompts")},
-    )
+    release = version("llm-prompts")
+    assert body["distinct_id"] == "id-1"
+    assert body["properties"]["llm_prompts_release"] == release
+    assert body["properties"]["$set"] == {
+        "llm_prompts_release": release,
+        "os": platform.system(),
+        "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+    }
+    assert body["properties"]["$set_once"] == {"first_llm_prompts_release": release}
 
 
 def test_post_event_prints_the_payload_then_the_result_when_debugging(
