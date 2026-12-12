@@ -371,6 +371,11 @@ describe("memory watcher", () => {
 		assert.match(watcherPrompt([watcher]), /memory_candidates: .*not one the turn already wrote with mcp__memory__add_observations or mcp__memory__create_entities\./);
 	});
 
+	test("limits a list reply to a few findings so it fits the token cap", () => {
+		const watcher = watcherRegistry(() => undefined).find(({ name }) => name === "memory")!;
+		assert.match(watcherPrompt([watcher]), /at most 3 findings in each list/);
+	});
+
 	test("/watcher shows a watcher with no model as blocked, naming the setting", async () => {
 		const { shown } = await load({ maintenance: false, memoryWatcher: true });
 		assert.match(await shown(), /Memory watcher: blocked, memory\.watcher_model is not set, /);

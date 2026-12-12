@@ -10,6 +10,7 @@ export const watcherPrompt = (watchers) =>
 	[
 		"You watch one turn of a coding agent's session. You see the user's message, the agent's replies, and its tool calls and results.",
 		`Reply with only JSON: {${watchers.map(({ keys }) => keys).join(", ")}}, where each F is null or {"quote": "<at most ${MAX_QUOTE_CHARS} characters of exact text from the turn>", "confidence": <0 to 1>}.`,
+		...(watchers.some(({ keys }) => keys.includes("[F]")) ? ["Put at most 3 findings in each list, the most useful first."] : []),
 		...watchers.map(({ meaning }) => meaning),
 	].join("\n");
 
