@@ -158,7 +158,7 @@ def _add_dev_parser(
 ) -> None:
     """Add the ``dev`` command and the old names of its subcommands."""
     dev_parser = subparsers.add_parser(
-        "dev", help="Commands for developing llm-prompts itself."
+        "dev", help="Commands for developing fai-prompts itself."
     )
     dev_sub = dev_parser.add_subparsers(dest="dev_command", required=True)
     size_report_args = argparse.ArgumentParser(add_help=False)
@@ -183,7 +183,7 @@ def _add_dev_parser(
         ),
         (
             "benchmark",
-            "Run agents through scenarios on two llm-prompts refs and compare the results.",
+            "Run agents through scenarios on two fai-prompts refs and compare the results.",
             [benchmark_args],
         ),
     ):
