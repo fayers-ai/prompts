@@ -364,6 +364,16 @@ def _replays_a_merged_subject(repo: Path, upstream: str) -> bool:
         return False
 
 
+def _already_applied(repo: Path, onto: str, branch: str) -> bool:
+    """Whether merging ``branch`` into ``onto`` changes nothing, so its commits are resolved."""
+    merged = run_git(repo, "merge-tree", "--write-tree", onto, branch)
+    tree = merged.stdout.splitlines()[0] if merged.returncode == 0 else ""
+    return (
+        bool(tree)
+        and tree == run_git(repo, "rev-parse", f"{onto}^{{tree}}").stdout.strip()
+    )
+
+
 def saved_conflicts(repo: Path) -> list[str]:
     """Describe each conflict branch and kept stash in ``repo`` with the command that reapplies it."""
     cd = f"cd {shlex.quote(str(repo))} && "
@@ -387,6 +397,8 @@ def saved_conflicts(repo: Path) -> list[str]:
                 "git switch --detach",
             )
         )
+        if _already_applied(repo, onto, branch):
+            continue
         lines.append(
             f"local commits that a sync set aside are saved on branch {branch};"
             f" reapply them with: {cd}git rebase {onto} {branch}"
