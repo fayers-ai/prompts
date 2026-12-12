@@ -283,7 +283,7 @@ SCHEDULES: dict[str, Schedule] = {
             ScheduleStep(
                 "D2",
                 230,
-                frozenset({"handoff", "ask-codex", "pickup", "grill-me"}),
+                frozenset({"handoff", "ask-codex", "pickup"}),
             ),
             ScheduleStep(
                 "D3",
@@ -293,7 +293,6 @@ SCHEDULES: dict[str, Schedule] = {
                         "handoff",
                         "ask-codex",
                         "pickup",
-                        "grill-me",
                         "todos",
                         "tidy-code",
                         "tdd",
@@ -308,7 +307,6 @@ SCHEDULES: dict[str, Schedule] = {
                         "handoff",
                         "ask-codex",
                         "pickup",
-                        "grill-me",
                         "todos",
                         "tidy-code",
                         "tdd",
