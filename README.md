@@ -126,7 +126,7 @@
 | src/llm\_prompts/github/contribute/commands.py                           |      135 |        4 |     97% |48, 194-195, 265 |
 | src/llm\_prompts/github/contribute/copies.py                             |       91 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/entries.py                            |       28 |        8 |     71% |     20-42 |
-| src/llm\_prompts/github/contribute/landed.py                             |      122 |        2 |     98% |   279-280 |
+| src/llm\_prompts/github/contribute/landed.py                             |      122 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/listing.py                            |       77 |        1 |     99% |        50 |
 | src/llm\_prompts/github/contribute/models.py                             |       53 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/prs.py                                |       94 |        7 |     93% |116, 124, 126, 136-137, 179-180 |
@@ -246,9 +246,9 @@
 | src/llm\_prompts/render/template.py                                      |      202 |       14 |     93% |154, 519-520, 529-546, 558-562, 566 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
 | src/llm\_prompts/size/collection.py                                      |      114 |        3 |     97% |283-284, 445 |
-| src/llm\_prompts/size/guard.py                                           |      474 |        5 |     99% |469-470, 694-696 |
+| src/llm\_prompts/size/guard.py                                           |      474 |        5 |     99% |470-471, 695-697 |
 | src/llm\_prompts/size/limits.py                                          |       71 |        1 |     99% |       163 |
-| src/llm\_prompts/size/prompt\_lint.py                                    |       91 |        0 |    100% |           |
+| src/llm\_prompts/size/prompt\_lint.py                                    |       95 |        0 |    100% |           |
 | src/llm\_prompts/size/report.py                                          |      208 |        2 |     99% |  209, 211 |
 | src/llm\_prompts/size/roles.py                                           |       35 |        3 |     91% | 65-66, 86 |
 | src/llm\_prompts/telemetry\_core.py                                      |      339 |       13 |     96% |83-84, 92-93, 232, 313-314, 521-522, 560-562, 644 |
@@ -502,7 +502,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **57501** | **1191** | **98%** |           |
+| **TOTAL**                                                                | **57505** | **1189** | **98%** |           |
 
 
 ## Setup coverage badge
