@@ -111,6 +111,7 @@
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/rebuild.py                                   |      157 |       13 |     92% |51, 65-66, 84, 101, 114, 118, 154, 156, 221, 242, 316, 325 |
 | src/llm\_prompts/git/replay/resolution.py                                |       45 |        1 |     98% |       107 |
+| src/llm\_prompts/git/reset\_upstream.py                                  |       22 |        3 |     86% | 35, 43-44 |
 | src/llm\_prompts/git/snapshot.py                                         |      158 |        7 |     96% |123, 167, 200, 213, 217, 231, 296 |
 | src/llm\_prompts/git/squash\_subject.py                                  |        6 |        0 |    100% |           |
 | src/llm\_prompts/git/worktrees.py                                        |      109 |        4 |     96% |130, 159-160, 204 |
@@ -118,7 +119,7 @@
 | src/llm\_prompts/github/any\_repo.py                                     |      112 |       11 |     90% |150-151, 161-162, 171-173, 227-228, 240-247 |
 | src/llm\_prompts/github/api.py                                           |      151 |        4 |     97% |323-324, 331-335 |
 | src/llm\_prompts/github/branch\_move.py                                  |       14 |        1 |     93% |        33 |
-| src/llm\_prompts/github/contribute.py                                    |     1717 |       65 |     96% |155, 297-298, 565-566, 797, 982-984, 1007, 1275, 1278, 1335, 1346, 1456-1457, 1515, 1568, 1631, 1677-1678, 1691, 2126, 2134, 2136, 2146-2147, 2189-2190, 2377-2378, 2399, 2415-2416, 2420-2421, 2439, 2452-2453, 2540, 2774-2779, 2783, 2824-2830, 3018-3019, 3053, 3120, 3217, 3276-3298, 3398, 3564 |
+| src/llm\_prompts/github/contribute.py                                    |     1720 |       65 |     96% |155, 297-298, 565-566, 797, 982-984, 1007, 1275, 1278, 1335, 1346, 1456-1457, 1515, 1568, 1631, 1677-1678, 1691, 2126, 2134, 2136, 2146-2147, 2189-2190, 2377-2378, 2399, 2415-2416, 2420-2421, 2439, 2452-2453, 2540, 2774-2779, 2783, 2824-2830, 3026-3027, 3061, 3128, 3225, 3284-3306, 3406, 3572 |
 | src/llm\_prompts/github/issue\_opt\_in.py                                |       19 |        2 |     89% |     23-24 |
 | src/llm\_prompts/github/pr.py                                            |      199 |        9 |     95% |130-146, 173, 415-416 |
 | src/llm\_prompts/github/pr\_title.py                                     |       16 |        2 |     88% |     32-33 |
@@ -373,7 +374,7 @@
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
 | tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      539 |        0 |    100% |           |
-| tests/test\_contribute\_worktrees.py                                     |     3083 |        0 |    100% |           |
+| tests/test\_contribute\_worktrees.py                                     |     3118 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      466 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |      109 |        0 |    100% |           |
@@ -469,7 +470,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **55987** |  **993** | **98%** |           |
+| **TOTAL**                                                                | **56047** |  **996** | **98%** |           |
 
 
 ## Setup coverage badge
