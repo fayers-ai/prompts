@@ -12,6 +12,7 @@ from cline_hooks.handlers.commands import extract_commands
 from cline_hooks.handlers.search_scope import effective_cwd
 
 from llm_prompts.config.settings import configured, configured_list
+from llm_prompts.github.read_cache import cached_read
 
 _WRITES = {
     "create",
@@ -47,6 +48,8 @@ _REPO_FIELDS = (
     "...on Issue{repository{nameWithOwner}}...on PullRequest{repository{nameWithOwner}}"
 )
 _OWNER_FIELDS = "owner{...on Organization{login}...on User{login}}"
+# A node ID names the same issue or PR for good, so its repo is kept a day.
+_NODE_TTL = 86400
 _NODE_QUERY = (
     f"query($i:ID!){{node(id:$i){{__typename {_REPO_FIELDS}"
     f"...on Repository{{nameWithOwner}}...on ProjectV2{{{_OWNER_FIELDS}}}"
@@ -187,29 +190,34 @@ def _node_repo(node_id: str) -> str | None:
         The repo, "" for a node with no repo (such as a status), or None
         where GitHub does not resolve the node.
     """
-    try:
-        out = subprocess.run(
-            [
-                shutil.which("gh") or "gh",
-                "api",
-                "graphql",
-                "-f",
-                f"query={_NODE_QUERY}",
-                "-f",
-                f"i={node_id}",
-                "--jq",
-                _NODE_REPO,
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=10,
-        ).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+
+    def fetch() -> str | None:
+        try:
+            out = subprocess.run(
+                [
+                    shutil.which("gh") or "gh",
+                    "api",
+                    "graphql",
+                    "-f",
+                    f"query={_NODE_QUERY}",
+                    "-f",
+                    f"i={node_id}",
+                    "--jq",
+                    _NODE_REPO,
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return out if re.fullmatch(r"[\w.-]+/(?:[\w.-]+|\*)|\w+", out) else None
+
+    out = cached_read(_NODE_QUERY, {"i": node_id}, _NODE_TTL, fetch)
+    if out is None:
         return None
-    if re.fullmatch(r"[\w.-]+/(?:[\w.-]+|\*)", out):
-        return out
-    return "" if re.fullmatch(r"\w+", out) else None
+    return out if "/" in out else ""
 
 
 def _assignments(trees: list[object]) -> list[tuple[int, str, str | None]]:

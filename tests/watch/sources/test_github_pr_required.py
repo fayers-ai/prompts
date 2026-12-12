@@ -9,7 +9,7 @@ import pytest
 from test_github_pr import FakeGithub
 
 from llm_prompts.watch.sources.github_pr import GithubPrSource
-from llm_prompts.watch.sources.pr.reviews import unresolved_threads
+from llm_prompts.watch.sources.pr.reviews import open_threads, unresolved_threads
 
 if TYPE_CHECKING:
     from conftest import FakeSubprocess
@@ -143,3 +143,18 @@ def test_unresolved_threads_lists_open_threads_where_rules_require_resolution(
     )
 
     assert unresolved_threads("o/r", 7) == unresolved
+
+
+def test_open_threads_reads_a_pr_once_within_the_cache_window(
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    pull = {"baseRefName": "main", "reviewThreads": {"nodes": THREADS}}
+    fake_subprocess.on(
+        "gh",
+        "api",
+        "graphql",
+        stdout=json.dumps({"data": {"repository": {"pullRequest": pull}}}),
+    )
+    assert open_threads("o/r", 7) == open_threads("o/r", 7)
+    assert open_threads("o/r", 8)
+    assert len(fake_subprocess.calls) == 2

@@ -5,10 +5,14 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
+from llm_prompts.github.read_cache import cached_read
 from llm_prompts.watch.sources.github_triage import COPILOT_LOGIN, _gh
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+# Resolving a thread leaves no cheap change signal, so a read is kept this long.
+_THREADS_TTL = 15
 
 
 def _latest_reviews(reviews: list[dict[str, Any]]) -> list[str]:
@@ -91,19 +95,25 @@ def open_threads(slug: str, number: int) -> tuple[str, list[str]]:
         The PR's base branch and the first comment URL of each unresolved thread.
     """
     owner, name = slug.split("/", 1)
+    variables: dict[str, str | int] = {"owner": owner, "name": name, "number": number}
     pull = json.loads(
-        _gh(
-            "api",
-            "graphql",
-            "-f",
-            f"query={_THREADS_QUERY}",
-            "-F",
-            f"owner={owner}",
-            "-F",
-            f"name={name}",
-            "-F",
-            f"number={number}",
+        cached_read(
+            _THREADS_QUERY,
+            variables,
+            _THREADS_TTL,
+            lambda: _gh(
+                "api",
+                "graphql",
+                "-f",
+                f"query={_THREADS_QUERY}",
+                *(
+                    arg
+                    for key, value in variables.items()
+                    for arg in ("-F", f"{key}={value}")
+                ),
+            ),
         )
+        or "{}"
     )["data"]["repository"]["pullRequest"]
     return pull["baseRefName"], [
         thread["comments"]["nodes"][0]["url"]
