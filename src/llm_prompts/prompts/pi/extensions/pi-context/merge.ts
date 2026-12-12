@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { makeLanding, PUSH_REMOTE, upstreamOf, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
 import { errorMessage } from "../core/value/index.js";
+import { inUse } from "./forks/kept/held.ts";
 import { expandHome } from "./roles.ts";
 
 export type { Event, Landing, LandOptions, Worktree } from "../core/landing.js";
@@ -59,10 +60,9 @@ async function pausedBranch(dir: string): Promise<string | undefined> {
 	return paused === "BISECT_START" ? `refs/heads/${read(paused)}` : paused && read(paused);
 }
 
-/** Removes the kept fork worktree `dir` under `root` and returns true when it has no uncommitted changes and its branch tip `ref` is on origin. */
-async function removeIfPushed(repo: string, dir: string, ref: string, root: string): Promise<boolean> {
-	if (path.relative(fs.realpathSync(root), dir).startsWith("..") || (await git(dir, "status", "--porcelain")).out !== "") return false;
-	if ((await git(repo, "merge-base", "--is-ancestor", ref, `refs/remotes/${PUSH_REMOTE}/${ref.slice("refs/heads/".length)}`)).code) return false;
+/** Removes the kept fork worktree `dir` under `root` and returns true when it has no uncommitted changes and no fork or process works in it. The branch and its commits stay. */
+async function removeKept(repo: string, dir: string, root: string): Promise<boolean> {
+	if (path.relative(fs.realpathSync(root), dir).startsWith("..") || (await git(dir, "status", "--porcelain")).out !== "" || inUse(dir)) return false;
 	return (await git(repo, "worktree", "remove", dir)).code === 0;
 }
 
@@ -72,7 +72,7 @@ async function refuseHeld(repo: string, branch: string, root?: string): Promise<
 	for (const fields of (await gitOut(repo, "worktree", "list", "--porcelain", "-z")).split("\0\0").map((entry) => entry.split("\0"))) {
 		const dir = fields[0].slice("worktree ".length);
 		if (!fields.includes(`branch ${ref}`) && !(fields.includes("detached") && (await pausedBranch(dir)) === ref)) continue;
-		if (root && fields.includes(`branch ${ref}`) && (await removeIfPushed(repo, dir, ref, root))) continue;
+		if (root && fields.includes(`branch ${ref}`) && (await removeKept(repo, dir, root))) continue;
 		throw new Error(`the local branch ${branch} is checked out in ${dir}: remove that worktree, or pick a new branch name`);
 	}
 }
@@ -211,7 +211,7 @@ export const { gitOut, mainSnapshot, refusal, dropIfClean, dropIfLanded } = step
 const { hasLocal, existing, unmerged, landNow } = steps;
 
 /** Makes the git worktree again on its branch, or on a new branch from its base, when it is gone. */
-export async function restoreWorktree(tree: Worktree): Promise<void> {
+export async function restoreWorktree(tree: Worktree, root?: string): Promise<void> {
 	if (fs.existsSync(tree.path)) return;
 	if (tree.provided) throw new Error(`the worktree ${tree.path} is gone`);
 	await git(tree.repo, "worktree", "prune");
@@ -221,7 +221,7 @@ export async function restoreWorktree(tree: Worktree): Promise<void> {
 	const remote = `refs/remotes/${pushedRef ?? `${PUSH_REMOTE}/${tree.branch}`}`;
 	const fromRemote = tree.own && (pushedRef !== undefined || (await resolves(`${PUSH_REMOTE}/${tree.branch}`)));
 	if (await hasLocal(tree.repo, tree.branch)) {
-		await refuseHeld(tree.repo, tree.branch);
+		await refuseHeld(tree.repo, tree.branch, root);
 		await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
 	}
 	else await addBranchWorktree(tree.repo, tree.path, tree.branch, fromRemote ? remote : tree.base, Boolean(tree.own));

@@ -87,7 +87,7 @@ type Tree = NonNullable<Run["tree"]>;
 /** The worktree a resumed run works in: its kept one, or a new one for a writer that started without it (a summary fork that was lost before its worktree existed). */
 export async function resumeTree(registry: Registry, run: Run, writes: boolean, dir: string, root: string): Promise<Tree | undefined> {
 	if (run.tree) {
-		await restoreWorktree(run.tree);
+		await restoreWorktree(run.tree, root);
 		return run.tree;
 	}
 	const checkout = writes ? await checkoutOf(path.resolve(dir), true) : undefined;

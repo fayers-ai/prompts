@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -230,7 +231,7 @@ describe("a branch held by a kept fork worktree", () => {
 		assert.equal(git(next.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/feature/own"));
 	});
 
-	for (const [name, change] of [["has uncommitted changes", (dir: string) => fs.writeFileSync(path.join(dir, "dirty.txt"), "x")], ["has an unpushed tip", (dir: string) => commit(dir, "b.txt", "1", "unpushed")]] as const) {
+	for (const [name, change] of [["has uncommitted changes", (dir: string) => fs.writeFileSync(path.join(dir, "dirty.txt"), "x")]] as const) {
 		test(`stays and refuses when it ${name}`, async () => {
 			const { repo, kept } = await heldBy(`held-${name.replaceAll(" ", "-")}`, true);
 			change(kept.path);
@@ -238,4 +239,32 @@ describe("a branch held by a kept fork worktree", () => {
 			assert.ok(fs.existsSync(kept.path));
 		});
 	}
+
+	test("is taken over with its unpushed commits when it is clean and no process works in it", async () => {
+		const { repo, kept } = await heldBy("held-unpushed", false);
+		const tip = git(kept.path, "rev-parse", "HEAD");
+		const next = await createWorktree(repo, path.join(scratch, "worktrees"), "next-held-unpushed", { branch: "feature/own", base: "feature/own" });
+		assert.ok(!fs.existsSync(kept.path));
+		assert.equal(git(next.path, "rev-parse", "HEAD"), tip);
+	});
+
+	test("stays and refuses when a process works in it", async () => {
+		const { repo, kept } = await heldBy("held-live", false);
+		const live = spawn("sleep", ["30"], { cwd: kept.path });
+		try {
+			await assert.rejects(second(repo, "next-held-live"), { message: /is checked out in/ });
+			assert.ok(fs.existsSync(kept.path));
+		} finally {
+			live.kill();
+		}
+	});
+
+	test("is taken over when a resumed fork restores its removed worktree", async () => {
+		const { kept } = await heldBy("held-restore", false);
+		const tip = git(kept.path, "rev-parse", "HEAD");
+		const tree = { ...kept, path: path.join(scratch, "worktrees", "restored-held-restore") };
+		await restoreWorktree(tree, path.join(scratch, "worktrees"));
+		assert.ok(!fs.existsSync(kept.path));
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), tip);
+	});
 });
