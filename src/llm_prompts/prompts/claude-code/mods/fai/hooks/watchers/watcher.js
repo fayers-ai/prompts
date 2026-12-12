@@ -1,5 +1,5 @@
 // Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
-import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, skipsTurn, sourceNotes, userTurns, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher/index.js'
+import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, turnWaste, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, skipsTurn, sourceNotes, userTurns, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher/index.js'
 import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, recentReplies, shortlist } from '../../core/readers/index.js'
 import '../../core/watcher-sources/index.js'
 import { forkTasks } from '../agents/fork.js'
@@ -91,6 +91,7 @@ export async function loadWatchers($) {
   for (const watcher of watchers) states.set(watcher.name, freshState())
   notices.push(...watchers.filter((watcher) => watcher.on && !watcher.model).map(missingModel))
   const cwd = await $.session.root()
+  registerSource('turn-waste', async (delta) => turnWaste(delta))
   registerSource('forks', async (delta) => shortlist(forkTasks().map(({ name, task }) => ({ id: name, title: task })), delta))
   registerSource('recent-replies', async () => recentReplies(sessionMessages.map(({ role, text }) => ({ type: 'message', message: { role, content: text } }))))
   registerSource('memory-tasks', memoryTasks({ cwd: () => cwd, call: memoryCall(memoryUrl(await $.env.get('MCP_MEMORY_URL'), await $.fs.read(`${await $.env.get('HOME')}/.claude.json`).catch(() => undefined))) }))

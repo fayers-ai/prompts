@@ -43,6 +43,37 @@ describe("watcher readers", () => {
 		assert.doesNotMatch(text, /painter/);
 	});
 
+	test("turn-waste reports repeated calls, calls that differ only in numbers, consecutive result_fetch offsets and re-read paths", async () => {
+		const { known } = await load();
+		const call = (name: string, args: object) => `assistant: call ${name} ${JSON.stringify(args)}`;
+		const api = (from: number, to: number) => ({ code: `const r = await api("mcp__memory"); return r.slice(${from}, ${to});` });
+		const delta = [
+			call("codemode", api(0, 1500)),
+			"result codemode: ...",
+			call("codemode", api(1500, 2600)),
+			call("bash", { command: "just" }),
+			call("bash", { command: "just" }),
+			call("result_fetch", { ref: "r1", offset: 0, limit: 1000 }),
+			call("result_fetch", { ref: "r1", offset: 1000, limit: 1000 }),
+			call("read", { path: "a.ts" }),
+			call("read", { path: "a.ts", offset: 50 }),
+			call("read", { path: "b.ts" }),
+		].join("\n");
+		const text = await known("turn-waste", delta);
+		assert.match(text, /^\n\nKnown work:\n/);
+		assert.match(text, /codemode called 2 times with arguments that differ only in numbers/);
+		assert.match(text, /bash called 2 times with identical arguments/);
+		assert.match(text, /result_fetch r1 fetched at consecutive offsets 0, 1000/);
+		assert.match(text, /read a\.ts 2 times/);
+		assert.doesNotMatch(text, /b\.ts/);
+	});
+
+	test("turn-waste gives nothing for a turn without waste", async () => {
+		const { known } = await load();
+		const delta = ['assistant: call read {"path":"a.ts"}', 'assistant: call read {"path":"b.ts"}', 'assistant: call bash {"command":"ls"}'].join("\n");
+		assert.equal(await known("turn-waste", delta), "");
+	});
+
 	test("memory-tasks lists the matching task entities of the project holding the directory", async () => {
 		const { cwd, known } = await load();
 		const calls: string[] = [];

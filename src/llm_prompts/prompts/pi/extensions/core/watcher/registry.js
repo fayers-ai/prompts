@@ -16,6 +16,7 @@ const BUILT_IN = [
 		label: "Maintenance watcher",
 		scope: "maintenance",
 		table: "maintenance",
+		context: ["turn-waste"],
 		forks: ["maintenanceWatcher", "watcherModel", "watcherBudgetUsd"],
 		flags: {
 			ignored_issue: "a problem the turn raised that no later step acted on.",
