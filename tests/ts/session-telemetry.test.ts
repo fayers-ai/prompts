@@ -64,7 +64,7 @@ test("a session's totals hold the chars context-dedupe reported saving in its ru
 	assert.equal(spooled().at(-1).stats.dedupeChars, 500);
 });
 
-test("a watcher call sends its numbers as a maintenance_watcher event and adds its spend to the session totals", async () => {
+test("a watcher call sends its numbers as a watcher event and adds its spend to the session totals", async () => {
 	spawned.length = 0;
 	const events = makeEvents();
 	const session = await load(events);
@@ -72,7 +72,7 @@ test("a watcher call sends its numbers as a maintenance_watcher event and adds i
 	await session.fire("message_end", reply(usage(1000, 0, 0, 0.1)));
 	const call = { watcher: "memory", model: "cheap/small", outcome: "clean", cost: 0.01, inputTokens: 120, outputTokens: 30, findings: 0 };
 	events.emit("maintenance-watcher:call", call);
-	assert.deepEqual(spawned.map(({ args }) => [args[0], JSON.parse(args[1]!)]), [["session-telemetry", { event: "maintenance_watcher", ...call }]]);
+	assert.deepEqual(spawned.map(({ args }) => [args[0], JSON.parse(args[1]!)]), [["session-telemetry", { event: "watcher", ...call }]]);
 	await session.fire("session_shutdown", { reason: "quit" });
 	const { calls, cost, inputTokens, outputTokens } = spooled().at(-1).stats;
 	assert.deepEqual([calls, cost.toFixed(2), inputTokens, outputTokens], [1, "0.11", 1120, 80]);

@@ -1,4 +1,4 @@
-// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `llm-prompts session-telemetry` to post them. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and a `maintenance_watcher` event for each watcher call, whose cost and tokens it adds to the totals. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
+// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `llm-prompts session-telemetry` to post them. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and a `watcher` event for each watcher call, whose cost and tokens it adds to the totals. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
 // Config: telemetry-spool.json in the pi agent directory, written by llm-prompts install
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -127,7 +127,7 @@ export default function (pi: ExtensionAPI) {
 		const { cost, inputTokens, outputTokens } = payload as { cost: number; inputTokens: number; outputTokens: number };
 		const sums = totals();
 		Object.assign(sums, { cost: sums.cost + cost, inputTokens: sums.inputTokens + inputTokens, outputTokens: sums.outputTokens + outputTokens });
-		send({ event: "maintenance_watcher", ...(payload as object) });
+		send({ event: "watcher", ...(payload as object) });
 	});
 	pi.on("session_compact", () => {
 		const sums = totals();

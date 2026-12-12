@@ -1547,7 +1547,9 @@ def test_an_opened_pr_sends_only_a_fixed_way_of_opening_it(
     [
         ("memory", "findings", ("memory", "findings")),
         ("maintenance", "budget", ("maintenance", "budget")),
-        ("acme", "acme secret", ("other", "other")),
+        ("agreeability", "clean", ("agreeability", "clean")),
+        ("work", "failed", ("work", "failed")),
+        ("acme", "acme secret", ("custom", "other")),
     ],
 )
 def test_a_watcher_call_sends_its_watcher_tier_outcome_cost_and_counts_only(
@@ -1559,7 +1561,7 @@ def test_a_watcher_call_sends_its_watcher_tier_outcome_cost_and_counts_only(
 ) -> None:
     _fresh_record(isolated_config_dir)
     payload = {
-        "event": "maintenance_watcher",
+        "event": "watcher",
         "watcher": watcher,
         "model": "acme/claude-haiku-4",
         "outcome": outcome,
@@ -1573,7 +1575,7 @@ def test_a_watcher_call_sends_its_watcher_tier_outcome_cost_and_counts_only(
 
     [event] = _events(telemetry_popen)
     properties = event["properties"]
-    assert event["event"] == "maintenance_watcher"
+    assert event["event"] == "watcher"
     assert set(properties) == {
         *("watcher", "model_tier", "outcome", "cost", "input_tokens"),
         "output_tokens",
@@ -1641,7 +1643,7 @@ def test_an_opted_out_pi_session_sends_nothing(
 
     _main("session-telemetry", json.dumps(SESSION))
     _main("session-telemetry", json.dumps({"event": "pr_opened"}))
-    _main("session-telemetry", json.dumps({"event": "maintenance_watcher"}))
+    _main("session-telemetry", json.dumps({"event": "watcher"}))
     telemetry.send_pr_review(rounds=1, clean=True, deferred=0)
 
     assert not telemetry_popen.called
