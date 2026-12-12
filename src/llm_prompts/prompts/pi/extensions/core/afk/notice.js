@@ -6,7 +6,7 @@
  * @param {string} [note]
  */
 export const afkNotice = (on, note = "") =>
-	on ? `The user is AFK. MUST read and follow the afk skill.${note ? ` Their note: ${note}` : ""}` : "The user is back. MUST follow the afk skill's Handover section, then stop following the afk skill.";
+	on ? `The user is AFK. MUST read and follow the afk skill.${note ? ` Their note: ${note}` : ""}` : "The user is back. MUST follow the afk skill's Handover section and give the user a summary of what happened while they were away, then stop following the afk skill.";
 
 /**
  * `base` scaled by `factor` while `afk`, rounded down to at least 1, else `base`. Ignores a `factor` that is not a positive number.

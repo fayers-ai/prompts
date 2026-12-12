@@ -5,4 +5,4 @@
 - MUST NOT narrate or report forks, reviews, CI runs or merges to the user.
 - MUST NOT send the user a milestone or status report unless the user asks for one.
 - Pending asks still carry their required content in full.
-- Holds over any skill or rule that asks for a handover, summary or report, such as the `afk` skill's handover. Those give way unless the user asks for one.
+- Holds over any skill or rule that asks for a handover, summary or report, such as a handover. Those give way unless the user asks for one. The one exception is the summary the `afk` skill gives when the user returns.
