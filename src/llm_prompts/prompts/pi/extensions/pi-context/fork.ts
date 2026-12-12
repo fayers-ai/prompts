@@ -35,7 +35,7 @@ import { resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
 import { maxReaders, QUEUED_ENTRIES, SUMMARY_USAGE_FILE, type Summarize, coldLabel, forkSettings, idleResumeMax, maxLive, proxiesMcp, resumeRewind, summarizeSession, trimContext, warmMax } from "./forks/settings.ts";
 import { AGENT_TYPE, COLD_STUB_TEXT, STUB_BUILD, STUB_SOURCE, agentOf, coldStubHash, publishStub, stubRole, stubTask, stubsDir, sweepFinished } from "./forks/stub.ts";
 import { type DelegateOptions, newRunId, runDelegate } from "./forks/delegate.ts";
-import { assertInside, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, resumeTree, sameDir, steerTarget, worktreesRoot } from "./forks/session.ts";
+import { assertInside, assertStarted, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, resumeTree, sameDir, steerTarget, worktreesRoot } from "./forks/session.ts";
 import { pastSummary, summaryCache } from "./forks/summary.ts";
 import { forkParamsOf } from "./forks/params.ts";
 import { measuredCalls, modelKey, warmCutoff } from "./forks/measure/measured.ts";
@@ -388,6 +388,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const elsewhere = run ? undefined : registry.all().filter((candidate) => candidate.name === params.name && candidate.state === "lost" && runsElsewhere(candidate)).at(-1);
 			if (elsewhere) throw new Error(`fork ${params.name} is running in pid ${elsewhere.pid}, so resuming it here would start a second copy`);
 			const ended = run ? undefined : registry.all().filter((candidate) => !candidate.stub && candidate.name === params.name && !isLive(candidate) && candidate.state !== "lost").at(-1);
+			assertStarted(ended);
 			if (ended) throw new Error(`fork ${params.name} is ${ended.state}, not lost, so it has nothing to continue. Run fork_resume with a task to run it again. A fork cancelled before it started has no session, so restate its original task in that task`);
 			if (!run?.files) throw new Error(`no lost fork ${params.name} to resume. Resumable: ${[...new Set([...lost, ...cancelled].map((candidate) => candidate.name))].join(", ") || "none"}${workKeyHint(registry.all(), params.name)}`);
 			await resumeRun(ctx, { ...run, files: run.files }, toolCallId, false, params.turns, params.priority);

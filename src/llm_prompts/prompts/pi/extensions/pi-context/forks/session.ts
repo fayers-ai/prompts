@@ -45,9 +45,15 @@ export const canContinue = (run: Run): boolean => !run.stub && [...FINISHED, "ca
 /** The run `fork_steer` reaches by `name`: its first live fork, else its newest finished one it can continue. */
 export const steerTarget = (registry: Registry, name: string): Run | undefined => registry.live().find((run) => !run.stub && run.name === name) ?? registry.all().filter((run) => run.name === name && canContinue(run)).at(-1);
 
+/** Throws when `run` failed before it started, so it has no session for fork_resume or `from` to continue. */
+export function assertStarted(run: Run | undefined) {
+	if (run?.state === "failed" && !canContinue(run)) throw new Error(`fork ${run.name} failed before it started, so it has no session to continue: call fork again with its task`);
+}
+
 export function finishedRun(runs: Run[], name: string): Run & { files: string } {
 	const finished = runs.filter(canContinue);
 	const run = finished.filter((candidate) => candidate.name === name).at(-1);
+	if (!run?.files) assertStarted(runs.filter((candidate) => !candidate.stub && candidate.name === name).at(-1));
 	if (!run?.files) throw new Error(`no finished fork ${name}. Finished: ${finished.map((candidate) => candidate.name).join(", ") || "none"}${workKeyHint(runs, name)}`);
 	return { ...run, files: run.files };
 }
