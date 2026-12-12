@@ -82,13 +82,27 @@ function clipQuote(quote) {
 	return `${(boundary || room).trimEnd()}...`;
 }
 
+/** @param {string} text */
+const squash = (text) => text.replace(/\s+/g, " ").trim();
+
+/** The text of the user messages in a turn of delta lines, with whitespace squashed. @param {string} turn */
+const userText = (turn) =>
+	squash(
+		turn
+			.split(/\n(?=(?:user|assistant): |call \S+ |result )/)
+			.filter((part) => part.startsWith("user: "))
+			.map((part) => part.slice("user: ".length))
+			.join(" "),
+	);
+
 /**
  * The findings of each named watcher over the confidence threshold, or undefined when the reply holds no valid JSON object.
  * @param {string} reply the model's reply text
  * @param {Watcher[]} watchers
+ * @param {string} [turn] the turn the reply is about. A watcher with `userQuotes` keeps only findings whose quote is text of a user message in it.
  * @returns {Record<string, Finding[]> | undefined}
  */
-export function watcherFindings(reply, watchers) {
+export function watcherFindings(reply, watchers, turn) {
 	const findings = replyObject(reply);
 	if (!findings) return undefined;
 	/** @param {any} finding */
@@ -96,7 +110,14 @@ export function watcherFindings(reply, watchers) {
 	/** @param {string} key */
 	const listed = (key) => [findings?.[key]].flat().filter(strong);
 	return Object.fromEntries(
-		watchers.map(({ name, kinds }) => [name, kinds.flatMap(([kind]) => listed(kind).map((/** @type {{ quote: string }} */ each) => ({ kind, quote: clipQuote(each.quote) })))]),
+		watchers.map(({ name, kinds, userQuotes }) => [
+			name,
+			kinds.flatMap(([kind]) =>
+				listed(kind)
+					.filter((/** @type {{ quote: string }} */ each) => !userQuotes || turn === undefined || userText(turn).includes(squash(each.quote)))
+					.map((/** @type {{ quote: string }} */ each) => ({ kind, quote: clipQuote(each.quote) })),
+			),
+		]),
 	);
 }
 

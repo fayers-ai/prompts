@@ -31,7 +31,7 @@ const turnLines = (messages) =>
 async function ask($, model, group, turn) {
   const attempt = async (each) => {
     const answer = await $.model.complete({ model, system: watcherPrompt(each) + (await knownWork(each, turn)), prompt: turn }).catch((error) => ({ isAnswered: false, reason: String(error) }))
-    const found = answer.isAnswered ? watcherFindings(answer.text ?? '', each) : undefined
+    const found = answer.isAnswered ? watcherFindings(answer.text ?? '', each, turn) : undefined
     return { found, failure: found ? undefined : (answer.reason ?? INVALID_JSON) }
   }
   for (const { watchers: each, call, retried } of await askGrouped(attempt, group)) {

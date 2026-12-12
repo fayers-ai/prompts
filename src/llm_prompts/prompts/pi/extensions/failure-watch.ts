@@ -101,7 +101,7 @@ async function askWatcher(pi: ExtensionAPI, ctx: ExtensionContext, model: Model,
 	if (answer.stopReason === "error" || answer.stopReason === "aborted") return { ...usage, found: {}, failure: answer.errorMessage ?? answer.stopReason };
 	if (answer.stopReason === "length") return { ...usage, found: {}, failure: CAP_FAILURE };
 	const text = answer.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
-	const found = watcherFindings(text, watchers);
+	const found = watcherFindings(text, watchers, turn);
 	return { ...usage, found: found ?? {}, failure: found ? undefined : INVALID_JSON };
 }
 
