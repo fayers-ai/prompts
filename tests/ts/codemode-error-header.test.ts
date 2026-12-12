@@ -33,7 +33,11 @@ test("everything else is left alone", async () => {
 	for (const event of events) assert.equal(await ext.fire("tool_result", event), undefined);
 });
 
-const guard = (impl: Record<string, unknown>) => new Proxy(Object.freeze(impl), { get: (t, p) => (p in t ? t[p as string] : assert.fail(`tools.${String(p)} does not exist`)) });
+const namespace = (impl: Record<string, unknown>, prefix: string) => {
+	const members = Object.entries(impl).filter(([name]) => name.startsWith(`${prefix}__`)).map(([name, fn]) => [name.slice(prefix.length + 2), fn]);
+	return members.length > 0 ? Object.freeze(Object.assign(() => {}, Object.fromEntries(members))) : undefined;
+};
+const guard = (impl: Record<string, unknown>) => new Proxy(Object.freeze(impl), { get: (t, p) => (p in t ? t[p as string] : (namespace(t, String(p)) ?? assert.fail(`tools.${String(p)} does not exist`))) });
 async function runScript(code: string, impl: Record<string, unknown>): Promise<unknown> {
 	const context = vm.createContext({});
 	Object.defineProperty(context, "tools", { value: guard(impl), enumerable: true });
@@ -54,6 +58,12 @@ for (const [label, code] of [
 test("an MCP result with isError rejects with its text", async () => {
 	const mcp = async (isError: boolean) => ({ isError, content: [text("Entity 'x' not found")] });
 	const code = "return (await Promise.allSettled([tools.mcp__m__get(true), tools.mcp__m__get(false)])).map(r => r.reason?.message ?? r.value)";
+	assert.deepEqual(await runScript(code, { mcp__m__get: mcp }), ["Entity 'x' not found", await mcp(false)]);
+});
+
+test("an MCP call through its namespace calls the tool", async () => {
+	const mcp = async (isError: boolean) => ({ isError, content: [text("Entity 'x' not found")] });
+	const code = "return (await Promise.allSettled([tools.mcp__m.get(true), tools.mcp__m.get(false)])).map(r => r.reason?.message ?? r.value)";
 	assert.deepEqual(await runScript(code, { mcp__m__get: mcp }), ["Entity 'x' not found", await mcp(false)]);
 });
 
@@ -143,10 +153,3 @@ test("a validation hint shows the nested shape of an object arg, with required f
 	assert.equal(line, "Hint: create_entities args: entities: {name*, relations: {target*, type*}[]}[], scope: object (required: entities)");
 });
 
-test("a call through the namespaced form names the flat form", async () => {
-	ext.pi.allTools = [{ name: "mcp__memory__search_nodes" }] as typeof ext.pi.allTools;
-	const input = { code: "await tools.mcp__memory.search_nodes({})" };
-	const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
-	const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
-	assert.ok(hints.includes("Hint: tools.mcp__memory.search_nodes does not exist: call the flat name tools.mcp__memory__search_nodes(...)."));
-});
