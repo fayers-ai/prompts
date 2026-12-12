@@ -46,11 +46,25 @@ export function deltaLine(message) {
 
 /** The JSON object in a watcher's reply, or undefined when it holds none. @param {string} reply @returns {Record<string, any> | undefined} */
 export function replyObject(reply) {
-	try {
-		return JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "");
-	} catch {
-		return undefined;
+	for (let start = reply.indexOf("{"); start !== -1; start = reply.indexOf("{", start + 1)) {
+		const end = balancedEnd(reply, start);
+		if (end === -1) continue;
+		try {
+			const value = JSON.parse(reply.slice(start, end + 1));
+			if (value && typeof value === "object" && !Array.isArray(value)) return value;
+		} catch {}
 	}
+	return undefined;
+}
+
+/** The index of the brace closing the one at `start`, skipping braces inside strings, or -1. @param {string} text @param {number} start */
+function balancedEnd(text, start) {
+	let depth = 0;
+	for (const token of text.slice(start).matchAll(/"(?:[^"\\]|\\.)*"|[{}]/gs)) {
+		if (token[0] === "{") depth++;
+		else if (token[0] === "}" && --depth === 0) return start + token.index;
+	}
+	return -1;
 }
 
 /**
