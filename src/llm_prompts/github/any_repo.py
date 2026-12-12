@@ -181,6 +181,13 @@ def run_open(slug: str, why: str, title: str | None, closes: Sequence[int] = ())
             *(f"open: {block}" for block in blocks if block), sep="\n", file=sys.stderr
         )
         return 1
+    from ..guards.pr.undraft import undraft_branch
+
+    if drafted := undraft_branch(checkout, branch):
+        print(*(f"open: {note}" for note in drafted.notes), sep="\n")
+        if drafted.block:
+            print(f"open: {drafted.block}", file=sys.stderr)
+            return 1
     contribute._git_network(
         "push", "--set-upstream", "origin", f"HEAD:{branch}", repo=checkout
     )
