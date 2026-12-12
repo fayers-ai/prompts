@@ -30,7 +30,7 @@ import { measureForks } from "./forks/measure/measured.ts";
 
 export default function (pi: ExtensionAPI) {
 	const scratchTmp = useScratchTmp();
-	pi.on("session_shutdown", () => removeScratchTmp(scratchTmp));
+	pi.on("session_shutdown", (event) => removeScratchTmp(scratchTmp, event?.reason));
 	const background = new Background(pi);
 	background.view = new LiveView(undefined, (run) => background.received(run), pi.events);
 	const handshake = process.env.PI_CONTEXT_CHILD;
