@@ -153,18 +153,19 @@ async function readPr(pr: string): Promise<PrState | undefined> {
 	}
 }
 
-/** Resolves the open asks whose PR merged, closed or went back to draft, and flags those whose PR got new comments or reviews since the last read. */
-async function checkPrs(pi: Pick<ExtensionAPI, "appendEntry">, ctx: AskContext, seen: Map<string, number>): Promise<string[]> {
+/** Resolves the open asks whose PR merged, closed or went back to draft after being seen ready, and flags those whose PR got new comments or reviews since the last read. */
+async function checkPrs(pi: Pick<ExtensionAPI, "appendEntry">, ctx: AskContext, seen: Map<string, number>, wasReady: Set<string>): Promise<string[]> {
 	const notes: string[] = [];
 	for (const ask of openAsks(branchEntries(ctx))) {
 		const state = ask.pr ? await readPr(ask.pr) : undefined;
 		if (!ask.pr || !state) continue;
-		const why = state.state === "MERGED" ? "merged" : state.state === "CLOSED" ? "closed" : state.isDraft ? "went back to draft" : undefined;
+		const why = state.state === "MERGED" ? "merged" : state.state === "CLOSED" ? "closed" : state.isDraft && wasReady.has(ask.id) ? "went back to draft" : undefined;
 		if (why) {
 			resolveAsk(pi, ctx, ask.id);
 			notes.push(`[asks] resolved ${ask.id}: PR ${ask.pr} ${why}`);
 			continue;
 		}
+		if (!state.isDraft) wasReady.add(ask.id);
 		const count = state.comments.length + state.reviews.length;
 		const before = seen.get(ask.id);
 		if (before !== undefined && count > before) notes.push(`[asks] ${ask.id}: PR ${ask.pr} has new comments or reviews, check the ask still stands`);
@@ -210,8 +211,9 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	const seenActivity = new Map<string, number>();
+	const seenReady = new Set<string>();
 	pi.on("before_agent_start", async (_event, ctx) => {
-		const notes = await checkPrs(pi, ctx, seenActivity);
+		const notes = await checkPrs(pi, ctx, seenActivity, seenReady);
 		if (notes.length) return { message: { customType: PR_TYPE, content: notes.join("\n"), display: false } };
 	});
 
