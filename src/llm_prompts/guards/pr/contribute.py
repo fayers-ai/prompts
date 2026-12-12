@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from cline_hooks.core.plugin import HookResult
 
 from llm_prompts.guards.gate import GatePlugin
+from llm_prompts.guards.pr.undraft import merge_results, undraft_result
 from llm_prompts.guards.review_limit import pre_shell_commands
 from llm_prompts.tools.repos import OWNER, REPO_NAMES
 
@@ -100,7 +101,9 @@ class ContributeGuard(GatePlugin):
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
         """Return a block for a `gh` PR open or ready call on PreShell."""
+        results: list[HookResult | None] = []
         for cmd, cwd in pre_shell_commands(hook_name, kwargs):
             if block := contribute_block(cmd, cwd):
-                return HookResult(block=block)
-        return None
+                return merge_results([*results, HookResult(block=block)])
+            results.append(undraft_result(cmd, cwd))
+        return merge_results(results)

@@ -152,6 +152,7 @@ ignore = [
 "src/llm_prompts/render/overlay.py" = ["unsorted-imports", "typing-only-standard-library-import", "docstring-missing-returns", "redefined-loop-name", "line-too-long"]
 "src/llm_prompts/tools/plugins.py" = ["complex-structure", "unsorted-imports", "typing-only-standard-library-import", "typing-only-first-party-import", "any-type", "start-process-with-partial-path", "print", "literal-membership", "suppressible-exception", "line-too-long", "relative-imports"]
 "src/llm_prompts/github/ready_wait.py" = ["print"]
+"src/llm_prompts/guards/pr/undraft.py" = ["private-member-access", "docstring-missing-returns"]
 "src/llm_prompts/github/unready.py" = ["unsorted-imports", "typing-only-standard-library-import", "docstring-missing-returns", "line-too-long", "doc-line-too-long", "print", "too-many-statements-in-try-clause", "private-member-access", "relative-imports"]
 "src/llm_prompts/github/pr.py" = ["unsorted-imports", "typing-only-standard-library-import", "typing-only-first-party-import", "docstring-missing-returns", "error-suffix-on-exception-name", "line-too-long", "too-many-arguments", "too-many-positional-arguments", "docstring-missing-exception", "start-process-with-partial-path", "doc-line-too-long", "print", "too-many-return-statements", "too-many-statements-in-try-clause", "boolean-positional-value-in-call", "relative-imports"]
 "src/llm_prompts/size/prompt_lint.py" = ["unsorted-imports", "typing-only-standard-library-import", "unraw-re-pattern", "boolean-positional-value-in-call", "docstring-missing-returns", "relative-imports"]
