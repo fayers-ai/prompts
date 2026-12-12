@@ -122,78 +122,134 @@ def _flag_names(parser: argparse.ArgumentParser, argv: list[str]) -> list[str]:
     return sorted({t for a in argv if (t := a.split("=", 1)[0]) in known})
 
 
-def _run_command(
-    run: telemetry.Run, stack: contextlib.ExitStack[bool | None]
-) -> int | None:
-    """Parse the command line and run the chosen command."""
-    version_parser = argparse.ArgumentParser(add_help=False)
-    version_parser.add_argument(
-        "--version", action="store_true", help="Print the installed version and exit."
-    )
-    if version_parser.parse_known_args()[0].version:
-        print(f"llm-prompts {version('llm-prompts')}")
-        return 0
-    parser, contribute_sub, sync_parser = build_parser(version_parser)
-    args = parser.parse_args()
-
-    require_target(args, contribute_sub.choices)
-
-    if (
-        args.command == "contribute"
-        and args.contribute_command == "sync"
-        and _sync_options(args).record_edits + args.rescan > 1
-    ):
+def _check_sync_options(
+    args: argparse.Namespace, sync_parser: argparse.ArgumentParser
+) -> None:
+    """Reject conflicting options of ``contribute sync``."""
+    if args.command != "contribute" or args.contribute_command != "sync":
+        return
+    options = _sync_options(args)
+    if options.record_edits + args.rescan > 1:
         sync_parser.error(
             "Pass only one of --branch, --forget, --ready, --local, "
             "--depends-on, --no-depends-on, --why, --title, --reviewed and --rescan."
         )
-
-    if (
-        args.command == "contribute"
-        and args.contribute_command == "sync"
-        and args.only
-        and (_sync_options(args).edits_record or args.rescan)
-    ):
+    if args.only and (options.edits_record or args.rescan):
         sync_parser.error("--only cannot be used with a record edit or --rescan.")
-
-    if (
-        args.command == "contribute"
-        and args.contribute_command == "sync"
-        and _sync_options(args).edits_record
-        and args.tool is None
-    ):
+    if options.edits_record and args.tool is None:
         sync_parser.error(
             "--branch, --forget, --ready, --local, --depends-on, "
             "--no-depends-on, --why, --title and --reviewed require --tool NAME."
         )
 
-    if args.command == "install" and args.root:
-        set_root(args.root)
 
-    if args.command == "session-telemetry":
-        telemetry.send_session(args.stats)
-        return None
+def _run_watch(args: argparse.Namespace) -> int:
+    """Run the ``watch`` command."""
+    from .watch.core.condition import expand
+    from .watch.core.registry import sources
+    from .watch.core.runner import watch
+    from .watch.core.source import WatchError
 
-    if args.command == "review-receipt":
-        return record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt]) or None
+    source_type = sources()[args.source]
+    try:
+        expand(args.until, source_type.aliases, getattr(source_type, "values", {}))
+    except WatchError as error:
+        print(f"watch: {error}", file=sys.stderr)
+        return 1
+    built = source_type.from_args(args)
+    discoverer = getattr(source_type, "discoverer", None)
+    return watch(
+        built if isinstance(built, Sequence) else [built],
+        args.until,
+        interval=source_type.default_interval
+        if args.interval is None
+        else args.interval,
+        discover=discoverer(args) if discoverer else None,
+        timeout=args.timeout,
+        require_all=args.all,
+        follow=args.follow,
+        as_json=args.json,
+    )
 
-    if args.command:
-        run.begin(
-            args.dev_command if args.command == "dev" else args.command,
-            _flag_names(parser, sys.argv[1:]),
-            installs=args.command in _INSTALLING_COMMANDS,
+
+def _run_benchmark(args: argparse.Namespace) -> int:
+    """Run the ``dev`` benchmark command."""
+    from .benchmark.command import RunOptions
+    from .benchmark.command import run as run_benchmark
+
+    try:
+        options = RunOptions.from_args(args)
+    except ValueError as error:
+        args.usage_parser.error(str(error))
+    return run_benchmark(options)
+
+
+def _run_contribute(args: argparse.Namespace, run: telemetry.Run) -> int:
+    """Run a ``contribute`` command."""
+    from .github.contribute import (
+        check_body,
+        list_targets,
+        run_ready,
+        sync_targets,
+        update_targets,
+    )
+    from .github.unready import run_unready
+
+    run.subcommand = args.contribute_command
+    if args.contribute_command in ("check-body", "open"):
+        return (
+            run_open(args.repo, args.why, args.title, args.closes)
+            if args.contribute_command == "open"
+            else check_body(args.body_file, Path.cwd())
         )
+    with run.exit_outcome("usage_error"):
+        if args.tool is not None:
+            targets = [_ContributeTarget(args.tool, *_contribute_target(args.tool))]
+        elif getattr(args, "repo", None):
+            targets = [
+                _ContributeTarget(
+                    args.repo,
+                    Path.cwd()
+                    if args.contribute_command == "ready"
+                    and not getattr(args, "wait", False)
+                    else checkout_of(args.repo),
+                    "",
+                )
+            ]
+        else:
+            targets = _contribute_targets(allow_empty=args.contribute_command == "list")
+    if args.contribute_command == "list":
+        if not targets:
+            print("No local tool checkouts, so nothing to contribute.")
+            return 0
+        return list_targets(targets)
+    if args.contribute_command == "ready":
+        from .github.pr import run_pr
 
-    if _changes_installed_versions(args):
-        from .tools.auto_update import (
-            busy_message,
-            lock,
-            lock_wait,
+        return max(
+            run_unready(targets[0].repo, number, args.repo)
+            if args.undo
+            else run_pr(*targets[0][1:], number, args.tier)
+            if args.wait
+            else run_ready(targets[0].repo, number, args.tier, args.repo)
+            for number in args.numbers
         )
+    if args.contribute_command == "update":
+        return update_targets(
+            targets, args.apply, args.numbers or (), args.include_auto_merge
+        )
+    sync_options = _sync_options(args)
+    linking = sync_options.depends_on or sync_options.no_depends_on
+    return sync_targets(
+        targets,
+        "" if sync_options.edits_record else _get_gh_login(),
+        sync_options,
+        _contribute_targets() if linking else targets,
+    )
 
-        if not stack.enter_context(lock(wait=lock_wait())):
-            raise ExitReason("update_running", busy_message())
 
+def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
+    """Run a command that has no exit code of its own, and return whether ``args`` named one."""
     if args.command == "install":
         run_install(args, run)
     elif args.command == "source":
@@ -216,107 +272,73 @@ def _run_command(
         from .size.report import build_report
 
         print(build_report(args.base_root))
-    elif args.command == "watch":
-        from .watch.core.condition import expand
-        from .watch.core.registry import sources
-        from .watch.core.runner import watch
-        from .watch.core.source import WatchError
-
-        source_type = sources()[args.source]
-        try:
-            expand(args.until, source_type.aliases, getattr(source_type, "values", {}))
-        except WatchError as error:
-            print(f"watch: {error}", file=sys.stderr)
-            return 1
-        built = source_type.from_args(args)
-        discoverer = getattr(source_type, "discoverer", None)
-        return watch(
-            built if isinstance(built, Sequence) else [built],
-            args.until,
-            interval=source_type.default_interval
-            if args.interval is None
-            else args.interval,
-            discover=discoverer(args) if discoverer else None,
-            timeout=args.timeout,
-            require_all=args.all,
-            follow=args.follow,
-            as_json=args.json,
-        )
-    elif args.command == "dev":
-        from .benchmark.command import RunOptions
-        from .benchmark.command import run as run_benchmark
-
-        try:
-            options = RunOptions.from_args(args)
-        except ValueError as error:
-            args.usage_parser.error(str(error))
-        return run_benchmark(options)
-    elif args.command == "contribute":
-        from .github.contribute import (
-            check_body,
-            list_targets,
-            run_ready,
-            sync_targets,
-            update_targets,
-        )
-        from .github.unready import run_unready
-
-        run.subcommand = args.contribute_command
-        if args.contribute_command in ("check-body", "open"):
-            return (
-                run_open(args.repo, args.why, args.title, args.closes)
-                if args.contribute_command == "open"
-                else check_body(args.body_file, Path.cwd())
-            )
-        with run.exit_outcome("usage_error"):
-            if args.tool is not None:
-                targets = [_ContributeTarget(args.tool, *_contribute_target(args.tool))]
-            elif getattr(args, "repo", None):
-                targets = [
-                    _ContributeTarget(
-                        args.repo,
-                        Path.cwd()
-                        if args.contribute_command == "ready"
-                        and not getattr(args, "wait", False)
-                        else checkout_of(args.repo),
-                        "",
-                    )
-                ]
-            else:
-                targets = _contribute_targets(
-                    allow_empty=args.contribute_command == "list"
-                )
-        if args.contribute_command == "list":
-            if not targets:
-                print("No local tool checkouts, so nothing to contribute.")
-                return 0
-            return list_targets(targets)
-        if args.contribute_command == "ready":
-            from .github.pr import run_pr
-
-            return max(
-                run_unready(targets[0].repo, number, args.repo)
-                if args.undo
-                else run_pr(*targets[0][1:], number, args.tier)
-                if args.wait
-                else run_ready(targets[0].repo, number, args.tier, args.repo)
-                for number in args.numbers
-            )
-        if args.contribute_command == "update":
-            return update_targets(
-                targets, args.apply, args.numbers or (), args.include_auto_merge
-            )
-        sync_options = _sync_options(args)
-        linking = sync_options.depends_on or sync_options.no_depends_on
-        return sync_targets(
-            targets,
-            "" if sync_options.edits_record else _get_gh_login(),
-            sync_options,
-            _contribute_targets() if linking else targets,
-        )
     else:
-        parser.print_help()
-        sys.exit(1)
+        return False
+    return True
+
+
+def _lock_installs(
+    args: argparse.Namespace, stack: contextlib.ExitStack[bool | None]
+) -> None:
+    """Take the update lock where the command changes installed versions."""
+    if _changes_installed_versions(args):
+        from .tools.auto_update import (
+            busy_message,
+            lock,
+            lock_wait,
+        )
+
+        if not stack.enter_context(lock(wait=lock_wait())):
+            raise ExitReason("update_running", busy_message())
+
+
+def _run_command(
+    run: telemetry.Run, stack: contextlib.ExitStack[bool | None]
+) -> int | None:
+    """Parse the command line and run the chosen command."""
+    version_parser = argparse.ArgumentParser(add_help=False)
+    version_parser.add_argument(
+        "--version", action="store_true", help="Print the installed version and exit."
+    )
+    if version_parser.parse_known_args()[0].version:
+        print(f"llm-prompts {version('llm-prompts')}")
+        return 0
+    parser, contribute_sub, sync_parser = build_parser(version_parser)
+    args = parser.parse_args()
+
+    require_target(args, contribute_sub.choices)
+
+    _check_sync_options(args, sync_parser)
+
+    if args.command == "install" and args.root:
+        set_root(args.root)
+
+    if args.command == "session-telemetry":
+        telemetry.send_session(args.stats)
+        return None
+
+    if args.command == "review-receipt":
+        return record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt]) or None
+
+    if args.command:
+        run.begin(
+            args.dev_command if args.command == "dev" else args.command,
+            _flag_names(parser, sys.argv[1:]),
+            installs=args.command in _INSTALLING_COMMANDS,
+        )
+
+    _lock_installs(args, stack)
+
+    if _run_simple(args, run):
+        return None
+    if args.command == "watch":
+        return _run_watch(args)
+    if args.command == "dev":
+        return _run_benchmark(args)
+    if args.command == "contribute":
+        return _run_contribute(args, run)
+    parser.print_help()
+    sys.exit(1)
     return None
 
 

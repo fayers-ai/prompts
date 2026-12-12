@@ -8,6 +8,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from difflib import SequenceMatcher
 from itertools import takewhile
 from pathlib import Path
+from typing import NamedTuple
 
 from ...tools.setup import GIT_TIMEOUT
 from .. import graceful
@@ -118,6 +119,227 @@ def _blocks_lacked(
     return True
 
 
+def _replay_locals(
+    repo: Path,
+    merge_base: str,
+    tip: str,
+    substitutions: Mapping[str, Squash],
+    drops: Collection[str],
+    copies: Mapping[str, str],
+    landed: Collection[str],
+    guarded: Collection[str],
+    keep: Path | None,
+) -> tuple[str, int, list[str], dict[str, Squash | None]]:
+    """Replay the local commits after ``merge_base`` onto ``tip``, and return the new tip, the replayed count, the copied squash firsts and the commits left out."""
+    replayed = 0
+    copied: list[str] = []
+    removed: dict[str, Squash | None] = {}
+    untouched = tip == merge_base
+    for commit in _local_commits(repo, merge_base):
+        squash = substitutions.get(commit.sha)
+        dropped = commit.sha in drops or (
+            commit.sha in landed and holds_changes(repo, tip, commit.sha)
+        )
+        if squash is None and not dropped and untouched:
+            tip = commit.sha
+            continue
+        untouched = False
+        if dropped:
+            removed[commit.sha] = None
+            continue
+        new_tip = _replay(
+            repo,
+            tip,
+            commit,
+            squash,
+            "main" if commit.sha in copies else "upstream",
+            keep,
+            commit.sha not in guarded,
+        )
+        if squash:
+            removed[commit.sha] = squash
+            if new_tip != tip:
+                copied.append(squash.first)
+        replayed += new_tip != tip
+        tip = new_tip
+    return tip, replayed, copied, removed
+
+
+class _Additions(NamedTuple):
+    tip: str
+    replayed: int
+    copied: list[str]
+    placed: dict[str, Squash]
+    skipped: list[str]
+    waiting: list[str]
+
+
+def _replay_additions(
+    repo: Path,
+    tip: str,
+    additions: Sequence[Squash],
+    guarded: Collection[str],
+    keep: Path | None,
+    work: Path,
+) -> _Additions:
+    """Replay each addition onto ``tip``, leaving out those whose replay conflicts and are not guarded."""
+    replayed = 0
+    copied: list[str] = []
+    placed: dict[str, Squash] = {}
+    skipped: list[str] = []
+    waiting: list[str] = []
+    for squash in additions:
+        subject = _read(repo, "log", "-1", "--format=%s", squash.first).strip()
+        try:
+            new_tip = _replay(
+                repo,
+                tip,
+                LocalCommit(squash.first, "", subject),
+                squash,
+                "main",
+                keep,
+                squash.first not in guarded,
+            )
+        except _ReplayConflict as conflict:
+            if squash.first in guarded:
+                raise
+            skipped.append(squash.first)
+            waiting.append(
+                str(conflict)
+                if isinstance(conflict, _Stopped)
+                else f"{conflict}; it waits on {work}"
+            )
+            keep = None
+            continue
+        placed[squash.first] = squash
+        if new_tip != tip:
+            copied.append(squash.first)
+        replayed += new_tip != tip
+        tip = new_tip
+    return _Additions(tip, replayed, copied, placed, skipped, waiting)
+
+
+def _own_paths(
+    repo: Path, sha: str, prior: Squash, replacement: Squash | None, lost: list[str]
+) -> set[str]:
+    """Return the lost paths that the ``earlier`` squash or the replacement of ``sha`` changes."""
+    try:
+        replay = _merge_tree(repo, prior.floor, f"{sha}^", prior.tip)
+    except _Conflict:
+        replay = None
+    own = (
+        set(_changed_paths(repo, f"{sha}^", replay))
+        - set(_changed_paths(repo, sha, replay))
+        if replay
+        else set()
+    )
+    if replacement:
+        own |= {
+            path
+            for commit in _read(
+                repo,
+                "rev-list",
+                f"{replacement.floor}..{replacement.tip}",
+                "--",
+                *lost,
+            ).split()
+            for path in set(lost) - set(_lost_paths(repo, commit, sha, ()))
+        }
+    return own
+
+
+def _lost_changes(
+    repo: Path,
+    sha: str,
+    replacement: Squash | None,
+    replacements: Sequence[Squash],
+    head: str,
+    tip: str,
+    guarded: Collection[str],
+    prior: Squash | None,
+) -> list[str]:
+    """Return the paths where changes of the left-out commit ``sha`` are missing from ``tip``."""
+    kept = (
+        set()
+        if sha in guarded
+        else {
+            path
+            for squash in ([replacement] if replacement else replacements)
+            for path in _changed_paths(repo, squash.floor, squash.tip)
+        }
+    )
+    lost = _lost_paths(repo, tip, sha, kept)
+    if lost:
+        lacked = _lost_paths(repo, head, sha, _changed_paths(repo, f"{sha}^", sha))
+        lost = [
+            path
+            for path in lost
+            if path not in lacked
+            or not _blocks_lacked(repo, sha, path, head, tip, path in kept)
+        ]
+    if lost and prior:
+        own = _own_paths(repo, sha, prior, replacement, lost)
+        lost = [path for path in lost if path not in own]
+    return lost
+
+
+def _check_dropped(
+    repo: Path,
+    head: str,
+    tip: str,
+    removed: Mapping[str, Squash | None],
+    placed: Mapping[str, Squash],
+    copies: Mapping[str, str],
+    guarded: Collection[str],
+    earlier: Mapping[str, Squash],
+) -> None:
+    """Raise ``_Bail`` where a left-out or replaced commit has changes its replacement drops."""
+    replacements = [s for s in removed.values() if s] + list(placed.values())
+    for sha, replacement in removed.items():
+        if (
+            replacement is None
+            and sha in copies
+            and (replacement := placed.get(copies[sha])) is None
+        ):
+            continue
+        if _read(repo, "for-each-ref", "--count=1", "--contains", sha, "refs/remotes"):
+            continue
+        lost = _lost_changes(
+            repo,
+            sha,
+            replacement,
+            replacements,
+            head,
+            tip,
+            guarded,
+            earlier.get(sha),
+        )
+        if lost:
+            raise _Bail(
+                f"local commit {sha[:12]} has changes in {', '.join(lost)}"
+                " that its replacement drops"
+            )
+
+
+def _move_main(
+    repo: Path, head: str, tip: str, result: SyncResult, replayed: int
+) -> SyncResult:
+    """Reset main to the rebuilt ``tip`` and return ``result``, or a failed result."""
+    if tip == head:
+        if not result.skipped:
+            drop_resolve_worktree(repo, tip)
+        return result
+    saved = _save_refs(repo, _earlier_main(repo, head))
+    if saved.returncode != 0:
+        return SyncResult("failed", detail=saved.stderr.strip())
+    reset = run_git(repo, "reset", "--keep", tip)
+    if reset.returncode != 0:
+        return SyncResult("failed", detail=reset.stderr.strip())
+    if not result.skipped:
+        drop_resolve_worktree(repo, tip)
+    return result._replace(replayed=replayed)
+
+
 def rebuild_local(
     repo: Path,
     base: str,
@@ -168,131 +390,18 @@ def rebuild_local(
         )
         work = resolve_worktree(repo)
         keep = None if recorded.held else work
-        skipped: list[str] = []
-        waiting: list[str] = []
         head, tip = _read(repo, "rev-parse", "HEAD", base).split()
-        replayed = 0
-        copied: list[str] = []
-        removed: dict[str, Squash | None] = {}
-        placed: dict[str, Squash] = {}
-        untouched = tip == merge_base
         guarded = {*landed, *exact, *(copies[sha] for sha in exact if sha in copies)}
-        for commit in _local_commits(repo, merge_base):
-            squash = substitutions.get(commit.sha)
-            dropped = commit.sha in drops or (
-                commit.sha in landed and holds_changes(repo, tip, commit.sha)
-            )
-            if squash is None and not dropped and untouched:
-                tip = commit.sha
-                continue
-            untouched = False
-            if dropped:
-                removed[commit.sha] = None
-                continue
-            new_tip = _replay(
-                repo,
-                tip,
-                commit,
-                squash,
-                "main" if commit.sha in copies else "upstream",
-                keep,
-                commit.sha not in guarded,
-            )
-            if squash:
-                removed[commit.sha] = squash
-                if new_tip != tip:
-                    copied.append(squash.first)
-            replayed += new_tip != tip
-            tip = new_tip
-        for squash in additions:
-            subject = _read(repo, "log", "-1", "--format=%s", squash.first).strip()
-            try:
-                new_tip = _replay(
-                    repo,
-                    tip,
-                    LocalCommit(squash.first, "", subject),
-                    squash,
-                    "main",
-                    keep,
-                    squash.first not in guarded,
-                )
-            except _ReplayConflict as conflict:
-                if squash.first in guarded:
-                    raise
-                skipped.append(squash.first)
-                waiting.append(
-                    str(conflict)
-                    if isinstance(conflict, _Stopped)
-                    else f"{conflict}; it waits on {work}"
-                )
-                keep = None
-                continue
-            placed[squash.first] = squash
-            if new_tip != tip:
-                copied.append(squash.first)
-            replayed += new_tip != tip
-            tip = new_tip
-        replacements = [s for s in removed.values() if s] + list(placed.values())
-        for sha, replacement in removed.items():
-            if (
-                replacement is None
-                and sha in copies
-                and (replacement := placed.get(copies[sha])) is None
-            ):
-                continue
-            if _read(
-                repo, "for-each-ref", "--count=1", "--contains", sha, "refs/remotes"
-            ):
-                continue
-            kept = (
-                set()
-                if sha in guarded
-                else {
-                    path
-                    for squash in ([replacement] if replacement else replacements)
-                    for path in _changed_paths(repo, squash.floor, squash.tip)
-                }
-            )
-            lost = _lost_paths(repo, tip, sha, kept)
-            if lost:
-                lacked = _lost_paths(
-                    repo, head, sha, _changed_paths(repo, f"{sha}^", sha)
-                )
-                lost = [
-                    path
-                    for path in lost
-                    if path not in lacked
-                    or not _blocks_lacked(repo, sha, path, head, tip, path in kept)
-                ]
-            if lost and (prior := (earlier or {}).get(sha)):
-                try:
-                    replay = _merge_tree(repo, prior.floor, f"{sha}^", prior.tip)
-                except _Conflict:
-                    replay = None
-                own = (
-                    set(_changed_paths(repo, f"{sha}^", replay))
-                    - set(_changed_paths(repo, sha, replay))
-                    if replay
-                    else set()
-                )
-                if replacement:
-                    own |= {
-                        path
-                        for commit in _read(
-                            repo,
-                            "rev-list",
-                            f"{replacement.floor}..{replacement.tip}",
-                            "--",
-                            *lost,
-                        ).split()
-                        for path in set(lost) - set(_lost_paths(repo, commit, sha, ()))
-                    }
-                lost = [path for path in lost if path not in own]
-            if lost:
-                raise _Bail(
-                    f"local commit {sha[:12]} has changes in {', '.join(lost)}"
-                    " that its replacement drops"
-                )
+        tip, replayed, copied, removed = _replay_locals(
+            repo, merge_base, tip, substitutions, drops, copies, landed, guarded, keep
+        )
+        added = _replay_additions(repo, tip, additions, guarded, keep, work)
+        tip, copied = added.tip, [*copied, *added.copied]
+        replayed += added.replayed
+        skipped, waiting = added.skipped, added.waiting
+        _check_dropped(
+            repo, head, tip, removed, added.placed, copies, guarded, earlier or {}
+        )
         result = SyncResult(
             "stopped" if skipped else "rebuilt",
             detail="; ".join(waiting),
@@ -300,23 +409,11 @@ def rebuild_local(
             skipped=tuple(skipped),
             notes=recorded.notes,
         )
-        if tip == head:
-            if not skipped:
-                drop_resolve_worktree(repo, tip)
-            return result
-        saved = _save_refs(repo, _earlier_main(repo, head))
-        if saved.returncode != 0:
-            return SyncResult("failed", detail=saved.stderr.strip())
-        reset = run_git(repo, "reset", "--keep", tip)
+        return _move_main(repo, head, tip, result, replayed)
     except _Stopped as stopped:
         return SyncResult("stopped", detail=f"main left untouched: {stopped}")
     except _Bail as bail:
         return SyncResult("failed", detail=f"main left untouched: {bail}")
-    if reset.returncode != 0:
-        return SyncResult("failed", detail=reset.stderr.strip())
-    if not result.skipped:
-        drop_resolve_worktree(repo, tip)
-    return result._replace(replayed=replayed)
 
 
 def report(result: SyncResult, fail_stopped: bool, say: Callable[[str], object]) -> int:

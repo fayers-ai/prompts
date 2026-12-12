@@ -26,7 +26,6 @@ from ..git.network import run_with_retries
 from ..git.squash_subject import squash_pr_number
 from . import repos
 from .env import extras
-from .env.plugin_load import report_installed
 from .env.last_good import (
     STARTUP_CHECK,
     clone_or_self,
@@ -38,7 +37,7 @@ from .env.last_good import (
     relink_entrypoints,
     run_scripts_from,
     saved_env_problem,
-    run_keeping_scripts,
+    run_keeping_scripts as run_keeping_scripts,
     trash_path,
     write_recover_script,
 )
@@ -1213,36 +1212,13 @@ def run_setup(
     Returns:
         True if any packages were upgraded or installed.
     """
-    force_reinstall = force_reinstall or set()
-    tools = _load_config()
+    from . import setup_run
 
-    from . import clones
-
-    pending = clones.clone_missing(tools, dry_run=dry_run)
-    errors = _validate_paths([tool for tool in tools if tool["name"] not in pending])
-    if errors:
-        for err in errors:
-            print(err, file=sys.stderr)
-        raise ExitReason("invalid_tool_paths")
-    clones.block_on_installed_edits(tools, dry_run=dry_run)
-    if clones.migrate(tools, dry_run=dry_run):
-        tools = _load_config()
-    if dry_run:
-        tools = [
-            {**tool, "source": _clone_source(str(tool["name"]))}
-            if _extract_git_url(str(tool["source"]))
-            else tool
-            for tool in tools
-        ]
-
-    _require_uv()
-    if tool_filter:
-        if tool_filter not in {str(tool["name"]) for tool in tools}:
-            print(f"No tool named '{tool_filter}' in config.", file=sys.stderr)
-            raise ExitReason("tool_not_configured")
-        force_reinstall = {str(tools[0]["name"])}
+    tools = setup_run.prepare_tools(tool_filter, dry_run)
     package_names = {str(tool["name"]): package_name(tool) for tool in tools}
-    force_reinstall = {package_names.get(n, n) for n in force_reinstall}
+    force_reinstall = setup_run.force_names(
+        tools, tool_filter, force_reinstall, package_names
+    )
 
     changed_local = detect_changed_local_tools(tools)
     hold = {*hold, *(held or {})}
@@ -1258,42 +1234,19 @@ def run_setup(
             or _sources_drifted(name, unheld)
         )
         if not needs_install:
-            print(f"\n[{name}] {' '.join(env.upgrade_cmd)}")
             if dry_run:
+                print(f"\n[{name}] {' '.join(env.upgrade_cmd)}")
                 print(f"[{name}] (fallback) {' '.join(env.install_cmd)}")
                 return False
-            result = run_keeping_scripts(_uv_tools_dir() / name, env.upgrade_cmd)
-            if result.returncode == 0:
-                if changed_local or "Nothing to upgrade" not in result.stderr:
-                    print(result.stdout, end="")
-                    changed = True
-                needs_install = _has_drifted(env)
-                if needs_install:
-                    print(
-                        f"[{name}] Missing members or scripts, running full install..."
-                    )
-            else:
-                print(result.stdout, end="")
-                print(f"[{name}] Upgrade failed, falling back to full install...")
-                needs_install = True
+            needs_install, changed = setup_run.try_upgrade(env, changed_local)
 
-        held_fetches: list[str] = []
-        if needs_install and hold:
-            git_dependencies = set(_git_dependencies(tools)) - set(
-                package_names.values()
-            )
-            held_fetches = sorted(
-                n for n in hold if _canonical_name(n) in git_dependencies
-            )
-        if held_fetches:
-            print(
-                f"[{name}] A full install would fetch {', '.join(held_fetches)}, whose update "
-                "check failed. Run `llm-prompts update` once they are reachable.",
-                file=sys.stderr,
-            )
-            if held is None or _env_problem(env, _uv_tools_dir() / name) is not None:
-                raise ExitReason("held_source_needs_install")
-            held[name] = "held_source_needs_install"
+        fetches = (
+            setup_run.held_fetches(tools, hold, package_names)
+            if needs_install and hold
+            else []
+        )
+        if fetches:
+            setup_run.hold_env(env, held, fetches)
             return changed
 
         if needs_install:
@@ -1309,11 +1262,5 @@ def run_setup(
         if not dry_run:
             changed = _repair_unstartable(env) or changed
     if not dry_run:
-        report_installed(
-            _uv_tools_dir() / name / "bin" / "python",
-            check_plugins=_OWN_PACKAGE in (name, *env.members),
-        )
-        write_pyproject_stamp()
-        write_checkout_stamp(tools)
-        telemetry_core.record_public_sources(tools)
+        setup_run.record_install(env, tools)
     return changed
