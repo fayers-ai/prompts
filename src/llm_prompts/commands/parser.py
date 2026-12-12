@@ -359,7 +359,7 @@ def build_parser(
 ]:
     """Return the parser, the contribute subcommands and the ``contribute sync`` parser."""
     parser: argparse.ArgumentParser = SubcommandErrorParser(
-        prog="llm-prompts",
+        prog="fai-prompts",
         description="Manage LLM prompt rules, workflows, and skills.",
         parents=[version_parser],
     )
