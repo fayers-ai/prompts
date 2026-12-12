@@ -1386,6 +1386,25 @@ class TestUpdateCheckOnTaskStart:
         assert "updating in the background" in result.user_notes[0].user_text
         assert "Only sessions already running need it" in _AUTO_UPDATE_STARTED
 
+    def test_task_start_keeps_the_status_line_out_of_the_model_context_with_a_user_channel(
+        self, tmp_path: Path, background: list[list[str]]
+    ) -> None:
+        plugin = AutoReinstallPlugin()
+        plugin._update_check_debouncer = _ReinstallDebouncer(
+            tmp_path / "update-stamp", interval_seconds=_UPDATE_CHECK_INTERVAL
+        )
+        messages = ["[pkg] update available:\n- did a thing", _UPDATE_INSTRUCTION]
+        with (
+            patch("llm_prompts.cli._collect_update_messages", return_value=messages),
+            patch("llm_prompts.tools.auto_update.start", return_value=("started", [])),
+            patch("llm_prompts.hooks.reinstall.user_channel", return_value=True),
+        ):
+            result = self._check(plugin, background)
+        assert result is not None
+        assert _AUTO_UPDATE_STARTED not in result.notes
+        assert "updating in the background" in result.user_notes[0].user_text
+        assert any("update available" in n for n in result.notes)
+
     def test_task_start_does_not_auto_update_after_a_failed_check(
         self, tmp_path: Path
     ) -> None:

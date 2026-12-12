@@ -5,6 +5,7 @@ from __future__ import annotations
 from cline_hooks.core.plugin import HookResult, HooksPlugin, UserFacingNote
 
 from ..render.manifest import read_manifest
+from .remedies import user_channel
 
 
 class RemovedAgentsNotice(HooksPlugin):
@@ -31,7 +32,10 @@ class RemovedAgentsNotice(HooksPlugin):
         ]
         if not commands:
             return None
-        text = "These agents are no longer supported. Remove with:\n" + "\n".join(
-            commands
+        text = (
+            "These agents are no longer supported, so llm-prompts no longer updates them.\n"
+            "Run each command to remove one:\n" + "\n".join(commands)
         )
-        return HookResult(notes=[text], user_notes=[UserFacingNote(user_text=text)])
+        # The user owns these commands. Only a frontend without a user channel gets the model note.
+        notes = [] if user_channel() else [text]
+        return HookResult(notes=notes, user_notes=[UserFacingNote(user_text=text)])
