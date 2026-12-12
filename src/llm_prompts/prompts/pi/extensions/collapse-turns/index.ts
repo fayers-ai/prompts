@@ -1,6 +1,9 @@
 // Adds a one-line summary when the agent settles after using tools (tool count, duration, and the tool names when expanded) and hides the settled turn's tool rows, thinking text and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
 // Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `collapseTurns` from `collapse_turns` under `[pi]` in config.toml (default false, which turns this extension off).
 import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { MouseRegion, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { installedOr } from "../pi-context/installed.ts";
 
@@ -62,6 +65,20 @@ function settledIds(branch: SessionEntry[]): string[] {
 	return branch.flatMap((entry) => (entry.type === "custom" && entry.customType === ENTRY_TYPE ? ((entry.data as Summary).toolCallIds ?? []) : []));
 }
 
+// pi-compact-tools restyles thinking and replaces the rows of tools whose renderer is not pi's own, which undoes the hiding here.
+// Turn both off in its config so this extension owns them, and keep every other setting.
+function leaveRowsToCollapseTurns(): void {
+	const file = join(getAgentDir(), "compact-tools.json");
+	try {
+		const config = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+		const custom = typeof config.custom_tools === "object" && config.custom_tools ? config.custom_tools : {};
+		if (config.thinking === false && custom.enabled === false) return;
+		writeFileSync(file, `${JSON.stringify({ ...config, thinking: false, custom_tools: { ...custom, enabled: false } }, null, 2)}\n`);
+	} catch {
+		// An unreadable config is left alone.
+	}
+}
+
 export default function (pi: ExtensionAPI) {
 	if (!installedOr("collapseTurns", false)) return;
 	let started: number | undefined;
@@ -97,23 +114,22 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		ui = ctx.ui;
 		ui.setHiddenThinkingLabel("");
+		leaveRowsToCollapseTurns();
 		pi.registerMarkdownTransformer((markdown) => (open.size || ui?.getToolsExpanded() ? markdown : ""), { messageTypes: ["assistant-thinking"] });
-		for (const id of settledIds(ctx.sessionManager.getBranch())) settled.add(id);
+		settledIds(ctx.sessionManager.getBranch()).forEach((id) => void settled.add(id));
 	});
 
 	pi.on("agent_start", () => {
 		started ??= Date.now();
+		ui?.setHiddenThinkingLabel("");
 	});
 
-	pi.on("agent_end", (event) => {
-		runMessages.push(...(event.messages as Message[]));
-	});
+	pi.on("agent_end", (event) => void runMessages.push(...(event.messages as Message[])));
 
 	pi.on("agent_settled", (_event, ctx) => {
 		ui = ctx.ui;
 		const summary = summarise(runMessages, Date.now() - (started ?? Date.now()));
-		started = undefined;
-		runMessages = [];
+		[started, runMessages] = [undefined, []];
 		if (!summary.tools.length) return;
 		pi.appendEntry<Summary>(ENTRY_TYPE, summary);
 		for (const id of summary.toolCallIds ?? []) {

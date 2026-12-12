@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { forksAgentDir, loadExtension } from "../helpers.ts";
 
 const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text, bg: (_color: string, text: string) => text };
@@ -110,4 +112,24 @@ test("does nothing unless the setting is on", async () => {
 	await ext.fire("agent_settled", { aborted: false });
 	assert.deepEqual(ext.pi.appended, []);
 	assert.deepEqual(ext.pi.toolRenderers, []);
+});
+
+test("a thinking label set by another extension after session start is cleared again when the agent starts", async () => {
+	const { ext, ui, ctx } = await load();
+	await ext.fire("session_start", {}, ctx);
+	ui.setHiddenThinkingLabel("Thinking...");
+	await ext.fire("agent_start", {}, ctx);
+	assert.equal(ui.hiddenThinkingLabel, "");
+});
+
+test("session start tells pi-compact-tools to leave thinking and tool rows to this extension, and keeps its other settings", async () => {
+	const dir = forksAgentDir({ collapseTurns: true });
+	writeFileSync(join(dir, "compact-tools.json"), JSON.stringify({ style: "claude", custom_tools: { auto_compact: false } }));
+	const ext = await loadExtension("collapse-turns/index", { agentDir: dir });
+	await ext.fire("session_start", {}, ext.makeCtx({ ui: { ...ext.ctx.ui, setHiddenThinkingLabel() {}, getToolsExpanded: () => false } }));
+	assert.deepEqual(JSON.parse(readFileSync(join(dir, "compact-tools.json"), "utf8")), {
+		style: "claude",
+		thinking: false,
+		custom_tools: { auto_compact: false, enabled: false },
+	});
 });
