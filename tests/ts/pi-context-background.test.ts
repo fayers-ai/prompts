@@ -411,7 +411,7 @@ describe("hooks", () => {
 		handlers.session_start({ reason: "startup" }, session(run("x"), run("y", { state: "done", unread: "u" }), run("x", { state: "landing" })));
 		assert.deepEqual(registry.all().map((r) => [r.id, r.state]), [["y", "done"]]);
 		assert.deepEqual(appended.map(([, data]) => [data.id, data.state]), [["x", "lost"]]);
-		assert.deepEqual(sent.map(([message, options]) => [message.content, options, (message as any).details?.wakes]), [["[fork x lost] its session ended before it finished. Task: t", { deliverAs: "nextTurn" }, false]]);
+		assert.deepEqual(sent.map(([message, options]) => [message.content, options, (message as any).details?.wakes]), [["[fork x lost] its session ended before it finished. It cannot resume: start it again with fork. Task: t", { deliverAs: "nextTurn" }, false]]);
 	});
 
 	test("a result stays unread until a turn that delivered it settles, so an aborted or failed turn loses none", () => {
@@ -448,7 +448,7 @@ describe("hooks", () => {
 		assert.deepEqual(appended.slice(1).map(([, data]) => [data.id, data.state, data.endedBy]), [["w", undefined, "reload"]]);
 		sent = [];
 		handlers.session_start({ reason: "reload" }, session(...appended.map(([, data]) => data)));
-		assert.deepEqual(sent.map(([message]) => message.content), ["[fork w lost] a /reload ended it before it finished. Its worktree /wt/w is kept. Task: t"]);
+		assert.deepEqual(sent.map(([message]) => message.content), ["[fork w lost] a /reload ended it before it finished. Its worktree /wt/w is kept. It cannot resume: start it again with fork. Task: t"]);
 	});
 
 	for (const [ended, reason] of [["reload", "reload"], ["quit", "startup"], ["quit", "resume"], [undefined, "startup"]] as const)
@@ -477,6 +477,11 @@ describe("hooks", () => {
 		sent = [];
 		handlers.session_start({ reason: "reload" }, session({ ...lost, autoResumes: AUTO_RESUME_LIMIT }));
 		assert.deepEqual(sent.map(([message]) => message.content), [`[fork w lost] a /reload ended it before it finished. It stopped resuming by itself after ${AUTO_RESUME_LIMIT} tries without a reply. fork_resume w continues it. Task: t`]);
+	});
+
+	test("a summary fork with no files says it cannot resume", () => {
+		handlers.session_start({ reason: "new" }, session(run("v", { model: "p/m:high", state: "running" })));
+		assert.match(String(sent[0]?.[0].content), /It cannot resume: start it again with fork\./);
 	});
 
 	test("a steer held while the child holds its first prompt reaches the child of the next session", async () => {
