@@ -8,6 +8,7 @@ import path from "node:path";
 import { CONFIG_DIR_NAME, type ExtensionAPI, type ExtensionContext, getAgentDir, parseArgs, type SessionManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { forkRegistry } from "./pi-context/registry.ts";
+import { tempRoot } from "./pi-context/tmp/scratch.ts";
 
 export const CONTINUE_MESSAGE = "Restart finished. Continue the task. If nothing is open, end the turn with no reply text.";
 const MANAGED_MESSAGE = "A delegate cannot restart pi. Report the change to your lead instead.";
@@ -162,7 +163,7 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify(`${where} pi cannot restart itself. ${manual}`, "info");
 				return;
 			}
-			const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pi-restart-")), "restart.log");
+			const log = path.join(fs.mkdtempSync(path.join(tempRoot(process.env), "pi-restart-")), "restart.log");
 			if (!launch(restartScript({ pid: process.pid, log, pane, name: agentName(herdr, pane), args, herdr }))) {
 				ctx.ui.notify(`Could not start the restart helper. ${manual}`, "error");
 				return;

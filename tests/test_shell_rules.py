@@ -266,3 +266,33 @@ def test_hook_blocks_name_the_replacement(command: str, replacement: str) -> Non
 
 def test_errexit_note_names_the_replacement() -> None:
     assert "|| exit 1" in _ERREXIT_NOTE
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo hi > /tmp/out.txt",
+        "make 2>&1 | tee /tmp/build.log",
+        "cp a /tmp/x",
+        "cp a /tmp/x 2>/dev/null",
+        "mv a /tmp/x > /dev/null",
+        "cp -t /tmp/dest src",
+        "mv --target-directory=/tmp/dest src",
+    ],
+)
+@pytest.mark.usefixtures("guards_on")
+def test_literal_tmp_write_warns_without_blocking(command: str) -> None:
+    result = corrected(command)
+    assert result is not None
+    assert result.updated_input is None
+    assert result.notes
+    assert "$TMPDIR" in result.notes[0]
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["echo hi > $TMPDIR/out.txt", "cp /tmp/in.txt out"],
+)
+@pytest.mark.usefixtures("guards_on")
+def test_other_writes_get_no_tmp_warning(command: str) -> None:
+    assert corrected(command) is None

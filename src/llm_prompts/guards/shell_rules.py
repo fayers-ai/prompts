@@ -236,6 +236,30 @@ def _removes_volumes(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
     )
 
 
+_TMP_WARNING = "Writing to a fixed /tmp path can collide with other sessions. Use a path from mktemp, or one under $TMPDIR when it is set."
+_LITERAL_TMP = re.compile(r"^/tmp/\S")
+_TMP_COMMAND_WRITE = re.compile(
+    r"\b(?:tee|touch)\b[^|;&\n]*\s[\"']?/tmp/\S"
+    r"|\b(?:cp|mv)\b[^|;&\n]*\s[\"']?/tmp/\S+\s*(?:$|[|;&\n]|\d*[<>])"
+    r"|\b(?:cp|mv)\b[^|;&\n]*\s(?:-t\s*|--target-directory[=\s])[\"']?/tmp/\S"
+)
+_REDIRECT_OPERATORS = {">", ">>", "&>", "&>>", ">&", ">|"}
+
+
+def _writes_literal_tmp(command: str) -> bool:
+    """Return whether the shell line redirects, tees, copies, moves or touches into a literal /tmp path."""
+    words = command.replace("\n", " ; ").split()
+    for index, word in enumerate(words):
+        operator = re.match(r"^\d*(&?>>?[|&]?)(.*)$", word)
+        if operator and operator.group(1) in _REDIRECT_OPERATORS:
+            target = operator.group(2) or (
+                words[index + 1] if index + 1 < len(words) else ""
+            )
+            if _LITERAL_TMP.match(target.strip("\"'")):
+                return True
+    return bool(_TMP_COMMAND_WRITE.search(command))
+
+
 class ShellRules(GatePlugin):
     """Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts and `git stash` in a linked worktree, and drops `-e` from `set`."""
 
@@ -255,9 +279,12 @@ class ShellRules(GatePlugin):
             fixed = _without_errexit(command)
         except _MaybeBareSet:
             return HookResult(block=_BARE_SET_MESSAGE)
+        warning = [_TMP_WARNING] if _writes_literal_tmp(command) else []
         if fixed is None:
-            return None
-        return HookResult(updated_input={"command": fixed}, notes=[_ERREXIT_NOTE])
+            return HookResult(notes=warning) if warning else None
+        return HookResult(
+            updated_input={"command": fixed}, notes=[_ERREXIT_NOTE, *warning]
+        )
 
     @hookimpl
     def command_rules(self) -> list[CommandRule]:
