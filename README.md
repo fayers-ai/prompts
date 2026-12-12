@@ -129,7 +129,7 @@
 | src/llm\_prompts/github/contribute/landed.py                             |      122 |        2 |     98% |   279-280 |
 | src/llm\_prompts/github/contribute/listing.py                            |       77 |        1 |     99% |        50 |
 | src/llm\_prompts/github/contribute/models.py                             |       53 |        0 |    100% |           |
-| src/llm\_prompts/github/contribute/prs.py                                |       94 |        7 |     93% |116, 124, 126, 136-137, 179-180 |
+| src/llm\_prompts/github/contribute/prs.py                                |       99 |        7 |     93% |118, 126, 128, 138-139, 189-190 |
 | src/llm\_prompts/github/contribute/record.py                             |      155 |        7 |     95% |97, 100, 157, 168, 278-279, 342 |
 | src/llm\_prompts/github/contribute/repo\_sync.py                         |        3 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/skip.py                               |       25 |        0 |    100% |           |
@@ -327,6 +327,7 @@
 | tests/conftest.py                                                        |      582 |       26 |     96% |192, 407-408, 411, 414, 417, 428, 484, 567-578, 583-585, 603-604, 618, 687-691, 795, 1032, 1072, 1082, 1270, 1297 |
 | tests/contribute/optin/test\_issue\_repos\_opt\_in.py                    |       18 |        0 |    100% |           |
 | tests/contribute/test\_any\_repo.py                                      |      131 |        0 |    100% |           |
+| tests/contribute/test\_check\_tip\_receipt.py                            |       36 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
 | tests/contribute/test\_guard.py                                          |       26 |        0 |    100% |           |
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
@@ -502,7 +503,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **57511** | **1191** | **98%** |           |
+| **TOTAL**                                                                | **57552** | **1191** | **98%** |           |
 
 
 ## Setup coverage badge

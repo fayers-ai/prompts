@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_1d360ef70bb47944_pushing_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-12 23:08 +0000
+            created at 2026-12-12 23:10 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -294,15 +294,15 @@
     <p class="run run2"><span class="n"><a id="t212" href="#t212">212</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t213" href="#t213">213</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t214" href="#t214">214</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t215" href="#t215">215</a></span><span class="t"><span class="key">def</span> <span class="nam">_run_fingerprint</span><span class="op">(</span><span class="nam">toplevel</span><span class="op">:</span> <span class="nam">Path</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">str</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t216" href="#t216">216</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Return the tree fingerprint with the versions of the tools of each lockfile.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t215" href="#t215">215</a></span><span class="t"><span class="key">def</span> <span class="nam">_run_fingerprint</span><span class="op">(</span><span class="nam">toplevel</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">ref</span><span class="op">:</span> <span class="nam">str</span> <span class="op">|</span> <span class="key">None</span> <span class="op">=</span> <span class="key">None</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">str</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t216" href="#t216">216</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Return the fingerprint of the tree, or of ``ref``&#x27;s tree, with the versions of the tools of each lockfile.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t217" href="#t217">217</a></span><span class="t">    <span class="nam">tools</span> <span class="op">=</span> <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t218" href="#t218">218</a></span><span class="t">        <span class="nam">tool</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t219" href="#t219">219</a></span><span class="t">        <span class="key">for</span> <span class="nam">lockfile</span><span class="op">,</span> <span class="nam">lockfile_tools</span> <span class="key">in</span> <span class="nam">_LOCKFILE_TOOLS</span><span class="op">.</span><span class="nam">items</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t220" href="#t220">220</a></span><span class="t">        <span class="key">if</span> <span class="op">(</span><span class="nam">toplevel</span> <span class="op">/</span> <span class="nam">lockfile</span><span class="op">)</span><span class="op">.</span><span class="nam">exists</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t221" href="#t221">221</a></span><span class="t">        <span class="key">for</span> <span class="nam">tool</span> <span class="key">in</span> <span class="nam">lockfile_tools</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t222" href="#t222">222</a></span><span class="t">    <span class="op">]</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t223" href="#t223">223</a></span><span class="t">    <span class="key">return</span> <span class="nam">tree_fingerprint</span><span class="op">(</span><span class="nam">toplevel</span><span class="op">,</span> <span class="nam">tools</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t223" href="#t223">223</a></span><span class="t">    <span class="key">return</span> <span class="nam">tree_fingerprint</span><span class="op">(</span><span class="nam">toplevel</span><span class="op">,</span> <span class="nam">tools</span><span class="op">,</span> <span class="nam">ref</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t224" href="#t224">224</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t225" href="#t225">225</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t226" href="#t226">226</a></span><span class="t"><span class="key">def</span> <span class="nam">_run_key</span><span class="op">(</span><span class="nam">toplevel</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">directory</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">words</span><span class="op">:</span> <span class="nam">list</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">str</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -412,7 +412,7 @@
             <a class="nav" href="z_1d360ef70bb47944_pushing_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-12 23:08 +0000
+            created at 2026-12-12 23:10 +0000
         </p>
     </div>
 </footer>
