@@ -7,7 +7,7 @@ const CWD_SECTION = "cwd";
 const MOVED_SECTIONS = [CWD_SECTION];
 const BUILT_IN_SECTIONS = new Set(["preamble", "tools", "rules", "docs", "addendum", "project_context", "skills", CWD_SECTION]);
 // MCP extensions list their servers here and rewrite the list when a server connects or drops
-const LISTING_SECTIONS = new Set(["mcp_servers", "codemode", "human-mcp"]);
+export const LISTING_SECTIONS = new Set(["mcp_servers", "codemode", "human-mcp"]);
 export const FROZEN_SECTIONS = new Set([
 	...[...BUILT_IN_SECTIONS].filter((name) => !["tools", "rules", ...MOVED_SECTIONS].includes(name)),
 	...LISTING_SECTIONS,
@@ -143,7 +143,7 @@ export function moveCwdToFirstUserMessage(messages: Message[]): Message[] | unde
 	});
 }
 
-function foldsSystemMessages(model: { api?: string; compat?: object } | undefined): boolean {
+export function foldsSystemMessages(model: { api?: string; compat?: object } | undefined): boolean {
 	return (
 		model !== undefined &&
 		(model.api === "bedrock-converse-stream" ||

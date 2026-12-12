@@ -33,11 +33,19 @@ describe("cache miss notice", () => {
 		assert.equal(await ext.fire("tool_result", result), undefined);
 	});
 
-	test("names the changed sections of a system prompt change, and ignores frozen sections", async () => {
-		for (const [sections, expected] of [[{ tools: "t", rules: "r", mcp_servers: "m" }, "a system prompt change to tools and rules"], [{ mcp_servers: "m", skills: "s" }, "cause unknown"]] as const) {
+	test("names the changed sections of a system prompt change, and ignores sections the stabilizer drops", async () => {
+		const folds = { api: "bedrock-converse-stream" };
+		const cases = [
+			[folds, { tools: "t", rules: "r", mcp_servers: "m" }, "a system prompt change to tools and rules"],
+			[folds, { mcp_servers: "m", skills: "s", codemode: null }, "cause unknown"],
+			[folds, { skills: null }, "a system prompt change to skills"],
+			[{ api: "anthropic-messages", compat: { supportsMidConvoSystemMessages: true } }, { mcp_servers: "m" }, "a system prompt change to mcp_servers"],
+		] as const;
+		for (const [model, sections, expected] of cases) {
 			const branch: unknown[] = [{ type: "message", message: assistant(100_000, 40_000, 0) }, { type: "message", message: { role: "system", sections } }];
 			const ext = await loadExtension("cache-miss-notice");
 			ext.ctx.sessionManager.getBranch = () => branch as never;
+			(ext.ctx as { model?: unknown }).model = model;
 			await ext.fire("message_end", { message: assistant(1_000, 140_000, 1_000) });
 			const out = await ext.fire("tool_result", result);
 			assert.match(out.content[1].text, new RegExp(expected === "cause unknown" ? expected : `after ${expected}`));
