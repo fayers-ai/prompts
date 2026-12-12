@@ -442,6 +442,22 @@ class TestExternalRepoWrites:
         assert bool(result and result.block) is blocked
 
     @pytest.mark.parametrize(
+        ("owner", "blocked"), [("mine/*", False), ("acme/*", True)]
+    )
+    def test_graphql_mutation_reads_a_node_owned_by_an_account(
+        self, monkeypatch: pytest.MonkeyPatch, owner: str, blocked: bool
+    ) -> None:
+        monkeypatch.setattr(
+            subprocess,
+            "run",
+            lambda *_a, **_k: subprocess.CompletedProcess([], 0, f"{owner}\n"),
+        )
+        result = corrected(
+            "gh api graphql -f query='mutation($i:ID!){updateProjectV2ItemFieldValue(input:{itemId:$i}){clientMutationId}}' -f i=PVTI_lADOabcdef12"
+        )
+        assert bool(result and result.block) is blocked
+
+    @pytest.mark.parametrize(
         ("stdout", "repo"),
         [("mine/prompts\n", "mine/prompts"), ("PlanningStatus\n", ""), ("", None)],
     )

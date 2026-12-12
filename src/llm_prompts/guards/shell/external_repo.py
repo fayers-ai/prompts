@@ -43,9 +43,21 @@ _REMOTE_URL = re.compile(
 )
 _HOST_FLAG = re.compile(r"--hostname=(.+)")
 _NODE_ID = re.compile(r"\b[A-Za-z]{1,6}_[\w-]{8,}")
+_REPO_FIELDS = (
+    "...on Issue{repository{nameWithOwner}}...on PullRequest{repository{nameWithOwner}}"
+)
+_OWNER_FIELDS = "owner{...on Organization{login}...on User{login}}"
 _NODE_QUERY = (
-    "query($i:ID!){node(id:$i){__typename ...on Issue{repository{nameWithOwner}}"
-    "...on PullRequest{repository{nameWithOwner}}}}"
+    f"query($i:ID!){{node(id:$i){{__typename {_REPO_FIELDS}"
+    f"...on Repository{{nameWithOwner}}...on ProjectV2{{{_OWNER_FIELDS}}}"
+    f"...on ProjectV2Item{{content{{{_REPO_FIELDS}}}project{{{_OWNER_FIELDS}}}}}"
+    f"...on ProjectV2FieldCommon{{project{{{_OWNER_FIELDS}}}}}}}}}"
+)
+_NODE_REPO = (
+    ".data.node | .repository.nameWithOwner // .nameWithOwner"
+    " // .content.repository.nameWithOwner"
+    ' // ((.owner.login // .project.owner.login) | select(.) | "\\(.)/*")'
+    " // .__typename"
 )
 _MUTATION = re.compile(r"\bmutation\b")
 _VARIABLE = re.compile(r"\$(?:(\w+)|\{(\w+)\})")
@@ -166,7 +178,10 @@ def _node_ids(words: list[str]) -> list[str] | None:
 
 
 def _node_repo(node_id: str) -> str | None:
-    """Look up the `owner/repo` of the issue or PR with the node ID.
+    """Look up the `owner/repo` of the node with the node ID.
+
+    A project, project item without content or project field resolves to
+    `owner/*` for the account that owns the project.
 
     Returns:
         The repo, "" for a node with no repo (such as a status), or None
@@ -183,7 +198,7 @@ def _node_repo(node_id: str) -> str | None:
                 "-f",
                 f"i={node_id}",
                 "--jq",
-                ".data.node | .repository.nameWithOwner // .__typename",
+                _NODE_REPO,
             ],
             capture_output=True,
             text=True,
@@ -192,7 +207,7 @@ def _node_repo(node_id: str) -> str | None:
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
-    if re.fullmatch(r"[\w.-]+/[\w.-]+", out):
+    if re.fullmatch(r"[\w.-]+/(?:[\w.-]+|\*)", out):
         return out
     return "" if re.fullmatch(r"\w+", out) else None
 
