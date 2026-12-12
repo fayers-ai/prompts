@@ -109,6 +109,7 @@ def test_check_prints_values_with_defaults(
         "watcher.yappiness = false (default)\n"
         "watcher.yappiness_model =  (default)\n"
         "watcher.yappiness_budget_usd = 0.0 (default)\n"
+        "watcher.yappiness_block = false (default)\n"
         "session.compact_turns = 300 (default)\n"
         "session.compact_minutes = 120 (default)\n"
         "session.compact_tokens = 300000 (default)\n"

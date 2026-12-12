@@ -88,6 +88,7 @@ def yappiness_watcher(model: str | None = None) -> dict[str, Any]:
         "yappinessWatcher": configured("watcher.yappiness") or None,
         "yappinessWatcherModel": model or configured("watcher.yappiness_model") or None,
         "yappinessWatcherBudgetUsd": configured("watcher.yappiness_budget_usd") or None,
+        "yappinessWatcherBlock": configured("watcher.yappiness_block") or None,
     }
 
 

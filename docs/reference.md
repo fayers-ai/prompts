@@ -330,7 +330,7 @@ agreeability = true
 agreeability_model = "<provider>/<id>"
 ```
 
-The built-in yappiness watcher flags parts of the lead's reply that the user did not ask for and does not need to decide, answer or do (`yappy_reply`), such as a long status recap or a narrated process. It sends the lead a note and does not block the reply. `watcher.yappiness = true` turns it on, on `watcher.yappiness_model`, and `watcher.yappiness_budget_usd` caps its spend. It reads each turn's user message and the lead's replies, and works whether or not `output.no_yap` is on:
+The built-in yappiness watcher flags parts of the lead's reply that the user did not ask for and does not need to decide, answer or do (`yappy_reply`), such as a long status recap or a narrated process. It sends the lead a note and does not block the reply, unless `watcher.yappiness_block = true` makes each turn wait for the watcher and hand a flagged reply back to the lead to rewrite shorter in the same turn. `watcher.yappiness = true` turns it on, on `watcher.yappiness_model`, and `watcher.yappiness_budget_usd` caps its spend. It reads each turn's user message and the lead's replies, and works whether or not `output.no_yap` is on:
 
 ```toml
 [watcher]

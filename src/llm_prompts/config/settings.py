@@ -366,6 +366,13 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "watcher",
+        "yappiness_block",
+        False,
+        "Make the yappiness watcher hold a flagged reply until the lead rewrites it shorter in the same turn. It adds the watcher call's wait to each turn.",
+        rendered=True,
+    ),
+    Setting(
         "session",
         "compact_turns",
         300,
