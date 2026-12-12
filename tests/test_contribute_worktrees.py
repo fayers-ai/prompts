@@ -5440,3 +5440,67 @@ def test_an_open_pr_branch_whose_worktree_is_gone_is_kept_and_copied_into_main(
     assert [e.branch for e in project.entries()] == ["feat/a"]
     assert project.main_subjects() == ["feat: a"]
     assert "worktree is gone; forgotten" not in capsys.readouterr().out
+
+
+def _push_from_other_clone(project: Project, commits: dict[str, str]) -> None:
+    """Push one commit per file, subject to content, from a second clone."""
+    other = project.root / "squasher"
+    subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
+    for subject, name in commits.items():
+        project.commit(other, name, name[0] + "\n", subject)
+    git(other, "push", "-q", "origin", "main")
+
+
+def test_sync_resets_main_to_origin_when_its_extra_commits_are_copies_of_upstream_commits(
+    project: Project,
+) -> None:
+    project.commit(project.repo, "a.txt", "a\n", "feat: a")
+    project.commit(project.repo, "b.txt", "b\n", "feat: b")
+    _push_from_other_clone(project, {"feat: a (#7)": "a.txt", "feat: b (#8)": "b.txt"})
+    old = git(project.repo, "rev-parse", "main")
+
+    assert project.run(apply=True) == 0
+
+    assert project.main_subjects() == []
+    assert git(project.repo, "rev-parse", "main") == git(
+        project.repo, "rev-parse", "origin/main"
+    )
+    assert (
+        git(project.repo, "rev-parse", f"llm-prompts/pre-reset-main-{old[:12]}") == old
+    )
+
+
+def test_sync_keeps_main_when_one_extra_commit_is_not_upstream(
+    project: Project,
+) -> None:
+    project.commit(project.repo, "a.txt", "a\n", "feat: a")
+    project.commit(project.repo, "b.txt", "b\n", "feat: b")
+    _push_from_other_clone(project, {"feat: a (#7)": "a.txt"})
+
+    assert project.run(apply=True) == 0
+
+    assert "feat: b" in project.main_subjects()
+
+
+def test_sync_resets_main_to_origin_when_one_upstream_squash_holds_all_its_extra_commits(
+    project: Project,
+) -> None:
+    project.commit(project.repo, "a.txt", "a\n", "feat: a")
+    project.commit(project.repo, "b.txt", "b\n", "feat: b")
+    other = project.root / "squasher"
+    subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
+    (other / "a.txt").write_text("a\n")
+    git(other, "add", "a.txt")
+    project.commit(other, "b.txt", "b\n", "feat: a and b (#7)")
+    git(other, "push", "-q", "origin", "main")
+    old = git(project.repo, "rev-parse", "main")
+
+    assert project.run(apply=True) == 0
+
+    assert project.main_subjects() == []
+    assert git(project.repo, "rev-parse", "main") == git(
+        project.repo, "rev-parse", "origin/main"
+    )
+    assert (
+        git(project.repo, "rev-parse", f"llm-prompts/pre-reset-main-{old[:12]}") == old
+    )

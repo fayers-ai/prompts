@@ -31,7 +31,7 @@ from .. import home
 from ..common import telemetry
 from ..common.exit_reason import ExitReason
 from ..common.jsonfile import write_json_atomic
-from ..git import main_sync, worktrees
+from ..git import main_sync, reset_upstream, worktrees
 from ..git.replay import rebuild
 from ..git.conflict.base import base_conflict
 from ..git.network import (
@@ -2877,6 +2877,14 @@ class _RepoSync:
         recorded = {
             e.copied: e.branch for e in self.entries if e.copied and self.merged(e)
         }
+        if (
+            self.apply
+            and not any(e.copied for e in self.entries)
+            and not _contains(self.repo, self.main_base, "refs/heads/main")
+            and (reset := reset_upstream.reset_message(self.repo, self.main_base))
+        ):
+            _refs_moved()
+            print(f"{self.label}{reset}")
         try:
             self.check_unselected_copies()
             swaps, drops, copies, adds, merged, earlier = _main_changes(
