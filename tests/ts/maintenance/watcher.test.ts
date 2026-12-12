@@ -13,13 +13,13 @@ const FINDINGS = {
 	memory_candidates: [{ quote: "always use uv", confidence: 0.8 }],
 };
 
-async function load(forks: object, held = false, cost?: object, text = JSON.stringify(FINDINGS), usage: object = { input: 120, output: 30, cost: { total: 0.01 } }) {
+async function load(forks: object, held = false, cost?: object, text = JSON.stringify(FINDINGS), usage: object = { input: 120, output: 30, cost: { total: 0.01 } }, stopReason = "stop") {
 	const agentDir = tempDir("watcher-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
 	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance: true, ...forks }));
 	const calls: { model: unknown; context: { systemPrompt: string; messages: { content: string }[] }; options: { maxTokens?: number; cacheRetention?: string } }[] = [];
 	const releases: (() => void)[] = [];
-	const reply = { stopReason: "stop", content: [{ type: "text", text }], usage };
+	const reply = { stopReason, content: [{ type: "text", text }], usage };
 	const modelRegistry = {
 		find: (provider: string, id: string) => ({ provider, id, ...(cost && { cost }) }),
 		streamSimple: (model: unknown, context: any, options: any) => (
@@ -196,6 +196,14 @@ describe("maintenance watcher", () => {
 			outcomes.push(...reports().map((each: any) => each.outcome));
 		}
 		assert.deepEqual(outcomes, ["clean", "failed"]);
+	});
+
+	test("names the token cap, not invalid JSON, for a reply cut off at the cap, and limits each quote's length", async () => {
+		const { turn, reports, calls, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, false, undefined, '{"ignored_issue": {"quote": "aaa', undefined, "length");
+		await turn("first");
+		assert.equal((reports() as any[])[0].outcome, "failed");
+		assert.match((await note())!, /call failed: the reply hit the 1000-token cap/);
+		assert.match(calls[0]!.context.systemPrompt, /at most 200 characters/);
 	});
 
 	test("reports a call the budget skipped", async () => {
