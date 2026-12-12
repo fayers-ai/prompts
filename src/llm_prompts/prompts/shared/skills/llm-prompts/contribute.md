@@ -66,5 +66,5 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 - Title: first commit's subject plus `(+N more)`. A multi-commit PR MUST set `--title B "TEXT"`.
 - Description: at most 3 short full-sentence WHAT/WHY bullets per section, no HOW, process notes or restated title/diff.
 - MUST post an eagle-vision plan dir you used or the user names once as a PR comment:
-  `uv run --script "{{SKILL_ABS_DIR}}/../eagle-vision/focus.py" comment <dir> | gh pr comment <pr> --body-file -`. MUST NOT put it in the description.
+  `uv run --script "{{SKILL_DIR}}/../eagle-vision/focus.py" comment <dir> | gh pr comment <pr> --body-file -`. MUST NOT put it in the description.
 - A comment on a PR's state MUST first re-read it: `watch gh-pr <n> --until ci`.
