@@ -351,11 +351,15 @@ def run(hold: Sequence[str] = ()) -> None:
 
 
 def _script() -> str:
-    """Return the ``llm-prompts`` console script of this install, which ``update`` can re-exec."""
-    beside = Path(sys.executable).with_name("llm-prompts")
-    return (
-        str(beside) if beside.exists() else shutil.which("llm-prompts") or "llm-prompts"
-    )
+    """Return the ``fai-prompts`` console script of this install, which ``update`` can re-exec.
+
+    Falls back to the old ``llm-prompts`` script of an install that predates it.
+    """
+    for name in ("fai-prompts", "llm-prompts"):
+        beside = Path(sys.executable).with_name(name)
+        if beside.exists():
+            return str(beside)
+    return shutil.which("fai-prompts") or shutil.which("llm-prompts") or "fai-prompts"
 
 
 def start(

@@ -14,7 +14,8 @@ dependencies = [
 ]
 
 [project.scripts]
-llm-prompts = "llm_prompts.cli:main"
+fai-prompts = "llm_prompts.cli:main"
+llm-prompts = "llm_prompts.cli:main_deprecated"
 
 [build-system]
 requires = ["hatchling"]

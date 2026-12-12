@@ -699,7 +699,7 @@ def test_the_update_runs_through_a_script_that_can_restart_itself(
     auto_update.run()
     [argv] = [argv for argv, _ in fake_subprocess.calls if _is_update(argv)]
     script = Path(argv[0])
-    assert script.name == "llm-prompts" and os.access(script, os.X_OK)
+    assert script.name == "fai-prompts" and os.access(script, os.X_OK)
 
 
 _CHILD_TAKES_LOCK = (
