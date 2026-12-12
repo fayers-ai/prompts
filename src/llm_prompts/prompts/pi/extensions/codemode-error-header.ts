@@ -30,12 +30,19 @@ const MCP_REJECT = 'async(a)=>{const r=await f.call(t,a);if(r?.isError!==true)re
 const SHADOW_TOOLS = `;const tools=new Proxy({},{has:(_,p)=>p in globalThis.tools,ownKeys:()=>Reflect.ownKeys(globalThis.tools),getOwnPropertyDescriptor:(_,p)=>{const d=Reflect.getOwnPropertyDescriptor(globalThis.tools,p);return d&&{...d,configurable:true}},get:(_,p)=>{const t=globalThis.tools,f=t[p];return typeof p==="string"&&p.startsWith("mcp__")&&typeof f==="function"?${MCP_REJECT}:f}});`;
 
 type Block = { type: string; text?: string };
-type Schema = { type?: string; items?: Schema; anyOf?: Schema[]; oneOf?: Schema[] };
+type Schema = { type?: string; items?: Schema; anyOf?: Schema[]; oneOf?: Schema[]; properties?: Record<string, Schema>; required?: string[] };
+const SHAPE_DEPTH = 3;
 type ToolInfo = { name: string; parameters?: { properties?: Record<string, Schema>; required?: string[] } };
 
-function typeName(schema: Schema | undefined): string | undefined {
-	const union = (schema?.anyOf ?? schema?.oneOf)?.map(typeName).filter(Boolean).join(" | ");
-	return union || (schema?.type === "array" ? `${typeName(schema.items) ?? "unknown"}[]` : schema?.type);
+/** The type of a schema, expanding object fields as `{name*, other: type}` (`*` marks a required field) to SHAPE_DEPTH levels. */
+function typeName(schema: Schema | undefined, depth = SHAPE_DEPTH): string | undefined {
+	const union = (schema?.anyOf ?? schema?.oneOf)?.map((each) => typeName(each, depth)).filter(Boolean).join(" | ");
+	if (union) return union;
+	if (schema?.type === "array") return `${typeName(schema.items, depth) ?? "unknown"}[]`;
+	const fields = Object.entries(schema?.properties ?? {});
+	if (depth <= 0 || fields.length === 0 || (schema?.type !== undefined && schema.type !== "object")) return schema?.type;
+	const needed = new Set(schema?.required ?? []);
+	return `{${fields.map(([key, field]) => [needed.has(key) ? `${key}*` : key, typeName(field, depth - 1)].filter((part, i) => i === 0 || (part && part !== "string")).join(": ")).join(", ")}}`;
 }
 
 export function prependToScript(code: string, snippet: string): string {
@@ -70,6 +77,8 @@ function closestTools(missing: string, names: Set<string>): string[] {
 function missingToolHint(error: string, code: unknown, tools: ToolInfo[]): string[] {
 	if (!/^TypeError: .*not a function/.test(error) || typeof code !== "string") return [];
 	const names = new Set(tools.map((tool) => tool.name));
+	const namespaced = [...code.matchAll(/\btools\.(mcp__\w+?)\.(\w+)\s*\(/g)].find((match) => names.has(`${match[1]}__${match[2]}`));
+	if (namespaced) return [`Hint: tools.${namespaced[1]}.${namespaced[2]} does not exist: call the flat name tools.${namespaced[1]}__${namespaced[2]}(...).`];
 	const missing = [...code.matchAll(/\btools\.(\w+)\s*\(/g)].map((match) => match[1]).find((name) => !names.has(name));
 	if (!missing) return [];
 	const scope = /^mcp__.+?__/.exec(missing)?.[0] ?? "";
