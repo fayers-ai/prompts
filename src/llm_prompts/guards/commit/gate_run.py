@@ -212,15 +212,15 @@ def _test_gate(
     )
 
 
-def _run_fingerprint(toplevel: Path) -> str:
-    """Return the tree fingerprint with the versions of the tools of each lockfile."""
+def _run_fingerprint(toplevel: Path, ref: str | None = None) -> str:
+    """Return the fingerprint of the tree, or of ``ref``'s tree, with the versions of the tools of each lockfile."""
     tools = [
         tool
         for lockfile, lockfile_tools in _LOCKFILE_TOOLS.items()
         if (toplevel / lockfile).exists()
         for tool in lockfile_tools
     ]
-    return tree_fingerprint(toplevel, tools)
+    return tree_fingerprint(toplevel, tools, ref)
 
 
 def _run_key(toplevel: Path, directory: str, words: list[str]) -> str:
