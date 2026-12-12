@@ -20,6 +20,11 @@ const BUILT_IN = [
 		flags: {
 			ignored_issue: "a problem the turn raised that no later step acted on.",
 			setup_problem: "a fault in the agent's tools, hooks, prompts or memory, not in the user's code.",
+			wasted_call: "a tool call that repeated an earlier call, or split one result across calls (a next slice, offset or page), where one call would have done.",
+			reread: "output the agent fetched again although it was already in context.",
+			wide_read: "a read, search or output far wider than the step used, such as a whole file or log where a pattern or range would do.",
+			serial_calls: "independent calls run one after another that one batched call or script could have run together.",
+			slow_step: "a step that took much longer than it needed, such as a full test suite while iterating, a repeated build, or a wait that a watch or background process would have covered.",
 		},
 	},
 	{
