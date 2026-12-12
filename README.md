@@ -95,7 +95,7 @@
 | src/llm\_prompts/config/editor/rows.py                                   |      109 |        9 |     92% |62, 74, 88, 122, 152, 157-158, 188, 192 |
 | src/llm\_prompts/config/file.py                                          |       12 |        0 |    100% |           |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      101 |        1 |     99% |       481 |
+| src/llm\_prompts/config/settings.py                                      |      101 |        1 |     99% |       488 |
 | src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |75, 105, 137-140, 150-151, 458-460, 539, 597, 601, 636, 671, 706, 713-714, 726, 735, 738, 752, 776-780, 784, 787, 810, 820-821 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -166,8 +166,9 @@
 | src/llm\_prompts/guards/receipts.py                                      |      208 |       12 |     94% |83, 85, 93, 96-99, 108, 181, 189, 329-330 |
 | src/llm\_prompts/guards/review\_limit.py                                 |       93 |        7 |     92% |52-53, 127-128, 169-170, 184 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/shell/external\_repo.py                          |       89 |        5 |     94% |64, 99, 135, 178-179 |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
-| src/llm\_prompts/guards/shell\_rules.py                                  |      162 |        7 |     96% |133, 189, 199-200, 221-222, 293 |
+| src/llm\_prompts/guards/shell\_rules.py                                  |      163 |        7 |     96% |134, 190, 200-201, 222-223, 300 |
 | src/llm\_prompts/home.py                                                 |      168 |        9 |     95% |52, 188, 206, 221, 227, 324-325, 353, 373 |
 | src/llm\_prompts/hooks/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/gates/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
@@ -431,7 +432,7 @@
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      675 |        0 |    100% |           |
 | tests/test\_shared\_tool\_paths.py                                       |       66 |        0 |    100% |           |
-| tests/test\_shell\_rules.py                                              |      104 |        0 |    100% |           |
+| tests/test\_shell\_rules.py                                              |      167 |        0 |    100% |           |
 | tests/test\_size\_guard.py                                               |      171 |        0 |    100% |           |
 | tests/test\_size\_report.py                                              |      254 |        0 |    100% |           |
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
@@ -464,7 +465,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **55639** |  **984** | **98%** |           |
+| **TOTAL**                                                                | **55792** |  **989** | **98%** |           |
 
 
 ## Setup coverage badge
