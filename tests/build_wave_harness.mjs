@@ -5,39 +5,21 @@
 // lines the script would print, or to a list of such lists for successive calls.
 // shell replaces every runner script (an unmapped label is an error), stub only the mapped labels.
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, openSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
-const MAX_WAITS = 6
 
 const { script, args, scenario = {} } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const source = readFileSync(script, 'utf8').replace('export const meta', 'const meta')
 const calls = []
 const errors = []
 
-const logSize = file => (existsSync(file) ? statSync(file).size : 0)
-
-const COMMAND = /^cd (\S+) && bash (\S+\.sh)(?: (\S+))? (>>?) (\S+\.log) 2>&1$/
-
-const exec = ([, cwd, file, step, mode, log]) => new Promise(resolve => {
-  const out = openSync(log, mode === '>' ? 'w' : 'a')
-  spawn('bash', step ? [file, step] : [file], { cwd, stdio: ['ignore', out, out] })
+const exec = command => new Promise(resolve => {
+  spawn('bash', ['-c', command], { stdio: 'ignore' })
     .on('error', () => resolve(1))
-    .on('close', code => { closeSync(out); resolve(code ?? 1) })
+    .on('close', code => resolve(code ?? 1))
 })
-
-const runCommand = async (command, repeat) => {
-  const parts = command.match(COMMAND)
-  const log = parts[5]
-  const waiting = repeat && parts[3] === 'wait' ? new RegExp(`^${repeat}`, 'm') : null
-  for (let waits = 0; waits <= MAX_WAITS; waits++) {
-    const before = logSize(log)
-    const code = await exec(parts)
-    if (code !== 0 || !waiting?.test(readFileSync(log, 'utf8').slice(before))) return code
-  }
-  return 0
-}
 
 const replayed = {}
 
@@ -56,13 +38,12 @@ const runner = async (prompt, label) => {
   const prefixes = [...prompt.match(/starts with (.*), verbatim/)[1].matchAll(/"([^"]*)"/g)].map(m => m[1])
   const replies = scenario.shell ?? (scriptedKey(label, scenario.stub ?? {}) === undefined ? null : scenario.stub)
   if (replies) return { lines: scripted(label, replies).filter(l => prefixes.some(p => l.startsWith(p))) }
-  const file = prompt.match(/to (\S+\.sh) with the Write tool/)[1]
-  const commands = [...prompt.matchAll(/^ {3}(cd \S+ && bash .*)$/gm)].map(m => m[1])
-  mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, `${prompt.slice(prompt.indexOf('\n\n', prompt.indexOf('3. Read')) + 2)}\n`)
-  const repeat = prompt.match(/while it prints a line starting with "(\w+)"/)?.[1]
-  for (const command of commands) if (await runCommand(command, repeat) !== 0) break
-  const log = `${file.replace(/\.sh$/, '')}.log`
+  const commands = [...prompt.matchAll(/^ {3}(cd \S+ && .*)$/gm)].map(m => m[1])
+  const file = prompt.match(/to (\S+\.sh) with the Write tool/)?.[1]
+  const log = file ? file.replace(/\.sh$/, '.log') : commands[0].match(/ (\S+\.log) 2>&1$/)[1]
+  mkdirSync(dirname(log), { recursive: true })
+  if (file) writeFileSync(file, `${prompt.slice(prompt.indexOf('\n\n', prompt.indexOf('3. Read')) + 2)}\n`)
+  for (const command of commands) if (await exec(command) !== 0) break
   const lines = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(l => prefixes.some(p => l.startsWith(p))) : []
   return { lines }
 }

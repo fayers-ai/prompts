@@ -26,26 +26,19 @@ if (!Number.isInteger(WAVE) || WAVE < 1 || ![PLAN, SKILL].every(p => typeof p ==
 const FOCUS = `uv run --script "${SKILL}/focus.py"`
 const ROOT = `/tmp/eagle-vision${PLAN}`
 const LOGS = `${ROOT}/wave-${WAVE}/${STAMP}`
-const MAX_FIX_ROUNDS = 2
+const MAX_FIX_ROUNDS = 1
 const MAX_TEST_ATTEMPTS = 2
 const DEFAULT_BUILD_CAP = 4
 const IDLE_LOW = 10
 const IDLE_HIGH = 30
 const WAIT_SECONDS = 540
 const POLL_SECONDS = 1
-const MAX_WAITS = 6
 const MAX_DETAILS = 15
 const RUNNER = 'eagle-vision-runner-haiku-low'
 const ERR_RE = '^(FAIL|FAILED|ERROR)[ :]|: error:|Error:|error TS[0-9]+'
 const TEST_PATH_RE = '[ /](tests?|tst|__tests__)/|[ /]test_[^/ ]+[.]py|_test[.](py|go)$|[.](test|spec)[.][jt]sx?$'
 const NODE_RE = /^([a-z0-9-]+\/)?[a-z0-9-]+$/
-const GATE_STEPS = ['sync', 'deps', 'build', 'lint', 'check', 'commit']
-const PROBE_STEPS = ['add', 'sync', 'deps', 'build', 'smoke', 'baseline']
-const TESTS_STEPS = ['files', 'build', 'collect']
-const SHORT_STEPS = ['add', 'sync', 'commit', 'files', 'collect']
 const nextBuildCap = (idle, cap, max) => !/^\d+$/.test(idle) ? cap : idle < IDLE_LOW ? Math.max(1, cap - 1) : idle > IDLE_HIGH ? Math.min(max, cap + 1) : cap
-const isLongStep = s => !SHORT_STEPS.includes(s)
-const withWaits = steps => steps.flatMap(s => isLongStep(s) ? [s, 'wait'] : [s])
 
 const STR = { type: 'string' }
 const STRS = { type: 'array', items: STR }
@@ -71,8 +64,6 @@ const HOOKS = [
   `EV_PLAN="${PLAN}"; EV_ROOT="${ROOT}"`,
   '# EV_TARGET: the branch nodes merge onto, in every repo',
   'EV_TARGET=main',
-  '# EV_LINT_RE: matches a lint finding line, <path>:<line>[:<col>]: <message>',
-  "EV_LINT_RE='^[^ :]+:[0-9]+(:[0-9]+)?: '",
   '# ev_repo <dir>: print the main checkout path of plan dir <dir> (. for a bare node id)',
   'ev_repo() { ( cd "$EV_PLAN/$1" && git rev-parse --show-toplevel ); }',
   '# ev_worktree_add <name> <dir>: create the node worktree at $EV_TARGET unless it exists',
@@ -81,26 +72,14 @@ const HOOKS = [
   'ev_worktree_paths() { echo "$2 $(ev_repo "$2")-ev/$1"; }',
   '# ev_worktree_remove <name> <dir>: remove the node worktree and its branch',
   'ev_worktree_remove() { local r; r=$(ev_repo "$2") || return 1; ( cd "$r" && git worktree remove "$r-ev/$1" && git branch -d "ev/$1" ); }',
-  '# ev_deps <name> <dir>: install the node checkout\'s dependencies; non-zero fails',
-  'ev_deps() { :; }',
-  '# ev_build <name> <dir>: build the node checkout; non-zero fails',
-  'ev_build() { :; }',
-  '# ev_smoke <name> <dir>: smoke-test the built probe checkout, e.g. collect its tests; non-zero fails',
-  'ev_smoke() { :; }',
-  '# ev_lint <name> <dir>: print one finding line per lint finding in the node checkout, exit non-zero if there is any',
-  'ev_lint() { :; }',
-  '# ev_wave_build <dir>=<sha> ...: build the merged target after the merge, <sha> being its tip before the merge; non-zero is red',
-  'ev_wave_build() { :; }',
   '# ev_subject <id>: print the commit subject of node <id>',
   'ev_subject() { local t=feat; case "${1##*/}" in fix-*) t=fix ;; esac; case "$1" in */*) echo "$t(${1%%/*}): ${1##*/}" ;; *) echo "$t: $1" ;; esac; }',
 ]
 
 const FUNCS = [
   'ev_pkg() { ev_worktree_paths "$1" "$2" | { read -r _ p; echo "$p"; }; }',
-  'ev_fp() { local l p; while read -r l p; do echo "$l $(cd "$p" && git rev-parse "$EV_TARGET")"; done < <(ev_worktree_paths "$1" "$2") | git hash-object --stdin; }',
   'ev_sync() { local l p; while read -r l p; do ( cd "$p" || { echo "SYNC_FAIL $l missing $p"; exit 0; }; git merge-base --is-ancestor "$EV_TARGET" HEAD && exit 0; if git merge-base --is-ancestor HEAD "$EV_TARGET"; then git merge -q --ff-only "$EV_TARGET" > /dev/null 2>&1 || echo "SYNC_FAIL $l local changes overlap $EV_TARGET"; else echo "SYNC_SKIP $l has node commits"; fi ) < /dev/null; done < <(ev_worktree_paths "$1" "$2"); }',
   'ev_rows() { local l p b; while read -r l p; do ( cd "$p" 2> /dev/null && b=$(git branch --show-current) && echo "ROW $1 $l $p ${b:--} $(git rev-parse HEAD) $(git rev-parse "$EV_TARGET") $(git rev-list --count "$EV_TARGET"..HEAD) $(git status --porcelain | wc -l | tr -d " ")" || echo "ROW_MISSING $1 $l" ); done < <(ev_worktree_paths "$1" "$2"); }',
-  'ev_norm() { local ps=() l p x; while read -r l p; do ps+=("$p/"); done < <(ev_worktree_paths "$1" "$2"); grep -E "$EV_LINT_RE" | while IFS= read -r x; do for p in "${ps[@]}"; do x=${x//"$p"/}; done; printf "%s\\n" "$x"; done | sed -E "s/:[0-9]+(:[0-9]+)?:/:/" | sort -u; }',
   'ev_keep() { local l p; while read -r l p; do cd "$p" 2> /dev/null || { echo "nocd $l"; return; }; [ -z "$(git status --porcelain)" ] || { echo "dirty $l"; return; }; git merge-base --is-ancestor HEAD "$EV_TARGET" || { echo "notontarget $l"; return; }; done < <(ev_worktree_paths "$1" "$2"); }',
 ]
 
@@ -115,15 +94,25 @@ const COMMON = [
   'Search large files and logs with grep or rg via Bash, or a bounded Read, never whole. There is no Grep or Glob tool.',
 ].join('\n')
 
-const scriptPrompt = (task, file, steps, prefixes, script, repeat) => `${COMMON}
+const readStep = (file, prefixes) => `3. Read ${file}.log. Return in lines every line that starts with ${prefixes.map(p => `"${p}"`).join(' or ')}, verbatim and in order. Do not interpret, fix or retry anything.`
+
+const scriptPrompt = (task, file, steps, prefixes, script) => `${COMMON}
 
 Your task: ${task}. Edit no file except ${file}.sh.
 1. Write the script below verbatim to ${file}.sh with the Write tool.
-2. Run these commands in order, one per shell call (timeout 600000 ms). Stop after the first one that exits non-zero or times out; never re-run one${repeat ? `, except "wait": run it again, appending with >>, while it prints a line starting with "${repeat}" (at most ${MAX_WAITS} runs)` : ''}.
+2. Run these commands in order, one per shell call (timeout 600000 ms). Stop after the first one that exits non-zero or times out; never re-run one.
 ${steps.map((s, i) => `   cd ${ROOT} && bash ${file}.sh${s ? ` ${s}` : ''} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
-3. Read ${file}.log. Return in lines every line that starts with ${prefixes.map(p => `"${p}"`).join(' or ')}, verbatim and in order. Do not interpret, fix or retry anything.
+${readStep(file, prefixes)}
 
 ${[...PRELUDE, ...script].join('\n')}`
+
+// Runs focus.py subcommands, which hold the shell and print the markers
+const focusPrompt = (task, file, cmds, prefixes) => `${COMMON}
+
+Your task: ${task}. Edit no file.
+Run these commands in order, one per shell call (timeout 600000 ms). Stop after the first one that exits non-zero or times out; never re-run one.
+${cmds.map((c, i) => `   cd ${ROOT} && mkdir -p ${LOGS} && ${c} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
+${readStep(file, prefixes)}`
 
 // Case statement over steps: each step needs the one before it; long steps run in the background and are collected by "wait"
 const steppedScript = (prefix, L, steps, isLong, arm, head = []) => {
@@ -216,22 +205,15 @@ const testWriterPrompt = (n, emptyLog) => `${COMMON}
 
 Your task: write the acceptance tests for plan node ${n.id} in ${n.pkgDir} (a git worktree). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once: it prints the plan, the node brief and its dependencies' outputs. Write one test per user-facing goal and no others, where and how the brief and the package's existing tests say; reuse existing fixtures. Edit only test files in the node's Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Do not write implementation code, run builds or tests, or commit. A criterion the node's test command checks without a new test (e.g. a docs-only node) needs none - say which in notes. Return the test files you wrote or changed.${emptyLog ? ` Your previous tests were not selected by the node's test command (log ${emptyLog}; search it, don't read it whole): make the command select them.` : ''}`
 
-const testsScript = (n, attempt) => {
-  const L = `${LOGS}/tests-${n.name}-${attempt}`
-  return steppedScript('TESTS', L, TESTS_STEPS, isLongStep, (s, state) => ({
-    files: [
-      `  cd "${n.pkgDir}" || ${state(`nocd ${n.pkgDir}`)}`,
-      `  if git status --porcelain < /dev/null | grep -Eq '${TEST_PATH_RE}'; then echo TESTS_OK; else echo TESTS_MISSING; exit 1; fi`,
-    ],
-    build: [`  ev_build ${n.name} ${n.dir} > "${L}-build.log" 2>&1 < /dev/null || ${state(`build failed ${L}-build.log`)}`],
-    collect: [
-      `  cd "${n.pkgDir}" || ${state(`nocd ${n.pkgDir}`)}`,
-      `  if ${FOCUS} collect "${PLAN}" ${n.id} > "${L}-collect.log" 2>&1 < /dev/null; then echo TESTS_COLLECTED; else echo "TESTS_EMPTY ${L}-collect.log"; exit 1; fi`,
-    ],
-  })[s])
-}
+const nodeArgs = (n, attempt) => `"${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP} --attempt ${attempt}`
 
-const testsCheckPrompt = (n, attempt) => scriptPrompt(`check that the test writer left a changed or added test file that the node's test command selects, in the worktree of plan node ${n.id} (attempt ${attempt})`, `${LOGS}/tests-${n.name}-${attempt}`, withWaits(TESTS_STEPS), ['TESTS_'], testsScript(n, attempt), 'TESTS_WAIT')
+const testsCheckPrompt = (n, attempt) => focusPrompt(`check that the test writer left a changed or added test file that the node's test command selects, in the worktree of plan node ${n.id} (attempt ${attempt})`, `${LOGS}/tests-${n.name}-${attempt}`, [`${FOCUS} tests ${nodeArgs(n, attempt)}`], ['TESTS_'])
+
+const IDLE = `if [ "$(uname)" = Darwin ]; then echo "GATE_IDLE $(iostat -c 2 -w 1 | awk 'END{print $6}')"; fi`
+
+const gatePrompt = (n, attempt) => focusPrompt(`gate plan node ${n.id} (attempt ${attempt})`, `${LOGS}/gate-${n.name}-${attempt}`, [IDLE, `${FOCUS} gate ${nodeArgs(n, attempt)}`], ['GATE_'])
+
+const probePrompt = p => focusPrompt(`prove the toolchain builds and smoke-tests, and record the lint baseline, in the persistent probe worktree of plan dir ${p.dir}`, `${LOGS}/probe-${p.name}`, [`{ ${FOCUS} probe "${PLAN}" ${p.dir} --wave ${WAVE} --stamp ${STAMP}; echo "GATE_EXIT $?"; }`], ['GATE_'])
 
 const implRules = () => 'Edit only files in the node\'s Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Minimal diff in the package\'s existing style; no unrequested comments, refactors or reformatting. Run no build or test except a formatter the plan\'s Constraints name. Do not commit. If the brief lacks a fact you need or contradicts the code, stop and return status "blocked" with the gap in one sentence - do not guess. When done, return status "done" with the files you changed. Load the git-usage skill before your first git add, commit or rebase.'
 
@@ -242,102 +224,6 @@ Your task: implement plan node ${n.id} in ${n.pkgDir} so its acceptance tests pa
 const fixerPrompt = (n, g, round) => `${COMMON}
 
 Your task: fix plan node ${n.id} in ${n.pkgDir}; its gate failed (fix round ${round} of ${MAX_FIX_ROUNDS}). Failure: ${g.reason}. Full log: ${g.log} (search it, don't read it whole). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. Fix the cause in code; change a test only where it contradicts its criterion's text, and say so. If the failure is "outside scope: <files>", undo this node's changes to those files rather than widen scope. ${implRules()}`
-
-const gateScript = (n, tag, steps) => {
-  const L = `${LOGS}/${n.name}-${tag}`
-  const hook = (name, log) => `${name} ${n.name} ${n.dir} > "${log}" 2>&1 < /dev/null`
-  const failNode = (reason, state) => n.probe ? [] : [`    ${FOCUS} fail "${PLAN}" ${n.id} '${reason}' < /dev/null || ${state('focus.py fail failed')}`]
-  const failed = (reason, log) => [`    echo "GATE_FAIL ${reason} ${log}"`, `    grep -m ${MAX_DETAILS} -E '${ERR_RE}' "${log}" | sed 's/^/GATE_DETAIL /'`, '    exit 1']
-  const cdPkg = state => `  cd "${pkgDirOf(n)}" || ${state('nocd')}`
-  const lintBase = `${ROOT}/lint-base`
-  const arm = (s, state) => ({
-    add: [`  ev_worktree_add ${n.name} ${n.dir} < /dev/null || ${state('worktree add failed')}`],
-    sync: [
-      `  sync=$(ev_sync ${n.name} ${n.dir} | grep -m 1 SYNC_FAIL)`,
-      `  [ -z "$sync" ] || ${state('$sync')}`,
-    ],
-    deps: [
-      `  fp=$(ev_fp ${n.name} ${n.dir})`,
-      `  if [ "$(cat "${ROOT}/${n.name}.deps" 2> /dev/null)" != "$fp" ]; then`,
-      `    ${hook('ev_deps', `${L}-deps.log`)} || ${state(`dependencies failed ${L}-deps.log`)}`,
-      `    echo "$fp" > "${ROOT}/${n.name}.deps"`,
-      '  fi',
-    ],
-    build: [
-      ...(n.probe ? [] : [`  if [ -f "${nodeFile(n)}" ] || [ -f "${nodeFile(n, 'building')}" ]; then ${FOCUS} built "${PLAN}" ${n.id} < /dev/null || ${state('focus.py built failed')}; fi`]),
-      `  if ! ${hook('ev_build', `${L}-build.log`)}; then`,
-      ...failNode('build failed', state),
-      ...failed('build failed', `${L}-build.log`),
-      '  fi',
-    ],
-    smoke: [
-      `  if ! ${hook('ev_smoke', `${L}-smoke.log`)}; then`,
-      ...failed('smoke failed', `${L}-smoke.log`),
-      '  fi',
-    ],
-    baseline: [
-      `  fp=$(ev_fp ${n.name} ${n.dir})`,
-      `  mkdir -p "${lintBase}"`,
-      `  if [ ! -f "${lintBase}/$fp.rc" ]; then`,
-      `    ${hook('ev_lint', `${L}-lint.raw`)}`,
-      '    rc=$?',
-      `    ev_norm ${n.name} ${n.dir} < "${L}-lint.raw" > "${lintBase}/$fp.txt"`,
-      `    echo "$rc" > "${lintBase}/$fp.rc"`,
-      '  fi',
-    ],
-    lint: [
-      `  if [ ! -f "${nodeFile(n, 'done')}" ]; then`,
-      `    fp=$(ev_fp ${n.name} ${n.dir})`,
-      `    [ -f "${lintBase}/$fp.rc" ] || ${state('no lint baseline for $fp')}`,
-      `    ${hook('ev_lint', `${L}-lint.raw`)}`,
-      '    rc=$?',
-      `    ev_norm ${n.name} ${n.dir} < "${L}-lint.raw" > "${L}-lint.txt"`,
-      `    comm -13 "${lintBase}/$fp.txt" "${L}-lint.txt" > "${L}-lint.new"`,
-      `    if [ -s "${L}-lint.new" ]; then`,
-      ...failNode('lint: new findings', state),
-      `      echo "GATE_FAIL lint: new findings ${L}-lint.new"`,
-      `      head -n ${MAX_DETAILS} "${L}-lint.new" | sed 's/^/GATE_DETAIL /'`,
-      '      exit 1',
-      '    fi',
-      `    if [ "$rc" -ne 0 ] && [ "$(cat "${lintBase}/$fp.rc")" -eq 0 ]; then`,
-      ...failNode('lint exited non-zero, baseline 0', state),
-      `      echo "GATE_FAIL lint exited $rc, baseline 0 ${L}-lint.raw"`,
-      `      grep -m ${MAX_DETAILS} -E '${ERR_RE}' "${L}-lint.raw" | sed 's/^/GATE_DETAIL /'`,
-      '      exit 1',
-      '    fi',
-      '  fi',
-    ],
-    check: [
-      `  if [ ! -f "${nodeFile(n, 'done')}" ]; then`,
-      `  ${cdPkg(state)}`,
-      `    ${FOCUS} check "${PLAN}" ${n.id} --node-only --base "$EV_TARGET" > "${L}-check.log" 2>&1 < /dev/null`,
-      '    rc=$?',
-      '    if [ "$rc" -ne 0 ]; then',
-      `      reason=$(grep -m 1 '^fail ${n.slug}: ' "${L}-check.log")`,
-      `      [ -n "$reason" ] || ${state(`focus.py check exited $rc without failing the node: ${L}-check.log`)}`,
-      `      echo "GATE_FAIL $reason ${L}-check.log"`,
-      `      grep -m ${MAX_DETAILS} -E '${ERR_RE}' "${L}-check.log" | sed 's/^/GATE_DETAIL /'`,
-      '      exit 1',
-      '    fi',
-      `    [ -f "${nodeFile(n, 'done')}" ] || ${state('check exited 0 but the node is not in nodes/done')}`,
-      '  fi',
-    ],
-    commit: [
-      `  [ -f "${nodeFile(n, 'done')}" ] || ${state('the node is not in nodes/done')}`,
-      cdPkg(state),
-      `  [ "$(git branch --show-current)" != "$EV_TARGET" ] || ${state('worktree is on the target branch')}`,
-      `  subject=$(ev_subject ${n.id})`,
-      `  if [ -n "$(git status --porcelain)" ]; then git add -A && git commit -q -m "$subject" || ${state('git commit failed')}; fi`,
-      `  [ "$(git log -1 --format=%s)" = "$subject" ] || ${state('HEAD is not the node commit')}`,
-      '  echo "GATE_PASS $(git rev-parse HEAD)"',
-    ],
-  })[s]
-  return steppedScript('GATE', L, steps, isLongStep, arm, [`[ "$1" = ${steps[0]} ] && [ "$(uname)" = Darwin ] && echo "GATE_IDLE $(iostat -c 2 -w 1 | awk 'END{print $6}')"`])
-}
-
-const gatePrompt = (n, attempt) => scriptPrompt(`gate plan node ${n.id} (attempt ${attempt})`, `${LOGS}/gate-${n.name}-${attempt}`, withWaits(GATE_STEPS), ['GATE_'], gateScript(n, attempt, GATE_STEPS), 'GATE_WAIT')
-
-const probePrompt = p => scriptPrompt(`prove the toolchain builds and smoke-tests, and record the lint baseline, in the persistent probe worktree of plan dir ${p.dir}`, `${LOGS}/probe-${p.name}`, withWaits(PROBE_STEPS), ['GATE_'], gateScript({ ...p, probe: true }, 'probe', PROBE_STEPS), 'GATE_WAIT')
 
 const mergeBase = d => `${LOGS}/merge-base-${d}`
 
@@ -402,27 +288,6 @@ Your task: rebase branch ${branch} of plan node ${n.id} onto ${target} in ${n.pk
 4. When the rebase finishes, check "cd ${n.pkgDir} && git status --porcelain" prints nothing, and return status "resolved" with the files you edited.
 Never use --ours, --theirs, -X, --skip, reset, or checkout of a file.`
 
-const checkSteps = touched => ['wave-build', ...touched.map(d => `cw-${d}`)]
-
-const checksScript = (touched, tag) => {
-  const state = msg => `{ echo "CHECK_STATE ${msg}"; exit 1; }`
-  const arm = (s, dir, cwd, cmd, log) => [
-    `${s})`,
-    `  cd "${cwd}" || ${state(`nocd ${cwd}`)}`,
-    `  ${cmd} > "${log}" 2>&1 < /dev/null`,
-    '  rc=$?',
-    `  if [ "$rc" -eq 0 ]; then echo "CHECK_OK ${dir} ${log}"; else echo "CHECK_FAIL ${dir} ${log}"; grep -m ${MAX_DETAILS} -E '${ERR_RE}| exited [0-9]+$' "${log}" | sed 's/^/CHECK_DETAIL ${dir} /'; fi`,
-    `  echo "CHECK_STEP ${s}" ;;`,
-  ]
-  return [
-    'case "$1" in',
-    ...arm('wave-build', 'workspace', ROOT, `ev_wave_build ${touched.map(d => `${d}="$(cat "${mergeBase(d)}")"`).join(' ')}`, `${LOGS}/wave-build.log`),
-    ...touched.flatMap(d => arm(`cw-${d}`, d, `$(ev_repo ${d})`, `${FOCUS} check-wave "${PLAN}/${d}"`, `${LOGS}/check-wave-${d.replace('.', 'root')}.log`)),
-    `  *) ${state('unknown step $1')} ;;`,
-    'esac',
-  ]
-}
-
 const cleanupScript = ns => [
   'case "$1" in',
   ...ns.flatMap(n => [
@@ -463,7 +328,8 @@ const gateMarks = r => {
     state: marks(r, 'GATE_STATE')[0],
     fail: m && { reason: [m[1], ...marks(r, 'GATE_DETAIL')].join(' | '), log: m[2] },
     pass: marks(r, 'GATE_PASS').find(sha => /^[0-9a-f]{40}$/.test(sha)),
-    steps: marks(r, 'GATE_STEP'),
+    escalate: marks(r, 'GATE_ESCALATE')[0],
+    exit: marks(r, 'GATE_EXIT')[0],
   }
 }
 
@@ -491,7 +357,9 @@ const mergePass = async (passed, byId, touched, tag) => {
 
 const runChecks = async touched => {
   const dirs = ['workspace', ...touched]
-  const r = await call(scriptPrompt(`run wave ${WAVE}'s wave build and check-wave per touched plan dir`, `${LOGS}/checks`, checkSteps(touched), ['CHECK_'], checksScript(touched)), { label: `checks:wave-${WAVE}`, phase: 'Merge', agentType: RUNNER, schema: MARKERS })
+  const base = `--wave ${WAVE} --stamp ${STAMP} --touched ${touched.join(',')}`
+  const cmds = ['wave-build', ...touched.map(d => `cw-${d}`)].map(step => `${FOCUS} checks "${PLAN}" ${step} ${base}`)
+  const r = await call(focusPrompt(`run wave ${WAVE}'s wave build and check-wave per touched plan dir`, `${LOGS}/checks`, cmds, ['CHECK_']), { label: `checks:wave-${WAVE}`, phase: 'Merge', agentType: RUNNER, schema: MARKERS })
   if (!r || r.denied) return { checks: [], problem: r ? `denied: ${r.denied}` : 'checks returned nothing' }
   const line = (tag, dir) => marks(r, tag).find(l => l.startsWith(`${dir} `))
   const checks = dirs.flatMap(dir => {
@@ -551,6 +419,8 @@ const writeTests = async (n, s) => {
     if (!c || c.denied) return fail(n, 'escalate', c ? `denied: ${c.denied}` : 'tests check returned nothing')
     const state = marks(c, 'TESTS_STATE')[0]
     if (state) return fail(n, 'escalate', `tests check state: ${state}`)
+    const stop = marks(c, 'TESTS_ESCALATE')[0]
+    if (stop) return fail(n, 'escalate', stop)
     if (c.lines.includes('TESTS_COLLECTED')) return { ...s, tests: t }
     emptyLog = marks(c, 'TESTS_EMPTY')[0] || ''
     if (emptyLog) last = `wrote tests the node's test command does not select (log ${emptyLog})`
@@ -573,7 +443,8 @@ const gateLoop = async (n, s) => {
     if (!r || r.denied) return fail(n, 'escalate', r ? `denied: ${r.denied}` : 'gate returned nothing')
     const g = gateMarks(r)
     if (g.state) return fail(n, 'escalate', `gate state: ${g.state}`)
-    if (!g.fail) return g.pass ? { ok: true, id: n.id, status: 'passed', commit: g.pass, branch: s.branch } : fail(n, 'escalate', `gate printed no GATE_PASS, GATE_FAIL or GATE_STATE (steps done: ${g.steps.join(', ') || 'none'})`)
+    if (g.escalate) return fail(n, 'failed', g.escalate)
+    if (!g.fail) return g.pass ? { ok: true, id: n.id, status: 'passed', commit: g.pass, branch: s.branch } : fail(n, 'escalate', `gate printed no GATE_PASS, GATE_FAIL or GATE_STATE (output: ${r.lines.join(' | ') || 'no markers'})`)
     last = g.fail
     if (round === MAX_FIX_ROUNDS) break
     const f = await call(fixerPrompt(n, g.fail, round + 1), { label: `fix${round + 1}:${n.id}`, phase: 'Build', agentType: 'worker-sonnet-high', schema: IMPL })
@@ -630,7 +501,7 @@ const probeFailure = async p => {
   const r = await withBuildSlot(() => call(probePrompt(p), { label: `probe:${p.dir}`, phase: 'Setup', agentType: RUNNER, schema: MARKERS }))
   if (!r || r.denied) return r ? `denied: ${r.denied}` : 'probe returned nothing'
   const g = gateMarks(r)
-  return g.state || (g.fail ? `${g.fail.reason} (log ${g.fail.log})` : g.steps.includes(PROBE_STEPS.at(-1)) ? '' : 'probe did not finish')
+  return g.state || (g.fail ? `${g.fail.reason} (log ${g.fail.log})` : g.escalate ? g.escalate : g.exit === '0' ? '' : 'probe did not finish')
 }
 
 const probeReport = await Promise.all([...new Set(nodes.map(n => n.dir))].map(async dir => {

@@ -7,7 +7,6 @@ import json
 import os
 import shutil
 import subprocess
-from collections.abc import Iterator
 from contextlib import redirect_stdout
 from dataclasses import dataclass
 from functools import cache
@@ -215,7 +214,6 @@ def project(tmp_path: Path, template_root: Path, fast_bin_dir: Path) -> Project:
 
 _SHA = "a" * 40
 _STUBBED_LABELS = ("scout", "probe", "testscheck1", "checks", "cleanup-probes")
-_PROBE_STEPS = ["add", "sync", "deps", "build", "smoke", "baseline"]
 
 
 @pytest.fixture
@@ -260,7 +258,7 @@ def scripted_shell(
             *(["SCOUT_LAST"] if last else []),
             "SCOUT_END",
         ],
-        "probe": [f"GATE_STEP {step}" for step in _PROBE_STEPS],
+        "probe": ["GATE_EXIT 0"],
         "testscheck1": ["TESTS_COLLECTED"],
         "gate1": [f"GATE_PASS {_SHA}"],
         "merge1": [
@@ -288,89 +286,9 @@ def scripted_shell(
     return {"shell": shell | replies}
 
 
-_GATE_GIT = """\
-#!/bin/sh
-case "$1" in
-  rev-parse) echo 0123456789abcdef0123456789abcdef01234567 ;;
-  hash-object) cat > /dev/null; echo fingerprint ;;
-esac
-"""
-_GATE_FOCUS = """\
-import sys
-from pathlib import Path
-
-with Path(sys.argv[0]).with_name("calls.txt").open("a") as calls:
-    calls.write(" ".join(sys.argv[2:]) + "\\n")
-"""
-_GATE_BUILD_SH = """\
-ev_repo() { echo "{root}/repo"; }
-ev_worktree_paths() { echo "$2 {root}/wt/$1"; }
-ev_lint() { local out="{root}/lint-$1.out"; cat "$out"; [ ! -s "$out" ]; }
-"""
-
-
-@dataclass
-class GateShell:
-    """The real probe and gate scripts of a node, run against stubbed git and focus.py."""
-
-    project: Project
-    scripts: dict[str, Path]
-    env: dict[str, str]
-
-    def lint(
-        self, step: str, script: str, findings: list[str]
-    ) -> subprocess.CompletedProcess[str]:
-        """Run one lint arm of `script` in a worktree whose linter prints `findings`."""
-        name = "ev-probe" if script == "probe" else "ev1-alpha"
-        (self.project.root / f"lint-{name}.out").write_text(
-            "".join(
-                f"{self.project.root}/wt/{name}/{finding}\n" for finding in findings
-            )
-        )
-        return subprocess.run(
-            ["bash", str(self.scripts[script]), step],
-            env=self.env,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-
-    @property
-    def focus_calls(self) -> list[str]:
-        """The arguments of every `focus.py` call the scripts made."""
-        calls = self.project.skill / "calls.txt"
-        return calls.read_text().splitlines() if calls.exists() else []
-
-
 def _runner_script(prompt: str) -> str:
     """The shell script a runner prompt tells the runner to write."""
     return prompt[prompt.index("\n\n", prompt.index("3. Read")) + 2 :]
-
-
-@pytest.fixture
-def gate_shell(bare: Project) -> Iterator[GateShell]:
-    """The probe and gate scripts of one node, written out with stubs for git, focus.py and the linter."""
-    calls = bare.run(scripted_shell(bare, "alpha"))["calls"]
-    scripts: dict[str, Path] = {}
-    for name, label in (("probe", "probe"), ("gate", "gate1")):
-        (call,) = [c for c in calls if c["label"].startswith(label)]
-        scripts[name] = bare.root / f"{name}.sh"
-        scripts[name].write_text(_runner_script(call["prompt"]))
-    bin_dir = bare.root / "bin"
-    bin_dir.mkdir()
-    (bin_dir / "git").write_text(_GATE_GIT)
-    (bin_dir / "git").chmod(0o755)
-    bare.skill.mkdir()
-    (bare.skill / "focus.py").write_text(_GATE_FOCUS)
-    bare.plan.mkdir(parents=True)
-    bare.build_sh(_GATE_BUILD_SH.replace("{root}", str(bare.root)))
-    logs = Path(f"/tmp/eagle-vision{bare.plan}/wave-1/t1")
-    logs.mkdir(parents=True)
-    for name in ("ev-probe", "ev1-alpha"):
-        (bare.root / "wt" / name).mkdir(parents=True)
-    env = bare.env | {"PATH": f"{bin_dir}{os.pathsep}{bare.env['PATH']}"}
-    yield GateShell(bare, scripts, env)
-    shutil.rmtree(f"/tmp/eagle-vision{bare.plan}")
 
 
 class TestBuildWave:
@@ -453,7 +371,7 @@ class TestBuildWave:
         out = bare.run(scripted_shell(bare, "alpha"))
         assert out["result"]["escalations"] == []
         assert out["result"]["nextWaveSafe"] is True
-        (gate,) = [c for c in out["calls"] if c["label"] == "gate1:alpha"]
+        (gate,) = [c for c in out["calls"] if c["label"] == "setup:alpha"]
         prelude = "\n".join(
             takewhile(
                 lambda l: not l.startswith("ev_keep()"),
@@ -478,33 +396,6 @@ class TestBuildWave:
             "fix: fix-x",
             "fix(pkg): fix-y",
             "feat(pkg): z",
-        ]
-
-    def test_existing_lint_finding_that_only_moves_passes_the_gate(
-        self, gate_shell: GateShell
-    ) -> None:
-        gate_shell.lint("run-baseline", "probe", ["src/old.txt:2: LINT old"])
-        done = gate_shell.lint("run-lint", "gate", ["src/old.txt:4: LINT old"])
-        assert done.returncode == 0
-        assert "GATE_STEP lint" in done.stdout
-        assert "GATE_FAIL" not in done.stdout
-        assert gate_shell.focus_calls == []
-
-    def test_new_lint_finding_fails_the_node_with_the_finding_as_detail(
-        self, gate_shell: GateShell
-    ) -> None:
-        gate_shell.lint("run-baseline", "probe", ["src/old.txt:2: LINT old"])
-        done = gate_shell.lint(
-            "run-lint",
-            "gate",
-            ["src/old.txt:2: LINT old", "src/alpha.txt:1: LINT fresh"],
-        )
-        assert done.returncode == 1
-        assert "GATE_FAIL lint: new findings" in done.stdout
-        assert "GATE_DETAIL src/alpha.txt: LINT fresh" in done.stdout
-        assert "GATE_DETAIL src/old.txt" not in done.stdout
-        assert gate_shell.focus_calls == [
-            f"{gate_shell.project.plan} alpha lint: new findings"
         ]
 
     def test_gate_failures_escalate_the_node_and_merge_nothing(
@@ -642,3 +533,36 @@ class TestBuildWave:
         (escalation,) = out["result"]["escalations"]
         assert escalation["what"] == "alpha"
         assert not [c for c in out["calls"] if c["label"].startswith("impl")]
+
+    def test_probe_tests_gate_and_checks_run_the_focus_subcommands(
+        self, bare: Project
+    ) -> None:
+        out = bare.run(scripted_shell(bare, "alpha"))
+        prompts = {c["label"]: c["prompt"] for c in out["calls"]}
+        focus, plan = 'focus.py" ', f'"{bare.plan}"'
+        base = "--wave 1 --stamp t1"
+        commands = {
+            "probe:.": f"{focus}probe {plan} . {base}",
+            "testscheck1:alpha": f"{focus}tests {plan} alpha {base} --attempt 1",
+            "gate1:alpha": f"{focus}gate {plan} alpha {base} --attempt 1",
+            "checks:wave-1": f"{focus}checks {plan} wave-build {base} --touched .",
+        }
+        for label, command in commands.items():
+            assert command in prompts[label], label
+            assert "case " not in prompts[label], label
+            assert ".sh" not in prompts[label], label
+        assert (
+            f"{focus}checks {plan} cw-. {base} --touched ." in prompts["checks:wave-1"]
+        )
+
+    def test_gate_refusal_after_failed_rounds_escalates_without_another_fix(
+        self, bare: Project
+    ) -> None:
+        refusal = ["GATE_ESCALATE alpha failed 2 rounds: stop"]
+        failure = ["GATE_FAIL build failed /logs/alpha-build.log"]
+        out = bare.run(scripted_shell(bare, "alpha", gate1=failure, gate2=refusal))
+        (escalation,) = out["result"]["escalations"]
+        assert "failed 2 rounds" in escalation["reason"]
+        assert [c["label"] for c in out["calls"] if c["label"].startswith("fix")] == [
+            "fix1:alpha"
+        ]
