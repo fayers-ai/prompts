@@ -74,6 +74,8 @@ for (const [label, output, code, hint, tools = []] of [
 	["mcp-slice-not-a-function", "Script error:\nTypeError: not a function", "const r = await tools.mcp__memory__search_all_projects({}); return r.slice(0, 5)", "an MCP result is an object", [{ name: "mcp__memory__search_all_projects" }]],
 	["mcp-endswith-not-a-function", "Script error:\nTypeError: not a function", "const r = await tools.mcp__memory__search_all_projects({}); return r.endsWith(\"x\")", "an MCP result is an object", [{ name: "mcp__memory__search_all_projects" }]],
 	["mcp-not-found", "Script error:\nError: Entity 'task/x' not found in project p", "await tools.mcp__memory__get_entity_with_relations({})", "a search or list result"],
+	["memory-needs-relation", "Script error:\nError: Entity type 'task' requires at least one relation. Only ['project'] are exempt.", "await tools.mcp__memory__create_entities({})", "pass relations inline on each entity"],
+	["memory-exists", "Script error:\nError: Entity 'task/x' already exists in project 'p'. create_entities only creates new entities", "await tools.mcp__memory__create_entities({})", "search_nodes first, then add_observations"],
 	["memory-missing-target", "Script error:\nError: Target entity 'feature/afk-mode' not found in project p", "await tools.mcp__memory__create_entities({})", "search_nodes for the feature/ name, or create it in the same call"],
 	["other-error", `Script error:\nError: boom`, "return r.structuredContent.id"],
 	["validation-known-tool", `Script error:\n${VALIDATION}`, "", "ReadActions args: action: string, stage: string | string[], mode, ids: string[] (required: action)", [READ_ACTIONS]],
