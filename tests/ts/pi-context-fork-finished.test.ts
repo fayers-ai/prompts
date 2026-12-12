@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
-import { newRepo } from "./merge-helpers.ts";
+import { git, newRepo } from "./merge-helpers.ts";
 import { childGuard, COLD_CARD, ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { isLive, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { STUB_LOCK } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cache/stub-lock.ts";
@@ -46,11 +46,29 @@ describe("fork tool", () => {
 			assert.match(String((await fork({ task: "x", from: "nope" })).tool), /no finished fork nope\. Finished: done1/);
 		});
 
-		test("a fork that failed before it started tells fork_resume and from to call fork again", async () => {
+		test("a fork that failed before it started tells fork_resume with a task and from to call fork again", async () => {
 			const repo = newRepo();
 			const { tools, ctx } = await fork({ task: "STUB_REPORT", role: "writer", name: "unstarted", branch: "main", base: "main", mode: "cold" }, repo);
 			await eventually(() => registryOf().all().find((run) => run.name === "unstarted")?.state === "failed");
-			for (const call of [() => tools.fork_resume.execute("l", { name: "unstarted" }, undefined, undefined, ctx), () => tools.fork_resume.execute("r", { name: "unstarted", task: "x" }, undefined, undefined, ctx), () => tools.fork.execute("f", { task: "x", from: "unstarted" }, undefined, undefined, ctx)]) await assert.rejects(call(), /fork unstarted failed before it started, so it has no session to continue: call fork again with its task/);
+			for (const call of [() => tools.fork_resume.execute("r", { name: "unstarted", task: "x" }, undefined, undefined, ctx), () => tools.fork.execute("f", { task: "x", from: "unstarted" }, undefined, undefined, ctx)]) await assert.rejects(call(), /fork unstarted failed before it started, so it has no session to continue: call fork again with its task, or fork_resume unstarted with no task to retry it as the same fork call/);
+		});
+
+		test("fork_resume without a task retries a fork that failed before it started as the same fork call", async () => {
+			const repo = newRepo();
+			fs.mkdirSync(path.join(agentDir, "pi-context", "worktrees"), { recursive: true });
+			const held = path.join(path.dirname(repo), `${path.basename(repo)}-held`);
+			git(repo, "worktree", "add", "-b", "topic", held);
+			const { tool, tools, ctx } = await fork({ task: "STUB_REPORT", role: "writer", name: "retry1", branch: "topic", base: "main" }, repo);
+			assert.match(String(tool), /the local branch topic is checked out in .*call fork_resume retry1 with no task to retry it as the same fork call/);
+			assert.equal(registryOf().all().some((run) => run.name === "retry1"), false);
+			await assert.rejects(tools.fork_resume.execute("r0", { name: "retry1", task: "x" }, undefined, undefined, ctx), /fork retry1 failed before it started.*fork_resume retry1 with no task to retry it as the same fork call/);
+			git(repo, "worktree", "remove", held);
+			assert.match(String((await tools.fork_resume.execute("r1", { name: "retry1" }, undefined, undefined, ctx)).content[0].text), /fork retry1/);
+			const run = registryOf().all().find((candidate) => candidate.name === "retry1")!;
+			assert.equal(run.role, "writer");
+			assert.equal(run.branch, "topic");
+			assert.equal(run.task, "STUB_REPORT");
+			await assert.rejects(tools.fork_resume.execute("r2", { name: "retry1" }, undefined, undefined, ctx), /no lost fork retry1 to resume/);
 		});
 
 		test("a cold source's session is copied into each child's own files, which continue it on the source's model and effort", async () => {
