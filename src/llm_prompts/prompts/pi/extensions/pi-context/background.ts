@@ -7,7 +7,7 @@ import { Box, Text } from "@earendil-works/pi-tui";
 import { clickToOpen, forgetClick } from "./click-open.ts";
 import { AUTO_RESUME_LIMIT, autoResumes, canResume, isLive, restartsCold, registryOf, runsElsewhere, sessionFileOf, type Registry, type Run } from "./registry.ts";
 import { budgetTurns } from "./forks/budget.ts";
-import type { LiveView, Watchable } from "./live-view.ts";
+import { elapsed, type LiveView, type Watchable } from "./live-view.ts";
 import type { Reply } from "./reply.ts";
 import { isTeam, ROLES } from "./roles.ts";
 import { replyText } from "./reply.ts";
@@ -41,7 +41,7 @@ const DROPPED_PREVIEW_CHARS = 80;
 const MAX_HOLD_MS = 2 * 60 * 60 * 1000;
 const MINUTE_MS = 60_000;
 const CHECK_IN_DEFAULTS = { checkInMinutes: 15, checkInTurns: 25 };
-const checkInLine = (name: string, minutes: number, turns: number, passed: number | false, lastCall?: string) => `[fork ${name}] ${passed ? `past ${passed} turns after ${minutes}m` : `still running after ${minutes}m, ${turns} turn${turns === 1 ? "" : "s"}`}${lastCall ? `, last call ${lastCall}` : ""}. ${passed ? "Give it a turn budget with fork_steer turns, or split the task." : "Check on it with fork_steer, or stop it with fork_cancel."}`;
+const checkInLine = (name: string, minutes: number, turns: number, passed: number | false, lastCall?: string, slowest: { call: string; ms: number }[] = []) => `[fork ${name}] ${passed ? `past ${passed} turns after ${minutes}m` : `still running after ${minutes}m, ${turns} turn${turns === 1 ? "" : "s"}`}${lastCall ? `, last call ${lastCall}` : ""}.${slowest.length ? ` Slowest steps: ${slowest.map(({ call, ms }) => `${call} ${elapsed(ms)}`).join(", ")}.` : ""} ${passed ? "Give it a turn budget with fork_steer turns, or split the task." : "Check on it with fork_steer, or stop it with fork_cancel."}`;
 
 /** The fork pool of writers and teams, or of roles that do not write. */
 export type Pool = "writer" | "reader";
@@ -282,16 +282,16 @@ export class Background {
 		return writer ? `\n${staffLine(writer, capacity!.queuedAsks?.() ?? [])}` : "";
 	}
 
-	/** One line per live fork whose turns passed a further multiple of `turnLimit` (0 for none), or that ran `intervalMs` (0 for none) since it started or was last noted, with its turns and last tool call. A queued fork, or one with an `llm-prompts watch` call still running, is skipped. Undefined when none. */
+	/** One line per live fork whose turns passed a further multiple of `turnLimit` (0 for none), or that ran `intervalMs` (0 for none) since it started or was last noted, with its turns, last tool call and slowest finished steps. A queued fork, or one with an `llm-prompts watch` call still running, is skipped. Undefined when none. */
 	checkIns(intervalMs: number, turnLimit: number, now = Date.now()): string | undefined {
 		const live = this.registry.live();
 		for (const id of this.checkedIn.keys()) if (!live.some((run) => run.id === id)) this.checkedIn.delete(id);
 		const lines = live.flatMap((run) => {
-			const [{ turns, lastCall, watching }, checked] = [this.view?.progress(run.id) ?? { turns: 0, watching: false }, this.checkedIn.get(run.id) ?? { at: run.startedAt, turns: 0 }];
+			const [{ turns, lastCall, watching, slowest }, checked] = [this.view?.progress(run.id) ?? { turns: 0, watching: false }, this.checkedIn.get(run.id) ?? { at: run.startedAt, turns: 0 }];
 			const passed = turnLimit > 0 ? turns - (turns % turnLimit) : 0;
 			if (run.queued || watching || (passed <= checked.turns && (intervalMs <= 0 || now - checked.at < intervalMs))) return [];
 			this.checkedIn.set(run.id, { at: now, turns: Math.max(passed, checked.turns) });
-			return [checkInLine(run.name, Math.floor((now - run.startedAt) / MINUTE_MS), turns, passed > checked.turns && passed, lastCall)];
+			return [checkInLine(run.name, Math.floor((now - run.startedAt) / MINUTE_MS), turns, passed > checked.turns && passed, lastCall, slowest)];
 		});
 		return lines.length ? lines.join("\n") : undefined;
 	}

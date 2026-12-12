@@ -408,6 +408,27 @@ describe("check-in note", () => {
 		assert.match(notes()?.[0], /after 20m, 1 turn, last call bash: git status/);
 	});
 
+	test("a note names the slowest finished steps of the fork with their durations, longest first, and skips steps under a minute", () => {
+		const step = (id: string, command: string, minutes: number) => {
+			emit({ type: "tool_execution_start", toolCallId: id, toolName: "bash", args: { command } });
+			mock.timers.setTime(Date.now() + minutes * MINUTE);
+			emit({ type: "tool_execution_end", toolCallId: id, toolName: "bash" });
+		};
+		step("s1", "pnpm test", 4);
+		step("s2", "just", 9);
+		step("s3", "ls", 0.5);
+		step("s4", "uv sync", 2);
+		step("s5", "git status", 1);
+		call("git diff --stat");
+		mock.timers.setTime(130 * MINUTE);
+		assert.match(notes()?.[0], / Slowest steps: bash: just 9m00s, bash: pnpm test 4m00s, bash: uv sync 2m00s\. /);
+	});
+
+	test("a note names no slowest steps while every step ran under a minute", () => {
+		mock.timers.setTime(115 * MINUTE);
+		assert.doesNotMatch(notes()?.[0], /Slowest/);
+	});
+
 	test("the llmPrompts.forks checkInMinutes and checkInTurns settings set the interval and turn limit, and 0 turns each off", () => {
 		register({ checkInMinutes: 2, checkInTurns: 0 });
 		turn(30);
