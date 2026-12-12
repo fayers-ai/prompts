@@ -5,9 +5,11 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+from cline_hooks.core.plugin import HookResult
 
 from support.contribute_patch import patch_contribute
 from llm_prompts import cli
@@ -18,6 +20,10 @@ TEMPLATE = "## What\n\n<!-- What changed. -->\n\n## Why\n\n<!-- Why it changed. 
 REPO_ROOT = Path(__file__).parents[2]
 
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
@@ -25,7 +31,7 @@ def _git(repo: Path, *args: str) -> str:
 
 
 @pytest.fixture
-def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """Return a checkout on branch ``fix`` one commit over ``origin/main``, which holds the PR template."""
     remote, repo = tmp_path / "remote.git", tmp_path / "ci"
     subprocess.run(["git", "init", "--bare", "-b", "main", str(remote)], check=True)
@@ -42,7 +48,9 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _git(repo, "switch", "-qc", "fix")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "fix(ci): keep the label")
     monkeypatch.chdir(repo)
-    return repo
+    # Treat the branch as having no PR, so ``open`` does not call GitHub.
+    with patch("llm_prompts.guards.pr.undraft.undraft_branch", return_value=None):
+        yield repo
 
 
 def _run(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int | None:
@@ -116,6 +124,38 @@ def test_open_pushes_the_branch_and_opens_its_draft_only_past_the_gates(
         )
         assert [commit.subject for commit in commits] == [title]
         assert "## Why\n\nStalls." in open_pr.call_args.kwargs["body"]
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize(
+    ("result", "status"),
+    [
+        (HookResult(notes=["PR #7 was ready for review. Made it a draft."]), 0),
+        (HookResult(block="Not pushed: PR #7 stays ready."), 1),
+    ],
+)
+def test_open_makes_a_ready_pr_a_draft_before_it_pushes(
+    checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    result: HookResult,
+    status: int,
+) -> None:
+    with (
+        patch("llm_prompts.github.api.base_repo", return_value=("o", "ci")),
+        patch("llm_prompts.guards.pr.undraft.undraft_branch", return_value=result),
+        patch_contribute("_review_block", return_value=None),
+        patch_contribute("_review_limit_block", return_value=None),
+        patch_contribute("_open_pr", return_value=(7, True)),
+    ):
+        assert (
+            cli_status(monkeypatch, "open", "--repo", "o/ci", "--why", "W.") == status
+        )
+    out = capsys.readouterr()
+    shown = result.notes[0] if result.notes else result.block
+    assert shown
+    assert shown in out.out + out.err
+    assert bool(_git(checkout, "ls-remote", "origin", "fix")) == (status == 0)
 
 
 @pytest.mark.real_io
