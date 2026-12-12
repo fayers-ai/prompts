@@ -54,6 +54,7 @@ _NODE_QUERY = (
     f"query($i:ID!){{node(id:$i){{__typename {_REPO_FIELDS}"
     f"...on Repository{{nameWithOwner}}...on ProjectV2{{{_OWNER_FIELDS}}}"
     "...on PullRequestReviewThread{pullRequest{repository{nameWithOwner}}}"
+    f"...on ProjectV2View{{project{{{_OWNER_FIELDS}}}}}"
     f"...on ProjectV2Item{{content{{{_REPO_FIELDS}}}project{{{_OWNER_FIELDS}}}}}"
     f"...on ProjectV2FieldCommon{{project{{{_OWNER_FIELDS}}}}}}}}}"
 )

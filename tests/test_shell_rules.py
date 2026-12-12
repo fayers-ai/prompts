@@ -528,6 +528,23 @@ class TestExternalRepoWrites:
         )
         assert not (result and result.block)
 
+    def test_graphql_mutation_reads_a_project_view_owner(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def gh(args: list[str], **_k: object) -> subprocess.CompletedProcess[str]:
+            out = (
+                "mine/*"
+                if "...on ProjectV2View{project{" in args[4]
+                else "ProjectV2View"
+            )
+            return subprocess.CompletedProcess([], 0, f"{out}\n")
+
+        monkeypatch.setattr(subprocess, "run", gh)
+        result = corrected(
+            "gh api graphql -f query='mutation($v:ID!){updateProjectV2View(input:{viewId:$v,name:\"x\"}){projectV2View{id}}}' -f v=PVTV_lADOFaWrSc4Bt8Y6zgM-0WA"
+        )
+        assert not (result and result.block)
+
     @pytest.mark.parametrize(
         ("stdout", "repo"),
         [("mine/prompts\n", "mine/prompts"), ("PlanningStatus\n", ""), ("", None)],
