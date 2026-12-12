@@ -10,12 +10,17 @@ import { RpcChild, type Turn } from "../runner.ts";
 import { stateDir } from "../state/dir.ts";
 import { resumeKey, warmUp } from "./cache/warmup.ts";
 import { coldArgs } from "./cold/skills.ts";
-import { FINISHED_MARK, forkSettings } from "./settings.ts";
+import { FINISHED_MARK, forkSettings, SUMMARY_USAGE_FILE } from "./settings.ts";
 import { jsonl, keepSession, permissionParent, relayDialog, stubRole } from "./stub.ts";
 import { rehomeSession } from "./session.ts";
 import { readText } from "./report.ts";
 import { detach } from "../../core/detached.js";
 import { deltaLine, FORK_TURN_EVENT } from "../../core/watcher/index.js";
+
+/** The cost of the summary call that started this fork, or undefined when it had none. */
+function summaryCost(files: string): number | undefined {
+	try { const total = (JSON.parse(fs.readFileSync(path.join(files, SUMMARY_USAGE_FILE), "utf8")) as { cost?: { total?: unknown } }).cost?.total; return typeof total === "number" ? total : undefined; } catch { return undefined; }
+}
 
 export const newRunId = () => randomUUID().slice(0, 8);
 
@@ -137,7 +142,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		await child?.close();
 		await bridge?.close();
 		let retained = true;
-		try { if (child) await keepSession(files, Boolean(model), name, runId, agentDir, { role: role.name, mode, model: model ?? warm.model }); } catch (error) {
+		try { if (child) await keepSession(files, Boolean(model), name, runId, agentDir, { role: role.name, mode, model: model ?? warm.model, summary: mode === "cold" ? summaryCost(files) : undefined }); } catch (error) {
 			retained = false;
 			console.warn(`pi-context: could not retain session in ${files}; keeping the full run for recovery: ${String(error)}`);
 		}
