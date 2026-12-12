@@ -34,13 +34,18 @@ export function missingIssueNote(row: WorkRow, cwd: string): string {
 /** The keys of the open asks of `rows` that `missingIssueNote` flags. */
 export const keysMissingIssue = (rows: WorkRow[], cwd: string): string[] => rows.filter((row) => row.status !== "done" && missingIssueNote(row, cwd)).map((row) => row.key);
 
-/** Appends `missingIssueNote` to a successful fork or fork_resume result with a `work` key, and to `work start`. */
+/** The ask key a fork, fork_resume or `work start` call names, else undefined. */
+const calledKey = (event: { toolName: string; input: unknown }): string | undefined => {
+	const input = event.input as { work?: string; action?: string; key?: string };
+	return event.toolName === "work" ? (input.action === "start" ? input.key : undefined) : ["fork", "fork_resume"].includes(event.toolName) ? input.work : undefined;
+};
+
+/** Refuses a fork, fork_resume or `work start` on an ask in a tracked repo with no linked issue, naming the `work link` fix. Work outside a tracked repo, such as user config, proceeds. */
 export function useIssueNotes(pi: ExtensionAPI, sessionWork: (ctx: ExtensionContext) => WorkRow[]): void {
-	pi.on("tool_result", (event, ctx) => {
-		const input = event.input as { work?: string; action?: string; key?: string; target?: string };
-		const key = event.toolName === "work" ? (input.action === "start" ? input.key : undefined) : ["fork", "fork_resume"].includes(event.toolName) ? input.work : undefined;
-		const row = key && !event.isError ? sessionWork(ctx).find((candidate) => candidate.key === key) : undefined;
-		const note = row?.status === "doing" && missingIssueNote(row, path.resolve(ctx.cwd, input.target ?? ""));
-		if (note) return { content: [...event.content, { type: "text" as const, text: note }], structuredContent: event.structuredContent };
+	pi.on("tool_call", (event, ctx) => {
+		const key = calledKey(event);
+		const row = key ? sessionWork(ctx).find((candidate) => candidate.key === key) : undefined;
+		const note = row && missingIssueNote(row, path.resolve(ctx.cwd, (event.input as { target?: string }).target ?? ""));
+		if (note) return { block: true, reason: `Refused: ${note}` };
 	});
 }

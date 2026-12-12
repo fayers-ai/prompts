@@ -16,8 +16,8 @@ async function setup(remote = "git@github.com:acme/tool.git") {
 	execFileSync("git", ["init", "-q"], { cwd: loaded.cwd });
 	execFileSync("git", ["remote", "add", "origin", remote], { cwd: loaded.cwd });
 	const result = async (toolName: string, input: object) => {
-		const patch = (await loaded.ext.fire("tool_result", { toolName, input, content: [{ type: "text", text: "ok" }], isError: false }, loaded.ctx)) as { content?: { text: string }[] } | undefined;
-		return (patch?.content ?? [{ text: "ok" }]).map((block) => block.text).join("\n");
+		const out = (await loaded.ext.fire("tool_call", { toolName, input }, loaded.ctx)) as { reason?: string } | undefined;
+		return out?.reason ?? "ok";
 	};
 	/** Sets the links of ask `key` in the stored work file, as `work link` would. */
 	const link = (key: string, links: object[]) => {
@@ -71,10 +71,10 @@ describe("work issue note", () => {
 		assert.match(await result("fork", { name: "f", task: "t", work: "a", target }), NOTE);
 	});
 
-	test("a work start that leaves the ask queued gets no note", async () => {
+	test("a work start of an unlinked ask is refused even when the cap would leave it queued", async () => {
 		const { work, result } = await setup();
 		for (const key of ["a", "b", "c"]) await work({ action: "add", key, text: `fix ${key}` });
-		assert.equal(await result("work", { action: "start", key: "c" }), "ok");
+		assert.match(await result("work", { action: "start", key: "c" }), /work link c acme\/tool#<n> issue/);
 	});
 
 	test("an ask with a linked issue, an untracked repo or no work key gets no note", async () => {
@@ -104,5 +104,31 @@ describe("work issue note", () => {
 		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2 }));
 		assert.doesNotMatch(await work({ action: "add", key: "a", text: "fix a" }), NOTE);
 		assert.doesNotMatch(ext.module.workNote(ctx), /no issue/);
+	});
+});
+
+describe("work issue gate", () => {
+	useEnv({ PI_CONTEXT_CHILD: undefined });
+
+	const call = async (loaded: Awaited<ReturnType<typeof setup>>, toolName: string, input: object) =>
+		(await loaded.ext.fire("tool_call", { toolName, input }, loaded.ctx)) as { block?: boolean; reason?: string } | undefined;
+
+	test("fork, fork_resume and work start refuse an unlinked ask in a tracked repo, until work link", async () => {
+		const loaded = await setup();
+		await loaded.work({ action: "add", key: "a", text: "fix a" });
+		for (const [toolName, input] of [["fork", { name: "f", task: "t", work: "a" }], ["fork_resume", { name: "f", task: "t", work: "a" }], ["work", { action: "start", key: "a" }]] as const) {
+			const out = await call(loaded, toolName, input);
+			assert.equal(out?.block, true);
+			assert.match(out?.reason ?? "", /work link a acme\/tool#<n> issue/);
+		}
+		loaded.link("a", [{ ref: "acme/tool#5", kind: "issue" }]);
+		assert.equal(await call(loaded, "fork", { name: "f", task: "t", work: "a" }), undefined);
+	});
+
+	test("an ask whose work is outside a tracked repo proceeds", async () => {
+		const loaded = await setup();
+		const target = fs.mkdtempSync(path.join(os.tmpdir(), "target-"));
+		await loaded.work({ action: "add", key: "a", text: "fix a" });
+		assert.equal(await call(loaded, "fork", { name: "f", task: "t", work: "a", target }), undefined);
 	});
 });
