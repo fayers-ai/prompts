@@ -1,42 +1,21 @@
-# fai core principles
+# fai design principles
 
-Agents and users read this page first. It holds normative rules only.
-Every fai repo follows it. The hooks and memory repos link here.
+Every fai repo follows these principles. A component is a frontend, model, host or any other kind listed in [ADR 0004](adr/0004-core-and-definition-kinds.md).
 
-## Principles for all of fai
+- Keep a single source of truth. Where a fact could live in one place or several, it lives in one place. This holds for all of fai. Define each component once in core.
+- Write for people. A reader should be able to tell what a component supports from its definition.
+- Program to an interface. Ask what a component can do, not what it is called. Keep repo and user values in config.
 
-These apply to everything in fai, not only to the topics below.
+All five SOLID principles apply:
 
-- Program to an interface, not an implementation. Ask what a thing can do, never what it is.
-- Single source of truth. When a change can go in one place or in many, choose one place.
-- Humans can read it. All design, code and templates MUST be easy for a human to read and understand.
+- **Single responsibility:** a definition describes a component. An engine uses it.
+- **Open/closed:** add a component by adding a definition, without editing engines that use its interface.
+- **Liskov substitution:** a subclass must work wherever its base class is expected.
+- **Interface segregation:** each consumer depends only on the part of the interface it uses.
+- **Dependency inversion:** engines depend on core interfaces, not concrete definitions.
 
-## Capability-based design
+Each decision is recorded in the [adr/](adr/) folder.
 
-This is the first principle above, applied to every component.
-A component is anything with its own definition, such as a frontend, git host, tracker or model.
+Put one rule in `.github/AGENTS.shared.md` in fayers-ai/ci and sync it to the other repos:
 
-The design follows SOLID. All five principles apply.
-
-- Code adapts to the capabilities each component declares.
-- Code MUST NOT branch on a component, repo or user name.
-- A name comparison is allowed only inside that component's own definition.
-- Describing a new event or capability in a frontend's definition MUST give that frontend every feature that needs it, with no other change.
-- Prompt template branches on the agent name, such as `{% if AGENT == "pi" %}`, MUST become capability checks.
-- Repo and user values live in config, not code.
-
-Example: telemetry checks whether a frontend registers a `TaskStart` hook, not whether its name is `antigravity`.
-When Antigravity adds the event to its definition, it gets session start telemetry.
-
-## Enforcement
-
-- `.github/AGENTS.shared.md` carries this rule for every fai repo.
-- A CI check fails on a new name comparison. See [ADR 0003](adr/0003-name-comparison-check.md).
-
-## ADRs
-
-An ADR records one decision that is hard to reverse and constrains work across repos.
-Write an ADR only for such a decision. A choice inside one repo or one feature goes in its PR, not an ADR.
-
-Each ADR is `adr/NNNN-<slug>.md` with the sections Status, Context, Decision and Consequences, in about 30 lines at most.
-The list of ADRs is the [`adr/`](adr/) folder.
+> Follow the [fai design principles](https://github.com/fayers-ai/prompts/blob/main/docs/design/fai/README.md).

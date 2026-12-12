@@ -1,26 +1,23 @@
-# 0001 Frontend classes live in prompts, hooks discovers them
+# 0001 Frontends and capabilities
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
-Frontend facts are split across per-agent `vars.json` files in prompts and protocol classes in hooks.
-Hook behaviour differs per frontend in both repos.
-Code in both repos branches on frontend names to pick behaviour.
+Install, templates, hooks and memory need the same facts about a frontend.
 
 ## Decision
 
-- Each agent frontend is a Python class in prompts.
-- A class declares the frontend's capabilities, including the hook events it registers.
-- Frontend classes use inheritance where frontends share behaviour.
-- The classes are the only source of truth. `vars.json` is dropped entirely.
-- Hook behaviour is generic once frontend events are normalised. It lives in prompts.
-- Hooks is the engine only and holds no frontend-specific behaviour. It discovers the frontends of prompts without importing prompts.
-- Template capability checks read their values from the classes.
+Each frontend has one file in core. It gives the frontend's name, capabilities, install paths and formats. Its `parse_event` method parses its hook JSON when it supports hooks. These definitions replace `vars.json`.
+
+Use typed attributes and the core `Capability` enum. Never use free-text capability names. Derive a capability from the implementation whenever possible. For example, a frontend supports hooks if it implements `parse_event`. Declare only what cannot be derived.
+
+Define one capability per user-visible behaviour, not per mechanism. Before adding one, check that no existing capability covers it. Path-scoped rules and session `load_when` share one conditional-loading capability with a typed list of condition kinds.
+
+Templates use `has(Capability.SUBAGENTS)` for a capability and `frontend.<attr>` for a value. Use only core enums, never frontend name checks.
 
 ## Consequences
 
-- Adding an event or capability to one class gives that frontend every feature that needs it.
-- The hook plugins move from hooks into prompts.
+Add a frontend by adding one core file. To add hook support to codex, implement `parse_event` in its existing file. No engine needs a codex branch.
