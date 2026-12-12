@@ -280,6 +280,55 @@ def _expand(words: list[str], assignments: list[_Assignment], end: int) -> list[
     ]
 
 
+_LOOP_VALUES = 3
+_Loop = tuple[int, int, str, list[str]]
+
+
+def _loops(trees: list[object]) -> list[_Loop]:
+    """Return the `for` loops that walk a list of plain literal words.
+
+    Returns:
+        The start and end position, variable name and values of each loop.
+    """
+    import bashlex
+
+    found: list[_Loop] = []
+
+    class Visitor(bashlex.ast.nodevisitor):  # type: ignore[misc]
+        def visitfor(self, node: object, parts: list[object]) -> None:
+            name = parts[1].word  # type: ignore[attr-defined]
+            values: list[str] = []
+            for part in parts[_LOOP_VALUES:]:
+                if part.kind == "reservedword":  # type: ignore[attr-defined]
+                    break
+                values.append(part.word)  # type: ignore[attr-defined]
+            if values and not any(re.search(r"[$`\\'\"*?\[{]", v) for v in values):
+                start, end = node.pos  # type: ignore[attr-defined]
+                found.append((start, end, name, values))
+
+    for tree in trees:
+        Visitor().visit(tree)
+    return found
+
+
+def _loop_variants(words: list[str], loops: list[_Loop], pos: int) -> list[list[str]]:
+    """Expand the `for` variables of the loops around `pos` over their values.
+
+    Returns:
+        One word list per combination of loop values.
+    """
+    variants = [words]
+    for start, end, name, values in loops:
+        if not start <= pos <= end:
+            continue
+        variants = [
+            [re.sub(rf"\$(?:{name}\b|\{{{name}\}})", value, word) for word in variant]
+            for variant in variants
+            for value in values
+        ]
+    return variants
+
+
 def _own(repo: str) -> bool:
     """Report whether a `work.own_repos` pattern matches the repo.
 
@@ -346,13 +395,15 @@ def external_repo_block(command: str, root: str = "") -> str | None:
     except (bashlex.errors.ParsingError, NotImplementedError):
         return None
     assignments = _assignments(trees)
+    loops = _loops(trees)
     for index, cmd in enumerate(commands):
         words = _expand(cmd.words, assignments, cmd.name_end)
         if cmd.name != "gh" or not _writes(words):
             continue
         if "graphql" in _command(words):
-            if block := _graphql_block(words, assignments, cmd.name_end):
-                return block
+            for variant in _loop_variants(words, loops, cmd.name_end):
+                if block := _graphql_block(variant, assignments, cmd.name_end):
+                    return block
             continue
         repo = _repo(words) or _checkout_repo(
             effective_cwd(commands, index, root or str(Path.cwd()))
