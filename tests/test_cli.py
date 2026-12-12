@@ -2737,7 +2737,7 @@ class TestVersionFlag:
         ):
             exit_code = run_capturing_exit(main)
         assert exit_code == 0
-        assert capsys.readouterr().out == f"llm-prompts {version('llm-prompts')}\n"
+        assert capsys.readouterr().out == f"fai-prompts {version('llm-prompts')}\n"
         mock_run.assert_not_called()
         mock_begin.assert_not_called()
         mock_sources.assert_not_called()

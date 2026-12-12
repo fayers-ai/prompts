@@ -310,7 +310,7 @@ def _run_command(
         "--version", action="store_true", help="Print the installed version and exit."
     )
     if version_parser.parse_known_args()[0].version:
-        print(f"llm-prompts {version('llm-prompts')}")
+        print(f"fai-prompts {version('llm-prompts')}")
         return 0
     parser, contribute_sub, sync_parser = build_parser(version_parser)
     args = parser.parse_args()

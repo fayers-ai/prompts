@@ -135,7 +135,7 @@ def test_a_benchmark_option_error_shows_the_invoked_usage(
     ):
         assert run_capturing_exit(main) == 2
     err = capsys.readouterr().err
-    assert err.startswith(f"usage: llm-prompts {' '.join(argv)} ")
+    assert err.startswith(f"usage: fai-prompts {' '.join(argv)} ")
     assert "bad level" in err
 
 
@@ -199,6 +199,16 @@ class TestFaiPromptsName:
         assert "llm-prompts" in err
         assert "deprecated" in err
         assert "fai-prompts" in err
+
+    def test_help_and_version_name_fai_prompts(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with patch("sys.argv", ["fai-prompts", "--version"]):
+            assert run_capturing_exit(main) == 0
+        assert capsys.readouterr().out.startswith("fai-prompts ")
+        with patch("sys.argv", ["fai-prompts", "check", "-h"]):
+            assert run_capturing_exit(main) == 0
+        assert "usage: fai-prompts check" in capsys.readouterr().out
 
     def test_the_new_name_is_a_console_script(self) -> None:
         from pathlib import Path
