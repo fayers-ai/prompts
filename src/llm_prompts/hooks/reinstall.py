@@ -25,7 +25,13 @@ from ..guards.commit_guard import creates_pr
 from ..render.manifest import read_manifest
 from ..tools.setup import _CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
 from .gates.skill_owner import skill_owner_block
-from .remedies import REAPPLY_INSTRUCTION, SIZE_REMEDY, reinstall_failure_note
+from .remedies import (
+    REAPPLY_INSTRUCTION,
+    SIZE_REMEDY,
+    full_update_note,
+    reinstall_failure_note,
+    split_partial_paths,
+)
 from .update.notice import UpdateNoticeMixin
 
 logger = logging.getLogger("hooks.llm-prompts")
@@ -726,7 +732,9 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
         tracked = [
             path for path in paths if path.exists() and self._is_tracked_path(path)
         ]
+        tracked, full = split_partial_paths(tracked)
         notes = self._run_update(tracked).notes if tracked else []
+        notes += [full_update_note(full)] if full else []
         notes += [warning for path in paths if (warning := _size_warning(path))]
         return HookResult(notes=notes) if notes else None
 
