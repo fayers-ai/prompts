@@ -152,6 +152,26 @@ describe("reply-quote", () => {
 		});
 	}
 
+	test("a message id marker with the answer on the same line shows the quote, then the answer as plain text", async () => {
+		const branch = [user("u1", "fix the build\n\n[#u1]"), assistant("a1", "Fixed."), user("u2", "now the docs\n\n[#u2]")];
+		const { ext, ctx, render } = await setup(branch);
+		for (const [written, shown] of [
+			["> #u1 Also fixed.", "> fix the build\n\nAlso fixed."],
+			["\u{1F6F0}\uFE0F > #u1 Also fixed.", "> fix the build\n\n\u{1F6F0}\uFE0F Also fixed."],
+			["Done.\n\n> #u1 Also fixed.", "> now the docs\n\nDone.\n\n> fix the build\n\nAlso fixed."],
+		]) {
+			await ext.fire("message_end", { message: assistant("a9", written).message }, ctx);
+			assert.equal(render(written), shown);
+		}
+	});
+
+	test("a message id written elsewhere in a reply is hidden, except in code", async () => {
+		const { ext, ctx, render } = await setup([user("u1", "fix the build\n\n[#u1]")]);
+		const written = "Fixed (#u1), see [#u1] and per #u1.\n\n`#u1`\n\n```\n#u1\n```";
+		await ext.fire("message_end", { message: assistant("a1", written).message }, ctx);
+		assert.equal(render(written), "> fix the build\n\nFixed, see and per.\n\n`#u1`\n\n```\n#u1\n```");
+	});
+
 	test("a quote naming a message id mid-message renders as that user message", async () => {
 		const branch = [user("u1", "fix the build\n\n[#u1]"), assistant("a1", "Fixed."), user("u2", "now the docs\n\n[#u2]")];
 		const { ext, ctx, render } = await setup(branch);
