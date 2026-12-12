@@ -26,8 +26,8 @@ const GITHUB_URLS = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\
 /** How many reads in a row a tracked link can fail before its ask shows as stale. */
 const MISS_LIMIT = 3;
 
-/** A link of an ask: a ref a link source matched, such as a GitHub PR or issue as `owner/repo#N`, or any other text (kind `link`), which is shown but never read. `events` holds what the last read showed, `readAt` the UTC time it started, and `misses` how many reads in a row left it out. */
-export type Link = { ref: string; kind: string; state?: string; events?: string[]; comments?: string; seen?: string; readAt?: string; misses?: number };
+/** A link of an ask: a ref a link source matched, such as a GitHub PR or issue as `owner/repo#N`, or any other text (kind `link`), which is shown but never read. `events` holds what the last read showed, `held` the `user-approval` events of that read that wait one read before they wake the lead, `readAt` the UTC time it started, and `misses` how many reads in a row left it out. */
+export type Link = { ref: string; kind: string; state?: string; events?: string[]; held?: string[]; comments?: string; seen?: string; readAt?: string; misses?: number };
 type Fields = Record<string, string>;
 
 /**
@@ -323,10 +323,20 @@ const wakeText = (event: string, ref: string) => {
 	return WAKE_TEXT[name]?.(detail.join(" "), ref);
 };
 
-/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` a read that ran left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read, and whether any of those is `urgent`, one not in QUIET_EVENTS. */
+/** The wake lines a read of `link` gives now, whether any is urgent, and the fresh `user-approval` events held back to the next read. */
+const wakesOf = (link: Link, read: Read) => {
+	const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];
+	const held = fresh.filter((event) => event.startsWith("user-approval "));
+	const live = [...fresh.filter((event) => !held.includes(event)), ...(link.held ?? []).filter((event) => read.events.includes(event))].filter((event) => wakeText(event, link.ref));
+	return { held, woke: live.map((event) => `${link.ref} ${wakeText(event, link.ref)}`), urgent: live.some((event) => !QUIET_EVENTS.has(event.split(" ")[0])) };
+};
+
+/** Whether a read of `link` differs from what it holds, with `held` the events it holds back. */
+const differs = (link: Link, read: Read, held: string[]) => link.misses !== undefined || held.join() !== (link.held ?? []).join() || read.state !== link.state || read.comments !== link.comments || read.events.join() !== link.events?.join() || read.readAt !== link.readAt;
+
+/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` a read that ran left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read (a `user-approval` event wakes on the next read that still shows it), and whether any of those is `urgent`, one not in QUIET_EVENTS. */
 export function applyStates(links: Link[], states: Map<string, Read | null>, tracked: Link[] = []): { changed: boolean; woke: string[]; urgent: boolean } {
-	let changed = false;
-	let urgent = false;
+	let [changed, urgent] = [false, false];
 	const woke: string[] = [];
 	for (const link of links) {
 		const read = link.kind === "link" ? undefined : states.get(`${link.kind} ${link.ref}`);
@@ -334,12 +344,11 @@ export function applyStates(links: Link[], states: Map<string, Read | null>, tra
 			if (read === undefined && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)) [link.misses, changed] = [(link.misses ?? 0) + 1, true];
 			continue;
 		}
-		changed ||= link.misses !== undefined;
-		delete link.misses;
-		const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];
-		woke.push(...new Set(fresh.flatMap((event) => wakeText(event, link.ref) ?? []).map((text) => `${link.ref} ${text}`)));
-		urgent ||= fresh.some((event) => wakeText(event, link.ref) && !QUIET_EVENTS.has(event.split(" ")[0]));
-		changed ||= read.state !== link.state || read.comments !== link.comments || read.events.join() !== link.events?.join() || read.readAt !== link.readAt;
+		const wakes = wakesOf(link, read);
+		woke.push(...new Set(wakes.woke));
+		urgent ||= wakes.urgent;
+		changed ||= differs(link, read, wakes.held);
+		[link.misses, link.held] = [undefined, wakes.held.length ? wakes.held : undefined];
 		if (!link.events) link.seen ??= read.comments;
 		Object.assign(link, read);
 	}
