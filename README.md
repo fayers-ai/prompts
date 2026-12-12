@@ -106,7 +106,7 @@
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
 | src/llm\_prompts/git/graceful.py                                         |       17 |        3 |     82% |     45-47 |
-| src/llm\_prompts/git/main\_sync.py                                       |      519 |       13 |     97% |264, 322-323, 335, 467-468, 553, 695-696, 871, 920-921, 1083 |
+| src/llm\_prompts/git/main\_sync.py                                       |      525 |       13 |     98% |264, 322-323, 335, 479-480, 565, 707-708, 883, 932-933, 1095 |
 | src/llm\_prompts/git/network.py                                          |       45 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/rebuild.py                                   |      186 |       13 |     93% |52, 66-67, 85, 102, 115, 119, 205, 304, 337, 376, 378, 422 |
@@ -393,14 +393,14 @@
 | tests/test\_cli.py                                                       |     1301 |        1 |     99% |      1526 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
-| tests/test\_commit\_guard.py                                             |      815 |        7 |     99% |510-511, 525, 1291-1292, 1303-1304 |
+| tests/test\_commit\_guard.py                                             |      818 |        7 |     99% |510-511, 525, 1291-1292, 1303-1304 |
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       49 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
 | tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      540 |        0 |    100% |           |
 | tests/test\_contribute\_worktrees.py                                     |     3119 |        0 |    100% |           |
-| tests/test\_e2e\_git.py                                                  |      466 |        0 |    100% |           |
+| tests/test\_e2e\_git.py                                                  |      474 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |      109 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
@@ -496,7 +496,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **56613** | **1003** | **98%** |           |
+| **TOTAL**                                                                | **56630** | **1003** | **98%** |           |
 
 
 ## Setup coverage badge
