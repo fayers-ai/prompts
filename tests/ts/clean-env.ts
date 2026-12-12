@@ -1,4 +1,4 @@
-// Deletes the env vars a pi session sets for itself and its delegates, so the TS tests see the same env in a pi shell as in CI. Gives each test process its own temp root, removed when it exits or is terminated. A killed run's root is swept by the next run. Reports a load average of zero, so forks never wait on the test machine's load.
+// Deletes the env vars a pi session sets for itself and its delegates, so the TS tests see the same env in a pi shell as in CI. Gives each test process its own temp root, also used as its state home so a finished fork writes no ETA row to the real one, removed when it exits or is terminated. A killed run's root is swept by the next run. Reports a load average of zero, so forks never wait on the test machine's load.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -46,6 +46,7 @@ export const sweepStaleTempRoots = (base: string, now = Date.now()) => {
 sweepStaleTempRoots(os.tmpdir());
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `${PREFIX}${process.pid}-`));
 process.env.TMPDIR = tempRoot;
+process.env.XDG_STATE_HOME = path.join(tempRoot, "state");
 const removeTempRoot = () => fs.rmSync(tempRoot, { recursive: true, force: true });
 process.on("exit", removeTempRoot);
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
