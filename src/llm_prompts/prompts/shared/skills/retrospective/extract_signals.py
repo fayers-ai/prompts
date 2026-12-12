@@ -41,8 +41,10 @@ ERROR_TEXT_BOILERPLATE = (
     "REMINDER:",
 )
 MISS_TOKENS = 20_000
-# System prompt sections pi keeps unchanged after a session's first system message
-FROZEN = {"preamble", "docs", "addendum", "project_context", "skills"}
+# MCP extensions list their servers here and rewrite the list when a server connects or drops
+LISTING = {"mcp_servers", "codemode", "human-mcp"}
+# System prompt sections the prompt-cache-stabilizer extension drops from the request after a session's first system message
+FROZEN = {"preamble", "docs", "addendum", "project_context", "skills", *LISTING}
 
 
 class Request(TypedDict):
@@ -163,7 +165,13 @@ def _pi_cause(entry: dict[str, Any], sections: dict[str, Any]) -> str | None:
         return None
     message = entry["message"]
     new = message.get("sections") or {}
-    changed = [n for n, t in new.items() if sections.get(n) != t and n not in FROZEN]
+    # The stabilizer drops a removal (null) only for a listing section
+    changed = [
+        n
+        for n, t in new.items()
+        if sections.get(n) != t
+        and not (n in FROZEN and (t is not None or n in LISTING))
+    ]
     changed += [k for k in ("content", "toolsAdded", "toolsRemoved") if message.get(k)]
     sections.update(new)
     return f"system prompt change: {', '.join(changed)}" if changed else None
