@@ -50,6 +50,15 @@ describe("work watcher", () => {
 		assert.equal(skipsTurn(work, 'call work {"action":"list"}'), false);
 	});
 
+	test("skips a turn that links work or whose codemode script adds or links work", () => {
+		const work = watcherRegistry(() => undefined).find(({ name }) => name === "work")!;
+		assert.equal(skipsTurn(work, 'assistant: call work {"action":"link","key":"x","link":"o/r#1"}'), true);
+		const codemode = (code: string) => `assistant: call codemode ${JSON.stringify({ code })}`;
+		assert.equal(skipsTurn(work, codemode('await tools.work({ action: "add", text: "x" });')), true);
+		assert.equal(skipsTurn(work, codemode("const a = 1;\nawait tools.work({ key: 'x', action: 'link', link: 'o/r#1' });")), true);
+		assert.equal(skipsTurn(work, codemode('await tools.work({ action: "list" });')), false);
+	});
+
 	test("in dry run logs each finding as would: in /watcher and telemetry and sends no note", async () => {
 		const { turn, note, shown, reports, calls } = await load({});
 		await turn();
