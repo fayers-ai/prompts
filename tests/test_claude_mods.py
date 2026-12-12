@@ -137,6 +137,23 @@ def test_mods_install_writes_the_agreeability_watcher_with_a_claude_model(
     assert values["agreeabilityWatcherBudgetUsd"] == 2
 
 
+def test_mods_install_writes_the_yappiness_watcher_with_a_claude_model(
+    tmp_path: Path, isolated_config_dir: Path
+) -> None:
+    home = tmp_path / "home"
+    watchers = home / ".claude" / "skills" / "fai" / "watchers.json"
+    (isolated_config_dir / "config.toml").write_text(
+        '[watcher]\nyappiness = true\nyappiness_model = "p/cheap"\nyappiness_budget_usd = 2\n'
+    )
+
+    _install(home, tmp_path / "installed.json")
+
+    values = json.loads(watchers.read_text())
+    assert values["yappinessWatcher"] is True
+    assert values["yappinessWatcherModel"] == "haiku"
+    assert values["yappinessWatcherBudgetUsd"] == 2
+
+
 def test_mods_install_leaves_a_skill_of_the_same_name_alone(tmp_path: Path) -> None:
     skills = tmp_path / "skills"
     skill = skills / "fai" / "SKILL.md"

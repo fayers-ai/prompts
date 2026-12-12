@@ -80,6 +80,17 @@ def agreeability_watcher(model: str | None = None) -> dict[str, Any]:
     }
 
 
+def yappiness_watcher(model: str | None = None) -> dict[str, Any]:
+    """Return the yappiness watcher's ``forks.json`` keys, with ``model`` in place of ``watcher.yappiness_model`` where given."""
+    from ..config.settings import configured
+
+    return {
+        "yappinessWatcher": configured("watcher.yappiness") or None,
+        "yappinessWatcherModel": model or configured("watcher.yappiness_model") or None,
+        "yappinessWatcherBudgetUsd": configured("watcher.yappiness_budget_usd") or None,
+    }
+
+
 WATCHER_SCOPES = ("lead", "maintenance")
 """Where a ``[[watcher.custom]]`` entry runs: every lead session, or maintenance mode only."""
 
@@ -130,7 +141,15 @@ def watcher_errors(config: dict[str, Any]) -> list[str]:
     if not isinstance(entries, list):
         return ["[[watcher.custom]] must be a list of tables"]
     errors = []
-    names = {"maintenance", "memory", "distill", "work", "agreeability", "frustration"}
+    names = {
+        "maintenance",
+        "memory",
+        "distill",
+        "work",
+        "agreeability",
+        "yappiness",
+        "frustration",
+    }
     tooled = {"distill"}
     for index, entry in enumerate(entries):
         where = f"[[watcher.custom]] entry {index + 1}"
@@ -257,6 +276,7 @@ def claude_watchers_json() -> str:
         memory_watcher()
         | work_watcher(str(claude_model))
         | agreeability_watcher(str(claude_model))
+        | yappiness_watcher(str(claude_model))
         | {
             "workWatcherFlags": CLAUDE_WORK_FLAGS
             if configured("watcher.work")
@@ -349,6 +369,7 @@ def fork_limits_json() -> str:
         **memory_watcher(),
         **work_watcher(),
         **agreeability_watcher(),
+        **yappiness_watcher(),
         "memoryDistill": configured("memory.distill") or None,
         "memoryDistillBudgetUsd": configured("memory.distill_budget_usd") or None,
         "watcherExtensions": configured_list("watcher.extensions") or None,

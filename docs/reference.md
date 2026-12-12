@@ -237,7 +237,7 @@ watcher_model = "<provider>/<id>"
 watcher_budget_usd = 1
 ```
 
-The maintenance and memory watchers also check each fork's turns from the lead session. Their findings reach the lead, each line starting `fork <name>:`, and the fork sees none. The frustration, distill, work and agreeability watchers, each custom watcher, the failure notes and the retrospective reminder check only the lead.
+The maintenance and memory watchers also check each fork's turns from the lead session. Their findings reach the lead, each line starting `fork <name>:`, and the fork sees none. The frustration, distill, work, agreeability and yappiness watchers, each custom watcher, the failure notes and the retrospective reminder check only the lead.
 
 In pi, each watcher's findings also show as a notice in the UI when they arrive. `/watcher` shows each watcher's state, spend and recent findings, which a reload keeps.
 
@@ -326,6 +326,14 @@ The built-in agreeability watcher flags a run of plain approvals of the lead's p
 [watcher]
 agreeability = true
 agreeability_model = "<provider>/<id>"
+```
+
+The built-in yappiness watcher flags parts of the lead's reply that the user did not ask for and does not need to decide, answer or do (`yappy_reply`), such as a long status recap or a narrated process. It sends the lead a note and does not block the reply. `watcher.yappiness = true` turns it on, on `watcher.yappiness_model`, and `watcher.yappiness_budget_usd` caps its spend. It reads each turn's user message and the lead's replies, and works whether or not `output.no_yap` is on:
+
+```toml
+[watcher]
+yappiness = true
+yappiness_model = "<provider>/<id>"
 ```
 
 With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `watcher.claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watcher.custom]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"` and `trigger` is `"turn"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`. The mod also checks each call of an action watcher's `before` tools, matching the tool name in any case, so `bash` also matches `Bash`. It denies a flagged call, or one it could not check, with no prompt to allow it. A dry-run watcher only shows a toast:

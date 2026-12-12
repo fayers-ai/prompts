@@ -77,6 +77,21 @@ CONTRIBUTE = {
         ),
         (
             (
+                '[watcher]\nyappiness = true\nyappiness_model = "cheap/small"\n'
+                "yappiness_budget_usd = 0.5\n"
+            ),
+            {
+                "maxReaders": 10,
+                "maxWork": 3,
+                "maxWorkAfk": 10,
+                "maxFileLines": 400,
+                "yappinessWatcher": True,
+                "yappinessWatcherModel": "cheap/small",
+                "yappinessWatcherBudgetUsd": 0.5,
+            },
+        ),
+        (
+            (
                 '[watcher]\nwork = true\nwork_model = "cheap/small"\n'
                 "work_budget_usd = 0.5\nwork_dry_run = false\n"
                 '[[watcher.custom]]\nname = "w"\n'
