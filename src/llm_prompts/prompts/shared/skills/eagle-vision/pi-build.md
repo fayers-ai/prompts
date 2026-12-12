@@ -1,0 +1,8 @@
+# Eagle Vision pi build
+
+- On pi, per wave, MUST fork one team that reports once to the lead. No step replays a script call by hand.
+  The team forks a base fork that reads the plan once, then one `worker` fork per node from that base.
+  Forks use model classes `worker@sonnet`, `surveyor@haiku` (checks) and `reasoner@opus` (triage).
+- A writer MUST mark a checkpoint, commit its tests, rewind to the mark with a summary naming the test commit, then build.
+  The gate MUST run `focus.py tests <node> --commit <sha>` and fail where test files changed since.
+- `focus.py gate` and `tests` print `<PREFIX>_ESCALATE` after 2 failed rounds. The fork MUST then stop and escalate.
