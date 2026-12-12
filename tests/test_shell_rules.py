@@ -442,6 +442,35 @@ class TestExternalRepoWrites:
         assert bool(result and result.block) is blocked
 
     @pytest.mark.parametrize(
+        ("lookup", "block"),
+        [
+            ("repos/mine/prompts/issues/2899 --jq .node_id", None),
+            ("/repos/mine/prompts/pulls/3 -q '.node_id'", None),
+            ("repos/acme/other/issues/3 --jq .node_id", "acme/other"),
+            ("repos/mine/prompts/issues/3 --jq .title", "resolve"),
+        ],
+    )
+    def test_graphql_mutation_reads_a_node_id_from_a_rest_lookup(
+        self, monkeypatch: pytest.MonkeyPatch, lookup: str, block: str | None
+    ) -> None:
+        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: None)
+        query = "mutation($i:ID!){setIssueStatus(input:{issueId:$i}){clientMutationId}}"
+        result = corrected(
+            f"id=$(gh api {lookup}); gh api graphql -f query='{query}' -f i=$id"
+        )
+        if block is None:
+            assert not (result and result.block)
+        else:
+            assert result and result.block and block in result.block
+
+    def test_unresolved_graphql_target_names_the_remedy(self) -> None:
+        result = corrected(
+            "I=$(cat id); gh api graphql -f query='mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}' -f i=\"$I\""
+        )
+        assert result and result.block
+        assert "--jq .node_id" in result.block
+
+    @pytest.mark.parametrize(
         ("owner", "blocked"), [("mine/*", False), ("acme/*", True)]
     )
     def test_graphql_mutation_reads_a_node_owned_by_an_account(
