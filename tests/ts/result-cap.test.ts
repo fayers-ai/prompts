@@ -26,7 +26,7 @@ describe("list shape", () => {
 
 	test("shows a count, fields, ref and the first 20 rows of a JSON list, also inside a codemode wrapper", async () => {
 		const list = rows(100);
-		const header = "[list: 100 rows, json, fields id,name; ref rc-t1; result_query({ref, where?, fields?, sort?, count_by?, limit?, offset?}) or result_fetch for the raw text]";
+		const header = "[list: 100 rows, json, fields id,name; ref rc-t1; result_fetch({ref, where?, fields?, sort?, count_by?, limit?, offset?}) queries rows, or without those the raw text]";
 		const expected = [header, ...list.slice(0, 20).map((row) => JSON.stringify(row))].join("\n");
 		assert.equal(await shaped(JSON.stringify(list)), expected);
 		assert.equal(await shaped(`Script completed\nWall time 0.1 seconds\nOutput:\n\n${JSON.stringify(list)}`), expected);
@@ -90,7 +90,7 @@ describe("result_fetch", () => {
 	});
 });
 
-describe("result_query", () => {
+describe("result_fetch with where, fields, sort or count_by", () => {
 	const rows = Array.from({ length: 100 }, (_, i) => ({ id: i, name: `item-${i}`, kind: i % 3 ? "a" : "b" }));
 
 	async function query() {
@@ -101,7 +101,7 @@ describe("result_query", () => {
 		const fresh = await loadExtension("result-cap");
 		const branch = first.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data }));
 		const ctx = fresh.makeCtx({ sessionManager: { getBranch: () => branch } });
-		return async (params: object) => (await fresh.callTool("result_query", params, ctx)) as { content: { text: string }[]; isError: boolean };
+		return async (params: object) => (await fresh.callTool("result_fetch", params, ctx)) as { content: { text: string }[]; isError: boolean };
 	}
 
 	test("answers the same as filtering, sorting and paging the rows by hand", async () => {
@@ -112,5 +112,19 @@ describe("result_query", () => {
 		assert.equal(out, [`rows 3 of ${matched.length} matched, 100 total (offset 1); omitted ${matched.length - 4}`, ...shown].join("\n"));
 		assert.equal((await ask({ ref: "rc-t1", where: { id: "^5$" } })).content[0].text, `rows 1 of 1 matched, 100 total (offset 0); omitted 0\n${JSON.stringify(rows[5])}`);
 		assert.equal((await ask({ ref: "rc-t1", where: { name: "(?i)^ITEM-5$" } })).content[0].text, `rows 1 of 1 matched, 100 total (offset 0); omitted 0\n${JSON.stringify(rows[5])}`);
+	});
+
+	test("errors when a row query targets a ref that is not a list", async () => {
+		const ask = await query();
+		const out = await ask({ ref: "rc-t2", where: { id: "1" } });
+		assert.equal(out.isError, true);
+		assert.match(out.content[0].text, /not a list/);
+	});
+
+	test("errors when a row query also passes pattern", async () => {
+		const ask = await query();
+		const out = await ask({ ref: "rc-t1", where: { id: "1" }, pattern: "x" });
+		assert.equal(out.isError, true);
+		assert.match(out.content[0].text, /pattern/);
 	});
 });

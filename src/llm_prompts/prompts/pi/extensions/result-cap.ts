@@ -1,4 +1,4 @@
-// Caps long tool results to a head and tail and adds the result_fetch and result_query tools to read the full text or filter a list back.
+// Caps long tool results to a head and tail and adds the result_fetch tool to read the full text or filter a list back.
 // Env: RESULT_CAP_CHARS (longest result kept whole, default 6000)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -8,7 +8,7 @@ import { branchOf } from "./pi-context/branch.ts";
 
 const DEFAULT_CAP = 6000;
 const HEAD_SHARE = 2 / 3;
-const EXEMPT = new Set(["read", "edit", "write", "result_fetch", "result_query", "checkpoint", "ask_user", "asks", "transcript"]);
+const EXEMPT = new Set(["read", "edit", "write", "result_fetch", "checkpoint", "ask_user", "asks", "transcript"]);
 export const HANDOFF_LINE = /^(ASK:|DENIED:)/m;
 const LIST_MIN_ROWS = 20;
 const LIST_PREVIEW_ROWS = 20;
@@ -71,7 +71,7 @@ function parseRows(text: string): Rows | undefined {
 }
 
 function listShape(list: Rows, ref: string, cap: number): string {
-	const header = `[list: ${list.rows.length} rows, ${list.format}${list.path ? ` at ${list.path}` : ""}, fields ${list.fields.join(",")}; ref ${ref}; result_query({ref, where?, fields?, sort?, count_by?, limit?, offset?}) or result_fetch for the raw text]`;
+	const header = `[list: ${list.rows.length} rows, ${list.format}${list.path ? ` at ${list.path}` : ""}, fields ${list.fields.join(",")}; ref ${ref}; result_fetch({ref, where?, fields?, sort?, count_by?, limit?, offset?}) queries rows, or without those the raw text]`;
 	const preview: string[] = [];
 	let used = 0;
 	for (const { raw } of list.rows.slice(0, LIST_PREVIEW_ROWS)) {
@@ -131,17 +131,49 @@ export default function (pi: ExtensionAPI) {
 		name: "result_fetch",
 		label: "Result fetch",
 		description:
-			"Read the full text of a capped or folded tool result by its `ref`. `pattern` (regex, may start with inline flags `(?i)`, `(?m)` or `(?s)`) keeps only matching lines, as `<line>: <text>`. `offset` and `limit` slice the text in characters.",
+			"Read the full text of a capped or folded tool result by its `ref`. `pattern` (regex, may start with inline flags `(?i)`, `(?m)` or `(?s)`) keeps only matching lines, as `<line>: <text>`. `offset` and `limit` slice the text in characters. With `where` (field to regex, may start with inline flags), `fields`, `sort` (`field` or `-field`) or `count_by`, the ref must be a list and `pattern` is not allowed: `offset` and `limit` then count rows, " +
+			`${DEFAULT_QUERY_LIMIT} by default.`,
 		parameters: Type.Object({
 			ref: Type.String(),
 			offset: Type.Optional(Type.Integer({ minimum: 0 })),
 			limit: Type.Optional(Type.Integer({ minimum: 1 })),
 			pattern: Type.Optional(Type.String()),
+			where: Type.Optional(Type.Record(Type.String(), Type.String())),
+			fields: Type.Optional(Type.Array(Type.String())),
+			sort: Type.Optional(Type.String()),
+			count_by: Type.Optional(Type.String()),
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
 			const stored = lookup(ctx, params.ref);
 			if (!stored) return unknownRef(ctx, params.ref);
+			if (params.where || params.fields || params.sort || params.count_by) {
+				if (params.pattern) return reply("pattern cannot be combined with where, fields, sort or count_by", true);
+				const list = parseRows(stored.text);
+				if (!list) return reply(`Ref ${params.ref} is not a list`, true);
+				const where = Object.entries(params.where ?? {});
+				const sortField = params.sort?.replace(/^-/, "");
+				const unknown = [...where.map(([field]) => field), ...(params.fields ?? []), sortField, params.count_by].find((field) => field && !list.fields.includes(field));
+				if (unknown) return reply(`Unknown field ${unknown}; fields: ${list.fields.join(", ")}`, true);
+				let patterns: [string, RegExp][];
+				try {
+					patterns = where.map(([field, pattern]) => [field, inlineRegExp(pattern)]);
+				} catch (error) {
+					return invalid(`Invalid where pattern in ${JSON.stringify(params.where)}`, error);
+				}
+				const matched = list.rows.filter((row) => patterns.every(([field, pattern]) => pattern.test(cell(row, field))));
+				if (sortField) matched.sort((a, b) => compare(cell(a, sortField), cell(b, sortField)) * (params.sort?.startsWith("-") ? -1 : 1));
+				const offset = params.offset ?? 0;
+				const page = <T>(items: T[]) => items.slice(offset, offset + (params.limit ?? DEFAULT_QUERY_LIMIT));
+				if (params.count_by) {
+					const counts = new Map<string, number>();
+					for (const row of matched) counts.set(cell(row, params.count_by), (counts.get(cell(row, params.count_by)) ?? 0) + 1);
+					return reply(page([...counts].sort((a, b) => b[1] - a[1])).map(([value, count]) => `${value}\t${count}`).join("\n"));
+				}
+				const shown = page(matched);
+				const lines = shown.map((row) => (params.fields ? JSON.stringify(Object.fromEntries(params.fields.map((field) => [field, row.values[field]]))) : row.raw));
+				return reply([`rows ${shown.length} of ${matched.length} matched, ${list.rows.length} total (offset ${offset}); omitted ${Math.max(0, matched.length - offset - shown.length)}`, ...lines].join("\n"));
+			}
 			let selected: string;
 			try {
 				selected = select(stored.text, params.pattern);
@@ -151,51 +183,6 @@ export default function (pi: ExtensionAPI) {
 			const offset = params.offset ?? 0;
 			const end = offset + (params.limit ?? capChars());
 			return reply(selected.slice(offset, end) + (end < selected.length ? `\n[more: offset ${end}]` : ""));
-		},
-	});
-
-	pi.registerTool({
-		name: "result_query",
-		label: "Result query",
-		description:
-			"Query a capped list result (JSON list, grep lines, paths or git log lines) by its `ref`. `where` maps a field to a regex it must match, which may start with inline flags `(?i)`, `(?m)` or `(?s)`. `sort` is a field, or `-field` for descending. `count_by` counts the matching rows per value of a field. `fields` picks the fields to return as JSON lines.",
-		parameters: Type.Object({
-			ref: Type.String(),
-			where: Type.Optional(Type.Record(Type.String(), Type.String())),
-			fields: Type.Optional(Type.Array(Type.String())),
-			sort: Type.Optional(Type.String()),
-			count_by: Type.Optional(Type.String()),
-			limit: Type.Optional(Type.Integer({ minimum: 1 })),
-			offset: Type.Optional(Type.Integer({ minimum: 0 })),
-		}),
-		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
-			recordMainTools(ctx, toolCallId);
-			const stored = lookup(ctx, params.ref);
-			if (!stored) return unknownRef(ctx, params.ref);
-			const list = parseRows(stored.text);
-			if (!list) return reply(`Ref ${params.ref} is not a list; use result_fetch`, true);
-			const where = Object.entries(params.where ?? {});
-			const sortField = params.sort?.replace(/^-/, "");
-			const unknown = [...where.map(([field]) => field), ...(params.fields ?? []), sortField, params.count_by].find((field) => field && !list.fields.includes(field));
-			if (unknown) return reply(`Unknown field ${unknown}; fields: ${list.fields.join(", ")}`, true);
-			let patterns: [string, RegExp][];
-			try {
-				patterns = where.map(([field, pattern]) => [field, inlineRegExp(pattern)]);
-			} catch (error) {
-				return invalid(`Invalid where pattern in ${JSON.stringify(params.where)}`, error);
-			}
-			const matched = list.rows.filter((row) => patterns.every(([field, pattern]) => pattern.test(cell(row, field))));
-			if (sortField) matched.sort((a, b) => compare(cell(a, sortField), cell(b, sortField)) * (params.sort?.startsWith("-") ? -1 : 1));
-			const offset = params.offset ?? 0;
-			const page = <T>(items: T[]) => items.slice(offset, offset + (params.limit ?? DEFAULT_QUERY_LIMIT));
-			if (params.count_by) {
-				const counts = new Map<string, number>();
-				for (const row of matched) counts.set(cell(row, params.count_by), (counts.get(cell(row, params.count_by)) ?? 0) + 1);
-				return reply(page([...counts].sort((a, b) => b[1] - a[1])).map(([value, count]) => `${value}\t${count}`).join("\n"));
-			}
-			const shown = page(matched);
-			const lines = shown.map((row) => (params.fields ? JSON.stringify(Object.fromEntries(params.fields.map((field) => [field, row.values[field]]))) : row.raw));
-			return reply([`rows ${shown.length} of ${matched.length} matched, ${list.rows.length} total (offset ${offset}); omitted ${Math.max(0, matched.length - offset - shown.length)}`, ...lines].join("\n"));
 		},
 	});
 
