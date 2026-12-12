@@ -217,6 +217,27 @@ describe("maintenance watcher", () => {
 		assert.match(calls[0]!.context.systemPrompt, /at most 200 characters/);
 	});
 
+	test("logs each unparsable reply to maintenance-watcher.log with its raw text capped at 4000 characters", async () => {
+		const raw = `not json ${"x".repeat(5000)}`;
+		const { turn, agentDir } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, false, undefined, raw);
+		await turn("first");
+		const lines = fs.readFileSync(path.join(agentDir, "maintenance-watcher.log"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+		assert.equal(lines.length, 1);
+		assert.equal(lines[0].kind, "the reply is not valid JSON");
+		assert.equal(lines[0].raw, raw.slice(0, 4000));
+		assert.ok(!Number.isNaN(Date.parse(lines[0].time)));
+	});
+
+	test("writes no maintenance-watcher.log line for a valid reply, and a log write failure does not break the call", async () => {
+		const ok = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
+		await ok.turn("first");
+		assert.equal(fs.existsSync(path.join(ok.agentDir, "maintenance-watcher.log")), false);
+		const bad = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, false, undefined, "nope");
+		fs.mkdirSync(path.join(bad.agentDir, "maintenance-watcher.log"));
+		await bad.turn("first");
+		assert.equal((bad.reports() as any[])[0].outcome, "failed");
+	});
+
 	test("asks the maintenance watcher to flag wasted cost, tokens and time in the same call", async () => {
 		const { turn, calls } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
 		await turn("first");
