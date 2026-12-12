@@ -296,3 +296,138 @@ def test_literal_tmp_write_warns_without_blocking(command: str) -> None:
 @pytest.mark.usefixtures("guards_on")
 def test_other_writes_get_no_tmp_warning(command: str) -> None:
     assert corrected(command) is None
+
+
+@pytest.mark.usefixtures("guards_on", "own_repos")
+class TestExternalRepoWrites:
+    @pytest.fixture
+    def own_repos(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            "llm_prompts.guards.shell.external_repo.configured_list",
+            lambda _name: ["github.com/mine/*"],
+        )
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "gh issue create -R aliou/pi-processes --title x",
+            "gh issue create --repo=aliou/pi-processes",
+            "cd /x && gh pr comment 3 -R aliou/pi-processes -b hi",
+            "gh pr review https://github.com/aliou/pi-processes/pull/3 -a",
+            "gh api -X POST repos/aliou/pi-processes/issues -f title=x",
+            "gh api repos/aliou/pi-processes/issues -f title=x",
+            "gh api --method PATCH /repos/aliou/pi-processes/issues/3",
+            "gh issue close 193 -R aliou/pi-processes",
+            "gh issue pin 3 -R aliou/pi-processes",
+            "gh pr ready 3 -R aliou/pi-processes",
+            "gh -R aliou/pi-processes issue create --title x",
+            "gh api -X DELETE repos/aliou/pi-processes/issues/3",
+            "gh api --method PUT repos/aliou/pi-processes/issues/3/lock",
+        ],
+    )
+    def test_blocks_a_write_outside_own_repos(self, command: str) -> None:
+        result = corrected(command)
+        assert result and result.block
+        assert "aliou/pi-processes" in result.block
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "gh issue create -R mine/prompts --title x",
+            "gh api -X POST repos/mine/prompts/issues -f title=x",
+            "gh issue list -R aliou/pi-processes",
+            "gh api repos/aliou/pi-processes/issues",
+        ],
+    )
+    def test_allows_own_repos_reads_and_unaimed_calls(self, command: str) -> None:
+        assert corrected(command) is None
+
+    def test_keeps_the_host_of_an_api_path(self) -> None:
+        result = corrected(
+            "gh api --hostname h.example -X POST repos/mine/prompts/issues"
+        )
+        assert result and result.block
+        assert "h.example/mine/prompts" in result.block
+
+    def test_blocks_an_unresolved_repo_without_origin(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "llm_prompts.guards.shell.external_repo._checkout_repo", lambda _cwd: None
+        )
+        result = corrected("gh issue create --title x")
+        assert result and result.block
+        assert "unresolved" in result.block
+
+    def test_allows_a_write_with_the_guard_off(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "llm_prompts.guards.shell.external_repo.configured", lambda _name: False
+        )
+        assert corrected("gh issue create -R aliou/pi-processes") is None
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "gh api graphql -f query='mutation { addComment(input: {}) { id } }'",
+            "gh api graphql -F query=@q -f query='mutation M { x }'",
+            "gh api --hostname h.example graphql -f query='mutation { x }'",
+        ],
+    )
+    def test_blocks_a_graphql_mutation(self, command: str) -> None:
+        result = corrected(command)
+        assert result and result.block
+        assert "GraphQL" in result.block
+
+    def test_allows_a_graphql_query(self) -> None:
+        assert corrected("gh api graphql -f query='query { viewer { login } }'") is None
+
+    @pytest.fixture
+    def remotes(self, tmp_path: Path) -> tuple[Path, Path, Path]:
+        """Return checkouts whose origin is an own repo, a foreign repo and unset."""
+        git = ["git"]
+        made = []
+        for name, url in (
+            ("mine", "git@github.com:mine/prompts.git"),
+            ("theirs", "https://github.com/aliou/pi-processes.git"),
+            ("bare", None),
+        ):
+            path = tmp_path / name
+            subprocess.run([*git, "init", "-q", str(path)], check=True)
+            if url:
+                subprocess.run(
+                    [*git, "-C", str(path), "remote", "add", "origin", url],
+                    check=True,
+                )
+            made.append(path)
+        return made[0], made[1], made[2]
+
+    @pytest.mark.real_io
+    @pytest.mark.usefixtures("own_repos")
+    def test_resolves_an_unaimed_write_from_the_checkout(
+        self, remotes: tuple[Path, Path, Path]
+    ) -> None:
+        mine, theirs, _bare = remotes
+        assert corrected("gh pr create --fill", mine) is None
+        result = corrected("gh pr create --fill", theirs)
+        assert result and result.block
+        assert "aliou/pi-processes" in result.block
+
+    @pytest.mark.real_io
+    @pytest.mark.usefixtures("own_repos")
+    def test_resolves_from_a_preceding_cd(
+        self, remotes: tuple[Path, Path, Path]
+    ) -> None:
+        mine, theirs, _bare = remotes
+        result = corrected(f"cd {theirs} && gh issue create", mine)
+        assert result and result.block
+        assert corrected(f"cd {mine} && gh issue create", theirs) is None
+
+    @pytest.mark.real_io
+    @pytest.mark.usefixtures("own_repos")
+    def test_blocks_an_unaimed_write_with_no_resolvable_repo(
+        self, remotes: tuple[Path, Path, Path]
+    ) -> None:
+        result = corrected("gh issue comment 3 -b hi", remotes[2])
+        assert result and result.block

@@ -71,6 +71,7 @@ def test_check_prints_values_with_defaults(
         "work.issue_repos = [] (default)\n"
         "work.tracked_projects = [] (default)\n"
         "work.own_repos = [] (default)\n"
+        "work.own_repos_guard = true (default)\n"
         "mcp.full_schema_servers = [] (default)\n"
         "scope.managed = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"

@@ -19,7 +19,7 @@ pi_load_when: cwd:{{ setting("maintenance.dir") }}
 {% endif %}
 - MUST NOT dismiss an agent setup problem. MAY open an issue without asking only in the user's own repos per the `verify-before-acting` rule,
   and MUST tell the user afterwards.
-  This setup ships only {{ shipped() | join(", ") }}. A fix for any other tool goes to the user's own config or an overlay, never to these repos.
+  This setup ships only {{ shipped() | join(", ") }}. Shipping a tool does not make its repo the user's own. A fix for any other tool goes to the user's own config or an overlay, never to these repos.
 - A user complaint about this agent setup is an agent setup problem. Do not only record it as a memory observation.
   Create a `task/` entity for it in the project of the repo that owns the behaviour, and search that repo's issues for a duplicate.
   Where none exists, file an issue per the `file-issue` skill within the limit above, and MUST tell the user afterwards.
