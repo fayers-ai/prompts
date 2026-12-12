@@ -383,8 +383,11 @@ export const prsReady = (links: Link[] = []) => prsWaitable(links) && changes(li
 /** Whether one of an ask's PRs waits on the user's approval. */
 export const awaitsApproval = (links: Link[] = []) => changes(links).some((link) => link.state === "approval");
 
+/** The first PR or other change an ask links that is not read yet. */
+export const firstUnread = (links: Link[] = []) => changes(links).find((link) => link.events === undefined);
+
 /** Whether an ask links a PR not read yet. */
-export const prsUnread = (links: Link[] = []) => changes(links).some((link) => link.events === undefined);
+export const prsUnread = (links: Link[] = []) => Boolean(firstUnread(links));
 
 /** Why an ask waiting on its PRs needs action, or undefined. */
 function waitingReason(links: Link[]): string | undefined {

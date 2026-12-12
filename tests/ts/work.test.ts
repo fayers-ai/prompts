@@ -442,7 +442,7 @@ describe("work", () => {
 			await assert.rejects(work({ action: "wait", key: "a" }), /no pinned ask is open/);
 			for (const ref of ["https://github.com/o/r/pull/9", "https://github.com/o/r/pull/1"]) {
 				await work({ action: "link", key: "a", ref });
-				await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /needs linked PRs/);
+				await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), ref.endsWith("9") ? /could not read o\/r#9 yet, retry/ : /needs linked PRs/);
 				await work({ action: "unlink", key: "a", ref });
 			}
 			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });

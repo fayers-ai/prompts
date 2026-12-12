@@ -14,7 +14,7 @@ import { collapsedMeta, registerWorkCollapse } from "./pi-context/work/view/coll
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { sendNote } from "./pi-context/wake.ts";
-import { applyStates, checkLink, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
+import { applyStates, checkLink, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
@@ -419,6 +419,8 @@ export default function (pi: ExtensionAPI) {
 					}
 				}
 				if (params.action === "wait" && params.on === "pr" && row.links?.some((link) => !link.events) && (await refreshLinks(ctx, { force: true, wake: false }).then(() => rows.splice(0, rows.length, ...readFile(file).rows)))) row = rows.find((candidate) => candidate.key === key)!;
+				const unread = params.action === "wait" && params.on === "pr" ? firstUnread(row.links) : undefined;
+				if (unread) throw new Error(`${key}: could not read ${unread.ref} yet, retry \`work wait ${key} on pr\``);
 				const keep = "keep the ask doing with a fork on it, or `work drop` it.";
 				const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && !issuesWaitable(row.links) && `${key} needs linked PRs or other change links that all read open or merged. \`work link ${key} <ref>\`, then \`work wait ${key} on pr\`, or unlink a closed one, first. Where another ask's change carries its fix, \`work drop\` it and give its goal to that ask's fork. Else ${keep}` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait, ${keep}`);
 				if (refusal) throw new Error(refusal);
