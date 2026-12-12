@@ -29,17 +29,26 @@ const beforeCompact = (ext: any, branchEntries: any[], firstKeptEntryId: string)
 
 useEnv({ PI_CONTEXT_CHILD: "" });
 
+const continueText = (ext: any) => String(ext.pi.sentMessages[0][0].content);
+
 describe("compact_now", () => {
+	test("sends the continue message hidden from the user", async () => {
+		const { ext } = await compactRequest();
+		await ext.fire("turn_end", turnEnd);
+		assert.deepEqual(ext.pi.sent, []);
+		assert.deepEqual(ext.pi.sentMessages[0], [{ customType: "session-continue", content: continueText(ext), display: false }, { deliverAs: "followUp", triggerTurn: true }]);
+	});
+
 	test("tells the main session to end the turn with no reply text when nothing is open", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
-		assert.match(String(ext.pi.sent[0][0]), /If nothing is open, end the turn with no reply text\.$/);
+		assert.match(continueText(ext), /If nothing is open, end the turn with no reply text\.$/);
 	});
 
 	test("has the summary name each task's memory project and the session re-read the task there", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
-		assert.match(String(ext.pi.sent[0][0]), /re-read each in-progress memory `task\/` entity the summary names, in the memory project the summary names for it\./);
+		assert.match(continueText(ext), /re-read each in-progress memory `task\/` entity the summary names, in the memory project the summary names for it\./);
 		assert.match(ext.tools.compact_now.parameters.properties.instructions.description, /each in-progress memory `task\/` entity with the project of its last memory read or write/);
 	});
 
@@ -47,8 +56,8 @@ describe("compact_now", () => {
 		process.env.PI_CONTEXT_CHILD = "/tmp/handshake.json";
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
-		assert.match(String(ext.pi.sent[0][0]), /If nothing is open, reply to your lead in your required format\.$/);
-		assert.doesNotMatch(String(ext.pi.sent[0][0]), /emoji/);
+		assert.match(continueText(ext), /If nothing is open, reply to your lead in your required format\.$/);
+		assert.doesNotMatch(continueText(ext), /emoji/);
 	});
 
 	test("compacts at the end of the turn that called it, then continues", async () => {
@@ -57,7 +66,7 @@ describe("compact_now", () => {
 		await ext.fire("turn_end", turnEnd);
 		await ext.fire("turn_end", turnEnd);
 		assert.deepEqual(compacts.map((options) => options.customInstructions), ["summary"]);
-		assert.equal(ext.pi.sent.length, 1);
+		assert.equal(ext.pi.sentMessages.length, 1);
 	});
 
 	test("compacts before any queued follow-up runs, without waiting for the settle", async () => {
@@ -66,7 +75,7 @@ describe("compact_now", () => {
 		await ext.fire("turn_end", turnEnd);
 		assert.equal(compacts.length, 1);
 		assert.deepEqual(ext.pi.sent[0], ["fork result", { deliverAs: "followUp" }]);
-		assert.equal(ext.pi.sent.length, 2);
+		assert.equal(ext.pi.sent.length + ext.pi.sentMessages.length, 2);
 	});
 
 	for (const outcome of ["onComplete", "onError"] as const) {
@@ -87,11 +96,12 @@ describe("compact_now", () => {
 
 	test("lists the reloads, restarts and directory changes already done, so the session does not redo them", async () => {
 		const said = (text: string, timestamp: string) => ({ type: "message", timestamp, message: { role: "user", content: text } });
-		const branch = [said(RELOAD_CONTINUE, "2026-12-10T11:00:00Z"), said(RELOAD_CONTINUE, "2026-12-10T12:05:00Z"), said(RESTART_CONTINUE, "2026-12-10T12:07:00Z"), said(CD_CONTINUE, "2026-12-10T12:09:00Z")];
+		const hidden = (text: string, timestamp: string) => ({ type: "custom_message", customType: "session-continue", timestamp, content: text });
+		const branch = [said(RELOAD_CONTINUE, "2026-12-10T11:00:00Z"), hidden(RELOAD_CONTINUE, "2026-12-10T12:05:00Z"), said(RESTART_CONTINUE, "2026-12-10T12:07:00Z"), hidden(CD_CONTINUE, "2026-12-10T12:09:00Z")];
 		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: any) => options.onComplete() } });
 		await ext.callTool("compact_now", { instructions: "summary" });
 		await ext.fire("turn_end", turnEnd);
-		assert.match(String(ext.pi.sent[0][0]), / Already done: reload at 12:05 UTC, restart at 12:07 UTC, directory change at 12:09 UTC\. Do not run them again for the changes before them\.$/);
+		assert.match(continueText(ext), / Already done: reload at 12:05 UTC, restart at 12:07 UTC, directory change at 12:09 UTC\. Do not run them again for the changes before them\.$/);
 		assert.match(ext.tools.compact_now.parameters.properties.instructions.description, /each action it names marked done with its time, or pending/);
 	});
 
@@ -189,14 +199,16 @@ describe("compact_now", () => {
 		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: any) => options.onComplete() } });
 		await ext.callTool("compact_now", { instructions: "summary" });
 		await ext.fire("turn_end", turnEnd);
-		assert.match(String(ext.pi.sent[0][0]), /The user's last message has no reply yet\. Reply to it: "why\?"$/);
-		assert.equal(await refused([{ type: "message", message: { role: "user", content: String(ext.pi.sent[0][0]) } }, said("")]), true);
+		assert.match(continueText(ext), /The user's last message has no reply yet\. Reply to it: "why\?"$/);
+		assert.equal(await refused([{ type: "message", message: { role: "user", content: continueText(ext) } }, said("")]), true);
 	});
 
 	test("treats the continue messages that extensions send as the user as non-user turn starts", async () => {
 		const sent = (content: string) => ({ type: "message", message: { role: "user", content: [{ type: "text", text: content }] } });
 		for (const text of [continueMessage(), continueMessage(undefined, ["reload at 12:00 UTC"]), `${COMPACT_FAILED}timeout. Continue the task.`, RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE])
 			assert.equal(await refused([sent(text), said("")]), false, text);
+		for (const text of [continueMessage(), RELOAD_CONTINUE, CD_CONTINUE])
+			assert.equal(await refused([user, said("done."), { type: "custom_message", customType: "session-continue", content: text }, said("")]), false, text);
 	});
 
 	const deferred = async (refusedBranch: unknown[], endBranch: unknown[], endMessages: unknown[] = []) => {
@@ -214,14 +226,14 @@ describe("compact_now", () => {
 		const { ext, result, compacts } = await deferred([user, said("")], [user, said("Because X.", false)]);
 		assert.match(result.content[0].text, /queued/);
 		assert.deepEqual(compacts.map((options) => options.customInstructions), ["later summary"]);
-		assert.match(String(ext.pi.sent[0][0]), /^Compaction finished\./);
-		assert.doesNotMatch(String(ext.pi.sent[0][0]), /no reply yet/);
+		assert.match(continueText(ext), /^Compaction finished\./);
+		assert.doesNotMatch(continueText(ext), /no reply yet/);
 	});
 
 	test("runs a queued compaction when the run ends with no reply text, without asking for a reply", async () => {
 		const { ext, compacts } = await deferred([user, said("")], [user, said("", false)]);
 		assert.deepEqual(compacts.map((options) => options.customInstructions), ["later summary"]);
-		assert.doesNotMatch(String(ext.pi.sent[0][0]), /no reply yet/);
+		assert.doesNotMatch(continueText(ext), /no reply yet/);
 	});
 
 	test("drops a queued compaction when the run ends aborted or errored", async () => {

@@ -3,6 +3,7 @@
 // Env: PI_CONTEXT_CHILD (set in a delegate, which cannot reload)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { sendContinue } from "./pi-context/continue.ts";
 import { forkRegistry, thousands } from "./pi-context/registry.ts";
 
 export const CONTINUE_MESSAGE = "Reload finished. Continue the task. If nothing is open, end the turn with no reply text.";
@@ -16,7 +17,7 @@ export default function (pi: ExtensionAPI) {
 	let warnedForks = "";
 
 	pi.on("session_start", (event, ctx) => {
-		if (event.reason === "reload") resumes.set(ctx.sessionManager.getSessionId(), () => pi.sendUserMessage(CONTINUE_MESSAGE, { deliverAs: "followUp" }));
+		if (event.reason === "reload") resumes.set(ctx.sessionManager.getSessionId(), () => sendContinue(pi, CONTINUE_MESSAGE));
 	});
 
 	pi.on("agent_settled", (event) => {

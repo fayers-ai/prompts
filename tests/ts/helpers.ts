@@ -46,6 +46,8 @@ export interface FakeCtx {
 	switched: string[];
 	/** argument lists passed to sendUserMessage on the replacement session */
 	continued: unknown[][];
+	/** argument lists passed to sendMessage on the replacement session */
+	continuedMessages: unknown[][];
 	[key: string]: any;
 }
 
@@ -117,6 +119,7 @@ export function makeCtx(overrides: Partial<FakeCtx> = {}): FakeCtx & ExtensionCo
 		statuses: [],
 		switched: [],
 		continued: [],
+		continuedMessages: [],
 		ui: {
 			notify: (message: string, level?: string) => ctx.notices.push([message, level]),
 			setStatus: (key: string, text?: string) => ctx.statuses.push([key, text]),
@@ -132,7 +135,7 @@ export function makeCtx(overrides: Partial<FakeCtx> = {}): FakeCtx & ExtensionCo
 		},
 		async switchSession(path: string, options?: { withSession?: (replaced: unknown) => Promise<void> }) {
 			ctx.switched.push(path);
-			await options?.withSession?.({ sendUserMessage: async (...args: unknown[]) => ctx.continued.push(args) });
+			await options?.withSession?.({ sendUserMessage: async (...args: unknown[]) => ctx.continued.push(args), sendMessage: async (...args: unknown[]) => ctx.continuedMessages.push(args) });
 			return { cancelled: false };
 		},
 		...overrides,

@@ -8,6 +8,7 @@ import { Type } from "typebox";
 import { CONTINUE_MESSAGE as CD_CONTINUE } from "./cd.ts";
 import { COMPACT_FAILED, CONTINUE_PREFIX, INSTRUCTIONS_DESCRIPTION, LONG_SESSION, noteText } from "./core/session/compact.js";
 import { branchOf } from "./pi-context/branch.ts";
+import { CONTINUE_TYPE, sendContinue } from "./pi-context/continue.ts";
 import { installedValue } from "./pi-context/installed.ts";
 import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "./reload-now.ts";
 import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "./restart.ts";
@@ -30,7 +31,7 @@ const WINDOW_FRACTION = 0.75;
 const COMPACTION_NOTE = /^\[[a-z-]+\] [\s\S]*\bcompact_now\b/;
 const NO_REPLY = "Compaction refused: this turn has no reply to the user's last message yet. First write your reply to it as text, or end the turn with no reply text if it needs none. The compaction is queued and runs when this run ends, so do not call compact_now again.";
 
-type Entry = { type: string; timestamp?: string; message?: { role?: string; content?: unknown } };
+type Entry = { type: string; customType?: string; content?: unknown; timestamp?: string; message?: { role?: string; content?: unknown } };
 
 /** Session actions whose continue message shows they finished, so a summary that still names them as next does not make the session redo them. */
 const SESSION_ACTIONS: [string, string][] = [
@@ -43,8 +44,9 @@ const SESSION_ACTIONS: [string, string][] = [
 const doneActions = (entries: Entry[]) => {
 	const last = new Map<string, string>();
 	for (const entry of entries) {
-		if (entry.type !== "message" || entry.message?.role !== "user" || !entry.timestamp) continue;
-		const action = SESSION_ACTIONS.find(([text]) => textOf(entry.message?.content) === text)?.[1];
+		const hidden = entry.type === "custom_message" && entry.customType === CONTINUE_TYPE;
+		if (!entry.timestamp || !(hidden || (entry.type === "message" && entry.message?.role === "user"))) continue;
+		const action = SESSION_ACTIONS.find(([text]) => textOf(hidden ? entry.content : entry.message?.content) === text)?.[1];
 		if (!action) continue;
 		last.delete(action);
 		last.set(action, `${action} at ${new Date(entry.timestamp).toISOString().slice(11, 16)} UTC`);
@@ -60,6 +62,14 @@ const DONE_SUFFIX = / Already done: [^"]*\. Do not run them again for the change
 const extensionSent = (text: string) =>
 	text.startsWith(COMPACT_FAILED) || [continueMessage(), RELOAD_CONTINUE, CD_CONTINUE, RESTART_CONTINUE].includes(text.replace(DONE_SUFFIX, ""));
 
+/** Whether the custom message at `index` is a continue note or follows a finished reply, so the run it starts has no user message to answer. */
+const endsRun = (messages: Entry[], index: number) => {
+	if (messages[index].customType === CONTINUE_TYPE) return true;
+	let before = index - 1;
+	while (before >= 0 && messages[before].type === "custom_message") before--;
+	return before < 0 || isFinishedReply(messages[before]);
+};
+
 /** The text of the user's last message, and whether a compaction note followed it, when the run it started still has no assistant reply text, else undefined. A run starts at a user message, or at a custom message that follows a finished reply (a fork result, a work notice). Custom messages sent with the user's message or steered in mid-run, and the continue messages extensions send as the user, do not count. */
 const unansweredText = (entries: Entry[]) => {
 	const messages = entries.filter((entry) => entry.type === "message" || entry.type === "custom_message");
@@ -70,10 +80,7 @@ const unansweredText = (entries: Entry[]) => {
 			const later = messages.slice(index + 1);
 			return extensionSent(text) || later.some((entry) => entry.message?.role === "assistant" && textOf(entry.message.content).trim()) ? undefined : { text, noted: later.some(carriesNote) };
 		}
-		if (messages[index].type !== "custom_message") continue;
-		let before = index - 1;
-		while (before >= 0 && messages[before].type === "custom_message") before--;
-		if (before < 0 || isFinishedReply(messages[before])) return undefined;
+		if (messages[index].type === "custom_message" && endsRun(messages, index)) return undefined;
 	}
 	return undefined;
 };
@@ -145,13 +152,13 @@ export default function (pi: ExtensionAPI) {
 			onComplete: () =>
 				whileLive(() => {
 					notify(ctx, "Compaction completed");
-					pi.sendUserMessage(continueMessage(unanswered, done), { deliverAs: "followUp" });
+					sendContinue(pi, continueMessage(unanswered, done));
 				}),
 			onError: (error) => {
 				pendingSummary = undefined;
 				whileLive(() => {
 					notify(ctx, `Compaction failed: ${error.message}`, "error");
-					pi.sendUserMessage(`${COMPACT_FAILED}${error.message}. Continue the task.`, { deliverAs: "followUp" });
+					sendContinue(pi, `${COMPACT_FAILED}${error.message}. Continue the task.`);
 				});
 			},
 		});
