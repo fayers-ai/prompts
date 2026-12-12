@@ -767,6 +767,15 @@ def isolated_config_dir(
 
 
 @pytest.fixture(autouse=True)
+def isolated_cache_dir(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep the GitHub read cache out of the user's cache dir and empty per test."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path_factory.mktemp("cache")))
+    monkeypatch.delenv("LLM_PROMPTS_HOME", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def unrooted_home(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start every test without an install root, restoring it afterwards."""
     monkeypatch.setattr("llm_prompts.home._HOME.root", None)

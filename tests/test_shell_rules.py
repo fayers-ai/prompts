@@ -471,6 +471,20 @@ class TestExternalRepoWrites:
         )
         assert external_repo._node_repo("I_kwDOabcdef12") == repo
 
+    def test_node_repo_looks_a_node_up_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[int] = []
+
+        def run(*_a: object, **_k: object) -> subprocess.CompletedProcess[str]:
+            calls.append(1)
+            return subprocess.CompletedProcess([], 0, "mine/prompts\n")
+
+        monkeypatch.setattr(subprocess, "run", run)
+        assert external_repo._node_repo("I_kwDOabcdef12") == "mine/prompts"
+        assert external_repo._node_repo("I_kwDOabcdef12") == "mine/prompts"
+        assert len(calls) == 1
+
     @pytest.mark.parametrize(
         "extra",
         ["-F body=@mutation.graphql", "--input body.json", "--input=body.json"],
