@@ -2881,7 +2881,6 @@ _PI_TOOL_NAMES = {
     "Bash": ["bash"],
     "Grep": ["grep"],
     "Glob": ["find"],
-    "LS": ["ls"],
 }
 _PI_DROPPED_FRONTMATTER_KEYS = {
     "color",

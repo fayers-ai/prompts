@@ -61,7 +61,7 @@ REVIEW_LOOP = Path("shared/skills/pr-review/review-loop.md")
 REVIEW_INSTRUCTIONS = Path(".github/instructions/review.instructions.md")
 BRIEF_TARGET = "claude-code"
 FIXER_TOOLS: dict[Agent, list[str]] = {
-    "pi": ["--tools", "read,edit,write,grep,find,ls"],
+    "pi": ["--tools", "read,edit,write,grep,find"],
     "claude": [
         "--tools",
         "Read,Edit,Write,Grep,Glob",
