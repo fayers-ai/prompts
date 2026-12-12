@@ -18,7 +18,8 @@
 - Address: this pane's ID (`<id>`) from `herdr pane current --current`. The new session replies with `herdr agent prompt <id>`, or through a subagent when it has no shell.
 {% endif %}
 - MUST confirm the new agent is running from `herdr agent get`, not from its own words.
-- Once a reply needs nothing more, MUST close only its own pane (`herdr pane close <id>`) as the last step, unless this session keeps running alongside the new one.
+- Once a reply containing `HANDOFF-ACK <id>` needs nothing more, MUST close only its own pane (`herdr pane close <id>`) as the last step, without asking the user,
+  unless this session keeps running alongside the new one. MUST NOT close it where no ack arrived.
 {% endif %}
 {% if has_command("hc") %}
 
@@ -30,5 +31,6 @@
   The labels open it as a split of this tab.
 - MUST confirm from `hc get <new-name>` that it is `live` and `first_message.sent` is true, not from its own words. If false, MUST `hc read <new-name>` and report.
 - Where this terminal has no `herdr.space` label, MUST omit both labels and tell the user to run `hc attach <new-name>` (Ctrl+\ detaches).
-- Once a reply needs nothing more, MUST tell the user to close this terminal. MUST NOT kill it.
+- Once a reply containing `HANDOFF-ACK <id>` needs nothing more, MUST end only this terminal (`hc kill $HC_TERMINAL_ID`) as the last step, without asking the user,
+  unless this session keeps running alongside the new one. MUST NOT end it where no ack arrived.
 {% endif %}
