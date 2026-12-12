@@ -390,7 +390,7 @@
 | tests/test\_agent\_levels.py                                             |       16 |        0 |    100% |           |
 | tests/test\_artifact\_text.py                                            |       43 |        0 |    100% |           |
 | tests/test\_auto\_update.py                                              |      382 |        0 |    100% |           |
-| tests/test\_build\_wave.py                                               |      277 |        1 |     99% |       107 |
+| tests/test\_build\_wave.py                                               |      239 |        1 |     99% |       106 |
 | tests/test\_check\_reduction\_script.py                                  |       43 |        0 |    100% |           |
 | tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
@@ -502,7 +502,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **57539** | **1191** | **98%** |           |
+| **TOTAL**                                                                | **57501** | **1191** | **98%** |           |
 
 
 ## Setup coverage badge
