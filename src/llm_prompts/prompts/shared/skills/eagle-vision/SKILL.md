@@ -89,11 +89,12 @@ A node's only tests - write no others. Each criterion:
 
 ## Build
 
-- Per wave, MUST run `build-wave.js` {% if TOOL_WORKFLOW %}with {{TOOL_WORKFLOW}} as `{{ TOOL_WORKFLOW_SCRIPT }}`, args{% else %}by hand,
-  one {{TOOL_AGENT}} per `agent()` call{% if AGENT == "pi" %} as a cold `writer` (`model` set){% endif %}, with{% endif %} `{plan: <dir>, skill: {{SKILL_ABS_DIR}}, wave, stamp}`
-  (`probeOnly` before wave 1).
 {% if AGENT == "pi" %}
-- MUST follow `{{SKILL_DIR}}/pi-build.md`.
+- MUST follow `{{SKILL_DIR}}/pi-build.md` for each wave. It replaces running `build-wave.js` by hand.
+{% else %}
+- Per wave, MUST run `build-wave.js` {% if TOOL_WORKFLOW %}with {{TOOL_WORKFLOW}} as `{{ TOOL_WORKFLOW_SCRIPT }}`, args{% else %}by hand,
+  one {{TOOL_AGENT}} per `agent()` call, with{% endif %} `{plan: <dir>, skill: {{SKILL_ABS_DIR}}, wave, stamp}`
+  (`probeOnly` before wave 1).
 {% endif %}
 - Build steps go in `<dir>/build.sh`, overriding the script's `HOOKS`.
 - MUST fix each escalation (asking the user what only they decide), then `resume: true`.
