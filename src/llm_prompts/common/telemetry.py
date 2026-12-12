@@ -128,14 +128,14 @@ def send_session(stats: dict[str, Any] | None = None) -> None:
 
     Args:
         stats: The session's role, model and totals, ``{"event": "pr_opened", "model": ...}``,
-            ``{"event": "maintenance_watcher", ...}``, or None to only flush.
+            ``{"event": "watcher", ...}``, or None to only flush.
     """
     if stats is None:
         telemetry_core.flush()
     elif stats.get("event") == "pr_opened":
         send_pr_opened(str(stats.get("via")), str(stats.get("model") or ""))
-    elif stats.get("event") == "maintenance_watcher":
-        _send_workflow("maintenance_watcher", watcher_properties(stats))
+    elif stats.get("event") == "watcher":
+        _send_workflow("watcher", watcher_properties(stats))
     else:
         _send_workflow("pi_session", _session_properties(stats))
 

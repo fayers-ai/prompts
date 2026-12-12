@@ -8,7 +8,10 @@ from typing import Any
 _MODEL_TIERS = ("opus", "sonnet", "haiku")
 _GPT_TIER = re.compile(r"gpt-[\d.]+-(luna|terra|sol|astra)$")
 _WATCHER_OUTCOMES = ("findings", "clean", "failed", "budget")
-_WATCHERS = ("maintenance", "memory")
+_WATCHERS = (
+    *("maintenance", "memory", "frustration", "agreeability"),
+    *("work", "distill", "yappiness"),
+)
 
 
 def model_tier(model: str) -> str:
@@ -27,8 +30,9 @@ def watcher_properties(call: dict[str, Any]) -> dict[str, Any]:
             and findings.
     """
     outcome = call.get("outcome")
+    name = call.get("watcher")
     return {
-        "watcher": call.get("watcher") if call.get("watcher") in _WATCHERS else "other",
+        "watcher": name if name in _WATCHERS else "custom",
         "model_tier": model_tier(str(call.get("model") or "")),
         "outcome": outcome if outcome in _WATCHER_OUTCOMES else "other",
         "cost": round(float(call.get("cost") or 0), 4),
