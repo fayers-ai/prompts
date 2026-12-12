@@ -70,16 +70,22 @@ describe("scheduled wakeup", () => {
 		assert.deepEqual(ext.pi.sentMessages.map((m) => (m[0] as any).content), ["p-b"]);
 	});
 
-	test("cancel_wakeup and /wakeups cancel stop wakeups and save clearing entries", async () => {
+	test("schedule_wakeup cancel and /wakeups cancel stop wakeups and save clearing entries", async () => {
 		const { ext, ctx } = await start([add("a", 60 * SEC)]);
 		await ext.runCommand("wakeups", "", ctx);
 		assert.match(ctx.notices.at(-1)![0], /^a .* p-a/);
 		const result: any = await ext.callTool("schedule_wakeup", { delay_seconds: 60, prompt: "x" }, ctx);
-		await ext.callTool("cancel_wakeup", { id: result.details.id }, ctx);
+		await ext.callTool("schedule_wakeup", { cancel: result.details.id }, ctx);
+		await assert.rejects(ext.callTool("schedule_wakeup", { cancel: "missing" }, ctx), /No pending wakeup missing/);
 		await ext.runCommand("wakeups", "cancel a", ctx);
 		mock.timers.tick(3600 * SEC);
 		assert.equal(ext.pi.sentMessages.length, 0);
 		assert.deepEqual(ext.pi.appended.slice(-2).map((e) => (e[1] as any).action), ["clear", "clear"]);
+	});
+
+	test("one tool schedules and cancels wakeups", async () => {
+		const { ext } = await start();
+		assert.deepEqual(Object.keys(ext.tools), ["schedule_wakeup"]);
 	});
 
 	test("a delegate gets no wakeup tools", async () => {

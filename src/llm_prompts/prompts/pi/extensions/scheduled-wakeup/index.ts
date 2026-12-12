@@ -1,6 +1,6 @@
 // Lets a main session schedule its own wakeup: after a delay the saved prompt arrives as a follow-up message and starts a turn. Wakeups are saved in the session, so a resumed session restores them and an overdue one fires once on restore.
 // Commands: /wakeups [cancel <id>] (lists the pending wakeups, or cancels one)
-// Env: PI_CONTEXT_CHILD (a delegate, which gets no wakeup tools)
+// Env: PI_CONTEXT_CHILD (a delegate, which gets no wakeup tool)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { detach } from "../core/detached.js";
@@ -24,18 +24,17 @@ const clampedDelay = (delaySeconds: number | undefined, at: string | undefined):
 	if (requested === undefined || Number.isNaN(requested)) throw new Error("Give delay_seconds or a readable at.");
 	return Math.min(MAX_DELAY_SECONDS, Math.max(MIN_DELAY_SECONDS, requested));
 };
-function registerCancel(pi: ExtensionAPI, live: Map<string, Wakeup>, cancel: (id: string) => boolean) {
-	pi.registerTool({
-		name: "cancel_wakeup",
-		label: "Cancel wakeup",
-		description: "Cancel a pending wakeup by the id schedule_wakeup returned.",
-		parameters: Type.Object({ id: Type.String() }),
-		execute: async (_id, params) => {
-			if (!cancel(params.id)) throw new Error(`No pending wakeup ${params.id}.`);
-			return { content: [{ type: "text", text: `Wakeup ${params.id} cancelled.` }], details: {} };
-		},
-	});
-
+const scheduleParameters = Type.Object({
+	delay_seconds: Type.Optional(Type.Number({ description: `Seconds from now, clamped to ${MIN_DELAY_SECONDS}-${MAX_DELAY_SECONDS}. Give this or at` })),
+	at: Type.Optional(Type.String({ description: "An absolute time such as an ISO 8601 timestamp, clamped the same way. Give this or delay_seconds" })),
+	prompt: Type.Optional(Type.String({ description: "The message the wakeup sends to this session. Required unless cancel is given" })),
+	cancel: Type.Optional(Type.String({ description: "The id of a pending wakeup to cancel, from an earlier schedule_wakeup result" })),
+});
+const cancelled = (cancel: (id: string) => boolean, id: string) => {
+	if (!cancel(id)) throw new Error(`No pending wakeup ${id}.`);
+	return { content: [{ type: "text" as const, text: `Wakeup ${id} cancelled.` }], details: {} };
+};
+function registerCommand(pi: ExtensionAPI, live: Map<string, Wakeup>, cancel: (id: string) => boolean) {
 	pi.registerCommand("wakeups", {
 		description: "List the pending wakeups, or cancel one: /wakeups [cancel <id>]",
 		handler: async (args, ctx) => {
@@ -87,14 +86,12 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "schedule_wakeup",
 		label: "Schedule wakeup",
-		description: `Come back to this session later: after the delay, the prompt arrives as a message and starts a turn. One-shot. At most ${MAX_PENDING} wakeups are pending.`,
-		parameters: Type.Object({
-			delay_seconds: Type.Optional(Type.Number({ description: `Seconds from now, clamped to ${MIN_DELAY_SECONDS}-${MAX_DELAY_SECONDS}. Give this or at` })),
-			at: Type.Optional(Type.String({ description: "An absolute time such as an ISO 8601 timestamp, clamped the same way. Give this or delay_seconds" })),
-			prompt: Type.String({ description: "The message the wakeup sends to this session" }),
-		}),
+		description: `Come back to this session later: after the delay, the prompt arrives as a message and starts a turn. One-shot. At most ${MAX_PENDING} wakeups are pending. Pass cancel alone to cancel a pending wakeup.`,
+		parameters: scheduleParameters,
 		execute: async (_id, params, _signal, _update, ctx) => {
-			if (live.size >= MAX_PENDING) throw new Error(`${MAX_PENDING} wakeups are already pending. Cancel one with cancel_wakeup first.`);
+			if (params.cancel !== undefined) return cancelled(settle, params.cancel);
+			if (params.prompt === undefined) throw new Error("Give prompt, or cancel with a wakeup id.");
+			if (live.size >= MAX_PENDING) throw new Error(`${MAX_PENDING} wakeups are already pending. Cancel one with schedule_wakeup cancel first.`);
 			const delay = clampedDelay(params.delay_seconds, params.at);
 			const wakeup: Wakeup = { id: `w${Date.now().toString(36)}${(counter++).toString(36)}`, at: Date.now() + delay * 1000, prompt: params.prompt, owner: ctx.sessionManager.getSessionId() };
 			pi.appendEntry(ENTRY_TYPE, { action: "add", wakeup } satisfies WakeupData);
@@ -103,5 +100,5 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
-	registerCancel(pi, live, settle);
+	registerCommand(pi, live, settle);
 }
