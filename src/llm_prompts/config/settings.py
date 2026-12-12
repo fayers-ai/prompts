@@ -257,7 +257,7 @@ SETTINGS = (
         "memory",
         "watcher",
         False,
-        "Send each pi lead user turn to `memory.watcher_model` in the background, in or out of maintenance mode. The lasting user preferences and facts it finds go into the next note for the lead to write to memory.",
+        "Send each pi lead user turn to `memory.watcher_model` in the background, in or out of maintenance mode. The lasting user preferences and facts and the new work it finds go into the next note. The lead writes them to memory, unless `memory.distill` is on and the distill watcher writes them.",
         rendered=True,
     ),
     Setting(
@@ -285,7 +285,7 @@ SETTINGS = (
         "memory",
         "distill",
         False,
-        "Run the distill watcher on `memory.watcher_model` in pi after each turn the memory watcher flags: it searches memory and adds each new fact it finds as an inferred observation.",
+        "Run the distill watcher on `memory.watcher_model` in pi after each turn the memory watcher flags: it searches memory, adds each new fact it finds as an observation, and creates a `task/` entity for each new piece of work the user asked for.",
         rendered=True,
     ),
     Setting(
