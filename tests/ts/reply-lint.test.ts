@@ -56,3 +56,21 @@ test("a user message is not checked", async () => {
 	await ext.fire("message_end", { message: { role: "user", content: [{ type: "text", text: "a; b" }] } });
 	assert.equal(await ext.fire("before_agent_start", {}), undefined);
 });
+
+for (const [text, phrase] of [
+	["You're absolutely right, that was my mistake.", "You're absolutely right"],
+	["You\u2019re right. Fixed it.", "You\u2019re right"],
+	["\u{1F98A} You're right, fixed.", "You're right"],
+	["Good catch, the test was wrong.", "Good catch"],
+	["That was my mistake. I fixed it.", "That was my mistake"],
+]) {
+	test(`an agreeing opener gives a note naming it: ${text}`, async () => {
+		const message = await note(text);
+		assert.match(message.content, /agreeing-opener/);
+		assert.ok(message.content.includes(phrase));
+	});
+}
+
+for (const text of ["The test fails because the path is wrong. You're right about the path.", "Fixed the path in the test."]) {
+	test(`no agreeing-opener note for: ${text}`, async () => assert.equal(await note(text), undefined));
+}
