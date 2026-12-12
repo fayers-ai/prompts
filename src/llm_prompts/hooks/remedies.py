@@ -4,6 +4,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from cline_hooks.core.protocol import get_protocol
+
+
+def user_channel() -> bool:
+    """Say whether this frontend shows user notes directly to the user.
+
+    Returns:
+        True when user notes reach the user outside the model context.
+    """
+    try:
+        return get_protocol().supports_user_message()
+    except RuntimeError:
+        return False
+
+
 SIZE_REMEDY = (
     "\nFor a size metric, compress the file. MUST NOT split it or raise the ceiling."
     " Compression MUST keep every directive and condition, checked one by one,"

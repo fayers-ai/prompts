@@ -26,6 +26,7 @@ from ..render.manifest import read_manifest
 from ..tools.setup import _CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
 from .gates.skill_owner import skill_owner_block
 from .remedies import (
+    user_channel,
     REAPPLY_INSTRUCTION,
     SIZE_REMEDY,
     full_update_note,
@@ -192,6 +193,17 @@ def _shorten_for_user(message: str) -> str:
         return message
     links = rest[:1] if rest and rest[0].startswith(_CHANGELOG_PREFIX) else []
     return "\n".join([match[1], *links])
+
+
+def _is_user_only(message: object, outcome_prefixes: tuple[str, ...]) -> bool:
+    """Whether an update status line is for the user to act on, not the model."""
+    text = str(message)
+    return (
+        text == _AUTO_UPDATE_STARTED
+        or text.startswith(outcome_prefixes)
+        or "uto-update skipped:" in text
+        or "held at its installed version:" in text
+    )
 
 
 def _format_user_text(stripped_message: str) -> str:
@@ -627,6 +639,10 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
             else:
                 self._update_check_debouncer.record_shown(task_id, messages)
 
+        outcome_prefixes = (
+            "The automatic update stopped.",
+            "The automatic update failed:",
+        )
         if reason := _auto_update_failure(fingerprint):
             outcome = (
                 f"The automatic update stopped. {reason}"
@@ -644,8 +660,14 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
             ]
         if not messages:
             return None
+        # Status lines the user alone can act on stay out of the model context where the user sees them.
+        user_sees = user_channel()
         return HookResult(
-            notes=[message for message in messages],
+            notes=[
+                message
+                for message in messages
+                if not (user_sees and _is_user_only(message, outcome_prefixes))
+            ],
             user_notes=[
                 UserFacingNote(
                     user_text=_format_user_text(
