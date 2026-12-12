@@ -33,6 +33,8 @@ paths: '**/*.py, **/*.ts, **/*.tsx, **/*.js, **/*.jsx, **/*.mjs, **/*.go, **/*.r
 - MUST NOT change code the task doesn't need. MUST fix issues you notice in code you edit.
   MUST NOT edit another team's or package's code just because yours is nearby. Raise the rest separately.
 - When fixing a bug, MUST fix ALL related issues in its code path. MUST NOT dismiss a pre-existing failure with the same root cause or context.
+- MUST fix the root cause of a bug. MUST NOT hide it with a band-aid, such as a special case, retry, suppression or catch-all that only masks the symptom.
+  Where only a band-aid is possible, MUST say so and name the root cause.
 - Before adding a parameter to a signature, MUST verify the body uses it.
 - Before declaring code dead, MUST search the WHOLE workspace.
 - After fixing an error you wrote, MUST record the mistake and fix in memory.
