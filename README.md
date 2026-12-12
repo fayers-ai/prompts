@@ -50,7 +50,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      250 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |      148 |        4 |     97% |200, 318-319, 324 |
+| src/llm\_prompts/cli.py                                                  |      166 |        5 |     97% |256, 340-342, 346 |
 | src/llm\_prompts/codex\_hooks.py                                         |       14 |        0 |    100% |           |
 | src/llm\_prompts/commands/\_\_init\_\_.py                                |        0 |        0 |    100% |           |
 | src/llm\_prompts/commands/constants.py                                   |       18 |        0 |    100% |           |
@@ -109,7 +109,7 @@
 | src/llm\_prompts/git/main\_sync.py                                       |      519 |       13 |     97% |264, 322-323, 335, 467-468, 553, 695-696, 871, 920-921, 1083 |
 | src/llm\_prompts/git/network.py                                          |       45 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
-| src/llm\_prompts/git/replay/rebuild.py                                   |      157 |       13 |     92% |51, 65-66, 84, 101, 114, 118, 154, 156, 221, 242, 316, 325 |
+| src/llm\_prompts/git/replay/rebuild.py                                   |      186 |       13 |     93% |52, 66-67, 85, 102, 115, 119, 205, 304, 337, 376, 378, 422 |
 | src/llm\_prompts/git/replay/resolution.py                                |       45 |        1 |     98% |       107 |
 | src/llm\_prompts/git/reset\_upstream.py                                  |       22 |        3 |     86% | 35, 43-44 |
 | src/llm\_prompts/git/snapshot.py                                         |      158 |        7 |     96% |123, 167, 200, 213, 217, 231, 296 |
@@ -235,7 +235,8 @@
 | src/llm\_prompts/tools/plugins.py                                        |      198 |       14 |     93% |48, 135-136, 140-141, 165-169, 185, 215, 244, 304, 314, 422, 478 |
 | src/llm\_prompts/tools/repos.py                                          |       18 |        0 |    100% |           |
 | src/llm\_prompts/tools/services.py                                       |       86 |        4 |     95% |67, 87-88, 162 |
-| src/llm\_prompts/tools/setup.py                                          |      555 |       20 |     96% |216, 341, 344, 365-366, 415-416, 673-674, 821-822, 892-893, 1126-1129, 1178-1179, 1183 |
+| src/llm\_prompts/tools/setup.py                                          |      517 |       20 |     96% |215, 340, 343, 364-365, 414-415, 672-673, 820-821, 891-892, 1125-1128, 1177-1178, 1182 |
+| src/llm\_prompts/tools/setup\_run.py                                     |       62 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/commands.py                                |       61 |        2 |     97% |     75-76 |
 | src/llm\_prompts/watch/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
@@ -470,7 +471,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **56048** |  **996** | **98%** |           |
+| **TOTAL**                                                                | **56119** |  **997** | **98%** |           |
 
 
 ## Setup coverage badge
