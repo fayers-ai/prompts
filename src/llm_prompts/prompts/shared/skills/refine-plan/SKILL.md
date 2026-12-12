@@ -1,6 +1,6 @@
 ---
 name: refine-plan
-description: Plan, then evaluate and refine the plan before implementation. Use before planning, and when ready to present a plan or design to the user.
+description: Plan, then evaluate and refine the plan before implementation. Use before planning, when ready to present a plan or design, or when the user wants a plan stress-tested or says grill me.
 ---
 
 # Refine Plan
@@ -8,6 +8,12 @@ description: Plan, then evaluate and refine the plan before implementation. Use 
 
 - `plan.md` - the steps before a plan exists, and multi-phase plans. MUST read it before planning.
 {% endif %}
+
+## Grill me
+
+Where the user asks to be grilled on a plan, MUST interview them about each part of it until you share one understanding.
+MUST walk each branch of the design tree and settle the decisions in dependency order.
+MUST ask one question at a time, each with your recommended answer. Where the codebase can answer a question, MUST explore it instead of asking.
 
 MUST score the plan objectively and with care across quality and confidence dimensions. MUST be brutally honest and MUST NOT sugarcoat.
 
