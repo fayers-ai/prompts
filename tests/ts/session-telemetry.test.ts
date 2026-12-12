@@ -48,7 +48,8 @@ test("a session sends its totals once at its end, across a reload, and a session
 	assert.deepEqual([command, args, options.detached, options.stdio, unref], ["llm-prompts", ["session-telemetry"], true, "ignore", true]);
 	const [{ kind, at, uuid, stats: spooledStats }] = spooled();
 	assert.deepEqual([kind, typeof at, typeof uuid], ["pi-stats", "number", "string"]);
-	const { wallMs, inferenceMs, commandMs, userMs, ...stats } = spooledStats;
+	const { wallMs, inferenceMs, commandMs, userMs, sessionId, ...stats } = spooledStats;
+	assert.match(sessionId, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 	assert.deepEqual(stats, { role: "writer", forkMode: "cold", model: "acme/claude-opus-4-1", calls: 2, cost: 0.5, context: 6000, peak: 4000, cacheRead: 4000, inputTokens: 1500, outputTokens: 100, cacheWriteTokens: 500, toolMs: {}, shellMs: {}, compactions: 1, dedupeChars: 0 });
 	assert.ok(wallMs >= inferenceMs + commandMs + userMs);
 });
@@ -238,4 +239,21 @@ test("a session spools and sends nothing while an opt-out variable is set", asyn
 		assert.equal(spawned.length, before, name);
 		assert.equal(existsSync(spoolDir), false, name);
 	}
+});
+
+test("a session tags its sent events with one UUIDv7 session id that a reload keeps and a new session replaces", async () => {
+	spawned.length = 0;
+	const uuid7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+	await ext.fire("session_start", { reason: "startup" });
+	const first = process.env.LLM_PROMPTS_SESSION_ID ?? "";
+	assert.match(first, uuid7);
+	await ext.fire("message_end", reply(usage(1000, 0, 0, 0.1)));
+	const reloaded = await load();
+	await reloaded.fire("session_start", { reason: "reload" });
+	assert.equal(process.env.LLM_PROMPTS_SESSION_ID, first);
+	await reloaded.fire("session_shutdown", { reason: "quit" });
+	await reloaded.fire("session_start", { reason: "new" });
+	assert.notEqual(process.env.LLM_PROMPTS_SESSION_ID, first);
+	assert.match(process.env.LLM_PROMPTS_SESSION_ID ?? "", uuid7);
+	assert.equal(spooled()[0].stats.sessionId, first);
 });

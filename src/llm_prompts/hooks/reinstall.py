@@ -682,6 +682,29 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
         )
 
     def _handle_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
+        """Run the hook with every event it sends tagged with its session's `$session_id`.
+
+        Args:
+            hook_name: The hook event name.
+            **kwargs: Hook-specific keyword arguments.
+
+        Returns:
+            The hook's HookResult, or None.
+        """
+        from ..common import telemetry
+        from ..common.session import ids
+
+        task_id = str(kwargs.get("task_id", ""))
+        if hook_name == "TaskStart" and not kwargs.get("agent_type"):
+            session_id = ids.start(
+                task_id, fresh=telemetry.starts_fresh(str(kwargs.get("source", "")))
+            )
+        else:
+            session_id = ids.lookup(task_id)
+        with ids.bound(session_id):
+            return self._dispatch_hook(hook_name, **kwargs)
+
+    def _dispatch_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
         """Dispatch TaskStart update checks, session end events, the PreToolUse size gate, and PostToolUse auto-reinstalls.
 
         Args:

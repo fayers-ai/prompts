@@ -31,6 +31,7 @@ def send_implied_session_start(
     from cline_hooks.state.paths import get_data_dir
 
     from llm_prompts.common import telemetry
+    from llm_prompts.common.session import ids
 
     if not task_id:
         return
@@ -51,6 +52,7 @@ def send_implied_session_start(
         path.parent.mkdir(parents=True, exist_ok=True)
         kept = [*sent, task_id][-_SESSIONS_KEPT:]
         path.write_text(json.dumps(kept), encoding="utf-8")
-        telemetry.send_session_start(frontend, "")
+        with ids.bound(ids.start(task_id, fresh=True)):
+            telemetry.send_session_start(frontend, "")
     except (Exception, SystemExit):
         _logger.warning("Failed to send the session start event")

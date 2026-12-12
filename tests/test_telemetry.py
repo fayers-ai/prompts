@@ -27,6 +27,7 @@ from conftest import VERSION_KEYS, FakeSubprocess, run_capturing_exit, spooled_e
 from llm_prompts import cli, install, telemetry_core
 from llm_prompts.cli import _pull_local_sources
 from llm_prompts.common import telemetry
+from llm_prompts.common.session import tag as session_tag
 from llm_prompts.common.exit_reason import (
     REASONS,
     ExitReason,
@@ -1196,6 +1197,37 @@ def test_a_spooled_pi_session_posts_its_numbers_under_its_own_id_and_time(
     assert event["properties"]["llm_prompts"]["base"] == A
     assert not list(spool.iterdir())
     telemetry_popen.assert_not_called()
+
+
+def test_a_spooled_pi_session_posts_its_own_session_id_not_the_flushing_sessions(
+    telemetry_popen: MagicMock,
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fresh_record(isolated_config_dir)
+    posted = MagicMock(return_value=True)
+    monkeypatch.setattr("llm_prompts.telemetry_core.post", posted)
+    monkeypatch.setattr("llm_prompts.cli._get_installed_version", lambda _: (A, None))
+    monkeypatch.setenv(session_tag.ENV, "0190d000-0000-7000-8000-00000000000f")
+    spool = telemetry_core.spool_dir()
+    spool.mkdir(parents=True)
+    own = "0190d000-0000-7000-8000-00000000000a"
+    for name, stats in (("1", {**SESSION, "sessionId": own}), ("2", SESSION)):
+        entry = {
+            "kind": "pi-stats",
+            "at": 1_700_000_000_000,
+            "uuid": name,
+            "stats": stats,
+        }
+        (spool / f"{time.time_ns()}-{name}.json").write_text(json.dumps(entry))
+
+    _main("session-telemetry")
+
+    sent = {
+        e["uuid"]: e["properties"].get("$session_id")
+        for e in (json.loads(call.args[0]) for call in posted.call_args_list)
+    }
+    assert sent == {"1": own, "2": None}
 
 
 @pytest.mark.parametrize(

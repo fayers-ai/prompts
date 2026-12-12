@@ -153,6 +153,7 @@ def _session_properties(stats: dict[str, Any]) -> dict[str, Any]:
     wall_ms = float(stats["wallMs"])
     waits = {name: float(stats.get(key, 0)) for name, key in _WAITS.items()}
     return {
+        **({"$session_id": sid} if (sid := stats.get("sessionId")) else {}),
         **_role_and_tier(stats["role"], str(stats["model"])),
         "fork_mode": mode
         if (mode := stats.get("forkMode")) in _FORK_MODES
@@ -221,6 +222,11 @@ def send_pr_review(*, rounds: int, clean: bool, deferred: int) -> None:
 def _frontend_code(frontend: str) -> str:
     """Return the frontend name if it is a known frontend, else "other"."""
     return frontend if frontend in _FRONTENDS else "other"
+
+
+def starts_fresh(source: str) -> bool:
+    """Return whether a TaskStart ``source`` begins a new session rather than resuming one."""
+    return _SESSION_START_SOURCES.get(source, "other") == "fresh"
 
 
 def send_session_start(frontend: str, source: str) -> None:
