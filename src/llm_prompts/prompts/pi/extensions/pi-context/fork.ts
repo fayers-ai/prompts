@@ -19,6 +19,7 @@ import { checkoutOf } from "./forks/dir/checkout.ts";
 import { awaitStub, lockStub, markStubQueued, STUB_LOCK, stubQueued, unlockStub } from "./forks/cache/stub-lock.ts";
 import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
+import { keepFailedStart, takeRetry } from "./forks/retry.ts";
 import { createWorktree, dropIfClean, land, type Landing, resumeWorktree, type Worktree } from "./merge.ts";
 import { declaredRole, expandHome, forwardCall, isTeam, type Role, ROLES } from "./roles.ts";
 import { startReason } from "./start-reason.ts";
@@ -161,10 +162,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const launch = async (summary?: string, cancelled?: AbortSignal, summaryUsage?: Usage) => {
 				if (cancelled?.aborted) return false;
 				if (source) copySession(source.files, files, Boolean(source.model));
-				const tree = role.writes && checkout ? await createWorktree(home, worktreesRoot(), name, params).catch((error: unknown) => {
-					fs.rmSync(files, { recursive: true, force: true });
-					throw error;
-				}) : undefined;
+				const tree = role.writes && checkout ? await createWorktree(home, worktreesRoot(), name, params).catch((error: unknown) => { throw keepFailedStart(name, params, files, error); }) : undefined;
 				if (cancelled?.aborted) {
 					if (tree) await dropIfClean(tree);
 					fs.rmSync(files, { recursive: true, force: true });
@@ -381,6 +379,8 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			}
 			if (params.task !== undefined) return continueRun(ctx, params.name, params.task, toolCallId, params.role === "writer", params.work, params.turns, params.priority);
 			registry.unarchive(params.name);
+			const retry = takeRetry(params.name);
+			if (retry) return coldTool.execute(toolCallId, retry as Static<typeof forkParams>, _signal, _onUpdate, ctx);
 			const lost = registry.all().filter(canResume);
 			const cancelled = registry.withArchived().filter(continuesCancelled);
 			const earlier = () => (background.sessionFile ? savedRunsBefore(background.sessionFile) : []).filter((candidate) => candidate.name === params.name && (canResume(candidate) || continuesCancelled(candidate))).at(-1);

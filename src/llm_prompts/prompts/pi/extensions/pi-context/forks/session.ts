@@ -12,6 +12,7 @@ import { maxLive } from "./settings.ts";
 import { PREFIX_FILES } from "./stub.ts";
 import { readText } from "./report.ts";
 import { checkoutOf } from "./dir/checkout.ts";
+import { hasRetry } from "./retry.ts";
 import { createWorktree, restoreWorktree } from "../merge.ts";
 
 export const worktreesRoot = () => stateDir(undefined, "worktrees");
@@ -47,13 +48,14 @@ export const steerTarget = (registry: Registry, name: string): Run | undefined =
 
 /** Throws when `run` failed before it started, so it has no session for fork_resume or `from` to continue. */
 export function assertStarted(run: Run | undefined) {
-	if (run?.state === "failed" && !canContinue(run)) throw new Error(`fork ${run.name} failed before it started, so it has no session to continue: call fork again with its task`);
+	if (run?.state === "failed" && !canContinue(run)) throw new Error(`fork ${run.name} failed before it started, so it has no session to continue: call fork again with its task, or fork_resume ${run.name} with no task to retry it as the same fork call`);
 }
 
 export function finishedRun(runs: Run[], name: string): Run & { files: string } {
 	const finished = runs.filter(canContinue);
 	const run = finished.filter((candidate) => candidate.name === name).at(-1);
 	if (!run?.files) assertStarted(runs.filter((candidate) => !candidate.stub && candidate.name === name).at(-1));
+	if (!run?.files && hasRetry(name)) throw new Error(`fork ${name} failed before it started, so it has no session to continue: call fork again with its task, or fork_resume ${name} with no task to retry it as the same fork call`);
 	if (!run?.files) throw new Error(`no finished fork ${name}. Finished: ${finished.map((candidate) => candidate.name).join(", ") || "none"}${workKeyHint(runs, name)}`);
 	return { ...run, files: run.files };
 }
