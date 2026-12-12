@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { createWorktree, land, restoreWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
+import { createWorktree, land, restoreWorktree, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 import { commit, done, git, originRepo, own, scratch, stacked } from "./merge-helpers.ts";
 
 describe("a writer that starts its own branch from a base ref", () => {
@@ -266,5 +266,14 @@ describe("a branch held by a kept fork worktree", () => {
 		await restoreWorktree(tree, path.join(scratch, "worktrees"));
 		assert.ok(!fs.existsSync(kept.path));
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), tip);
+	});
+
+	test("is taken over when a finished fork is resumed with a new task", async () => {
+		const { kept } = await heldBy("held-resume", false);
+		const tip = git(kept.path, "rev-parse", "HEAD");
+		const tree = { ...kept, path: path.join(scratch, "worktrees", "resumed-held-resume") };
+		const resumed = await resumeWorktree(tree, path.join(scratch, "worktrees"), "resumed");
+		assert.ok(!fs.existsSync(kept.path));
+		assert.equal(git(resumed.path, "rev-parse", "HEAD"), tip);
 	});
 });

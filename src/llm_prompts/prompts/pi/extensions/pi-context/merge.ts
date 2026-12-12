@@ -224,21 +224,21 @@ export async function restoreWorktree(tree: Worktree, root?: string): Promise<vo
 		await refuseHeld(tree.repo, tree.branch, root);
 		await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
 	}
-	else await addBranchWorktree(tree.repo, tree.path, tree.branch, fromRemote ? remote : tree.base, Boolean(tree.own));
+	else await addBranchWorktree(tree.repo, tree.path, tree.branch, fromRemote ? remote : tree.base, Boolean(tree.own), root);
 	if (fromRemote && pushedRef) await gitOut(tree.repo, "config", `branch.${tree.branch}.merge`, `refs/heads/${pushedRef.slice(PUSH_REMOTE.length + 1)}`);
 }
 
 /** The worktree a continued run works in: the kept one, or a new one when it is gone. A fork that landed by a push continues from `resumeFromTip`. */
 export async function resumeWorktree(tree: Worktree, root: string, name: string): Promise<Worktree> {
 	if (tree.own) {
-		await restoreWorktree(tree);
+		await restoreWorktree(tree, root);
 		return { ...tree, snapshot: await mainSnapshot(tree.repo) };
 	}
 	if (tree.pushedTip) return resumeFromTip(tree, tree.pushedTip, root, name);
 	if (fs.existsSync(tree.path)) return { ...tree, snapshot: await mainSnapshot(tree.repo) };
 	if (await hasLocal(tree.repo, tree.branch)) {
 		if (await unmerged(tree.repo, tree.branch, "HEAD")) {
-			await restoreWorktree(tree);
+			await restoreWorktree(tree, root);
 			return { ...tree, snapshot: await mainSnapshot(tree.repo) };
 		}
 		await gitOut(tree.repo, "branch", "-D", tree.branch);
