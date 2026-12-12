@@ -5,6 +5,7 @@ from __future__ import annotations
 from fnmatch import fnmatchcase
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 from cline_hooks.handlers.commands import extract_commands
@@ -41,6 +42,11 @@ _REMOTE_URL = re.compile(
     r"(?:\w+://)?(?:[^@/]+@)?([\w.-]+)[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?"
 )
 _HOST_FLAG = re.compile(r"--hostname=(.+)")
+_NODE_ID = re.compile(r"\b[A-Za-z]{1,6}_[\w-]{8,}")
+_NODE_QUERY = (
+    "query($i:ID!){node(id:$i){__typename ...on Issue{repository{nameWithOwner}}"
+    "...on PullRequest{repository{nameWithOwner}}}}"
+)
 _MUTATION = re.compile(r"\bmutation\b")
 _MESSAGE = (
     "MUST NOT file or change an issue, PR, review or comment in {repo}: "
@@ -137,6 +143,59 @@ def _checkout_repo(cwd: str) -> str | None:
     return repo if host == "github.com" else f"{host}/{repo}"
 
 
+def _node_ids(words: list[str]) -> list[str] | None:
+    """Return the node IDs that `-f`/`-F` fields of the `gh` words carry.
+
+    Returns:
+        The strings shaped like a GitHub node ID in any field value, the query
+        included, or None where `--input` or an `@file` value hides a field.
+    """
+    if any(word.partition("=")[0] == "--input" for word in words) or any(
+        word in {"-f", "-F", "--field", "--raw-field"}
+        and words[index + 1].partition("=")[2].startswith("@")
+        for index, word in enumerate(words[:-1])
+    ):
+        return None
+    return [
+        node_id
+        for index, word in enumerate(words[:-1])
+        if word in {"-f", "-F", "--field", "--raw-field"}
+        for node_id in _NODE_ID.findall(words[index + 1].partition("=")[2])
+    ]
+
+
+def _node_repo(node_id: str) -> str | None:
+    """Look up the `owner/repo` of the issue or PR with the node ID.
+
+    Returns:
+        The repo, "" for a node with no repo (such as a status), or None
+        where GitHub does not resolve the node.
+    """
+    try:
+        out = subprocess.run(
+            [
+                shutil.which("gh") or "gh",
+                "api",
+                "graphql",
+                "-f",
+                f"query={_NODE_QUERY}",
+                "-f",
+                f"i={node_id}",
+                "--jq",
+                ".data.node | .repository.nameWithOwner // .__typename",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if re.fullmatch(r"[\w.-]+/[\w.-]+", out):
+        return out
+    return "" if re.fullmatch(r"\w+", out) else None
+
+
 def _own(repo: str) -> bool:
     """Report whether a `work.own_repos` pattern matches the repo.
 
@@ -163,7 +222,8 @@ def external_repo_block(command: str, root: str = "") -> str | None:
     """Return a block for a `gh` write aimed outside `work.own_repos`, else None.
 
     A write with no repo in its words aims at the checkout it runs in.
-    A GraphQL mutation names no repo, so it is always blocked.
+    A GraphQL mutation passes only where it carries node IDs in `-f`/`-F`
+    fields, each ID resolves by a read query, and each repo among them is own.
 
     Returns:
         The block message.
@@ -181,6 +241,11 @@ def external_repo_block(command: str, root: str = "") -> str | None:
         if cmd.name != "gh" or not _writes(cmd.words):
             continue
         if "graphql" in _command(cmd.words):
+            repos = [_node_repo(node_id) for node_id in _node_ids(cmd.words) or []]
+            if any(repos) and all(
+                repo is not None and (not repo or _own(repo)) for repo in repos
+            ):
+                continue
             return _MESSAGE.format(repo="the target of a GraphQL mutation")
         repo = _repo(cmd.words) or _checkout_repo(
             effective_cwd(commands, index, root or str(Path.cwd()))
