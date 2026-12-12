@@ -46,6 +46,13 @@ describe("fork tool", () => {
 			assert.match(String((await fork({ task: "x", from: "nope" })).tool), /no finished fork nope\. Finished: done1/);
 		});
 
+		test("a fork that failed before it started tells fork_resume and from to call fork again", async () => {
+			const repo = newRepo();
+			const { tools, ctx } = await fork({ task: "STUB_REPORT", role: "writer", name: "unstarted", branch: "main", base: "main", mode: "cold" }, repo);
+			await eventually(() => registryOf().all().find((run) => run.name === "unstarted")?.state === "failed");
+			for (const call of [() => tools.fork_resume.execute("l", { name: "unstarted" }, undefined, undefined, ctx), () => tools.fork_resume.execute("r", { name: "unstarted", task: "x" }, undefined, undefined, ctx), () => tools.fork.execute("f", { task: "x", from: "unstarted" }, undefined, undefined, ctx)]) await assert.rejects(call(), /fork unstarted failed before it started, so it has no session to continue: call fork again with its task/);
+		});
+
 		test("a cold source's session is copied into each child's own files, which continue it on the source's model and effort", async () => {
 			const { tools, ctx } = await fork({ task: "STUB_REPORT", name: "csrc", model: "prov/cheap:low" });
 			const source = registryOf().all().find((run) => run.name === "csrc")!;
