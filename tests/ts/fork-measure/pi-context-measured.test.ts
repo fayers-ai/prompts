@@ -9,7 +9,7 @@ import { type ForkInfo, retainSession } from "../../../src/llm_prompts/prompts/p
 
 const sample = (model: string, role: string, mode: string, start: number, cost: number, calls = 5) => ({ model, role, mode, sample: { start, cost, calls } });
 const line = (a: number, b: number, n: number, model = "p/m", role = "explore") => Array.from({ length: n }, (_, i) => sample(model, role, "warm", 1000 * (i + 1), a + b * 1000 * (i + 1)));
-const colds = (cost: number, n: number, role = "explore") => Array.from({ length: n }, () => sample("p/cheap", role, "cold", 0, cost));
+const colds = (cost: number, n: number, role = "explore", model = "p/m") => Array.from({ length: n }, () => sample(model, role, "cold", 0, cost));
 
 test("fit recovers a and b of an exact line", () => {
 	const got = fit(line(0.5, 0.001, 5).map((s) => s.sample));
@@ -32,6 +32,10 @@ test("a key with too few warm or cold samples has no measure", () => {
 	assert.deepEqual(measure([...line(0.5, 0.001, 30), ...colds(1, MIN_SAMPLES - 1)], () => undefined), {});
 });
 
+test("cold samples on another model do not count", () => {
+	assert.deepEqual(measure([...line(0.5, 0.001, 20), ...colds(10.5, 20, "explore", "p/cheap")], () => undefined), {});
+});
+
 test("a retained session is a sample, and one without fork info is not", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "measured-"));
 	try {
@@ -41,6 +45,8 @@ test("a retained session is a sample, and one without fork info is not", async (
 		const text = async (name: string, info?: ForkInfo) => fs.readFileSync((await retainSession(source, name, undefined, dir, info)).usage, "utf8");
 		assert.equal(sampleOf(await text("bare.jsonl")), undefined);
 		assert.deepEqual(sampleOf(await text("warm.jsonl", { role: "explore", mode: "warm", model: "p/m:high" })), { model: "p/m", role: "explore", mode: "warm", sample: { start: 15, cost: 4, calls: 2 } });
+		assert.deepEqual(sampleOf(await text("cold.jsonl", { role: "explore", mode: "cold", model: "p/m", summary: 1.5 })), { model: "p/m", role: "explore", mode: "cold", sample: { start: 15, cost: 5.5, calls: 2 } });
+		assert.equal(sampleOf(await text("explicit.jsonl", { role: "explore", mode: "cold", model: "p/cheap" })), undefined);
 	} finally { fs.rmSync(dir, { recursive: true }); }
 });
 
@@ -60,8 +66,8 @@ test("runMeasure stores once per day, keeps other keys, and readers fall back wi
 		fs.mkdirSync(sessions);
 		fs.mkdirSync(path.join(dir, "pi-context"));
 		fs.writeFileSync(path.join(dir, "pi-context", "forks.json"), JSON.stringify({ warmForkMaxTokens: 1234 }));
-		const write = (i: number, mode: string, start: number, cost: number) => fs.writeFileSync(path.join(sessions, `${mode}${i}.jsonl`), [{ type: "session", piContextForkInfo: { role: "explore", mode, model: "p/m" } }, { type: "message", message: { role: "assistant", usage: { input: start, cost: { total: cost } } } }].map((e) => JSON.stringify(e)).join("\n"));
-		for (let i = 1; i <= 20; i++) { write(i, "warm", 1000 * i, 0.5 + 0.001 * 1000 * i); write(i, "cold", 0, 10.5); }
+		const write = (i: number, mode: string, start: number, cost: number) => fs.writeFileSync(path.join(sessions, `${mode}${i}.jsonl`), [{ type: "session", piContextForkInfo: { role: "explore", mode, model: "p/m", ...(mode === "cold" && { summary: 0.5 }) } }, { type: "message", message: { role: "assistant", usage: { input: start, cost: { total: cost } } } }].map((e) => JSON.stringify(e)).join("\n"));
+		for (let i = 1; i <= 20; i++) { write(i, "warm", 1000 * i, 0.5 + 0.001 * 1000 * i); write(i, "cold", 0, 10); }
 		assert.equal(warmCutoff("p/m", "explore"), 1234);
 		assert.equal(await runMeasure(dir, sessions, () => undefined), true);
 		assert.equal(await runMeasure(dir, sessions, () => undefined), false);

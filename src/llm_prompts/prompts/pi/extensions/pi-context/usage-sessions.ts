@@ -9,7 +9,8 @@ import { stateDir } from "./state/dir.ts";
 
 type Entry = { type: string; id: string; parentId?: string | null; message?: { role: string; content?: unknown }; piContextUsage?: { version: number; sourceHash: string }; piContextFork?: { inherited?: string | null; parentSessionId: string }; piContextForkInfo?: ForkInfo };
 export type ForkMode = "warm" | "cold" | "from" | "resume";
-export type ForkInfo = { role?: string; mode?: ForkMode; model?: string };
+/** `summary` is the cost of the summary call that started a cold fork from the main session. */
+export type ForkInfo = { role?: string; mode?: ForkMode; model?: string; summary?: number };
 /** Retained fork sessions: `pi-context` in `$PI_CODING_AGENT_SESSION_DIR`, else in `agentDir/sessions`. */
 export const sessionsRoot = (agentDir: string) => path.join(process.env.PI_CODING_AGENT_SESSION_DIR || path.join(agentDir, "sessions"), "pi-context");
 const hash = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");

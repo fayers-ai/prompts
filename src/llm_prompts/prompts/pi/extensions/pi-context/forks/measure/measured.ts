@@ -19,16 +19,16 @@ export const WINDOW_MS = 7 * 24 * 60 * 60_000;
 const INTERVAL_MS = 24 * 60 * 60_000;
 const MARK = ".measured";
 
-/** One accounting session as a sample, or undefined without the header fields or a priced reply. `start` is the first reply's prompt size. */
+/** One accounting session as a sample, or undefined without the header fields or a priced reply, or for a cold fork without a summary cost (an explicit cold fork, which a warm fork does not replace). `start` is the first reply's prompt size, and a cold fork's cost includes its summary. */
 export function sampleOf(text: string): { model: string; role: string; mode: string; sample: Sample } | undefined {
 	let entries: Entry[];
 	try { entries = text.trimEnd().split("\n").map((line) => JSON.parse(line) as Entry); } catch { return undefined; }
-	const { role, mode, model } = entries[0]?.piContextForkInfo ?? {};
-	if (!role || !model || (mode !== "warm" && mode !== "cold")) return undefined;
+	const { role, mode, model, summary } = entries[0]?.piContextForkInfo ?? {};
+	if (!role || !model || (mode !== "warm" && (mode !== "cold" || summary === undefined))) return undefined;
 	const usages = entries.flatMap((entry) => (entry.type === "message" && entry.message?.role === "assistant" && entry.message.usage ? [entry.message.usage] : []));
 	if (usages.length === 0) return undefined;
 	const { input = 0, cacheRead = 0, cacheWrite = 0 } = usages[0];
-	return { model: model.replace(/:[^:/]*$/, ""), role, mode, sample: { start: input + cacheRead + cacheWrite, cost: usages.reduce((sum, usage) => sum + (usage.cost?.total ?? 0), 0), calls: usages.length } };
+	return { model: model.replace(/:[^:/]*$/, ""), role, mode, sample: { start: input + cacheRead + cacheWrite, cost: usages.reduce((sum, usage) => sum + (usage.cost?.total ?? 0), mode === "cold" ? (summary ?? 0) : 0), calls: usages.length } };
 }
 
 /** Least squares line through (start, cost), or undefined when the starts do not vary. */
@@ -43,13 +43,13 @@ export function fit(samples: readonly Sample[]): { a: number; b: number } | unde
 
 const median = (values: number[]): number => { const sorted = [...values].sort((x, y) => x - y); return sorted[Math.floor((sorted.length - 1) / 2)]; };
 
-/** The measures of grouped samples: a key needs `MIN_SAMPLES` warm samples of its model and role and as many cold samples of the role (any model). The cutoff is (cold mean - a) / b, kept between 0 and half the model's window (a model without a window gets no upper bound). */
+/** The measures of grouped samples: a key needs `MIN_SAMPLES` warm samples of its model and role and as many cold samples of the same model and role. The cutoff is (cold mean - a) / b, kept between 0 and half the model's window (a model without a window gets no upper bound). */
 export function measure(samples: readonly { model: string; role: string; mode: string; sample: Sample }[], windowOf: (model: string) => number | undefined): Measured {
 	const out: Measured = {};
 	for (const warm of new Set(samples.filter((s) => s.mode === "warm").map((s) => `${s.model}\0${s.role}`))) {
 		const [model, role] = warm.split("\0");
 		const warms = samples.filter((s) => s.mode === "warm" && s.model === model && s.role === role).map((s) => s.sample);
-		const colds = samples.filter((s) => s.mode === "cold" && s.role === role).map((s) => s.sample);
+		const colds = samples.filter((s) => s.mode === "cold" && s.model === model && s.role === role).map((s) => s.sample);
 		const line = warms.length >= MIN_SAMPLES && colds.length >= MIN_SAMPLES ? fit(warms) : undefined;
 		if (!line || !(line.b > 0)) continue;
 		const cold = colds.reduce((sum, s) => sum + s.cost, 0) / colds.length;
