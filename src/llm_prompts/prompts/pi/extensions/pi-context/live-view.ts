@@ -10,7 +10,9 @@ import { rewriteForWorktree } from "./roles.ts";
 
 type Event = { [key: string]: any };
 export type Watchable = { watch(listener: (record: Event) => void): () => void };
-type Activity = { turns: number; last?: string; lastCall?: string; watches?: Set<string>; usage?: Usage; lastRequestAt?: number; streaming?: Event };
+type Activity = { turns: number; last?: string; lastCall?: string; watches?: Set<string>; usage?: Usage; lastRequestAt?: number; streaming?: Event; started?: Map<string, { at: number; call: string }>; slowest?: { call: string; ms: number }[] };
+const SLOW_STEP_MS = 60_000;
+const SLOWEST_STEPS = 3;
 type Usage = { context: number; cache: number };
 type Paint = { fg(color: string, text: string): string; bold(text: string): string };
 
@@ -170,10 +172,10 @@ export class LiveView {
 		return streaming ? [streaming] : [];
 	}
 
-	/** The turns a live fork's child took, its last tool call, whether an `llm-prompts watch` call is still running, and the context size and end time of its last request. */
-	progress(runId: string): { turns: number; lastCall?: string; watching: boolean; context?: number; lastRequestAt?: number } {
-		const { turns, lastCall, watches, usage, lastRequestAt } = this.activity.get(runId) ?? { turns: 0 };
-		return { turns, lastCall, watching: Boolean(watches?.size), context: usage?.context, lastRequestAt };
+	/** The turns a live fork's child took, its last tool call, its slowest finished steps (at least a minute, longest first), whether an `llm-prompts watch` call is still running, and the context size and end time of its last request. */
+	progress(runId: string): { turns: number; lastCall?: string; watching: boolean; context?: number; lastRequestAt?: number; slowest?: { call: string; ms: number }[] } {
+		const { turns, lastCall, watches, usage, lastRequestAt, slowest } = this.activity.get(runId) ?? { turns: 0 };
+		return { turns, lastCall, watching: Boolean(watches?.size), context: usage?.context, lastRequestAt, slowest };
 	}
 
 	/** The live runs and the finished ones main has not received, or undefined when there are none. */
@@ -338,8 +340,15 @@ export class LiveView {
 			const args = record.args && typeof record.args === "object" ? { ...record.args } : record.args;
 			if (args && run?.worktree && run.cwd) rewriteForWorktree(record.toolName, args, run.worktree, run.cwd);
 			activity.last = activity.lastCall = call(record.toolName, args, run?.worktree ?? run?.target);
+			if (record.toolCallId) (activity.started ??= new Map()).set(record.toolCallId, { at: Date.now(), call: activity.lastCall });
 			if (WATCH_COMMAND.test(record.args?.command ?? "")) (activity.watches ??= new Set()).add(record.toolCallId);
-		} else if (record.type === "tool_execution_end") activity.watches?.delete(record.toolCallId);
+		} else if (record.type === "tool_execution_end") {
+			activity.watches?.delete(record.toolCallId);
+			const begun = activity.started?.get(record.toolCallId);
+			activity.started?.delete(record.toolCallId);
+			const ms = begun ? Date.now() - begun.at : 0;
+			if (begun && ms >= SLOW_STEP_MS) activity.slowest = [...(activity.slowest ?? []), { call: begun.call, ms }].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST_STEPS);
+		}
 		else if (record.type === "message_end" && record.message?.role === "assistant") {
 			activity.turns++;
 			activity.usage = usageOf(record.message.usage) ?? activity.usage;
