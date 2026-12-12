@@ -11,6 +11,7 @@ import pytest
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.handlers.commands import check_rules, extract_commands
 
+from llm_prompts.guards.shell import external_repo
 from llm_prompts.guards.shell_rules import _ERREXIT_NOTE, _PI_VARS, ShellRules
 from llm_prompts.render.template import load_vars
 
@@ -379,6 +380,72 @@ class TestExternalRepoWrites:
         result = corrected(command)
         assert result and result.block
         assert "GraphQL" in result.block
+
+    @pytest.mark.parametrize(
+        ("repo", "blocked"), [("mine/prompts", False), ("acme/other", True)]
+    )
+    def test_graphql_mutation_by_node_id_follows_its_repo(
+        self, monkeypatch: pytest.MonkeyPatch, repo: str, blocked: bool
+    ) -> None:
+        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: repo)
+        result = corrected(
+            "gh api graphql -f query='mutation($i:ID!){setIssueStatus(input:{issueId:$i}){clientMutationId}}' -f i=I_kwDOabcdef12"
+        )
+        assert bool(result and result.block) is blocked
+
+    def test_blocks_a_graphql_mutation_with_an_inline_foreign_node_id(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repos = {"I_kwDOabcdef12": "mine/prompts", "I_kwDOzyxwvu98": "acme/other"}
+        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        result = corrected(
+            "gh api graphql -f query='mutation($i:ID!){a:setIssueStatus(input:{issueId:$i}){clientMutationId} b:closeIssue(input:{issueId:\"I_kwDOzyxwvu98\"}){clientMutationId}}' -f i=I_kwDOabcdef12"
+        )
+        assert result and result.block
+
+    @pytest.mark.parametrize(
+        ("repos", "blocked"),
+        [
+            ({"I_kwDOabcdef12": "mine/prompts", "IS_kgACabcdef12": ""}, False),
+            ({"I_kwDOabcdef12": "", "IS_kgACabcdef12": ""}, True),
+            ({"I_kwDOabcdef12": "mine/prompts"}, True),
+        ],
+    )
+    def test_graphql_mutation_skips_node_ids_without_a_repo(
+        self, monkeypatch: pytest.MonkeyPatch, repos: dict[str, str], blocked: bool
+    ) -> None:
+        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        result = corrected(
+            "gh api graphql -f query='mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){issue{status{name}}}}' -f i=I_kwDOabcdef12 -f s=IS_kgACabcdef12"
+        )
+        assert bool(result and result.block) is blocked
+
+    @pytest.mark.parametrize(
+        ("stdout", "repo"),
+        [("mine/prompts\n", "mine/prompts"), ("PlanningStatus\n", ""), ("", None)],
+    )
+    def test_node_repo_reads_the_repo_or_a_repo_less_node(
+        self, monkeypatch: pytest.MonkeyPatch, stdout: str, repo: str | None
+    ) -> None:
+        monkeypatch.setattr(
+            subprocess,
+            "run",
+            lambda *_a, **_k: subprocess.CompletedProcess([], 0, stdout),
+        )
+        assert external_repo._node_repo("I_kwDOabcdef12") == repo
+
+    @pytest.mark.parametrize(
+        "extra",
+        ["-F body=@mutation.graphql", "--input body.json", "--input=body.json"],
+    )
+    def test_blocks_a_graphql_mutation_with_a_field_from_a_file(
+        self, monkeypatch: pytest.MonkeyPatch, extra: str
+    ) -> None:
+        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: "mine/prompts")
+        result = corrected(
+            f"gh api graphql -f query='mutation($i:ID!){{closeIssue(input:{{issueId:$i}}){{clientMutationId}}}}' -f i=I_kwDOabcdef12 {extra}"
+        )
+        assert result and result.block
 
     def test_allows_a_graphql_query(self) -> None:
         assert corrected("gh api graphql -f query='query { viewer { login } }'") is None
