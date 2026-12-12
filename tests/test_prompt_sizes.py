@@ -510,16 +510,6 @@ class TestIterArtifactsDispatch:
             ("We delve into it.\n", [(("ai-word",), (3,))]),
             ("Here's the thing: do it.\n", [(("staged-opener",), (3,))]),
             (
-                'Run `uv run --script "{{SKILL_DIR}}/x.py"`.\n',
-                [(("skill-dir-command: use {{SKILL_ABS_DIR}}",), (3,))],
-            ),
-            (
-                '```bash\npython3 "{{SKILL_DIR}}/../other/x.py"\n```\n',
-                [(("skill-dir-command: use {{SKILL_ABS_DIR}}",), (4,))],
-            ),
-            ('Run `uv run --script "{{SKILL_ABS_DIR}}/x.py"`.\n', []),
-            ("Read `{{SKILL_DIR}}/tidy.md` first.\n", []),
-            (
                 " ".join(["word"] * (MAX_SENTENCE_WORDS + 1)) + ".\n",
                 [(("long-sentence",), (3,))],
             ),

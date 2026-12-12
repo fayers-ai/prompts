@@ -12,7 +12,7 @@ metadata:
 Do each step of the `Script result` below in order, with no script call. Without that result, run this once before the first reply:
 
 ```bash
-python3 "{{SKILL_ABS_DIR}}/checklist.py" --agent {{AGENT}} [--outstanding] [--everywhere] [--updates]
+python3 "{{SKILL_DIR}}/checklist.py" --agent {{AGENT}} [--outstanding] [--everywhere] [--updates]
 ```
 
 Add a flag only where it applies, rerunning the script:

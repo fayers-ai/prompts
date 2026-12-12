@@ -12,7 +12,7 @@
 1. **Run the safety gate**:
 
    ```bash
-   uv run --script "{{SKILL_ABS_DIR}}/inspect_range.py" [base]
+   uv run --script "{{SKILL_DIR}}/inspect_range.py" [base]
    ```
 
    `base` optional (default: upstream `@{u}`, falling back to `--root` with no upstream).
@@ -32,7 +32,7 @@
    - **Reorder, drop, or combine folding with reordering**: `--autosquash` cannot reorder or drop, use the plan-driven script instead:
 
      ```bash
-     uv run --script "{{SKILL_ABS_DIR}}/rewrite_range.py" <plan.json> [base | --root]
+     uv run --script "{{SKILL_DIR}}/rewrite_range.py" <plan.json> [base | --root]
      ```
 
      Plan is a JSON array, oldest-first, final top-to-bottom rebase order: `[{"sha": "...", "verb": "pick"}, {"sha": "...", "verb": "squash", "message": "final subject"}, ...]`.

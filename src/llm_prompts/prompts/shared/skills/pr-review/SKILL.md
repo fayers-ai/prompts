@@ -7,7 +7,7 @@ description: "Review pending changes against the repo's review instructions, and
 
 ## Scope
 
-- MUST run `python3 "{{SKILL_ABS_DIR}}/filter_findings.py" --scope`, and review all of its output: uncommitted changes, unpushed commits, the complete diff against the PR base and the default branch,
+- MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope`, and review all of its output: uncommitted changes, unpushed commits, the complete diff against the PR base and the default branch,
   and untracked paths.
 - MUST read the contents of each untracked path.
 - MUST also review the PR title and body where given.
@@ -31,11 +31,11 @@ description: "Review pending changes against the repo's review instructions, and
 
 - MUST give each finding a `severity`, a `likelihood` (`likely`, `rare`), `path:line`, and the rule file cited. A general finding cites no rule file.
 - MUST NOT pass a `rare` finding that loses no data and exposes no secret through the script. MUST list it on the `DEFERRED:` line, tagged `rare`.
-- MUST run `python3 "{{SKILL_ABS_DIR}}/filter_findings.py" --help` for the severity scale.
+- MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --help` for the severity scale.
 - MUST pipe the findings as a JSON array through the script, and report only its output:
 
 ```bash
-python3 "{{SKILL_ABS_DIR}}/filter_findings.py" <<'JSON'
+python3 "{{SKILL_DIR}}/filter_findings.py" <<'JSON'
 [{"severity": 2, "likelihood": "likely", "path": "a.py:12", "rule": "...", "text": "..."}]
 JSON
 ```

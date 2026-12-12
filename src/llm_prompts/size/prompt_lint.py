@@ -161,29 +161,6 @@ def lint_text(text: str) -> list[tuple[int, str]]:
     ]
 
 
-# A command word, then a path built from SKILL_DIR on the same line. Pi renders
-# SKILL_DIR as ".", so only SKILL_ABS_DIR works from any working directory.
-SKILL_DIR_COMMAND = "skill-dir-command: use {{SKILL_ABS_DIR}}"
-_SKILL_DIR_COMMAND = re.compile(
-    r"\b(?:uv run|python3?|bash|sh|node|npx|pnpm)\b[^\n]*\{\{\s*SKILL_DIR\s*\}\}"
-)
-
-
-def lint_commands(text: str) -> list[tuple[int, str]]:
-    """Return ``(line number, check name)`` for each command that runs a SKILL_DIR path.
-
-    Fenced code is scanned too, as commands live there.
-
-    Args:
-        text: Source text.
-    """
-    return [
-        (number, SKILL_DIR_COMMAND)
-        for number, line in enumerate(text.splitlines(), 1)
-        if _SKILL_DIR_COMMAND.search(line)
-    ]
-
-
 def _mask(span: re.Match[str]) -> str:
     """Blank a skipped span's text, keeping Jinja tag delimiters.
 

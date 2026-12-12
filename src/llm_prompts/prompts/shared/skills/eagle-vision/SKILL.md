@@ -63,7 +63,7 @@ A node's only tests - write no others. Each criterion:
 
 ## Plan directory
 
-- Manage it with `uv run --script "{{SKILL_ABS_DIR}}/focus.py" <command> <dir> ...` - `-h` per command.
+- Manage it with `uv run --script "{{SKILL_DIR}}/focus.py" <command> <dir> ...` - `-h` per command.
 - Multi-repo: one plan dir per repo, as siblings, under a parent PLAN.md holding only the shared layers.
 - Cross-repo order MUST be `--depends <dir>/<node>`.
 - SHOULD run commands on the parent with `<dir>/<node>` ids.
@@ -93,7 +93,7 @@ A node's only tests - write no others. Each criterion:
 - MUST follow `{{SKILL_DIR}}/pi-build.md` for each wave. It replaces running `build-wave.js` by hand.
 {% else %}
 - Per wave, MUST run `build-wave.js` {% if TOOL_WORKFLOW %}with {{TOOL_WORKFLOW}} as `{{ TOOL_WORKFLOW_SCRIPT }}`, args{% else %}by hand,
-  one {{TOOL_AGENT}} per `agent()` call, with{% endif %} `{plan: <dir>, skill: {{SKILL_ABS_DIR}}, wave, stamp}`
+  one {{TOOL_AGENT}} per `agent()` call, with{% endif %} `{plan: <dir>, skill: {{SKILL_DIR}}, wave, stamp}`
   (`probeOnly` before wave 1).
 {% endif %}
 - Build steps go in `<dir>/build.sh`, overriding the script's `HOOKS`.

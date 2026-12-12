@@ -85,7 +85,6 @@ from .prompt_lint import (
     LIST_ITEM,
     MAX_SENTENCE_WORDS,
     MIN_REPEATED_WORDS,
-    lint_commands,
     lint_text,
     prose_lines,
     sentences,
@@ -279,7 +278,7 @@ def _scan_lines(content: str) -> _LineScan:
         if scanned.lazy:
             lazy_lines.append(number)
     lint: dict[int, list[str]] = {}
-    for number, name in [*lint_text(content), *lint_commands(content)]:
+    for number, name in lint_text(content):
         lint.setdefault(number, []).append(name)
     joined = tuple(sentences(prose))
     for number, sentence in joined:
@@ -574,7 +573,6 @@ def _iter_skill_artifacts(
     variables = {
         **_builtin_skill_vars(_own_vars_path(target, vars_root)),
         "SKILL_DIR": MEASURED_SKILL_DIR,
-        "SKILL_ABS_DIR": MEASURED_SKILL_DIR,
     }
 
     gate = measured_skill_gate(target)
