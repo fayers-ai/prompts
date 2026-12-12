@@ -84,12 +84,11 @@ _THREADS_QUERY = (
 )
 
 
-def unresolved_threads(slug: str, number: int) -> list[str]:
-    """Read the open review threads of PR ``number`` of ``slug`` that block its merge.
+def open_threads(slug: str, number: int) -> tuple[str, list[str]]:
+    """Read the unresolved review threads of PR ``number`` of ``slug``.
 
     Returns:
-        The first comment URL of each unresolved review thread, or none where
-        the base branch rules do not require threads resolved.
+        The PR's base branch and the first comment URL of each unresolved thread.
     """
     owner, name = slug.split("/", 1)
     pull = json.loads(
@@ -106,12 +105,22 @@ def unresolved_threads(slug: str, number: int) -> list[str]:
             f"number={number}",
         )
     )["data"]["repository"]["pullRequest"]
-    threads = [
+    return pull["baseRefName"], [
         thread["comments"]["nodes"][0]["url"]
         for thread in pull["reviewThreads"]["nodes"]
         if not thread["isResolved"]
     ]
-    rules = threads and json.loads(
-        _gh("api", f"repos/{slug}/rules/branches/{pull['baseRefName']}")
-    )
+
+
+def unresolved_threads(slug: str, number: int) -> list[str]:
+    """Read the open review threads of PR ``number`` of ``slug`` that block its merge.
+
+    Returns:
+        The first comment URL of each unresolved review thread, or none where
+        the base branch rules do not require threads resolved.
+    """
+    base, threads = open_threads(slug, number)
+    if not threads:
+        return []
+    rules = json.loads(_gh("api", f"repos/{slug}/rules/branches/{base}"))
     return threads if thread_resolution_required(rules) else []
