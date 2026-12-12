@@ -33,7 +33,6 @@ Items marked "Off by default" need a setting in `config.toml`. Run `llm-prompts 
 - The lead tracks each fork's PRs, and wakes when CI fails, a comment lands or a PR merges. See [Work limit](reference.md#work-limit).
 - Finished test runs and long logs shrink to short summaries, so the context stays small. See [Extensions](pi.md#extensions).
 - Each finished agent turn shows as one summary line, and each tool row as only its call, until you press Ctrl+O. Off by default. See [Collapsed turns in pi](reference.md#collapsed-turns-in-pi).
-- `/ghost save <name>` saves a run's tool calls, and `ghost_run` replays them without the model.
 - Watchers are cheap models that read each turn and flag what you describe in `config.toml`. The agent gets each finding by its name, like `forgot instruction`. See [Watchers](reference.md#maintenance-mode).
 
   ```toml
