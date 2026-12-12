@@ -132,3 +132,21 @@ for (const [label, code, item] of [
 		assert.deepEqual(hints, [`Hint: ALL_TOOLS items are { name, description }: read ${item}.name`]);
 	});
 }
+
+test("a validation hint shows the nested shape of an object arg, with required fields marked", async () => {
+	const relation = { type: "object", properties: { target: { type: "string" }, type: { type: "string" } }, required: ["target", "type"] };
+	const entity = { type: "object", properties: { name: { type: "string" }, relations: { type: "array", items: relation } }, required: ["name"] };
+	ext.pi.allTools = [{ name: "mcp__memory__create_entities", parameters: { properties: { entities: { type: "array", items: entity }, scope: { type: "object" } }, required: ["entities"] } }] as typeof ext.pi.allTools;
+	const output = 'Script error:\nError: Validation failed for tool "mcp__memory__create_entities":\n  - entities: bad';
+	const event = { toolName: "codemode", isError: true, input: { code: "" }, content: [text("Script failed\nOutput:\n"), text(output)] };
+	const line = (await ext.fire("tool_result", event))?.content[0].text.split("\n").find((each: string) => each.startsWith("Hint:"));
+	assert.equal(line, "Hint: create_entities args: entities: {name*, relations: {target*, type*}[]}[], scope: object (required: entities)");
+});
+
+test("a call through the namespaced form names the flat form", async () => {
+	ext.pi.allTools = [{ name: "mcp__memory__search_nodes" }] as typeof ext.pi.allTools;
+	const input = { code: "await tools.mcp__memory.search_nodes({})" };
+	const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };
+	const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
+	assert.ok(hints.includes("Hint: tools.mcp__memory.search_nodes does not exist: call the flat name tools.mcp__memory__search_nodes(...)."));
+});
