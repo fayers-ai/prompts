@@ -55,10 +55,8 @@ metadata:
 
 - MUST keep following this skill across later user messages
   until the user {% if AGENT == "pi" %}runs `/back` or presses ctrl+shift+y{% else %}says they are back{% endif %}. Answering a parked ask or sending a new request does not end it.
-- MUST put READY links, choices decided alone and findings in the handover summary, the final reply or a handover doc.
-{% if setting("output.no_yap") %}
-- No-yap mode is on, so MUST keep the handover reply to the decisions, asks and actions the user must take. MUST put the rest in a handover doc or memory.
-{% endif %}
+- When the user returns, MUST give a short summary of what happened while they were away. This holds even with no-yap on.
+  It lists the READY links, choices decided alone, findings and actions the user must take. MUST put long detail in a handover doc or memory.
 - Before the user returns or the session ends, MUST record open follow-ups as tasks.
 
 ## Extensions
