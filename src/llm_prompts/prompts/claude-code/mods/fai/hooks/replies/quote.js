@@ -1,9 +1,13 @@
-// Shows a one-line `>` quote of the typed prompt a reply answers atop the first reply of its turn, once per prompt. Each typed prompt gets an id, such as `[#u7]`, that the model reads as context. A `> #u7` line outside code fences shows as that prompt's quote, or is hidden when no prompt has that id.
+// Shows a one-line `>` quote of the typed prompt a reply answers atop the first reply of its turn, once per prompt. Each typed prompt gets an id, such as `[#u7]`, that the model reads as context. A `> #u7` marker outside code fences shows as that prompt's quote, or is hidden when no prompt has that id. Text after the marker on its line shows below the quote. Any other `#u7` outside code is hidden.
 const MAX_QUOTE_CHARS = 80
 const TYPED = ['composer', 'bridge']
 const LEADING_QUOTE = /^\s*(\p{Extended_Pictographic}[^\s>]*\s*)?>/u
 const ID_LINE = /^ {0,3}> ?#u(\d+)[ \t]*(?:\n|$)/gm
 const FENCED = /(^ {0,3}```[^\n]*$[\s\S]*?(?:^ {0,3}```[ \t]*$|(?![\s\S])))/m
+
+const MARKER_WITH_TEXT = /^( {0,3}(?:\p{Extended_Pictographic}[^\s>]*[ \t]*)?)> ?#u(\d+)[ \t]+(?=\S)/gmu
+const INLINE_CODE = /(`+[^`\n]*`+)/
+const BARE_ID = /[ \t]*[([]#u\d+[)\]]|[ \t]*#u\d+\b/g
 
 const quotes = new Map()
 const replies = []
@@ -38,10 +42,20 @@ function defaultQuote(text) {
   return reply?.quote
 }
 
+const hideIds = (part) =>
+  part
+    .split(INLINE_CODE)
+    .map((piece, i) => (i % 2 ? piece : piece.replace(BARE_ID, '')))
+    .join('')
+
 const expandIds = (text) =>
   text
     .split(FENCED)
-    .map((part, i) => (i % 2 ? part : part.replace(ID_LINE, (_line, id) => (quotes.has(id) ? `> ${quotes.get(id)}\n` : ''))))
+    .map((part, i) =>
+      i % 2
+        ? part
+        : hideIds(part.replace(MARKER_WITH_TEXT, (_m, lead, id) => `> #u${id}\n\n${lead.trim() ? `${lead.trim()} ` : ''}`).replace(ID_LINE, (_line, id) => (quotes.has(id) ? `> ${quotes.get(id)}\n` : ''))),
+    )
     .join('')
 
 /** The text an assistant block shows: its `> #uN` lines expanded, led by the default quote where it opens a reply without a quote of its own. */

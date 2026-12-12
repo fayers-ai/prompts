@@ -35,3 +35,18 @@ test("a `> #uN` line shows the quote of user message N, or nothing when no messa
 	assert.equal(await s.draw("x\n> #u1\nAbout that.\n> #u9\n```\n> #u1\n```", false), "x\n> first ask\nAbout that.\n```\n> #u1\n```");
 	assert.equal(await s.draw("> #u1\n\nAbout the first.", false), "> first ask\n\nAbout the first.");
 });
+
+test("a marker with the answer on its line shows the quote then the answer as plain text", async () => {
+	const s = await session();
+	await s.type("first ask");
+	await s.draw("Done.");
+	await s.type("second ask");
+	assert.equal(await s.draw("> #u1 About that.", false), "> first ask\n\nAbout that.");
+	assert.equal(await s.draw("\u{1F6F0}\uFE0F > #u1 About that.", false), "> first ask\n\n\u{1F6F0}\uFE0F About that.");
+});
+
+test("a message id written elsewhere in a reply is hidden, except in code", async () => {
+	const s = await session();
+	await s.type("first ask");
+	assert.equal(await s.draw("Fixed (#u1), see [#u1] and per #u1.\n\n`#u1`\n\n```\n#u1\n```", false), "Fixed, see and per.\n\n`#u1`\n\n```\n#u1\n```");
+});

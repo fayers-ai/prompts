@@ -101,13 +101,15 @@ function firstText(content: unknown): string | undefined {
 	return content.find((part) => part?.type === "text" && part.text.trim())?.text.trim();
 }
 
+const FENCE_SPLIT = /(^ {0,3}```[^\n]*$[\s\S]*?(?:^ {0,3}```[ \t]*$|(?![\s\S])))/m;
+
 const withoutLeadingQuote = (markdown: string) => markdown.replace(new RegExp(`${LEAD}(?:>.*(?:\n|$))+(?:[ \t]*\n)?`, "u"), "$1");
 
 /** Renders each finished `> #uN` line outside code fences as the quote of user message N, and drops one naming no message. */
 function midQuoted(markdown: string, entries: () => Entry[], isStreaming: boolean): string {
 	const line = isStreaming ? /^ {0,3}> ?#u(\d+)[ \t]*\n/gm : /^ {0,3}> ?#u(\d+)[ \t]*(?:\n|$)/gm;
 	return markdown
-		.split(/(^ {0,3}```[^\n]*$[\s\S]*?(?:^ {0,3}```[ \t]*$|(?![\s\S])))/m)
+		.split(FENCE_SPLIT)
 		.map((part, i) =>
 			i % 2
 				? part
@@ -117,6 +119,31 @@ function midQuoted(markdown: string, entries: () => Entry[], isStreaming: boolea
 					}),
 		)
 		.join("");
+}
+
+const MARKER_WITH_TEXT = /^( {0,3}(?:\p{Extended_Pictographic}[^\s>]*[ \t]*)?)> ?#u(\d+)[ \t]+(?=\S)/gmu;
+
+/** Puts the text after a `> #uN` marker on a line of its own, so the answer is not part of the quote. */
+const markerAlone = (markdown: string) => markdown.split(FENCE_SPLIT).map((part, i) => (i % 2 ? part : part.replace(MARKER_WITH_TEXT, "$1> #u$2\n\n"))).join("");
+
+/** Removes `#uN` ids, with their brackets or parentheses, outside code. */
+const withoutIds = (markdown: string) =>
+	markdown
+		.split(FENCE_SPLIT)
+		.map((part, i) =>
+			i % 2
+				? part
+				: part
+						.split(/(`+[^`\n]*`+)/)
+						.map((piece, j) => (j % 2 ? piece : piece.replace(/[ \t]*[([]#u\d+[)\]]|[ \t]*#u\d+\b/g, "")))
+						.join(""),
+		)
+		.join("");
+
+/** The reply text with its markers expanded and other ids hidden. */
+function shownBody(markdown: string, isFirst: boolean, entries: () => Entry[], isStreaming: boolean): string {
+	const aligned = markerAlone(markdown);
+	return withoutIds(midQuoted(isFirst ? withoutLeadingQuote(aligned) : aligned, entries, isStreaming));
 }
 
 type Head = { first?: string; quote?: string };
@@ -196,7 +223,7 @@ function showQuotes(pi: ExtensionAPI) {
 		(markdown, { isStreaming, messageId, messageType }) => {
 			if (messageType === "user") return markdown.replace(ID_TAG, "");
 			const { isFirst, quote } = headOf(markdown, isStreaming, messageId);
-			const body = midQuoted(isFirst ? withoutLeadingQuote(markdown) : markdown, () => streaming?.entries ?? branch(), isStreaming);
+			const body = shownBody(markdown, isFirst, () => streaming?.entries ?? branch(), isStreaming);
 			return isFirst && quote ? `> ${quote}\n\n${body}` : body;
 		},
 		{ messageTypes: ["assistant", "user"] },
