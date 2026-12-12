@@ -151,8 +151,8 @@ export function coldSessionFilesOf(files: string): string[] {
 /** How many times in a row a new session resumes a lost run by itself before it reports the run lost instead. */
 export const AUTO_RESUME_LIMIT = 3;
 
-/** The session starts that continue the session a lost run belongs to: a reload, or a restart or crash that reopens the same session file. */
-export const CONTINUING_STARTS = ["reload", "startup", "resume"];
+/** The session starts, as `startReason` names them, that continue the session a lost run belongs to: a reload, a restart, or a manual start or resume that holds the run until the user's first message. */
+export const CONTINUING_STARTS = ["reload", "restart", "held"];
 
 /** Whether a session starting for `reason` resumes the lost run by itself. */
 export const autoResumes = (run: Run, reason: string): boolean => CONTINUING_STARTS.includes(reason) && isOwnRun(run) && canResume(run) && (run.autoResumes ?? 0) < AUTO_RESUME_LIMIT;

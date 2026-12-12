@@ -7,6 +7,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { tempDir, useEnv } from "./helpers.ts";
 import { MAX_LOAD_PER_CORE } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 import { isLive, MEMBERS_FILE, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { markRestart } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/start-reason.ts";
 import { Background, registerBackgroundHooks } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { WARM_FORK_MAX_TOKENS, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import { agentDir, state, forkDirs, eventually, withLongRetention, settle, reopen, start, fork, resetForks } from "./fork-harness.ts";
@@ -121,6 +122,30 @@ describe("fork tool", () => {
 				assert.equal(registryOf().get("mine1")?.autoResumes, undefined);
 				assert.equal(registryOf().get("theirs1")?.state, "lost");
 			});
+
+			for (const [reason, restarted, resumedAtStart] of [["startup", false, false], ["resume", false, false], ["startup", true, true], ["reload", false, true]] as const) {
+				test(`a ${reason} start${restarted ? " after a restart" : ""} ${resumedAtStart ? "resumes" : "holds"} a lost fork until ${resumedAtStart ? "its session starts" : "the first user message"}`, async () => {
+					const { ctx, handlers } = await start({ task: "STUB_INSPECT", name: "unused" }, root);
+					const files = fs.mkdtempSync(path.join(agentDir, "held-"));
+					const previous = process.env.PI_CONTEXT_RUN_ID;
+					process.env.PI_CONTEXT_RUN_ID = "team1";
+					registryOf().start({ id: "held1", name: "held", role: "reader", state: "lost", task: "t", files, startedAt: 1, endedBy: "reload", queued: { message: "again", resume: false } });
+					const file = path.join(files, "main.jsonl");
+					const sessionCtx = { ...(ctx as object), sessionManager: { ...(ctx as { sessionManager: object }).sessionManager, getSessionFile: () => file } };
+					try {
+						reopen();
+						if (restarted) markRestart(file);
+						await handlers.session_start({ reason }, sessionCtx);
+						await handlers.turn_start({}, sessionCtx);
+						assert.equal(registryOf().get("held1")?.state, resumedAtStart ? "running" : "lost");
+						await handlers.before_agent_start({ messageType: "user", prompt: "go" }, sessionCtx);
+						assert.equal(registryOf().get("held1")?.state, "running");
+					} finally {
+						if (previous === undefined) delete process.env.PI_CONTEXT_RUN_ID;
+						else process.env.PI_CONTEXT_RUN_ID = previous;
+					}
+				});
+			}
 
 			test("a team cannot resume or continue a team", async () => {
 				const files = fs.mkdtempSync(path.join(agentDir, "nested-"));

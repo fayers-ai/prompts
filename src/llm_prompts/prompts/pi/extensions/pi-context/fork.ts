@@ -21,6 +21,7 @@ import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
 import { createWorktree, dropIfClean, land, type Landing, resumeWorktree, type Worktree } from "./merge.ts";
 import { declaredRole, expandHome, forwardCall, isTeam, type Role, ROLES } from "./roles.ts";
+import { startReason } from "./start-reason.ts";
 import { autoResumes, cacheLeftMs, cacheRetentionOf, canResume, claimStart, continuesCancelled, type ForkMode, isLive, MAIN_TOOLS_WAKE, mainToolsContext, queueNote, recordMainTools, registryOf, restartsCold, type Run, runsElsewhere, slotDeadline, thousands } from "./registry.ts";
 import type { Turn } from "./runner.ts";
 import { stateDir } from "./state/dir.ts";
@@ -412,22 +413,31 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority }).catch((error: Error) => { throw withWorkKeyHint(error, target ? [] : registry.all(), name); });
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}` }], details: { name } };
 	}
+	let waitersHeld = false;
 	const restored: [id: string, reason: string][] = [], waiters = stubWaiters(pi, () => background.closing, registry);
 	pi.on("session_shutdown", () => (recordMainTools(undefined), waiters.save()));
-	pi.on("session_start", (event, ctx) => void ((!process.env.PI_CONTEXT_CHILD || isTeam()) && (restored.push(...registry.takeRestored().map((id): [string, string] => [id, event.reason])), waiters.restore(event.reason, ctx.sessionManager))));
-	const resumeRestored = async (ctx: ExtensionContext) => {
+	pi.on("session_start", (event, ctx) => {
+		if (process.env.PI_CONTEXT_CHILD && !isTeam()) return;
+		const reason = startReason(event.reason, ctx.sessionManager.getSessionFile?.());
+		restored.push(...registry.takeRestored().map((id): [string, string] => [id, reason]));
+		waiters.restore(reason, ctx.sessionManager);
+		waitersHeld = reason === "held";
+	});
+	const resumeRestored = async (ctx: ExtensionContext, fromUser = false) => {
 		const [resumed, failed]: string[][] = [[], []];
-		for (const [id, reason] of restored.splice(0)) {
+		for (const entry of restored.splice(0)) {
+			const [id, reason] = entry;
+			if (reason === "held" && !fromUser) { restored.push(entry); continue; }
 			const run = registry.get(id);
 			if (!run || !autoResumes(run, reason)) continue;
 			if (!run.queued) registry.update(run.id, { autoResumes: (run.autoResumes ?? 0) + 1 });
 			await resumeRun(ctx as ExtensionToolContext, { ...run, files: run.files! }, `reload-${run.id}`, true).then(() => resumed.push(run.name), (error) => failed.push(`${run.name} (${errorMessage(error)})`));
 		}
-		for (const { name, params } of waiters.take()) await coldTool.execute(`reload-${name}`, params as Static<typeof forkParams>, undefined, undefined, ctx as ExtensionToolContext).then(() => resumed.push(name), (error) => failed.push(`${name} (${errorMessage(error)})`));
+		for (const { name, params } of waitersHeld && !fromUser ? [] : waiters.take()) await coldTool.execute(`reload-${name}`, params as Static<typeof forkParams>, undefined, undefined, ctx as ExtensionToolContext).then(() => resumed.push(name), (error) => failed.push(`${name} (${errorMessage(error)})`));
 		const lines = [failed.length ? `could not resume lost forks: ${failed.join(", ")}. fork_resume continues each.` : "", resumed.length ? `resumed forks: ${resumed.join(", ")}` : ""].filter(Boolean);
 		return lines.length ? { customType: RESULTS_TYPE, content: lines.join("\n"), display: true } : undefined;
 	};
-	pi.on("before_agent_start", async (_event, ctx) => resumeRestored(ctx).then((message) => message && { message }));
+	pi.on("before_agent_start", async (_event, ctx) => resumeRestored(ctx, true).then((message) => message && { message }));
 	pi.on("turn_start", async (_event, ctx) => void (await resumeRestored(ctx).then((message) => message && pi.sendMessage(message, { deliverAs: "steer" }))));
 	/** Steers or continues fork `name` from outside a tool call, as the user's fork view does, and returns the outcome line. */
 	const steerOutside = async (ctx: ExtensionContext, name: string, message: string) => (await steerFork(ctx as ExtensionToolContext, name, message, `view-${newRunId()}`, false)).content[0].text;

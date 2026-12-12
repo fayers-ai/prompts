@@ -8,6 +8,7 @@ import path from "node:path";
 import { CONFIG_DIR_NAME, type ExtensionAPI, type ExtensionContext, getAgentDir, parseArgs, type SessionManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { forkRegistry } from "./pi-context/registry.ts";
+import { markRestart } from "./pi-context/start-reason.ts";
 import { tempRoot } from "./pi-context/tmp/scratch.ts";
 
 export const CONTINUE_MESSAGE = "Restart finished. Continue the task. If nothing is open, end the turn with no reply text.";
@@ -111,8 +112,7 @@ function blocker(ctx: ExtensionContext): string | undefined {
 }
 
 export default function (pi: ExtensionAPI) {
-	let requested = false;
-	let warnedForks = "";
+	let requested = false, warnedForks = "";
 
 	pi.on("agent_settled", (event) => {
 		const wanted = requested;
@@ -168,6 +168,7 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify(`Could not start the restart helper. ${manual}`, "error");
 				return;
 			}
+			markRestart(ctx.sessionManager.getSessionFile?.());
 			ctx.shutdown();
 		},
 	});
