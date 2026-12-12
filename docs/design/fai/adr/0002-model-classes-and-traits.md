@@ -1,30 +1,19 @@
-# 0002 Model classes and behaviour traits
+# 0002 Models, providers and traits
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
-Code picks models and adjusts prompts by comparing model names.
-Each new model then needs edits in every place that compares names.
+Model selection needs to account for what a model can do and where it performs well or poorly.
 
 ## Decision
 
-- Each model is a class. Classes inherit: frontier > opus > opus 5.5.
-- Each model class has a provider.
-- Code picks a model by its class, never by name.
-- Code may also pick by provider. An antagonistic review uses a different provider from the work it reviews, because providers have different outlooks.
-- A subclass inherits the traits of its parents and may override them.
-- A model class declares behaviour traits.
-- Code checks a trait, never a model name.
+Give each model one file in core and a provider. Model classes inherit capabilities and traits. For example, opus inherits from frontier, and opus 5.5 inherits from opus.
 
-Behaviour examples:
-
-- astra 6.2 is lazy. It often stops at hook warnings.
-- opus 5.5 follows instructions well.
-- opus 4.8 is verbose.
+Keep traits few and broad. Add a trait only if code acts on it and a benchmark scenario or a retrospective finding backs it. Check that no existing trait covers the behaviour first.
 
 ## Consequences
 
-- Adding a model means adding one class.
+Code acts on model capabilities and traits rather than names. An antagonistic review uses a different provider from the one that produced the work.
