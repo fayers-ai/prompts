@@ -8,7 +8,7 @@
 // Commands: /watcher (each watcher's state, spend and recent findings)
 // Tools: maintenance_queue (list or resolve the queued maintenance findings)
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
-// Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), frustrationWatcher, frustrationWatcherModel and frustrationWatcherBudgetUsd, and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, workWatcher, workWatcherModel, workWatcherBudgetUsd and workWatcherDryRun (default true), agreeabilityWatcher, agreeabilityWatcherModel and agreeabilityWatcherBudgetUsd, yappinessWatcher, yappinessWatcherModel and yappinessWatcherBudgetUsd, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, trigger, enabled, model, budgetUsd, context, isolate, dryRun, tools, after, task and before), in pi-context/forks.json
+// Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), frustrationWatcher, frustrationWatcherModel and frustrationWatcherBudgetUsd, and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, workWatcher, workWatcherModel, workWatcherBudgetUsd and workWatcherDryRun (default true), agreeabilityWatcher, agreeabilityWatcherModel and agreeabilityWatcherBudgetUsd, yappinessWatcher, yappinessWatcherModel and yappinessWatcherBudgetUsd, yappinessWatcherBlock, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, trigger, enabled, model, budgetUsd, context, isolate, dryRun, tools, after, task and before), in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which runs no watcher. The lead checks each fork turn pi-context sends with only the maintenance and memory watchers, the rest stay lead-only), PI_WATCHER_PI (the command a tool watcher's child runs in place of pi, for tests)
 import path from "node:path";
@@ -244,7 +244,7 @@ function queued(cwd: string, watcher: Watcher, found: string[]) {
 /** Sends each lead user turn's delta in the background to each watcher that is on, one call per model, shows each call's findings in the UI, and sends them to the lead as a session message, waking an idle lead for a finding of a watcher that wakes. */
 function watchTurns(pi: ExtensionAPI) {
 	const delta: string[] = [];
-	let [userSpoke, settledSpoke, inFlight, settled, wakes] = [false, false, false, 0, false];
+	let [userSpoke, settledSpoke, inFlight, settled, wakes, held] = [false, false, false, 0, false, false];
 	const [findings, notices]: string[][] = [[], []];
 	const budgets = watcherBudgets(pi, notices), turns = userTurns();
 	const { callsFor } = budgets, charge = turns.counted(budgets.charge), followUp = toolFollowUp(pi, budgets, registry, reportCall, () => ({ agentDir: getAgentDir(), extensions: [installedValue("watcherExtensions") ?? []].flat().map((each) => expandHome(String(each))) }));
@@ -263,7 +263,7 @@ function watchTurns(pi: ExtensionAPI) {
 	const keep = (ctx: ExtensionContext, watcher: Watcher, found: string[], fork?: string) => {
 		const lines = fork ? found.map((line) => `fork ${fork}: ${line}`) : found;
 		if (watcher.dry || queued(ctx.cwd, watcher, found)) return lines;
-		findings.push(...lines, ...(lines.length && watcher.act ? [watcher.act] : [])); wakes ||= watcher.wakes && lines.length > 0;
+		findings.push(...lines, ...(lines.length && watcher.act ? [watcher.act] : [])); wakes ||= watcher.wakes && lines.length > 0; held ||= watcher.name === "yappiness" && lines.length > 0;
 		if (lines.length && ctx.hasUI) ctx.ui.notify([`${watcher.label} flagged:`, ...lines].join("\n"), "warning");
 		return lines;
 	};
@@ -279,22 +279,22 @@ function watchTurns(pi: ExtensionAPI) {
 	/** Asks each call's watchers about a turn or user message and keeps their findings. */
 	const ask = (ctx: ExtensionContext, calls: ReturnType<typeof callsFor>, turn: string, fork?: string) => Promise.all(calls.map((call) => askTurn(pi, ctx, budgets, call, turn).then((results) => { for (const { watchers: group, call: result, retried } of results) take(ctx, group, result, retried, turn, fork); })));
 	/** Sends the delta up to the last settle when a user message came before it and no call is running, then checks again once the calls end. */
-	const check = (ctx: ExtensionContext) => {
+	const check = (ctx: ExtensionContext, block = false): Promise<void> | void => {
 		if (inFlight) return;
-		const [turn, spoke] = [delta.splice(0, settled).join("\n"), settledSpoke];
-		[settled, settledSpoke] = [0, false];
+		const [turn, spoke] = [delta.splice(0, settled).join("\n"), settledSpoke]; [settled, settledSpoke] = [0, false];
 		const calls = spoke ? callsFor(ctx, turn, "turn", turns.spoke(registry())) : [];
-		if (!calls.length) return deliver();
-		inFlight = true;
-		detach(() => ask(ctx, calls, turn).then(() => { inFlight = false; deliver(); check(ctx); }))();
+		if (!calls.length) return block ? undefined : deliver();
+		let done: Promise<unknown> | undefined; inFlight = true;
+		detach(() => (done = ask(ctx, calls, turn).then(() => { inFlight = false; if (!block) deliver(); check(ctx, block); })))();
+		return block ? done?.then(() => undefined, () => undefined) : undefined;
 	};
 
 	/** Asks the user-message watchers about each user message in the background as it arrives, one message at a time so each call sees the budget the last one spent, so their findings steer the same run. */
 	let asking: Promise<unknown> = Promise.resolve(), queue = (run: () => Promise<unknown> | undefined) => { const next = asking.then(run); asking = next.catch(() => undefined); detach(() => next)(); }; forkTurns(pi, (ctx, fork, turn) => queue(() => { const calls = callsFor(ctx, turn, "turn", (watcher) => FORK_WATCHERS.has(watcher.name)); return calls.length ? ask(ctx, calls, turn, fork).then(deliver) : undefined; }));
 	pi.on("input", (event, ctx) => { const message = event.source === "extension" ? "" : deltaLine({ role: "user", content: event.text }); if (!message) return; queue(() => { const calls = callsFor(ctx, message, "user_message"); return calls.length ? ask(ctx, calls, message).then(() => (ctx.isIdle?.() ? undefined : deliver())) : undefined; }); });
-	pi.on("agent_before_settle", (_event, ctx) => {
-		[settled, settledSpoke, userSpoke] = [delta.length, settledSpoke || userSpoke, false];
-		check(ctx);
+	pi.on("agent_before_settle", async (event, ctx) => {
+		[settled, settledSpoke, userSpoke] = [delta.length, settledSpoke || userSpoke, false]; const block = installedValue("yappinessWatcherBlock") === true; await check(ctx, block); const hold = block && held; held = false; if (block && !hold) deliver(); const content = hold ? takeContent() : "";
+		if (content) { wakes = false; return { entries: [...event.entries, { type: "custom_message" as const, customType: "failure-watch", content, display: false }], continue: true }; }
 	});
 
 	/** Waits for the user-message watchers, then returns the findings so they ride on the turn's first request as a saved message, which an idle lead has not sent yet. */
