@@ -70,6 +70,29 @@ describe("handler", () => {
 	}
 });
 
+describe("system messages after a fold", () => {
+	const assistant = { role: "assistant", content: [{ type: "text", text: "ok" }], timestamp: 4 };
+	const misplaced = (messages: any[]) => messages.some((m, i) => i > 0 && m.role === "system" && !["user", "custom", "toolResult", "system"].includes(messages[i - 1].role));
+
+	test("a system message left after an assistant message moves after the next user message", async () => {
+		const notice = system(5, { custom: "N" });
+		const out = await handle(MID_CONVO_MODEL, [LEAD, user(2), assistant, notice, user(6)], false);
+		assert.ok(out);
+		assert.equal(misplaced(out.messages), false);
+		assert.deepEqual(out.messages.map((m: any) => m.role), ["system", "user", "assistant", "user", "system"]);
+	});
+
+	test("a system message with no user message after it is held back", async () => {
+		const out = await handle(MID_CONVO_MODEL, [LEAD, user(2), assistant, system(5, { custom: "N" })], false);
+		assert.ok(out);
+		assert.equal(misplaced(out.messages), false);
+	});
+
+	test("well-placed messages are left alone", async () => {
+		assert.equal(await handle(MID_CONVO_MODEL, [LEAD, user(2), system(5, { custom: "N" }), assistant, user(6)], false), undefined);
+	});
+});
+
 describe("merged head", () => {
 	const head = (sections: Sections) => system(1, sections, "base");
 	const branch = [LEAD, user(2), system(3, { custom: null })];

@@ -110,6 +110,31 @@ export function addLateServerLines(messages: Message[]): Message[] | undefined {
 	return messages.map((message, index) => (addedBefore.has(index) ? withBlocks(message, [], asBlocks(addedBefore.get(index)!)) : message));
 }
 
+// A fold keeps system messages but drops the turns around them, which can leave one after an assistant message, and the API rejects that.
+// It moves to after the next user message, or is held back until one exists.
+export function moveSystemAfterUser(messages: Message[]): Message[] | undefined {
+	const out: Message[] = [];
+	let held: Message[] = [];
+	let previous = "system";
+	let changed = false;
+	messages.forEach((message, index) => {
+		if (message.role !== "system") {
+			out.push(message);
+			previous = message.role;
+			if (held.length > 0 && ["user", "custom"].includes(message.role)) {
+				out.push(...held);
+				held = [];
+				previous = "system";
+			}
+		} else if (index === 0 || ["system", "user", "custom", "toolResult"].includes(previous)) out.push(message);
+		else {
+			held.push(message);
+			changed = true;
+		}
+	});
+	return changed ? out : undefined;
+}
+
 // A startup turn can hold only custom messages, so the first custom message counts too and cwd never moves later.
 export function moveCwdToFirstUserMessage(messages: Message[]): Message[] | undefined {
 	const firstUser = messages.findIndex((message) => message.role === "user" || message.role === "custom");
@@ -219,7 +244,8 @@ export default function (pi: ExtensionAPI) {
 				stabilizeSystemMessages(addLateServerLines(eventMessages) ?? eventMessages, options) ?? stabilizeMergedHead(eventMessages, branchSystemMessages, options);
 		}
 		stabilized = freezeTools(stabilized ?? eventMessages) ?? stabilized;
-		const messages = moveCwdToFirstUserMessage(stabilized ?? eventMessages) ?? stabilized;
+		const moved = moveCwdToFirstUserMessage(stabilized ?? eventMessages) ?? stabilized;
+		const messages = moveSystemAfterUser(moved ?? eventMessages) ?? moved;
 		return messages && { messages: messages as typeof event.messages };
 	});
 }
