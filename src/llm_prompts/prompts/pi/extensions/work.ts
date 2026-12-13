@@ -248,7 +248,7 @@ export default function (pi: ExtensionAPI) {
 
 	/** The links of `found` that `row` lacks, without one another ask already holds as merged: a resumed fork can name its earlier task's PR again. */
 	const newLinks = (row: WorkRow, rows: WorkRow[], found: Link[]): Link[] =>
-		found.filter((link) => !row.links?.some((own) => own.ref === link.ref && own.kind === link.kind) && !rows.some((other) => other !== row && other.links?.some((own) => own.ref === link.ref && own.kind === link.kind && own.events?.includes("merged"))));
+		found.filter((link) => !row.unlinked?.includes(link.ref) && !row.links?.some((own) => own.ref === link.ref && own.kind === link.kind) && !rows.some((other) => other !== row && other.links?.some((own) => own.ref === link.ref && own.kind === link.kind && own.events?.includes("merged"))));
 
 	/** Links each GitHub PR and issue in the ref a finished fork's reply names to the ask of this session the fork staffs, and returns whether it linked any. */
 	function linkForkRef(ctx: ExtensionContext, run: { work?: string; replyRef?: string; endedAt?: number }): boolean {
@@ -394,6 +394,8 @@ export default function (pi: ExtensionAPI) {
 					const added = others.length === (row.links?.length ?? 0);
 					row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;
 					if (!row.links.length) delete row.links;
+					row.unlinked = (row.unlinked ?? []).filter((ref) => ref !== link.ref).concat(params.action === "unlink" ? link.ref : []);
+					if (!row.unlinked.length) delete row.unlinked;
 					const landed = landAsks(rows, ctx);
 					save();
 					const note = params.action === "link" ? await verify(link, added) : "";

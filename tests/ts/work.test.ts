@@ -732,6 +732,43 @@ describe("work", () => {
 				delete (globalThis as any)[registry];
 			}
 		});
+
+		test("wait on pr does not bring back a PR the user unlinked from an ended fork's reply", async () => {
+			const registry = Symbol.for("pi-context.registry");
+			const run = { name: "w", work: "a", state: "done", endedAt: Date.now(), replyRef: "https://github.com/o/r/pull/1" };
+			(globalThis as any)[registry] = { all: () => [run], live: () => [], onChange: () => () => {} };
+			try {
+				const { work, pin } = await load();
+				report(prLine("o/r#1", { state: "CLOSED" }), prLine("o/r#2", {}));
+				await work({ action: "add", key: "a", text: "fix a" });
+				await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/1" });
+				await work({ action: "unlink", key: "a", ref: "https://github.com/o/r/pull/1" });
+				await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });
+				pin();
+				assert.match(await work({ action: "wait", key: "a", on: "pr" }), /waiting on CI, review or merge: a\./);
+			} finally {
+				delete (globalThis as any)[registry];
+			}
+		});
+
+		test("a fork ending does not link a PR the user unlinked from its ask", async () => {
+			const registry = Symbol.for("pi-context.registry");
+			const listeners: ((run: object) => void)[] = [];
+			(globalThis as any)[registry] = { all: () => [], live: () => [], onChange: (listener: (run: object) => void) => (listeners.push(listener), () => {}) };
+			try {
+				const { ext, work, ctx } = await load();
+				report(prLine("o/r#1", { state: "CLOSED" }));
+				await work({ action: "add", key: "a", text: "fix a" });
+				await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/1" });
+				await work({ action: "unlink", key: "a", ref: "https://github.com/o/r/pull/1" });
+				await ext.fire("session_start", { reason: "startup" }, ctx);
+				for (const listener of listeners) listener({ name: "w", work: "a", endedAt: Date.now(), ref: "rc-fork-w-1", replyRef: "https://github.com/o/r/pull/1" });
+				await new Promise((resolve) => setTimeout(resolve, 300));
+				assert.doesNotMatch(await work({ action: "list" }), /#1/);
+			} finally {
+				delete (globalThis as any)[registry];
+			}
+		});
 	});
 
 	test("a delegate tracks no asks", async () => {
