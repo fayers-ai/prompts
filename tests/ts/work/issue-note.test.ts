@@ -121,6 +121,27 @@ describe("work issue note", () => {
 	});
 });
 
+describe("work add without an issue", () => {
+	useEnv({ PI_CONTEXT_CHILD: undefined });
+
+	test("a research or chore ask adds with no issue, but a fix ask is refused", async () => {
+		const loaded = await setup();
+		await assert.rejects(loaded.strictWork({ action: "add", key: "retro", text: "retro" }), /sweep or retrospective, adds with type research or chore/);
+		await assert.rejects(loaded.strictWork({ action: "add", key: "fixit", text: "fix it", type: "fix" }), /adds with type research or chore/);
+		assert.match(await loaded.strictWork({ action: "add", key: "retro", text: "retro", type: "research" }), /started retro/);
+		assert.match(await loaded.strictWork({ action: "add", key: "sweep", text: "sweep", type: "chore" }), /started sweep/);
+	});
+
+	test("a research ask passes the work start and fork gate and is left out of the work note", async () => {
+		const loaded = await setup();
+		await loaded.strictWork({ action: "add", key: "retro", text: "retro", type: "research" });
+		for (const [toolName, input] of [["fork", { name: "f", task: "t", work: "retro" }], ["work", { action: "start", key: "retro" }]] as const) {
+			assert.equal(await loaded.ext.fire("tool_call", { toolName, input }, loaded.ctx), undefined);
+		}
+		assert.doesNotMatch(loaded.ext.module.workNote(loaded.ctx), /no issue/);
+	});
+});
+
 describe("work issue gate", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
 
