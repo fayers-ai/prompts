@@ -13,6 +13,7 @@ import { forkRegistry } from "./pi-context/registry.ts";
 import { collapsedMeta, registerWorkCollapse } from "./pi-context/work/view/collapse.ts";
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
+import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { applyStates, checkLink, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
@@ -164,6 +165,7 @@ export default function (pi: ExtensionAPI) {
 	};
 	useLinkSources(pi.events);
 	useIssueNotes(pi, sessionWork);
+	useOpenLinks(pi, (ctx) => detach(refreshLinks)(ctx, { force: true }));
 	expanded = registerWorkCollapse(pi, refresh);
 	let offered = false, dropped = new Set<string>(); // dropped: the ask keys dropped this session
 	/** The sorted stale ask keys last told per call site, so each tells the lead only when its stale set changes. */
