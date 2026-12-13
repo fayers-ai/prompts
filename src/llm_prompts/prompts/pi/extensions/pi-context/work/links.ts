@@ -389,9 +389,10 @@ export const firstUnread = (links: Link[] = []) => changes(links).find((link) =>
 /** Whether an ask links a PR not read yet. */
 export const prsUnread = (links: Link[] = []) => Boolean(firstUnread(links));
 
-/** Why an ask's PRs need action, or undefined. New comments count only where `comments` is set. */
+/** Why an ask's open PRs need action, or undefined. A merged or closed PR needs none. New comments count only where `comments` is set. */
 function waitingReason(links: Link[], comments = true): string | undefined {
 	const blocked = changes(links)
+		.filter((link) => !shows(link, "merged") && !shows(link, "closed"))
 		.flatMap((link) => (link.events ?? []).filter((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked", "findings"].includes(event.split(" ")[0])).map((event) => wakeText(event, link.ref)))
 		.find(Boolean);
 	if (blocked) return `its PR ${blocked}`;

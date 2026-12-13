@@ -344,6 +344,11 @@ describe("work link stale reasons", () => {
 		assert.equal(reason("done", false, ["open", "ci-failed"]), undefined);
 	});
 
+	test("a merged or closed PR with a failed CI event does not flag an ask stale", () => {
+		assert.equal(waiting(["merged", "ci-failed"]), undefined);
+		assert.equal(waiting(["closed", "blocked"]), "a PR closed unmerged");
+	});
+
 	test("review findings cleared to zero neither wake the lead nor flag a waiting ask stale", () => {
 		const link = { ref: "acme/widgets#5", kind: "pr", events: ["open", "findings 2"] };
 		const { woke, urgent } = applyStates([link], new Map([["pr acme/widgets#5", { state: "open", events: ["open", "findings 0"], readAt: "2026-01-01T00:00:00Z" }]]));
