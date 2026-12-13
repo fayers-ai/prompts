@@ -258,11 +258,23 @@ function forkTurns(pi: ExtensionAPI, check: (ctx: ExtensionContext, fork: string
 	});
 }
 
+/** The act line of each maintenance watcher kind that has one, keyed by the kind's label. */
+function queueActs() {
+	return Object.fromEntries(registry().flatMap((watcher) => watcher.scope === "maintenance" && watcher.act ? watcher.kinds.filter(([key]) => !watcher.actOn || watcher.actOn.includes(key)).map(([, label]) => [label, watcher.act as string]) : []));
+}
+
 /** Queues a maintenance watcher's findings for triage outside a maintaining session, returning whether it queued them. */
 function queued(cwd: string, watcher: Watcher, found: string[]) {
 	if (watcher.scope !== "maintenance" || maintenanceOn(cwd)) return false;
 	queueFindings(getAgentDir(), cwd, found);
 	return true;
+}
+
+/** Whether a watcher's finding lines call for its act line: any line, or one of an `actOn` kind. */
+function acts(watcher: Watcher, lines: string[]) {
+	const { actOn } = watcher;
+	const labels = actOn && watcher.kinds.filter(([key]) => actOn.includes(key)).map(([, label]) => `- ${label}:`);
+	return lines.some((line) => !labels || labels.some((label) => line.includes(label)));
 }
 
 /** A watcher's finding lines without the kinds only its follow-up watcher gets. */
@@ -293,7 +305,7 @@ function watchTurns(pi: ExtensionAPI) {
 	const keep = (ctx: ExtensionContext, watcher: Watcher, found: string[], fork?: string) => {
 		const lines = withoutFollowUpOnly(watcher, found).map((line) => (fork ? `fork ${fork}: ${line}` : line));
 		if (watcher.dry || queued(ctx.cwd, watcher, withoutFollowUpOnly(watcher, found))) return lines;
-		findings.push(...lines, ...(lines.length && watcher.act ? [watcher.act] : [])); wakes ||= watcher.wakes && lines.length > 0; held ||= watcher.name === "yappiness" && lines.length > 0;
+		findings.push(...lines, ...(watcher.act && acts(watcher, lines) ? [watcher.act] : [])); wakes ||= watcher.wakes && lines.length > 0; held ||= watcher.name === "yappiness" && lines.length > 0;
 		if (lines.length && ctx.hasUI) ctx.ui.notify([`${watcher.label} flagged:`, ...lines].join("\n"), "warning");
 		return lines;
 	};
@@ -344,7 +356,7 @@ function maintenanceQueue(pi: ExtensionAPI) {
 		promptSnippet: "List or resolve queued maintenance findings",
 		parameters: QUEUE_PARAMETERS,
 		async execute(_toolCallId, params) {
-			const text = params.action === "resolve" ? `Resolved ${resolveQueued(getAgentDir(), params.ids ?? [])} findings.` : queueListing(queuedFindings(getAgentDir()));
+			const text = params.action === "resolve" ? `Resolved ${resolveQueued(getAgentDir(), params.ids ?? [])} findings.` : queueListing(queuedFindings(getAgentDir()), queueActs());
 			return { content: [{ type: "text", text }], details: {} };
 		},
 	});
