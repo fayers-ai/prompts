@@ -430,7 +430,7 @@
 | tests/test\_filter\_findings\_script.py                                  |      109 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
 | tests/test\_fork\_limits.py                                              |      126 |        0 |    100% |           |
-| tests/test\_frontends.py                                                 |       23 |        1 |     96% |        31 |
+| tests/test\_frontends.py                                                 |       29 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      190 |        0 |    100% |           |
 | tests/test\_git\_graceful.py                                             |       24 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
@@ -523,7 +523,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **58380** | **1212** | **98%** |           |
+| **TOTAL**                                                                | **58386** | **1211** | **98%** |           |
 
 
 ## Setup coverage badge
