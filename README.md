@@ -221,7 +221,7 @@
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
 | src/llm\_prompts/install/\_\_init\_\_.py                                 |     2480 |      122 |     95% |247, 327, 615, 747, 761, 765-766, 1063-1064, 1186, 1353-1355, 1407, 1410-1412, 1427, 1455, 1690, 1699-1701, 1775, 1787, 1799, 2084, 2099-2100, 2228, 2471-2472, 2540-2542, 2584, 2671-2673, 2968-2975, 2981, 3077, 3134, 3453-3455, 3539, 3542, 3698-3713, 3723-3727, 3746-3753, 3806, 3903, 3916, 3931, 3943, 4095-4096, 4098-4099, 4151, 4155, 4292, 4535, 4587-4588, 4785, 4814, 4968-4981, 5029, 5034, 5187-5189, 5221, 5372, 5435, 5444, 5464-5468, 5509, 5699, 5786, 5788, 6236, 6240, 6256 |
-| src/llm\_prompts/install/claude\_statusline.py                           |       43 |        5 |     88% |28-30, 49-50 |
+| src/llm\_prompts/install/claude\_statusline.py                           |       46 |        5 |     89% |28-30, 52-53 |
 | src/llm\_prompts/install/dirs.py                                         |       13 |        0 |    100% |           |
 | src/llm\_prompts/install/permissions.py                                  |       69 |        0 |    100% |           |
 | src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
@@ -515,7 +515,7 @@
 | tests/test\_todos\_script.py                                             |       82 |        0 |    100% |           |
 | tests/test\_tool\_paths.py                                               |       43 |        0 |    100% |           |
 | tests/test\_tool\_settings.py                                            |      149 |        0 |    100% |           |
-| tests/test\_uninstall.py                                                 |      229 |        0 |    100% |           |
+| tests/test\_uninstall.py                                                 |      238 |        0 |    100% |           |
 | tests/test\_worker\_share.py                                             |      136 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/tools/test\_repos.py                                               |        4 |        0 |    100% |           |
@@ -538,7 +538,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59341** | **1254** | **98%** |           |
+| **TOTAL**                                                                | **59353** | **1254** | **98%** |           |
 
 
 ## Setup coverage badge
