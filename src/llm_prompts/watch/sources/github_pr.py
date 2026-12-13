@@ -25,7 +25,7 @@ from .pr.reviews import (
     thread_resolution_required,
 )
 from .pr.jobs import ADVISORY_JOBS, advisory_job, ignored_statuses, workflow_run_id
-from .pr.runs import current_runs
+from .pr.runs import current_runs, latest_by_name
 from .pr.suites import copilot_review, required_checks, settle_ci
 from .github_triage import is_expected
 from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare, utc_time
@@ -389,13 +389,15 @@ class GithubPrSource(CachedRest):
             return "pending", False, False, ""
         commit = f"repos/{self._repo}/commits/{sha}"
         runs = self._with_attempts(
-            [
-                run
-                for run in self._get_all(
-                    f"{commit}/check-runs?filter=all&per_page=100", "check_runs"
-                )
-                if not self._is_advisory(run)
-            ]
+            latest_by_name(
+                [
+                    run
+                    for run in self._get_all(
+                        f"{commit}/check-runs?filter=all&per_page=100", "check_runs"
+                    )
+                    if not self._is_advisory(run)
+                ]
+            )
         )
         runs = [self._with_workflow_status(run) for run in runs]
         statuses = self._get_all(f"{commit}/status{PAGE}", "statuses")
