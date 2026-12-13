@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { tempDir } from "./helpers.ts";
+import { runDelegate } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/delegate.ts";
+import { ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
+
+/** A stand-in for a pi child: it takes a prompt, then streams one assistant message and settles. */
+const CHILD = `
+const rl = require("node:readline").createInterface({ input: process.stdin });
+const send = (record) => process.stdout.write(JSON.stringify(record) + "\\n");
+rl.on("line", (line) => {
+	const { id, type } = JSON.parse(line);
+	if (type === "prompt") {
+		send({ type: "response", id, success: true, data: {} });
+		setTimeout(() => {
+			send({ type: "message_end", message: { role: "assistant", content: [], usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 1 } } });
+			send({ type: "agent_settled" });
+		}, 300);
+	} else send({ type: "response", id, success: true, data: { text: "done" } });
+});
+`;
+
+test("two cold delegates started at once in different directories share one warm-up", async () => {
+	const work = fs.realpathSync(tempDir("concurrent-cold"));
+	const script = path.join(work, "child.cjs");
+	fs.writeFileSync(script, CHILD);
+	const pi = { getThinkingLevel: () => "off", getAllTools: () => [], getActiveTools: () => [], getSettings: () => ({}), events: { emit: () => undefined } };
+	const ctx = { model: { provider: "p", id: "m" }, cwd: work, hasUI: false, getSystemPrompt: () => "", sessionManager: { getHeader: () => undefined, getSessionId: () => "s", getSessionFile: () => undefined } };
+	const run = (dir: string) => {
+		const cwd = path.join(work, dir);
+		fs.mkdirSync(cwd);
+		const waits: boolean[] = [];
+		const done = runDelegate(pi as never, ctx as never, {
+			role: ROLES.reader,
+			mode: "cold",
+			name: dir,
+			message: "hi",
+			command: [process.execPath, script],
+			model: "p/m",
+			cwd,
+			files: path.join(work, `files-${dir}`),
+			onWarmup: (waiting: boolean) => waits.push(waiting),
+		} as never);
+		return { waits, done };
+	};
+	const [a, b] = [run("a"), run("b")];
+	await Promise.all([a.done, b.done]);
+	const waited = [a.waits, b.waits].filter((waits) => waits.includes(true));
+	assert.equal(waited.length, 1, "exactly one of the two waits for the other's warm-up");
+});
