@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from fnmatch import fnmatchcase
 from pathlib import Path
 import re
 import shutil
@@ -12,6 +11,7 @@ from cline_hooks.handlers.commands import extract_commands
 from cline_hooks.handlers.search_scope import effective_cwd
 
 from llm_prompts.config.settings import configured, configured_list
+from llm_prompts.config.values.repos import is_own
 from llm_prompts.github.read_cache import cached_read
 
 _WRITES = {
@@ -349,20 +349,7 @@ def _own(repo: str) -> bool:
     Returns:
         True for an own repo.
     """
-    forms = {repo}
-    if repo.count("/") == 1:
-        forms |= {
-            f"github.com/{repo}",
-            f"https://github.com/{repo}",
-            f"git@github.com:{repo}",
-        }
-    else:
-        forms.add(f"https://{repo}")
-    return any(
-        fnmatchcase(form, pattern)
-        for pattern in configured_list("work.own_repos")
-        for form in forms
-    )
+    return is_own(repo, configured_list("work.own_repos"))
 
 
 def _graphql_block(

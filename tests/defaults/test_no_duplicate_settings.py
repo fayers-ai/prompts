@@ -12,14 +12,16 @@ _SRC = Path(llm_prompts.__file__).parent
 _DOCS = _SRC.parent.parent / "docs"
 
 RETIRED = {
-    "work.tracked_projects": "work.issue_repos",
+    "work.tracked_projects": "work.own_repos",
+    "work.issue_repos": "work.own_repos",
     "work.afk_max_in_flight": "work.max_in_flight",
 }
 """Each retired setting, with the setting that now holds its fact."""
 
 REPO_SETTINGS = {
-    "work.issue_repos": "the repos whose work needs a linked issue",
-    "work.own_repos": "the repos agents may write to without asking",
+    "work.own_repos": (
+        "the repos agents may write to without asking, whose work needs a linked issue"
+    ),
     "work.own_repos_guard": "whether the shell guard enforces own_repos",
 }
 """Each setting about repos or projects, with the one fact it holds."""
@@ -33,7 +35,7 @@ def _names(key: str) -> str:
 
 _RETIRED_NAMES = re.compile("|".join(_names(key) for key in RETIRED))
 _MIGRATIONS = {
-    _SRC / "config" / "migrate_tracked_projects.py",
+    _SRC / "config" / "migrate_own_repos.py",
     _SRC / "config" / "migrate" / "afk_ask_limit.py",
 }
 

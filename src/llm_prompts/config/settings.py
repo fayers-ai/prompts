@@ -147,16 +147,9 @@ SETTINGS = (
     ),
     Setting(
         "work",
-        "issue_repos",
-        (),
-        "Repos whose work a GitHub issue tracks, as `owner/repo`. An entry may also be another remote's `host/path` or a memory project name, which only the `untracked_task` flag reads. A pi fork or `work start` on an ask in one of them with no linked issue is refused, and the refusal names the `work link` fix. The work watcher flags a turn that works on an open memory task of such a repo's project with no issue or ticket, as `untracked_task`. Empty turns both off.",
-        rendered=True,
-    ),
-    Setting(
-        "work",
         "own_repos",
         (),
-        "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking, and where AFK may decide reversible choices alone. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",
+        "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking, and where AFK may decide reversible choices alone. These repos also track work with GitHub issues: a pi fork or `work start` on an ask in one with no linked issue is refused, naming the `work link` fix. The work watcher flags a turn that works on an open memory task of such a repo's project with no issue or ticket, as `untracked_task`. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",
         rendered=True,
     ),
     Setting(

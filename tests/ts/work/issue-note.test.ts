@@ -12,7 +12,7 @@ const NOTE = /has no linked issue, but its work is in acme\/tool, which tracks w
 async function setup(remote = "git@github.com:acme/tool.git") {
 	const loaded = await load();
 	const forks = path.join(loaded.agentDir, "pi-context", "forks.json");
-	fs.writeFileSync(forks, JSON.stringify({ maxWork: 2, issueRepos: ["acme/tool"] }));
+	fs.writeFileSync(forks, JSON.stringify({ maxWork: 2, ownRepos: ["github.com/acme/tool"] }));
 	execFileSync("git", ["init", "-q"], { cwd: loaded.cwd });
 	execFileSync("git", ["remote", "add", "origin", remote], { cwd: loaded.cwd });
 	const result = async (toolName: string, input: object) => {
@@ -33,7 +33,7 @@ async function setup(remote = "git@github.com:acme/tool.git") {
 		try {
 			return await loaded.work(input);
 		} finally {
-			fs.writeFileSync(forks, JSON.stringify({ maxWork: 2, issueRepos: ["acme/tool"] }));
+			fs.writeFileSync(forks, JSON.stringify({ maxWork: 2, ownRepos: ["github.com/acme/tool"] }));
 		}
 	};
 	return { ...loaded, work, strictWork: loaded.work, result, link };
@@ -94,7 +94,7 @@ describe("work issue note", () => {
 		assert.equal(await result("work", { action: "link", key: "a" }), "ok");
 		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2 }));
 		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
-		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2, issueRepos: ["acme/tool"] }));
+		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2, ownRepos: ["github.com/acme/tool"] }));
 		link("a", [{ ref: "acme/tool#7", kind: "issue" }]);
 		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
 	});

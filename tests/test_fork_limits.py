@@ -306,14 +306,14 @@ def test_fork_limits_hold_the_context_settings(
         ("[]", None),
     ],
 )
-def test_fork_limits_hold_the_issue_repos_setting(
+def test_fork_limits_hold_the_own_repos_setting(
     isolated_config_dir: Path, value: str, expected: list[str] | None
 ) -> None:
     (isolated_config_dir / "config.toml").write_text(
-        f"[work]\nissue_repos = {value}\n", encoding="utf-8"
+        f"[work]\nown_repos = {value}\n", encoding="utf-8"
     )
 
-    assert json.loads(fork_limits_json()).get("issueRepos") == expected
+    assert json.loads(fork_limits_json()).get("ownRepos") == expected
 
 
 @pytest.mark.parametrize(

@@ -3963,7 +3963,7 @@ def _install_claude_mods(
         Names of the installed plugins; a later source wins on a name collision.
         Each plugin also gets ``watchers.json``, the watcher settings ``core/watcher/index.js`` reads.
     """
-    from llm_prompts.config.migrate_tracked_projects import migrate_tracked_projects
+    from llm_prompts.config.migrate_own_repos import migrate_own_repos
     from llm_prompts.config.settings import configured
 
     if not configured("claude.mods") or (version := _claude_version()) is None:
@@ -3975,7 +3975,7 @@ def _install_claude_mods(
             f" or newer is required, found {'.'.join(map(str, version))}.",
         )
         return set()
-    for note in migrate_tracked_projects():
+    for note in migrate_own_repos():
         log("warn", note)
     sources = {
         plugin.name: plugin

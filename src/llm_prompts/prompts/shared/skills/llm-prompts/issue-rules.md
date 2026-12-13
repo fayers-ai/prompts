@@ -2,10 +2,9 @@
 
 Used by `report-issue.md`, `request.md` and anything else that files or works an issue.
 
-These rules apply only in a repo that `llm-prompts settings get work.issue_repos` lists, or whose issues already use these fields or labels.
+These rules apply only in a repo that a `work.own_repos` pattern matches (`llm-prompts settings get work.own_repos`), or whose issues already use these fields or labels.
 Elsewhere MUST follow the repo's own issue rules, such as its contributing guide or issue templates.
-Before working an issue in a repo `{{SKILL_DIR}}/contribute.md` covers, MUST add it to that list where missing, with `llm-prompts settings set work.issue_repos="<names>"`.
-`<names>` MUST keep every name `settings get` printed and add this repo. MUST NOT change `work.own_repos`: only the user grants write access.
+MUST NOT change `work.own_repos`: only the user grants write access.
 
 ## Content
 

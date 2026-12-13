@@ -68,7 +68,7 @@ test("a delegate's turn and a turn with no new user message go to no watcher, an
 
 test("a watcher naming the github-issues source gets the open issues of the configured repos in its prompt", async () => {
 	const mod = await loadMod("index.js");
-	const config = { issueRepos: ["acme/app"], watchers: [{ name: "w", model: "haiku", flags: { a: "b" }, context: ["github-issues"] }] };
+	const config = { ownRepos: ["github.com/acme/app"], watchers: [{ name: "w", model: "haiku", flags: { a: "b" }, context: ["github-issues"] }] };
 	const gh = async (argv: string[]) => ({ exitCode: 0, stdout: argv.includes("acme/app") ? JSON.stringify([{ number: 7, title: "tabs ignored" }]) : "[]" });
 	const { $, calls } = fakeSession(config, gh);
 	await Promise.all(mod.fire("session.start", $, {}));
