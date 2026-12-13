@@ -1,6 +1,7 @@
-// In maintenance mode, flags each failed tool call of the main agent and adds the failure note to the next prompt.
+// In maintenance mode, flags each failed tool call of the main agent and adds the failure note to the next prompt. Also links the PR a successful contribute open call opened to the one doing ask.
 import { failureWatch } from '../../core/failures/index.js'
 import { readConfig } from './watcher.js'
+import { linkOpened } from '../work/work.js'
 
 let failures
 
@@ -29,6 +30,7 @@ const watch = (e, isError, text) => {
 export function register(on) {
   on('classic.PostToolUse', async ($, e, next) => {
     watch(e, false, '')
+    if (!isSubagent(e)) await linkOpened($, e).catch(() => {})
     return next(e)
   })
   on('classic.PostToolUseFailure', async ($, e, next) => {

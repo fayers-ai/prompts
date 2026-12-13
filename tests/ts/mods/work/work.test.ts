@@ -29,7 +29,8 @@ async function session(config: object = { maxWork: 1 }, prState?: () => string) 
 	const ask = (input: object) => call("mcp__fai__asks", input);
 	const submit = async (text: string) => (await Promise.all(mod.fire("prompt.submit", $, { text })))[0];
 	const turn = async () => Promise.all(mod.fire("turn.complete", $, { agentId: "main", answer: "" }));
-	return { work, ask, submit, turn };
+	const fire = (input: object) => Promise.all(mod.fire("classic.PostToolUse", $, input));
+	return { work, ask, submit, turn, fire };
 }
 
 test("the work tool queues an ask at the cap and names the next queued one when the doing ask ends", async () => {
@@ -89,4 +90,21 @@ test("an ask cannot wait on an issue that is already closed", async () => {
 	const { work } = await session({ maxWork: 1 }, () => "CLOSED");
 	await work({ action: "add", key: "upstream-fix", text: "wait for the upstream fix", ref: "https://github.com/acme/lib/issues/9" });
 	assert.equal(await work({ action: "wait", key: "upstream-fix", on: "pr" }), "upstream-fix: acme/lib#9 did not read open.");
+});
+
+const opened = (command: string) => ({ tool_name: "Bash", tool_input: { command }, tool_response: { stdout: "#7: opened as a draft https://github.com/fayers-ai/prompts/pull/7\n" } });
+
+test("a contribute open links its PR to the one doing ask", async () => {
+	const { work, fire } = await session({ maxWork: 2 });
+	await work({ action: "add", key: "fix-login", text: "fix the login" });
+	await fire(opened("fai-prompts contribute open --repo fayers-ai/prompts --closes 3"));
+	assert.match(await work({ action: "list" }), /pr fayers-ai\/prompts#7/);
+});
+
+test("a contribute open links no PR while two asks are doing", async () => {
+	const { work, fire } = await session({ maxWork: 2 });
+	await work({ action: "add", key: "fix-login", text: "fix the login" });
+	await work({ action: "add", key: "add-tabs", text: "add tabs" });
+	await fire(opened("fai-prompts contribute open --repo fayers-ai/prompts"));
+	assert.doesNotMatch(await work({ action: "list" }), /#7/);
 });
