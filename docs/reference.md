@@ -235,13 +235,13 @@ maintenance_model = "<provider>/<id>"
 maintenance_budget_usd = 2
 ```
 
-The memory watcher works the same way in any pi lead session, with or without maintenance mode. It lists the lasting user preferences and facts a turn shows as memory candidates. It lists each new piece of work the user asked for as new work. The memory candidates go in a session message that waits for the next turn without waking the lead. The lead writes them itself, unless `memory.distill` is on and the distill watcher writes them. New work goes only to the distill watcher, never to the lead. It also saves them in the pi session as a `memory-candidates` entry, `{"findings": [{"kind": "memory_candidates", "quote": "..."}]}`, for other tools to read. With both watchers on the same model, one call serves both and its cost splits evenly between their budgets. Each budget stops only its own watcher. A config with the old `maintenance.watcher_memories = "suggest"` and no `memory.watcher` turns the memory watcher on with `watcher.maintenance_model` and `watcher.maintenance_budget_usd`:
+The memory watcher works the same way in any pi lead session, with or without maintenance mode. It lists the lasting user preferences and facts a turn shows as memory candidates. It lists each new piece of work the user asked for as new work. The memory candidates go in a session message that waits for the next turn without waking the lead. The lead writes them itself, unless `watcher.distill` is on and the distill watcher writes them. New work goes only to the distill watcher, never to the lead. It also saves them in the pi session as a `memory-candidates` entry, `{"findings": [{"kind": "memory_candidates", "quote": "..."}]}`, for other tools to read. With both watchers on the same model, one call serves both and its cost splits evenly between their budgets. Each budget stops only its own watcher. A config with the old `maintenance.watcher_memories = "suggest"` and no `watcher.memory` turns the memory watcher on with `watcher.maintenance_model` and `watcher.maintenance_budget_usd`:
 
 ```toml
-[memory]
-watcher = true
-watcher_model = "<provider>/<id>"
-watcher_budget_usd = 1
+[watcher]
+memory = true
+memory_model = "<provider>/<id>"
+memory_budget_usd = 1
 ```
 
 The maintenance and memory watchers also check each fork's turns from the lead session. Their findings reach the lead, each line starting `fork <name>:`, and the fork sees none. The frustration, distill, work, agreeability and yappiness watchers, each custom watcher, the failure notes and the retrospective reminder check only the lead.
@@ -274,10 +274,12 @@ look_for = "the agent repeated a call with the same result, read a whole large f
 
 A tool watcher acts on another watcher's findings with MCP tools. `tools` lists the `mcp__<server>__<tool>` tools it may call, `after` names the watcher whose findings it acts on, which must not be a tool watcher, and `task` says what to do with them. When that watcher flags a turn, pi runs the tool watcher as a `pi -p` child with only those tools and its MCP servers exposed directly, in its own directory under `pi-context/tool-watcher`. The child turns off the user's other MCP servers. The text of each context source in its `context` goes into the child's message. `isolate` does not apply to a tool watcher, which always runs alone, and setting it fails the config check. The other watcher's findings are held until its tool watchers end, then sent with their findings in one session message, or alone when they find nothing or fail. Tool watchers run one at a time. The child is stopped after 2 minutes, 10 turns, or once it spends the rest of its budget, and on session shutdown. Its spend counts against its budget even when it fails, and a stopped child is charged the most a message in flight can cost. When the child fails, a note says so, and other tool watchers keep their findings. `watcher.extensions` lists extension paths the child loads. When it is empty, the child loads every extension that registers a model provider.
 
-The built-in distill watcher is a tool watcher after the memory watcher. `memory.distill = true` turns it on, on `memory.watcher_model`, and `memory.distill_budget_usd` caps its spend. For each memory candidate it finds the project with `get_project_for_path`, searches memory, skips a fact memory already holds, adds each new fact, and creates an entity where none fits. A fact the user said gets provenance `user`, and any other fact `inferred`. For each `new work` item with no task of the same goal, it creates a `task/` entity with the user's goal. The task has status `planned` and an `implements` relation to its `feature/` entity, which is `part-of` the project. It lists each fact and task it added as `memory added`:
+The old `[memory]` keys `watcher`, `watcher_model`, `watcher_budget_usd`, `distill` and `distill_budget_usd` still work as deprecated aliases. The new key wins when both are set.
+
+The built-in distill watcher is a tool watcher after the memory watcher. `watcher.distill = true` turns it on, on `watcher.memory_model`, and `watcher.distill_budget_usd` caps its spend. For each memory candidate it finds the project with `get_project_for_path`, searches memory, skips a fact memory already holds, adds each new fact, and creates an entity where none fits. A fact the user said gets provenance `user`, and any other fact `inferred`. For each `new work` item with no task of the same goal, it creates a `task/` entity with the user's goal. The task has status `planned` and an `implements` relation to its `feature/` entity, which is `part-of` the project. It lists each fact and task it added as `memory added`:
 
 ```toml
-[memory]
+[watcher]
 distill = true
 distill_budget_usd = 1
 

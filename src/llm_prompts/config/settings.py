@@ -266,15 +266,15 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
-        "memory",
         "watcher",
+        "memory",
         False,
-        "Send each pi lead user turn to `memory.watcher_model` in the background, in or out of maintenance mode. The lasting user preferences and facts and the new work it finds go into the next note. The lead writes them to memory, unless `memory.distill` is on and the distill watcher writes them.",
+        "Send each pi lead user turn to `watcher.memory_model` in the background, in or out of maintenance mode. The lasting user preferences and facts and the new work it finds go into the next note. The lead writes them to memory, unless `watcher.distill` is on and the distill watcher writes them.",
         rendered=True,
     ),
     Setting(
-        "memory",
-        "watcher_model",
+        "watcher",
+        "memory_model",
         "",
         "The `<provider>/<id>` of the cheap model the memory watcher calls. Empty leaves the watcher off with a note. It never uses the main model. With `watcher.maintenance` on and the same model, one call serves both watchers and its cost splits evenly between their budgets.",
         rendered=True,
@@ -287,21 +287,21 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
-        "memory",
-        "watcher_budget_usd",
+        "watcher",
+        "memory_budget_usd",
         0.0,
         "Most the memory watcher spends per session, in US dollars, checked like `watcher.maintenance_budget_usd`. 0 sets no cap.",
         rendered=True,
     ),
     Setting(
-        "memory",
+        "watcher",
         "distill",
         False,
-        "Run the distill watcher on `memory.watcher_model` in pi after each turn the memory watcher flags: it searches memory, adds each new fact it finds as an observation, and creates a `task/` entity for each new piece of work the user asked for.",
+        "Run the distill watcher on `watcher.memory_model` in pi after each turn the memory watcher flags: it searches memory, adds each new fact it finds as an observation, and creates a `task/` entity for each new piece of work the user asked for.",
         rendered=True,
     ),
     Setting(
-        "memory",
+        "watcher",
         "distill_budget_usd",
         0.0,
         "Most the distill watcher spends per session, in US dollars. 0 sets no cap.",
@@ -440,7 +440,8 @@ SETTINGS = (
 )
 
 SECTIONS = {
-    "General": ("update", "telemetry", "output", "design", "maintenance", "watcher"),
+    "General": ("update", "telemetry", "output", "design", "maintenance"),
+    "Watchers": ("watcher",),
     "Memory": ("memory",),
     "Reviews and work": (
         "reviews",
@@ -459,6 +460,16 @@ SECTIONS = {
 """The settings editor's sections, each with the config tables whose settings it shows."""
 
 
+DEPRECATED_ALIASES = {
+    "watcher.memory": "memory.watcher",
+    "watcher.memory_model": "memory.watcher_model",
+    "watcher.memory_budget_usd": "memory.watcher_budget_usd",
+    "watcher.distill": "memory.distill",
+    "watcher.distill_budget_usd": "memory.distill_budget_usd",
+}
+"""Each setting that moved, with the old ``table.key`` that ``configured`` still reads when the new key is unset."""
+
+
 def configured(name: str, path: str | Path | None = None) -> bool | int | float | str:
     """Return a scalar setting's value for ``path`` from ``[projects]``, else from its table in the config file, else its default.
 
@@ -475,13 +486,23 @@ def configured(name: str, path: str | Path | None = None) -> bool | int | float 
         override = project_value(name, path, config)
         if override is not None:
             return override
-    table = config.get(setting.table)
-    value = (
-        table.get(setting.key, setting.default)
-        if isinstance(table, dict)
-        else setting.default
-    )
+    value = _config_value(config, setting.table, setting.key, _MISSING)
+    if value is _MISSING and name in DEPRECATED_ALIASES:
+        old_table, old_key = DEPRECATED_ALIASES[name].split(".")
+        value = _config_value(config, old_table, old_key, _MISSING)
+    if value is _MISSING:
+        value = setting.default
     return cast("bool | int | float | str", value)
+
+
+_MISSING = object()
+
+
+def _config_value(
+    config: dict[str, Any], table: str, key: str, default: object
+) -> object:
+    values = config.get(table)
+    return values.get(key, default) if isinstance(values, dict) else default
 
 
 def configured_list(name: str) -> list[str]:
