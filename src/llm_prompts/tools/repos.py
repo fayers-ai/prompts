@@ -5,17 +5,29 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 _REGISTRY = json.loads((Path(__file__).parent.parent / "repos.json").read_text("utf-8"))
-# shortcut: every `repos` entry counts as a tool, so a non-tool repo would join the
-# default tools and telemetry. Filter entries once the registry lists one.
+# Registry packages that are libraries, not installed tools.
+_LIBRARIES = frozenset({"fai-core"})
 _REPOS: dict[str, str] = {
     entry["package"]: entry["repo"] for entry in _REGISTRY["repos"]
 }
 OWNER: str = _REGISTRY["owner"]
 CI: str = _REGISTRY["ci"]
 CI_REPO = f"{OWNER}/{CI}"
-TOOLS = tuple(_REPOS)
+
+
+def tool_packages(registry: dict[str, Any]) -> tuple[str, ...]:
+    """Return the packages of the registry's entries that are tools, not libraries."""
+    return tuple(
+        entry["package"]
+        for entry in registry["repos"]
+        if entry["package"] not in _LIBRARIES
+    )
+
+
+TOOLS = tool_packages(_REGISTRY)
 REPO_NAMES = (*_REPOS.values(), CI)
 
 
