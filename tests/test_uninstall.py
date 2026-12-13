@@ -405,6 +405,16 @@ class TestClaudeStatusline:
             install_claude_statusline(self._source(tmp_path))
         assert json.loads(settings_path.read_text(encoding="utf-8")) == mine
 
+    def test_reinstall_refreshes_own_script(self, tmp_path: Path) -> None:
+        home = self._home(tmp_path)
+        source = self._source(tmp_path)
+        with patch("llm_prompts.install.Path.home", return_value=home):
+            install_claude_statusline(source)
+            source.write_text("// new status line", encoding="utf-8")
+            install_claude_statusline(source)
+        script = home / ".claude" / "llm-prompts-statusline.js"
+        assert script.read_text(encoding="utf-8") == "// new status line"
+
     def test_uninstall_removes_only_its_own_status_line(self, tmp_path: Path) -> None:
         home = self._home(tmp_path)
         settings_path = home / ".claude" / "settings.json"
