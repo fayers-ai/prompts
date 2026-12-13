@@ -24,6 +24,10 @@ from llm_prompts.install import (
     uninstall,
 )
 from llm_prompts.install import main as install_main
+from llm_prompts.install.claude_statusline import (
+    install_claude_statusline,
+    remove_claude_statusline,
+)
 from llm_prompts.render.manifest import read_manifest, write_manifest
 
 
@@ -366,3 +370,51 @@ class TestUninstallCompanionTools:
         uninstall(None)
 
         assert _teardown_calls(companion_tools) == []
+
+
+class TestClaudeStatusline:
+    def _source(self, tmp_path: Path) -> Path:
+        source = tmp_path / "statusline.js"
+        source.write_text("// status line", encoding="utf-8")
+        return source
+
+    def _home(self, tmp_path: Path) -> Path:
+        home = tmp_path / "home"
+        (home / ".claude").mkdir(parents=True)
+        return home
+
+    def test_sets_status_line_when_absent(self, tmp_path: Path) -> None:
+        home = self._home(tmp_path)
+        settings_path = home / ".claude" / "settings.json"
+        settings_path.write_text(json.dumps({"model": "x"}), encoding="utf-8")
+        with patch("llm_prompts.install.Path.home", return_value=home):
+            install_claude_statusline(self._source(tmp_path))
+            data = json.loads(settings_path.read_text(encoding="utf-8"))
+            assert data["model"] == "x"
+            assert data["statusLine"]["type"] == "command"
+            script = home / ".claude" / "llm-prompts-statusline.js"
+            assert script.is_file()
+            assert str(script) in data["statusLine"]["command"]
+
+    def test_keeps_existing_status_line(self, tmp_path: Path) -> None:
+        home = self._home(tmp_path)
+        settings_path = home / ".claude" / "settings.json"
+        mine = {"statusLine": {"type": "command", "command": "mine"}}
+        settings_path.write_text(json.dumps(mine), encoding="utf-8")
+        with patch("llm_prompts.install.Path.home", return_value=home):
+            install_claude_statusline(self._source(tmp_path))
+        assert json.loads(settings_path.read_text(encoding="utf-8")) == mine
+
+    def test_uninstall_removes_only_its_own_status_line(self, tmp_path: Path) -> None:
+        home = self._home(tmp_path)
+        settings_path = home / ".claude" / "settings.json"
+        with patch("llm_prompts.install.Path.home", return_value=home):
+            settings_path.write_text("{}", encoding="utf-8")
+            install_claude_statusline(self._source(tmp_path))
+            remove_claude_statusline()
+            assert json.loads(settings_path.read_text(encoding="utf-8")) == {}
+            assert not (home / ".claude" / "llm-prompts-statusline.js").exists()
+            mine = {"statusLine": {"type": "command", "command": "mine"}}
+            settings_path.write_text(json.dumps(mine), encoding="utf-8")
+            remove_claude_statusline()
+        assert json.loads(settings_path.read_text(encoding="utf-8")) == mine
