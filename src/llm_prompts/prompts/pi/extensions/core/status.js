@@ -80,3 +80,26 @@ export const usageRow = (usage, now) => `ctx ${usage.context.percent === undefin
  * @param {number | undefined} cost
  */
 export const paceLabel = (tokens, rate, cost) => `\u03a3${formatTokens(tokens)} ${formatTokens(rate)}/min${cost === undefined ? "" : ` ${formatDollars(cost)}`}`;
+
+/**
+ * The usage items a frontend's own status line shows, so its footer leaves them out: `context`, `cache` and `cost`.
+ * @type {readonly string[]}
+ */
+export const NO_NATIVE_STATUS = Object.freeze([]);
+
+/**
+ * The usage row of the items the frontend's own status line does not already show.
+ * @param {{ context: { percent?: number }, promptCache?: { isWarm: boolean, expiresAt?: number }, cost?: { usd?: number } }} usage
+ * @param {number} now
+ * @param {number} tokens
+ * @param {number} rate
+ * @param {readonly string[]} [native]
+ */
+export const footerUsageRow = (usage, now, tokens, rate, native = NO_NATIVE_STATUS) =>
+	[
+		native.includes("context") ? undefined : `ctx ${usage.context.percent === undefined ? "-" : `${usage.context.percent}%`}`,
+		native.includes("cache") ? undefined : cacheLabel(usage.promptCache, now),
+		`\u03a3${formatTokens(tokens)} ${formatTokens(rate)}/min${native.includes("cost") || usage.cost?.usd === undefined ? "" : ` ${formatDollars(usage.cost.usd)}`}`,
+	]
+		.filter(Boolean)
+		.join(" | ");
