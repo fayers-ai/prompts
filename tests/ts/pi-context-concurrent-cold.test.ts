@@ -18,11 +18,11 @@ rl.on("line", (line) => {
 			send({ type: "message_end", message: { role: "assistant", content: [], usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 1 } } });
 			send({ type: "agent_settled" });
 		}, 300);
-	} else send({ type: "response", id, success: true, data: { text: "done" } });
+	} else send({ type: "response", id, success: true, data: { text: process.cwd() } });
 });
 `;
 
-test("two cold delegates started at once in different directories share one warm-up", async () => {
+test("two cold delegates started at once in different directories share one warm-up and keep their own directories", async () => {
 	const work = fs.realpathSync(tempDir("concurrent-cold"));
 	const script = path.join(work, "child.cjs");
 	fs.writeFileSync(script, CHILD);
@@ -46,7 +46,9 @@ test("two cold delegates started at once in different directories share one warm
 		return { waits, done };
 	};
 	const [a, b] = [run("a"), run("b")];
-	await Promise.all([a.done, b.done]);
+	const [ra, rb] = await Promise.all([a.done, b.done]);
+	assert.equal(fs.realpathSync(ra.text), path.join(work, "a"), "delegate a keeps its own directory");
+	assert.equal(fs.realpathSync(rb.text), path.join(work, "b"), "delegate b keeps its own directory");
 	const waited = [a.waits, b.waits].filter((waits) => waits.includes(true));
 	assert.equal(waited.length, 1, "exactly one of the two waits for the other's warm-up");
 });
