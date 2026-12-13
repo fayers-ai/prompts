@@ -33,7 +33,7 @@ metadata:
 
 {% if AGENT == "pi" %}
 - While AFK, the fork and review limits scale by `limit_factor` under `[afk]` in llm-prompts' `config.toml` (default 1).
-  The ask limit becomes `max_work` under `[afk]` (default 5).
+  The ask limit becomes `max_work` under `[afk]` (default 10).
   The change applies to every session and agent.
 {% endif %}
 - MUST staff, review and merge changes per the `lead` skill, with one change or many. MUST apply its Watching section only once a change is pushed.

@@ -76,7 +76,7 @@ def test_check_prints_values_with_defaults(
         "mcp.full_schema_servers = [] (default)\n"
         "scope.managed = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
-        "afk.max_work = 5 (default)\n"
+        "afk.max_work = 10 (default)\n"
         "context.ceiling_tokens = 160000 (default)\n"
         "context.nudge_tokens = 25000 (default)\n"
         "context.pace_minutes = [15, 5] (default)\n"
