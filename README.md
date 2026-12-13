@@ -301,7 +301,7 @@
 | src/llm\_prompts/watch/sources/github\_pr.py                             |      168 |        3 |     98% |105, 220, 222 |
 | src/llm\_prompts/watch/sources/github\_triage.py                         |      148 |        8 |     95% |148, 182, 238-239, 308, 336-337, 339 |
 | src/llm\_prompts/watch/sources/pr/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
-| src/llm\_prompts/watch/sources/pr/blockers.py                            |        9 |        0 |    100% |           |
+| src/llm\_prompts/watch/sources/pr/blockers.py                            |       14 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/jobs.py                                |       20 |        1 |     95% |        51 |
 | src/llm\_prompts/watch/sources/pr/reviews.py                             |       29 |        1 |     97% |       134 |
 | src/llm\_prompts/watch/sources/pr/runs.py                                |       22 |        0 |    100% |           |
@@ -351,7 +351,7 @@
 | tests/contribute/test\_guard.py                                          |       26 |        0 |    100% |           |
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
 | tests/contribute/test\_ready\_base.py                                    |       21 |        0 |    100% |           |
-| tests/contribute/test\_ready\_wait.py                                    |      112 |        0 |    100% |           |
+| tests/contribute/test\_ready\_wait.py                                    |      116 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       40 |        0 |    100% |           |
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
 | tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       104 |
@@ -538,7 +538,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59449** | **1254** | **98%** |           |
+| **TOTAL**                                                                | **59458** | **1254** | **98%** |           |
 
 
 ## Setup coverage badge
