@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isOwnRepo } from "../../core/repos/own-repos.js";
 import { installedValue } from "../installed.ts";
 import type { WorkRow } from "./store.ts";
 
@@ -28,9 +29,6 @@ export function originPath(cwd: string): string | undefined {
 	}
 }
 
-/** Whether an `issueRepos` entry names a GitHub `owner/repo`, which has no dot in its owner, unlike a `host/path`. */
-export const isGithubSlug = (entry: string): boolean => /^[\w-]+\/[\w.-]+$/.test(entry);
-
 /** The repos an ask's work is in: those of its linked GitHub PRs and issues, else the `origin` remote of `cwd`. */
 const askRepos = (row: WorkRow, cwd: string): string[] => {
 	const linked = (row.links ?? []).flatMap((link) => (link.kind === "link" ? [] : (SLUG_REF.exec(link.ref)?.[1] ?? [])));
@@ -38,11 +36,11 @@ const askRepos = (row: WorkRow, cwd: string): string[] => {
 	return linked.length ? [...new Set(linked)] : origin ? [origin] : [];
 };
 
-/** The note naming the `work link` fix where an ask's work is in a repo of the installed `issueRepos` and it has no linked issue, else "". */
+/** The note naming the `work link` fix where an ask's work is in a repo of the installed `ownRepos` and it has no linked issue, else "". */
 export function missingIssueNote(row: WorkRow, cwd: string): string {
-	const tracked = installedValue("issueRepos");
+	const tracked = installedValue("ownRepos");
 	if (!Array.isArray(tracked) || row.links?.some((link) => link.kind === "issue")) return "";
-	const repo = askRepos(row, cwd).find((slug) => tracked.some((name) => String(name).toLowerCase() === slug.toLowerCase()));
+	const repo = askRepos(row, cwd).find((slug) => isOwnRepo(slug, tracked.map(String)));
 	return repo ? `${row.key} has no linked issue, but its work is in ${repo}, which tracks work with issues. File or find one, then \`work link ${row.key} ${repo}#<n> issue\`.` : "";
 }
 

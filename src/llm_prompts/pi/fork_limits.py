@@ -9,7 +9,7 @@ from typing import Any
 from ..common.console import log
 from ..common.exit_reason import ExitReason
 from ..config.migrate.afk_ask_limit import migrate_afk_max_in_flight
-from ..config.migrate_tracked_projects import migrate_tracked_projects
+from ..config.migrate_own_repos import migrate_own_repos
 from ..size.limits import BYTES_PER_TOKEN
 from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import read_config
@@ -294,7 +294,7 @@ def claude_watchers_json() -> str:
                 if "tools" not in each
             ]
             or None,
-            "issueRepos": configured_list("work.issue_repos") or None,
+            "ownRepos": configured_list("work.own_repos") or None,
             "compactTurns": configured("session.compact_turns"),
             "compactMinutes": configured("session.compact_minutes"),
             "cacheMissTokens": configured("tuning.cache_miss_tokens"),
@@ -384,7 +384,7 @@ def fork_limits_json() -> str:
             for each in custom_watchers(config) or []
         ]
         or None,
-        "issueRepos": configured_list("work.issue_repos") or None,
+        "ownRepos": configured_list("work.own_repos") or None,
         "branchTypes": configured_list("eta.branch_types") or None,
         "contribute": contribute_setting(),
         "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,
@@ -463,7 +463,7 @@ def migrated_fork_limits_json(settings_file: Path) -> str:
     """
     for note in (
         *migrate_watcher_settings(),
-        *migrate_tracked_projects(),
+        *migrate_own_repos(),
         *migrate_afk_max_in_flight(),
         *migrate_checkpoint_settings(settings_file),
     ):

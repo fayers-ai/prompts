@@ -68,7 +68,6 @@ def test_check_prints_values_with_defaults(
         "forks.max_readers = 10 (default)\n"
         "asks.max_pending = 10 (default)\n"
         "work.max_in_flight = 3 (default)\n"
-        "work.issue_repos = [] (default)\n"
         "work.own_repos = [] (default)\n"
         'eta.branch_types = ["fix=fix", "bugfix=fix", "feat=feature", '
         '"feature=feature", "refactor=refactor", "docs=docs", "test=test", '
@@ -487,7 +486,7 @@ def test_check_shows_a_list_setting_as_a_toml_list(
     assert 'mcp.full_schema_servers = ["memory", "docs"]\n' in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("key", ["full_schema_servers", "issue_repos"])
+@pytest.mark.parametrize("key", ["full_schema_servers", "own_repos"])
 @pytest.mark.parametrize("value", ["[1]", "3", '["memory", 2]'])
 def test_check_rejects_a_list_setting_that_is_not_names(
     monkeypatch: pytest.MonkeyPatch,

@@ -89,7 +89,7 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
         '[watcher.custom.flags]\nlinked = "a link."\n'
         '[[watcher.custom]]\nname = "guard"\nbefore = ["Bash"]\n'
         '[watcher.custom.flags]\nrisky = "a risky call."\n'
-        '[work]\nissue_repos = ["acme/app"]\nmax_in_flight = 2\n'
+        '[work]\nown_repos = ["github.com/acme/app"]\nmax_in_flight = 2\n'
         '[watcher]\nwork = true\nwork_model = "p/cheap"\n'
         "[maintenance]\nenabled = true\n"
     )
@@ -97,7 +97,7 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
     _install(home, tmp_path / "installed.json")
 
     values = json.loads(watchers.read_text())
-    assert values["issueRepos"] == ["acme/app"]
+    assert values["ownRepos"] == ["github.com/acme/app"]
     assert values["maxWork"] == 2
     assert values["maintenance"] is True
     assert values["memoryWatcher"] is True
@@ -248,7 +248,7 @@ def test_mods_install_writes_the_reply_wording_checks(
     assert checks["semicolon"]["pattern"]
 
 
-def test_a_claude_code_install_removes_tracked_projects(
+def test_a_claude_code_install_drops_tracked_projects(
     tmp_path: Path, isolated_config_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config = isolated_config_dir / "config.toml"
@@ -257,4 +257,4 @@ def test_a_claude_code_install_removes_tracked_projects(
     _install(tmp_path / "home", tmp_path / "installed.json")
 
     assert "tracked_projects" not in config.read_text("utf-8")
-    assert "Removed work.tracked_projects (acme)." in capsys.readouterr().err
+    assert "not in work.own_repos: acme." in capsys.readouterr().err
