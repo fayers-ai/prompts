@@ -40,7 +40,33 @@ ERROR_TEXT_BOILERPLATE = (
     "MEMORY CHECK:",
     "REMINDER:",
 )
-MISS_TOKENS = 20_000
+
+
+def _miss_tokens() -> int:
+    """Return the configured cache miss size, else its generated default.
+
+    Raises:
+        SystemExit: Neither file holds it.
+    """
+    agent = Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent")
+    for file in (
+        agent / "pi-context" / "forks.json",
+        agent / "extensions" / "pi-context" / "settings-defaults.json",
+        Path(__file__).resolve().parents[3]
+        / "pi/extensions/pi-context/settings-defaults.json",
+    ):
+        try:
+            value = json.loads(file.read_text()).get("cacheMissTokens")
+        except (OSError, ValueError):
+            continue
+        if isinstance(value, int):
+            return value
+    raise SystemExit(
+        "cacheMissTokens is in neither forks.json nor settings-defaults.json"
+    )
+
+
+MISS_TOKENS = _miss_tokens()
 # MCP extensions list their servers here and rewrite the list when a server connects or drops
 LISTING = {"mcp_servers", "codemode", "human-mcp"}
 # System prompt sections the prompt-cache-stabilizer extension drops from the request after a session's first system message

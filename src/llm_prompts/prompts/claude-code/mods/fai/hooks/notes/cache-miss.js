@@ -1,7 +1,7 @@
 // Adds a note to the next prompt when a model request re-wrote a large part of the prompt cache, naming an idle gap over the cache life as its cause.
 
-/** The cache-write and missed tokens that count as a miss. */
-const MISS_TOKENS = 20_000
+import { readConfig } from '../watchers/watcher.js'
+
 const TTL_MS = { '5m': 5 * 60_000, '1h': 60 * 60_000 }
 
 const last = new Map()
@@ -15,8 +15,10 @@ async function checkRequest($, agentId, usage) {
   const prev = last.get(agentId)
   last.set(agentId, { usage, now })
   if (!prev) return
+  const missTokens = (await readConfig($)).cacheMissTokens
+  if (typeof missTokens !== 'number') return
   const missed = Math.min(total(prev.usage), total(usage)) - usage.cache_read_input_tokens
-  if (usage.cache_creation_input_tokens < MISS_TOKENS || missed < MISS_TOKENS) return
+  if (usage.cache_creation_input_tokens < missTokens || missed < missTokens) return
   const gap = now - prev.now
   const ttl = TTL_MS[(await $.session.usage())?.promptCache?.ttl] ?? TTL_MS['5m']
   const cause = gap > ttl ? `a ${Math.round(gap / 60_000)} min idle gap` : 'cause unknown'

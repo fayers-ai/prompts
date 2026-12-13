@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { MouseRegion, Text, truncateToWidth } from "@earendil-works/pi-tui";
-import { installedOr } from "../pi-context/installed.ts";
+import { installedSetting } from "../pi-context/installed.ts";
 
 const ENTRY_TYPE = "collapse-turns";
 
@@ -82,7 +82,7 @@ function leaveThinkingToCollapseTurns(): void {
 }
 
 export default function (pi: ExtensionAPI) {
-	if (!installedOr("collapseTurns", false)) return;
+	if (!installedSetting("collapseTurns")) return;
 	let started: number | undefined;
 	let runMessages: Message[] = [];
 	let ui: ExtensionContext["ui"] | undefined;

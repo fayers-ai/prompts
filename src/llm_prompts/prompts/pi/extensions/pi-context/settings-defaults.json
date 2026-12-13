@@ -1,0 +1,18 @@
+{
+	"ceilingTokens": 160000,
+	"nudgeTokens": 25000,
+	"paceMinutes": [
+		15,
+		5
+	],
+	"foldShape": "message",
+	"warmForkMaxTokens": 60000,
+	"resumeRewindTokens": 48000,
+	"trimStepTokens": 20000,
+	"maxLoadPerCore": 1.5,
+	"afkTargetForks": 10,
+	"cacheMissTokens": 20000,
+	"maxReaders": 10,
+	"maxWork": 3,
+	"collapseTurns": false
+}

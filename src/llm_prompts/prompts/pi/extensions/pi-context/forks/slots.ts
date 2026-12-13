@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Type } from "typebox";
-import { installedOr } from "../installed.ts";
+import { installedSetting } from "../installed.ts";
 import { stateDir } from "../state/dir.ts";
 
 /** How often a waiter polls the slot files. A process waits 1.5 polls before it refills a slot it freed, so other processes' waiters get it first. */
@@ -53,10 +53,8 @@ const textOf = (file: string): string => {
 /** How soon a fork starts: an urgent one before every other queued fork, and one slot over the cap when none is free. */
 export type Priority = "urgent" | "normal" | "low";
 const PRIORITY_RANK: Record<Priority, number> = { urgent: 0, normal: 1, low: 2 };
-/** The 1-minute load average per core above which normal and low forks stay queued. */
-export const MAX_LOAD_PER_CORE = 1.5;
 export const loadPerCore = () => os.loadavg()[0] / os.availableParallelism();
-export const PRIORITY_PARAM = Type.Optional(Type.Union([Type.Literal("urgent"), Type.Literal("normal"), Type.Literal("low")], { description: `How soon it gets a slot: urgent starts before every queued normal or low fork, takes one slot over its pool's limit (max_live for writers and teams, max_readers for the rest) when none is free and ignores the machine load. normal (default) and low forks of any role wait while the 1-minute load average per core is over ${MAX_LOAD_PER_CORE}. A team's first member ignores the machine load` }));
+export const PRIORITY_PARAM = Type.Optional(Type.Union([Type.Literal("urgent"), Type.Literal("normal"), Type.Literal("low")], { description: `How soon it gets a slot: urgent starts before every queued normal or low fork, takes one slot over its pool's limit (max_live for writers and teams, max_readers for the rest) when none is free and ignores the machine load. normal (default) and low forks of any role wait while the 1-minute load average per core is over ${installedSetting("maxLoadPerCore")}. A team's first member ignores the machine load` }));
 
 /** When a waiter's prompt cache expires, or infinity once it has, so waiters with a live cache start first. */
 const liveDeadline = (deadline: number): number => (deadline > Date.now() ? deadline : Number.POSITIVE_INFINITY);
@@ -91,9 +89,9 @@ export class Slots {
 		return this.held().length;
 	}
 
-	/** Whether the load per core is over MAX_LOAD_PER_CORE, so only urgent jobs start. */
+	/** Whether the load per core is over the 1-minute load average per core in `maxLoadPerCore`, so only urgent jobs start. */
 	get overloaded(): boolean {
-		return this.load() > installedOr("maxLoadPerCore", MAX_LOAD_PER_CORE);
+		return this.load() > installedSetting("maxLoadPerCore");
 	}
 
 	/** Whether a job, or a `team` job, of `priority` started now would have to wait. */

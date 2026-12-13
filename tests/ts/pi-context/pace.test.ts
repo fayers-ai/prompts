@@ -17,22 +17,22 @@ test("the rate is tokens per minute between the oldest and newest sample in the 
 describe("context part", () => {
 	test("shows once per band crossing, naming the time left", () => {
 		const state = newPaceState();
-		assert.equal(paceNote(state, sample({ contextTokens: 60_000 }), LIMIT, 0), undefined);
-		assert.equal(paceNote(state, sample({ contextTokens: 100_000 }), LIMIT, 0), "[pace] Context 100K, +6K/min: limit 154K in ~9 min. Rewind finished detours now, or compact_now at the next task boundary.");
-		assert.equal(paceNote(state, sample({ contextTokens: 110_000 }), LIMIT, 0), undefined);
-		assert.match(paceNote(state, sample({ contextTokens: 130_000 }), LIMIT, 0) ?? "", /in ~4 min/);
-		assert.equal(paceNote(state, sample({ contextTokens: 140_000 }), LIMIT, 0), undefined);
+		assert.equal(paceNote(state, sample({ contextTokens: 60_000 }), LIMIT, 0, [15, 5]), undefined);
+		assert.equal(paceNote(state, sample({ contextTokens: 100_000 }), LIMIT, 0, [15, 5]), "[pace] Context 100K, +6K/min: limit 154K in ~9 min. Rewind finished detours now, or compact_now at the next task boundary.");
+		assert.equal(paceNote(state, sample({ contextTokens: 110_000 }), LIMIT, 0, [15, 5]), undefined);
+		assert.match(paceNote(state, sample({ contextTokens: 130_000 }), LIMIT, 0, [15, 5]) ?? "", /in ~4 min/);
+		assert.equal(paceNote(state, sample({ contextTokens: 140_000 }), LIMIT, 0, [15, 5]), undefined);
 	});
 
 	test("re-arms when the context drops by 10% or more", () => {
 		const state = newPaceState();
-		paceNote(state, sample({ contextTokens: 130_000 }), LIMIT, 0);
-		assert.equal(paceNote(state, sample({ contextTokens: 120_000 }), LIMIT, 0), undefined);
-		assert.match(paceNote(state, sample({ contextTokens: 100_000 }), LIMIT, 0) ?? "", /in ~9 min/);
+		paceNote(state, sample({ contextTokens: 130_000 }), LIMIT, 0, [15, 5]);
+		assert.equal(paceNote(state, sample({ contextTokens: 120_000 }), LIMIT, 0, [15, 5]), undefined);
+		assert.match(paceNote(state, sample({ contextTokens: 100_000 }), LIMIT, 0, [15, 5]) ?? "", /in ~9 min/);
 	});
 
 	test("stays quiet at a zero rate", () => {
-		assert.equal(paceNote(newPaceState(), sample({ contextTokens: 150_000, contextPerMin: 0 }), LIMIT, 0), undefined);
+		assert.equal(paceNote(newPaceState(), sample({ contextTokens: 150_000, contextPerMin: 0 }), LIMIT, 0, [15, 5]), undefined);
 	});
 });
 
@@ -41,16 +41,16 @@ describe("sigma part", () => {
 
 	test("shows a 50% change and caps repeats at once per 10 minutes", () => {
 		const state = newPaceState();
-		assert.equal(paceNote(state, sample({ ...quiet, sigmaPerMin: 1_200_000 }), LIMIT, 0), undefined);
-		assert.equal(paceNote(state, sample({ ...quiet, sigmaPerMin: 1_500_000 }), LIMIT, MINUTE), undefined);
-		assert.match(paceNote(state, sample({ ...quiet, sigmaPerMin: 2_500_000 }), LIMIT, 2 * MINUTE) ?? "", /^\[pace\] \u03a3 2\.5M tokens\/min \(was 1\.2M\)\. Rewind/);
-		assert.equal(paceNote(state, sample({ ...quiet, sigmaPerMin: 5_000_000 }), LIMIT, 5 * MINUTE), undefined);
-		assert.match(paceNote(state, sample({ ...quiet, sigmaPerMin: 5_000_000 }), LIMIT, 12 * MINUTE) ?? "", /\u03a3 5\.0M tokens\/min \(was 2\.5M\)/);
+		assert.equal(paceNote(state, sample({ ...quiet, sigmaPerMin: 1_200_000 }), LIMIT, 0, [15, 5]), undefined);
+		assert.equal(paceNote(state, sample({ ...quiet, sigmaPerMin: 1_500_000 }), LIMIT, MINUTE, [15, 5]), undefined);
+		assert.match(paceNote(state, sample({ ...quiet, sigmaPerMin: 2_500_000 }), LIMIT, 2 * MINUTE, [15, 5]) ?? "", /^\[pace\] \u03a3 2\.5M tokens\/min \(was 1\.2M\)\. Rewind/);
+		assert.equal(paceNote(state, sample({ ...quiet, sigmaPerMin: 5_000_000 }), LIMIT, 5 * MINUTE, [15, 5]), undefined);
+		assert.match(paceNote(state, sample({ ...quiet, sigmaPerMin: 5_000_000 }), LIMIT, 12 * MINUTE, [15, 5]) ?? "", /\u03a3 5\.0M tokens\/min \(was 2\.5M\)/);
 	});
 
 	test("stays quiet at a steady or zero rate", () => {
 		const state = newPaceState();
-		for (const sigmaPerMin of [1_000_000, 1_100_000, 1_000_000, 0]) assert.equal(paceNote(state, sample({ ...quiet, sigmaPerMin }), LIMIT, 20 * MINUTE), undefined);
+		for (const sigmaPerMin of [1_000_000, 1_100_000, 1_000_000, 0]) assert.equal(paceNote(state, sample({ ...quiet, sigmaPerMin }), LIMIT, 20 * MINUTE, [15, 5]), undefined);
 	});
 });
 

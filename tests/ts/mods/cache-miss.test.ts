@@ -20,7 +20,7 @@ async function step(fire: any, $: object, cached: number, written: number, agent
 
 function session() {
 	const clock = { now: 0 };
-	const $ = { clock: { now: async () => clock.now }, session: { usage: async () => ({ promptCache: { ttl: "5m" } }) } };
+	const $ = { fs: { read: async () => JSON.stringify({ cacheMissTokens: 20_000 }) }, clock: { now: async () => clock.now }, session: { usage: async () => ({ promptCache: { ttl: "5m" } }) } };
 	return { $, clock };
 }
 

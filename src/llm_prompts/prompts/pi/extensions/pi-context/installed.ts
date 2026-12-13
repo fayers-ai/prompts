@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 const projectPaths = new Map<string, string>();
@@ -64,4 +65,18 @@ export function maintenanceOn(cwd: string, agentDir = getAgentDir()): boolean {
 export function installedOr<T>(key: string, fallback: T): T {
 	const value = installedValue(key);
 	return typeof value === typeof fallback ? (value as T) : fallback;
+}
+
+const defaultsFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "settings-defaults.json");
+if (!fs.existsSync(defaultsFile)) throw new Error(`pi-context: ${defaultsFile} is missing, so reinstall`);
+const defaults = readJson(defaultsFile) as { ceilingTokens: number; nudgeTokens: number; paceMinutes: number[]; foldShape: string; warmForkMaxTokens: number; resumeRewindTokens: number; trimStepTokens: number; maxLoadPerCore: number; afkTargetForks: number; cacheMissTokens: number; maxReaders: number; maxWork: number; collapseTurns: boolean };
+
+/** One `config.toml` setting from the installed `forks.json`, else its default from `settings-defaults.json`, which is generated from the settings table. */
+export function installedSetting<K extends keyof typeof defaults>(key: K): (typeof defaults)[K] {
+	return installedOr<(typeof defaults)[K]>(key, defaults[key]);
+}
+
+/** The generated default of a `config.toml` setting, ignoring the installed `forks.json`. */
+export function settingDefault<K extends keyof typeof defaults>(key: K): (typeof defaults)[K] {
+	return defaults[key];
 }
