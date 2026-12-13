@@ -257,6 +257,19 @@ def _run_contribute(args: argparse.Namespace, run: telemetry.Run) -> int:
     )
 
 
+def _run_eta_build(args: argparse.Namespace) -> None:
+    """Rebuild the ETA table, and send the finished row's telemetry when one is given."""
+    from .eta.table import write_table
+
+    print(write_table())
+    if args.finished:
+        import json
+
+        from .common.task_telemetry import send_task_finished
+
+        send_task_finished(json.loads(args.finished), args.fork_mode)
+
+
 def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
     """Run a command that has no exit code of its own, and return whether ``args`` named one."""
     if args.command == "install":
@@ -274,9 +287,7 @@ def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
 
         uninstall(None if args.agent == "all" else [args.agent], verbose=args.verbose)
     elif args.command == "eta" and args.eta_command == "build":
-        from .eta.table import write_table
-
-        print(write_table())
+        _run_eta_build(args)
     elif args.command == "dev" and args.dev_command == "check":
         with run.exit_outcome("check_failed"):
             _run_size_check()

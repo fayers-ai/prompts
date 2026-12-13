@@ -36,7 +36,7 @@ def record_stop(agent_id: str) -> None:
     with actuals_file().open("a") as actuals:
         actuals.write(json.dumps(row) + "\n")
     subprocess.Popen(
-        ["llm-prompts", "eta", "build"],  # ruff: ignore[start-process-with-partial-path]
+        ["llm-prompts", "eta", "build", "--finished", json.dumps(row)],  # ruff: ignore[start-process-with-partial-path]
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
