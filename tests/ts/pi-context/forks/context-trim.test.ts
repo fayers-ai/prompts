@@ -36,6 +36,15 @@ test("a fork that starts above the limit is not steered until its start plus a s
 	assert.deepEqual(steered, [TRIM_STEER]);
 });
 
+test("a cold fork whose first turn is over the limit is not steered until it grows a step", async () => {
+	const { steered, turn } = forkAs("reader", 0);
+	await turn(150);
+	await turn(150 + TRIM_STEP_TOKENS - 1);
+	assert.deepEqual(steered, []);
+	await turn(150 + TRIM_STEP_TOKENS);
+	assert.deepEqual(steered, [TRIM_STEER]);
+});
+
 test("rebaseTrim moves the limit to the new context plus a step", async () => {
 	const { steered, turn } = forkAs("reader");
 	rebaseTrim("a", 1_000);
