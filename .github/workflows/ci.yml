@@ -161,3 +161,8 @@ jobs:
     with:
       repo: llm-prompts
       macos-test: test test-ts
+
+  name-check:
+    permissions:
+      contents: read
+    uses: fayers-ai/ci/.github/workflows/name-check.yml@main
