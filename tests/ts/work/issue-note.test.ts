@@ -26,7 +26,17 @@ async function setup(remote = "git@github.com:acme/tool.git") {
 		stored.rows.find((row: { key: string }) => row.key === key).links = links;
 		fs.writeFileSync(file, JSON.stringify(stored));
 	};
-	return { ...loaded, result, link };
+	/** Adds an ask the way an older session left it: with the repo untracked, so `work add` accepts it without an issue. */
+	const work = async (input: { action: string; key?: string; text?: string; ref?: string }) => {
+		if (input.action !== "add" || input.ref) return loaded.work(input);
+		fs.writeFileSync(forks, JSON.stringify({ maxWork: 2 }));
+		try {
+			return await loaded.work(input);
+		} finally {
+			fs.writeFileSync(forks, JSON.stringify({ maxWork: 2, issueRepos: ["acme/tool"] }));
+		}
+	};
+	return { ...loaded, work, strictWork: loaded.work, result, link };
 }
 
 describe("work issue note", () => {
@@ -89,18 +99,22 @@ describe("work issue note", () => {
 		assert.equal(await result("fork", { name: "f", task: "t", work: "a" }), "ok");
 	});
 
-	test("work add without a ref in a tracked repo names the link fix, and the work note lists the asks until an issue is linked", async () => {
+	test("work add without a ref in a tracked repo is refused with the link fix and adds no ask", async () => {
+		const { strictWork, ext, ctx } = await setup();
+		await assert.rejects(strictWork({ action: "add", key: "a", text: "fix a" }), /a has no linked issue, but its work is in acme\/tool[^]*`work link a acme\/tool#<n> issue`[^]*Or add it with ref <owner\/repo>#<n> and kind issue/);
+		assert.doesNotMatch(ext.module.workNote(ctx), /\ba\b/);
+	});
+
+	test("the work note lists the asks until an issue is linked", async () => {
 		const { work, ext, ctx, link } = await setup();
-		assert.match(await work({ action: "add", key: "a", text: "fix a" }), /started a[^]*has no linked issue[^]*`work link a acme\/tool#<n> issue`/);
-		assert.match(await work({ action: "add", key: "b", text: "fix b" }), /has no linked issue/);
-		assert.match(await work({ action: "add", key: "c", text: "fix c" }), /queued c[^]*has no linked issue/);
+		for (const key of ["a", "b", "c"]) await work({ action: "add", key, text: `fix ${key}` });
 		assert.match(ext.module.workNote(ctx), /\| no issue: a, b, c\]$/);
 		link("a", [{ ref: "acme/tool#7", kind: "issue" }]);
 		assert.match(ext.module.workNote(ctx), /\| no issue: b, c\]$/);
 	});
 
 	test("work add in an untracked repo gets no note", async () => {
-		const { work, ext, ctx, agentDir } = await setup();
+		const { strictWork: work, ext, ctx, agentDir } = await setup();
 		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2 }));
 		assert.doesNotMatch(await work({ action: "add", key: "a", text: "fix a" }), NOTE);
 		assert.doesNotMatch(ext.module.workNote(ctx), /no issue/);
