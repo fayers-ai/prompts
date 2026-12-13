@@ -174,7 +174,12 @@ class _SyncCopy(_SyncCleanup):
         )
         if source is None and self.main_base != main_sync.UPSTREAM:
             return
-        _git_network("fetch", "--quiet", "--tags", "--force", repo=self.repo)
+        try:
+            _git_network("fetch", "--quiet", "--tags", "--force", repo=self.repo)
+        except subprocess.CalledProcessError as error:
+            print(f"{self.label}upstream not fetched ({first_stderr_line(error)})")
+            self.status = 1
+            return
         ref = str(source.get("ref", "")) if source else ""
         moved = main_sync.point_upstream(self.repo, ref)
         _refs_moved()
