@@ -77,6 +77,14 @@ def test_a_checks_label_is_stale_once_ci_passes() -> None:
     assert merge_blockers(["blocked:checks", "blocked:x"], False, True) == ["blocked:x"]
 
 
+def test_a_threads_label_is_stale_when_threads_are_read_live() -> None:
+    assert merge_blockers(["blocked:threads"], False, threads_live=True) == []
+    assert merge_blockers(
+        ["blocked:threads", "blocked:x"], False, threads_live=True
+    ) == ["blocked:x"]
+    assert merge_blockers(["blocked:threads"], False) == ["blocked:threads"]
+
+
 @pytest.mark.real_io
 def test_ready_with_a_stale_conflicts_label_marks_the_pr_ready(
     tmp_path: Path,

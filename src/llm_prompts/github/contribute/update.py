@@ -363,6 +363,7 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
             fields["labels"].split(","),
             fields["conflicts"] == "true",
             not (failed := fields["ci"] in {"fail", "cancelled"}),
+            threads_live=True,
         )
         + post_local_review(repo, owner, name, number, fields.get("head", ""))
         + (thread_blockers(f"{owner}/{name}", number))
