@@ -17,6 +17,7 @@ import { LiveView, registerLiveView } from "./live-view.ts";
 import { registryOf } from "./registry.ts";
 import { registerHeadlessAnswer } from "./headless/answer.ts";
 import { registerReply } from "./reply.ts";
+import { registerUserReply } from "./turn/user-reply.ts";
 import { registerForkPicker } from "./transcript-view.ts";
 import { pruneKept } from "./usage-sessions.ts";
 import { childGuard, isTeam, readHandshake, registerDelegateRules, registerInlineGuard, registerOrchestrator } from "./roles.ts";
@@ -59,6 +60,7 @@ export default function (pi: ExtensionAPI) {
 		trackPrefix(pi);
 		registerBackgroundHooks(pi, background);
 		registerHeadlessAnswer(pi);
+		registerUserReply(pi);
 		let session: ExtensionContext | undefined;
 		const afk = registerAfkState(pi, getAgentDir(), (ctx, prompts) => afkOn([...branchOf(ctx.sessionManager), ...prompts.map((content) => ({ type: "message", message: { role: "user", content } }) as SessionEntry)]), registerAutoApprove(pi, () => registryOf().live().map((run) => run.id)));
 		background.capacity = { limit: (pool) => (pool === "reader" ? maxReaders() : maxLive()), workNote: () => (session ? workNote(session) : ""), afk: () => afk(), workFull: () => (session ? workFull(session) : false), target: () => installedSetting("afkTargetForks"), loadClosed: () => loadPerCore() > installedSetting("maxLoadPerCore"), queuedAsks: () => (session ? keysOf(sessionWork(session), "queued") : []), workWakes: () => (session ? workWakes(session) : false), resumedAsk: (next, run) => session && resumedAsk(session, next, run) };

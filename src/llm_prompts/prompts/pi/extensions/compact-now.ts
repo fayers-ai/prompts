@@ -31,7 +31,7 @@ export { COMPACT_FAILED };
 /** Part of the context window the token limit stays under, so the note fires before pi auto-compacts at the window less its 16384-token reserve. */
 const WINDOW_FRACTION = 0.75;
 const COMPACTION_NOTE = /^\[[a-z-]+\] [\s\S]*\bcompact_now\b/;
-const NO_REPLY = "Compaction refused: this turn has no reply to the user's last message yet. First write your reply to it as text, or end the turn with no reply text if it needs none. The compaction is queued and runs when this run ends, so do not call compact_now again.";
+const NO_REPLY = "Compaction refused: this turn has no reply to the user's last message yet. First write your reply to it as text. The compaction is queued and runs when this run ends, so do not call compact_now again.";
 
 type Entry = { type: string; customType?: string; content?: unknown; timestamp?: string; message?: { role?: string; content?: unknown } };
 
