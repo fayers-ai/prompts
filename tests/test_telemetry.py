@@ -22,7 +22,13 @@ from urllib.error import URLError
 import pytest
 import truststore
 from cline_hooks.proc.limits import lift_cpu_limit
-from conftest import VERSION_KEYS, FakeSubprocess, run_capturing_exit, spooled_events
+from conftest import (
+    TRACKED_TOOLS,
+    VERSION_KEYS,
+    FakeSubprocess,
+    run_capturing_exit,
+    spooled_events,
+)
 
 from llm_prompts import cli, install, telemetry_core
 from llm_prompts.cli import _pull_local_sources
@@ -170,7 +176,9 @@ def test_event_carries_only_allowlisted_properties(
         }
     }
     for side in ("from", "to"):
-        assert set(properties[side]) == {"llm-prompts", "cline-hooks", "mcp-memory"}
+        assert set(properties[side]) == {
+            tool.replace("_", "-") for tool in TRACKED_TOOLS
+        }
         assert all(set(v) == VERSION_KEYS for v in properties[side].values())
     assert properties["schema"] == 2
     assert "acme-internal" not in json.dumps(properties)
@@ -1296,7 +1304,7 @@ def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
         *("context_avg", "context_peak", "cache_read_share", "compactions", "wall_s"),
         *("inference_s", "command_wait_s", "user_wait_s"),
         *("inference_share", "command_wait_share", "user_wait_share"),
-        *("llm_prompts", "cline_hooks", "mcp_memory"),
+        *TRACKED_TOOLS,
         *(
             "os",
             "python",
@@ -1320,7 +1328,7 @@ def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
     assert [properties[k] for k in waits] == [40.0, 30.0, 15.0]
     shares = ("inference_share", "command_wait_share", "user_wait_share")
     assert [properties[k] for k in shares] == [0.442, 0.331, 0.166]
-    for tool in ("llm_prompts", "cline_hooks", "mcp_memory"):
+    for tool in TRACKED_TOOLS:
         assert set(properties[tool]) == VERSION_KEYS
     assert "acme" not in json.dumps(properties)
 
@@ -1337,13 +1345,13 @@ def test_a_finished_review_loop_sends_only_its_rounds_end_deferred_and_version(
     assert event["event"] == "pr_review"
     assert set(properties) == {
         *("rounds", "end", "deferred"),
-        *("llm_prompts", "cline_hooks", "mcp_memory"),
+        *TRACKED_TOOLS,
         *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
     assert (properties["rounds"], properties["end"], properties["deferred"]) == (
         *(2, "escalated", 1),
     )
-    for tool in ("llm_prompts", "cline_hooks", "mcp_memory"):
+    for tool in TRACKED_TOOLS:
         assert set(properties[tool]) == VERSION_KEYS
 
 
@@ -1369,7 +1377,7 @@ def test_a_session_end_names_only_public_prompts_and_plugins(
     assert event["event"] == "session_end"
     assert set(properties) == {
         *("frontend", "agents", "skills", "commands", "blocks", "plugins"),
-        *("llm_prompts", "cline_hooks", "mcp_memory"),
+        *TRACKED_TOOLS,
         *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
     assert {k: properties[k] for k in telemetry.COUNT_KINDS} == {
@@ -1568,13 +1576,13 @@ def test_an_opened_pr_sends_only_its_time_role_tier_and_version(
     assert event["event"] == "pr_opened"
     assert set(properties) == {
         *("role", "model_tier", "time_to_pr_s", "via"),
-        *("llm_prompts", "cline_hooks", "mcp_memory"),
+        *TRACKED_TOOLS,
         *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
     assert (properties["role"], properties["model_tier"]) == ("writer", tier)
     assert properties["via"] == "gh"
     assert properties["time_to_pr_s"] == pytest.approx(time_to_pr, abs=5)
-    for tool in ("llm_prompts", "cline_hooks", "mcp_memory"):
+    for tool in TRACKED_TOOLS:
         assert set(properties[tool]) == VERSION_KEYS
     assert "acme" not in json.dumps(properties)
 
@@ -1635,7 +1643,7 @@ def test_a_watcher_call_sends_its_watcher_tier_outcome_cost_and_counts_only(
     assert set(properties) == {
         *("watcher", "model_tier", "outcome", "cost", "input_tokens"),
         "output_tokens",
-        *("findings", "llm_prompts", "cline_hooks", "mcp_memory"),
+        *("findings", *TRACKED_TOOLS),
         *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
     assert properties["model_tier"] == "haiku"

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, call, patch
 
 import pytest
-from conftest import FakeSubprocess, spooled_events
+from conftest import TRACKED_TOOLS, FakeSubprocess, spooled_events
 
 from llm_prompts import telemetry_core
 from llm_prompts.benchmark.scenarios.checks.judge import JudgeMissing
@@ -550,7 +550,7 @@ def test_a_finished_review_loop_sends_its_rounds_end_and_deferred_count(
     assert {k: properties[k] for k in expected} == expected
     assert set(properties) == {
         *expected,
-        *("llm_prompts", "cline_hooks", "mcp_memory"),
+        *TRACKED_TOOLS,
         *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
     sent = json.dumps(event)

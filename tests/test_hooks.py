@@ -24,7 +24,7 @@ from cline_hooks.core.vocabulary import CanonicalHook
 from cline_hooks.proc.limits import lift_cpu_limit
 from cline_hooks.settings import load_settings
 from cline_hooks.state.paths import get_data_dir
-from conftest import VERSION_KEYS, FakeSubprocess, spooled_events
+from conftest import TRACKED_TOOLS, VERSION_KEYS, FakeSubprocess, spooled_events
 
 from llm_prompts.cli import UpdateCheckFailure, _source_identity
 from llm_prompts.common import telemetry
@@ -1628,7 +1628,7 @@ class TestUpdateCheckOnTaskStart:
         events = spooled_events(telemetry_popen)
         starts = [e["properties"] for e in events if e["event"] == "session_start"]
         assert [(p["frontend"], p["source"]) for p in starts] == [expected]
-        tools = ("llm_prompts", "cline_hooks", "mcp_memory")
+        tools = TRACKED_TOOLS
         assert set(starts[0]) == {
             *("$session_id", "frontend", "source", *tools),
             *("os", "python", "schema", "llm_prompts_release"),
