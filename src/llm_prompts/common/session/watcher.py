@@ -9,7 +9,6 @@ _MODEL_TIERS = ("opus", "sonnet", "haiku")
 _GPT_TIER = re.compile(r"gpt-[\d.]+-(luna|terra|sol|astra)$")
 _WATCHER_OUTCOMES = ("findings", "clean", "failed", "budget")
 _SUFFIX = "_budget_usd"
-_MEMORY_WATCHERS = {"watcher_budget_usd": "memory", "distill_budget_usd": "distill"}
 
 
 def _watcher_names() -> frozenset[str]:
@@ -20,8 +19,6 @@ def _watcher_names() -> frozenset[str]:
     for s in settings.SETTINGS:
         if s.table == "watcher" and s.key.endswith(_SUFFIX):
             names.add(s.key.removesuffix(_SUFFIX))
-        elif s.table == "memory" and s.key in _MEMORY_WATCHERS:
-            names.add(_MEMORY_WATCHERS[s.key])
     return frozenset(names)
 
 

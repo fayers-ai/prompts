@@ -14,6 +14,11 @@ MOVED_KEYS = {
     "work.watcher_dry_run": "watcher.work_dry_run",
     "memory.watcher_claude_model": "watcher.claude_model",
     "pi.watcher_extensions": "watcher.extensions",
+    "memory.watcher": "watcher.memory",
+    "memory.watcher_model": "watcher.memory_model",
+    "memory.watcher_budget_usd": "watcher.memory_budget_usd",
+    "memory.distill": "watcher.distill",
+    "memory.distill_budget_usd": "watcher.distill_budget_usd",
 }
 """Each old key outside the four per-watcher groups, with its ``[watcher]`` key."""
 
@@ -22,10 +27,10 @@ for _name in ("maintenance", "frustration", "agreeability", "work"):
         MOVED_KEYS[f"{_name}.watcher{_suffix}"] = f"watcher.{_name}{_suffix}"
 
 MEMORY_COPIES = {
-    "watcher_model": "maintenance_model",
-    "watcher_budget_usd": "maintenance_budget_usd",
+    "memory_model": "maintenance_model",
+    "memory_budget_usd": "maintenance_budget_usd",
 }
-"""Each ``[memory]`` key that a ``suggest`` config copies from the ``[watcher]`` key."""
+"""Each ``[watcher]`` key that a ``suggest`` config copies from a maintenance key."""
 
 
 def _table(doc: TOMLDocument, name: str) -> Table:
@@ -57,14 +62,14 @@ def _fold_memory_chain(doc: TOMLDocument) -> list[str]:
     if doc.get("maintenance", {}).get("watcher_memories") != "suggest":
         return []
     notes = []
-    memory = _table(doc, "memory")
-    if "watcher" not in memory:
-        memory["watcher"] = True
-        notes.append("Set memory.watcher from maintenance.watcher_memories.")
+    memory = _table(doc, "watcher")
+    if "memory" not in memory:
+        memory["memory"] = True
+        notes.append("Set watcher.memory from maintenance.watcher_memories.")
     for key, source in MEMORY_COPIES.items():
         if key not in memory and source in doc.get("watcher", {}):
             memory[key] = doc["watcher"][source]
-            notes.append(f"Copied watcher.{source} to memory.{key}.")
+            notes.append(f"Copied watcher.{source} to watcher.{key}.")
     return notes
 
 
@@ -84,9 +89,9 @@ def migrate_watcher_settings() -> list[str]:
     """Move each old watcher key of ``config.toml`` to its ``[watcher]`` key.
 
     A key moves only where the new key is unset. Each old key is then removed.
-    ``maintenance.watcher_memories = "suggest"`` also sets an unset ``memory.watcher``
+    ``maintenance.watcher_memories = "suggest"`` also sets an unset ``watcher.memory``
     to true. It copies the maintenance watcher's model and budget to an unset
-    ``memory.watcher_model`` and ``memory.watcher_budget_usd``.
+    ``watcher.memory_model`` and ``watcher.memory_budget_usd``.
     The ``[[watchers]]`` entries move to ``[[watcher.custom]]``.
 
     Returns:

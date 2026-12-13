@@ -632,12 +632,11 @@ def test_old_flat_watcher_settings_move_under_watcher(
         "maintenance": {"watcher_memories": "suggest"},
         "work": {},
         "pi": {},
-        "memory": {
-            "watcher": True,
-            "watcher_model": "cheap/small",
-            "watcher_budget_usd": 2.5,
-        },
+        "memory": {},
         "watcher": {
+            "memory": True,
+            "memory_model": "cheap/small",
+            "memory_budget_usd": 2.5,
             "maintenance": True,
             "maintenance_model": "cheap/small",
             "maintenance_budget_usd": 2.5,

@@ -99,12 +99,12 @@ def test_check_prints_values_with_defaults(
         "watcher.frustration = false (default)\n"
         "watcher.frustration_model =  (default)\n"
         "watcher.frustration_budget_usd = 0.0 (default)\n"
-        "memory.watcher = false (default)\n"
-        "memory.watcher_model =  (default)\n"
+        "watcher.memory = false (default)\n"
+        "watcher.memory_model =  (default)\n"
         "watcher.claude_model = haiku (default)\n"
-        "memory.watcher_budget_usd = 0.0 (default)\n"
-        "memory.distill = false (default)\n"
-        "memory.distill_budget_usd = 0.0 (default)\n"
+        "watcher.memory_budget_usd = 0.0 (default)\n"
+        "watcher.distill = false (default)\n"
+        "watcher.distill_budget_usd = 0.0 (default)\n"
         "watcher.work = false (default)\n"
         "watcher.work_model =  (default)\n"
         "watcher.work_budget_usd = 0.0 (default)\n"
@@ -622,3 +622,26 @@ def test_get_rejects_unknown_key(
     isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert _run(monkeypatch, "get", "telemetry.nope") not in (None, 0)
+
+
+def test_old_memory_watcher_keys_still_load(isolated_config_dir: Path) -> None:
+    _write_config(
+        isolated_config_dir,
+        '[memory]\nwatcher = true\nwatcher_model = "p/old"\nwatcher_budget_usd = 2\n'
+        "distill = true\ndistill_budget_usd = 3\n",
+    )
+
+    assert configured("watcher.memory") is True
+    assert configured("watcher.memory_model") == "p/old"
+    assert configured("watcher.memory_budget_usd") == 2
+    assert configured("watcher.distill") is True
+    assert configured("watcher.distill_budget_usd") == 3
+
+
+def test_new_watcher_key_wins_over_the_old_one(isolated_config_dir: Path) -> None:
+    _write_config(
+        isolated_config_dir,
+        '[memory]\nwatcher_model = "p/old"\n[watcher]\nmemory_model = "p/new"\n',
+    )
+
+    assert configured("watcher.memory_model") == "p/new"

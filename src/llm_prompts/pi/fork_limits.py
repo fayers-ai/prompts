@@ -37,14 +37,14 @@ CHECKPOINT_KEYS = {
 def memory_watcher() -> dict[str, Any]:
     """Return the memory watcher's ``forks.json`` keys.
 
-    An explicit ``memory.watcher_budget_usd = 0`` stays uncapped.
+    An explicit ``watcher.memory_budget_usd = 0`` stays uncapped.
     """
     from ..config.settings import configured
 
     return {
-        "memoryWatcher": configured("memory.watcher") or None,
-        "memoryWatcherModel": configured("memory.watcher_model") or None,
-        "memoryWatcherBudgetUsd": configured("memory.watcher_budget_usd") or None,
+        "memoryWatcher": configured("watcher.memory") or None,
+        "memoryWatcherModel": configured("watcher.memory_model") or None,
+        "memoryWatcherBudgetUsd": configured("watcher.memory_budget_usd") or None,
     }
 
 
@@ -376,8 +376,8 @@ def fork_limits_json() -> str:
         **work_watcher(),
         **agreeability_watcher(),
         **yappiness_watcher(),
-        "memoryDistill": configured("memory.distill") or None,
-        "memoryDistillBudgetUsd": configured("memory.distill_budget_usd") or None,
+        "memoryDistill": configured("watcher.distill") or None,
+        "memoryDistillBudgetUsd": configured("watcher.distill_budget_usd") or None,
         "watcherExtensions": watcher_extensions(configured_list("watcher.extensions")),
         "watchers": [
             {key: value for key, value in each.items() if key != "claude_model"}
