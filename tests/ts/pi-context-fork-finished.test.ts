@@ -40,6 +40,25 @@ describe("fork tool", () => {
 			assert.deepEqual([billed("wsrc"), billed("w1")], [[`a-${registryOf().all().find((candidate) => candidate.name === "wsrc")!.id}`], []]);
 		});
 
+		test("fork_resume and from reach a finished member of a team by name", async () => {
+			const { tools, ctx } = await fork({ task: "STUB_REPORT", name: "mem1" });
+			const member = registryOf().all().find((run) => run.name === "mem1")!;
+			const teamFiles = tempDir("team-files");
+			fs.writeFileSync(path.join(teamFiles, "members.json"), JSON.stringify([member]));
+			registryOf().restore([{ ...member, id: "team1", name: "team-a", role: "team", files: teamFiles }]);
+			assert.match(String((await tools.fork_resume.execute("r", { name: "mem1", task: "STUB_REPORT" }, undefined, undefined, ctx)).content[0].text), /continued fork mem1/);
+			assert.doesNotMatch(String((await tools.fork.execute("c", { task: "STUB_REPORT", name: "kid", from: "mem1" }, undefined, undefined, ctx)).content?.[0]?.text ?? ""), /no finished fork/);
+		});
+
+		test("fork_steer names the team of a live member it cannot reach", async () => {
+			const { tools, ctx } = await fork({ task: "STUB_REPORT", name: "mem2" });
+			const member = { ...registryOf().all().find((run) => run.name === "mem2")!, state: "running" as const };
+			const teamFiles = tempDir("team-files");
+			fs.writeFileSync(path.join(teamFiles, "members.json"), JSON.stringify([member]));
+			registryOf().restore([{ ...member, id: "team2", name: "team-b", role: "team", files: teamFiles }]);
+			await assert.rejects(tools.fork_steer.execute("s", { name: "mem2", message: "hi" }, undefined, undefined, ctx), /member of team team-b.*fork_steer team-b/);
+		});
+
 		test("from fails with a model, and with a name that has no finished fork", async () => {
 			await fork({ task: "STUB_REPORT", name: "done1" });
 			assert.match(String((await fork({ task: "x", from: "done1", model: "prov/cheap" })).tool), /from runs at the source's model and effort: drop model/);
