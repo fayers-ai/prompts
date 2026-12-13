@@ -58,6 +58,7 @@ def test_check_prints_values_with_defaults(
         "reviews.require_local_review = true (default)\n"
         "benchmark.jobs = 4 (default)\n"
         "output.no_yap = false (default)\n"
+        "design.adr_review = false (default)\n"
         "quality.enabled = false (default)\n"
         "quality.agent_gate = false (default)\n"
         "quality.max_file_lines = 400 (default)\n"

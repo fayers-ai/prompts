@@ -148,6 +148,15 @@ The `no-yap` skill makes the agent tell you only what you must decide, answer or
 no_yap = true
 ```
 
+### ADR review
+
+Turn on a rule that each large design decision needs an ADR in `docs/adr/`, reviewed by a human before work builds on it. The `adr` skill holds the format.
+
+```toml
+[design]
+adr_review = true
+```
+
 ### Work limit
 
 In pi, each session works on at most this many of your asks at once and queues the rest (default 3, or `max_work` under `[afk]` while that session is AFK, default 10). The `asks` tool refuses a new pinned ask once `max_pending` under `[asks]` asks wait on you (default 10, or `max_pending_asks` under `[afk]` while that session is AFK, default 5). Its message tells the lead to hold the ask or decide it. Every turn lists each ask marked doing with no live fork or background process. Each work reply and the work note also flag a doing ask whose forks all finished, and a waiting ask with a fork that finished since it waited:

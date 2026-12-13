@@ -75,6 +75,13 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "design",
+        "adr_review",
+        False,
+        "Require an ADR, reviewed by a human, for each large design decision.",
+        rendered=True,
+    ),
+    Setting(
         "quality",
         "enabled",
         False,
@@ -430,7 +437,7 @@ SETTINGS = (
 )
 
 SECTIONS = {
-    "General": ("update", "telemetry", "output", "maintenance", "watcher"),
+    "General": ("update", "telemetry", "output", "design", "maintenance", "watcher"),
     "Memory": ("memory",),
     "Reviews and work": (
         "reviews",
