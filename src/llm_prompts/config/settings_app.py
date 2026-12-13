@@ -254,7 +254,7 @@ class Item:
         return self.name
 
 
-KEY_WIDTH = 30
+KEY_WIDTH = 40
 EDITABLE = {"setting", "override", "repo", "field", "tool"}
 LISTS = {"repos": "owner/repo or owner", PROJECTS: PATH_HINT}
 
@@ -332,8 +332,17 @@ class SettingsApp(App[bool]):
             section = own.add(
                 Text(title, style="bold"), Item("section", title), expand=True
             )
+            subsections = {
+                table: section
+                if len(tables) == 1
+                else section.add(
+                    Text(table, style="bold"), Item("section", table), expand=True
+                )
+                for table in tables
+                if any(s.table == table for s in SETTINGS)
+            }
             for setting in (s for s in SETTINGS if s.table in tables):
-                section.add_leaf(
+                subsections[setting.table].add_leaf(
                     "",
                     Item(
                         "setting",
