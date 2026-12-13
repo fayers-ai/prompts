@@ -24,3 +24,6 @@ description: Check memory and known targets before guessing - ask the user rathe
 - MUST NOT message another agent session for anything memory, the repo or your own tools can answer.
 - For a one-off lookup of data not already local, MUST read it from a known source through a remote read tool (MCP, API, web page) - MUST NOT clone or download the whole source.
 - Before delegating a lookup, MUST resolve its source yourself via the steps above. The spawn prompt SHOULD name that resolved source, never an open question. The delegate reads the source itself.
+- Before starting a delegate for a status question about an item (a PR, issue, review or task ID), MUST search memory and the session history for the item ID.
+  Answer from them only where they give a current state. Else start the delegate and name what they found in its spawn prompt.
+  The answer MUST name the sources it searched.
