@@ -110,6 +110,7 @@
 | src/llm\_prompts/eta/report.py                                           |       27 |        0 |    100% |           |
 | src/llm\_prompts/eta/table.py                                            |       63 |        1 |     98% |       107 |
 | src/llm\_prompts/eta/telemetry.py                                        |       23 |        0 |    100% |           |
+| src/llm\_prompts/frontends.py                                            |       14 |        0 |    100% |           |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
@@ -429,6 +430,7 @@
 | tests/test\_filter\_findings\_script.py                                  |      109 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
 | tests/test\_fork\_limits.py                                              |      126 |        0 |    100% |           |
+| tests/test\_frontends.py                                                 |       23 |        1 |     96% |        31 |
 | tests/test\_full\_read.py                                                |      190 |        0 |    100% |           |
 | tests/test\_git\_graceful.py                                             |       24 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
@@ -521,7 +523,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **58273** | **1203** | **98%** |           |
+| **TOTAL**                                                                | **58310** | **1204** | **98%** |           |
 
 
 ## Setup coverage badge
