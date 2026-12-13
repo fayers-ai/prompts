@@ -50,13 +50,13 @@ describe("fork tool", () => {
 			assert.doesNotMatch(String((await tools.fork.execute("c", { task: "STUB_REPORT", name: "kid", from: "mem1" }, undefined, undefined, ctx)).content?.[0]?.text ?? ""), /no finished fork/);
 		});
 
-		test("fork_steer names the team of a live member it cannot reach", async () => {
+		test("fork_steer reaches a live member through its team", async () => {
 			const { tools, ctx } = await fork({ task: "STUB_REPORT", name: "mem2" });
 			const member = { ...registryOf().all().find((run) => run.name === "mem2")!, state: "running" as const };
 			const teamFiles = tempDir("team-files");
 			fs.writeFileSync(path.join(teamFiles, "members.json"), JSON.stringify([member]));
 			registryOf().restore([{ ...member, id: "team2", name: "team-b", role: "team", files: teamFiles }]);
-			await assert.rejects(tools.fork_steer.execute("s", { name: "mem2", message: "hi" }, undefined, undefined, ctx), /member of team team-b.*fork_steer team-b/);
+			await assert.rejects(tools.fork_steer.execute("s", { name: "mem2", message: "hi" }, undefined, undefined, ctx), /no live background fork team-b/);
 		});
 
 		test("from fails with a model, and with a name that has no finished fork", async () => {

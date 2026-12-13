@@ -417,7 +417,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		const target = (registry.unarchive(name), steerTarget(registry, name));
 		if (target && !isLive(target)) return continueRun(ctx, name, message, callId, false, undefined, turns, priority);
 		const inTeam = target ? undefined : liveMember(registry.all(), name);
-		if (inTeam) throw new Error(`fork ${name} is a live member of team ${inTeam.team.name}, which only the team can steer: fork_steer ${inTeam.team.name} with the message for ${name}. A team waiting on a member takes the message after that call returns. To act on ${name} now, fork_cancel ${inTeam.team.name}, then fork_resume ${name}.`);
+		if (inTeam) return steerFork(ctx, inTeam.team.name, `[for member ${name}] ${message}`, callId, refs, turns, priority);
 		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority }).catch((error: Error) => { throw withWorkKeyHint(error, target ? [] : registry.all(), name); });
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}. Run fork_list with name ${name} to see whether it received the message.` }], details: { name } };
 	}
