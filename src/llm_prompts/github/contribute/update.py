@@ -214,29 +214,41 @@ def run_update(
 REVIEW_LABEL_PREFIX = "review:"
 
 
+def _remote_file(repo: Path, slug: str, path: str, query: str) -> str:
+    """Return ``path`` of the GitHub repo ``slug``, read with ``query`` (a ``?ref=`` or empty for its default branch)."""
+    return _run_with_retries(
+        ["gh", "api", "-H", "Accept: application/vnd.github.raw"]
+        + [f"repos/{slug}/contents/{path}{query}"],
+        repo,
+    )
+
+
 def _base_or_head_reader(
     repo: Path, base: str, owner: str, name: str, number: int
 ) -> Callable[[str], str]:
-    """Return a reader of the files on ``base`` that falls back to PR ``number``'s head for one the base lacks, so a PR that adds them is checked against its own."""
+    """Return a reader of the files on ``base`` that falls back to PR ``number``'s head, then to the default branch of the CI repo, for one the base lacks."""
     from_base = _base_reader(repo, base)
 
     def read(path: str) -> str:
         try:
             return from_base(path)
-        except PrBodyCheckError as missing:
-            try:
-                head = _run_with_retries(
-                    ["gh", "pr", "view", str(number), "--repo", f"{owner}/{name}"]
-                    + ["--json", "headRefOid", "--jq", ".headRefOid"],
-                    repo,
-                ).strip()
-                return _run_with_retries(
-                    ["gh", "api", "-H", "Accept: application/vnd.github.raw"]
-                    + [f"repos/{owner}/{name}/contents/{path}?ref={head}"],
-                    repo,
-                )
-            except subprocess.CalledProcessError:
-                raise missing from None
+        except PrBodyCheckError:
+            pass
+        try:
+            head = _run_with_retries(
+                ["gh", "pr", "view", str(number), "--repo", f"{owner}/{name}"]
+                + ["--json", "headRefOid", "--jq", ".headRefOid"],
+                repo,
+            ).strip()
+            return _remote_file(repo, f"{owner}/{name}", path, f"?ref={head}")
+        except subprocess.CalledProcessError:
+            pass
+        try:
+            return _remote_file(repo, repos.CI_REPO, path, "")
+        except subprocess.CalledProcessError as error:
+            raise PrBodyCheckError(
+                f"none of base, PR head and {repos.CI_REPO} has {path}"
+            ) from error
 
     return read
 

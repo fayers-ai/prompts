@@ -16,6 +16,7 @@ from llm_prompts import cli
 from llm_prompts.git import worktrees
 from llm_prompts.github import contribute
 from llm_prompts.github.contribute.update import ready_body_problem
+from llm_prompts.tools import repos
 
 TEMPLATE = "## What\n\n<!-- What changed. -->\n\n## Why\n\n<!-- Why it changed. -->\n"
 REPO_ROOT = Path(__file__).parents[2]
@@ -324,6 +325,34 @@ def test_ready_checks_the_body_against_the_pr_head_when_the_base_lacks_pr_files(
             ]
         path = argv[-1].split("/contents/")[1].split("?")[0]
         return _git(checkout, "show", f"fix:{path}")
+
+    with patch("llm_prompts.github.contribute.update._run_with_retries", gh):
+        result = ready_body_problem(checkout, "o", "ci", 7)
+    assert (problem in result) if problem else result == ""
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize(
+    ("why", "problem"), [("Stalls.", ""), ("", "section Why is empty")]
+)
+def test_ready_checks_the_body_against_the_ci_repo_when_neither_base_nor_head_has_pr_files(
+    checkout: Path, why: str, problem: str
+) -> None:
+    _git(checkout, "switch", "-q", "main")
+    _git(checkout, "rm", "-rq", ".github")
+    _git(checkout, "commit", "-qm", "drop the PR files")
+    _git(checkout, "push", "-q", "origin", "main")
+    _git(checkout, "switch", "-q", "fix")
+    _git(checkout, "rebase", "-q", "main")
+
+    def gh(argv: list[str], _cwd: Path) -> str:
+        if argv[:3] == ["gh", "pr", "view"]:
+            return {"body": f"## What\n\nx\n\n## Why\n\n{why}\n", "headRefOid": "fix"}[
+                argv[argv.index("--json") + 1]
+            ]
+        if not argv[-1].startswith(f"repos/{repos.CI_REPO}/contents/"):
+            raise subprocess.CalledProcessError(1, argv)
+        return _git(checkout, "show", f"main~1:{argv[-1].split('/contents/')[1]}")
 
     with patch("llm_prompts.github.contribute.update._run_with_retries", gh):
         result = ready_body_problem(checkout, "o", "ci", 7)
