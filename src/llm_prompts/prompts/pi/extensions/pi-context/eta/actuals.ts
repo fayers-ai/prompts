@@ -1,5 +1,6 @@
-// Appends one row per finished fork to the task ETA actuals file, and backfills rows from the accounting sessions: `node eta/actuals.ts --backfill [--agent-dir <path>]` prints the rows added.
+// Appends one row per finished fork to the task ETA actuals file and rebuilds the table with `llm-prompts eta build`, and backfills rows from the accounting sessions: `node eta/actuals.ts --backfill [--agent-dir <path>]` prints the rows added.
 // Env: XDG_STATE_HOME (holds `llm-prompts/eta/actuals.jsonl`, default `~/.local/state`), PI_CODING_AGENT_SESSION_DIR (the accounting sessions the backfill reads)
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,11 +33,15 @@ const append = (rows: Actual[]) => {
 
 const noUsage = (): Usage => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 
-/** Appends the row of an ended run. Failing to write loses the row only. */
+/** Rebuilds `eta/table.json` in the background. A failure leaves the old table. */
+const rebuildTable = () => spawn("llm-prompts", ["eta", "build"], { detached: true, stdio: "ignore" }).on("error", () => undefined).unref();
+
+/** Appends the row of an ended run and rebuilds the table. Failing to write loses the row only. */
 export function recordActual(run: Run, usage: Usage = noUsage()): void {
 	try {
 		const ts = run.endedAt ?? Date.now();
 		append([{ ts, run: run.id, key: { type: run.agent ?? run.role, typeSource: "role", role: run.role, agent: run.agent ?? null, model: run.model ?? null }, outcome: run.outcome ?? run.state, turns: run.turnsUsed ?? 0, tokens: usage, wallMs: ts - (run.firstStartedAt ?? run.startedAt), estimate: null }]);
+		rebuildTable();
 	} catch { /* the ETA data is optional */ }
 }
 

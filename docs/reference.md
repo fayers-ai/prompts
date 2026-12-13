@@ -4,6 +4,7 @@
 
 - `install` sets up a new agent. `update` applies changes to installed agents.
 - `install` runs `setup` first. `--no-update` skips it.
+- `eta build` writes `eta/table.json` next to `eta/actuals.jsonl` in `$XDG_STATE_HOME/llm-prompts`, else `~/.local/state/llm-prompts`. pi runs it after each finished fork. It holds, per key and per fallback, the median and 80th percentile of the minutes, turns and tokens left at turn 0, 5, 10, 20, 40, 80, 160 and 320, from the last 50 runs per key. A checkpoint needs 5 runs that reached it.
 - `watch` exits 0 on a match, 124 on `--timeout` and 1 on an error.
 - `watch --json` prints each match and timeout as one JSON object per line: `{"source", "condition", "fields"}`. `fields` holds every field the source read on that poll, and a timeout's `condition` is `timeout`.
 - `watch gh-pr` keeps `ci` at `pending` while a commit status is pending, except contexts in `ignore_statuses` under `[watch]` in `config.toml`. A failed commit status reads as `pending`, not `fail`, while a check run that started after it, or has not started, is still running, and for 5 minutes after a PR update at or after the status. A failed job reads as `pending`, not `fail`, while its workflow run has not completed, such as during a rerun of failed jobs, and `stuck` once that run is stuck.
