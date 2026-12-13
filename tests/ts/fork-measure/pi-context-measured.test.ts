@@ -5,7 +5,11 @@ import path from "node:path";
 import { test } from "node:test";
 import { fit, measure, MIN_SAMPLES, runMeasure, sampleOf, storeMeasured, warmCutoff, measuredCalls } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/measure/measured.ts";
 import { startCosts } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/price.ts";
+import { tableFile } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/table.ts";
 import { type ForkInfo, retainSession } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/usage-sessions.ts";
+import { tempDir, useEnv } from "../helpers.ts";
+
+useEnv(() => ({ XDG_STATE_HOME: tempDir("state") }));
 
 const sample = (model: string, role: string, mode: string, start: number, cost: number, calls = 5) => ({ model, role, mode, sample: { start, cost, calls } });
 const line = (a: number, b: number, n: number, model = "p/m", role = "explore") => Array.from({ length: n }, (_, i) => sample(model, role, "warm", 1000 * (i + 1), a + b * 1000 * (i + 1)));
@@ -83,4 +87,11 @@ test("runMeasure stores once per day, keeps other keys, and readers fall back wi
 		if (prior === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = prior;
 		fs.rmSync(dir, { recursive: true });
 	}
+});
+
+test("measuredCalls reads the typical calls from the ETA table before the measure", () => {
+	fs.mkdirSync(path.dirname(tableFile()), { recursive: true });
+	fs.writeFileSync(tableFile(), JSON.stringify({ version: 1, checkpoints: [0], rows: {}, calls: { '["explore","p/m"]': { runs: 5, p50: 7, p80: 9 } } }));
+	assert.equal(measuredCalls("p/m:high", "explore"), 7);
+	assert.equal(measuredCalls("p/m", "write"), undefined);
 });

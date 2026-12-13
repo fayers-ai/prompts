@@ -71,14 +71,33 @@ def build_table(rows: list[dict[str, Any]]) -> dict[str, Any]:
     for row in sorted(rows, key=itemgetter("ts")):
         by_key[_ids(row["key"])[0]].append(row)
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    calls: dict[str, list[int]] = defaultdict(list)
     for kept in by_key.values():
         for row in kept[-WINDOW:]:
+            if row["key"].get("model"):
+                id_ = json.dumps(
+                    [row["key"]["role"], row["key"]["model"]], separators=(",", ":")
+                )
+                calls[id_].append(row["turns"])
             for id_ in _ids(row["key"]):
                 groups[id_].append(row)
     table = {
         id_: entry for id_, group in sorted(groups.items()) if (entry := _entry(group))
     }
-    return {"version": 1, "checkpoints": list(CHECKPOINTS), "rows": table}
+    return {
+        "version": 1,
+        "checkpoints": list(CHECKPOINTS),
+        "rows": table,
+        "calls": {
+            id_: {
+                "runs": len(turns),
+                "p50": _percentile(sorted(turns), 0.5),
+                "p80": _percentile(sorted(turns), 0.8),
+            }
+            for id_, turns in sorted(calls.items())
+            if len(turns) >= MIN_RUNS
+        },
+    }
 
 
 def write_table() -> Path:

@@ -1,9 +1,10 @@
-// Measures from recent fork accounting sessions when a warm fork beats a cold one: the context size cutoff and the typical number of calls, per model and role.
+// Measures from recent fork accounting sessions when a warm fork beats a cold one: the context size cutoff and the typical number of calls, per model and role. The typical calls come from the task ETA table first.
 // Config: `measured` in pi-context/forks.json in the pi agent directory (written here, kept by llm-prompts install): { [model]: { [role]: { cutoff, calls } } }
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { detach } from "../../../core/detached.js";
+import { readTable, typicalCalls } from "../../eta/table.ts";
 import { installedOr } from "../../installed.ts";
 import { type ForkInfo, sessionsRoot } from "../../usage-sessions.ts";
 import { warmMax } from "../settings.ts";
@@ -96,8 +97,8 @@ const measureOf = (model: string | undefined, role: string): Measure | undefined
 /** The context size above which a warm fork of `role` on `model` costs more than a cold one: the measured cutoff, else `warmMax()`. */
 export const warmCutoff = (model: string | undefined, role: string): number => measureOf(model, role)?.cutoff ?? warmMax();
 
-/** The warm calls p50 measured for `model` and `role`, else undefined. */
-export const measuredCalls = (model: string | undefined, role: string): number | undefined => measureOf(model, role)?.calls;
+/** The calls p50 of the ETA table for `model` and `role`, else the warm calls p50 measured for them, else undefined. */
+export const measuredCalls = (model: string | undefined, role: string): number | undefined => (model === undefined ? undefined : typicalCalls(readTable(), role, model.replace(/:[^:/]*$/, ""))) ?? measureOf(model, role)?.calls;
 
 /** The key `ctx.model` has in `measured`: its provider and id. */
 export const modelKey = (ctx: { model?: { provider: string; id: string } }): string | undefined => (ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined);

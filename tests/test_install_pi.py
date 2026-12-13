@@ -15,7 +15,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 from cline_hooks.quality.file_length import TEST_PATH
-from conftest import PI_FORK_DEFAULTS, fake_mcp_server
+from conftest import DEFAULT_BRANCH_TYPES, PI_FORK_DEFAULTS, fake_mcp_server
 
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.pi.fork_limits import contribute_setting
@@ -1855,6 +1855,7 @@ class TestPiAgents:
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
             "contribute": contribute_setting(),
+            "branchTypes": DEFAULT_BRANCH_TYPES,
             "compactTurns": 300,
             "compactMinutes": 120,
             "compactTokens": 300000,
@@ -1875,6 +1876,7 @@ class TestPiAgents:
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
             "contribute": contribute_setting(),
+            "branchTypes": DEFAULT_BRANCH_TYPES,
             "compactTurns": 300,
             "compactMinutes": 120,
             "compactTokens": 300000,

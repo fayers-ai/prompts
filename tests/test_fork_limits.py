@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 from cline_hooks.quality.file_length import TEST_PATH
-from conftest import PI_FORK_DEFAULTS
+from conftest import DEFAULT_BRANCH_TYPES, PI_FORK_DEFAULTS
 import pytest
 
 from llm_prompts.common.exit_reason import ExitReason
@@ -272,6 +272,7 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "testPath": TEST_PATH.pattern,
         "maxGrownFileLines": 440,
         "contribute": CONTRIBUTE,
+        "branchTypes": DEFAULT_BRANCH_TYPES,
         "compactTurns": 300,
         "compactMinutes": 120,
         "compactTokens": 300000,
@@ -697,3 +698,14 @@ def test_a_custom_watcher_keeps_its_own_claude_model(
         ("b", "haiku"),
     ]
     assert "claude_model" not in json.loads(fork_limits_json())["watchers"][0]
+
+
+def test_fork_limits_hold_the_eta_branch_types_setting(
+    isolated_config_dir: Path,
+) -> None:
+    assert "fix=fix" in json.loads(fork_limits_json())["branchTypes"]
+    (isolated_config_dir / "config.toml").write_text(
+        '[eta]\nbranch_types = ["wip=chore"]\n', encoding="utf-8"
+    )
+
+    assert json.loads(fork_limits_json())["branchTypes"] == ["wip=chore"]

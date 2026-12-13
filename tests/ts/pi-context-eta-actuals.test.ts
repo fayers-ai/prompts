@@ -29,6 +29,14 @@ describe("task ETA actuals", () => {
 		assert.deepEqual({ ...row, wallMs: row.wallMs >= 5000, ts: typeof row.ts }, { ts: "number", run: "a", key: { type: "reviewer", typeSource: "role", role: "writer", agent: "reviewer", model: null }, outcome: "done", turns: 3, tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 }, wallMs: true, estimate: null });
 	});
 
+	test("a fork that resolved its key at start records that key and the estimate it showed", () => {
+		const key = { type: "fix", typeSource: "work" as const, role: "writer", agent: null, model: "p/m" };
+		registry.start({ id: "b", name: "b", role: "writer", eta: { key, minutes: 12, p80Minutes: 20 }, state: "running", task: "t", startedAt: Date.now() - 5000, turnsUsed: 3 });
+		background.finish({ isIdle: () => true }, "b", { state: "done", outcome: "done" }, "OUTCOME done ref:rc");
+		const row = rows()[0];
+		assert.deepEqual([row.key, row.estimate], [key, 12]);
+	});
+
 	test("the backfill adds a row per accounting session with type unknown and skips sessions already added", async () => {
 		const agentDir = tempDir("agent");
 		const sessions = path.join(agentDir, "sessions", "pi-context");

@@ -7,7 +7,7 @@ import { actualsFile } from "./actuals.ts";
 type Spread = { p50: number; p80: number };
 /** What is left at a checkpoint: minutes, turns and tokens, as the median and the 80th percentile. */
 export type Remaining = { minutes: Spread; turns: Spread; tokens: Spread };
-export type EtaTable = { version: 1; checkpoints: number[]; rows: Record<string, { runs: number; at: Record<string, Remaining> }> };
+export type EtaTable = { version: 1; checkpoints: number[]; rows: Record<string, { runs: number; at: Record<string, Remaining> }>; calls?: Record<string, { runs: number } & Spread> };
 export type EtaKey = { type: string; role: string; agent: string | null; model: string | null };
 export type EtaLookup = Remaining & { level: "key" | "model" | "type" | "role"; checkpoint: number; runs: number };
 
@@ -38,3 +38,6 @@ export function lookupEta(table: EtaTable, key: EtaKey, turns: number): EtaLooku
 	}
 	return undefined;
 }
+
+/** The typical calls of runs of `role` on `model`, else undefined. */
+export const typicalCalls = (table: EtaTable | undefined, role: string, model: string): number | undefined => table?.calls?.[JSON.stringify([role, model])]?.p50;

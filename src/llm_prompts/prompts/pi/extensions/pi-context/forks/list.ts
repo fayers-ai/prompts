@@ -4,6 +4,8 @@ import { Type } from "typebox";
 import { forkActivity } from "../transcript-view.ts";
 import { assertMayFork } from "./session.ts";
 import { elapsed, shortModel, tilde, tokens, type LiveView } from "../live-view.ts";
+import { etaText } from "../eta/key.ts";
+import { readTable, type EtaTable } from "../eta/table.ts";
 import { cacheLeftMs, cacheText, isLive, recordMainTools, registryOf, type Registry, type Run, type StubWaiter } from "../registry.ts";
 
 /** `prefix` and `value`, or "" without a value. */
@@ -15,8 +17,8 @@ const FINISHED_SHOWN = 5;
 /** The activity lines shown for a fork by default. */
 const ACTIVITY_LINES = 40;
 
-/** One line for `run`: name, role, agent type and model, status, turns, elapsed time, context size, cache time left, work ask, last tool call and worktree, each part only when known. */
-function forkLine(run: Run & { waitsFor?: string }, view: LiveView, now: number): string {
+/** One line for `run`: name, role, agent type and model, status, turns, elapsed time, task ETA, context size, cache time left, work ask, last tool call and worktree, each part only when known. */
+function forkLine(run: Run & { waitsFor?: string }, view: LiveView, now: number, table: EtaTable | undefined): string {
 	const { turns, lastCall, context, lastRequestAt } = view.progress(run.id);
 	const used = run.turnsUsed ?? turns;
 	const left = cacheLeftMs({ ...run, lastRequestAt: lastRequestAt ?? run.lastRequestAt }, now);
@@ -26,6 +28,7 @@ function forkLine(run: Run & { waitsFor?: string }, view: LiveView, now: number)
 		labelled("waits for ", run.waitsFor),
 		labelled("", used && `${used} turn${used === 1 ? "" : "s"}`),
 		elapsed((run.endedAt ?? now) - run.startedAt),
+		isLive(run) ? etaText(table, run.eta, used, now - run.startedAt) : "",
 		labelled("ctx ", size && tokens(size)),
 		left === undefined ? "" : cacheText(left),
 		labelled("ask ", run.work?.replace(/\s+/g, " ")),
@@ -39,7 +42,7 @@ export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Reg
 	pi.registerTool({
 		name: "fork_list",
 		label: "Fork list",
-		description: "List the background forks of this session: running, queued and the latest finished, one line each with role, agent type, model, status, turns, elapsed time, context size, cache time left, work ask, last tool call and worktree.",
+		description: "List the background forks of this session: running, queued and the latest finished, one line each with role, agent type, model, status, turns, elapsed time, task ETA, context size, cache time left, work ask, last tool call and worktree.",
 		promptSnippet: "List the background forks and their state",
 		parameters: Type.Object({
 			name: Type.Optional(Type.String({ description: "A fork to show the recent activity of instead of the list: its latest prompts, steers it received, tool calls, results and text, then the steers it holds and has not received yet." })),
@@ -58,7 +61,7 @@ export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Reg
 			const finished = runs.filter((run) => !isLive(run)).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
 			const hidden = Math.max(0, finished.length - FINISHED_SHOWN);
 			const waiting = registry.waiting().map((waiter: StubWaiter) => ({ ...waiter, id: "", state: "running" as const, queued: { message: "", resume: false } }));
-			const lines = [...runs.filter(isLive), ...waiting, ...finished.slice(hidden)].map((run) => forkLine(run, view, now));
+			const lines = [...runs.filter(isLive), ...waiting, ...finished.slice(hidden)].map((run) => forkLine(run, view, now, readTable()));
 			if (hidden) lines.push(`... ${hidden} older finished fork${hidden === 1 ? "" : "s"}`);
 			return { content: [{ type: "text", text: lines.join("\n") || "no forks" }], details: {} };
 		},

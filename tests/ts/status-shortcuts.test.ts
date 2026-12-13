@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
+import { WRITER_ETA_KEY, writeTable } from "./eta/table-file.ts";
 
 const GIT = "## main...origin/main [ahead 2, behind 1]\n M a.ts\n?? b.ts\n";
 
@@ -34,6 +35,17 @@ describe("status shortcuts", () => {
 	fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\necho '${JSON.stringify({ source: "gh-pr o/r#1", condition: "timeout", fields: { state: "OPEN", merged: "false" } })}'\nexit 124\n`, { mode: 0o755 });
 	fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho ok\n", { mode: 0o755 });
 	useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
+	let state: string;
+	useEnv(() => ({ XDG_STATE_HOME: (state = tempDir("status-state")) }));
+
+	test("status shows the ETA and the type source of a fork that has an estimate", async () => {
+		writeTable(state);
+		const { ext, ctx, track, shown } = await load();
+		await track({ action: "add", key: "fix-x", text: "fix x" });
+		const forks = [{ name: "w", state: "running", task: "t", work: "fix-x", startedAt: Date.now(), turnsUsed: 0, eta: { key: WRITER_ETA_KEY, p80Minutes: 20 } }];
+		await withForks(forks, () => ext.fire("input", { text: "status", source: "interactive" }, ctx));
+		assert.match(shown(), /fix-x: fix x \(forks: w running eta ~12m 40t 1\.2M, type fix from work\)/);
+	});
 
 	test("status shows the work cap of the projects entry holding the cwd", async () => {
 		const cwd = tempDir("status-repo");
