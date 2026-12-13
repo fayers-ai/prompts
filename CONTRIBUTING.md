@@ -1,13 +1,9 @@
 # Contributing
 
-```bash
-git clone https://github.com/fayers-ai/prompts.git
-cd llm-prompts
-uv sync
-just    # lint, type-check, test
-```
+See the [org contributing guide](https://github.com/fayers-ai/.github/blob/main/CONTRIBUTING.md) for the licence, setup and the PR flow. [AGENTS.md](AGENTS.md) holds the rules for commits, PRs and prompt files.
 
-Open a PR against `main`. [AGENTS.md](AGENTS.md) holds the rules for commits, PRs and prompt files.
+## Review labels
+
 Each PR needs a `review:*` label, which `llm-prompts contribute ready --tier` sets. Each tier is described in the [ci README](https://github.com/fayers-ai/ci#blocked-prs). The owner approves a PR by commenting `approved`.
 
 ## Prompt change checklist
