@@ -3,7 +3,6 @@ import { buildSessionContext, type ExtensionAPI, type ExtensionContext, generate
 import { checkReadMcp, type ReadMcp } from "../roles.ts";
 import type { ForkLimits } from "../cap.ts";
 import { afkActive, afkScaled } from "../afk-state.ts";
-import { afkScaled as scaled } from "../../core/afk/notice.js";
 import { installedSetting, installedValue, settingDefault } from "../installed.ts";
 
 export const warmMax = () => installedSetting("warmForkMaxTokens");
@@ -49,8 +48,8 @@ const rawForkSettings = (pi: ExtensionAPI) => ((pi.getSettings?.() as { llmPromp
 export const maxLive = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxLive", DEFAULT_MAX_LIVE, agentDir), installedValue("afkFactor", agentDir), agentDir);
 export const maxReaders = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxReaders", settingDefault("maxReaders"), agentDir), installedValue("afkFactor", agentDir), agentDir);
 
-/** The most user asks in progress at once in session `sessionId` in `cwd`: `maxWork` for `cwd` of the installed `pi-context/forks.json`, scaled by `afkFactor` while that session is AFK, when it is a positive integer, else the default. */
-export const maxWork = (agentDir = getAgentDir(), cwd?: string, sessionId?: string) => scaled(installedLimit("maxWork", settingDefault("maxWork"), agentDir, cwd), installedValue("afkFactor", agentDir), sessionId !== undefined && afkActive(agentDir, sessionId));
+/** The most user asks in progress at once in session `sessionId` in `cwd`: `maxWork` for `cwd` of the installed `pi-context/forks.json`, or `afkMaxWork` while that session is AFK, when each is a positive integer, else the default. */
+export const maxWork = (agentDir = getAgentDir(), cwd?: string, sessionId?: string) => sessionId !== undefined && afkActive(agentDir, sessionId) ? installedLimit("afkMaxWork", settingDefault("afkMaxWork"), agentDir) : installedLimit("maxWork", settingDefault("maxWork"), agentDir, cwd);
 
 function installedLimit(key: string, fallback: number, agentDir: string, cwd?: string): number {
 	const limit = installedValue(key, agentDir, cwd);

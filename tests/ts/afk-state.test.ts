@@ -9,20 +9,20 @@ import { registerAutoApprove } from "../../src/llm_prompts/prompts/pi/extensions
 import { afkOn } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { maxLive, maxWork, worktreesRoot } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 
-const setup = (limits = '{"maxLive":4,"maxWork":3,"afkFactor":2}') => {
+const setup = (limits = '{"maxLive":4,"maxWork":3,"afkFactor":2,"afkMaxWork":5}') => {
 	const dir = tempDir("afk");
 	fs.mkdirSync(path.join(dir, "pi-context", "afk"), { recursive: true });
 	fs.writeFileSync(path.join(dir, "pi-context", "forks.json"), limits);
 	return { dir, file: (name: string) => path.join(dir, "pi-context", "afk", name) };
 };
 
-test("a session's AFK state file raises the fork limit by afkFactor and the work limit by afkFactor, until it is cleared", () => {
+test("a session's AFK state file raises the fork limit by afkFactor and sets the work limit to afkMaxWork, until it is cleared", () => {
 	const { dir } = setup();
 	assert.equal(maxLive(dir), 4);
 	writeAfkState(dir, "s1", true);
 	assert.equal(afkActive(dir), true);
 	assert.equal(maxLive(dir), 8);
-	assert.equal(maxWork(dir, undefined, "s1"), 6);
+	assert.equal(maxWork(dir, undefined, "s1"), 5);
 	writeAfkState(dir, "s1", false);
 	assert.equal(maxLive(dir), 4);
 	assert.equal(maxWork(dir, undefined, "s1"), 3);
@@ -32,7 +32,7 @@ test("another session being AFK leaves the work limit of this session", () => {
 	const { dir } = setup();
 	writeAfkState(dir, "other", true);
 	assert.equal(maxWork(dir, undefined, "s1"), 3);
-	assert.equal(maxWork(dir, undefined, "other"), 6);
+	assert.equal(maxWork(dir, undefined, "other"), 5);
 });
 
 test("afkFactor below 1 lowers the fork limit, to at least 1", () => {

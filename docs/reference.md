@@ -94,7 +94,7 @@ auto = false
 
 ### Review limit
 
-`gh pr create` is blocked once you have this many open PRs in a repo. PRs in the merge queue do not count. A pi session is AFK from `/afk`, ctrl+shift+y or a read of the afk skill until `/back` or ctrl+shift+y, and shows AFK in its footer. `/afk` and ctrl+shift+y turn on the permission system's auto-approve for every scope, and `/back` and ctrl+shift+y turn that grant off. Forks live at `/back` keep auto-approve for the asks they forward until they finish, and forks started after `/back` get it only while one of those still runs. A read of the afk skill does not turn it on. A session that is still AFK from `/afk` or ctrl+shift+y turns it on again after `/reload`, restart, resume and a move to that branch with `/tree`. A move to a branch that is not AFK turns it off. Auto-approve turned on with `/permission-system:auto-approve` or the `/permission-system` config popup stays on after `/reload`, restart and resume, with the same scopes. While any pi session is AFK, `limit_factor` under `[afk]` scales the review, fork and ask limits for every session and agent. It defaults to 1 (no change). A value above 1 raises them and a value below 1 lowers them, rounded down to at least 1:
+`gh pr create` is blocked once you have this many open PRs in a repo. PRs in the merge queue do not count. A pi session is AFK from `/afk`, ctrl+shift+y or a read of the afk skill until `/back` or ctrl+shift+y, and shows AFK in its footer. `/afk` and ctrl+shift+y turn on the permission system's auto-approve for every scope, and `/back` and ctrl+shift+y turn that grant off. Forks live at `/back` keep auto-approve for the asks they forward until they finish, and forks started after `/back` get it only while one of those still runs. A read of the afk skill does not turn it on. A session that is still AFK from `/afk` or ctrl+shift+y turns it on again after `/reload`, restart, resume and a move to that branch with `/tree`. A move to a branch that is not AFK turns it off. Auto-approve turned on with `/permission-system:auto-approve` or the `/permission-system` config popup stays on after `/reload`, restart and resume, with the same scopes. While any pi session is AFK, `limit_factor` under `[afk]` scales the review and fork limits for every session and agent. It defaults to 1 (no change). A value above 1 raises them and a value below 1 lowers them, rounded down to at least 1. The ask limit does not scale. See the work limit below:
 
 ```toml
 [reviews]
@@ -150,7 +150,7 @@ no_yap = true
 
 ### Work limit
 
-In pi, each session works on at most this many of your asks at once and queues the rest (default 3, times `limit_factor` under `[afk]` while that session is AFK). Every turn lists each ask marked doing with no live fork or background process. Each work reply and the work note also flag a doing ask whose forks all finished, and a waiting ask with a fork that finished since it waited:
+In pi, each session works on at most this many of your asks at once and queues the rest (default 3, or `max_work` under `[afk]` while that session is AFK, default 5). Every turn lists each ask marked doing with no live fork or background process. Each work reply and the work note also flag a doing ask whose forks all finished, and a waiting ask with a fork that finished since it waited:
 
 ```toml
 [work]

@@ -76,6 +76,7 @@ def test_check_prints_values_with_defaults(
         "mcp.full_schema_servers = [] (default)\n"
         "scope.managed = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
+        "afk.max_work = 5 (default)\n"
         "context.ceiling_tokens = 160000 (default)\n"
         "context.nudge_tokens = 25000 (default)\n"
         "context.pace_minutes = [15, 5] (default)\n"
@@ -265,7 +266,9 @@ def test_check_rejects_a_benchmark_value_that_is_not_a_table(
     assert "[benchmark] must be a table" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("name", ["benchmark.jobs", "work.max_in_flight"])
+@pytest.mark.parametrize(
+    "name", ["benchmark.jobs", "work.max_in_flight", "afk.max_work"]
+)
 @pytest.mark.parametrize("value", ["0", "-1", '"4"', "true"])
 def test_check_rejects_a_count_below_one(
     isolated_config_dir: Path,

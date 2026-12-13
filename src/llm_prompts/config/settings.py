@@ -11,6 +11,7 @@ from cline_hooks.plugins.file_structure import MAX_FILE_LINES
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
+from ..pi.afk_settings import AFK_COUNTS, AFK_SETTINGS
 from ..pi.context_settings import PI_COUNTS, PI_SETTINGS
 from ..tools.setup import config_path, read_config, redact_credentials
 from .projects import PROJECTS, project_entries, project_value
@@ -191,12 +192,12 @@ SETTINGS = (
         "afk",
         "limit_factor",
         1.0,
-        "Number to multiply the fork, review and ask limits by while a pi session is AFK, rounded down to at least 1. Above 1 raises the limits and below 1 lowers them.",
+        "Number to multiply the fork and review limits by while a pi session is AFK, rounded down to at least 1. Above 1 raises the limits and below 1 lowers them.",
         rendered=True,
     ),
     *(
         Setting(table, key, default, text, rendered=True)
-        for table, key, default, text in PI_SETTINGS
+        for table, key, default, text in (*AFK_SETTINGS, *PI_SETTINGS)
     ),
     Setting(
         "maintenance",
@@ -556,6 +557,7 @@ COUNTS = (
     "session.compact_turns",
     "session.compact_minutes",
     "session.compact_tokens",
+    *AFK_COUNTS,
     *PI_COUNTS,
 )
 
