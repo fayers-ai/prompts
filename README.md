@@ -106,6 +106,7 @@
 | src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/values/lists.py                                  |       50 |        0 |    100% |           |
 | src/llm\_prompts/eta/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
+| src/llm\_prompts/eta/actuals.py                                          |       18 |        0 |    100% |           |
 | src/llm\_prompts/eta/table.py                                            |       59 |        0 |    100% |           |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
@@ -204,7 +205,7 @@
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
 | src/llm\_prompts/hooks/headless\_block.py                                |       16 |        0 |    100% |           |
 | src/llm\_prompts/hooks/peer\_sessions.py                                 |       68 |        2 |     97% |    28, 63 |
-| src/llm\_prompts/hooks/reinstall.py                                      |      464 |       24 |     95% |92-93, 99-101, 150, 266, 279-280, 551, 556-557, 585-586, 612-614, 787-788, 823, 833-834, 909-910 |
+| src/llm\_prompts/hooks/reinstall.py                                      |      467 |       24 |     95% |93-94, 100-102, 151, 267, 280-281, 552, 557-558, 586-587, 613-615, 791-792, 827, 837-838, 913-914 |
 | src/llm\_prompts/hooks/remedies.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       16 |        0 |    100% |           |
 | src/llm\_prompts/hooks/session/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -342,6 +343,7 @@
 | tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       104 |
 | tests/defaults/test\_no\_duplicate\_settings.py                          |       31 |        0 |    100% |           |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
+| tests/eta/test\_subagent\_stop.py                                        |       23 |        0 |    100% |           |
 | tests/eta/test\_table.py                                                 |       25 |        0 |    100% |           |
 | tests/guards/claude/test\_claude\_blocks.py                              |       86 |        0 |    100% |           |
 | tests/guards/claude/test\_gate.py                                        |        7 |        0 |    100% |           |
@@ -512,7 +514,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **57967** | **1201** | **98%** |           |
+| **TOTAL**                                                                | **58011** | **1201** | **98%** |           |
 
 
 ## Setup coverage badge
