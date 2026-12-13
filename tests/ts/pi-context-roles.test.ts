@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, describe, test } from "node:test";
+import { after, beforeEach, describe, test } from "node:test";
 import { forksAgentDir, loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { guardSession } from "./pi-context/guard/session.ts";
+import { registerTeamWait, resetTeamWait, teamWaitBlock } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/guard/team-wait.ts";
 import { ROLES, UPGRADE_HINT, checkReadMcp, decide, forwardCall, readOnlyMcp, rewriteForWorktree, withReadMcp } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 
 describe("decide", () => {
+	beforeEach(resetTeamWait);
+
 	test("a reader reads but may not edit, write or fork", () => {
 		assert.equal(decide(ROLES.reader, "read", { path: "a.ts" }), undefined);
 		assert.equal(decide(ROLES.reader, "codemode", { code: "1" }), undefined);
@@ -17,6 +20,32 @@ describe("decide", () => {
 
 	test("readers and writers may compact, consult and sleep", () => {
 		for (const role of [ROLES.reader, ROLES.writer]) for (const tool of ["compact_now", "consult", "sleep"]) assert.equal(decide(role, tool, {}, "/wt"), undefined);
+	});
+
+	test("a team may not wait with sleep, a sleep loop, waitUntil or back-to-back fork_list, but a reader and writer may sleep", () => {
+		for (const [tool, input] of [["sleep", { ms: 1 }], ["bash", { command: "sleep 60 && echo" }], ["bash", { command: "x && sleep 5" }], ["codemode", { code: "await tools.sleep({ ms: 1 })" }], ["codemode", { code: "await waitUntil(() => x)" }], ["bash", { command: "sleep 60" }], ["bash", { command: "bash -c \"sleep 60\"" }], ["bash", { command: "sh -c 'sleep 60'" }], ["bash", { command: "sleep $N" }]] as const) {
+			assert.match(teamWaitBlock(tool, { ...input })?.reason ?? "", /end your turn/, `${tool} ${JSON.stringify(input)}`);
+		}
+		assert.equal(teamWaitBlock("bash", { command: "ls" }), undefined);
+		assert.equal(teamWaitBlock("fork_list", {}), undefined);
+		assert.match(teamWaitBlock("fork_list", {})?.reason ?? "", /end your turn/);
+		assert.equal(teamWaitBlock("read", { path: "a" }), undefined);
+		assert.equal(teamWaitBlock("fork_list", {}), undefined);
+		for (const role of [ROLES.reader, ROLES.writer]) assert.equal(decide(role, "bash", { command: "sleep 1" }, "/wt"), undefined);
+	});
+
+	test("a team may name sleep inside quotes, and a new agent run ends a fork_list run", () => {
+		for (const command of ['grep -n "sleep 1" f', 'echo "sleep 2"', 'git commit -m "sleep 5"', "echo 'x; sleep 3'"]) assert.equal(teamWaitBlock("bash", { command }), undefined, command);
+		for (const code of ['const s = "tools.sleep"', "console.log('waitUntil')", "`waitUntil`"]) assert.equal(teamWaitBlock("codemode", { code }), undefined, code);
+		const handlers: Record<string, (event: Record<string, unknown>) => unknown> = {};
+		registerTeamWait({ on: (name: string, handler: (event: Record<string, unknown>) => unknown) => (handlers[name] = handler) } as never);
+		assert.equal(handlers.tool_call({ toolName: "fork_list", input: {} }), undefined);
+		handlers.turn_start?.({});
+		assert.match((handlers.tool_call({ toolName: "fork_list", input: {} }) as { reason: string }).reason, /end your turn/);
+		handlers.agent_start({});
+		assert.equal(handlers.tool_call({ toolName: "fork_list", input: {} }), undefined);
+		assert.match((handlers.tool_call({ toolName: "fork_list", input: {} }) as { reason: string }).reason, /end your turn/);
+		assert.match((handlers.tool_call({ toolName: "bash", input: { command: "sleep 60" } }) as { reason: string }).reason, /end your turn/);
 	});
 
 	test("only a team may fork, and its fork tools are the only ones a role adds to a writer", () => {

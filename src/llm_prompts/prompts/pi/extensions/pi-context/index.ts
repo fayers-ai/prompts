@@ -23,6 +23,7 @@ import { pruneKept } from "./usage-sessions.ts";
 import { childGuard, isTeam, readHandshake, registerDelegateRules, registerInlineGuard, registerOrchestrator } from "./roles.ts";
 import { installedSetting } from "./installed.ts";
 import { loadPerCore } from "./forks/slots.ts";
+import { registerTeamWait } from "./guard/team-wait.ts";
 import { keysOf } from "./work/rows.ts";
 import { resumedAsk, sessionWork, workFull, workNote, workWakes } from "../work.ts";
 import { branchOf } from "./branch.ts";
@@ -49,6 +50,7 @@ export default function (pi: ExtensionAPI) {
 		if (cacheKey) useCacheKey(pi, cacheKey);
 		if (isTeam()) {
 			trackPrefix(pi);
+			registerTeamWait(pi);
 			registerBackgroundHooks(pi, background);
 		}
 		const bridge = readBridgeConfig(handshake);
