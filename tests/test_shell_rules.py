@@ -593,6 +593,25 @@ class TestExternalRepoWrites:
         assert external_repo._node_repo("I_kwDOabcdef12") == "mine/prompts"
         assert len(calls) == 1
 
+    def test_graphql_mutation_survives_one_failed_node_lookup(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[int] = []
+
+        def run(*_a: object, **_k: object) -> subprocess.CompletedProcess[str]:
+            calls.append(1)
+            if len(calls) == 1:
+                raise subprocess.TimeoutExpired("gh", 10)
+            return subprocess.CompletedProcess([], 0, "mine/prompts\n")
+
+        monkeypatch.setattr(subprocess, "run", run)
+        assert (
+            external_repo.external_repo_block(
+                "gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}' -f id=PRRT_kwDOabcdef12"
+            )
+            is None
+        )
+
     @pytest.mark.parametrize(
         "extra",
         [
