@@ -34,6 +34,7 @@ CONTRIBUTE = {
             "[maintenance]\nenabled = true\n",
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "maintenance": True,
@@ -47,6 +48,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "maintenanceWatcher": True,
@@ -64,6 +66,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "agreeabilityWatcher": True,
@@ -78,6 +81,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "yappinessWatcher": True,
@@ -94,6 +98,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "workWatcher": True,
@@ -126,6 +131,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "watcherModel": "cheap/small",
@@ -142,6 +148,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "watcherBudgetUsd": 2.5,
@@ -155,6 +162,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "watcherModel": "cheap/small",
@@ -172,6 +180,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "watchers": [
@@ -202,6 +211,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "memoryDistill": True,
@@ -231,6 +241,7 @@ CONTRIBUTE = {
             '[maintenance]\ndir = "~/maint"\n',
             {
                 "maxReaders": 10,
+                "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
                 "maintenanceDir": "~",
@@ -241,6 +252,7 @@ CONTRIBUTE = {
             {
                 "maxLive": 2,
                 "maxReaders": 4,
+                "ownBase": "pushed",
                 "maxWork": 6,
                 "maxFileLines": 400,
             },

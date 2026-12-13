@@ -9,6 +9,7 @@ import path from "node:path";
 import { makeLanding, PUSH_REMOTE, upstreamOf, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
 import { errorMessage } from "../core/value/index.js";
 import { inUse } from "./forks/kept/held.ts";
+import { installedSetting } from "./installed.ts";
 import { expandHome } from "./roles.ts";
 
 export type { Event, Landing, LandOptions, Worktree } from "../core/landing.js";
@@ -189,7 +190,7 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 	const local = own?.base === branch ? (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`)).out.trim() : undefined;
 	const fetchedTip = fetched ? remoteTip : undefined;
 	if (local === "") throw new Error(`base ${branch} names no local branch ${branch}${fetchedTip ? `: leave out base to continue ${fetchedTip}` : ""}`);
-	const base = local ? (fetchedTip ?? (await upstream(repo))) : (own?.base ?? remoteTip ?? (own?.branch && (await pushedHead(repo))) ?? ((await git(repo, "symbolic-ref", "-q", "--short", "HEAD")).out.trim() || (await gitOut(repo, "rev-parse", "HEAD"))));
+	const base = local ? (fetchedTip ?? (await upstream(repo))) : (own?.base ?? remoteTip ?? (own?.branch && installedSetting("ownBase") === "pushed" ? await pushedHead(repo) : undefined) ?? ((await git(repo, "symbolic-ref", "-q", "--short", "HEAD")).out.trim() || (await gitOut(repo, "rev-parse", "HEAD"))));
 	const snapshot = await mainSnapshot(repo);
 	const copies = own?.branch ? undefined : await withoutCopies(repo, base);
 	const left = copies && "from" in copies ? copies : undefined;

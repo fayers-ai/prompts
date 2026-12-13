@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { createWorktree, land, restoreWorktree, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
+import { forksAgentDir, useEnv } from "./helpers.ts";
 import { commit, done, git, newRepo, originRepo, own, scratch } from "./merge-helpers.ts";
 
 describe("a writer that starts its own branch from a base ref", () => {
@@ -195,5 +196,16 @@ describe("a writer that starts its own branch without a base", () => {
 		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-nobase", { branch: "feature/nobase" });
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/main"));
 		assert.equal(fs.existsSync(path.join(tree.path, "local.txt")), false);
+	});
+
+	describe("with own_base set to local", () => {
+		useEnv(() => ({ PI_CODING_AGENT_DIR: forksAgentDir({ ownBase: "local" }) }));
+
+		test("starts from the local branch, with its unpushed commits", async () => {
+			const repo = originRepo("nobase-local");
+			const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-nobase-local", { branch: "feature/nobase-local" });
+			assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "HEAD"));
+			assert.equal(fs.existsSync(path.join(tree.path, "local.txt")), true);
+		});
 	});
 });
