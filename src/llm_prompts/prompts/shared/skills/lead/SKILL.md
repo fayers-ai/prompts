@@ -46,6 +46,7 @@ description: Run a pipeline of delegates that each own one change from request t
   6. CI failures, review comments and conflicts -> MUST have the writer fix or rebase, back to step 2, until it merges.
      MUST NOT rebase by hand where the repo's automation rebases auto-merge PRs. Otherwise rebase it on the base.
      After rebasing a ready auto-merge PR, MUST rerun its ready command: a merge-queue removal turns auto-merge off.
+     On a review comment, the writer MUST address or answer every unresolved review thread on the PR, not only the newest one.
 {% if AGENT == "pi" %}
   7. Reply with one line: the PR number and its merge state.
      The lead resumes this owner on each CI failure, review comment or conflict, for step 6.
