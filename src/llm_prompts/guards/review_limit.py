@@ -55,14 +55,22 @@ def _gh(cwd: str, args: list[str], host: str = "") -> str | None:
     return ran.stdout.strip() if ran.returncode == 0 else None
 
 
+def _split_host(scope: str) -> tuple[str, str]:
+    """Split a scope into its host and ``owner/name``.
+
+    Returns:
+        The host, empty when ``scope`` has none, and ``owner/name``.
+    """
+    host, _, name = scope.partition("/") if scope.count("/") == 2 else ("", "", scope)
+    return host, name
+
+
 def open_pr_count(cwd: str, repo: str) -> int | None:
     """Return the user's open PRs in ``repo`` (``[host/]owner/name``), or None when gh cannot tell.
 
     Queued PRs are left out only once the plain count reaches the limit.
     """
-    host, _, owner_repo = (
-        repo.partition("/") if repo.count("/") == 2 else ("", "", repo)
-    )
+    host, owner_repo = _split_host(repo)
     login = _gh(cwd, ["-X", "GET", "user", "--jq", ".login"], host)
     authors = login and _gh(
         cwd,
@@ -116,15 +124,17 @@ def _afk() -> bool:
 def _configured_review_limit(scope: str, cwd: str) -> int:
     from ..config.projects import project_value
 
+    name = _split_host(scope)[1].lower()
     try:
         project = project_value("reviews.max_in_flight", cwd)
         if project is not None:
             return int(project)
         reviews = read_config().get("reviews", {})
         repos = {key.lower(): value for key, value in reviews.get("repos", {}).items()}
-        return int(
-            repos.get(scope.lower(), reviews.get("max_in_flight", DEFAULT_LIMIT))
+        owner = repos.get(
+            name.split("/")[0], reviews.get("max_in_flight", DEFAULT_LIMIT)
         )
+        return int(repos.get(name, owner))
     except (AttributeError, TypeError, ValueError, OSError):
         return DEFAULT_LIMIT
 

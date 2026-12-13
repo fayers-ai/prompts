@@ -143,6 +143,40 @@ def test_a_repo_limit_matches_the_repo_in_any_case(isolated_config_dir: Path) ->
     assert _guard("gh pr create --repo Acme/Widgets --fill") is None
 
 
+@pytest.mark.usefixtures("open_prs")
+def test_an_owner_limit_applies_to_every_repo_of_the_owner(
+    isolated_config_dir: Path,
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        '[reviews]\nmax_in_flight = 5\n\n[reviews.repos]\n"ACME" = 9\n'
+    )
+    assert _guard("gh pr create --fill") is None
+
+
+@pytest.mark.usefixtures("open_prs")
+def test_a_repo_limit_beats_the_owner_limit(isolated_config_dir: Path) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        '[reviews.repos]\n"acme" = 9\n"acme/widgets" = 5\n'
+    )
+    assert _guard("gh pr create --fill") is not None
+
+
+@pytest.mark.usefixtures("open_prs")
+def test_an_owner_limit_below_the_default_blocks(isolated_config_dir: Path) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        '[reviews]\nmax_in_flight = 9\n[reviews.repos]\n"acme" = 5\n'
+    )
+    assert _guard("gh pr create --fill") is not None
+
+
+@pytest.mark.usefixtures("open_prs")
+def test_a_host_prefixed_scope_uses_the_owner_limit(isolated_config_dir: Path) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        '[reviews]\nmax_in_flight = 9\n[reviews.repos]\n"other" = 5\n'
+    )
+    assert _guard("gh pr create --repo ghe.example.com/other/app --fill") is not None
+
+
 def test_a_project_limit_for_the_cwd_overrides_the_repo_limit(
     open_prs: MagicMock, isolated_config_dir: Path
 ) -> None:
