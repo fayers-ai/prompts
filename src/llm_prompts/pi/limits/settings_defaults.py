@@ -24,6 +24,7 @@ def camel(key: str) -> str:
 OTHER_SETTINGS = {
     "forks.max_readers": "maxReaders",
     "work.max_in_flight": "maxWork",
+    "afk.max_work": "afkMaxWork",
     "pi.collapse_turns": "collapseTurns",
 }
 """The settings outside ``PI_SETTINGS`` that pi reads, by their ``forks.json`` key."""

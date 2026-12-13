@@ -14,5 +14,6 @@
 	"cacheMissTokens": 20000,
 	"maxReaders": 10,
 	"maxWork": 3,
+	"afkMaxWork": 5,
 	"collapseTurns": false
 }
