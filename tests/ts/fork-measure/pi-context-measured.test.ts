@@ -95,3 +95,24 @@ test("measuredCalls reads the typical calls from the ETA table before the measur
 	assert.equal(measuredCalls("p/m:high", "explore"), 7);
 	assert.equal(measuredCalls("p/m", "write"), undefined);
 });
+
+test("runMeasure does not read a session without fork info or one over the size cap", async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "measured-big-"));
+	const sessions = path.join(dir, "s");
+	fs.mkdirSync(sessions);
+	const plain = path.join(sessions, "plain.jsonl");
+	const huge = path.join(sessions, "huge.jsonl");
+	fs.writeFileSync(plain, `${JSON.stringify({ type: "session" })}\n${JSON.stringify({ type: "message" })}\n`);
+	fs.writeFileSync(huge, `${JSON.stringify({ type: "session", piContextForkInfo: { role: "explore", mode: "warm", model: "p/m" } })}\n`);
+	fs.truncateSync(huge, 17 * 1024 * 1024);
+	const read: string[] = [];
+	const original = fs.promises.readFile;
+	(fs.promises as { readFile: unknown }).readFile = (file: string, ...rest: unknown[]) => { read.push(String(file)); return (original as (...a: unknown[]) => Promise<unknown>)(file, ...rest); };
+	try {
+		assert.equal(await runMeasure(dir, sessions, () => undefined), true);
+	} finally {
+		(fs.promises as { readFile: unknown }).readFile = original;
+		fs.rmSync(dir, { recursive: true });
+	}
+	assert.deepEqual(read, []);
+});
