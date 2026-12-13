@@ -42,6 +42,10 @@ from llm_prompts.common.console import LogLevel, log
 from llm_prompts.common.exit_reason import ExitReason, size_guard_files
 from llm_prompts.common.jsonfile import write_text_atomic
 from llm_prompts.config.claude.env import try_set_claude_code_env
+from llm_prompts.install.claude_statusline import (
+    install_claude_statusline,
+    remove_claude_statusline,
+)
 from llm_prompts.home import account_home, is_rooted, set_root, tilde, user_home
 from llm_prompts.hooks.update.notice import settle_changes
 from llm_prompts.pi import models as pi_models
@@ -5368,6 +5372,7 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
             settings_link = user_home() / ".claude" / "settings.json"
             if not {str(settings_link), str(settings_link.resolve())} & set(unclean):
                 _disallow_update_claude_code()
+                remove_claude_statusline()
         if name == "pi":
             _remove_empty_dir(_pi_rules_dir())
             owned = set(entry.get("pi_installed_packages", []))
@@ -5717,6 +5722,8 @@ def main(
             )
         managed |= plugin_managed
         if skill_agent == "claude-code":
+            if only is None:
+                install_claude_statusline(root_dir / skill_agent / "statusline.js")
             managed |= _install_claude_mods(
                 [
                     root_dir / "claude-code" / "mods",
