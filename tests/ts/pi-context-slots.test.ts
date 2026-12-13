@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { forksAgentDir, tempDir, useEnv } from "./helpers.ts";
-import { MAX_LOAD_PER_CORE, SLOT_POLL, Slots } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
+import { SLOT_POLL, Slots } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
+import { MAX_LOAD_PER_CORE } from "./pi-context/config/settings-defaults.ts";
 
 SLOT_POLL.ms = 100;
 

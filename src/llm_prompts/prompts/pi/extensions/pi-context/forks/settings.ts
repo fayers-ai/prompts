@@ -4,14 +4,13 @@ import { checkReadMcp, type ReadMcp } from "../roles.ts";
 import type { ForkLimits } from "../cap.ts";
 import { afkActive, afkScaled } from "../afk-state.ts";
 import { afkScaled as scaled } from "../../core/afk/notice.js";
-import { installedOr, installedValue } from "../installed.ts";
+import { installedSetting, installedValue, settingDefault } from "../installed.ts";
 
-export const WARM_FORK_MAX_TOKENS = 60_000;
-export const warmMax = () => installedOr("warmForkMaxTokens", WARM_FORK_MAX_TOKENS);
+export const warmMax = () => installedSetting("warmForkMaxTokens");
 export const idleResumeMax = () => warmMax() * 0.4;
 export const trimContext = () => warmMax() * 0.8;
 /** A fork given a new task past this many tokens of context is asked to rewind its earlier tasks first. */
-export const resumeRewind = () => installedOr("resumeRewindTokens", 48_000);
+export const resumeRewind = () => installedSetting("resumeRewindTokens");
 
 export type Summarize = (ctx: ExtensionContext, entries: SessionEntry[], onUsage?: (usage: Usage) => void) => Promise<string>;
 
@@ -36,7 +35,7 @@ export const STUB_SUFFIX = 'That is all the shared context. Once you have read i
 /** The conversation a queued fork was called with, kept in its files so a resume starts it from that point. */
 export const QUEUED_ENTRIES = "queued-entries.json";
 
-const DEFAULT_MAX_LIVE = 10, DEFAULT_MAX_READERS = 10, DEFAULT_MAX_WORK = 3;
+const DEFAULT_MAX_LIVE = 10;
 
 /** Whether a warm fork runs its MCP calls in main: unless `mcpProxy` is false, and, when it is unset, not after a reload, because main runs no MCP call until it next runs a tool. */
 export const proxiesMcp = (mcpProxy: boolean | undefined, reloaded = false) => mcpProxy ?? !reloaded;
@@ -48,10 +47,10 @@ const rawForkSettings = (pi: ExtensionAPI) => ((pi.getSettings?.() as { llmPromp
 
 /** The most writer and team forks, and the most forks of a role that does not write, that run at once, scaled by `afkFactor` of the installed `pi-context/forks.json` while a session is AFK: `maxLive` and `maxReaders` of that file when each is a positive integer, else the default. */
 export const maxLive = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxLive", DEFAULT_MAX_LIVE, agentDir), installedValue("afkFactor", agentDir), agentDir);
-export const maxReaders = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxReaders", DEFAULT_MAX_READERS, agentDir), installedValue("afkFactor", agentDir), agentDir);
+export const maxReaders = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxReaders", settingDefault("maxReaders"), agentDir), installedValue("afkFactor", agentDir), agentDir);
 
 /** The most user asks in progress at once in session `sessionId` in `cwd`: `maxWork` for `cwd` of the installed `pi-context/forks.json`, scaled by `afkFactor` while that session is AFK, when it is a positive integer, else the default. */
-export const maxWork = (agentDir = getAgentDir(), cwd?: string, sessionId?: string) => scaled(installedLimit("maxWork", DEFAULT_MAX_WORK, agentDir, cwd), installedValue("afkFactor", agentDir), sessionId !== undefined && afkActive(agentDir, sessionId));
+export const maxWork = (agentDir = getAgentDir(), cwd?: string, sessionId?: string) => scaled(installedLimit("maxWork", settingDefault("maxWork"), agentDir, cwd), installedValue("afkFactor", agentDir), sessionId !== undefined && afkActive(agentDir, sessionId));
 
 function installedLimit(key: string, fallback: number, agentDir: string, cwd?: string): number {
 	const limit = installedValue(key, agentDir, cwd);

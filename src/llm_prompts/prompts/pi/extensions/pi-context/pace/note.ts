@@ -8,7 +8,6 @@ const TOKENS_PER_K = 1000;
 const TOKENS_PER_M = 1_000_000;
 
 export const PACE_EVENT = "llm-prompts:pace";
-export const DEFAULT_PACE_MINUTES = [15, 5];
 
 export type PaceSample = { at: number; sigmaPerMin: number; contextTokens: number; contextPerMin: number; contextWindow: number };
 export type PaceState = { fired: Set<number>; peak: number; sigmaShown?: number; sigmaShownAt: number };
@@ -60,7 +59,7 @@ function contextPart(state: PaceState, sample: PaceSample, limit: number, bands:
 }
 
 /** The note for this sample, or undefined when no part's trigger fired. */
-export function paceNote(state: PaceState, sample: PaceSample, limit: number, now: number, bands = DEFAULT_PACE_MINUTES): string | undefined {
+export function paceNote(state: PaceState, sample: PaceSample, limit: number, now: number, bands: number[]): string | undefined {
 	const parts = [sigmaPart(state, sample, now), contextPart(state, sample, limit, bands)].filter(Boolean);
 	if (!parts.length) return;
 	return `[pace] ${parts.join(" ")} Rewind finished detours now, or compact_now at the next task boundary.`;

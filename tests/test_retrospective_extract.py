@@ -853,3 +853,24 @@ def test_session_cost_includes_its_forks_in_both_modes(
         assert [(s["session_id"], s["calls"], s["cost"]) for s in top] == [
             ("lead", 3, 5.0)
         ]
+
+
+def test_miss_tokens_works_without_pi_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A symlinked script on a Claude-only install reads the packaged default."""
+    import importlib.util
+
+    src = Path(__file__).parents[1] / (
+        "src/llm_prompts/prompts/shared/skills/retrospective/extract_signals.py"
+    )
+    link = tmp_path / "skills" / "retrospective" / "extract_signals.py"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(src)
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(tmp_path / "none"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    spec = importlib.util.spec_from_file_location("extract_link", link)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert isinstance(mod.MISS_TOKENS, int)

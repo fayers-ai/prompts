@@ -4,10 +4,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { changedPrefixParts, foldsSystemMessages, FROZEN_SECTIONS, LISTING_SECTIONS } from "./prompt-cache-stabilizer.ts";
 import { branchOf } from "./pi-context/branch.ts";
-import { installedOr } from "./pi-context/installed.ts";
-
-/** The cache-write and missed tokens that count as a miss. */
-const MISS_TOKENS = 20_000;
+import { installedSetting } from "./pi-context/installed.ts";
 
 type Usage = { input: number; cacheRead: number; cacheWrite: number; cost?: { input: number; cacheRead: number; cacheWrite: number } };
 type Diagnostic = { details?: { transformations?: { type?: string }[] } };
@@ -74,7 +71,7 @@ function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = 
 	const prev = asRequest(entries[start])!;
 	const { usage } = current;
 	const missed = Math.min(prev.usage.input + prev.usage.cacheRead + prev.usage.cacheWrite, usage.input + usage.cacheRead + usage.cacheWrite) - usage.cacheRead;
-	const missTokens = installedOr("cacheMissTokens", MISS_TOKENS);
+	const missTokens = installedSetting("cacheMissTokens");
 	if (usage.cacheWrite < missTokens || missed < missTokens) return;
 	const gap = current.timestamp - prev.timestamp;
 	const idle = gap > cacheTtlMs() ? `a ${Math.round(gap / 60_000)} min idle gap` : undefined;

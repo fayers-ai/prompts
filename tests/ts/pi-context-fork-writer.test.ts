@@ -5,11 +5,11 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { tempDir, useEnv } from "./helpers.ts";
-import { MAX_LOAD_PER_CORE } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
+import { MAX_LOAD_PER_CORE, WARM_FORK_MAX_TOKENS } from "./pi-context/config/settings-defaults.ts";
 import { isLive, MEMBERS_FILE, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { markRestart } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/start-reason.ts";
 import { Background, registerBackgroundHooks } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
-import { WARM_FORK_MAX_TOKENS, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
+import { type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import { agentDir, state, forkDirs, eventually, withLongRetention, settle, reopen, start, fork, resetForks } from "./fork-harness.ts";
 
 describe("fork tool", () => {

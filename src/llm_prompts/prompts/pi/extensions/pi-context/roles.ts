@@ -1,5 +1,6 @@
 // Defines the roles of delegated pi sessions, the tool_call guard that enforces them, and the rule set a cold worker loads.
 import fs from "node:fs";
+import { installedSetting } from "./installed.ts";
 import os from "node:os";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
@@ -9,7 +10,7 @@ import { shellWrites } from "./guard/shell-writes.ts";
 import { symlinkEscapes } from "./guard/symlinks.ts";
 import { toolCacheRoots } from "./guard/tool-caches.ts";
 import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./guard/inline.ts";
-import { DEFAULT_GROWTH_TOKENS, growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
+import { growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
 import { mainCheckout } from "./git/checkout.ts";
 import { delegateSkills } from "./forks/cold/skills.ts";
 
@@ -386,7 +387,7 @@ export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()):
 		const target = (input as { path?: unknown }).path;
 		if (toolName === "read" && typeof target === "string" && target && (mayRead(target, ctx.cwd) || [...named].some((word) => samePath(word, target, ctx.cwd)))) return undefined;
 		const verdict = scripts.get(parentToolCallId ?? "");
-		const blocked = verdict ?? measure.tokens >= (typeof settings.tokens === "number" ? settings.tokens : DEFAULT_GROWTH_TOKENS);
+		const blocked = verdict ?? measure.tokens >= (typeof settings.tokens === "number" ? settings.tokens : installedSetting("nudgeTokens"));
 		if (parentToolCallId) scripts.set(parentToolCallId, blocked);
 		if (blocked) return { block: true, reason: verdict ? "Not run: the inline-work guard blocked this codemode script. checkpoint rewind the finished work, then rerun the script, or fork one reader for it." : `~${Math.round(measure.tokens / 1000)}K tokens of context grew inline since the last fork or checkpoint rewind. Nothing in this call ran. checkpoint rewind the finished work, then retry this call, or fork one reader for the next lookup. A mark does not reset this.` };
 		for (const value of values) targets.add(value);

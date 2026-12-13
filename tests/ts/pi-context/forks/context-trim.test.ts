@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { forksAgentDir, useEnv } from "../../helpers.ts";
-import { TRIM_STEER, TRIM_STEP_TOKENS, rebaseTrim, watchContext } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/steer/context-trim.ts";
+import { TRIM_STEER, rebaseTrim, watchContext } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/steer/context-trim.ts";
+import { TRIM_STEP_TOKENS } from "../config/settings-defaults.ts";
 import { Registry } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 /** Fork `a` of `role` watched against a 100-token limit, with `turn(tokens)` ending an assistant turn at that context size. */

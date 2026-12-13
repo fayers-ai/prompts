@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { loadExtension, tempDir } from "./helpers.ts";
 import { addAsks } from "./work/asks.ts";
-import { MAX_LOAD_PER_CORE } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
+import { MAX_LOAD_PER_CORE } from "./pi-context/config/settings-defaults.ts";
 import { trackPrefix } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 import { isLive, MAIN_TOOLS_WAIT, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { user, assistantCalling, agentDir, state, limit, branch, eventually, childStarted, withLongRetention, reopen, start, fork, resetForks } from "./fork-harness.ts";

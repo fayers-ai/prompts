@@ -16,7 +16,6 @@ export const nestedCallsOf = ({ nestedCalls }: Message): NestedCall[] => {
 };
 export type Projected = { sourceEntry: Entry; messages: Message[] };
 
-export const DEFAULT_GROWTH_TOKENS = 25_000;
 /** The custom message type of fork results and wake notes, which a fold keeps in place. */
 export const RESULTS_TYPE = "pi-context-results";
 

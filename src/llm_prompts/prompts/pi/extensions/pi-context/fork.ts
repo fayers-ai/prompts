@@ -456,6 +456,6 @@ export { briefReason, worktreeLine } from "./forks/report.ts";
 export { KEEP_FINISHED_MS, sweepFinished } from "./forks/stub.ts";
 /** The agent a writer fork with no agent, model, from or mode runs as: a cold worker on the sonnet alias. */
 const DEFAULT_WRITER_AGENT = "worker@sonnet";
-export { coldLabel, maxLive, maxReaders, maxWork, summarizeSession, type Summarize, WARM_FORK_MAX_TOKENS } from "./forks/settings.ts";
+export { coldLabel, maxLive, maxReaders, maxWork, summarizeSession, type Summarize } from "./forks/settings.ts";
 export { NAMED_REF_MAX_CHARS, resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
 export { startCosts } from "./forks/price.ts";

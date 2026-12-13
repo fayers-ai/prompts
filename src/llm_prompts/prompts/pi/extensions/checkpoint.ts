@@ -13,12 +13,12 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { newPaceState, PACE_EVENT, paceNote, DEFAULT_PACE_MINUTES, type PaceSample } from "./pi-context/pace/note.ts";
-import { installedOr } from "./pi-context/installed.ts";
+import { newPaceState, PACE_EVENT, paceNote, type PaceSample } from "./pi-context/pace/note.ts";
+import { installedSetting } from "./pi-context/installed.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
 import { clickToOpen, forgetClick } from "./pi-context/click-open.ts";
-import { DEFAULT_GROWTH_TOKENS, foldRegion, growthTracker, sentText, textTokens, type Block, type Details, type Entry, type Message, type Projected } from "./pi-context/pace/growth.ts";
+import { foldRegion, growthTracker, sentText, textTokens, type Block, type Details, type Entry, type Message, type Projected } from "./pi-context/pace/growth.ts";
 import { bedrockForcesCache, EXPECTED_REMAINING_REQUESTS, rewindCosts, rewindShape, SUMMARY_TOKENS } from "./pi-context/pace/rewind-cost.ts";
 
 type Mark = { name: string; resultEntryId: string; callId: string };
@@ -158,9 +158,8 @@ function rawResults(messages: Message[]): string {
 
 export const SUMMARY_SLACK_TOKENS = 500;
 const DEFAULT_RESERVE_TOKENS = 16384;
-export const DEFAULT_CEILING_TOKENS = 160_000;
 
-const readLimits = () => ({ nudge: installedOr("nudgeTokens", DEFAULT_GROWTH_TOKENS), ceiling: installedOr("ceilingTokens", DEFAULT_CEILING_TOKENS), pace: installedOr("paceMinutes", DEFAULT_PACE_MINUTES), shape: installedOr("foldShape", "message") });
+const readLimits = () => ({ nudge: installedSetting("nudgeTokens"), ceiling: installedSetting("ceilingTokens"), pace: installedSetting("paceMinutes"), shape: installedSetting("foldShape") });
 
 export const MIN_RUN_CALLS = 5;
 
