@@ -756,6 +756,15 @@ def stub_ready_body_check(
 
 
 @pytest.fixture(autouse=True)
+def stub_ready_adr_check(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report no ADR change in `ready`, unless the test is marked `real_adr_check`."""
+    if not request.node.get_closest_marker("real_adr_check"):
+        set_contribute(monkeypatch, "touches_adr", lambda *_args: False)
+
+
+@pytest.fixture(autouse=True)
 def isolated_auto_update_state(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
