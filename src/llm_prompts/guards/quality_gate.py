@@ -10,6 +10,7 @@ from ..git.main_sync import run_git
 from .quality_eslint import eslint_findings
 from .quality_limits import limit_findings
 from .quality_ruff import ruff_findings
+from .quality_tautology import tautology_findings
 from .receipts import push_order
 
 LOGGER = logging.getLogger(__name__)
@@ -30,10 +31,15 @@ def _merge_base(toplevel: Path, upstream: str) -> str:
 def all_findings(
     cwd: str | Path, only: str | Path | None = None, base: str = "HEAD"
 ) -> list[str]:
-    """Return the ruff, eslint and size findings in the changed code of the repo at ``cwd``."""
+    """Return the ruff, eslint, size and tautological-test findings in the changed code of the repo at ``cwd``."""
     return [
         line
-        for check in (ruff_findings, eslint_findings, limit_findings)
+        for check in (
+            ruff_findings,
+            eslint_findings,
+            limit_findings,
+            tautology_findings,
+        )
         for line in check(cwd, only, base)
     ]
 
