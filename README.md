@@ -226,13 +226,14 @@
 | src/llm\_prompts/pi/cleanup/herdsman.py                                  |       19 |        0 |    100% |           |
 | src/llm\_prompts/pi/context\_settings.py                                 |       27 |        1 |     96% |       154 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
-| src/llm\_prompts/pi/fork\_limits.py                                      |      161 |        6 |     96% |144, 196, 240, 431, 445, 469 |
+| src/llm\_prompts/pi/fork\_limits.py                                      |      162 |        6 |     96% |145, 197, 241, 432, 446, 470 |
 | src/llm\_prompts/pi/limits/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/limits/measured.py                                   |       11 |        0 |    100% |           |
 | src/llm\_prompts/pi/limits/settings\_defaults.py                         |       20 |        1 |     95% |        48 |
 | src/llm\_prompts/pi/models.py                                            |       23 |        5 |     78% |15-16, 43-44, 46 |
 | src/llm\_prompts/pi/permission\_seed.py                                  |       28 |        0 |    100% |           |
 | src/llm\_prompts/pi/watchers/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
+| src/llm\_prompts/pi/watchers/extensions.py                               |        6 |        0 |    100% |           |
 | src/llm\_prompts/pi/watchers/migrate.py                                  |       64 |        3 |     95% |76, 105-106 |
 | src/llm\_prompts/pi/watchers/overlay.py                                  |       30 |        2 |     93% |    34, 43 |
 | src/llm\_prompts/prompts/shared/skills/eagle-vision/ev\_cli.py           |       79 |       49 |     38% |19-49, 62, 76, 90-92, 97, 102-145 |
@@ -429,7 +430,7 @@
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
 | tests/test\_filter\_findings\_script.py                                  |      109 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
-| tests/test\_fork\_limits.py                                              |      126 |        0 |    100% |           |
+| tests/test\_fork\_limits.py                                              |      141 |        0 |    100% |           |
 | tests/test\_frontends.py                                                 |       29 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      190 |        0 |    100% |           |
 | tests/test\_git\_graceful.py                                             |       24 |        0 |    100% |           |
@@ -523,7 +524,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **58386** | **1211** | **98%** |           |
+| **TOTAL**                                                                | **58408** | **1211** | **98%** |           |
 
 
 ## Setup coverage badge
