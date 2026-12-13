@@ -2,7 +2,7 @@
 const MAX_QUOTE_CHARS = 80
 const TYPED = ['composer', 'bridge']
 const LEADING_QUOTE = /^\s*(\p{Extended_Pictographic}[^\s>]*\s*)?>/u
-const ID_LINE = /^ {0,3}> ?#u(\d+)[ \t]*(?:\n|$)/gm
+const ID_LINE = /^ {0,3}(?:(\p{Extended_Pictographic}[^\s>]*)[ \t]*)?> ?#u(\d+)[ \t]*(?:\n|$)/gmu
 const FENCED = /(^ {0,3}```[^\n]*$[\s\S]*?(?:^ {0,3}```[ \t]*$|(?![\s\S])))/m
 
 const MARKER_WITH_TEXT = /^( {0,3}(?:\p{Extended_Pictographic}[^\s>]*[ \t]*)?)> ?#u(\d+)[ \t]+(?=\S)/gmu
@@ -54,7 +54,7 @@ const expandIds = (text) =>
     .map((part, i) =>
       i % 2
         ? part
-        : hideIds(part.replace(MARKER_WITH_TEXT, (_m, lead, id) => `> #u${id}\n\n${lead.trim() ? `${lead.trim()} ` : ''}`).replace(ID_LINE, (_line, id) => (quotes.has(id) ? `> ${quotes.get(id)}\n` : ''))),
+        : hideIds(part.replace(MARKER_WITH_TEXT, (_m, lead, id) => `> #u${id}\n\n${lead.trim() ? `${lead.trim()} ` : ''}`).replace(ID_LINE, (_line, lead, id) => `${quotes.has(id) ? `> ${quotes.get(id)}\n` : ''}${lead ? `${lead}\n` : ''}`)),
     )
     .join('')
 

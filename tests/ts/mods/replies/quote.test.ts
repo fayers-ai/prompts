@@ -45,6 +45,15 @@ test("a marker with the answer on its line shows the quote then the answer as pl
 	assert.equal(await s.draw("\u{1F6F0}\uFE0F > #u1 About that.", false), "> first ask\n\n\u{1F6F0}\uFE0F About that.");
 });
 
+test("a marker alone on its line after a leading emoji shows the quote then the emoji", async () => {
+	const s = await session();
+	await s.type("first ask");
+	await s.draw("Done.");
+	await s.type("second ask");
+	assert.equal(await s.draw("\u{1F6F0}\uFE0F > #u1\nAbout that.", false), "> first ask\n\u{1F6F0}\uFE0F\nAbout that.");
+	assert.equal(await s.draw("\u{1F6F0}\uFE0F > #u9\nAbout that.", false), "\u{1F6F0}\uFE0F\nAbout that.");
+});
+
 test("a message id written elsewhere in a reply is hidden, except in code", async () => {
 	const s = await session();
 	await s.type("first ask");
