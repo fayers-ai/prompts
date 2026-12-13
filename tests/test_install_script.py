@@ -95,7 +95,7 @@ def _registry() -> list[dict[str, str]]:
     entries: list[dict[str, str]] = json.loads(
         (Path(repos.__file__).parent.parent / "repos.json").read_text(encoding="utf-8")
     )["repos"]
-    return entries
+    return [entry for entry in entries if entry["package"] in repos.TOOLS]
 
 
 @pytest.fixture
