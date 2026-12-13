@@ -6,14 +6,15 @@ import { sharedSlotsDir } from "./slots.ts";
 import { type BridgeConfig, type BridgeOptions, describeMain, forwardedBridge, readBridgeConfig, serveBridge, writeLeadPrefix } from "../bridge.ts";
 import { COLD_CARD, declaredRole, readHandshake, readOnlyMcp, type Role, withReadMcp, WRITER_RULES } from "../roles.ts";
 import { cacheRetentionOf, type ForkMode, MEMBERS_FILE, registryOf, type Run, sessionFileOf } from "../registry.ts";
-import { RpcChild, type Turn } from "../runner.ts";
+import { installedSetting } from "../installed.ts";
+import { RpcChild, type Turn, type Usage } from "../runner.ts";
 import { stateDir } from "../state/dir.ts";
 import { coldKey, resumeKey, warmUp } from "./cache/warmup.ts";
 import { coldArgs } from "./cold/skills.ts";
 import { FINISHED_MARK, forkSettings, SUMMARY_USAGE_FILE } from "./settings.ts";
 import { jsonl, keepSession, permissionParent, relayDialog, stubRole } from "./stub.ts";
 import { rehomeSession } from "./session.ts";
-import { readText } from "./report.ts";
+import { firstMissNote, readText } from "./report.ts";
 import { detach } from "../../core/detached.js";
 import { deltaLine, FORK_TURN_EVENT } from "../../core/watcher/index.js";
 
@@ -68,7 +69,7 @@ export type DelegateOptions = {
 };
 
 /** Runs the role's session on a copy of the given entries with main's model, thinking level and directory, or as a cold worker with `model`, and returns its first turn. */
-export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, { role, mode, name, entries = [], message, signal, command, runId = newRunId(), model, mcp, forward, worktree, repo, cwd, files = stateDir(undefined, randomUUID()), resume, stagger, stub, keep, continuable, onChild, onWarmup, onTurn }: DelegateOptions): Promise<Turn & Pick<Run, "lastRequestAt" | "context">> {
+export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, { role, mode, name, entries = [], message, signal, command, runId = newRunId(), model, mcp, forward, worktree, repo, cwd, files = stateDir(undefined, randomUUID()), resume, stagger, stub, keep, continuable, onChild, onWarmup, onTurn }: DelegateOptions): Promise<Turn & Pick<Run, "lastRequestAt" | "context"> & { cacheMiss?: string }> {
 	if (!ctx.model) throw new Error("Cannot start a delegate without a model.");
 	const session = resume && model ? sessionFileOf(files, true) : undefined;
 	if (resume && model && !session) throw new Error("The cold worker's session is gone.");
@@ -116,6 +117,8 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		});
 		onChild?.(child);
 		const last: Pick<Run, "lastRequestAt" | "context"> = {};
+		let first: Usage | undefined;
+		let waited = false;
 		const turnLines: string[] = [];
 		child.watch((record) => {
 			const line = record.type === "message_end" && record.message && deltaLine(record.message);
@@ -123,11 +126,12 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 			if (record.type === "agent_settled" && turnLines.length) { const turn = turnLines.splice(0).join("\n"); detach(() => pi.events.emit(FORK_TURN_EVENT, { fork: name, turn }))(); }
 			if (record.type !== "message_end" || record.message?.role !== "assistant") return;
 			const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = record.message.usage ?? {};
+			first ??= record.message.usage;
 			Object.assign(last, { lastRequestAt: Date.now(), context: input + output + cacheRead + cacheWrite });
 			warmed?.();
 		});
 		const prefix = resume ? stagger && resumeKey(files, Boolean(model)) : model && coldKey(model, stubRole(role).name, stubRole(role).skills, main ?? route);
-		if (prefix) warmed = await warmUp(prefix, onWarmup, signal);
+		if (prefix) warmed = await warmUp(prefix, (waiting) => { waited ||= waiting; onWarmup?.(waiting); }, signal);
 		const roleChanged = started !== undefined && !started.stub && started.role.name !== role.name;
 		const announced = mode === "cold" || roleChanged;
 		const roleChange = roleChanged ? `Your role is now ${role.name}. Earlier role instructions no longer apply.` : "";
@@ -136,7 +140,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		const intro = stub ? undefined : !model && !resume ? role.card : announced ? [roleChange, role.duty, where, coldWriter && readText(path.join(agentDir, WRITER_RULES))].filter(Boolean).join("\n\n") : undefined;
 		const turn = await child.prompt(intro ? `${intro}\n\n${message}` : message);
 		await onTurn?.(turn);
-		return { ...turn, ...last };
+		return { ...turn, ...last, cacheMiss: firstMissNote(first, waited, installedSetting("cacheMissTokens")) };
 	} finally {
 		warmed?.();
 		await child?.close();
