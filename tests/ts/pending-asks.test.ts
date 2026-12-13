@@ -3,11 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { initTheme } from "@earendil-works/pi-coding-agent";
-import { loadExtension, makeEvents, renderWidget, tempDir } from "./helpers.ts";
+import { forksAgentDir, loadExtension, makeEvents, renderWidget, tempDir } from "./helpers.ts";
 import { load as loadWork } from "./work/helpers.ts";
 
-async function load(pi?: object) {
-	const ext = await loadExtension("pending-asks", { pi });
+async function load(pi?: object, forks?: object) {
+	const ext = await loadExtension("pending-asks", { pi, agentDir: forks ? forksAgentDir(forks) : undefined });
 	const widgets: [string, unknown][] = [];
 	const entries = () => ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data }));
 	const ctx = ext.makeCtx({
@@ -21,6 +21,14 @@ const options = [{ title: "Nova", description: "short and bright" }, { title: "V
 const openIds = (ext: Awaited<ReturnType<typeof load>>["ext"]) => ext.module.openAsks(ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data }))).map((ask: any) => ask.id);
 
 describe("pending asks", () => {
+	test("an add past the pending cap is refused with a hold-or-decide message", async () => {
+		const { ext, ctx } = await load();
+		for (let n = 0; n < 10; n++) await ext.callTool("asks", { action: "add", text: `q${n}`, options }, ctx);
+		await assert.rejects(ext.callTool("asks", { action: "add", text: "one too many", options }, ctx), /10 asks already wait.*Hold this ask.*decide it yourself/);
+		await ext.callTool("asks", { action: "resolve", id: "a1" }, ctx);
+		assert.match((await ext.callTool("asks", { action: "add", text: "fits now", options }, ctx)).content[0].text, /pinned/);
+	});
+
 	test("add then resolve folds the queue and updates the widget", async () => {
 		const { ext, ctx, lastWidget } = await load();
 		assert.match((await ext.callTool("asks", { action: "add", text: "pick a name", options }, ctx)).content[0].text, /a1 pinned/);
@@ -254,7 +262,7 @@ describe("pending asks", () => {
 	});
 
 	test("the widget stays within pi's ten line cap", async () => {
-		const { ext, ctx, lastWidget } = await load();
+		const { ext, ctx, lastWidget } = await load(undefined, { maxPendingAsks: 20 });
 		for (let n = 1; n <= 12; n++) await ext.callTool("asks", { action: "add", text: `question ${n}?`, options }, ctx);
 		const lines = lastWidget()!;
 		assert.equal(lines.length, 10);

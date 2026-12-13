@@ -1852,6 +1852,8 @@ class TestPiAgents:
         assert json.loads(limits_path.read_text()) == {
             "afkFactor": 1.0,
             "afkMaxWork": 10,
+            "maxPendingAsks": 10,
+            "afkMaxPendingAsks": 5,
             "maxReaders": 10,
             "maxWork": 3,
             "maxFileLines": 400,
@@ -1872,6 +1874,8 @@ class TestPiAgents:
         assert json.loads(limits_path.read_text()) == {
             "afkFactor": 1.0,
             "afkMaxWork": 10,
+            "maxPendingAsks": 10,
+            "afkMaxPendingAsks": 5,
             "maxLive": 3,
             "maxReaders": 10,
             "maxWork": 5,

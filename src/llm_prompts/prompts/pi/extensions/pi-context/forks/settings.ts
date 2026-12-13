@@ -51,6 +51,9 @@ export const maxReaders = (agentDir = getAgentDir()) => afkScaled(installedLimit
 /** The most user asks in progress at once in session `sessionId` in `cwd`: `maxWork` for `cwd` of the installed `pi-context/forks.json`, or `afkMaxWork` while that session is AFK, when each is a positive integer, else the default. */
 export const maxWork = (agentDir = getAgentDir(), cwd?: string, sessionId?: string) => sessionId !== undefined && afkActive(agentDir, sessionId) ? installedLimit("afkMaxWork", settingDefault("afkMaxWork"), agentDir) : installedLimit("maxWork", settingDefault("maxWork"), agentDir, cwd);
 
+/** The most pinned asks that wait on the user at once in session `sessionId`: `maxPendingAsks` of the installed `pi-context/forks.json`, or `afkMaxPendingAsks` while that session is AFK, when each is a positive integer, else the default. */
+export const maxPendingAsks = (agentDir = getAgentDir(), sessionId?: string) => installedLimit(sessionId !== undefined && afkActive(agentDir, sessionId) ? "afkMaxPendingAsks" : "maxPendingAsks", settingDefault(sessionId !== undefined && afkActive(agentDir, sessionId) ? "afkMaxPendingAsks" : "maxPendingAsks"), agentDir);
+
 function installedLimit(key: string, fallback: number, agentDir: string, cwd?: string): number {
 	const limit = installedValue(key, agentDir, cwd);
 	return Number.isInteger(limit) && (limit as number) > 0 ? (limit as number) : fallback;

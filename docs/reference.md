@@ -150,7 +150,7 @@ no_yap = true
 
 ### Work limit
 
-In pi, each session works on at most this many of your asks at once and queues the rest (default 3, or `max_work` under `[afk]` while that session is AFK, default 10). Every turn lists each ask marked doing with no live fork or background process. Each work reply and the work note also flag a doing ask whose forks all finished, and a waiting ask with a fork that finished since it waited:
+In pi, each session works on at most this many of your asks at once and queues the rest (default 3, or `max_work` under `[afk]` while that session is AFK, default 10). The `asks` tool refuses a new pinned ask once `max_pending` under `[asks]` asks wait on you (default 10, or `max_pending_asks` under `[afk]` while that session is AFK, default 5). Its message tells the lead to hold the ask or decide it. Every turn lists each ask marked doing with no live fork or background process. Each work reply and the work note also flag a doing ask whose forks all finished, and a waiting ask with a fork that finished since it waited:
 
 ```toml
 [work]
