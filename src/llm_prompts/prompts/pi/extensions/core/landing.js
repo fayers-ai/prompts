@@ -330,6 +330,8 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if (reason) return escalate(reason);
 		const checkout = checkoutOf(tree);
 		if ((await gitOut(checkout, "rev-list", "--count", `${tree.base}..HEAD`)) === "0") return { state: "landed", note: await cleanup(tree) };
+		const tracked = (await git(tree.repo, "rev-parse", "--abbrev-ref", `${tree.base}@{upstream}`)).out.trim();
+		if (tracked.startsWith(`${PUSH_REMOTE}/`)) return escalate(`${tree.base} tracks ${tracked}, so landing there leaves commits on no remote. The fork keeps ${tree.branch}. Give the fork a branch to land it`);
 		if (signal?.aborted) return escalate(CANCELLED);
 		const fetched = await run(tree.repo, ["fetch", "-q", checkout, "HEAD"], signal);
 		if (fetched.code) return escalate(`could not fetch ${tree.branch} from ${checkout}: ${fetched.out.trim()}`);
