@@ -10,6 +10,8 @@ import time
 from collections.abc import Callable
 from typing import Any, NoReturn
 
+from llm_prompts.git import graceful
+
 TRANSIENT_FAILURE = re.compile(
     r"could not resolve host|failed to connect|couldn't connect|connection reset|connection refused"
     r"|connection timed out|operation timed out|early eof|rpc failed|tls handshake"
@@ -76,6 +78,8 @@ def run_with_retries(
         kwargs.setdefault("stdin", subprocess.DEVNULL)
 
     def call() -> subprocess.CompletedProcess[str]:
+        if argv[0] == "git" and kwargs.get("timeout") is not None:
+            return _run_git_gracefully(argv, kwargs)
         return subprocess.run(argv, check=True, **kwargs)
 
     try:
@@ -86,3 +90,18 @@ def run_with_retries(
         return subprocess.CompletedProcess(
             argv, error.returncode, error.stdout, error.stderr
         )
+
+
+def _run_git_gracefully(
+    argv: list[str], kwargs: dict[str, Any]
+) -> subprocess.CompletedProcess[str]:
+    """Run a git call that, on timeout, stops with SIGTERM first so git removes its ``index.lock``."""
+    result = graceful.run(
+        argv,
+        timeout=kwargs["timeout"],
+        stdin_text=kwargs.get("input"),
+        env=kwargs.get("env"),
+        text=True,
+    )
+    result.check_returncode()
+    return result
