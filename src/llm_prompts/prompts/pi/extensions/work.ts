@@ -1,5 +1,5 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `llm-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead to pin an ask for the user's approval once two reads in a row show it at the same head. A merge alone does not start the lead's turn.
-// Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in one of these repos and has no linked issue is refused with the `work link` fix, `work add` adds a note naming it, and the work note lists such asks. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
+// Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. issueRepos in pi-context/forks.json (from `issue_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in one of these repos and has no linked issue is refused with the `work link` fix, `work add` without an issue ref refuses it the same way, and the work note lists such asks. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
 // Keys: ctrl+shift+l expands or collapses the work list, collapsed by default to one line that names the asks waiting on approval and with failed CI.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -354,12 +354,14 @@ export default function (pi: ExtensionAPI) {
 					const status = active(rows) < cap ? "doing" : "queued";
 					const resolved = params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined;
 					const link = resolved instanceof Promise ? await resolved : resolved;
-					rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() });
+					const added: WorkRow = { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() };
+					const missing = missingIssueNote(added, ctx.cwd);
+					if (missing) throw new Error(`${missing} Or add it with ref <owner/repo>#<n> and kind issue.`);
+					rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, added);
 					save();
 					const note = link ? await verify(link, true, `. ${key} was added without the link`) : "";
 					if (link) await refreshLinks(ctx, { force: true, wake: false });
-					const missing = missingIssueNote(rows.find((added) => added.key === key)!, ctx.cwd);
-					return reply(`${status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key)}${note}${missing && `\n${missing}`}`);
+					return reply(`${status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key)}${note}`);
 				}
 				const source = row || params.action === "wait" || params.action === "move" ? undefined : endedWork(ctx).find((ended) => ended.rows.some((candidate) => candidate.key === key && candidate.status !== "done"));
 				if (source) {
@@ -422,7 +424,7 @@ export default function (pi: ExtensionAPI) {
 				const unread = params.action === "wait" && params.on === "pr" ? firstUnread(row.links) : undefined;
 				if (unread) throw new Error(`${key}: could not read ${unread.ref} yet, retry \`work wait ${key} on pr\``);
 				const keep = "keep the ask doing with a fork on it, or `work drop` it.";
-				const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && !issuesWaitable(row.links) && `${key} needs linked PRs or other change links that all read open or merged. \`work link ${key} <ref>\`, then \`work wait ${key} on pr\`, or unlink a closed one, first. Where another ask's change carries its fix, \`work drop\` it and give its goal to that ask's fork. Else ${keep}` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait, ${keep}`);
+				const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && !issuesWaitable(row.links) && `${key} needs linked PRs or other change links that all read open or merged. \`work link ${key} <ref>\`, then \`work wait ${key} on pr\`, or unlink a closed one, first. Where another ask's change carries its fix, \`work drop\` it and give its goal to that ask's fork. Else ${keep}` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait. Where the ask waits on another ask's fix, not the user, \`work link ${key} <owner/repo>#<n> pr\`, then \`work wait ${key} on pr\`, or \`work drop\` it and give its goal to that ask's fork. Else ${keep}`);
 				if (refusal) throw new Error(refusal);
 				if (params.action === "drop" && dropped.add(key)) rows.splice(rows.indexOf(row), 1);
 				else if (params.action === "start") {
