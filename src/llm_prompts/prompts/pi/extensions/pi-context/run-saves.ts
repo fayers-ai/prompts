@@ -31,7 +31,7 @@ export class RunSaves {
 }
 
 /** The latest state of each own run. A whole record replaces the one before it. A delta record, or an unmarked record without a name, merges into it. */
-export function savedRuns(entries: { type: string; customType?: string; data?: unknown }[], type: string, saves: RunSaves, own = isOwnRun): Map<string, Run> {
+export function savedRuns(entries: readonly { type: string; customType?: string; data?: unknown }[], type: string, saves: RunSaves, own = isOwnRun): Map<string, Run> {
 	const latest = new Map<string, Run>();
 	for (const entry of entries) {
 		if (entry.type !== "custom" || entry.customType !== type) continue;

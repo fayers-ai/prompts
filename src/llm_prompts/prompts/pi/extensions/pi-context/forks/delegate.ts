@@ -30,7 +30,7 @@ export type DelegateOptions = {
 	/** How the delegate starts. */
 	mode: ForkMode;
 	name: string;
-	entries?: SessionEntry[];
+	entries?: readonly SessionEntry[];
 	message: string;
 	signal?: AbortSignal;
 	command?: string[];

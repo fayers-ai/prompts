@@ -1,6 +1,7 @@
 // Lets a main session schedule its own wakeup: after a delay the saved prompt arrives as a follow-up message and starts a turn. Wakeups are saved in the session, so a resumed session restores them and an overdue one fires once on restore.
 // Commands: /wakeups [cancel <id>] (lists the pending wakeups, or cancels one)
 // Env: PI_CONTEXT_CHILD (a delegate, which gets no wakeup tool)
+import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { detach } from "../core/detached.js";
@@ -10,7 +11,7 @@ const [MIN_DELAY_SECONDS, MAX_DELAY_SECONDS, MAX_PENDING] = [60, 3600, 10];
 type Wakeup = { id: string; at: number; prompt: string; owner: string };
 type WakeupData = { action: "add"; wakeup: Wakeup } | { action: "clear"; id: string };
 type Entry = { type: string; customType?: string; data?: WakeupData };
-const pendingWakeups = (entries: Entry[], owner: string): Wakeup[] => {
+const pendingWakeups = (entries: readonly Entry[], owner: string): Wakeup[] => {
 	const pending = new Map<string, Wakeup>();
 	for (const entry of entries) {
 		if (entry.type !== "custom" || entry.customType !== ENTRY_TYPE || !entry.data) continue;
@@ -75,7 +76,7 @@ export default function (pi: ExtensionAPI) {
 	};
 	const restore = (ctx: Pick<ExtensionContext, "sessionManager">) => {
 		clearAll();
-		const branch = ctx.sessionManager.getBranch() as unknown as Entry[];
+		const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 		for (const wakeup of pendingWakeups(branch, ctx.sessionManager.getSessionId())) arm(wakeup);
 	};
 

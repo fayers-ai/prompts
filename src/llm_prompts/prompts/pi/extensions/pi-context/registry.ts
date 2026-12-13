@@ -402,19 +402,19 @@ export function registryOf(): Registry {
 /** The registry when pi-context is loaded, without creating one. */
 export const forkRegistry = (): Registry | undefined => (globalThis as { [KEY]?: Registry })[KEY];
 
-export type Start = { mode: ForkMode; entries?: SessionEntry[]; message: string; model?: string; converted?: "re-seeded" | "cold" };
+export type Start = { mode: ForkMode; entries?: readonly SessionEntry[]; message: string; model?: string; converted?: "re-seeded" | "cold" };
 
 export type Claim = Start & {
 	run?: Run;
 	/** The lead's current branch as a seed, and its context size in tokens. */
-	lead: () => { entries: SessionEntry[]; tokens: number };
+	lead: () => { entries: readonly SessionEntry[]; tokens: number };
 	/** Whether a warm copy of `tokens` of context costs no more than a cold start on a summary. */
 	warmCheaper: (tokens: number) => boolean;
 	/** The model a converted cold fork runs on, without which it stays warm. */
 	coldModel?: string;
 	/** A queued resume whose cache expired starts cold with a summary when it holds more tokens than this. */
 	idleResumeTokens?: number;
-	summarize: (entries: SessionEntry[]) => Promise<string>;
+	summarize: (entries: readonly SessionEntry[]) => Promise<string>;
 	/** The cold fork's message, with the task's named refs rebuilt, given the summary of its seed. */
 	coldMessage: (summary: string) => string;
 	now?: number;

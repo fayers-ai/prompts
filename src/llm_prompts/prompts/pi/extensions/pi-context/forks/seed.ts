@@ -9,7 +9,7 @@ const holdsCall = (entry: SessionEntry, toolCallId: string) =>
 const SAVED_STATE = new Set(["hide-tools", "pending-asks"]);
 
 /** The entries before the assistant message holding the call, from the last compaction's first kept entry: what the lead's model saw in the last request. The saved state pi and the extensions read from before it stays, chained ahead of them: the system messages that record the tool loadout, tool visibility, pending asks, and each capped result a kept entry names. */
-export function seedEntries(branch: SessionEntry[], toolCallId: string): SessionEntry[] {
+export function seedEntries(branch: readonly SessionEntry[], toolCallId: string): readonly SessionEntry[] {
 	const at = branch.findIndex((entry) => holdsCall(entry, toolCallId.split("/")[0]));
 	const sent = at < 0 ? branch : branch.slice(0, at);
 	const compaction = [...sent].reverse().find((entry) => entry.type === "compaction");
@@ -25,12 +25,12 @@ export function seedEntries(branch: SessionEntry[], toolCallId: string): Session
 }
 
 type CappedEntry = SessionEntry & { type: "custom"; customType: string; data?: { ref: string; text: string } };
-const cappedText = (entries: SessionEntry[], ref: string) => (entries as CappedEntry[]).filter((entry) => entry.type === "custom" && entry.customType === "result-cap" && entry.data?.ref === ref).at(-1)?.data?.text;
+const cappedText = (entries: readonly SessionEntry[], ref: string) => (entries as readonly CappedEntry[]).filter((entry) => entry.type === "custom" && entry.customType === "result-cap" && entry.data?.ref === ref).at(-1)?.data?.text;
 
 export const NAMED_REF_MAX_CHARS = 20_000;
 
 /** `text` with the text of each of the lead's result refs it names appended, up to `NAMED_REF_MAX_CHARS` each, so the fork can read them. Refs the fork's copied session `seen` already holds stay out. */
-export function withNamedRefs(branch: SessionEntry[], text: string, seen: SessionEntry[] = []): string {
+export function withNamedRefs(branch: readonly SessionEntry[], text: string, seen: readonly SessionEntry[] = []): string {
 	const named = [...new Set(text.match(/\b(?:rc|fold)-[\w-]+(?:\/\d+)?/g) ?? [])];
 	const appended = named.flatMap((ref) => {
 		const full = cappedText(seen, ref) === undefined ? cappedText(branch, ref) : undefined;

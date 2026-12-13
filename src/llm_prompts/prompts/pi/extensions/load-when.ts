@@ -66,7 +66,7 @@ function coldDelegate(): boolean {
 }
 
 function sentRules(ctx: ExtensionContext): Set<string> {
-	const branch = branchOf(ctx.sessionManager) as Entry[];
+	const branch = branchOf(ctx.sessionManager) as readonly Entry[];
 	const compaction = [...branch].reverse().find((entry) => entry.type === "compaction");
 	const kept = compaction ? branch.slice(Math.max(0, branch.findIndex((entry) => entry.id === compaction.firstKeptEntryId))) : branch;
 	return new Set(kept.flatMap((entry) => (entry.type === "custom_message" && entry.customType === CUSTOM_TYPE && entry.details?.rule ? [entry.details.rule] : [])));

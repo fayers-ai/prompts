@@ -87,12 +87,12 @@ function listShape(list: Rows, ref: string, cap: number): string {
 
 type Stored = { type: string; customType?: string; data?: { ref: string; text: string } };
 
-const lookup = (ctx: ExtensionContext, ref: string) => (branchOf(ctx.sessionManager) as Stored[]).filter((entry) => entry.customType === "result-cap" && entry.data?.ref === ref).at(-1)?.data;
+const lookup = (ctx: ExtensionContext, ref: string) => (branchOf(ctx.sessionManager) as readonly Stored[]).filter((entry) => entry.customType === "result-cap" && entry.data?.ref === ref).at(-1)?.data;
 
 /** The `Unknown ref` error, naming the known refs that share the prefix of `ref` up to its last `/`. */
 function unknownRef(ctx: ExtensionContext, ref: string) {
 	const prefix = ref.slice(0, ref.lastIndexOf("/") + 1);
-	const known = prefix ? [...new Set((branchOf(ctx.sessionManager) as Stored[]).flatMap((entry) => (entry.customType === "result-cap" && entry.data?.ref.startsWith(prefix) ? [entry.data.ref] : [])))] : [];
+	const known = prefix ? [...new Set((branchOf(ctx.sessionManager) as readonly Stored[]).flatMap((entry) => (entry.customType === "result-cap" && entry.data?.ref.startsWith(prefix) ? [entry.data.ref] : [])))] : [];
 	return reply(`Unknown ref ${ref}${known.length ? `. Known refs with prefix ${prefix}: ${known.join(", ")}` : ""}`, true);
 }
 
