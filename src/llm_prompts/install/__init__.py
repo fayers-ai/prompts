@@ -34,7 +34,7 @@ from urllib.request import url2pathname
 
 from jinja2 import TemplateError
 
-from llm_prompts import telemetry_core
+from llm_prompts import frontends, telemetry_core
 from llm_prompts.claude_models import catalogue
 from llm_prompts.common import console
 from llm_prompts.common.colors import paint
@@ -89,6 +89,7 @@ from llm_prompts.render.template import (
     substitute_variables,
 )
 from llm_prompts.size.prompt_lint import CHECKS
+from .dirs import build_dirs
 from .permissions import (
     _claude_default_permissions as _claude_default_permissions,
     _seed_claude_permissions,
@@ -285,36 +286,14 @@ def _get_dirs() -> dict[str, dict[str, Path]]:
     Returns:
         Mapping of agent names to their content directories.
     """
-    home = user_home()
-    pi_agent = _pi_agent_dir()
-    opencode = _opencode_config_dir()
-    return {
-        "kiro": {
-            "rules": home / ".kiro" / "steering",
-        },
-        "claude-code": {
-            "rules": home / ".claude" / "rules",
-            "agents": home / ".claude" / "agents",
-        },
-        "codex": {
-            "rules": home / ".codex",
-            "skills": home / ".codex" / "skills",
-        },
-        "antigravity": {
-            "rules": home / ".gemini" / "config",
-            "skills": home / ".gemini" / "config" / "skills",
-        },
-        "opencode": {
-            "rules": opencode,
-            "skills": opencode / "skills",
-        },
-        "pi": {
-            "rules": pi_agent,
-            "skills": pi_agent / "skills",
-            "agents": pi_agent / "agents",
-            "workflows": pi_agent / "prompts",
-        },
-    }
+    # Core defines only each frontend's default path under the home directory.
+    # The user's environment overrides (pi and opencode honour one) are not
+    # part of a frontend definition, so they are applied here.
+    return build_dirs(
+        user_home(),
+        frontends.load(),
+        {"pi": _pi_agent_dir(), "opencode": _opencode_config_dir()},
+    )
 
 
 def content_subdirs(agent_name: str) -> list[str]:
@@ -329,23 +308,36 @@ def content_subdirs(agent_name: str) -> list[str]:
     return [s for s in ("rules", "workflows") if s in _get_dirs()[agent_name]]
 
 
-def _skills_parent(dirs: dict[str, dict[str, Path]], agent: str) -> Path:
-    """Return the directory whose ``skills`` subdir holds an agent's skills.
+def _skills_dir(dirs: dict[str, dict[str, Path]], agent: str) -> Path:
+    """Return the directory that holds an agent's skills.
 
-    Agents with an explicit ``skills`` destination (e.g. codex) use its parent;
-    others derive it from the ``rules`` directory's parent.
+    Uses the agent's explicit ``skills`` destination, else a ``skills`` sibling
+    of the ``rules`` directory.
 
     Args:
         dirs: Destination directory mapping from ``_get_dirs``.
         agent: Agent name.
 
     Returns:
-        Parent directory that contains the agent's ``skills`` subdirectory.
+        The agent's skills directory.
     """
     agent_dirs = dirs[agent]
     if "skills" in agent_dirs:
-        return agent_dirs["skills"].parent
-    return agent_dirs["rules"].parent
+        return agent_dirs["skills"]
+    return agent_dirs["rules"].parent / "skills"
+
+
+def _skill_targets(dirs: dict[str, dict[str, Path]], targets: list[str]) -> list[str]:
+    """Return the targets whose frontend has a skills destination.
+
+    Args:
+        dirs: Destination directory mapping from ``_get_dirs``.
+        targets: Active target names.
+
+    Returns:
+        The targets that install skills, in the given order.
+    """
+    return [t for t in targets if "skills" in dirs.get(t, {})]
 
 
 def _get_cline_symlinks() -> list[Path]:
@@ -1046,14 +1038,34 @@ class _PiAgent(_CodexAgent):
 
 
 REMOVED_AGENTS = ("cline", "copilot")
-AGENT_CLASSES: dict[str, type[_Agent]] = {
-    "kiro": _Agent,
+# Only frontends with their own install behaviour are listed. Every other
+# frontend core defines, such as kiro, installs through the plain ``_Agent``.
+_AGENT_BEHAVIOURS: dict[str, type[_Agent]] = {
     "claude-code": _ClaudeAgent,
     "codex": _CodexAgent,
     "antigravity": _AntigravityAgent,
     "opencode": _OpencodeAgent,
     "pi": _PiAgent,
 }
+
+
+def _agent_classes() -> dict[str, type[_Agent]]:
+    """Map every frontend name to its behaviour class.
+
+    A frontend that core defines without a behaviour class installs as a plain agent.
+
+    Returns:
+        The classes. An overlay that cannot load leaves the known agents, so
+        the installer's own refusal for it still runs.
+    """
+    try:
+        names = frontends.names()
+    except ImportError:
+        names = tuple(_AGENT_BEHAVIOURS)
+    return {name: _AGENT_BEHAVIOURS.get(name, _Agent) for name in names}
+
+
+AGENT_CLASSES = _agent_classes()
 
 # Frontmatter keys consumed by the installer's own gating logic
 # (_passes_gate, _targets_agent), with their per-target overrides.
@@ -1985,7 +1997,7 @@ def _accepts_skill(skill_path: Path, agent_name: str) -> bool:
 
 def _install_skills(
     candidate_dirs: list[Path],
-    skills_parent: Path,
+    skills_dir: Path,
     agent_name: str,
     vars_path: Path,
     skip_set: Container[Path] = frozenset(),
@@ -1995,7 +2007,7 @@ def _install_skills(
 
     Args:
         candidate_dirs: Source skills directories in priority order (first wins).
-        skills_parent: Parent directory whose ``skills`` subdir receives the
+        skills_dir: Directory that receives the
             materialized skill directories.
         agent_name: Target agent name, used to apply the requires-gate and
             ``targets``/``exclude_targets`` checks.
@@ -2006,7 +2018,7 @@ def _install_skills(
     Returns:
         Set of installed skill names.
     """
-    dest_root = skills_parent / "skills"
+    dest_root = skills_dir
 
     log("debug", "[shared] Installing skills...")
     managed: set[str] = set()
@@ -2032,7 +2044,7 @@ def _install_skills(
 
 def _install_plugin_skills(
     skill_pairs: list[tuple[str, Path, dict[str, str]]],
-    skills_parent: Path,
+    skills_dir: Path,
     agent_name: str,
     already_managed: set[str],
 ) -> set[str]:
@@ -2047,7 +2059,7 @@ def _install_plugin_skills(
     Args:
         skill_pairs: ``(name, source_dir, overrides)`` triples from plugin
             discovery, in config order.
-        skills_parent: Parent directory whose ``skills`` subdir receives symlinks.
+        skills_dir: Directory that receives symlinks.
         agent_name: Target agent name, for the requires-gate and
             ``targets``/``exclude_targets`` checks.
         already_managed: Skill names already installed this run (built-in or
@@ -2056,7 +2068,7 @@ def _install_plugin_skills(
     Returns:
         Set of installed plugin skill names.
     """
-    dest_root = skills_parent / "skills"
+    dest_root = skills_dir
     managed: set[str] = set()
     seen: set[str] = set()
     for name, src_dir, overrides in skill_pairs:
@@ -3662,7 +3674,7 @@ def _kiro_resources() -> list[str]:
     """
     dirs = _get_dirs()
     steering = dirs["kiro"]["rules"]
-    skills = steering.parent / "skills"
+    skills = dirs["kiro"]["skills"]
     return [
         f"file://{steering}/**/*.md",
         f"skill://{skills}/**/SKILL.md",
@@ -5553,7 +5565,12 @@ def main(
     clear_read_cache()
     pi_models.catalogue.cache_clear()
     root_dir = prompts_dir("llm_prompts")
-    dirs = _get_dirs()
+
+    try:
+        dirs = _get_dirs()
+    except ImportError as error:
+        log("error", f"Cannot load the installed overlays' frontends: {error}")
+        return "install_failed"
 
     overlay_dirs = record_internal_sources(_discover_overlay_paths())
     _validate_rule_conditions(root_dir, overlay_dirs)
@@ -5692,17 +5709,8 @@ def main(
             plugin_skill_pairs.append((name, src, overrides))
 
     review_targets: list[str] = []
-    for skill_agent in (
-        "kiro",
-        "claude-code",
-        "codex",
-        "antigravity",
-        "opencode",
-        "pi",
-    ):
-        if skill_agent not in active_targets:
-            continue
-        skills_parent = _skills_parent(dirs, skill_agent)
+    for skill_agent in _skill_targets(dirs, active_targets):
+        skills_dir = _skills_dir(dirs, skill_agent)
         skill_dirs = [
             *(d / "shared" / "skills" for d in overlay_dirs),
             root_dir / "shared" / "skills",
@@ -5712,14 +5720,14 @@ def main(
         with _target_scope(skill_agent):
             managed = _install_skills(
                 skill_dirs,
-                skills_parent,
+                skills_dir,
                 skill_agent,
                 all_agents[skill_agent].vars_path(),
                 skip_by_agent.get(skill_agent, frozenset()),
                 previous_manifest,
             )
             plugin_managed = _install_plugin_skills(
-                plugin_skill_pairs, skills_parent, skill_agent, managed
+                plugin_skill_pairs, skills_dir, skill_agent, managed
             )
         managed |= plugin_managed
         if skill_agent == "claude-code":
@@ -5730,12 +5738,11 @@ def main(
                     root_dir / "claude-code" / "mods",
                     *(d / "claude-code" / "mods" for d in overlay_dirs),
                 ],
-                skills_parent / "skills",
+                skills_dir,
                 set(previous_manifest.get("claude-code", {}).get("files", [])),
                 root_dir / "pi" / "extensions" / _SHARED_CORE_DIR,
                 managed,
             )
-        skills_dir = skills_parent / "skills"
         skill_owner.prune(skills_dir, managed, _record_change, only is None and trusted)
         _check_unmanaged(skills_dir, managed, f"{skill_agent} skills", is_dir=True)
         installed_files[skill_agent].extend(
@@ -6154,9 +6161,6 @@ def get_managed_dirs() -> list[Path]:
             if key in ("codex", "antigravity", "opencode", "pi") and subdir == "rules":
                 continue
             managed.add(subdir_path)
-        if key in ("kiro", "claude-code"):
-            parent = next(iter(value.values())).parent
-            managed.add(parent / "skills")
     return sorted(managed)
 
 
@@ -6201,7 +6205,7 @@ def get_source_for_managed_file(path: str) -> str | None:
                 source = _collect_sources(agent).get(f"{subdir}/{dest.name}")
                 if source is not None:
                     return str(source)
-        skills_dir = _skills_parent(dirs, agent) / "skills"
+        skills_dir = _skills_dir(dirs, agent)
         if skills_dir in dest.parents:
             relative = dest.relative_to(skills_dir)
             source = _collect_sources(agent).get(f"skills/{relative.parts[0]}")
