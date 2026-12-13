@@ -1,7 +1,7 @@
 // The watcher registry: the built-in watchers and the custom ones of pi-context/forks.json, the call each joins and the turns each skips. Keep it free of pi imports.
 
 /**
- * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], actions: string[], dry: boolean, trigger: "turn" | "user_message", skip?: string, after?: string, task?: string, afkQuiet?: boolean, run?: number, act?: string, userQuotes?: boolean }} Watcher
+ * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], actions: string[], dry: boolean, trigger: "turn" | "user_message", skip?: string, after?: string, task?: string, afkQuiet?: boolean, run?: number, act?: string, userQuotes?: boolean, followUpOnly?: string[] }} Watcher
  * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, its model and budget setting names, the custom type of the session entry that saves its findings, if any, whether its findings wake an idle lead, the names of the context sources it reads, and whether its call is its own, not shared with other watchers on its model.
  * An `afkQuiet` watcher is not watching while its session is AFK, and a watcher with a `run` is asked only once that many user turns passed since its session start or its last finding.
  * A dry watcher logs each action as "would: ..." and takes none, and a turn whose delta matches its `skip` pattern is not watched.
@@ -52,6 +52,7 @@ const BUILT_IN = [
 		lists: ["memory_candidates", "new_work"],
 		labels: { memory_candidates: "memory candidate", new_work: "new work" },
 		sessionEntry: "memory-candidates",
+		followUpOnly: ["new_work"],
 		wakes: false,
 	},
 	{
@@ -129,7 +130,7 @@ const BUILT_IN = [
 
 /**
  * A watcher entry from its flags, each flag key a reply key whose note label is the key with spaces, unless `labels` names one, and whose reply is a list where `lists` names it.
- * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], trigger?: "turn" | "user_message", skip?: string, after?: string, task?: string, act?: string, userQuotes?: boolean, dryKey?: string, flagsKey?: string, afkQuiet?: boolean, run?: number }} spec
+ * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], trigger?: "turn" | "user_message", skip?: string, after?: string, task?: string, act?: string, userQuotes?: boolean, followUpOnly?: string[], dryKey?: string, flagsKey?: string, afkQuiet?: boolean, run?: number }} spec
  * @param {{ on: boolean, model: string, budget: number, dry: boolean, settings: { model: string, budget: string } }} config
  * @returns {Watcher}
  */
