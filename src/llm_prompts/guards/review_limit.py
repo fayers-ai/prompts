@@ -20,6 +20,7 @@ from cline_hooks.handlers.search_scope import effective_cwd
 from ..pi.afk import afk_active, afk_factor, afk_limit
 from ..telemetry_core import read_config
 from .gate import GatePlugin, guards_active
+from .review_total import total_block
 
 if TYPE_CHECKING:
     import logging
@@ -222,7 +223,7 @@ class ReviewLimitGuard(GatePlugin):
             for scope, count in collect_contributions(
                 OpenReviewsSpec.open_reviews, tuple, command=cmd, cwd=cwd
             ):
-                block = limit_block(scope, cwd, count)
+                block = limit_block(scope, cwd, count) or total_block(scope, cwd)
                 if block:
                     return HookResult(block=block)
         return None
