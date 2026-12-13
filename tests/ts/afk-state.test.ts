@@ -60,12 +60,13 @@ test("a pid whose start time differs is not AFK", { skip: !fs.existsSync("/proc/
 const fakePi = (active: string[], branch: unknown[] = [], hasUI = true, manager?: SessionManager) => {
 	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 	const commands = new Map<string, (args: string, ctx: unknown) => void>();
-	const state = { active, branch, status: undefined as string | undefined, sent: [] as unknown[], setTools: 0, idleWaits: 0 };
+	const state = { active, branch, status: undefined as string | undefined, sent: [] as unknown[], renderers: {} as Record<string, any>, setTools: 0, idleWaits: 0 };
 	const pi = {
 		on: (name: string, handler: any) => handlers.set(name, handler),
 		registerCommand: (name: string, options: any) => commands.set(name, options.handler),
 		registerShortcut: (key: string, options: any) => commands.set(key, (_args, ctx) => options.handler(ctx)),
 		sendMessage: (message: unknown) => state.sent.push(message),
+		registerMessageRenderer: (type: string, renderer: any) => (state.renderers[type] = renderer),
 		getActiveTools: () => state.active,
 		setActiveTools: (tools: string[]) => ((state.setTools += 1), (state.active = tools)),
 		appendEntry: (customType: string, data: unknown) => (manager ? manager.appendCustomEntry(customType, data) : state.branch.push({ type: "custom", customType, data })),
@@ -320,4 +321,18 @@ test("the AFK notice carries the afk skill text unless the session context alrea
 	manager.appendCompaction("summary", manager.appendMessage({ role: "user", content: "later", timestamp: 0 }), 1);
 	run("afk");
 	assert.match(notice(), /<skill name="afk"/);
+});
+
+test("the afk notice shows one line, not the skill body, in the TUI", async () => {
+	const { dir } = setup();
+	fs.mkdirSync(path.join(dir, "skills", "afk"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "skills", "afk", "SKILL.md"), "---\nname: afk\n---\nSECRET BODY");
+	const { pi, state, run } = fakePi([], [], true, SessionManager.inMemory());
+	registerAfkState(pi as any, dir, () => false);
+	await (run("afk") as any);
+	const content = (state.sent[0] as any).content as string;
+	assert.match(content, /SECRET BODY/);
+	const shown = state.renderers["afk-notice"]({ content }, { expanded: true }, { fg: (_c: string, text: string) => text }).render(200).join("\n");
+	assert.match(shown, /The user is AFK/);
+	assert.doesNotMatch(shown, /SECRET BODY|<skill/);
 });
