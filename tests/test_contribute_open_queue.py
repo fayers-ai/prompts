@@ -43,6 +43,7 @@ def gates(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gates:
     monkeypatch.setattr(
         any_repo, "body_report", lambda *a: type("R", (), {"problems": []})()
     )
+    monkeypatch.setattr(any_repo, "_stacked_block", lambda *a: None)
     monkeypatch.setattr(contribute, "_review_block", lambda *a: None)
     monkeypatch.setattr(contribute, "_review_limit_block", lambda *a: state.limit)
     monkeypatch.setattr(contribute, "_git_network", lambda *a, **kw: "")
@@ -71,3 +72,22 @@ def test_limit_refusal_is_queued_then_opened_once_the_count_drops(
 
     assert gates.opened == ["feat"]
     assert open_queue.load() == []
+
+
+def test_stacked_branch_is_blocked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from llm_prompts.git import main_sync
+
+    def read(repo: Path, *args: str, **kw: object) -> str:
+        return "tip" if args[0] == "rev-parse" else "5\tfeat: x"
+
+    monkeypatch.setattr(main_sync, "_read", read)
+    monkeypatch.setattr(
+        main_sync,
+        "_open_pr_commits",
+        lambda *a: {("5", "feat: x"): [main_sync._OpenPrCommit("s", "other")]},
+    )
+    assert "another open PR" in (
+        any_repo._stacked_block(tmp_path, "origin", "origin/main") or ""
+    )
