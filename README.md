@@ -73,6 +73,7 @@
 | src/llm\_prompts/common/colors.py                                        |        6 |        0 |    100% |           |
 | src/llm\_prompts/common/console.py                                       |       18 |        1 |     94% |        48 |
 | src/llm\_prompts/common/dist/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
+| src/llm\_prompts/common/dist/app\_props.py                               |       15 |        2 |     87% |     18-19 |
 | src/llm\_prompts/common/dist/release.py                                  |        8 |        0 |    100% |           |
 | src/llm\_prompts/common/exit\_reason.py                                  |       33 |        0 |    100% |           |
 | src/llm\_prompts/common/jsonfile.py                                      |       27 |        0 |    100% |           |
@@ -136,7 +137,7 @@
 | src/llm\_prompts/github/contribute/commands.py                           |      135 |        4 |     97% |48, 194-195, 265 |
 | src/llm\_prompts/github/contribute/copies.py                             |       91 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/entries.py                            |       28 |        8 |     71% |     20-42 |
-| src/llm\_prompts/github/contribute/landed.py                             |      122 |        0 |    100% |           |
+| src/llm\_prompts/github/contribute/landed.py                             |      122 |        2 |     98% |   279-280 |
 | src/llm\_prompts/github/contribute/listing.py                            |       77 |        1 |     99% |        50 |
 | src/llm\_prompts/github/contribute/models.py                             |       53 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/prs.py                                |      100 |        7 |     93% |119, 127, 129, 139-140, 190-191 |
@@ -265,7 +266,7 @@
 | src/llm\_prompts/size/prompt\_lint.py                                    |       91 |        0 |    100% |           |
 | src/llm\_prompts/size/report.py                                          |      208 |        2 |     99% |  209, 211 |
 | src/llm\_prompts/size/roles.py                                           |       35 |        3 |     91% | 65-66, 86 |
-| src/llm\_prompts/telemetry\_core.py                                      |      339 |       13 |     96% |83-84, 92-93, 232, 313-314, 528-529, 567-569, 651 |
+| src/llm\_prompts/telemetry\_core.py                                      |      340 |       13 |     96% |84-85, 93-94, 233, 314-315, 529-530, 568-570, 652 |
 | src/llm\_prompts/tool\_paths.py                                          |       26 |        0 |    100% |           |
 | src/llm\_prompts/tools/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/auto\_update.py                                   |      210 |        6 |     97% |46, 191-194, 362 |
@@ -498,7 +499,7 @@
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
 | tests/test\_skill\_injection.py                                          |       63 |        0 |    100% |           |
 | tests/test\_squash\_subject.py                                           |        7 |        0 |    100% |           |
-| tests/test\_telemetry.py                                                 |      742 |        0 |    100% |           |
+| tests/test\_telemetry.py                                                 |      745 |        0 |    100% |           |
 | tests/test\_telemetry\_core.py                                           |      280 |        1 |     99% |       131 |
 | tests/test\_telemetry\_dedupe.py                                         |        8 |        0 |    100% |           |
 | tests/test\_todos\_script.py                                             |       82 |        0 |    100% |           |
@@ -527,7 +528,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **58628** | **1220** | **98%** |           |
+| **TOTAL**                                                                | **58647** | **1224** | **98%** |           |
 
 
 ## Setup coverage badge
