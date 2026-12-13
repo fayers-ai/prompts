@@ -57,12 +57,14 @@ const owns = (toolName, input) => FORK_TOOLS.has(toolName) || (toolName === 'wor
  * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, pgrep, diff, cmp, test, `[` or a git query (grep, diff --quiet, merge-base --is-ancestor, rev-parse --verify), that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
  * A guard or hook refusal that asks to repeat the call anyway or to read a skill part first is a prompt, not a fault. A command list could mean an earlier failure, so it still counts, unless the last `;` or newline part is itself such a pipeline, or the list joins with `&&` and printed a count, which shows its last stage ran.
  * A `;` or newline list exits with its last part, so earlier output does not count when that part is such a pipeline.
+ * A lone `diff` or `cmp` that exits 1 is benign whatever it prints, as it prints the differences.
  * `||`, pipefail (in the command or the shell prefix) or other output still count.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
  * @param {string} command @param {string} text @param {string} prefix
  */
 const isNoMatch = (command, text, prefix) => {
   if (GUARD_REFUSAL.test(text)) return true
+  if (/^\s*(?:diff|cmp)\s[^;&|\n]*$/.test(afterCd(command)) && /Command exited with code 1\s*$/.test(untilExit(text))) return true
   const exitOnly = /^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text))
   const parts = afterCd(command).split(/;|\n/)
   if (!exitOnly && !(parts.length > 1 && /Command exited with code 1\s*$/.test(untilExit(text)))) return false

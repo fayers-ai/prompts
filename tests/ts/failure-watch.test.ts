@@ -65,6 +65,15 @@ describe("failure-watch", () => {
 		assert.equal(await note(), undefined);
 	});
 
+	test("ignores a lone diff or cmp that exits 1 and prints the differences", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", bash("diff a b", "1c1\n< a\n---\n> b\n\nCommand exited with code 1"));
+		await ext.fire("tool_result", bash("cd x && cmp a b", "a b differ: byte 1, line 1\n\nCommand exited with code 1"));
+		assert.equal(await note(), undefined);
+		await ext.fire("tool_result", bash("diff a b || true", "1c1\n< a\n---\n> b\n\nCommand exited with code 1"));
+		assert.match((await note()) ?? "", /bash\[diff\] exit 1/);
+	});
+
 	test("names a chained bash call by the command that set the exit and skips a trailing grep that found nothing", async () => {
 		const { ext, note } = await load(true);
 		await ext.fire("tool_result", bash('ls ~/skills/; grep -n "scope" ~/config.toml', "a\nb\n\nCommand exited with code 1"));
