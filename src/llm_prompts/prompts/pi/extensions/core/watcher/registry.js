@@ -180,7 +180,7 @@ export function watcherRegistry(read) {
 		const [modelKey, budgetKey] = spec.settingKeys ?? ["watcher_model", "watcher_budget_usd"];
 		const grouped = ["maintenance", "frustration", "work", "agreeability", "yappiness"].includes(spec.table);
 		const settings = grouped ? { model: `watcher.${spec.table}_model`, budget: `watcher.${spec.table}_budget_usd` } : { model: `${spec.table}.${modelKey}`, budget: `${spec.table}.${budgetKey}` };
-		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), dry: spec.dryKey ? read(spec.dryKey) !== false : false, settings });
+		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), dry: spec.dryKey ? read(spec.dryKey) === true : false, settings });
 	});
 	const names = new Set(builtIn.map(({ name }) => name));
 	const custom = [read("watchers") ?? []].flat().flatMap((/** @type {any} */ entry) => {

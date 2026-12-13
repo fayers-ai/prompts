@@ -93,7 +93,7 @@ CONTRIBUTE = {
         (
             (
                 '[watcher]\nwork = true\nwork_model = "cheap/small"\n'
-                "work_budget_usd = 0.5\nwork_dry_run = false\n"
+                "work_budget_usd = 0.5\nwork_dry_run = true\n"
                 '[[watcher.custom]]\nname = "w"\n'
                 'dry_run = true\n[watcher.custom.flags]\na = "b"\n'
             ),
@@ -105,7 +105,7 @@ CONTRIBUTE = {
                 "workWatcher": True,
                 "workWatcherModel": "cheap/small",
                 "workWatcherBudgetUsd": 0.5,
-                "workWatcherDryRun": False,
+                "workWatcherDryRun": True,
                 "watchers": [
                     {
                         "name": "w",

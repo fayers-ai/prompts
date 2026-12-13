@@ -101,7 +101,7 @@ def test_check_prints_values_with_defaults(
         "watcher.work = false (default)\n"
         "watcher.work_model =  (default)\n"
         "watcher.work_budget_usd = 0.0 (default)\n"
-        "watcher.work_dry_run = true (default)\n"
+        "watcher.work_dry_run = false (default)\n"
         "watcher.agreeability = false (default)\n"
         "watcher.agreeability_model =  (default)\n"
         "watcher.agreeability_budget_usd = 0.0 (default)\n"
