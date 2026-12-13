@@ -282,7 +282,9 @@ describe("asks tied to a PR", () => {
 		process.env.PATH = `${bin}${path.delimiter}${saved}`;
 		return { set, restore: () => void (process.env.PATH = saved) };
 	}
-	const open = { state: "OPEN", isDraft: false, comments: [], reviews: [] };
+	const open = { state: "OPEN", isDraft: false, comments: [], reviews: [], data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } } };
+	const withThreads = (nodes: object[]) => ({ ...open, data: { repository: { pullRequest: { reviewThreads: { nodes } } } } });
+	const thread = (isResolved: boolean, url: string) => ({ isResolved, comments: { nodes: [{ url }] } });
 
 	for (const [label, state, words] of [
 		["merges", { ...open, state: "MERGED" }, "merged"],
@@ -304,6 +306,28 @@ describe("asks tied to a PR", () => {
 			}
 		});
 	}
+
+	test("an ask on a PR with an unresolved review thread is refused", async () => {
+		const gh = await withGh(withThreads([thread(true, "https://github.com/acme/app/pull/7#discussion_r1"), thread(false, "https://github.com/acme/app/pull/7#discussion_r2")]));
+		try {
+			const { ext, ctx } = await load();
+			await assert.rejects(ext.callTool("asks", { action: "add", text: "approve?", options, pr: "acme/app#7" }, ctx), /unresolved review threads: https:\/\/github.com\/acme\/app\/pull\/7#discussion_r2/);
+			assert.deepEqual(openIds(ext), []);
+		} finally {
+			gh.restore();
+		}
+	});
+
+	test("an ask on a PR with only resolved review threads is pinned", async () => {
+		const gh = await withGh(withThreads([thread(true, "https://github.com/acme/app/pull/7#discussion_r1")]));
+		try {
+			const { ext, ctx } = await load();
+			await ext.callTool("asks", { action: "add", text: "approve?", options, pr: "acme/app#7" }, ctx);
+			assert.deepEqual(openIds(ext), ["a1"]);
+		} finally {
+			gh.restore();
+		}
+	});
 
 	test("an ask pinned on a PR that is already a draft stays open", async () => {
 		const gh = await withGh({ ...open, isDraft: true });
