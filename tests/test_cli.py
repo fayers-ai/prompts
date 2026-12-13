@@ -2607,6 +2607,40 @@ class TestRunSizeCheck:
         assert f"Measuring: {root}" in captured.out
         assert "different llm-prompts checkout" in captured.err
 
+    def test_other_checkout_violation_warns_without_failing(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        roots = []
+        for name in ("mine", "theirs"):
+            root = tmp_path / name / "prompts"
+            (root / "shared" / "rules").mkdir(parents=True)
+            (tmp_path / name / ".git").mkdir()
+            for target in CHECKED_TARGETS:
+                (root / target).mkdir(parents=True)
+                (root / target / "vars.json").write_text("{}", encoding="utf-8")
+            roots.append(root)
+        (roots[1] / "shared" / "rules" / "big.md").write_text(
+            "x " * FINALS[RULE_BYTES], encoding="utf-8"
+        )
+        monkeypatch.chdir(tmp_path / "mine")
+
+        with patch("llm_prompts.cli._size_guard_roots", return_value=roots):
+            _run_size_check()
+
+        err = capsys.readouterr().err
+        assert "big.md" in err
+        assert str(tmp_path / "theirs") in err
+
+        monkeypatch.chdir(tmp_path / "theirs")
+        with (
+            patch("llm_prompts.cli._size_guard_roots", return_value=roots),
+            pytest.raises(SystemExit),
+        ):
+            _run_size_check()
+
     def test_clean_tree_passes_and_exits_zero(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

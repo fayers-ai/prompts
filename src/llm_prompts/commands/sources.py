@@ -154,9 +154,28 @@ def _cwd_checkout_prompts(roots: list[Path]) -> Path | None:
     return None
 
 
+def _checkout_dir(root: Path) -> Path:
+    """Return the git checkout holding a measured root, or the root itself."""
+    root = root.resolve()
+    for parent in (root, *root.parents):
+        if (parent / ".git").exists():
+            return parent
+    return root
+
+
+def _cwd_measured_root(roots: list[Path]) -> Path | None:
+    """Return the measured root whose checkout holds the cwd, if any."""
+    cwd = Path.cwd().resolve()
+    for root in roots:
+        if _checkout_dir(root) in (cwd, *cwd.parents):
+            return root.resolve()
+    return None
+
+
 def _run_size_check() -> None:
     """Run the prompt-size guard against the full checked union and report."""
     from llm_prompts.size.guard import check as run_size_check
+    from llm_prompts.size.guard import format_report
 
     roots = cli._size_guard_roots()
     print(f"Measuring: {', '.join(str(root) for root in roots)}")
@@ -167,8 +186,23 @@ def _run_size_check() -> None:
             file=sys.stderr,
         )
     result = run_size_check(roots)
-    print(result.report)
-    if not result.passed:
+    scope = _cwd_measured_root(roots)
+    if scope is None:
+        blocking, foreign = result.violations, []
+    else:
+        blocking = [
+            v for v in result.violations if v.source.resolve().is_relative_to(scope)
+        ]
+        foreign = [v for v in result.violations if v not in blocking]
+    print(format_report(blocking, result.declaration_errors))
+    for v in foreign:
+        owner = next(
+            (r for r in roots if v.source.resolve().is_relative_to(r.resolve())), None
+        )
+        where = _checkout_dir(owner) if owner else "unknown checkout"
+        print(f"Warning: not failing, violation in {where}:", file=sys.stderr)
+        print(format_report([v]), file=sys.stderr)
+    if blocking or result.declaration_errors:
         sys.exit(1)
     _print_parked_state(result.artifacts)
     for line in result.stale:
