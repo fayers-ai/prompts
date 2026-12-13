@@ -40,12 +40,20 @@ describe("the reply tool", () => {
 		assert.equal(await settle(ext), undefined);
 	});
 
-	test("a delegate that stops without calling reply is nudged once per prompt", async () => {
+	test("a delegate that stops without calling reply is nudged again after each text-only turn, up to a cap", async () => {
 		const ext = await delegate("reader");
+		await ext.fire("before_agent_start", { systemPromptOptions: { contextFiles: [] } });
 		const nudge = await settle(ext);
 		assert.equal(nudge.continue, true);
 		assert.match(nudge.entries[0].content, /call reply/);
+		await ext.fire("agent_start", {});
+		assert.equal((await settle(ext)).continue, true);
+		await ext.fire("agent_start", {});
+		assert.equal((await settle(ext)).continue, true);
+		await ext.fire("agent_start", {});
 		assert.equal(await settle(ext), undefined);
+		await ext.fire("before_agent_start", { systemPromptOptions: { contextFiles: [] } });
+		assert.equal((await settle(ext)).continue, true);
 		await ext.fire("input", { text: "next" });
 		assert.equal((await settle(ext)).continue, true);
 	});

@@ -1,4 +1,4 @@
-// Adds the reply tool a delegate ends its work with, and nudges a delegate that stops without calling it once per prompt, unless its own forks are live. Every session declares the tool, so a warm fork keeps the lead's tools and prompt cache.
+// Adds the reply tool a delegate ends its work with, and nudges a delegate that stops without calling it up to MAX_NUDGES times per prompt, unless its own forks are live. Every session declares the tool, so a warm fork keeps the lead's tools and prompt cache.
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
 import { textOf } from "../core/value/index.js";
@@ -43,6 +43,8 @@ const replyTool = defineTool({
 	},
 });
 
+const MAX_NUDGES = 3;
+
 type Block = { type: string; text?: string };
 
 /** Registers reply: a delegate's call made alone ends its turn, and any other call returns an error result. A reply is refused while the delegate has live forks. A delegate whose last text holds a valid OUTCOME line, or that has live forks, is not nudged. */
@@ -52,7 +54,7 @@ export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 		return;
 	}
 	let replied = false;
-	let nudged = false;
+	let nudges = 0;
 	let callsInMessage = 0;
 	let outcomeInText = false;
 	pi.registerTool({
@@ -77,13 +79,16 @@ export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 		if (event.toolName === "reply" && !event.isError) replied = true;
 	});
 	pi.on("agent_before_settle", (event) => {
-		if (replied || outcomeInText || nudged || event.outcome !== "completed" || registryOf().pending().length) return;
-		nudged = true;
-		return { entries: [...event.entries, { type: "custom_message", customType: "reply-nudge", content: "If your task is finished, call reply. If you are waiting on forks you started, end your turn and keep waiting.", display: false }], continue: true };
+		if (replied || outcomeInText || nudges >= MAX_NUDGES || event.outcome !== "completed" || registryOf().pending().length) return;
+		nudges++;
+		return { entries: [...event.entries, { type: "custom_message", customType: "reply-nudge", content: "Your last message ended your turn without a reply call. If your task is finished, call reply. Otherwise keep working with tool calls, as text alone ends the turn.", display: false }], continue: true };
+	});
+	pi.on("before_agent_start", () => {
+		nudges = 0;
 	});
 	pi.on("input", () => {
 		replied = false;
-		nudged = false;
+		nudges = 0;
 		outcomeInText = false;
 	});
 }
