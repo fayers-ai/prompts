@@ -1,4 +1,4 @@
-// Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule in a headless session.
+// Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule in a headless session. At the pending-ask cap (asks.max_pending, afk.max_pending_asks while AFK) an add is refused.
 // Commands: /answer [<id> [<text>]] (with no id, or ctrl+shift+a, steps through every open ask and sends the answers as one message)
 // Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
 import { execFile } from "node:child_process";
@@ -8,6 +8,7 @@ import { Type } from "typebox";
 import { askEvent, listAsks as listAskEvents, openAsks as openAskEvents, type Ask, type AskEvent, type AskOption as Option } from "./core/asks.js";
 import { branchOf } from "./pi-context/branch.ts";
 import { isHeadless } from "./pi-context/headless/mode.ts";
+import { maxPendingAsks } from "./pi-context/forks/settings.ts";
 import { DOT, PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 
@@ -129,7 +130,12 @@ async function answer(pi: ExtensionAPI, ctx: AskContext, args: string): Promise<
 /** The event an asks tool call appends, as `askEvent` builds it, where an add has `MIN_OPTIONS` or more options. */
 const askToolEvent = (ctx: AskContext, params: AskEvent) => {
 	if (params.action === "add" && (params.options?.length ?? 0) < MIN_OPTIONS) throw new Error(`asks add needs ${MIN_OPTIONS}+ options, recommended first`);
-	return askEvent(askEvents(branchEntries(ctx)), params);
+	const events = askEvents(branchEntries(ctx));
+	if (params.action === "add") {
+		const cap = maxPendingAsks(undefined, ctx.sessionManager.getSessionId?.());
+		if (openAskEvents(events).length >= cap) throw new Error(`${cap} asks already wait on the user, the most at once. Hold this ask until the user answers one, or decide it yourself and say so in your next message.`);
+	}
+	return askEvent(events, params);
 };
 
 type AskUserInput = { question?: string; context?: string; questions?: { question?: string }[] };

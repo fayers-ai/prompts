@@ -13,7 +13,17 @@ AFK_SETTINGS = (
             " limit_factor does not scale it. Whole number of at least 1."
         ),
     ),
+    (
+        "afk",
+        "max_pending_asks",
+        5,
+        (
+            "Most pinned asks that wait on the user at once in a pi session"
+            " while it is AFK. It replaces asks.max_pending in that session."
+            " Whole number of at least 1."
+        ),
+    ),
 )
 """The table, key, default and description of each setting."""
 
-AFK_COUNTS = ("afk.max_work",)
+AFK_COUNTS = ("afk.max_work", "afk.max_pending_asks")

@@ -13,7 +13,9 @@
 	"afkTargetForks": 10,
 	"cacheMissTokens": 20000,
 	"maxReaders": 10,
+	"maxPendingAsks": 10,
 	"maxWork": 3,
 	"afkMaxWork": 10,
+	"afkMaxPendingAsks": 5,
 	"collapseTurns": false
 }
