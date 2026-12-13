@@ -1646,6 +1646,23 @@ def test_a_watcher_call_sends_its_watcher_tier_outcome_cost_and_counts_only(
     assert "acme" not in json.dumps(properties)
 
 
+def test_a_watcher_with_a_budget_setting_is_sent_under_its_own_name(
+    telemetry_popen: MagicMock,
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from llm_prompts.config import settings
+
+    extra = settings.Setting("watcher", "zeta_budget_usd", 1.0, "Zeta budget.")
+    monkeypatch.setattr(settings, "SETTINGS", (*settings.SETTINGS, extra))
+    _fresh_record(isolated_config_dir)
+
+    _main("session-telemetry", json.dumps({"event": "watcher", "watcher": "zeta"}))
+
+    [event] = _events(telemetry_popen)
+    assert event["properties"]["watcher"] == "zeta"
+
+
 def test_a_pi_session_sends_token_and_wait_numbers_under_allowlisted_names_only(
     telemetry_popen: MagicMock, isolated_config_dir: Path
 ) -> None:

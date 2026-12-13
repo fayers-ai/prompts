@@ -8,10 +8,21 @@ from typing import Any
 _MODEL_TIERS = ("opus", "sonnet", "haiku")
 _GPT_TIER = re.compile(r"gpt-[\d.]+-(luna|terra|sol|astra)$")
 _WATCHER_OUTCOMES = ("findings", "clean", "failed", "budget")
-_WATCHERS = (
-    *("maintenance", "memory", "frustration", "agreeability"),
-    *("work", "distill", "yappiness"),
-)
+_SUFFIX = "_budget_usd"
+_MEMORY_WATCHERS = {"watcher_budget_usd": "memory", "distill_budget_usd": "distill"}
+
+
+def _watcher_names() -> frozenset[str]:
+    """Return the watcher names that have a budget setting."""
+    from llm_prompts.config import settings
+
+    names = set()
+    for s in settings.SETTINGS:
+        if s.table == "watcher" and s.key.endswith(_SUFFIX):
+            names.add(s.key.removesuffix(_SUFFIX))
+        elif s.table == "memory" and s.key in _MEMORY_WATCHERS:
+            names.add(_MEMORY_WATCHERS[s.key])
+    return frozenset(names)
 
 
 def model_tier(model: str) -> str:
@@ -32,7 +43,7 @@ def watcher_properties(call: dict[str, Any]) -> dict[str, Any]:
     outcome = call.get("outcome")
     name = call.get("watcher")
     return {
-        "watcher": name if name in _WATCHERS else "custom",
+        "watcher": name if name in _watcher_names() else "custom",
         "model_tier": model_tier(str(call.get("model") or "")),
         "outcome": outcome if outcome in _WATCHER_OUTCOMES else "other",
         "cost": round(float(call.get("cost") or 0), 4),
