@@ -117,11 +117,15 @@ export function watcherFindings(reply, watchers, turn) {
 	return Object.fromEntries(
 		watchers.map(({ name, kinds, userQuotes }) => [
 			name,
-			kinds.flatMap(([kind]) =>
-				listed(kind)
-					.filter((/** @type {{ quote: string }} */ each) => !userQuotes || turn === undefined || userText(turn).includes(squash(each.quote)))
-					.map((/** @type {{ quote: string }} */ each) => ({ kind, quote: clipQuote(each.quote) })),
-			),
+			(() => {
+				const seen = new Set();
+				return kinds.flatMap(([kind]) =>
+					listed(kind)
+						.filter((/** @type {{ quote: string }} */ each) => !userQuotes || turn === undefined || userText(turn).includes(squash(each.quote)))
+						.filter((/** @type {{ quote: string }} */ each) => !userQuotes || !seen.has(squash(each.quote)) && seen.add(squash(each.quote)))
+						.map((/** @type {{ quote: string }} */ each) => ({ kind, quote: clipQuote(each.quote) })),
+				);
+			})(),
 		]),
 	);
 }
