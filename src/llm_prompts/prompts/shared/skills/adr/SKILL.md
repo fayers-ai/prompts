@@ -11,7 +11,7 @@ An ADR records one design decision, the options considered and why one won.
 
 - Put it in `docs/adr/NNNN-kebab-title.md`. Number it one higher than the highest existing ADR, with four digits.
 - Check the existing ADRs first. A new ADR that replaces one sets the old one to `Superseded by NNNN`.
-- A PR that touches `docs/adr/` needs tier human.
+- A human MUST review any change to `docs/adr/`.
 
 ## Format
 

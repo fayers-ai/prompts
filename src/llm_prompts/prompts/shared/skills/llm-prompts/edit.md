@@ -57,5 +57,6 @@ Decision order for touching this repo's own rule/skill/workflow/agent sources.
 - MUST mark the PR ready per contribute.md.
   MUST pick `human` only for user-data loss with no fallback, a weaker secret, permission, sandbox or guard,
   a user-visible default flip the user did not ask for, or a PR left for the user's review or merge.
+  MUST also pick `human` for a PR that changes an ADR under `docs/adr/`.
   Otherwise MUST pick `agent`, including for skill text edits and migrations that copy data and keep a fallback.
 - To open the change as a PR: `{{SKILL_DIR}}/contribute.md`.
