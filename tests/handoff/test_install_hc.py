@@ -43,7 +43,7 @@ def hc_stub(
 def _install(tmp_path: Path, agent: str) -> Path:
     _install_skills(
         [SKILLS],
-        tmp_path / "agents",
+        tmp_path / "agents" / "skills",
         agent,
         prompts_dir("llm_prompts") / agent / "vars.json",
     )

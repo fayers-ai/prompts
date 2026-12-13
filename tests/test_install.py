@@ -364,7 +364,7 @@ class TestInstallSkillsGating:
 
         with patch("llm_prompts.install.shutil.which", return_value=None):
             managed = _install_skills(
-                [skills_src], agents_dir, "claude-code", vars_path
+                [skills_src], agents_dir / "skills", "claude-code", vars_path
             )
 
         plain = agents_dir / "skills" / "plain"
@@ -387,7 +387,7 @@ class TestInstallSkillsGating:
             "llm_prompts.install.shutil.which", return_value="/usr/bin/sometool"
         ):
             codex_managed = _install_skills(
-                [skills_src], codex_agents, "codex", vars_path
+                [skills_src], codex_agents / "skills", "codex", vars_path
             )
 
         assert (codex_agents / "skills" / "ask-codex").exists() is False
@@ -398,7 +398,7 @@ class TestInstallSkillsGating:
             "llm_prompts.install.shutil.which", return_value="/usr/bin/sometool"
         ):
             cc_managed = _install_skills(
-                [skills_src], cc_agents, "claude-code", vars_path
+                [skills_src], cc_agents / "skills", "claude-code", vars_path
             )
 
         ask_codex = cc_agents / "skills" / "ask-codex"
@@ -421,7 +421,10 @@ class TestInstallSkillsGating:
 
         with patch("llm_prompts.install.shutil.which", return_value=None):
             managed = _install_skills(
-                [skills_src], tmp_path / "agents", target, tmp_path / "vars.json"
+                [skills_src],
+                tmp_path / "agents" / "skills",
+                target,
+                tmp_path / "vars.json",
             )
 
         assert ("ask-codex" in managed) is installed
@@ -439,7 +442,7 @@ class TestInstallSkillsGating:
         vars_path = tmp_path / "vars.json"
 
         managed = _install_skills(
-            [overlay_dir, base_dir], agents_dir, "claude-code", vars_path
+            [overlay_dir, base_dir], agents_dir / "skills", "claude-code", vars_path
         )
 
         collide = agents_dir / "skills" / "collide"
@@ -464,7 +467,7 @@ class TestInstallSkillsGating:
 
         _install_skills(
             [tmp_path / "overlay", tmp_path / "base"],
-            tmp_path / "agents",
+            tmp_path / "agents" / "skills",
             "claude-code",
             tmp_path / "vars.json",
         )
@@ -485,7 +488,7 @@ class TestLiveHandoffInstall:
     def _install(self, tmp_path: Path, agent: str) -> Path:
         _install_skills(
             [self.SKILLS],
-            tmp_path / "agents",
+            tmp_path / "agents" / "skills",
             agent,
             prompts_dir("llm_prompts") / agent / "vars.json",
         )
@@ -568,7 +571,7 @@ class TestInstallPluginSkills:
         agents_dir = tmp_path / "agents"
 
         managed = _install_plugin_skills(
-            [("tdd", src, {})], agents_dir, "claude-code", set()
+            [("tdd", src, {})], agents_dir / "skills", "claude-code", set()
         )
 
         dest = agents_dir / "skills" / "tdd"
@@ -584,7 +587,7 @@ class TestInstallPluginSkills:
         (existing / "SKILL.md").write_text("# BUILTIN\n", encoding="utf-8")
 
         managed = _install_plugin_skills(
-            [("tdd", src, {})], agents_dir, "claude-code", {"tdd"}
+            [("tdd", src, {})], agents_dir / "skills", "claude-code", {"tdd"}
         )
 
         assert existing.is_symlink() is False
@@ -599,7 +602,7 @@ class TestInstallPluginSkills:
 
         with patch("llm_prompts.install.shutil.which", return_value=None):
             managed = _install_plugin_skills(
-                [("gated", src, {})], agents_dir, "claude-code", set()
+                [("gated", src, {})], agents_dir / "skills", "claude-code", set()
             )
 
         assert (agents_dir / "skills" / "gated").exists() is False
@@ -618,7 +621,7 @@ class TestInstallPluginSkills:
         with patch("llm_prompts.install.shutil.which", return_value=None):
             installed = {
                 agent: _install_plugin_skills(
-                    [("gated", src, {})], tmp_path / agent, agent, set()
+                    [("gated", src, {})], tmp_path / agent / "skills", agent, set()
                 )
                 for agent in ("pi", "claude-code")
             }
@@ -634,7 +637,7 @@ class TestInstallPluginSkills:
         agents_dir = tmp_path / "agents"
 
         managed = _install_plugin_skills(
-            [("old", src, {})], agents_dir, "claude-code", set()
+            [("old", src, {})], agents_dir / "skills", "claude-code", set()
         )
 
         assert "old" not in managed
@@ -649,7 +652,7 @@ class TestInstallPluginSkills:
 
         managed = _install_plugin_skills(
             [("dup", first, {}), ("dup", second, {})],
-            agents_dir,
+            agents_dir / "skills",
             "claude-code",
             set(),
         )
@@ -670,7 +673,7 @@ class TestInstallPluginSkills:
                 ("skill-a", src_a, {"disable-model-invocation": "false"}),
                 ("skill-b", src_b, {}),
             ],
-            agents_dir,
+            agents_dir / "skills",
             "claude-code",
             set(),
         )
@@ -2193,7 +2196,7 @@ class TestInstallSkillsSkipSet:
 
         managed = _install_skills(
             [skills_src],
-            agents_dir,
+            agents_dir / "skills",
             "test-agent",
             vars_path,
             skip_set=frozenset({skill_md.resolve()}),
@@ -2218,7 +2221,7 @@ class TestInstallSkillsSkipSet:
 
         _install_skills(
             [skill_dir.parent],
-            agents_dir,
+            agents_dir / "skills",
             "test-agent",
             tmp_path / "vars.json",
             skip_set=frozenset({part.resolve()}),
@@ -2248,7 +2251,7 @@ class TestInstallSkillsSkipSet:
 
         _install_skills(
             [overlay.parent, base.parent],
-            agents_dir,
+            agents_dir / "skills",
             "test-agent",
             tmp_path / "vars.json",
             skip_set=frozenset({shadowed.resolve()}),

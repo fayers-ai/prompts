@@ -58,7 +58,9 @@ def overlay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 
 def _installed(overlay: Path, tmp_path: Path) -> str:
     vars_path = _write(tmp_path / "vars.json", "{}")
-    _install_skills([overlay / "shared/skills"], tmp_path / "agents", "pi", vars_path)
+    _install_skills(
+        [overlay / "shared/skills"], tmp_path / "agents" / "skills", "pi", vars_path
+    )
     rules = [
         _rendered_content(overlay / f"shared/rules/{name}.md", vars_path, "pi")
         for name in ("acme-only", "git")
