@@ -8,7 +8,7 @@ import { afkNotice, afkScaled as scaled } from "../core/afk/notice.js";
 import { branchOf } from "./branch.ts";
 import { isHeadless } from "./headless/mode.ts";
 import { processStart } from "./registry.ts";
-import { giveSkill } from "./seen/skill.ts";
+import { giveSkill, registerSkillRenderer } from "./seen/skill.ts";
 import { stateDir } from "./state/dir.ts";
 
 const afkDir = (agentDir: string) => stateDir(agentDir, "afk");
@@ -94,6 +94,7 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		setAfk(ctx, on, note);
 		if (!ctx.hasUI) await ctx.waitForIdle();
 	};
+	registerSkillRenderer(pi, NOTICE_TYPE);
 	pi.registerCommand("afk", { description: "Turn AFK on: the agent works unattended and asks no questions", handler: (args, ctx) => command(ctx, true, args.trim()) });
 	pi.registerCommand("back", { description: "Turn AFK off", handler: (_args, ctx) => command(ctx, false) });
 	pi.registerShortcut(AFK_SHORTCUT, { description: "Toggle AFK", handler: async (ctx) => setAfk(ctx, !afk) });
