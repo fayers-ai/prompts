@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from llm_prompts.install import (
@@ -24,7 +25,6 @@ from .limits import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
-    from pathlib import Path
 
 
 def _role_prompts(
@@ -53,7 +53,7 @@ def _role_prompts(
     }
     sizes = {"lead": (len(bundle.lead_text().encode()), root)}
     definitions, unrendered = _pi_definitions(
-        _agent_source_dirs(root, overlays, target),
+        definition_source_dirs(root, overlays, target),
         bundle,
         _pi_agent_dialect(root, overlays, strict_skills=False),
         _builtin_skill_vars(vars_path),
@@ -110,3 +110,44 @@ def role_artifacts(
                 )
     for name, src in failed:
         yield Artifact(TEMPLATE_RENDERS, target, name, value=False, source=src)
+
+
+def definition_source_dirs(
+    root: Path, overlays: Sequence[Path], target: str
+) -> list[Path]:
+    """List the agent source directories of a role-bundle target.
+
+    Returns:
+        The install helper's directories, plus the target's own ``agents``
+        directory of each prompts root, in priority order.
+    """
+    own = (r / target / "agents" for r in (root, *overlays))
+    return list(dict.fromkeys((*own, *_agent_source_dirs(root, overlays, target))))
+
+
+def agent_source_dirs(target: str) -> tuple[str, ...]:
+    """List a target's subagent source directories, relative to a prompts root.
+
+    Returns:
+        The directories of this package's own prompts that the target installs
+        agents from, in priority order.
+    """
+    own = f"{target}/agents"
+    installed = (p.as_posix() for p in _agent_source_dirs(Path(), [], target))
+    return tuple(dict.fromkeys((own, *installed)))
+
+
+def role_source_paths(target: str) -> tuple[str, ...]:
+    """List the source paths, under a prompts root, that shape role prompts.
+
+    Returns:
+        Shared and own rule directories, agent source directories, and the
+        target's agent settings files.
+    """
+    return (
+        "shared/rules",
+        f"{target}/rules",
+        *agent_source_dirs(target),
+        f"{target}/agent-models.json",
+        f"{target}/agent-additions.json",
+    )

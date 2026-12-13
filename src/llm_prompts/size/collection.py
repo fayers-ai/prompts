@@ -14,8 +14,10 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from fai_core import FrontendCapability, InstallKind
 from jinja2 import TemplateError
 
+from .. import frontends
 from ..install import (
     _GATING_FRONTMATTER_KEYS,
     _agent_source_dirs,
@@ -45,7 +47,6 @@ from ..render.template import (
     strip_gating_keys,
     substitute_variables,
 )
-from .frontend import has_role_bundles, installs_agents
 from .guard import (
     CHECKED_TARGETS,
     Artifact,
@@ -71,6 +72,7 @@ from .limits import (
     START_BYTES,
     WORST_CASE_ON_DEMAND_METRICS,
 )
+from .roles import definition_source_dirs
 
 _KIND_METRICS = {
     "rules": ALWAYS_RULE_BYTES,
@@ -273,7 +275,7 @@ def _agent_bytes(
         Agent-definition bytes installed, split into frontmatter and body, or
         zero for a frontend that installs none.
     """
-    if not installs_agents(target):
+    if not frontends.get(target).supports(InstallKind.AGENTS):
         return LoadedBytes()
     variables = _builtin_skill_vars(_own_vars_path(target, vars_root))
     rules = _RuleSources.collect(_agent_for(target, root), overlays)
@@ -357,7 +359,7 @@ def _definition_bytes(
         _agent_for(target, root), overlays, vars_path=vars_path
     )
     definitions, _ = _pi_definitions(
-        _agent_source_dirs(root, overlays, target),
+        definition_source_dirs(root, overlays, target),
         bundle,
         _pi_agent_dialect(root, overlays, strict_skills=False),
         _builtin_skill_vars(vars_path),
@@ -396,7 +398,10 @@ def _target_parts(
         0,
     )
     for subdir in content_subdirs(target):
-        if has_role_bundles(target) and subdir == "rules":
+        if (
+            frontends.get(target).supports(FrontendCapability.ROLE_BUNDLES)
+            and subdir == "rules"
+        ):
             bundle = _bundle_bytes(root, overlays, target, vars_root)
             parts[ALWAYS_RULE_BYTES] += bundle.frontmatter
             parts[ON_DEMAND_ROLE_RULE_BYTES] += bundle.body
@@ -409,7 +414,7 @@ def _target_parts(
     parts[ON_DEMAND_SKILL_BODY_BYTES] = skills.body
     agents = (
         _definition_bytes(root, overlays, target, vars_root)
-        if has_role_bundles(target)
+        if frontends.get(target).supports(FrontendCapability.ROLE_BUNDLES)
         else _agent_bytes(root, overlays, target, vars_root)
     )
     parts[ALWAYS_AGENT_FRONTMATTER_BYTES] = agents.frontmatter

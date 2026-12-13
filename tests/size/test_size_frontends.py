@@ -11,9 +11,14 @@ import pytest
 
 from llm_prompts import frontends, install
 from llm_prompts.install import AGENT_CLASSES
-from llm_prompts.size.collection import _agent_bytes
+from llm_prompts.size.collection import _agent_bytes, _definition_bytes
 from llm_prompts.size.guard import ALLOWANCES_FILENAME, check, check_source
-from llm_prompts.size.limits import AGENT_DESCRIPTION_CHARS, PI_ROLE_PROMPT_BYTES
+from llm_prompts.size.limits import (
+    AGENT_DESCRIPTION_CHARS,
+    NO_LONG_LINES,
+    PI_ROLE_PROMPT_BYTES,
+)
+from llm_prompts.size.roles import agent_source_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -164,3 +169,32 @@ def test_every_shipped_frontend_is_measured_by_what_it_declares(
     expected_agents = {"helper.md"} if _agents_only(definition) else set()
     assert _measured(tmp_path, target, PI_ROLE_PROMPT_BYTES) == expected_roles
     assert _measured(tmp_path, target, AGENT_DESCRIPTION_CHARS) == expected_agents
+
+
+def test_new_role_bundle_frontend_reads_its_own_agent_dir(
+    register_new: Callable[[str], None],
+) -> None:
+    register_new(_shipped_name(_role_bundles))
+
+    assert f"{NEW}/agents" in agent_source_dirs(NEW)
+
+
+def test_new_role_bundle_frontend_measures_files_in_its_own_agent_dir(
+    tmp_path: Path, register_new: Callable[[str], None]
+) -> None:
+    register_new(_shipped_name(_role_bundles))
+    _make_tree(tmp_path, NEW)
+    _write(
+        tmp_path / NEW / "agents" / "own.md",
+        "---\nname: own\ndescription: Own agent.\n---\n\nBody.\n",
+    )
+
+    other = tmp_path / "other"
+    _make_tree(other, NEW)
+
+    assert "own.md" in _measured(tmp_path, NEW, PI_ROLE_PROMPT_BYTES)
+    assert "own.md" in _measured(tmp_path, NEW, NO_LONG_LINES)
+    assert (
+        _definition_bytes(tmp_path, [], NEW).total
+        > _definition_bytes(other, [], NEW).total
+    )

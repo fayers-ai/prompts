@@ -23,9 +23,11 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from fai_core import FrontendCapability, InstallKind, supporting
 from fai_core.definitions.notifiers.herdr import Herdr
 from jinja2 import TemplateError
 
+from .. import frontends
 from ..git.main_sync import UPSTREAM, run_git
 from ..install import (
     AGENT_CLASSES,
@@ -56,13 +58,6 @@ from ..render.template import (
     resolve_frontmatter,
     split_frontmatter,
     substitute_variables,
-)
-from .frontend import (
-    agent_source_dirs,
-    has_role_bundles,
-    installs_agents,
-    role_bundle_targets,
-    role_source_paths,
 )
 from .limits import (
     AGENT_DESCRIPTION_CHARS,
@@ -685,12 +680,15 @@ def _iter_agent_artifacts(
         vars_root: Prompts directory to read variables from, instead of this
             package's own.
     """
-    if has_role_bundles(target):
-        for agents_dir in _agent_source_dirs(root, [], target):
+    from .roles import definition_source_dirs
+
+    definition = frontends.get(target)
+    if definition.supports(FrontendCapability.ROLE_BUNDLES):
+        for agents_dir in definition_source_dirs(root, [], target):
             for src in sorted(agents_dir.glob("*.md")):
                 yield from _line_artifacts(target, src.name, src)
         return
-    if not installs_agents(target):
+    if not definition.supports(InstallKind.AGENTS):
         return
     sources = [
         src
@@ -1178,7 +1176,10 @@ def check(
             _, errors = _declared_allowances(root)
             declaration_errors.extend(errors)
         artifacts = list(iter_artifacts(roots, targets, vars_root))
-        for target in role_bundle_targets(targets):
+        for definition in supporting(
+            map(frontends.get, targets), FrontendCapability.ROLE_BUNDLES
+        ):
+            target = definition.name
             artifacts.extend(role_artifacts(roots, target, vars_root))
         violations = evaluate(artifacts)
         collection = collection_artifacts(roots, targets, vars_root)
@@ -1260,7 +1261,7 @@ def _iter_role_artifacts_with(
         rel_parts: The source's path components relative to its owning root.
         target: Role-bundle render target.
     """
-    from .roles import role_artifacts
+    from .roles import role_artifacts, role_source_paths
 
     with contextlib.redirect_stderr(io.StringIO()):
         overlay_paths = _discover_overlay_paths()
@@ -1292,6 +1293,8 @@ def _affects_role_prompts(rel_parts: tuple[str, ...], target: str) -> bool:
     Returns:
         True for a rule or agent source the target installs from.
     """
+    from .roles import role_source_paths
+
     return len(rel_parts) == 3 and "/".join(rel_parts[:2]) in role_source_paths(target)
 
 
@@ -1313,6 +1316,8 @@ def _iter_source_artifacts(
         allowances: The owning root's declared per-artifact ceilings.
         source: The real source path, for a skill's sibling `SKILL.md` and parts.
     """
+    from .roles import agent_source_dirs
+
     if len(rel_parts) == 3 and rel_parts[1] in ("rules", "workflows"):
         first, kind, _ = rel_parts
         bytes_metric, lines_metric = (
@@ -1347,7 +1352,12 @@ def _iter_source_artifacts(
         scoped = _scoped_targets(rel_parts[0], targets)
         scoped += tuple(
             t
-            for t in role_bundle_targets(targets)
+            for t in (
+                f.name
+                for f in supporting(
+                    map(frontends.get, targets), FrontendCapability.ROLE_BUNDLES
+                )
+            )
             if t not in scoped and f"{rel_parts[0]}/agents" in agent_source_dirs(t)
         )
         for target in scoped:
@@ -1401,7 +1411,10 @@ def check_source(
             )
         if root.resolve() == _own_root_dir().resolve() and source.suffix == ".md":
             artifacts.extend(_repeat_artifacts(root, source, content))
-        for target in role_bundle_targets(targets):
+        for definition in supporting(
+            map(frontends.get, targets), FrontendCapability.ROLE_BUNDLES
+        ):
+            target = definition.name
             if _affects_role_prompts(rel_parts, target):
                 artifacts.extend(
                     _iter_role_artifacts_with(source, content, rel_parts, target)

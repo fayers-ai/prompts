@@ -249,7 +249,7 @@ wheels = [
 [[package]]
 name = "fai-core"
 version = "0.1.0"
-source = { git = "https://github.com/fayers-ai/core.git#1815cefef7dbeab6f162a453c919b011cfd93421" }
+source = { git = "https://github.com/fayers-ai/core.git#f06f30a62ec9da34eb8e2d048a181e6052c5250e" }
 
 [[package]]
 name = "fayers-configs"
