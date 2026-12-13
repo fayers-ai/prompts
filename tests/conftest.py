@@ -48,13 +48,15 @@ from llm_prompts.common.session import tag
 from llm_prompts.github import api as github_api
 from llm_prompts.github.contribute import Pr
 from llm_prompts.size.guard import CheckResult
-from llm_prompts.tools import clones, setup
+from llm_prompts.tools import clones, repos, setup
 
 if TYPE_CHECKING:
     from types import ModuleType
 
 isolate_temp_root()
 
+# One telemetry version property per tool in repos.json.
+TRACKED_TOOLS = tuple(name.replace("-", "_") for name in repos.TOOLS)
 VERSION_KEYS = {"commit", "base", "local", "dirty", "ahead", "release", "label"}
 
 _REAL_WHICH = shutil.which
