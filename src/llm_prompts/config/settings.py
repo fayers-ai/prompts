@@ -139,14 +139,6 @@ SETTINGS = (
     ),
     Setting(
         "work",
-        "afk_max_in_flight",
-        10,
-        "Asks a pi session works on at once while it is AFK. It queues the rest.",
-        rendered=True,
-        per_project=True,
-    ),
-    Setting(
-        "work",
         "issue_repos",
         (),
         "Repos whose work a GitHub issue tracks, as `owner/repo`. An entry may also be another remote's `host/path` or a memory project name, which only the `untracked_task` flag reads. A pi fork or `work start` on an ask in one of them with no linked issue is refused, and the refusal names the `work link` fix. The work watcher flags a turn that works on an open memory task of such a repo's project with no issue or ticket, as `untracked_task`. Empty turns both off.",
@@ -199,7 +191,7 @@ SETTINGS = (
         "afk",
         "limit_factor",
         1.0,
-        "Number to multiply the fork and review limits by while a pi session is AFK, rounded down to at least 1. Above 1 raises the limits and below 1 lowers them.",
+        "Number to multiply the fork, review and ask limits by while a pi session is AFK, rounded down to at least 1. Above 1 raises the limits and below 1 lowers them.",
         rendered=True,
     ),
     *(
@@ -561,7 +553,6 @@ COUNTS = (
     "benchmark.jobs",
     "forks.max_readers",
     "work.max_in_flight",
-    "work.afk_max_in_flight",
     "session.compact_turns",
     "session.compact_minutes",
     "session.compact_tokens",

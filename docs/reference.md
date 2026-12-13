@@ -93,7 +93,7 @@ auto = false
 
 ### Review limit
 
-`gh pr create` is blocked once you have this many open PRs in a repo. PRs in the merge queue do not count. A pi session is AFK from `/afk`, ctrl+shift+y or a read of the afk skill until `/back` or ctrl+shift+y, and shows AFK in its footer. `/afk` and ctrl+shift+y turn on the permission system's auto-approve for every scope, and `/back` and ctrl+shift+y turn that grant off. Forks live at `/back` keep auto-approve for the asks they forward until they finish, and forks started after `/back` get it only while one of those still runs. A read of the afk skill does not turn it on. A session that is still AFK from `/afk` or ctrl+shift+y turns it on again after `/reload`, restart, resume and a move to that branch with `/tree`. A move to a branch that is not AFK turns it off. Auto-approve turned on with `/permission-system:auto-approve` or the `/permission-system` config popup stays on after `/reload`, restart and resume, with the same scopes. While any pi session is AFK, `limit_factor` under `[afk]` scales the limit and the fork limit for every session and agent. It defaults to 1 (no change). A value above 1 raises them and a value below 1 lowers them, rounded down to at least 1:
+`gh pr create` is blocked once you have this many open PRs in a repo. PRs in the merge queue do not count. A pi session is AFK from `/afk`, ctrl+shift+y or a read of the afk skill until `/back` or ctrl+shift+y, and shows AFK in its footer. `/afk` and ctrl+shift+y turn on the permission system's auto-approve for every scope, and `/back` and ctrl+shift+y turn that grant off. Forks live at `/back` keep auto-approve for the asks they forward until they finish, and forks started after `/back` get it only while one of those still runs. A read of the afk skill does not turn it on. A session that is still AFK from `/afk` or ctrl+shift+y turns it on again after `/reload`, restart, resume and a move to that branch with `/tree`. A move to a branch that is not AFK turns it off. Auto-approve turned on with `/permission-system:auto-approve` or the `/permission-system` config popup stays on after `/reload`, restart and resume, with the same scopes. While any pi session is AFK, `limit_factor` under `[afk]` scales the review, fork and ask limits for every session and agent. It defaults to 1 (no change). A value above 1 raises them and a value below 1 lowers them, rounded down to at least 1:
 
 ```toml
 [reviews]
@@ -128,7 +128,7 @@ A new file over `max_file_lines` is flagged. An existing file may grow up to 10%
 
 ### Per-directory settings
 
-A `[projects."<path>".<table>]` table overrides these settings for every file and folder under `<path>`: `max_in_flight` under `[reviews]`, every `[quality]` setting, and `max_in_flight` and `afk_max_in_flight` under `[work]`. The path is absolute or starts with `~`. Where keys nest, the longest one wins. A file in a linked git worktree uses the keys of the same place in its primary checkout. The work cap and the review limit use the session's or command's folder. A file check uses the file's own path, and the test-ratio check and `agent_gate` use the repo's top level. `[projects]` ranks above `[reviews.repos]` and `[quality.repos]`, which rank above the global value. Pi reads the work cap and `max_file_lines` per folder after `llm-prompts update`:
+A `[projects."<path>".<table>]` table overrides these settings for every file and folder under `<path>`: `max_in_flight` under `[reviews]`, every `[quality]` setting, and `max_in_flight` under `[work]`. The path is absolute or starts with `~`. Where keys nest, the longest one wins. A file in a linked git worktree uses the keys of the same place in its primary checkout. The work cap and the review limit use the session's or command's folder. A file check uses the file's own path, and the test-ratio check and `agent_gate` use the repo's top level. `[projects]` ranks above `[reviews.repos]` and `[quality.repos]`, which rank above the global value. Pi reads the work cap and `max_file_lines` per folder after `llm-prompts update`:
 
 ```toml
 [projects."~/git/repo".work]
@@ -149,12 +149,11 @@ no_yap = true
 
 ### Work limit
 
-In pi, each session works on at most this many of your asks at once and queues the rest (default 3, or 10 while that session is AFK). Every turn lists each ask marked doing with no live fork or background process. Each work reply and the work note also flag a doing ask whose forks all finished, and a waiting ask with a fork that finished since it waited:
+In pi, each session works on at most this many of your asks at once and queues the rest (default 3, times `limit_factor` under `[afk]` while that session is AFK). Every turn lists each ask marked doing with no live fork or background process. Each work reply and the work note also flag a doing ask whose forks all finished, and a waiting ask with a fork that finished since it waited:
 
 ```toml
 [work]
 max_in_flight = 3
-afk_max_in_flight = 10
 ```
 
 A fork or `work start` on an ask whose work is in one of `issue_repos` and has no linked GitHub issue gets a note naming the `work link <key> <owner/repo#n> issue` fix. The ask's repos are those of its linked PRs and issues, else the session folder's `origin` remote. The value is a list of `owner/repo` names. An entry may also be the `host/path` of another git remote or a memory project name, and only the `untracked_task` flag reads those. A string of names split by commas or spaces also works. The default is an empty list, which turns the note off:

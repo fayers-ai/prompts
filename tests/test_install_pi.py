@@ -1850,7 +1850,6 @@ class TestPiAgents:
             "afkFactor": 1.0,
             "maxReaders": 10,
             "maxWork": 3,
-            "maxWorkAfk": 10,
             "maxFileLines": 400,
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
@@ -1871,7 +1870,6 @@ class TestPiAgents:
             "maxLive": 3,
             "maxReaders": 10,
             "maxWork": 5,
-            "maxWorkAfk": 10,
             "maxFileLines": 400,
             "testPath": TEST_PATH.pattern,
             "maxGrownFileLines": 440,
@@ -1897,9 +1895,7 @@ class TestPiAgents:
         monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
         home = tmp_path / "home"
         limits_path = home / ".pi/agent/pi-context/forks.json"
-        (isolated_config_dir / "config.toml").write_text(
-            "[work]\nafk_max_in_flight = 7\n"
-        )
+        (isolated_config_dir / "config.toml").write_text("[work]\nmax_in_flight = 7\n")
         violation = Violation(
             metric=COLLECTION_BYTES,
             target="pi",
@@ -1914,7 +1910,7 @@ class TestPiAgents:
         with patch("llm_prompts.size.guard.check", return_value=failing):
             _install(home, tmp_path / "installed.json")
 
-        assert json.loads(limits_path.read_text())["maxWorkAfk"] == 7
+        assert json.loads(limits_path.read_text())["maxWork"] == 7
 
     @pytest.mark.usefixtures("core_tree")
     def test_overlay_models_resolve_tiers_last_overlay_winning(

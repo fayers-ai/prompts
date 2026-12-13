@@ -11,7 +11,10 @@ from llm_prompts.config.settings import SETTINGS, Setting
 _SRC = Path(llm_prompts.__file__).parent
 _DOCS = _SRC.parent.parent / "docs"
 
-RETIRED = {"work.tracked_projects": "work.issue_repos"}
+RETIRED = {
+    "work.tracked_projects": "work.issue_repos",
+    "work.afk_max_in_flight": "work.max_in_flight",
+}
 """Each retired setting, with the setting that now holds its fact."""
 
 REPO_SETTINGS = {
@@ -29,7 +32,10 @@ def _names(key: str) -> str:
 
 
 _RETIRED_NAMES = re.compile("|".join(_names(key) for key in RETIRED))
-_MIGRATION = _SRC / "config" / "migrate_tracked_projects.py"
+_MIGRATIONS = {
+    _SRC / "config" / "migrate_tracked_projects.py",
+    _SRC / "config" / "migrate" / "afk_ask_limit.py",
+}
 
 
 def unlisted_repo_settings(settings: tuple[Setting, ...]) -> list[str]:
@@ -65,7 +71,7 @@ def test_no_prompt_extension_or_doc_names_a_retired_setting() -> None:
         for path in root.rglob("*")
         if path.is_file()
         and path.suffix in {".py", ".md", ".ts", ".js", ".json", ".toml"}
-        and path != _MIGRATION
+        and path not in _MIGRATIONS
         and "__pycache__" not in path.parts
     ]
 
