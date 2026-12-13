@@ -11,7 +11,7 @@ from conftest import run_capturing_exit, spooled_events
 import pytest
 
 from llm_prompts import cli
-from llm_prompts.common import task_telemetry
+from llm_prompts.eta import telemetry as task_telemetry
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -139,7 +139,7 @@ def test_the_eta_build_command_sends_the_finished_row_and_a_plain_build_sends_no
     _fresh_record(isolated_config_dir)
     monkeypatch.setenv("XDG_STATE_HOME", str(isolated_config_dir))
     sent = MagicMock()
-    monkeypatch.setattr("llm_prompts.common.task_telemetry.send_task_finished", sent)
+    monkeypatch.setattr("llm_prompts.eta.telemetry.send_task_finished", sent)
     monkeypatch.setattr("llm_prompts.eta.table.write_table", lambda: "table")
 
     for argv in (
