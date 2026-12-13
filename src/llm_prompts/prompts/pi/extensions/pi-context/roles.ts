@@ -13,6 +13,7 @@ import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./
 import { growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
 import { mainCheckout } from "./git/checkout.ts";
 import { delegateSkills } from "./forks/cold/skills.ts";
+import { stateDir } from "./state/dir.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -248,10 +249,10 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 /** Directories a writer may write scratch files to besides the worktree. Read per call, as TMPDIR can change after load. */
 const tempRoots = () => [...new Set(["/tmp", os.tmpdir()])];
 
-/** The block for a write to `resolved`, which may land only inside `worktree` or one of `extraRoots`. */
+/** The block for a write to `resolved`, which may land only inside `worktree`, a fork worktree of another repo under the agent dir, or one of `extraRoots`. */
 function writeBlock(role: Role, lexical: string | undefined, worktree: string, repo: string | undefined, agentDir: string, extraRoots: string[] = []): Block | undefined {
 	const resolved = lexical && canonical(lexical);
-	if (resolved && [worktree, ...extraRoots].flatMap(aliasesOf).some((root) => inside(root, resolved))) return undefined;
+	if (resolved && [worktree, stateDir(agentDir, "worktrees"), ...extraRoots].flatMap(aliasesOf).some((root) => inside(root, resolved))) return undefined;
 	const main = resolved && repo ? aliasesOf(repo).find((root) => inside(root, resolved)) : undefined;
 	if (main !== undefined && resolved) return { block: true, reason: `role ${role.name} may not change the main checkout ${repo}. Use ${worktree + resolved.slice(main.length)} in your worktree instead` };
 	if (resolved && aliasesOf(agentDir).some((root) => inside(root, resolved))) return { block: true, reason: installedReason(role, agentDir, worktree) };

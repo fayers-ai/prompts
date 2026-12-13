@@ -20,3 +20,12 @@ describe("writer guard on installed prompt files", () => {
 		assert.match(decide(ROLES.writer, "bash", { command: "echo x > /agent/rules/x.md" }, worktree, "/repo", "/agent")?.reason ?? "", /installed prompt/);
 	});
 });
+
+describe("writer guard on other worktrees under the agent dir", () => {
+	test("a file in a sibling worktree is not an installed prompt file", () => {
+		const sibling = "/agent/pi-context/worktrees/core-1a2b3c4d/fix/.github/workflows/ci.yml";
+		for (const toolName of ["write", "edit"]) assert.equal(block(toolName, { path: sibling }), "", toolName);
+		assert.equal(block("bash", { command: `echo x > ${sibling}` }), "");
+		assert.match(block("write", { path: "/agent/pi-context/other/x" }), /installed prompt/);
+	});
+});
