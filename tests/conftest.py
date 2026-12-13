@@ -25,6 +25,7 @@ from llm_prompts.git import graceful
 from support.hooks.data_dir import (
     isolated_cline_hooks_data_dir,  # ruff: ignore[unused-import]
 )
+from support.contribute_patch import set_contribute
 from support.just_stub import just_on_path  # ruff: ignore[unused-import]
 from support.claude.binary import no_claude_binary  # ruff: ignore[unused-import]
 from support.skill_commands import no_detected_skill_commands  # ruff: ignore[unused-import]
@@ -741,6 +742,15 @@ def synthetic_prompts_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def contribute_remote(fake_subprocess: FakeSubprocess) -> ContributeRemote:
     """Return a `ContributeRemote` wired onto `fake_subprocess`."""
     return ContributeRemote(fake_subprocess)
+
+
+@pytest.fixture(autouse=True)
+def stub_ready_body_check(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pass the PR body check of `ready`, unless the test is marked `real_body_check`."""
+    if not request.node.get_closest_marker("real_body_check"):
+        set_contribute(monkeypatch, "ready_body_problem", lambda *_args: "")
 
 
 @pytest.fixture(autouse=True)
