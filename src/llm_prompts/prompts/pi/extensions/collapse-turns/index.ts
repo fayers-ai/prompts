@@ -57,7 +57,7 @@ function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: st
 }
 
 function summaryLines(tools: string[], ms: number, isOpen: boolean, theme: Theme): string[] {
-	const head = [`\u25b8 ${tools.length} tool${tools.length === 1 ? "" : "s"}`, `${Math.round(ms / 1000)}s`].join(" \u00b7 ");
+	const head = [`${isOpen ? "\u25be" : "\u25b8"} ${tools.length} tool${tools.length === 1 ? "" : "s"}`, `${Math.round(ms / 1000)}s`].join(" \u00b7 ");
 	return [theme.fg("dim", head), ...(isOpen && tools.length ? [theme.fg("dim", `  ${tools.join(", ")}`)] : [])];
 }
 
@@ -101,9 +101,9 @@ export default function (pi: ExtensionAPI) {
 
 	pi.registerEntryRenderer<Summary>(ENTRY_TYPE, (entry, { expanded }, theme) => {
 		const { tools, ms, toolCallIds = [] } = entry.data ?? { tools: [], ms: 0 };
-		const isOpen = expanded || toolCallIds.some((id) => open.has(id));
-		const lines = summaryLines(tools, ms, isOpen, theme);
-		return new MouseRegion({ render: (width: number) => lines.map((line) => truncateToWidth(line, width)), invalidate: () => {} }, (event) => {
+		const render = (width: number) =>
+			summaryLines(tools, ms, expanded || toolCallIds.some((id) => open.has(id)), theme).map((line) => truncateToWidth(line, width));
+		return new MouseRegion({ render, invalidate: () => {} }, (event) => {
 			if (event.type !== "click" || event.button !== "left" || !ui) return undefined;
 			for (const id of toolCallIds) {
 				if (!open.delete(id)) open.add(id);
