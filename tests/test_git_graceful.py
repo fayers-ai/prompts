@@ -38,3 +38,34 @@ def test_timed_out_commit_leaves_no_index_lock(
 
     assert result.returncode == main_sync.GIT_TIMED_OUT
     assert not (repo / ".git" / "index.lock").exists()
+
+
+@pytest.mark.real_io
+def test_timed_out_pull_leaves_no_index_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    _git(upstream, "init", "-b", "main")
+    _git(upstream, "config", "user.email", "t@example.com")
+    _git(upstream, "config", "user.name", "t")
+    (upstream / "a").write_text("a")
+    _git(upstream, "add", "a")
+    _git(upstream, "commit", "-m", "a")
+    repo = tmp_path / "repo"
+    subprocess.run(
+        ["git", "clone", str(upstream), str(repo)], check=True, capture_output=True
+    )
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "t")
+    (upstream / "b").write_text("b")
+    _git(upstream, "add", "b")
+    _git(upstream, "commit", "-m", "b")
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("b filter=slow\n")
+    _git(repo, "config", "filter.slow.smudge", "sleep 20; cat")
+    monkeypatch.setattr(main_sync, "GIT_TIMEOUT", 1)
+
+    main_sync.run_git(repo, "pull", "--ff-only")
+
+    assert not (repo / ".git" / "index.lock").exists()

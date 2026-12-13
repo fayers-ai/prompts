@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
+import signal
 import subprocess
 from typing import Any
 
@@ -19,8 +22,10 @@ def run(
     """Run ``argv`` and capture its output, stopping it gently on timeout.
 
     After ``timeout`` the command gets SIGTERM and a short grace period, then
-    SIGKILL. ``subprocess.run`` sends SIGKILL at once, which leaves a git
-    ``index.lock`` behind.
+    SIGKILL. The signal goes to the whole process group, so child git commands such
+    as the ``git merge`` under ``git pull`` also remove their locks.
+    ``subprocess.run`` sends SIGKILL at once, which leaves a git ``index.lock``
+    behind.
 
     Returns:
         The finished process.
@@ -35,15 +40,21 @@ def run(
         stderr=subprocess.PIPE,
         env=env,
         text=text,
+        start_new_session=True,
     ) as process:
         try:
             stdout, stderr = process.communicate(stdin_text, timeout=timeout)
         except subprocess.TimeoutExpired as expired:
-            process.terminate()
+            _signal_group(process, signal.SIGTERM)
             try:
                 process.wait(timeout=TERMINATE_GRACE_SECONDS)
             except subprocess.TimeoutExpired:
-                process.kill()
+                _signal_group(process, signal.SIGKILL)
                 process.wait()
             raise subprocess.TimeoutExpired(argv, timeout) from expired
         return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+
+def _signal_group(process: subprocess.Popen[Any], sig: int) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, sig)
