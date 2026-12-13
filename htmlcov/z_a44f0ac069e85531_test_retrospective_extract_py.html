@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">237 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">237<span class="text"> run</span></button>
+            <span class="text">250 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">250<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_review_limit_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 02:16 +0000
+            created at 2026-12-13 02:24 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -935,6 +935,27 @@
     <p class="run"><span class="n"><a id="t853" href="#t853">853</a></span><span class="t">        <span class="key">assert</span> <span class="op">[</span><span class="op">(</span><span class="nam">s</span><span class="op">[</span><span class="str">&quot;session_id&quot;</span><span class="op">]</span><span class="op">,</span> <span class="nam">s</span><span class="op">[</span><span class="str">&quot;calls&quot;</span><span class="op">]</span><span class="op">,</span> <span class="nam">s</span><span class="op">[</span><span class="str">&quot;cost&quot;</span><span class="op">]</span><span class="op">)</span> <span class="key">for</span> <span class="nam">s</span> <span class="key">in</span> <span class="nam">top</span><span class="op">]</span> <span class="op">==</span> <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t854" href="#t854">854</a></span><span class="t">            <span class="op">(</span><span class="str">&quot;lead&quot;</span><span class="op">,</span> <span class="num">3</span><span class="op">,</span> <span class="num">5.0</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t855" href="#t855">855</a></span><span class="t">        <span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t856" href="#t856">856</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t857" href="#t857">857</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t858" href="#t858">858</a></span><span class="t"><span class="key">def</span> <span class="nam">test_miss_tokens_works_without_pi_install</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t859" href="#t859">859</a></span><span class="t">    <span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">monkeypatch</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">MonkeyPatch</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t860" href="#t860">860</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t861" href="#t861">861</a></span><span class="t">    <span class="str">&quot;&quot;&quot;A symlinked script on a Claude-only install reads the packaged default.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t862" href="#t862">862</a></span><span class="t">    <span class="key">import</span> <span class="nam">importlib</span><span class="op">.</span><span class="nam">util</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t863" href="#t863">863</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t864" href="#t864">864</a></span><span class="t">    <span class="nam">src</span> <span class="op">=</span> <span class="nam">Path</span><span class="op">(</span><span class="nam">__file__</span><span class="op">)</span><span class="op">.</span><span class="nam">parents</span><span class="op">[</span><span class="num">1</span><span class="op">]</span> <span class="op">/</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t865" href="#t865">865</a></span><span class="t">        <span class="str">&quot;src/llm_prompts/prompts/shared/skills/retrospective/extract_signals.py&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t866" href="#t866">866</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t867" href="#t867">867</a></span><span class="t">    <span class="nam">link</span> <span class="op">=</span> <span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;skills&quot;</span> <span class="op">/</span> <span class="str">&quot;retrospective&quot;</span> <span class="op">/</span> <span class="str">&quot;extract_signals.py&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t868" href="#t868">868</a></span><span class="t">    <span class="nam">link</span><span class="op">.</span><span class="nam">parent</span><span class="op">.</span><span class="nam">mkdir</span><span class="op">(</span><span class="nam">parents</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t869" href="#t869">869</a></span><span class="t">    <span class="nam">link</span><span class="op">.</span><span class="nam">symlink_to</span><span class="op">(</span><span class="nam">src</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t870" href="#t870">870</a></span><span class="t">    <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setenv</span><span class="op">(</span><span class="str">&quot;PI_CODING_AGENT_DIR&quot;</span><span class="op">,</span> <span class="nam">str</span><span class="op">(</span><span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;none&quot;</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t871" href="#t871">871</a></span><span class="t">    <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setenv</span><span class="op">(</span><span class="str">&quot;HOME&quot;</span><span class="op">,</span> <span class="nam">str</span><span class="op">(</span><span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;home&quot;</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t872" href="#t872">872</a></span><span class="t">    <span class="nam">spec</span> <span class="op">=</span> <span class="nam">importlib</span><span class="op">.</span><span class="nam">util</span><span class="op">.</span><span class="nam">spec_from_file_location</span><span class="op">(</span><span class="str">&quot;extract_link&quot;</span><span class="op">,</span> <span class="nam">link</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t873" href="#t873">873</a></span><span class="t">    <span class="key">assert</span> <span class="nam">spec</span> <span class="key">and</span> <span class="nam">spec</span><span class="op">.</span><span class="nam">loader</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t874" href="#t874">874</a></span><span class="t">    <span class="nam">mod</span> <span class="op">=</span> <span class="nam">importlib</span><span class="op">.</span><span class="nam">util</span><span class="op">.</span><span class="nam">module_from_spec</span><span class="op">(</span><span class="nam">spec</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t875" href="#t875">875</a></span><span class="t">    <span class="nam">spec</span><span class="op">.</span><span class="nam">loader</span><span class="op">.</span><span class="nam">exec_module</span><span class="op">(</span><span class="nam">mod</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t876" href="#t876">876</a></span><span class="t">    <span class="key">assert</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">mod</span><span class="op">.</span><span class="nam">MISS_TOKENS</span><span class="op">,</span> <span class="nam">int</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -944,7 +965,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_review_limit_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 02:16 +0000
+            created at 2026-12-13 02:24 +0000
         </p>
     </div>
 </footer>
