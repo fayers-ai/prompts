@@ -50,7 +50,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      250 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |      178 |        5 |     97% |278, 364-366, 370 |
+| src/llm\_prompts/cli.py                                                  |      183 |        5 |     97% |288, 374-376, 380 |
 | src/llm\_prompts/codex\_hooks.py                                         |       14 |        0 |    100% |           |
 | src/llm\_prompts/commands/\_\_init\_\_.py                                |        0 |        0 |    100% |           |
 | src/llm\_prompts/commands/constants.py                                   |       18 |        0 |    100% |           |
@@ -59,7 +59,7 @@
 | src/llm\_prompts/commands/installed.py                                   |       44 |        2 |     95% |     69-70 |
 | src/llm\_prompts/commands/local\_copy.py                                 |      101 |        2 |     98% |   53, 213 |
 | src/llm\_prompts/commands/local\_pull.py                                 |      119 |        7 |     94% |113, 116, 155, 181, 187, 228, 236 |
-| src/llm\_prompts/commands/parser.py                                      |      109 |        0 |    100% |           |
+| src/llm\_prompts/commands/parser.py                                      |      110 |        0 |    100% |           |
 | src/llm\_prompts/commands/parser\_watch.py                               |       16 |        0 |    100% |           |
 | src/llm\_prompts/commands/setup\_cmd.py                                  |       18 |        2 |     89% |    20, 32 |
 | src/llm\_prompts/commands/sources.py                                     |      132 |       17 |     87% |66-67, 93-94, 101-114 |
@@ -107,7 +107,8 @@
 | src/llm\_prompts/config/values/lists.py                                  |       50 |        0 |    100% |           |
 | src/llm\_prompts/eta/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/eta/actuals.py                                          |       18 |        0 |    100% |           |
-| src/llm\_prompts/eta/table.py                                            |       59 |        0 |    100% |           |
+| src/llm\_prompts/eta/report.py                                           |       27 |        0 |    100% |           |
+| src/llm\_prompts/eta/table.py                                            |       63 |        1 |     98% |       107 |
 | src/llm\_prompts/eta/telemetry.py                                        |       23 |        0 |    100% |           |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
@@ -346,6 +347,7 @@
 | tests/defaults/test\_no\_duplicate\_settings.py                          |       31 |        0 |    100% |           |
 | tests/defaults/test\_settings\_defaults.py                               |       53 |        0 |    100% |           |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
+| tests/eta/test\_report.py                                                |       23 |        0 |    100% |           |
 | tests/eta/test\_subagent\_stop.py                                        |       24 |        0 |    100% |           |
 | tests/eta/test\_table.py                                                 |       25 |        0 |    100% |           |
 | tests/guards/claude/test\_claude\_blocks.py                              |       86 |        0 |    100% |           |
@@ -518,7 +520,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **58194** | **1201** | **98%** |           |
+| **TOTAL**                                                                | **58254** | **1202** | **98%** |           |
 
 
 ## Setup coverage badge
