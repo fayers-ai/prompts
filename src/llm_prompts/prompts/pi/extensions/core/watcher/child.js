@@ -2,7 +2,7 @@
 
 /**
  * Adds an ended assistant message's usage, turn and text to the reader's running reply.
- * @param {{ usage: any, text: string, turns: number, inFlight: boolean }} reply
+ * @param {{ usage: any, text: string, texts: string[], turns: number, inFlight: boolean }} reply
  * @param {any} message
  */
 function endMessage(reply, message) {
@@ -11,15 +11,18 @@ function endMessage(reply, message) {
 	for (const key of /** @type {const} */ (["input", "output", "cacheRead", "cacheWrite", "totalTokens"])) reply.usage[key] += message.usage?.[key] ?? 0;
 	for (const key of /** @type {const} */ (["input", "output", "cacheRead", "cacheWrite", "total"])) reply.usage.cost[key] += message.usage?.cost?.[key] ?? 0;
 	const said = [message.content ?? []].flat().flatMap((/** @type {any} */ block) => (block?.type === "text" && block.text ? [block.text] : [])).join("");
-	if (said) reply.text = said;
+	if (said) {
+		reply.text = said;
+		reply.texts.push(said);
+	}
 }
 
 /**
- * A reader of a child's `--mode json` event lines as they arrive. `push` takes a chunk and `end` the last partial line, and each returns the running totals: the usage summed over the ended assistant messages, the last assistant text, the number of ended assistant messages, and whether an assistant message has started but not ended.
+ * A reader of a child's `--mode json` event lines as they arrive. `push` takes a chunk and `end` the last partial line, and each returns the running totals: the usage summed over the ended assistant messages, the last assistant text, every assistant text, the number of ended assistant messages, and whether an assistant message has started but not ended.
  */
 export function childReplyReader() {
 	const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-	const reply = { usage, text: "", turns: 0, inFlight: false };
+	const reply = { usage, text: "", texts: /** @type {string[]} */ ([]), turns: 0, inFlight: false };
 	let tail = "";
 	const take = (/** @type {string} */ line) => {
 		/** @type {any} */

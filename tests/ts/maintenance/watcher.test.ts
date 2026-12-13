@@ -487,7 +487,7 @@ describe("tool watchers", () => {
 	];
 	fs.writeFileSync(
 		fakePi,
-		`#!/usr/bin/env node\nimport fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), mcp: JSON.parse(fs.readFileSync(".pi/mcp.json", "utf8")) }));\nconst events = ${JSON.stringify(events)};\nconst turns = Number(process.env.FAKE_PI_TURNS ?? 0);\nfor (const event of turns ? Array.from({ length: turns }, () => events[0]) : events) console.log(JSON.stringify(event));\nif (process.env.FAKE_PI_START) console.log(JSON.stringify({ type: "message_start", message: { role: "assistant" } }));\nconst fail = process.env.FAKE_PI_EXIT && (!process.env.FAKE_PI_FAIL || process.cwd().endsWith(process.env.FAKE_PI_FAIL));\nif (fail) { console.error("boom"); process.exitCode = Number(process.env.FAKE_PI_EXIT); }\nif (process.env.FAKE_PI_HANG) setTimeout(() => {}, 60000);\n`,
+		`#!/usr/bin/env node\nimport fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), mcp: JSON.parse(fs.readFileSync(".pi/mcp.json", "utf8")) }));\nconst events = ${JSON.stringify(events)}.slice(0, process.env.FAKE_PI_ONLY_PROSE ? 1 : 2);\nconst turns = Number(process.env.FAKE_PI_TURNS ?? 0);\nfor (const event of turns ? Array.from({ length: turns }, () => events[0]) : events) console.log(JSON.stringify(event));\nif (process.env.FAKE_PI_PROSE) console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: process.env.FAKE_PI_PROSE }], usage: {} } }));\nif (process.env.FAKE_PI_START) console.log(JSON.stringify({ type: "message_start", message: { role: "assistant" } }));\nconst fail = process.env.FAKE_PI_EXIT && (!process.env.FAKE_PI_FAIL || process.cwd().endsWith(process.env.FAKE_PI_FAIL));\nif (fail) { console.error("boom"); process.exitCode = Number(process.env.FAKE_PI_EXIT); }\nif (process.env.FAKE_PI_HANG) setTimeout(() => {}, 60000);\n`,
 		{ mode: 0o755 },
 	);
 	useEnv({ PI_CONTEXT_CHILD: undefined, PI_WATCHER_PI: fakePi });
@@ -661,6 +661,26 @@ describe("tool watchers", () => {
 			assert.match(shown, /- memory candidate: "always use uv"/);
 			assert.match(shown, /linker watcher call failed: exit code 3/);
 		});
+	});
+
+	test("keeps a tool watcher's JSON findings when its last message is prose", async () => {
+		const { turn, note } = await load(distill);
+		await withEnv({ FAKE_PI_PROSE: "Done. I added one fact." }, async () => {
+			await turn("always use uv");
+			const shown = (await settle(note))!;
+			assert.match(shown, /memory added: "global\/user-preferences\/tooling: always use uv"/);
+			assert.doesNotMatch(shown, /call failed/);
+		});
+	});
+
+	test("logs a tool watcher's reply that holds no JSON to maintenance-watcher.log", async () => {
+		const { turn, note, agentDir } = await load(distill);
+		await withEnv({ FAKE_PI_PROSE: "OUTCOME: nothing to add", FAKE_PI_ONLY_PROSE: "1" }, async () => {
+			await turn("always use uv");
+			assert.match((await settle(note))!, /Distill watcher call failed: the reply is not valid JSON/);
+		});
+		const lines = fs.readFileSync(path.join(agentDir, "maintenance-watcher.log"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+		assert.equal(lines.at(-1).raw, "OUTCOME: nothing to add");
 	});
 
 	test("reads a child's event lines as they arrive, across chunk boundaries", () => {

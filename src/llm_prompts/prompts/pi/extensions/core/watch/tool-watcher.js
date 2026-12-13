@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { errorMessage } from "../value/index.js";
-import { childReplyReader, knownWork, maxCallCost, toolWatcherArgs, toolWatcherMcp, toolWatcherMessage, toolWatcherPrompt, watcherFindings } from "../watcher/index.js";
+import { childReplyReader, knownWork, maxCallCost, toolWatcherArgs, toolWatcherMcp, toolWatcherMessage, toolWatcherPrompt, watcherFindings, INVALID_JSON } from "../watcher/index.js";
 
 const CHILD_TIMEOUT_MS = 120_000;
 export const MAX_CHILD_TURNS = 10;
@@ -66,6 +66,15 @@ async function runToolWatcher({ agentDir, watcher, model, rates, extensions, cwd
 /** @typedef {import("../watcher/index.js").Watcher} Watcher */
 /** @typedef {{ cost: number, inputTokens: number, outputTokens: number, found: Record<string, import("../watcher/index.js").Finding[]>, failure: string | undefined }} ToolWatcherCall */
 
+/** Appends one JSON line for a reply with no findings to maintenance-watcher.log in the agent dir, with the raw reply capped. Never throws. @param {string} agentDir @param {string} raw */
+function logBadReply(agentDir, raw) {
+	try {
+		fs.appendFileSync(path.join(agentDir, "maintenance-watcher.log"), `${JSON.stringify({ time: new Date().toISOString(), kind: INVALID_JSON, raw: raw.slice(0, 4000) })}\n`);
+	} catch {
+		// logging is best effort
+	}
+}
+
 /**
  * Runs the watcher's child and returns its call with the child's usage, with a failed run or a reply that is not valid JSON as a failure.
  * @param {{ agentDir: string, extensions: string[] }} run
@@ -77,10 +86,11 @@ async function runToolWatcher({ agentDir, watcher, model, rates, extensions, cwd
  */
 async function askToolWatcher(run, watcher, model, appendUsage, turn) {
 	try {
-		const { usage, text, failure } = await runToolWatcher({ ...run, ...turn, watcher, model });
+		const { usage, text, texts, failure } = await runToolWatcher({ ...run, ...turn, watcher, model });
 		if (usage.input || usage.output || usage.cost.total) appendUsage(usage);
-		const found = failure ? undefined : watcherFindings(text, [watcher]);
-		return { cost: usage.cost.total, inputTokens: usage.input, outputTokens: usage.output, found: found ?? {}, failure: failure ?? (found ? undefined : "the reply is not valid JSON") };
+		const found = failure ? undefined : [text, ...[...texts].reverse()].map((each) => watcherFindings(each, [watcher])).find(Boolean);
+		if (!failure && !found) logBadReply(run.agentDir, text);
+		return { cost: usage.cost.total, inputTokens: usage.input, outputTokens: usage.output, found: found ?? {}, failure: failure ?? (found ? undefined : INVALID_JSON) };
 	} catch (error) {
 		return { cost: 0, inputTokens: 0, outputTokens: 0, found: {}, failure: errorMessage(error) };
 	}
