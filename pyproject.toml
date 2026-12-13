@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "cline-hooks>=0.16.0",
+    "fai-core>=0.1.0",
     "jinja2>=3.1.6",
     "rich>=15.0.0",
     "textual>=8.2.8",
@@ -372,6 +373,7 @@ dev = [
 [tool.uv.sources]
 fayers-configs = { git = "https://github.com/alexfayers/fayers-configs" }
 cline-hooks = { git = "https://github.com/fayers-ai/hooks.git" }
+fai-core = { git = "https://github.com/fayers-ai/core.git" }
 
 [tool.pylint.main]
 jobs = 1

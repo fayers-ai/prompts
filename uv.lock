@@ -247,6 +247,11 @@ wheels = [
 ]
 
 [[package]]
+name = "fai-core"
+version = "0.1.0"
+source = { git = "https://github.com/fayers-ai/core.git#59fed9c4878e4eb7fce8a5c1db858f33f08f8a62" }
+
+[[package]]
 name = "fayers-configs"
 version = "0.1.0"
 source = { git = "https://github.com/alexfayers/fayers-configs#9b891808b21395de799312db8ea19e1a2f94c1c9" }
@@ -434,6 +439,7 @@ version = "0.26.0"
 source = { editable = "." }
 dependencies = [
     { name = "cline-hooks" },
+    { name = "fai-core" },
     { name = "jinja2" },
     { name = "rich" },
     { name = "textual" },
@@ -458,6 +464,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cline-hooks", git = "https://github.com/fayers-ai/hooks.git" },
+    { name = "fai-core", git = "https://github.com/fayers-ai/core.git" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "textual", specifier = ">=8.2.8" },
