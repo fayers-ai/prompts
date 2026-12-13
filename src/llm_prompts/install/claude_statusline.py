@@ -28,9 +28,12 @@ def install_claude_statusline(source: Path) -> None:
         except json.JSONDecodeError:
             log("warn", "Could not parse Claude settings, skipping the status line.")
             return
-    if "statusLine" in settings:
-        return
     script = claude_dir / _CLAUDE_STATUSLINE
+    line = settings.get("statusLine")
+    if line is not None:
+        if isinstance(line, dict) and line.get("command") == f"node {script}":
+            script.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+        return
     claude_dir.mkdir(parents=True, exist_ok=True)
     script.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     settings["statusLine"] = {"type": "command", "command": f"node {script}"}
