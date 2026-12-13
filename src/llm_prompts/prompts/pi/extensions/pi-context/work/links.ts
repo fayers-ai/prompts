@@ -139,11 +139,11 @@ async function watchRefs(source: string, args: string[], refs: string[], states:
 	return failed;
 }
 
-/** The fields of each ref, read with one watch call. After a failed call, each ref it printed no line for is read in its own call, so one bad ref cannot hide the rest. A ref still unread is left out. */
+/** The fields of each ref, read with one watch call. Each ref it printed no line for, as a GitHub request that failed prints none, is read again in its own call, so one bad ref cannot hide the rest. A ref still unread is left out. */
 async function watchAll(source: string, args: string[], refs: string[], signal?: AbortSignal): Promise<Map<string, Fields>> {
 	const states = new Map<string, Fields>();
-	if (!(await watchRefs(source, args, refs, states, signal)) || refs.length === 1 || signal?.aborted) return states;
-	await Promise.all(refs.filter((ref) => !states.has(ref)).map((ref) => watchRefs(source, args, [ref], states, signal)));
+	await watchRefs(source, args, refs, states, signal);
+	if (!signal?.aborted) await Promise.all(refs.filter((ref) => !states.has(ref)).map((ref) => watchRefs(source, args, [ref], states, signal)));
 	return states;
 }
 

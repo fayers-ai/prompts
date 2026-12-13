@@ -286,7 +286,8 @@ describe("work", () => {
 		const broken = path.join(bin, "broken");
 		/** A stream's watch, which `--interval` marks, logs to streams.log and prints the lines of its refs again each time they change, as `--until changed:<field>` does. */
 		const stream = `case "$*" in *--interval*) echo "$*" >> ${streams}; prev=; i=0; while [ $i -lt 600 ]; do [ -f ${broken} ] && exit 1; cur=$(for ref; do grep -F "\\"gh-pr $ref\\"" ${lines}; grep -F "\\"gh-issue $ref\\"" ${lines}; done); [ "$cur" != "$prev" ] && printf '%s\\n' "$cur"; prev=$cur; i=$((i + 1)); sleep 0.05; done; exit 0;; esac\n`;
-		const script = `${stream}echo "$*" >> ${calls}\n[ -f ${delay} ] && sleep $(cat ${delay})\nfor ref; do [ "$ref" = o/r#9 ] && exit 1; grep -F "\\"gh-pr $ref\\"" ${lines}; grep -F "\\"gh-issue $ref\\"" ${lines}; done\nexit $(cat ${rc} 2>/dev/null || echo 124)\n`;
+		const flaky = path.join(bin, "flaky");
+		const script = `${stream}echo "$*" >> ${calls}\n[ -f ${delay} ] && sleep $(cat ${delay})\nfor ref; do [ "$ref" = o/r#9 ] && exit 1; [ "$ref" = o/r#8 ] && [ ! -f ${flaky} ] && { touch ${flaky}; continue; }; grep -F "\\"gh-pr $ref\\"" ${lines}; grep -F "\\"gh-issue $ref\\"" ${lines}; done\nexit $(cat ${rc} 2>/dev/null || echo 124)\n`;
 		fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\n${script}`, { mode: 0o755 });
 		const missing = path.join(bin, "missing");
 		const down = path.join(bin, "down");
@@ -451,6 +452,18 @@ describe("work", () => {
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "done", key: "a" });
 			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });
+			pin();
+			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /a/);
+		});
+
+		test("wait on pr reads a PR whose first read printed nothing, as one GitHub request failing in a read does", async () => {
+			const { work, pin } = await load();
+			fs.rmSync(flaky, { force: true });
+			report(prLine("o/r#1", {}), prLine("o/r#8", merged));
+			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
+			await work({ action: "done", key: "a" });
+			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/8" });
+			fs.rmSync(flaky, { force: true });
 			pin();
 			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /a/);
 		});
