@@ -290,6 +290,15 @@ describe("fork tool", () => {
 			assert.equal(seen.args[seen.args.indexOf("--session") + 1], path.join(files!, "seed.jsonl"));
 		});
 
+		test("fork_resume with role writer keeps the branch a reader fork was given", async () => {
+			const { tools, ctx } = await start({ task: "STUB_REPORT", name: "upbranch", branch: "feature/up" }, repo);
+			const run = () => registryOf().all().find((candidate) => candidate.name === "upbranch")!;
+			await eventually(() => !isLive(run()));
+			await tools.fork_resume.execute("r", { name: "upbranch", task: "STUB_INSPECT", role: "writer" }, undefined, undefined, ctx);
+			await eventually(() => run().branch !== undefined);
+			assert.equal(run().branch, "feature/up");
+		});
+
 		test("fork_resume with role writer on a writer fork resumes it as a writer", async () => {
 			const { tools, ctx } = await start({ task: "STUB_REPORT", role: "writer", name: "samerole" }, repo);
 			await eventually(() => !isLive(registryOf().all().find((candidate) => candidate.name === "samerole")!));
