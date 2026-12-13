@@ -25,6 +25,7 @@ from . import home, tool_paths
 from .common.session import tag
 from .common.python_argv import python_argv
 from .common.dist.release import installed_release
+from .common.dist.app_props import app_properties
 from .config.file import config_path, load_config
 from .tools import repos
 
@@ -690,6 +691,7 @@ def exception_event(
         "event": "$exception",
         "properties": {
             "$exception_list": exception_items(exc, config),
+            **app_properties(),
             **properties,
         },
     }
