@@ -318,26 +318,33 @@ export class Background {
 		return failed;
 	}
 
-	/** Waits until no run is live or one needs main, or `maxMs` has passed. A stub that ended done does not end the wait, as its children start next. */
-	hold(maxMs = MAX_HOLD_MS): Promise<void> {
-		if (!this.registry.live().length) return Promise.resolve();
+	/** Waits until no run is pending or one newly needs main, or `maxMs` has passed. A run needs main when it ended or gained unread lines since the wait began or its last change, so an update to an ended run does not end the wait. A stub that ended done does not end the wait, as its children start next. Returns whether a run needs main or none is pending, so false after a timeout or `endHold`. */
+	hold(maxMs = MAX_HOLD_MS): Promise<boolean> {
+		if (!this.registry.pending().length) return Promise.resolve(true);
 		this.holding = true;
-		return new Promise<void>((resolve) => {
-			const release = () => {
+		const seen = new Map(this.registry.all().map((run) => [run.id, { ...run }]));
+		return new Promise<boolean>((resolve) => {
+			const release = (woken = false) => {
 				off();
 				clearTimeout(timer);
 				this.holding = false;
 				this.releaseHold = undefined;
-				resolve();
+				resolve(woken);
 			};
 			const off = this.registry.onChange((run) => {
-				if ((run.stub && run.state === "done") || (this.registry.live().length && !wakeReason(run))) return;
-				release();
+				const before = seen.get(run.id); seen.set(run.id, { ...run });
+				if ((run.stub && run.state === "done") || (this.registry.pending().length && !(wakeReason(run) && (before?.state !== run.state || (run.unread && !before.unread?.includes(run.unread)))))) return;
+				release(true);
 			});
 			const timer = setTimeout(release, maxMs);
 			timer.unref();
 			this.releaseHold = release;
 		});
+	}
+
+	/** Whether main has no digest yet and a run may still report. */
+	awaitsReport(): boolean {
+		return !this.unreadRuns().length && this.registry.pending().length > 0;
 	}
 
 	/** Ends the wait of `hold` at once. */
@@ -461,7 +468,10 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 
 	pi.on("agent_before_settle", async (event, ctx) => {
 		const headless = isHeadless(ctx);
-		if (headless || isTeam()) await background.hold();
+		if (headless || isTeam()) {
+			const until = Date.now() + MAX_HOLD_MS;
+			while (background.awaitsReport() && Date.now() < until && await background.hold(until - Date.now()));
+		}
 		const wakes = background.digestWakes();
 		const digest = background.digestMessage();
 		const message = digest ?? background.idleNudge();

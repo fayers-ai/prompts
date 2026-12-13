@@ -350,6 +350,33 @@ describe("hooks", () => {
 			assert.equal((await settling).entries[0].content, "[fork a done] ref rc\n1 fork still running.");
 		});
 
+		test("a team keeps holding while a cold member waits for its stub, after every live member ended", async () => {
+			registry.addWaiter({ name: "cold", role: "writer", task: "t", startedAt: 1, waitsFor: "stub" });
+			let settled = false;
+			const settling = handlers.agent_before_settle({ entries: [] }, { ...ctx(), hasUI: true }).then((result: unknown) => ((settled = true), result));
+			background.cancel("a");
+			background.cancel("b");
+			await new Promise((resolve) => setImmediate(resolve));
+			assert.equal(settled, false);
+			registry.removeWaiter("cold");
+			background.endHold();
+			await settling;
+		});
+
+		test("a team keeps holding while a member runs when an ended member's entry is updated, until the running member reports", async () => {
+			background.finish(ctx(), "a", done(), "OUTCOME done ref:rc");
+			background.digestMessage();
+			let settled = false;
+			const settling = handlers.agent_before_settle({ entries: [] }, { ...ctx(), hasUI: true }).then((result: unknown) => ((settled = true), result));
+			registry.update("a", { unread: undefined });
+			await new Promise((resolve) => setImmediate(resolve));
+			assert.equal(settled, false);
+			background.finish(ctx(), "b", done(), "OUTCOME done ref:rc2");
+			const result = await settling;
+			assert.equal(result.continue, true);
+			assert.match(result.entries[0].content, /\[fork b done\]/);
+		});
+
 		test("a shutdown stops every member, waits for each to end and releases the wait, so a cancelled team leaves none running", async () => {
 			const signal = background.track("a");
 			let ended = false;

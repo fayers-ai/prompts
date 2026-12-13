@@ -254,6 +254,9 @@ export const membersOf = (files: string): Run[] => {
 /** A cold worker that waits on the build of `stub` before it starts. */
 export type StubWaiter = Pick<Run, "name" | "role" | "agent" | "model" | "task" | "work" | "startedAt" | "endedAt"> & { waitsFor: string };
 
+/** A cold worker waiting on its stub, shown as a queued running run. */
+export const queuedRun = (waiter: StubWaiter): Run => ({ ...waiter, id: "", state: "running", queued: { message: "", resume: false } });
+
 export class Registry {
 	private runs = new Map<string, Run>();
 	/** The cold workers waiting on a stub build, by name. */
@@ -312,6 +315,23 @@ export class Registry {
 		return [...this.stubWaiters.values()].filter((waiter) => !live.has(waiter.name));
 	}
 
+	/** The live runs and the cold workers waiting on a stub build: everything that may still report. */
+	pending(): (Run | StubWaiter)[] {
+		return [...this.live(), ...this.waiting()];
+	}
+
+	/** Records the cold worker `waiter` as waiting on its stub, and tells the listeners and the members file. */
+	addWaiter(waiter: StubWaiter): void {
+		this.stubWaiters.set(waiter.name, waiter);
+		this.notify(queuedRun(waiter));
+	}
+
+	/** Forgets the waiting cold worker `name`, and tells the listeners and the members file. */
+	removeWaiter(name: string): void {
+		const waiter = this.stubWaiters.get(name);
+		if (waiter && this.stubWaiters.delete(name)) this.notify(queuedRun(waiter));
+	}
+
 	onChange(listener: (run: Run) => void): () => void {
 		this.listeners.add(listener);
 		return () => void this.listeners.delete(listener);
@@ -359,7 +379,7 @@ export class Registry {
 		if (this.membersFile) {
 			try {
 				const temp = `${this.membersFile}.tmp`;
-				fs.writeFileSync(temp, JSON.stringify(this.all().map((run) => ({ ...run, ...this.progress?.(run.id) }))));
+				fs.writeFileSync(temp, JSON.stringify([...this.all().map((run) => ({ ...run, ...this.progress?.(run.id) })), ...this.waiting().map(queuedRun)]));
 				fs.renameSync(temp, this.membersFile);
 			} catch (error) {
 				// shortcut: a missing run dir drops the update, since the team's lead removed it, so upgrade if the lead's widget must never lag
