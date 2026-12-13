@@ -22,7 +22,7 @@ test("fork_list shows the ETA of a live fork, and over p80 once it ran past the 
 	registry.start({ id: "a", name: "fresh", role: "writer", eta, state: "running", task: "t", startedAt: Date.now() });
 	registry.start({ id: "b", name: "late", role: "writer", eta, state: "running", task: "t", startedAt: Date.now() - 21 * 60_000 });
 	const text = await listed(registry);
-	assert.match(text, /^fresh \[writer .*\] running \u00b7 .*eta ~12m 40t 1\.2M/m);
+	assert.match(text, /^fresh \[writer .*\] running \u00b7 .*eta ~12m ~1\.2M/m);
 	assert.match(text, /^late \[writer .*\] running \u00b7 .*eta over p80/m);
 });
 

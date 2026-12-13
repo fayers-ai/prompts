@@ -28,8 +28,8 @@ const table: EtaTable = { version: 1, checkpoints: [0], rows: { '["role","writer
 describe("etaText", () => {
 	const key = etaKeyOf({ role: "writer", model: undefined }, "fix", undefined);
 
-	test("shows the remaining minutes, turns and tokens", () => {
-		assert.equal(etaText(table, { key, p80Minutes: 20 }, 0, 60_000), "eta ~12m 40t 1.2M");
+	test("shows the remaining minutes and the estimated tokens", () => {
+		assert.equal(etaText(table, { key, p80Minutes: 20 }, 0, 60_000), "eta ~12m ~1.2M");
 	});
 
 	test("says over p80 once the fork has run longer than the p80 minutes", () => {

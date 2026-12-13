@@ -44,7 +44,7 @@ describe("status shortcuts", () => {
 		await track({ action: "add", key: "fix-x", text: "fix x" });
 		const forks = [{ name: "w", state: "running", task: "t", work: "fix-x", startedAt: Date.now(), turnsUsed: 0, eta: { key: WRITER_ETA_KEY, p80Minutes: 20 } }];
 		await withForks(forks, () => ext.fire("input", { text: "status", source: "interactive" }, ctx));
-		assert.match(shown(), /fix-x: fix x \(forks: w running eta ~12m 40t 1\.2M, type fix from work\)/);
+		assert.match(shown(), /fix-x: fix x \(forks: w running eta ~12m ~1\.2M, type fix from work\)/);
 	});
 
 	test("status shows the work cap of the projects entry holding the cwd", async () => {
