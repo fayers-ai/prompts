@@ -351,6 +351,7 @@ tmp_path_retention_policy = "failed"
 markers = [
     "real_io: run real processes and git instead of the fakes",
     "real_body_check: run the PR body check of `ready` instead of the stub",
+    "real_adr_check: run the ADR file check of `ready` instead of the stub",
     "real_prompts: read the packaged prompts tree and run the size scan",
 ]
 

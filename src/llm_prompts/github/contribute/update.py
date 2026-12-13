@@ -11,6 +11,7 @@ import shlex
 import subprocess
 from typing import TextIO
 
+from ...config.settings import configured
 from ...git.network import with_retries
 from ...tools import repos
 from ...watch.core.source import WatchError
@@ -20,6 +21,7 @@ from .. import api as github_api
 from ..pr_title import title_problem
 from ..ready_wait import not_ready, note_pending, post_local_review, thread_blockers
 from ..state.foreign import foreign_pr_report
+from .adr import ADR_DIR, touches_adr
 from .body import (
     PrBodyCheckError,
     _base_reader,
@@ -381,6 +383,15 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
             + ["--jq", f'.[].name | select(startswith("{REVIEW_LABEL_PREFIX}"))'],
             repo,
         ).splitlines()
+        if (
+            tier != "human"
+            and configured("design.adr_review")
+            and touches_adr(repo, owner, name, number)
+        ):
+            tier = "human"
+            print(
+                f"#{number}: touches {ADR_DIR}, so it needs {REVIEW_LABEL_PREFIX}human"
+            )
         label = f"{REVIEW_LABEL_PREFIX}{tier}"
         if label not in tier_labels:
             print(
