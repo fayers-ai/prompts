@@ -41,6 +41,11 @@ def _base_file_count(repo: Path, folder: str, base: str) -> int:
     return sum(line.split()[1] != "tree" for line in listed)
 
 
+def _base_total_files(repo: Path, base: str) -> int:
+    """Return the files in the whole tree at ``base``, 0 when ``base`` is missing."""
+    return len(run_git(repo, "ls-tree", "-r", "--name-only", base).stdout.splitlines())
+
+
 def _file_count(repo: Path, folder: str) -> int:
     """Return the tracked and unignored untracked files directly in ``folder``."""
     listed = run_git(
@@ -56,7 +61,7 @@ def _file_count(repo: Path, folder: str) -> int:
 
 
 def _crowded_folders(repo: Path, files: list[str], base: str) -> list[str]:
-    """Flag each non-root folder that a file the change adds takes to the folder limit or past it."""
+    """Flag each non-root folder that a file the change adds takes to the folder limit or past it, none in a newly onboarded repo whose base holds fewer files than the limit."""
     renamed = renamed_from(repo, base)
     added = {
         PurePosixPath(name).parent.as_posix()
@@ -64,6 +69,8 @@ def _crowded_folders(repo: Path, files: list[str], base: str) -> list[str]:
         if name not in renamed
         and run_git(repo, "cat-file", "-e", f"{base}:{name}").returncode
     }
+    if _base_total_files(repo, base) < MAX_FILES_PER_FOLDER:
+        return []
     counts = {folder: _file_count(repo, folder) for folder in sorted(added - {"."})}
     return [
         f"{folder}: folder has {count} files, at or over the limit of {MAX_FILES_PER_FOLDER}. "
