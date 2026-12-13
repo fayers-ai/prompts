@@ -61,6 +61,20 @@ describe("the reply tool", () => {
 		}
 	});
 
+	test("reply from a delegate with a live member returns an error result and does not end the turn", async () => {
+		const ext = await delegate("team");
+		const registry = registryOf();
+		registry.start({ id: "m2", name: "m2", role: "reader", state: "running", task: "t", startedAt: 1 });
+		try {
+			const result = await ext.callTool("reply", { outcome: "blocked-on-user", ref: "" });
+			assert.deepEqual([result.isError, result.terminate], [true, undefined]);
+			assert.match(result.content[0].text, /m2/);
+		} finally {
+			registry.update("m2", { state: "done" });
+		}
+		assert.equal((await ext.callTool("reply", { outcome: "done", ref: "" })).terminate, true);
+	});
+
 	test("reply called with other tools in the same message returns an error result and does not end the turn", async () => {
 		const ext = await delegate("reader");
 		await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "toolCall", name: "read" }, { type: "toolCall", name: "reply" }] } });
