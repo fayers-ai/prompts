@@ -317,6 +317,42 @@ class TestRunReady:
         assert capsys.readouterr().out == "#7: not marked ready (not conventional)\n"
         assert not any(verb.startswith("gh pr") for verb in fake_subprocess.verbs)
 
+    @pytest.mark.real_body_check
+    def test_a_pr_body_that_fails_the_check_blocks_ready(
+        self,
+        fake_subprocess: FakeSubprocess,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        with patch_contribute(
+            "ready_body_problem", return_value="PR section Why is empty"
+        ):
+            assert self._run(fake_subprocess, tmp_path) == 1
+
+        assert capsys.readouterr().out == (
+            "#7: not marked ready (PR section Why is empty)\n"
+        )
+        assert not any(verb.startswith("gh pr") for verb in fake_subprocess.verbs)
+
+    @pytest.mark.real_body_check
+    def test_a_base_without_the_checker_files_blocks_ready(
+        self,
+        fake_subprocess: FakeSubprocess,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        fake_subprocess.on("gh", "pr", "view", stdout="## What\n\n- x\n")
+        with patch_contribute(
+            "_git_cached", side_effect=subprocess.CalledProcessError(128, "git")
+        ):
+            assert self._run(fake_subprocess, tmp_path) == 1
+
+        assert capsys.readouterr().out == (
+            "#7: not marked ready (base has no .github/PULL_REQUEST_TEMPLATE.md,"
+            f" wait for the {repos.CI_REPO} sync PR)\n"
+        )
+        assert not any(verb.startswith("gh pr merge") for verb in fake_subprocess.verbs)
+
     def test_unresolved_review_threads_block_ready(
         self,
         fake_subprocess: FakeSubprocess,

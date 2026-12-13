@@ -19,6 +19,13 @@ from .. import api as github_api
 from ..pr_title import title_problem
 from ..ready_wait import not_ready, note_pending, post_local_review, thread_blockers
 from ..state.foreign import foreign_pr_report
+from .body import (
+    PrBodyCheckError,
+    _base_reader,
+    _missing_on_base,
+    check_pr_body,
+    pr_template,
+)
 from .commands import (
     _contains,
     _gh_installed,
@@ -28,7 +35,7 @@ from .commands import (
     first_stderr_line,
 )
 from .landed import base_ref, fetch_base, open_prs
-from .models import OpenPr, Target
+from .models import _PR_TEMPLATE_PATH, OpenPr, Target
 
 
 def behind_prs(
@@ -208,6 +215,26 @@ def run_update(
 REVIEW_LABEL_PREFIX = "review:"
 
 
+def ready_body_problem(repo: Path, owner: str, name: str, number: int) -> str:
+    """Return what is wrong with PR ``number``'s body against the base branch's template and checker, or "" where it passes."""
+    try:
+        body = _run_with_retries(
+            ["gh", "pr", "view", str(number), "--repo", f"{owner}/{name}"]
+            + ["--json", "body", "--jq", ".body"],
+            repo,
+        )
+    except subprocess.CalledProcessError as error:
+        return first_stderr_line(error)
+    try:
+        base = base_ref(repo)
+        report = check_pr_body(_base_reader(repo, base), pr_template(repo, base), body)
+    except (subprocess.CalledProcessError, OSError):
+        return str(_missing_on_base(_PR_TEMPLATE_PATH))
+    except PrBodyCheckError as error:
+        return str(error)
+    return "; ".join(report.problems)
+
+
 def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
     """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, it has no unresolved review thread where the base branch rules require them resolved, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
@@ -220,6 +247,9 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
         print(f"#{number}: already merged")
         return 0
     if (title := fields.get("title")) and (problem := title_problem(repo, title)):
+        print(f"#{number}: not marked ready ({problem})")
+        return 1
+    if problem := ready_body_problem(repo, owner, name, number):
         print(f"#{number}: not marked ready ({problem})")
         return 1
     blocked = (
