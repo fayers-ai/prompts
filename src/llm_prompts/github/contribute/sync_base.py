@@ -168,7 +168,7 @@ class _SyncBase:
         """Return whether ``entry``'s tip is ``sha`` or has it in its history."""
         try:
             return _contains(self.repo, sha, self.tip(entry))
-        except subprocess.CalledProcessError:
+        except (KeyError, subprocess.CalledProcessError):
             return False
 
     def observe_prs(self) -> None:
