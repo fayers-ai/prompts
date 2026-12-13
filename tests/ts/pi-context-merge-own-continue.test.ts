@@ -188,3 +188,12 @@ describe("a writer that starts its own branch from a base ref", () => {
 		await assert.rejects(createWorktree(originRepo("nobranch"), path.join(scratch, "worktrees"), "own-nobranch", { base: "origin/main" }), /branch/);
 	});
 });
+
+describe("a writer that starts its own branch without a base", () => {
+	test("starts from the pushed tip, not from local commits the remote lacks", async () => {
+		const repo = originRepo("nobase");
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-nobase", { branch: "feature/nobase" });
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/main"));
+		assert.equal(fs.existsSync(path.join(tree.path, "local.txt")), false);
+	});
+});
