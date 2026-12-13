@@ -6,6 +6,7 @@ import contextlib
 import os
 import signal
 import subprocess
+import time
 from typing import Any
 
 TERMINATE_GRACE_SECONDS = 5
@@ -51,8 +52,25 @@ def run(
             except subprocess.TimeoutExpired:
                 _signal_group(process, signal.SIGKILL)
                 process.wait()
+            _await_group_exit(process)
             raise subprocess.TimeoutExpired(argv, timeout) from expired
         return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+
+def _await_group_exit(process: subprocess.Popen[Any]) -> None:
+    """Wait for the group to exit so child git removes its lock, then SIGKILL."""
+    deadline = time.monotonic() + TERMINATE_GRACE_SECONDS
+    while _group_alive(process) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    _signal_group(process, signal.SIGKILL)
+
+
+def _group_alive(process: subprocess.Popen[Any]) -> bool:
+    try:
+        os.killpg(process.pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 def _signal_group(process: subprocess.Popen[Any], sig: int) -> None:
