@@ -240,6 +240,14 @@ describe("Background", () => {
 		assert.equal(background.digestMessage()?.content, "[fork child done] ref rc\n0 forks still running.");
 	});
 
+	test("two members waiting on a stub get distinct run ids", () => {
+		const ids: string[] = [];
+		registry.onChange((change) => ids.push(change.id));
+		registry.addWaiter({ name: "w1", role: "writer", task: "t", startedAt: 1, waitsFor: "stub" });
+		registry.addWaiter({ name: "w2", role: "writer", task: "t", startedAt: 1, waitsFor: "stub" });
+		assert.equal(new Set(ids).size, 2);
+	});
+
 	test("hold ends after its maximum time even while a run is live", async () => {
 		await background.hold(10);
 		assert.equal(registry.live().length, 2);
