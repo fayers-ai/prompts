@@ -36,7 +36,7 @@ const ASKS_PARAMETERS = Type.Object({
 		}),
 	),
 	id: Type.Optional(Type.String({ description: "The ask to resolve. Not allowed with add" })),
-	pr: Type.Optional(Type.String({ description: "The PR the ask is about, as owner/repo#N or its GitHub URL. Only for add. One open ask per PR. The ask resolves once the PR merges, closes or goes back to draft, and is flagged on new comments or reviews" })),
+	pr: Type.Optional(Type.String({ description: "The PR the ask is about, as owner/repo#N or its GitHub URL. Only for add. One open ask per PR. The ask resolves once the PR merges, closes or goes back to draft, and is flagged on new comments or reviews. Refused while the PR has unresolved review threads" })),
 });
 
 const askEvents = (entries: AskEntry[]): AskEvent[] => entries.flatMap((entry) => (entry.type === "custom" && entry.customType === ENTRY_TYPE && entry.data ? [entry.data as AskEvent] : []));
@@ -128,14 +128,16 @@ async function answer(pi: ExtensionAPI, ctx: AskContext, args: string): Promise<
 }
 
 /** The event an asks tool call appends, as `askEvent` builds it, where an add has `MIN_OPTIONS` or more options. */
-const askToolEvent = (ctx: AskContext, params: AskEvent) => {
+const askToolEvent = async (ctx: AskContext, params: AskEvent) => {
 	if (params.action === "add" && (params.options?.length ?? 0) < MIN_OPTIONS) throw new Error(`asks add needs ${MIN_OPTIONS}+ options, recommended first`);
 	const events = askEvents(branchEntries(ctx));
 	if (params.action === "add") {
 		const cap = maxPendingAsks(undefined, ctx.sessionManager.getSessionId?.());
 		if (openAskEvents(events).length >= cap) throw new Error(`${cap} asks already wait on the user, the most at once. Hold this ask until the user answers one, or decide it yourself and say so in your next message.`);
 	}
-	return askEvent(events, params);
+	const result = askEvent(events, params);
+	if (params.action === "add" && result.event?.pr) await assertThreadsResolved(result.event.pr);
+	return result;
 };
 
 type AskUserInput = { question?: string; context?: string; questions?: { question?: string }[] };
@@ -157,6 +159,23 @@ async function readPr(pr: string): Promise<PrState | undefined> {
 	} catch {
 		return undefined;
 	}
+}
+
+const THREADS_QUERY = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { url } } } } } } }";
+
+/** Throws where the PR has an unresolved review thread, or its threads cannot be read. */
+async function assertThreadsResolved(pr: string): Promise<void> {
+	const [repo, number] = pr.split("#");
+	const [owner, name] = repo.split("/");
+	let nodes: { isResolved: boolean; comments: { nodes: { url: string }[] } }[];
+	try {
+		const { stdout } = await execFileAsync("gh", ["api", "graphql", "-f", `query=${THREADS_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `number=${number}`], { timeout: PR_TIMEOUT_MS });
+		nodes = JSON.parse(stdout).data.repository.pullRequest.reviewThreads.nodes;
+	} catch (error) {
+		throw new Error(`unreadable review threads (${error instanceof Error ? error.message : error})`);
+	}
+	const urls = nodes.filter((node) => !node.isResolved).map((node) => node.comments.nodes[0]?.url ?? "unknown");
+	if (urls.length) throw new Error(`unresolved review threads: ${urls.join(", ")}. Address them before asking the user to review`);
 }
 
 /** Resolves the open asks whose PR merged, closed or went back to draft after being seen ready, and flags those whose PR got new comments or reviews since the last read. */
@@ -235,7 +254,7 @@ export default function (pi: ExtensionAPI) {
 		parameters: ASKS_PARAMETERS,
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
-			const { event, confirmation } = askToolEvent(ctx, params);
+			const { event, confirmation } = await askToolEvent(ctx, params);
 			if (event) pi.appendEntry(ENTRY_TYPE, event);
 			refresh(ctx);
 			return { content: [{ type: "text" as const, text: confirmation }], details: {} };
