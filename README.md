@@ -83,7 +83,7 @@
 | src/llm\_prompts/common/session/ids.py                                   |       54 |        5 |     91% |55, 62-63, 80, 98 |
 | src/llm\_prompts/common/session/speed.py                                 |       34 |        0 |    100% |           |
 | src/llm\_prompts/common/session/tag.py                                   |       21 |        1 |     95% |        30 |
-| src/llm\_prompts/common/session/watcher.py                               |       23 |        0 |    100% |           |
+| src/llm\_prompts/common/session/watcher.py                               |       20 |        0 |    100% |           |
 | src/llm\_prompts/common/telemetry.py                                     |      205 |        2 |     99% |   482-483 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/checks/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -101,7 +101,7 @@
 | src/llm\_prompts/config/migrate/afk\_ask\_limit.py                       |       59 |        3 |     95% |24, 104-105 |
 | src/llm\_prompts/config/migrate\_own\_repos.py                           |       24 |        2 |     92% |     45-46 |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      104 |        1 |     99% |       509 |
+| src/llm\_prompts/config/settings.py                                      |      114 |        1 |     99% |       530 |
 | src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |75, 105, 137-140, 150-151, 458-460, 539, 597, 601, 636, 671, 706, 713-714, 726, 735, 738, 752, 776-780, 784, 787, 810, 820-821 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -240,7 +240,7 @@
 | src/llm\_prompts/pi/permission\_seed.py                                  |       28 |        0 |    100% |           |
 | src/llm\_prompts/pi/watchers/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/watchers/extensions.py                               |        6 |        0 |    100% |           |
-| src/llm\_prompts/pi/watchers/migrate.py                                  |       64 |        3 |     95% |76, 105-106 |
+| src/llm\_prompts/pi/watchers/migrate.py                                  |       64 |        3 |     95% |81, 110-111 |
 | src/llm\_prompts/pi/watchers/overlay.py                                  |       30 |        2 |     93% |    34, 43 |
 | src/llm\_prompts/prompts/shared/skills/eagle-vision/ev\_cli.py           |       79 |       49 |     38% |19-49, 62, 76, 90-92, 97, 102-145 |
 | src/llm\_prompts/prompts/shared/skills/eagle-vision/ev\_gate.py          |      121 |       94 |     22% |31-32, 37-46, 51-56, 61-70, 75-77, 82-92, 97-99, 104-110, 115-129, 134-175, 180-191, 196-214, 219-221, 226-232 |
@@ -498,7 +498,7 @@
 | tests/test\_rewrite\_range\_script.py                                    |       89 |        0 |    100% |           |
 | tests/test\_services.py                                                  |       34 |        0 |    100% |           |
 | tests/test\_session\_start\_checklist.py                                 |       60 |        0 |    100% |           |
-| tests/test\_settings.py                                                  |      195 |        0 |    100% |           |
+| tests/test\_settings.py                                                  |      205 |        0 |    100% |           |
 | tests/test\_settings\_app.py                                             |      381 |        0 |    100% |           |
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      675 |        0 |    100% |           |
@@ -538,7 +538,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59313** | **1258** | **98%** |           |
+| **TOTAL**                                                                | **59330** | **1258** | **98%** |           |
 
 
 ## Setup coverage badge
