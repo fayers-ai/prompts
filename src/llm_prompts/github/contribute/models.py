@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
+import contextlib
 from pathlib import Path
 import re
+import subprocess
 from typing import NamedTuple
 
 _DEPENDS_PREFIX = "Depends on "
@@ -52,6 +55,36 @@ LANDED_RULES = f"{LANDED_RULES_VERSION}:{HELD_COMMITS}"
 
 
 _PR_TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md"
+
+
+_PR_TEMPLATE_DIRS = ("", ".github", "docs")
+
+
+def _template_in(paths: Iterable[str]) -> str:
+    """Return the PR template among ``paths`` as GitHub finds it (root, ``.github`` or ``docs``, any letter case), else the default path."""
+    found = {path.lower(): path for path in paths}
+    for directory in _PR_TEMPLATE_DIRS:
+        name = f"{directory}/pull_request_template.md".lstrip("/")
+        if name in found:
+            return found[name]
+    return _PR_TEMPLATE_PATH
+
+
+def _listed_template(run: Callable[[list[str]], str], slug: str, query: str) -> str:
+    """Return the PR template path of GitHub repo ``slug``, found by listing its template directories with ``run``."""
+    listed: list[str] = []
+    for directory in _PR_TEMPLATE_DIRS:
+        with contextlib.suppress(subprocess.CalledProcessError):
+            listed += run(
+                [
+                    "gh",
+                    "api",
+                    "--jq",
+                    ".[].path",
+                    f"repos/{slug}/contents/{directory}{query}",
+                ]
+            ).splitlines()
+    return _template_in(listed)
 
 
 _PR_LIMITS_PATH = ".github/pr-body.json"

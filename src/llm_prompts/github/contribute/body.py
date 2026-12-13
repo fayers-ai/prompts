@@ -35,11 +35,13 @@ from .models import (
     _LEFTOVER_COMMENT,
     _PR_CHECKER_PATH,
     _PR_LIMITS_PATH,
+    _PR_TEMPLATE_DIRS,
     _PR_TEMPLATE_PATH,
     _SECTION_HEADING,
     _WHAT_HEADING,
     WHAT_MARK,
     Commit,
+    _template_in,
 )
 
 
@@ -185,6 +187,13 @@ def _base_reader(repo: Path, base: str) -> Callable[[str], str]:
         try:
             return _git_cached(repo, "show", f"{base}:{path}")
         except subprocess.CalledProcessError as error:
+            if path == _PR_TEMPLATE_PATH:
+                try:
+                    listed = _git_cached(repo, "ls-tree", "-r", "--name-only", base)
+                except subprocess.CalledProcessError:
+                    raise _missing_on_base(path) from error
+                if (found := _template_in(listed.splitlines())) != path:
+                    return read(found)
             raise _missing_on_base(path) from error
 
     return read
@@ -197,6 +206,15 @@ def _checkout_or_base_reader(repo: Path) -> Callable[[str], str]:
         try:
             return (repo / path).read_text(encoding="utf-8")
         except FileNotFoundError:
+            if path == _PR_TEMPLATE_PATH:
+                local = (
+                    str(file.relative_to(repo))
+                    for directory in _PR_TEMPLATE_DIRS
+                    for file in (repo / directory).glob("*")
+                    if file.is_file()
+                )
+                if (found := _template_in(local)) != path:
+                    return read(found)
             from .landed import base_ref
 
             try:
