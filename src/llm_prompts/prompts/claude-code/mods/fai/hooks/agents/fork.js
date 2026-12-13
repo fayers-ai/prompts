@@ -1,5 +1,6 @@
 // Adds the fork, fork_resume and fork_list tools. fork runs a task in a background agent. A reader may not edit files, and a writer works in its own git worktree, and its commits land on the main checkout when its turn ends. A team works in its own worktree, forks readers and writers whose commits land there, and reports once its members finish.
 import { makeLanding } from '../../core/landing.js'
+import { etaText, saveProgress, startEta } from './eta.js'
 
 const FORK_DESCRIPTION =
   'Run a task in a background agent. A reader works in this repository and may not edit files. A writer works in its own git worktree, and when its turn ends its commits land on this checkout by fast-forward, one landing at a time. A team is a writer that forks readers and writers as its members, and it reports once they finish. Only the main session and a team may fork. The result arrives as a note.'
@@ -59,7 +60,15 @@ export async function registerTools($) {
 }
 
 /** One line for a fork: name, role and state, then a writer's worktree and branch. */
-const forkLine = ({ name, role, tree, done }) => `${name} [${role}] ${done ? 'done' : 'running'}${tree ? ` \u00b7 ${tree.path} (${tree.branch})` : ''}`
+const forkLine = (agent, now) => {
+  const { name, role, tree, done } = agent
+  const eta = done ? '' : etaText(agent, now)
+  return `${name} [${role}] ${done ? 'done' : 'running'}${tree ? ` \u00b7 ${tree.path} (${tree.branch})` : ''}${eta && ` \u00b7 ${eta}`}`
+}
+
+/** The ETA of each running fork that has one, for the status line. */
+export const forkEtas = (now) =>
+  [...agents.values()].filter(({ done }) => !done).flatMap((agent) => (etaText(agent, now) ? [`${agent.name} ${etaText(agent, now)}`] : []))
 
 /** The landing steps, with git run through the mod's process API. */
 async function landingFor($) {
@@ -120,6 +129,7 @@ async function report($, agent, text) {
 export async function landTurn($, e) {
   const agent = forkOf(e.agentId)
   if (!agent) return
+  await saveProgress($, e.agentId, agent, e)
   const running = [...agents.entries()].filter(([, { owner, done }]) => agent.role === 'team' && owner === e.agentId && !done)
   if (running.length && !e.isAborted) return
   agent.done = true
@@ -163,8 +173,9 @@ export function register(on) {
       const role = e.role ?? 'reader'
       const tree = role === 'reader' ? undefined : await addWorktree($, root, e.name)
       const prompt = role === 'team' ? `${TEAM_CARD}\n\n${e.task}` : e.task
-      const { agentId } = await $.agent.spawn({ prompt, cwd: tree?.path ?? root, background: true, description: e.name, ...(tree ? {} : { subagentType: 'fai:reader' }) })
-      agents.set(key(owner, e.name), { name: e.name, agentId, role, owner, tree, task: e.task, done: false })
+      const { agentId, model } = await $.agent.spawn({ prompt, cwd: tree?.path ?? root, background: true, description: e.name, ...(tree ? {} : { subagentType: 'fai:reader' }) })
+      const eta = await startEta($, { role, model, branch: tree?.branch })
+      agents.set(key(owner, e.name), { name: e.name, agentId, role, owner, tree, task: e.task, done: false, eta, startedAt: await $.clock.now(), turns: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })
       if (tree) forks.set(agentId, { name: e.name, tree })
       return { result: `started ${e.name} (${agentId})${tree ? ` in ${tree.path} on ${tree.branch}` : ''}` }
     } catch (error) {
@@ -173,7 +184,8 @@ export function register(on) {
   })
   on('tool.call', { tool: 'mcp__fai__fork_list' }, async ($, e) => {
     const owner = teamOf(e.agentId)
-    return { result: [...agents.values()].filter((agent) => agent.owner === owner).map(forkLine).join('\n') || 'no forks' }
+    const now = await $.clock.now()
+    return { result: [...agents.values()].filter((agent) => agent.owner === owner).map((agent) => forkLine(agent, now)).join('\n') || 'no forks' }
   })
   on('tool.call', { tool: 'mcp__fai__fork_resume' }, async ($, e) => {
     const denied = forkDenial(e)

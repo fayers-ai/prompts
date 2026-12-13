@@ -1,6 +1,7 @@
 // Shows context use, the prompt cache, the tokens billed since Claude Code started with their pace, the cost, and the pending asks as rows of the status line, adds the asks tool to pin and resolve them, and answers /asks and /state with git, the tracked work and the pending asks, and the bare words status and asks typed as a prompt, without a model turn, and /answer to resolve an ask and send its answer.
 import { answerEvent, askEvent, askLines, listAsks, openAsks } from '../core/asks.js'
 import { askRows, formatGit, GIT_STATUS_ARGS, paceLabel, trackRate, usageRow } from '../core/status.js'
+import { forkEtas } from './agents/fork.js'
 import { workLines } from './work/work.js'
 
 const BILLED_TOKEN_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']
@@ -13,6 +14,8 @@ function statusRows(usage, now) {
   const asks = openAsks(events)
   const pace = paceLabel(billedTokens, trackRate(rates, now, billedTokens), usage.cost?.usd)
   const rows = [`${usageRow(usage, now)} | ${pace}`]
+  const forks = forkEtas(now)
+  if (forks.length > 0) rows.push('forks: ' + forks.join(' | '))
   if (asks.length > 0) rows.push('asks: ' + askLines(asks).join(' | '))
   return rows
 }

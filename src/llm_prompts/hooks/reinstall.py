@@ -21,6 +21,7 @@ from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool
 from cline_hooks.proc.limits import lift_cpu_limit
 
 from ..common.python_argv import python_argv
+from ..eta.actuals import record_stop
 from ..guards.commit_guard import creates_pr
 from ..render.manifest import read_manifest
 from ..tools.setup import _CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
@@ -720,6 +721,9 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
                 str(kwargs.get("agent_type", "")),
                 str(kwargs.get("task_id", "")),
             )
+
+        if hook_name == "SubagentStop" and kwargs.get("agent_id"):
+            record_stop(str(kwargs["agent_id"]))
 
         if hook_name in ("SessionEnd", "SubagentStop"):
             if not (
