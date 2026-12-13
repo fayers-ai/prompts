@@ -9,7 +9,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
   then MUST run `contribute ready --tool NAME N --tier TIER` without waiting for CI. It sets squash auto-merge and `review:<tier>`.
   It refuses failed CI, `blocked*` labels but `blocked:dependencies`, and open threads the repo requires resolved. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
-- MUST use `--tier agent` by default. MUST use `--tier human` only on the criteria in `edit.md` section 7.
+- MUST use `--tier agent` by default. MUST use `--tier human` on the `edit.md` section 7 criteria, and MUST ready a `review:human` PR that way, never leave it a draft.
   Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless a human tier is set.
   Copilot reviews only ready human-tier PRs, so MUST NOT wait for it on a draft or agent-tier PR.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open` plus `--closes N` per closed issue.
@@ -32,18 +32,18 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 - `sync --rescan` records your open PRs' worktrees. `--only B` syncs B.
 - `sync` is a dry run until `--apply`. It rebases onto `origin/main` unless approved, runs CI and pushes.
   It force-pushes only a PR unchanged remotely since last sync. After a merge, `--apply` removes the worktree and branch.
-- `update --apply` rebases open PRs behind `main`, leaving auto-merge PRs to the rebase queue unless `--include-auto-merge` or `--pr` names them.
-- MUST NOT edit local `main` by hand. `update` copies ready worktrees into it and installs. On a worktree conflict, MUST resolve, `git add`, rerun.
+- `update --apply` rebases open PRs behind `main`, not auto-merge PRs unless `--include-auto-merge` or `--pr` names them.
+- MUST NOT edit local `main` by hand. `update` copies ready worktrees into it and installs. On a conflict, MUST resolve, `git add`, rerun.
 
 ## Other
 
-- MUST keep primary checkouts on `main` and land from a worktree.
+- MUST keep primary checkouts on `main` and land from worktrees.
 - PRs SHOULD target `main`. Link cross-repo PRs only via `sync --depends-on` (`TOOL:BRANCH`/`owner/repo#N`).
   MUST NOT copy another PR's commits or add rebase notes.
-- Shared CI logic MUST live in {{ ci_repo }}. Other repos MUST import it.
-- Without `WRITE`/`MAINTAIN`/`ADMIN` in `gh repo view --json viewerPermission`, push to a `gh repo fork --remote` fork, else `git push -u origin <branch>`.
+- Shared CI logic MUST live in {{ ci_repo }}. Others MUST import it.
+- Without `WRITE`/`MAINTAIN`/`ADMIN` permission (`gh repo view --json viewerPermission`), push to a `gh repo fork --remote` fork, else `git push -u origin <branch>`.
   Then `gh pr create --draft --fill` (`--head <user>:<branch>` for a fork).
-- MUST fold each change to your PR into its commit via `--fixup` and autosquash, push with `--force-with-lease`,
+- MUST fold each PR change into its commit via `--fixup` and autosquash, push with `--force-with-lease`,
   edit the PR in place.
 
 ## Before opening
