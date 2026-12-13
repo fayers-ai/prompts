@@ -302,25 +302,15 @@ def ready_body_problem(repo: Path, owner: str, name: str, number: int) -> str:
     return "; ".join(report.problems)
 
 
-def base_problem(repo: Path, owner: str, name: str, fields: Mapping[str, str]) -> str:
-    """Return why a PR with watch ``fields`` must not auto-merge, else an empty string: its base is neither the default branch nor the head of an open PR."""
+def base_problem(fields: Mapping[str, str]) -> str:
+    """Return why a PR with watch ``fields`` must not auto-merge, else an empty string: its base is not the default branch."""
     base, default = fields.get("base", ""), fields.get("default_branch", "")
     if not base or not default or base == default:
         return ""
-    try:
-        heads = _run_with_retries(
-            ["gh", "api", f"repos/{owner}/{name}/pulls?state=open&per_page=100"]
-            + ["--paginate", "--jq", ".[].head.ref"],
-            repo,
-        ).splitlines()
-    except subprocess.CalledProcessError as error:
-        return f"could not list the open PRs to check its base ({first_stderr_line(error)})"
-    if base in heads:
-        return ""
     return (
-        f"its base branch {base} is not the default branch {default} "
-        "and no open PR has it as its head, so auto-merge would merge it into "
-        f"{base}. Retarget it with: gh pr edit --base {default}"
+        f"its base branch {base} is not the default branch {default}, "
+        f"so auto-merge would merge it into {base}. "
+        f"Retarget it with: gh pr edit --base {default}"
     )
 
 
@@ -328,7 +318,7 @@ def _ready_problem(
     repo: Path, owner: str, name: str, number: int, fields: Mapping[str, str]
 ) -> str:
     """Return the first reason PR ``number`` must not be readied: its base, title or body, else an empty string."""
-    if problem := base_problem(repo, owner, name, fields):
+    if problem := base_problem(fields):
         return problem
     if (title := fields.get("title")) and (problem := title_problem(repo, title)):
         return problem
@@ -336,7 +326,7 @@ def _ready_problem(
 
 
 def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
-    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, its base is the default branch or the head of an open PR, it has no unresolved review thread where the base branch rules require them resolved, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
+    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, its base is the default branch, it has no unresolved review thread where the base branch rules require them resolved, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
     try:
         fields = GithubPrSource(f"{owner}/{name}", number, None).poll()
