@@ -82,7 +82,7 @@
 | src/llm\_prompts/common/session/ids.py                                   |       54 |        5 |     91% |55, 62-63, 80, 98 |
 | src/llm\_prompts/common/session/speed.py                                 |       34 |        0 |    100% |           |
 | src/llm\_prompts/common/session/tag.py                                   |       21 |        1 |     95% |        30 |
-| src/llm\_prompts/common/session/watcher.py                               |       13 |        0 |    100% |           |
+| src/llm\_prompts/common/session/watcher.py                               |       23 |        0 |    100% |           |
 | src/llm\_prompts/common/telemetry.py                                     |      205 |        2 |     99% |   482-483 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/checks/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -477,7 +477,7 @@
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
 | tests/test\_skill\_injection.py                                          |       63 |        0 |    100% |           |
 | tests/test\_squash\_subject.py                                           |        7 |        0 |    100% |           |
-| tests/test\_telemetry.py                                                 |      734 |        0 |    100% |           |
+| tests/test\_telemetry.py                                                 |      742 |        0 |    100% |           |
 | tests/test\_telemetry\_core.py                                           |      280 |        1 |     99% |       131 |
 | tests/test\_telemetry\_dedupe.py                                         |        8 |        0 |    100% |           |
 | tests/test\_todos\_script.py                                             |       82 |        0 |    100% |           |
@@ -506,7 +506,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **57729** | **1196** | **98%** |           |
+| **TOTAL**                                                                | **57747** | **1196** | **98%** |           |
 
 
 ## Setup coverage badge
