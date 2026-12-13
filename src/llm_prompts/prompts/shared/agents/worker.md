@@ -48,9 +48,9 @@ Your job is to carry out a well-specified task exactly as described - not to red
   Fix and push ONLY to your own PR branch, then reply again.
 {%- else %}
 - Waiting on CI, MUST NOT wait. Reply at once, handing the wait back to the lead, with the PR and what it waits on.
-  0 and `ci=fail`: fix, push ONLY to your own draft PR branch, re-watch with the new `--head`.
-  0 and `ci=cancelled`: `gh run rerun <id>` for each run from `gh run list --commit <sha> --status cancelled`, then re-watch.
-  0 and `ci=pass`: end with "CI green on <sha>". Waits on people go {{ REPORT_TO }}.
+  Your lead resumes you on a CI failure, cancellation or pass. On a failure, fix and push ONLY to your own draft PR branch, then reply again.
+  On a cancellation, `gh run rerun <id>` for each run from `gh run list --commit <sha> --status cancelled`, then reply again.
+  Waits on people go {{ REPORT_TO }}.
 {%- endif %}{% endset %}
 {% include "shared/includes/team-start.md" %}
 {% include "shared/includes/team-member-tail.md" %}
