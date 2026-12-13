@@ -20,6 +20,7 @@ description: "Check changed code and tests against the coding rules and fix what
 
 - At most one test per behaviour. Tests that can cover several things MUST be merged.
 - MUST delete a test for code that needs none or that other tests already cover.
+- MUST delete a tautological test: one that asserts constants or restates the code's literal values.
 - MUST rewrite a test that fails on a harmless change such as a string or formatting.
 
 ## Fixing
