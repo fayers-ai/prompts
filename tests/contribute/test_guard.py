@@ -43,6 +43,10 @@ pytestmark = pytest.mark.usefixtures("pi_frontend")
             "contribute ready --repo fayers-ai/hooks --tier <tier>",
         ),
         (
+            "gh pr ready 4 -R fayers-ai/.github",
+            "contribute ready --repo fayers-ai/.github --tier <tier>",
+        ),
+        (
             "gh pr merge 3 --auto --squash -R fayers-ai/memory",
             "contribute ready --repo fayers-ai/memory",
         ),
