@@ -78,6 +78,37 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(repo, "branch", "--list", "feature/own"), "");
 	});
 
+	test("lands a branch whose pushed head is its commits rebased onto a newer main", async () => {
+		const repo = originRepo("rebased");
+		const tree = await own(repo, "own-rebased");
+		commit(tree.path, "a.txt", "1", "pr work");
+		git(tree.path, "switch", "-q", "-c", "other", "origin/main");
+		commit(tree.path, "b.txt", "1", "newer main");
+		git(tree.path, "push", "-q", "origin", "HEAD:main");
+		git(tree.path, "cherry-pick", "feature/own");
+		git(tree.path, "push", "-q", "--force", "origin", "HEAD:feature/own");
+		git(tree.path, "switch", "-q", "feature/own");
+		const landing = await land({ tree, first: done });
+		assert.equal(landing.state, "landed", landing.reason);
+		assert.ok(!fs.existsSync(tree.path));
+	});
+
+	test("lands a branch whose pull request merged and whose remote branch was deleted", async () => {
+		const repo = originRepo("merged-gone");
+		const tree = await own(repo, "own-merged-gone");
+		commit(tree.path, "a.txt", "1", "pr work");
+		git(tree.path, "push", "-q", "origin", "HEAD");
+		git(tree.path, "switch", "-q", "-c", "squashed", "origin/main");
+		git(tree.path, "cherry-pick", "feature/own");
+		git(tree.path, "commit", "-q", "--amend", "-m", "pr work (#1)");
+		git(tree.path, "push", "-q", "origin", "HEAD:main");
+		git(tree.path, "push", "-q", "origin", "--delete", "feature/own");
+		git(tree.path, "switch", "-q", "feature/own");
+		const landing = await land({ tree, first: done });
+		assert.equal(landing.state, "landed", landing.reason);
+		assert.ok(!fs.existsSync(tree.path));
+	});
+
 	test("escalates and keeps the work when the base branch was deleted on the remote and the branch was not pushed", async () => {
 		const { repo, tree } = await stacked("base-gone-unpushed");
 		git(repo, "push", "-q", "origin", "--delete", "stack");
