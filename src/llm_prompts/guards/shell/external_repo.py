@@ -216,6 +216,10 @@ def _node_repo(node_id: str) -> str | None:
     """
 
     def fetch() -> str | None:
+        # One retry: a single failed call must not block a mutation.
+        return _gh_node(node_id) or _gh_node(node_id)
+
+    def _gh_node(node_id: str) -> str | None:
         try:
             out = subprocess.run(
                 [
