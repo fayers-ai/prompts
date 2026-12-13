@@ -472,6 +472,16 @@ class GithubPrSource(CachedRest):
                 and (comment.get("user") or {}).get("login") == author
             )
         ]
+        comments += [
+            f"v{review['id']}"
+            for review in reviews
+            if (review.get("body") or "").strip()
+            and not is_expected(
+                {**review, "body": review["body"].strip()},
+                self._repo.partition("/")[0],
+                approval,
+            )
+        ]
         ci, missing_checks, settled, failing = self._ci_state(pull, labels)
         queued = (
             bool(
