@@ -136,7 +136,7 @@
 | src/llm\_prompts/github/contribute/commands.py                           |      135 |        4 |     97% |48, 194-195, 265 |
 | src/llm\_prompts/github/contribute/copies.py                             |       91 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/entries.py                            |       28 |        8 |     71% |     20-42 |
-| src/llm\_prompts/github/contribute/landed.py                             |      122 |        0 |    100% |           |
+| src/llm\_prompts/github/contribute/landed.py                             |      122 |        2 |     98% |   279-280 |
 | src/llm\_prompts/github/contribute/listing.py                            |       77 |        1 |     99% |        50 |
 | src/llm\_prompts/github/contribute/models.py                             |       53 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/prs.py                                |       99 |        7 |     93% |118, 126, 128, 138-139, 189-190 |
@@ -190,11 +190,12 @@
 | src/llm\_prompts/guards/push/submission.py                               |       43 |        1 |     98% |        49 |
 | src/llm\_prompts/guards/quality\_eslint.py                               |       26 |        2 |     92% |     41-42 |
 | src/llm\_prompts/guards/quality\_files.py                                |       51 |        1 |     98% |        29 |
-| src/llm\_prompts/guards/quality\_gate.py                                 |       34 |        3 |     91% |27, 55, 58 |
+| src/llm\_prompts/guards/quality\_gate.py                                 |       35 |        3 |     91% |28, 61, 64 |
 | src/llm\_prompts/guards/quality\_limits.py                               |      123 |        3 |     98% |148-149, 248 |
 | src/llm\_prompts/guards/quality\_notes.py                                |       21 |        2 |     90% |    24, 45 |
 | src/llm\_prompts/guards/quality\_ruff.py                                 |       63 |        1 |     98% |        79 |
 | src/llm\_prompts/guards/quality\_scope.py                                |       43 |        2 |     95% |     27-28 |
+| src/llm\_prompts/guards/quality\_tautology.py                            |       88 |       10 |     89% |40-41, 46, 51, 68, 74, 100-101, 148-149 |
 | src/llm\_prompts/guards/receipts.py                                      |      208 |       12 |     94% |83, 85, 93, 96-99, 108, 181, 189, 329-330 |
 | src/llm\_prompts/guards/review\_limit.py                                 |       93 |        7 |     92% |52-53, 127-128, 169-170, 184 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
@@ -477,6 +478,7 @@
 | tests/test\_quality\_notes.py                                            |       24 |        0 |    100% |           |
 | tests/test\_quality\_ruff.py                                             |       24 |        0 |    100% |           |
 | tests/test\_quality\_scope.py                                            |       88 |        0 |    100% |           |
+| tests/test\_quality\_tautology.py                                        |       30 |        0 |    100% |           |
 | tests/test\_removed\_agents\_notice.py                                   |       42 |        0 |    100% |           |
 | tests/test\_render\_template.py                                          |      203 |        0 |    100% |           |
 | tests/test\_retrospective\_extract.py                                    |      250 |        0 |    100% |           |
@@ -523,7 +525,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **58386** | **1206** | **98%** |           |
+| **TOTAL**                                                                | **58505** | **1218** | **98%** |           |
 
 
 ## Setup coverage badge
