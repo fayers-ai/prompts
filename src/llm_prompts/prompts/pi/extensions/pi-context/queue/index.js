@@ -55,12 +55,13 @@ export const resolveQueued = (agentDir, ids) => {
 /**
  * The queue's findings grouped by kind, each with its id, quote and session directory.
  * @param {QueuedFinding[]} findings
+ * @param {Record<string, string>} [acts] act line per kind label, listed under its kind
  */
-export const queueListing = (findings) => {
+export const queueListing = (findings, acts = {}) => {
 	/** @type {Map<string, QueuedFinding[]>} */
 	const byKind = new Map();
 	for (const each of findings) byKind.set(each.kind, [...(byKind.get(each.kind) ?? []), each]);
 	return findings.length
-		? [...byKind].map(([kind, each]) => [`${kind} (${each.length}):`, ...each.map(({ id, quote, cwd }) => `- ${id}: ${JSON.stringify(quote)} (in ${cwd})`)].join("\n")).join("\n\n")
+		? [...byKind].map(([kind, each]) => [`${kind} (${each.length}):`, ...each.map(({ id, quote, cwd }) => `- ${id}: ${JSON.stringify(quote)} (in ${cwd})`), ...(acts[kind] ? [acts[kind]] : [])].join("\n")).join("\n\n")
 		: "No open maintenance findings.";
 };
