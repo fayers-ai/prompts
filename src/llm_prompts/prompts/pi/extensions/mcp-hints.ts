@@ -233,13 +233,29 @@ function learnShape(live: Schema[], name: string, shape: string): void {
 	if (cache[name] && (cache[name].resultShape?.length ?? 0) < shape.length) writeCache({ ...cache, [name]: { ...cache[name], resultShape: shape } });
 }
 
+/** Each problem with the arguments of a scripted call to the tool. */
+function wrongArgs(live: Schema | undefined, sent: unknown): string[] {
+	if (!live) return [];
+	return [...unknownArgs(live.parameters, sent), ...missingRelations(live.description, sent)];
+}
+
+/** Keeps each scripted MCP call's arguments as the caller sent them, as a hook may add arguments to the call input in place before the argument check runs. Returns a function that gives the sent arguments of a call, else its current input. */
+function trackSentArgs(pi: ExtensionAPI): (toolCallId: string, input: unknown) => unknown {
+	const sentArgs = new Map<string, unknown>();
+	pi.on("tool_execution_start", ({ toolName, toolCallId, parentToolCallId: parent, args }) => {
+		if (parent !== undefined && serverOf(toolName)) sentArgs.set(toolCallId, structuredClone(args));
+	});
+	pi.on("tool_execution_end", ({ toolCallId }) => void sentArgs.delete(toolCallId));
+	return (toolCallId, input) => (sentArgs.has(toolCallId) ? sentArgs.get(toolCallId) : input);
+}
+
 export default function (pi: ExtensionAPI) {
 	let state = newState();
 	const liveTools = () => (pi.getAllTools() as Schema[]).filter(({ name }) => serverOf(name) !== undefined);
 	pi.on("session_start", (_event, ctx) => void (state = sentState(ctx, liveTools())));
-	pi.on("tool_call", ({ toolName, parentToolCallId: parent, input }) => {
-		const live = parent !== undefined && !isForwarded(parent, toolName, input) && serverOf(toolName) ? liveTools().find(({ name }) => name === toolName) : undefined;
-		const wrong = live ? [...unknownArgs(live.parameters, input), ...missingRelations(live.description, input)] : [];
+	const sentFor = trackSentArgs(pi);
+	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId: parent, input }) => {
+		const wrong = parent !== undefined && !isForwarded(parent, toolName, input) && serverOf(toolName) ? wrongArgs(liveTools().find(({ name }) => name === toolName), sentFor(toolCallId, input)) : [];
 		if (wrong.length > 0) return { block: true, reason: `${toolName}: ${wrong.join("; ")}. Fix the arguments and retry.` };
 		const tool = parent !== undefined && serverOf(toolName) && !state.seen.has(toolName) && !pi.getActiveTools().includes(toolName) ? loadCache(liveTools())[toolName] : undefined;
 		const text = tool && hintText(tool);

@@ -314,3 +314,16 @@ test("a delegate's scripted MCP call that main runs keeps the arguments a hook a
 	assert.equal(direct.block, true);
 	assert.match(direct.reason, /hookAdded is not an argument/);
 });
+
+test("a scripted MCP call keeps the arguments a hook added after the call started, while the caller's unknown name still blocks", async () => {
+	const sent = { name: "task/x", status: "resolved" };
+	const started = (args: Json): Step => ["tool_execution_start", { toolName: STATUS.name, toolCallId: "run/1", parentToolCallId: "run", args }];
+	const inner = (each: Json): Step => ["tool_call", { toolName: STATUS.name, toolCallId: "run/1", parentToolCallId: "run", input: each }];
+	const [, hooked] = await play([started(sent), inner({ ...sent, context_window_id: "w1", context_turn: 3 })], [STATUS]);
+	assert.equal(hooked, undefined);
+	const wrong = { ...sent, nmae: "x" };
+	const [, direct] = await play([started(wrong), inner({ ...wrong, context_window_id: "w1" })], [STATUS]);
+	assert.equal(direct.block, true);
+	assert.match(direct.reason, /nmae is not an argument/);
+	assert.doesNotMatch(direct.reason, /context_window_id/);
+});
