@@ -36,12 +36,12 @@ export function startEta(run: Parameters<typeof etaKeyOf>[0], askType: string | 
 	return { key, ...(left && { minutes: left.minutes.p50, p80Minutes: left.minutes.p80 }) };
 }
 
-/** `eta ~12m 40t 1.2M` for what is left after `turns` turns, `eta over p80` once the fork has run past the p80 minutes of its start estimate, else "". */
+/** `eta ~12m ~1.2M` for what is left after `turns` turns, `eta over p80` once the fork has run past the p80 minutes of its start estimate, else "". */
 export function etaText(table: EtaTable | undefined, eta: RunEta | undefined, turns: number, elapsedMs: number): string {
 	if (!table || !eta) return "";
 	if (eta.p80Minutes !== undefined && elapsedMs > eta.p80Minutes * 60_000) return "eta over p80";
 	const left = lookupEta(table, eta.key, turns);
-	return left ? `eta ~${Math.round(left.minutes.p50)}m ${Math.round(left.turns.p50)}t ${tokens(left.tokens.p50)}` : "";
+	return left ? `eta ~${Math.round(left.minutes.p50)}m ~${tokens(left.tokens.p50)}` : "";
 }
 
 type Staffer = Pick<Run, "name" | "task" | "work" | "state" | "startedAt" | "turnsUsed" | "eta">;

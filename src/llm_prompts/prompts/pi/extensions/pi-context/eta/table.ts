@@ -23,7 +23,12 @@ export function readTable(): EtaTable | undefined {
 	}
 }
 
-/** The row for the key, else for type+role+model, type+role, then role, at the nearest checkpoint at or below `turns`. */
+const spread = (a: Spread, b: Spread, f: number): Spread => ({ p50: a.p50 + (b.p50 - a.p50) * f, p80: a.p80 + (b.p80 - a.p80) * f });
+
+/** The remaining work `f` of the way from checkpoint `a` to the next checkpoint `b`. */
+const between = (a: Remaining, b: Remaining, f: number): Remaining => ({ minutes: spread(a.minutes, b.minutes, f), turns: spread(a.turns, b.turns, f), tokens: spread(a.tokens, b.tokens, f) });
+
+/** The row for the key, else for type+role+model, type+role, then role, at `turns`: interpolated between the checkpoint at or below and the next one, else that checkpoint. */
 export function lookupEta(table: EtaTable, key: EtaKey, turns: number): EtaLookup | undefined {
 	const ids: [EtaLookup["level"], unknown[]][] = [
 		["key", [key.type, key.role, key.agent, key.model]],
@@ -34,7 +39,10 @@ export function lookupEta(table: EtaTable, key: EtaKey, turns: number): EtaLooku
 	for (const [level, parts] of ids) {
 		const row = table.rows[JSON.stringify([level, ...parts])];
 		const checkpoint = row && Object.keys(row.at).map(Number).filter((c) => c <= turns).sort((a, b) => b - a)[0];
-		if (row && checkpoint !== undefined) return { ...row.at[String(checkpoint)], level, checkpoint, runs: row.runs };
+		if (!row || checkpoint === undefined) continue;
+		const next = Object.keys(row.at).map(Number).filter((c) => c > turns).sort((a, b) => a - b)[0];
+		const left = next === undefined ? row.at[String(checkpoint)] : between(row.at[String(checkpoint)], row.at[String(next)], (turns - checkpoint) / (next - checkpoint));
+		return { ...left, level, checkpoint, runs: row.runs };
 	}
 	return undefined;
 }

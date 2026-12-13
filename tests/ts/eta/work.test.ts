@@ -15,10 +15,10 @@ test("the work list and the expanded widget show the ETA of the fork that staffs
 	await work({ action: "add", key: "bug", text: "fix it", type: "fix" });
 	const forks = [{ name: "w", task: "t", work: "bug", state: "running", startedAt: Date.now(), turnsUsed: 0, eta: { key: WRITER_ETA_KEY, p80Minutes: 20 } }];
 	(globalThis as any)[registry] = { live: () => forks, all: () => forks, waiting: () => [] };
-	assert.equal(await work({ action: "list" }), "doing bug: fix it (eta ~12m 40t 1.2M)");
+	assert.equal(await work({ action: "list" }), "doing bug: fix it (eta ~12m ~1.2M)");
 	await work({ action: "add", key: "other", text: "more" });
 	expand();
-	assert.match(lastWidget()!.join("\n"), /bug eta ~12m 40t 1\.2M/);
+	assert.match(lastWidget()!.join("\n"), /bug eta ~12m ~1\.2M/);
 });
 
 test("the work tool keeps the type of an ask", async () => {
