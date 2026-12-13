@@ -77,6 +77,16 @@ describe("maintenance watcher", () => {
 		assert.equal(calls.length, 2);
 	});
 
+	test("flags a pull request merged with its review findings unfixed", async () => {
+		const unfixed = JSON.stringify({ unfixed_review: { quote: "gh pr merge 2688 --auto", confidence: 0.9 } });
+		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, false, undefined, unfixed);
+		await turn("merge the pr", [{ role: "toolResult", toolName: "bash", content: [{ type: "text", text: "review: the retry loop never stops. check test: failed" }] }]);
+		const system = calls[0]!.context.systemPrompt;
+		assert.match(system, /unfixed_review/);
+		assert.match(calls[0]!.context.messages[0]!.content, /the retry loop never stops/);
+		assert.match((await note())!, /unfixed review: "gh pr merge 2688 --auto"/);
+	});
+
 	test("sends a finding at once as a saved message that wakes an idle lead", async () => {
 		const { ext, turn, sent } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
 		await turn("why is this broken again");

@@ -312,7 +312,7 @@ SETTINGS = (
     Setting(
         "watcher",
         "work_dry_run",
-        True,
+        False,
         "Make the work watcher only log each action it would take as `would: ...`, in `/watcher` and its session state, and not send a note to the agent.",
         rendered=True,
     ),

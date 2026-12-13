@@ -63,7 +63,7 @@ def work_watcher(model: str | None = None) -> dict[str, Any]:
         "workWatcher": configured("watcher.work") or None,
         "workWatcherModel": model or configured("watcher.work_model") or None,
         "workWatcherBudgetUsd": configured("watcher.work_budget_usd") or None,
-        "workWatcherDryRun": None if configured("watcher.work_dry_run") else False,
+        "workWatcherDryRun": True if configured("watcher.work_dry_run") else None,
     }
 
 

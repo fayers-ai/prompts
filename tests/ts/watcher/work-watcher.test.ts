@@ -33,14 +33,14 @@ describe("work watcher", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
 	const add = { role: "assistant", content: [{ type: "toolCall", name: "work", arguments: { action: "add", text: "fix it" } }] };
 
-	test("is a built-in watcher over the four work sources, dry unless forks.json turns dry run off", () => {
+	test("is a built-in watcher over the four work sources, live unless forks.json turns dry run on", () => {
 		const find = (forks: Record<string, unknown>) => watcherRegistry((key) => forks[key]).find(({ name }) => name === "work")!;
 		assert.deepEqual(find({}).context, ["work-asks", "forks", "memory-tasks", "github-issues", "tracked-projects"]);
 		assert.equal(find({}).label, "Work watcher");
 		assert.equal(find({}).isolate, false);
 		assert.deepEqual(find({}).kinds.map(([key]) => key), ["new_ask", "overlap_ask", "overlap_issue", "overlap_fork", "overlap_task", "untracked_task"]);
-		assert.equal(find({}).dry, true);
-		assert.equal(find({ workWatcherDryRun: false }).dry, false);
+		assert.equal(find({}).dry, false);
+		assert.equal(find({ workWatcherDryRun: true }).dry, true);
 		assert.equal(watcherRegistry((key) => (key === "watchers" ? [{ name: "x", flags: { a: "b" }, dryRun: true }] : undefined)).find(({ name }) => name === "x")!.dry, true);
 	});
 
@@ -60,7 +60,7 @@ describe("work watcher", () => {
 	});
 
 	test("in dry run logs each finding as would: in /watcher and telemetry and sends no note", async () => {
-		const { turn, note, shown, reports, calls } = await load({});
+		const { turn, note, shown, reports, calls } = await load({ workWatcherDryRun: true });
 		await turn();
 		assert.equal(calls(), 1);
 		assert.equal(note(), undefined);
@@ -68,8 +68,8 @@ describe("work watcher", () => {
 		assert.equal((reports()[0] as any).outcome, "would");
 	});
 
-	test("with dry run off sends the finding as a note", async () => {
-		const { turn, note } = await load({ workWatcherDryRun: false });
+	test("by default sends the finding as a note", async () => {
+		const { turn, note } = await load({});
 		await turn();
 		assert.match(note() ?? "", /- work add: "fix the cache crash"/);
 	});

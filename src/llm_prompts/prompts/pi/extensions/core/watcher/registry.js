@@ -26,6 +26,7 @@ const BUILT_IN = [
 			wide_read: "a read, search or output far wider than the step used, such as a whole file or log where a pattern or range would do.",
 			serial_calls: "independent calls run one after another that one batched call or script could have run together.",
 			slow_step: "a step that took much longer than it needed, such as a full test suite while iterating, a repeated build, or a wait that a watch or background process would have covered.",
+			unfixed_review: "a pull request the turn merged, queued for auto-merge or marked ready while a review finding or failed check shown in a tool result was neither fixed nor answered.",
 		},
 	},
 	{
@@ -179,7 +180,7 @@ export function watcherRegistry(read) {
 		const [modelKey, budgetKey] = spec.settingKeys ?? ["watcher_model", "watcher_budget_usd"];
 		const grouped = ["maintenance", "frustration", "work", "agreeability", "yappiness"].includes(spec.table);
 		const settings = grouped ? { model: `watcher.${spec.table}_model`, budget: `watcher.${spec.table}_budget_usd` } : { model: `${spec.table}.${modelKey}`, budget: `${spec.table}.${budgetKey}` };
-		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), dry: spec.dryKey ? read(spec.dryKey) !== false : false, settings });
+		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), dry: spec.dryKey ? read(spec.dryKey) === true : false, settings });
 	});
 	const names = new Set(builtIn.map(({ name }) => name));
 	const custom = [read("watchers") ?? []].flat().flatMap((/** @type {any} */ entry) => {
