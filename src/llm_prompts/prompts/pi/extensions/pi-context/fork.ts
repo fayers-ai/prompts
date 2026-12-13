@@ -39,6 +39,10 @@ import { type DelegateOptions, newRunId, runDelegate } from "./forks/delegate.ts
 import { assertInside, assertStarted, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, liveMember, resumeTree, sameDir, steerTarget, withMembers, worktreesRoot } from "./forks/session.ts";
 import { pastSummary, summaryCache } from "./forks/summary.ts";
 import { forkParamsOf } from "./forks/params.ts";
+import { startEta } from "./eta/key.ts";
+import { readTable } from "./eta/table.ts";
+import { installedValue } from "./installed.ts";
+import { sessionWork } from "../work.ts";
 import { measuredCalls, modelKey, warmCutoff } from "./forks/measure/measured.ts";
 import { cachedHint, freshStartCost, priceOf, savedPrice, startCosts } from "./forks/price.ts";
 import { describeLanding, endOf, readText, replyEvent, replyOf, report, sessionEntriesOf, textOf, worktreeLine } from "./forks/report.ts";
@@ -154,6 +158,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const tooLarge = !source && !params.model && (params.mode === "cold" || mainTokens > limit || (costs !== undefined && costs.cold < costs.warm));
 			const model = source ? source.model : tooLarge ? `${ctx.model.provider}/${ctx.model.id}:${pi.getThinkingLevel()}` : params.model && resolveModel(params.model, undefined, ctx.modelRegistry.getAvailable());
 			const runId = newRunId();
+			const eta = startEta({ role: role.name, agent: agentOf(params), model: model ?? modelKey(ctx), own: { branch: params.branch } }, params.work ? sessionWork(ctx).find((row) => row.key === params.work)?.type : undefined, installedValue("branchTypes"), readTable());
 			const ref = `rc-fork-${name}-${toolCallId}`;
 			const cold = tooLarge ? `fork ${name} cold on ${model} with a summary${params.mode === "cold" ? "" : mainTokens > limit ? `: context over ${limit} tokens` : ": cheaper than a copy"}` : params.model && model ? coldLabel(name, params.model, model) : undefined;
 			const hint = source ? undefined : cachedHint(registry.all(), role.name, target ?? ctx.cwd, (run) => savedPrice(ctx, run), freshStartCost(ctx, role, params.task, model));
@@ -174,7 +179,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				}
 				const placed = { worktree: tree?.path, branch: tree?.branch, tree };
 				if (tooLarge) registry.update(runId, placed);
-				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), held: background.takeWaiting(name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: agentOf(params), model, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
+				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), held: background.takeWaiting(name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: agentOf(params), model, eta, state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const message = `${worktreeLine(tree, role.writes ? home : undefined, params.task)}${summary ? `Summary of the session you fork from:\n${summary}\n\n` : ""}Task: ${withNamedRefs(branchOf(ctx.sessionManager), params.task, source || tooLarge || params.model ? [] : entries)}`;
 				const queued = slotsOf(role, pool).full(role.name === "team", params.priority);
 				startRun(ctx, { id: runId, name, ref, role, tree, target, model, files, mode: tooLarge || params.model !== undefined || STUB_SOURCE in params ? "cold" : source ? "from" : "warm", pool }, { entries, message, resume: Boolean(source), stub: pool !== undefined });
@@ -183,7 +188,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (tooLarge) {
 				signal?.throwIfAborted();
 				busy = slotsOf(role, pool).full(role.name === "team", params.priority);
-				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, files, ...((params.branch || params.base) && { own: { branch: params.branch, base: params.base } }), state: "running", held: background.takeWaiting(name), task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
+				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, eta, files, ...((params.branch || params.base) && { own: { branch: params.branch, base: params.base } }), state: "running", held: background.takeWaiting(name), task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const cancelled = background.track(runId);
 				const onFail = (error: unknown) => !cancelled.aborted && background.finish(ctx, runId, { state: "failed" }, errorMessage(error));
 				let summaryUsage: Usage | undefined;

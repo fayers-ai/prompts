@@ -22,6 +22,22 @@ def test_golden_fixture_builds_the_golden_table() -> None:
     assert build_table(rows) == json.loads((FIXTURES / "table.json").read_text())
 
 
+def test_calls_hold_the_turns_per_role_and_model() -> None:
+    rows = [
+        {
+            "ts": i,
+            "run": str(i),
+            "key": {"type": "t", "role": "r", "agent": None, "model": "m"},
+            "turns": i + 1,
+            "tokens": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+            "wallMs": 0,
+        }
+        for i in range(5)
+    ]
+    assert build_table(rows)["calls"] == {'["r","m"]': {"runs": 5, "p50": 3, "p80": 4}}
+    assert build_table(rows[:4])["calls"] == {}
+
+
 def test_a_key_keeps_only_its_last_50_rows() -> None:
     rows = [
         {

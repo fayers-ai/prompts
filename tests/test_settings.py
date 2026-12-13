@@ -70,6 +70,9 @@ def test_check_prints_values_with_defaults(
         "work.afk_max_in_flight = 10 (default)\n"
         "work.issue_repos = [] (default)\n"
         "work.own_repos = [] (default)\n"
+        'eta.branch_types = ["fix=fix", "bugfix=fix", "feat=feature", '
+        '"feature=feature", "refactor=refactor", "docs=docs", "test=test", '
+        '"chore=chore"] (default)\n'
         "work.own_repos_guard = true (default)\n"
         "mcp.full_schema_servers = [] (default)\n"
         "scope.managed = [] (default)\n"

@@ -380,6 +380,7 @@ def fork_limits_json() -> str:
         ]
         or None,
         "issueRepos": configured_list("work.issue_repos") or None,
+        "branchTypes": configured_list("eta.branch_types") or None,
         "contribute": contribute_setting(),
         "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,
         "ceilingTokens": configured("context.ceiling_tokens"),

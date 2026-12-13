@@ -18,6 +18,8 @@ import { applyStates, checkLink, firstUnread, issuesWaitable, linkBadge, linkMar
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
+import { staffEta, WORK_TYPES } from "./pi-context/eta/key.ts";
+import { readTable } from "./pi-context/eta/table.ts";
 
 export type { WorkRow };
 
@@ -81,7 +83,7 @@ function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 			? panel((theme) => ({
 					title: "Work",
 					meta: expanded() ? cap : collapsedMeta(rows, cap),
-					rows: !expanded() ? [] : groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => `${key}${linkBadge(rows.find((row) => row.key === key)?.links, true)}`) })),
+					rows: !expanded() ? [] : groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => { const row = rows.find((found) => found.key === key)!; return `${key}${linkBadge(row.links, true)}${etaOf(row, rows) && ` ${etaOf(row, rows)}`}`; }) })),
 				}))
 			: undefined,
 	);
@@ -128,6 +130,7 @@ const nextLine = (rows: WorkRow[], ctx: Session) => {
 	const next = active(rows) < workCap(ctx) ? keysOf(rows, "queued")[0] : undefined;
 	return next ? ` Next queued: ${next}. Start it now.` : "";
 };
+const etaOf = (row: WorkRow, rows: WorkRow[]) => staffEta(readTable(), row, rows, forkRegistry()?.live() ?? [], Date.now());
 const trackedLinks = (rows: WorkRow[]) => rows.flatMap((row) => (row.links ?? []).filter((link) => (row.status !== "done" || !link.events) && link.kind !== "link" && !link.events?.includes("merged")));
 
 /** Moves each doing ask whose forks all ended, the last not blocked on the user, and whose PRs are ready to merge to waiting on them, and returns their keys. */
@@ -317,6 +320,7 @@ export default function (pi: ExtensionAPI) {
 			before: Type.Optional(Type.String({ description: "The queued ask to move key in front of, for move. Omit to move key first" })),
 			on: Type.Optional(Type.Union([Type.Literal("user"), Type.Literal("pr")], { description: "For wait: user (default), or pr when the ask waits only on its PR's CI, review or merge, or on open linked issues" })),
 			ref: Type.Optional(Type.String({ description: "For link, unlink and add: a GitHub PR or issue URL, owner/repo#N, or any other ticket or URL" })),
+			type: Type.Optional(Type.Union(WORK_TYPES.map((type) => Type.Literal(type)), { description: "What kind of work the ask is, for add. Names the type its forks are estimated by" })),
 			kind: Type.Optional(Type.Union([Type.Literal("pr"), Type.Literal("issue")], { description: "For link of owner/repo#N: whether N is a PR or an issue. Read from GitHub when left out" })),
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
@@ -330,7 +334,7 @@ export default function (pi: ExtensionAPI) {
 					const stale = staleLine("reply", staleAsks(ctx));
 					return { content: [{ type: "text" as const, text: stale ? `${text}\n${stale}` : text }], details: {} };
 				};
-				if (params.action === "list") return reply(rows.map((row) => [`${shownStatus(row)} ${row.key}: ${row.text}`, ...(row.links ?? []).map((link) => `  ${linkMarkdown(link)}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
+				if (params.action === "list") return reply(rows.map((row) => [`${shownStatus(row)} ${row.key}: ${row.text}${etaOf(row, rows) && ` (${etaOf(row, rows)})`}`, ...(row.links ?? []).map((link) => `  ${linkMarkdown(link)}${link.state ? ` ${link.state}` : ""}`)].join("\n")).join("\n") || "no asks");
 				const key = params.key ?? "";
 				if (!KEY_PATTERN.test(key)) throw new Error(`key must match ${KEY_PATTERN}`);
 				let row = rows.find((candidate) => candidate.key === key);
@@ -354,7 +358,7 @@ export default function (pi: ExtensionAPI) {
 					const status = active(rows) < cap ? "doing" : "queued";
 					const resolved = params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined;
 					const link = resolved instanceof Promise ? await resolved : resolved;
-					const added: WorkRow = { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() };
+					const added: WorkRow = { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(params.type ? { type: params.type } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() };
 					const missing = missingIssueNote(added, ctx.cwd);
 					if (missing) throw new Error(`${missing} Or add it with ref <owner/repo>#<n> and kind issue.`);
 					rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, added);

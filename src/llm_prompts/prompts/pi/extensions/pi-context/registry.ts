@@ -5,6 +5,7 @@ import type { ExtensionToolContext, SessionEntry } from "@earendil-works/pi-codi
 import path from "node:path";
 import { cacheLifetimeMs } from "../context-fold.ts";
 import type { Pool } from "./background.ts";
+import type { RunEta } from "./eta/key.ts";
 import type { Priority } from "./forks/slots.ts";
 
 /** How a delegate starts: on a copy of main's session, as a cold worker, on a copy of a finished fork's session, or on its own session again. */
@@ -25,6 +26,8 @@ export type Run = {
 	task: string;
 	/** The key of the work ask the run staffs. */
 	work?: string;
+	/** The task ETA key the run resolved at its start, and the estimate it showed. */
+	eta?: RunEta;
 	outcome?: string;
 	/** The first line of the run's last reply. */
 	replyLine?: string;
