@@ -1066,6 +1066,28 @@ def test_gh_pr_comments_skip_the_pr_author_reply_in_a_review_thread(
     assert source.poll()["comments"] == "r2,r4"
 
 
+def test_gh_pr_comments_count_a_review_body_not_from_an_agent(
+    github: FakeGithub,
+) -> None:
+    github.pr()
+    reviews = "repos/o/r/pulls/7/reviews?per_page=100"
+    source = GithubPrSource("o/r", 7, None)
+    user = {"login": "u", "type": "User"}
+    bot = {"login": "ci-bot", "type": "Bot"}
+
+    github.bodies[reviews] = [
+        {"id": 5, "user": user, "state": "COMMENTED", "body": ""},
+        {"id": 6, "user": user, "state": "COMMENTED", "body": "[LLM] note"},
+        {"id": 7, "user": bot, "state": "COMMENTED", "body": "report"},
+    ]
+    assert source.poll()["comments"] == ""
+
+    github.bodies[reviews] += [  # type: ignore[operator]
+        {"id": 8, "user": user, "state": "COMMENTED", "body": "please change"}
+    ]
+    assert source.poll()["comments"] == "v8"
+
+
 OWNER = {"login": "O", "type": "User"}
 REVIEW_CONFIG = "repos/o/r/contents/.github/review.json"
 
