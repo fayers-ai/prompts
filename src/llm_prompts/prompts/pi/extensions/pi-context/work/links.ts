@@ -327,10 +327,10 @@ const wakeText = (event: string, ref: string) => {
 };
 
 /** The wake lines a read of `link` gives now, whether any is urgent, and the fresh `user-approval` events held back to the next read. */
-const wakesOf = (link: Link, read: Read) => {
+const wakesOf = (link: Link, read: Read, pinned: string[]) => {
 	const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];
 	const held = fresh.filter((event) => event.startsWith("user-approval "));
-	const live = [...fresh.filter((event) => !held.includes(event)), ...(link.held ?? []).filter((event) => read.events.includes(event))].filter((event) => wakeText(event, link.ref));
+	const live = [...fresh.filter((event) => !held.includes(event)), ...(link.held ?? []).filter((event) => read.events.includes(event))].filter((event) => wakeText(event, link.ref) && !(pinned.includes(link.ref) && event.startsWith("user-approval ")));
 	return { held, woke: live.map((event) => `${link.ref} ${wakeText(event, link.ref)}`), urgent: live.some((event) => !QUIET_EVENTS.has(event.split(" ")[0])) };
 };
 
@@ -342,8 +342,8 @@ const stampEvents = (link: Link, read: Read) => {
 	if (read.events.join() !== link.events?.join() || read.comments !== link.comments) link.eventsAt = Date.now();
 };
 
-/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` a read that ran left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read (a `user-approval` event wakes on the next read that still shows it), and whether any of those is `urgent`, one not in QUIET_EVENTS. */
-export function applyStates(links: Link[], states: Map<string, Read | null>, tracked: Link[] = []): { changed: boolean; woke: string[]; urgent: boolean } {
+/** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` a read that ran left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read (a `user-approval` event wakes on the next read that still shows it), and whether any of those is `urgent`, one not in QUIET_EVENTS. A link in `pinned` (PRs an open ask pins) never wakes on `user-approval`. */
+export function applyStates(links: Link[], states: Map<string, Read | null>, tracked: Link[] = [], pinned: string[] = []): { changed: boolean; woke: string[]; urgent: boolean } {
 	let [changed, urgent] = [false, false];
 	const woke: string[] = [];
 	for (const link of links) {
@@ -352,7 +352,7 @@ export function applyStates(links: Link[], states: Map<string, Read | null>, tra
 			if (read === undefined && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)) [link.misses, changed] = [(link.misses ?? 0) + 1, true];
 			continue;
 		}
-		const wakes = wakesOf(link, read);
+		const wakes = wakesOf(link, read, pinned);
 		woke.push(...new Set(wakes.woke));
 		urgent ||= wakes.urgent;
 		changed ||= differs(link, read, wakes.held);
