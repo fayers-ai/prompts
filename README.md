@@ -118,9 +118,9 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       17 |        3 |     82% |     45-47 |
+| src/llm\_prompts/git/graceful.py                                         |       23 |        3 |     87% |     51-53 |
 | src/llm\_prompts/git/main\_sync.py                                       |      525 |       13 |     98% |264, 322-323, 335, 479-480, 565, 707-708, 883, 932-933, 1095 |
-| src/llm\_prompts/git/network.py                                          |       45 |        0 |    100% |           |
+| src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/rebuild.py                                   |      186 |       13 |     93% |52, 66-67, 85, 102, 115, 119, 205, 304, 337, 376, 378, 422 |
 | src/llm\_prompts/git/replay/resolution.py                                |       45 |        1 |     98% |       107 |
@@ -220,8 +220,9 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |26, 45, 51, 79 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2475 |      115 |     95% |246, 623, 755, 769, 773-774, 1174, 1341-1343, 1395, 1398-1400, 1415, 1443, 1678, 1687-1689, 1763, 1775, 1787, 2072, 2087-2088, 2216, 2459-2460, 2528-2530, 2572, 2659-2661, 2956-2963, 2969, 3065, 3122, 3441-3443, 3527, 3530, 3686-3701, 3711-3715, 3734-3741, 3794, 3891, 3904, 3919, 3931, 4083-4084, 4086-4087, 4139, 4143, 4280, 4523, 4575-4576, 4773, 4802, 4956-4969, 5017, 5022, 5175-5177, 5209, 5360, 5423, 5432, 5452-5453, 5682, 5779, 5781, 6232, 6236, 6252 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2480 |      122 |     95% |247, 327, 615, 747, 761, 765-766, 1063-1064, 1186, 1353-1355, 1407, 1410-1412, 1427, 1455, 1690, 1699-1701, 1775, 1787, 1799, 2084, 2099-2100, 2228, 2471-2472, 2540-2542, 2584, 2671-2673, 2968-2975, 2981, 3077, 3134, 3453-3455, 3539, 3542, 3698-3713, 3723-3727, 3746-3753, 3806, 3903, 3916, 3931, 3943, 4095-4096, 4098-4099, 4151, 4155, 4292, 4535, 4587-4588, 4785, 4814, 4968-4981, 5029, 5034, 5187-5189, 5221, 5372, 5435, 5444, 5464-5468, 5509, 5699, 5786, 5788, 6236, 6240, 6256 |
 | src/llm\_prompts/install/claude\_statusline.py                           |       43 |        5 |     88% |28-30, 49-50 |
+| src/llm\_prompts/install/dirs.py                                         |       13 |        0 |    100% |           |
 | src/llm\_prompts/install/permissions.py                                  |       69 |        0 |    100% |           |
 | src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
@@ -356,6 +357,7 @@
 | tests/defaults/test\_no\_duplicate\_settings.py                          |       31 |        0 |    100% |           |
 | tests/defaults/test\_settings\_defaults.py                               |       53 |        0 |    100% |           |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
+| tests/engine/test\_dirs.py                                               |       59 |        0 |    100% |           |
 | tests/eta/test\_report.py                                                |       23 |        0 |    100% |           |
 | tests/eta/test\_subagent\_stop.py                                        |       24 |        0 |    100% |           |
 | tests/eta/test\_table.py                                                 |       25 |        0 |    100% |           |
@@ -441,7 +443,7 @@
 | tests/test\_fork\_limits.py                                              |      141 |        0 |    100% |           |
 | tests/test\_frontends.py                                                 |       29 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      190 |        0 |    100% |           |
-| tests/test\_git\_graceful.py                                             |       24 |        0 |    100% |           |
+| tests/test\_git\_graceful.py                                             |       47 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
 | tests/test\_github\_api.py                                               |      166 |        0 |    100% |           |
 | tests/test\_github\_read\_cache.py                                       |       19 |        0 |    100% |           |
@@ -534,7 +536,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59070** | **1244** | **98%** |           |
+| **TOTAL**                                                                | **59183** | **1251** | **98%** |           |
 
 
 ## Setup coverage badge
