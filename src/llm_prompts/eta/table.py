@@ -100,21 +100,24 @@ def build_table(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def read_actuals() -> list[dict[str, Any]]:
+    """Return the rows of the actuals file, none if it does not exist."""
+    source = actuals_file()
+    if not source.exists():
+        return []
+    lines = source.read_text().splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
 def write_table() -> Path:
     """Write ``table.json`` next to the actuals file.
 
     Returns:
         The path of the table.
     """
-    source = actuals_file()
-    rows = (
-        [json.loads(line) for line in source.read_text().splitlines() if line.strip()]
-        if source.exists()
-        else []
-    )
-    target = source.with_name("table.json")
+    target = actuals_file().with_name("table.json")
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name("table.json.tmp")
-    temp.write_text(json.dumps(build_table(rows), indent=1) + "\n")
+    temp.write_text(json.dumps(build_table(read_actuals()), indent=1) + "\n")
     temp.replace(target)
     return target

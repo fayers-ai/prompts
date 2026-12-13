@@ -156,6 +156,10 @@ def _add_core_parsers(
         help="Send a task_finished event for this actuals row (JSON).",
     )
     eta_build.add_argument("--fork-mode", help="The fork mode of the --finished row.")
+    eta_sub.add_parser(
+        "report",
+        help="Print the estimate error per week and the median tokens and minutes per task type.",
+    )
     review_receipt_parser = subparsers.add_parser("review-receipt")
     review_receipt_parser.add_argument(
         "receipt",

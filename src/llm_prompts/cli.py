@@ -270,6 +270,16 @@ def _run_eta_build(args: argparse.Namespace) -> None:
         send_task_finished(json.loads(args.finished), args.fork_mode)
 
 
+def _run_eta(args: argparse.Namespace) -> None:
+    """Run the ``eta`` subcommand."""
+    if args.eta_command == "build":
+        _run_eta_build(args)
+    else:
+        from .eta.report import build_report
+
+        print(build_report())
+
+
 def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
     """Run a command that has no exit code of its own, and return whether ``args`` named one."""
     if args.command == "install":
@@ -286,8 +296,8 @@ def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
         from .install import uninstall
 
         uninstall(None if args.agent == "all" else [args.agent], verbose=args.verbose)
-    elif args.command == "eta" and args.eta_command == "build":
-        _run_eta_build(args)
+    elif args.command == "eta" and args.eta_command:
+        _run_eta(args)
     elif args.command == "dev" and args.dev_command == "check":
         with run.exit_outcome("check_failed"):
             _run_size_check()
