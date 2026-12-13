@@ -26,7 +26,7 @@ const GITHUB_URLS = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\
 /** How many reads in a row a tracked link can fail before its ask shows as stale. */
 const MISS_LIMIT = 3;
 
-/** A link of an ask: a ref a link source matched, such as a GitHub PR or issue as `owner/repo#N`, or any other text (kind `link`), which is shown but never read. `events` holds what the last read showed, `held` the `user-approval` events of that read that wait one read before they wake the lead, `readAt` the UTC time it started, and `misses` how many reads in a row left it out. */
+/** A link of an ask: a ref a link source matched, such as a GitHub PR or issue as `owner/repo#N`, or any other text (kind `link`), which is shown but never read. `events` holds what the last read showed, `held` the `user-approval` events of that read that wait one read before they wake the lead, `readAt` the UTC time it started, `misses` how many reads in a row left it out. */
 export type Link = { ref: string; kind: string; state?: string; events?: string[]; held?: string[]; comments?: string; seen?: string; readAt?: string; misses?: number };
 type Fields = Record<string, string>;
 
@@ -91,8 +91,11 @@ const HEAD_LENGTH = 7;
 const awaitsUser = (f: Fields) => f.state === "OPEN" && f.draft !== "true" && (f.review_required === "true" || (f.labels ?? "").split(",").includes(APPROVAL_LABEL));
 const ciState = (ci: string): [string, (fields: Fields) => boolean] => [`ci-${ci}`, (f) => f.ci === ci];
 
+/** Whether a PR merged into any branch: `merged` is true only for a merge into the default branch. */
+const isMerged = (f: Fields) => f.merged === "true" || f.merged_any === "true";
+
 const PR_STATES: [string, (fields: Fields) => boolean][] = [
-	["merged", (f) => f.merged === "true"],
+	["merged", isMerged],
 	["closed", (f) => f.state === "CLOSED"],
 	["draft", (f) => f.draft === "true"],
 	["conflicts", (f) => f.conflicts === "true"],
@@ -106,8 +109,8 @@ const PR_STATES: [string, (fields: Fields) => boolean][] = [
 ];
 
 const PR_EVENTS: [string, (fields: Fields) => boolean][] = [
-	["merged", (f) => f.merged === "true"],
-	["closed", (f) => f.state === "CLOSED" && f.merged !== "true"],
+	["merged", isMerged],
+	["closed", (f) => f.state === "CLOSED" && !isMerged(f)],
 	["open", (f) => f.state === "OPEN"],
 	["ci-failed", (f) => f.ci === "fail"],
 	["ci-cancelled", (f) => f.ci === "cancelled"],
@@ -199,7 +202,7 @@ const github = (kind: string, path: string, source: string, until: string, field
 	};
 };
 
-const PR_FIELDS = ["state", "merged", "draft", "conflicts", "ci", "review_required", "labels", "head", "dequeued", "blocked", "comments", "approved"];
+const PR_FIELDS = ["state", "merged", "draft", "conflicts", "ci", "review_required", "labels", "head", "dequeued", "blocked", "comments", "approved", "merged_any"];
 const ISSUE_FIELDS = ["state", "closed", "comments", "prs"];
 
 const GITHUB: GithubSource[] = [

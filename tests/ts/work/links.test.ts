@@ -249,6 +249,17 @@ describe("work link wakes", () => {
 		assert.match(last.content, /work: done a, its PRs merged/);
 	});
 
+	test("a PR merged into a non-default branch wakes as merged, not closed", async () => {
+		const { work, wakes } = await lead();
+		pr({});
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		await work({ action: "wait", key: "a", on: "pr" });
+		pr({ merged: "false", merged_any: "true", state: "CLOSED" });
+		const [wake] = await wakes(1);
+		assert.match(wake.content, /a: acme\/widgets#5 merged/);
+		assert.doesNotMatch(wake.content, /closed/);
+	});
+
 	/** A registry holding one live fork `a` that staffs ask `a`, and ends it with a ref, as the fork extension does. */
 	function fork() {
 		const listeners: ((run: object) => void)[] = [];

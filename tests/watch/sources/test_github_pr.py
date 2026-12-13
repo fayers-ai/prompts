@@ -760,6 +760,23 @@ def test_gh_pr_follow_exits_on_a_merged_or_closed_pr(
     )
 
 
+def test_gh_pr_reports_a_merge_into_a_non_default_base_as_merged_any(
+    github: FakeGithub,
+) -> None:
+    github.pr()
+    github.bodies["repos/o/r/pulls/7"] = {
+        "state": "closed",
+        "merged": True,
+        "head": {"sha": "abc123", "ref": "feature"},
+        "labels": [],
+        "base": {"ref": "feature-a", "repo": {"default_branch": "main"}},
+    }
+
+    fields = GithubPrSource("o/r", 7, None).poll()
+
+    assert (fields["merged"], fields["merged_any"]) == ("false", "true")
+
+
 @pytest.mark.parametrize(
     ("until", "label", "code"),
     [

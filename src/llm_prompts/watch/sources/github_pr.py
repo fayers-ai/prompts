@@ -156,6 +156,7 @@ class GithubPrSource(CachedRest):
     values: ClassVar[Mapping[str, Sequence[str]]] = {
         "state": ["OPEN", "CLOSED"],
         "merged": BOOLEAN,
+        "merged_any": BOOLEAN,
         "approved": BOOLEAN,
         "review_required": BOOLEAN,
         "ci": ["pass", "fail", "cancelled", "pending", "approval", "stuck", "none"],
@@ -505,6 +506,7 @@ class GithubPrSource(CachedRest):
                 == (base.get("repo") or {}).get("default_branch", base.get("ref"))
                 and bool(pull["merged"])
             ).lower(),
+            "merged_any": str(bool(pull["merged"])).lower(),
             "base": base.get("ref", ""),
             "head": sha,
             "approved": str(approved(reviews)).lower(),
