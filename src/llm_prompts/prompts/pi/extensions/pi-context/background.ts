@@ -340,6 +340,11 @@ export class Background {
 		});
 	}
 
+	/** Ends the wait of `hold` at once. */
+	endHold() {
+		this.releaseHold?.();
+	}
+
 	/** Stops every live background run and marks it lost, so the next session reports it, releases the wait of `hold`, and resolves once every run has ended. */
 	async shutdown(): Promise<void> {
 		this.closing = true;
@@ -444,6 +449,11 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 	});
 
 	pi.on("agent_end", (event) => background.noteRun(event.messages));
+
+	/** A message sent to a session that holds for its runs ends the hold, so the session acts on it now. */
+	pi.on("input", (event) => {
+		if (event.source !== "extension") setTimeout(() => background.endHold());
+	});
 
 	pi.on("agent_settled", (event) => {
 		if (!background.settle(event.aborted)) background.wake();

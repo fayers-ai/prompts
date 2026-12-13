@@ -72,6 +72,20 @@ describe("background forks in a session", () => {
 		await end();
 	});
 
+	test("a steer sent while the headless session holds for its runs is delivered at once", async () => {
+		const { faux, session, requests, reply, open, forks, end } = await setup({ withUi: false });
+		faux.setResponses([fauxAssistantMessage(forks("wa")), reply("waiting"), reply("acted on the steer"), reply("got wa")]);
+		const prompting = session.prompt("go");
+		await eventually(() => requests.length === 1);
+		await quiet();
+		await session.steer("STEER-NOW");
+		await eventually(() => requests.length === 2);
+		assert.match(requests[1], /STEER-NOW/);
+		open("wa");
+		await prompting;
+		await end();
+	});
+
 	test("session.abort does not reach the hold, but cancelling the live runs releases it without another request", async () => {
 		const { faux, session, requests, reply, forks, background, end } = await setup({ withUi: false });
 		faux.setResponses([fauxAssistantMessage(forks("ha")), reply("waiting"), reply("never")]);
