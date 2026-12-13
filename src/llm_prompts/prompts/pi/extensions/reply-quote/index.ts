@@ -1,4 +1,4 @@
-// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote, which may follow a leading emoji, picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. A `> #u7` line later in a message, outside code fences, shows as that user message's quote, or is hidden when no message has that id. Each typed user message ends with its id, such as `[#u7]`, which the quote and the user message display leave out. Apart from that id, this is display only: the session and model context are unchanged.
+// Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, not a steered ask answer sent mid-turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote, which may follow a leading emoji, picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. A `> #u7` line later in a message, outside code fences, shows as that user message's quote, or is hidden when no message has that id. Each typed user message ends with its id, such as `[#u7]`, which the quote and the user message display leave out. Apart from that id, this is display only: the session and model context are unchanged.
 import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { RESULTS_TYPE } from "../pi-context/background.ts";
@@ -20,6 +20,7 @@ function text(content: unknown): string {
 }
 
 const ID_TAG = /\s*\[#u(\d+)\]\s*$/;
+const STEERED_ANSWER = /^(?:Answers:\n|Answer to \S+: )/;
 const LEAD = String.raw`^\s*(\p{Extended_Pictographic}[^\s>]*\s*)?`;
 const QUOTE_START = new RegExp(`${LEAD}>(.*)`, "u");
 const normal = (raw: string) => raw.replace(/\s+/g, " ").trim();
@@ -41,10 +42,10 @@ function oneLine(raw: string): string {
 const isWake = (entry: Entry) =>
 	entry.type === "custom_message" && entry.details?.wakes !== false && (entry.customType === RESULTS_TYPE ? Boolean(entry.details?.forks?.length) : WAKE_TYPES.includes(entry.customType ?? ""));
 
-/** The index of the entry that started the turn holding `entries[end]`: a user message, or a custom message sent after a finished run. Of several such messages, the last fork, work or AFK wake counts, else the last message. */
+/** The index of the entry that started the turn holding `entries[end]`: a user message other than a steered ask answer, or a custom message sent after a finished run. Of several such messages, the last fork, work or AFK wake counts, else the last message. */
 function turnStart(entries: readonly Entry[], end: number): number {
 	for (let i = end; i >= 0; i--) {
-		if (role(entries[i]) === "user") return i;
+		if (role(entries[i]) === "user" && !(STEERED_ANSWER.test(text(entries[i].message?.content)) && !idOf(entries[i]))) return i;
 		if (entries[i].type !== "custom_message") continue;
 		const previous = lastIndex(entries, (entry) => entry.type === "message", i);
 		if (previous >= 0 && role(entries[previous]) !== "assistant") continue;

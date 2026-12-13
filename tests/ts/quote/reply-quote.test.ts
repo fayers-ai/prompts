@@ -37,6 +37,13 @@ describe("reply-quote", () => {
 		assert.equal(render("Fixed."), "Fixed.");
 	});
 
+	test("a steered ask answer does not replace the typed user message a reply quotes", async () => {
+		const branch = [user("u1", "fix the build [#u1]"), assistant("a1", "", "toolUse"), toolResult("t1"), user("s1", "Answers:\nq1: yes"), assistant("a2", "")];
+		const { ext, ctx, render } = await setup(branch);
+		await ext.fire("message_end", { message: assistant("a3", "Done.").message }, ctx);
+		assert.equal(render("Done."), "> fix the build\n\nDone.");
+	});
+
 	test("a quote the model wrote is replaced by the canonical quote of the user message it names", async () => {
 		const { ext, ctx, render } = await setup([user("u1", "fix the build")]);
 		const written = "> FIX the build\n> please\n\nFixed.";
