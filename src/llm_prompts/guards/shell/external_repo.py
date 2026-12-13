@@ -177,18 +177,31 @@ def _node_ids(words: list[str]) -> list[str] | None:
         The strings shaped like a GitHub node ID in any field value, the query
         included, or None where `--input` or an `@file` value hides a field.
     """
-    if any(word.partition("=")[0] == "--input" for word in words) or any(
-        word in {"-f", "-F", "--field", "--raw-field"}
-        and words[index + 1].partition("=")[2].startswith("@")
-        for index, word in enumerate(words[:-1])
-    ):
+    if any(word.partition("=")[0] == "--input" for word in words):
         return None
-    return [
-        node_id
-        for index, word in enumerate(words[:-1])
-        if word in {"-f", "-F", "--field", "--raw-field"}
-        for node_id in _NODE_ID.findall(words[index + 1].partition("=")[2])
-    ]
+    values = _field_values(words)
+    if any(value.startswith("@") for value in values):
+        return None
+    return [node_id for value in values for node_id in _NODE_ID.findall(value)]
+
+
+def _field_values(words: list[str]) -> list[str]:
+    """Return the values of the `-f`/`-F` fields, as `name=value` or attached.
+
+    Returns:
+        The part after `name=` of each field, in the separate-word and the
+        attached form such as `-fname=value` or `--field=name=value`.
+    """
+    values = []
+    for index, word in enumerate(words):
+        if word in {"-f", "-F", "--field", "--raw-field"}:
+            if index + 1 < len(words):
+                values.append(words[index + 1].partition("=")[2])
+        elif word.startswith(("--field=", "--raw-field=")):
+            values.append(word.partition("=")[2].partition("=")[2])
+        elif word.startswith(("-f", "-F")) and not word.startswith("--"):
+            values.append(word[2:].partition("=")[2])
+    return values
 
 
 def _node_repo(node_id: str) -> str | None:
