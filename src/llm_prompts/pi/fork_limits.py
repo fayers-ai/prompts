@@ -15,6 +15,7 @@ from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import read_config
 from .afk import afk_factor
 from .context_settings import pace_minutes
+from .watchers.extensions import watcher_extensions
 from .watchers.migrate import migrate_watcher_settings
 from .watchers.overlay import custom_entries, with_overlay_watchers
 
@@ -377,7 +378,7 @@ def fork_limits_json() -> str:
         **yappiness_watcher(),
         "memoryDistill": configured("memory.distill") or None,
         "memoryDistillBudgetUsd": configured("memory.distill_budget_usd") or None,
-        "watcherExtensions": configured_list("watcher.extensions") or None,
+        "watcherExtensions": watcher_extensions(configured_list("watcher.extensions")),
         "watchers": [
             {key: value for key, value in each.items() if key != "claude_model"}
             for each in custom_watchers(config) or []
