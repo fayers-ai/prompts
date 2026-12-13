@@ -63,7 +63,7 @@ test("a delegate's turn and a turn with no new user message go to no watcher, an
 	await Promise.all(mod.fire("turn.complete", $, { agentId: "main" }));
 	await settle();
 	assert.equal(calls.length, 2);
-	assert.match(calls[1].prompt, /^user: after compaction$/);
+	assert.match(calls[1].prompt, /^<turn>\nuser: after compaction\n<\/turn>\nNow reply with only the JSON object/);
 });
 
 test("a watcher naming the github-issues source gets the open issues of the configured repos in its prompt", async () => {

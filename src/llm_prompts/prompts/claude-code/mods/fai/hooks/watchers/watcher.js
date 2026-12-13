@@ -1,5 +1,5 @@
 // Sends each main turn to the configured watchers, cheap models that flag what the turn shows, and adds their findings to the next prompt, the status line and /watcher.
-import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, turnWaste, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, skipsTurn, sourceNotes, userTurns, watcherFindings, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher/index.js'
+import { INVALID_JSON, RECENT_FINDINGS, askGrouped, registerSource, turnWaste, deltaLine, findingLine, freshState, groupKey, knownWork, missingModel, skipsTurn, sourceNotes, userTurns, watcherFindings, watcherMessage, watcherNote, watcherPrompt, watcherRegistry } from '../../core/watcher/index.js'
 import { GH_TIMEOUT_MS, githubIssues, issueListArgs, memoryCall, memoryTasks, memoryUrl, recentReplies, shortlist } from '../../core/readers/index.js'
 import '../../core/watcher-sources/index.js'
 import { forkTasks } from '../agents/fork.js'
@@ -30,7 +30,7 @@ const turnLines = (messages) =>
 /** Asks one model about the turn for these watchers, and keeps their findings for the next prompt. */
 async function ask($, model, group, turn) {
   const attempt = async (each) => {
-    const answer = await $.model.complete({ model, system: watcherPrompt(each) + (await knownWork(each, turn)), prompt: turn }).catch((error) => ({ isAnswered: false, reason: String(error) }))
+    const answer = await $.model.complete({ model, system: watcherPrompt(each) + (await knownWork(each, turn)), prompt: watcherMessage(turn) }).catch((error) => ({ isAnswered: false, reason: String(error) }))
     const found = answer.isAnswered ? watcherFindings(answer.text ?? '', each, turn) : undefined
     return { found, failure: found ? undefined : (answer.reason ?? INVALID_JSON) }
   }
