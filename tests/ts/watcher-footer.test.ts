@@ -16,11 +16,16 @@ const row = (name: string, over: object = {}) => ({ name, state: "on" as "on" | 
 describe("watcherFooter", () => {
 	test("lists each enabled watcher with its state", () => {
 		const text = watcherFooter([row("memory", { running: true }), row("frustration", { spent: 0.0123, found: 2 }), row("work", { state: "dry" })]);
-		assert.equal(text, "watchers: memory running, frustration on 2 found $0.01, work dry run");
+		assert.equal(text, "watchers: memory running, frustration 2 found $0.01");
 	});
 	test("leaves out an off watcher and shows a spent or blocked one", () => {
 		const text = watcherFooter([row("a", { state: "off" }), row("b", { state: "spent", spent: 1 }), row("c", { state: "blocked" })]);
-		assert.equal(text, "watchers: b budget spent $1.00, c blocked");
+		assert.equal(text, "watchers: b spent $1.00, c blocked");
+	});
+	test("omits quiet watchers", () => assert.equal(watcherFooter([row("a"), row("b", { state: "dry" })]), undefined));
+	test("keeps the text within 60 characters", () => {
+		const text = watcherFooter([row("alpha-watcher", { running: true }), row("beta-watcher", { running: true }), row("gamma-watcher", { running: true })]) ?? "";
+		assert.ok(text.length <= 60 && text.endsWith("..."), text);
 	});
 	test("is undefined when no watcher is enabled", () => assert.equal(watcherFooter([row("a", { state: "off" })]), undefined));
 });
@@ -77,14 +82,14 @@ describe("watcher footer in the session", () => {
 		const ext = await loadExtension("failure-watch", { agentDir: forksAgentDir({ watchers: [{ name: "a", flags: { fa: "x" }, model: "m/1" }] }), pi: { appendUsage: () => {} }, ctx: { modelRegistry: { find: () => model, streamSimple } } as any });
 		const last = () => ext.ctx.statuses.filter(([key]) => key === "watchers").at(-1)?.[1];
 		await ext.fire("session_start", { reason: "startup" }, ext.ctx);
-		assert.match(last() ?? "", /^watchers: .*\ba on\b/);
+		assert.equal(last(), undefined);
 		await ext.fire("message_end", { message: { role: "user", content: "hi" } }, ext.ctx);
 		await ext.fire("agent_before_settle", {}, ext.ctx);
 		
 		await eventually(() => /\ba running\b/.test(last() ?? ""));
 		release();
 		
-		await eventually(() => /\ba on 1 found \$0\.25\b/.test(last() ?? ""));
+		await eventually(() => /\ba 1 found \$0\.25\b/.test(last() ?? ""));
 		
 	});
 	test("refreshes on turn_end, so a state change between calls shows", async () => {
