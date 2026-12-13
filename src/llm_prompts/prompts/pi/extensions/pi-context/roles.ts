@@ -120,7 +120,7 @@ export async function forwardCall<T>(parentId: string, tool: string, args: unkno
 }
 
 /** Whether a delegate's MCP call that main runs for it, as a nested call of `parentId`, holds a token. */
-const isForwarded = (parentId: string, tool: string, args: unknown) => (forwarded().get(forwardKey(parentId, tool, args)) ?? 0) > 0;
+export const isForwarded = (parentId: string, tool: string, args: unknown) => (forwarded().get(forwardKey(parentId, tool, args)) ?? 0) > 0;
 
 /** Uses up one token of `key`, and returns whether there was one. */
 function takeToken(key: string): boolean {
