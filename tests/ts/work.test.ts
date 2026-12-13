@@ -316,6 +316,16 @@ describe("work", () => {
 			assert.match(await work({ action: "list" }), /doing a: fix a\n {2}\[o\/r#12\]\([^)]*\) ci-pass\n {2}TICKET-123/);
 		});
 
+		test("done is refused while a linked PR is open, and allowed once it is unlinked", async () => {
+			const { work } = await load();
+			report(prLine("o/r#12", { ci: "pass" }));
+			await work({ action: "add", key: "a", text: "fix a" });
+			await work({ action: "link", key: "a", ref: "o/r#12", kind: "pr" });
+			await assert.rejects(work({ action: "done", key: "a" }), /a links open PR o\/r#12: `work wait a on pr`/);
+			await work({ action: "unlink", key: "a", ref: "o/r#12" });
+			assert.match(await work({ action: "done", key: "a" }), /^done a\./);
+		});
+
 		test("link and add refuse a PR that does not exist and name a similarly named repo of the owner, and link one GitHub cannot be read as unverified", async () => {
 			const { work } = await load();
 			report(prLine("o/r#7", {}));
@@ -449,8 +459,9 @@ describe("work", () => {
 		test("wait on pr reads a PR linked to an ask that is already done", async () => {
 			const { work, pin } = await load();
 			report(prLine("o/r#1", {}), prLine("o/r#2", {}));
-			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
+			await work({ action: "add", key: "a", text: "fix a" });
 			await work({ action: "done", key: "a" });
+			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });
 			pin();
 			assert.match(await work({ action: "wait", key: "a", on: "pr" }), /a/);
@@ -460,8 +471,9 @@ describe("work", () => {
 			const { work, pin } = await load();
 			fs.rmSync(flaky, { force: true });
 			report(prLine("o/r#1", {}), prLine("o/r#8", merged));
-			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
+			await work({ action: "add", key: "a", text: "fix a" });
 			await work({ action: "done", key: "a" });
+			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/8" });
 			fs.rmSync(flaky, { force: true });
 			pin();
