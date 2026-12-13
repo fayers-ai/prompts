@@ -25,7 +25,7 @@ export function stubWaiters(pi: ExtensionAPI, closing: () => boolean, registry: 
 		async wait(waiter: StubWaiter, params: Waiter["params"], wait: () => Promise<unknown>, fail: (error: unknown) => void) {
 			const { name } = waiter;
 			pending.set(name, params);
-			registry.stubWaiters.set(name, waiter);
+			registry.addWaiter(waiter);
 			try {
 				await wait();
 			} catch (error) {
@@ -33,12 +33,12 @@ export function stubWaiters(pi: ExtensionAPI, closing: () => boolean, registry: 
 				fail(error);
 			}
 			pending.delete(name);
-			registry.stubWaiters.delete(name);
+			registry.removeWaiter(name);
 		},
 		/** Forgets the worker `name`, so a reload does not start it again. */
 		drop(name: string) {
 			pending.delete(name);
-			registry.stubWaiters.delete(name);
+			registry.removeWaiter(name);
 		},
 		/** Saves the waiting workers, or clears a saved list this session restored. */
 		save() {
@@ -52,7 +52,7 @@ export function stubWaiters(pi: ExtensionAPI, closing: () => boolean, registry: 
 		},
 		/** The restored workers not yet started again, forgotten as waiters of the session that saved them. */
 		take() {
-			for (const { name } of restored) registry.stubWaiters.delete(name);
+			for (const { name } of restored) registry.removeWaiter(name);
 			return restored.splice(0);
 		},
 	};

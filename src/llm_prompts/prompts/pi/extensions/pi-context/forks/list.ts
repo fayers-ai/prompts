@@ -2,11 +2,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { forkActivity } from "../transcript-view.ts";
-import { assertMayFork } from "./session.ts";
+import { assertMayFork, withMembers } from "./session.ts";
 import { elapsed, shortModel, tilde, tokens, type LiveView } from "../live-view.ts";
 import { etaText } from "../eta/key.ts";
 import { readTable, type EtaTable } from "../eta/table.ts";
-import { cacheLeftMs, cacheText, isLive, recordMainTools, registryOf, type Registry, type Run, type StubWaiter } from "../registry.ts";
+import { cacheLeftMs, cacheText, isLive, recordMainTools, queuedRun, registryOf, type Registry, type Run } from "../registry.ts";
 
 /** `prefix` and `value`, or "" without a value. */
 const labelled = (prefix: string, value: string | number | undefined): string => (value ? `${prefix}${value}` : "");
@@ -52,7 +52,7 @@ export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Reg
 			assertMayFork();
 			recordMainTools(ctx, toolCallId);
 			if (params.name) {
-				const run = registry.all().find((candidate) => !candidate.stub && candidate.name === params.name);
+				const run = withMembers(registry.all()).find((candidate) => !candidate.stub && candidate.name === params.name);
 				if (!run) throw new Error(`no fork ${params.name}. Run fork_list for the fork names`);
 				return { content: [{ type: "text", text: forkActivity(run, view.pending(run.id), Math.max(1, params.lines ?? ACTIVITY_LINES)) }], details: {} };
 			}
@@ -60,7 +60,7 @@ export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Reg
 			const runs = registry.all().filter((run) => !run.stub);
 			const finished = runs.filter((run) => !isLive(run)).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
 			const hidden = Math.max(0, finished.length - FINISHED_SHOWN);
-			const waiting = registry.waiting().map((waiter: StubWaiter) => ({ ...waiter, id: "", state: "running" as const, queued: { message: "", resume: false } }));
+			const waiting = registry.waiting().map(queuedRun);
 			const lines = [...runs.filter(isLive), ...waiting, ...finished.slice(hidden)].map((run) => forkLine(run, view, now, readTable()));
 			if (hidden) lines.push(`... ${hidden} older finished fork${hidden === 1 ? "" : "s"}`);
 			return { content: [{ type: "text", text: lines.join("\n") || "no forks" }], details: {} };
