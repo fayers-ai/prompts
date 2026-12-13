@@ -249,6 +249,17 @@ describe("work link wakes", () => {
 		assert.match(last.content, /work: done a, its PRs merged/);
 	});
 
+	test("a PR merged into a non-default branch wakes as merged, not closed", async () => {
+		const { work, wakes } = await lead();
+		pr({});
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		await work({ action: "wait", key: "a", on: "pr" });
+		pr({ merged: "false", merged_any: "true", state: "CLOSED" });
+		const [wake] = await wakes(1);
+		assert.match(wake.content, /a: acme\/widgets#5 merged/);
+		assert.doesNotMatch(wake.content, /closed/);
+	});
+
 	/** A registry holding one live fork `a` that staffs ask `a`, and ends it with a ref, as the fork extension does. */
 	function fork() {
 		const listeners: ((run: object) => void)[] = [];
@@ -326,7 +337,7 @@ describe("work link wakes", () => {
 });
 
 describe("work link stale reasons", () => {
-	const waiting = (events: string[]) => linkReason({ status: "waiting", on: "pr", links: [{ ref: "acme/widgets#5", kind: "pr", events }] }, false);
+	const waiting = (events: string[]) => linkReason({ status: "waiting", on: "pr", links: [{ ref: "acme/widgets#5", kind: "pr", events }], at: 0 }, false);
 
 	test("a merge conflict or a merge-queue removal flags a waiting ask stale", () => {
 		assert.equal(waiting(["open", "conflicts"]), "its PR has a merge conflict: rebase it onto its base and push");
@@ -342,6 +353,23 @@ describe("work link stale reasons", () => {
 		assert.match(reason("doing", false, ["open", "blocked"]) ?? "", /is blocked/);
 		assert.equal(reason("doing", true, ["open", "ready"], "ci-pass"), undefined);
 		assert.equal(reason("done", false, ["open", "ci-failed"]), undefined);
+	});
+
+	test("a waiting ask whose owning fork is live, or that waited after the event, is not stale again", () => {
+		const failed = { ref: "acme/widgets#5", kind: "pr", events: ["open", "ci-failed"], eventsAt: 1000 };
+		const ask = (at: number, links: Link[] = [failed]) => linkReason({ status: "waiting", on: "pr", links, at }, false);
+		assert.equal(ask(500), "its PR failed CI");
+		assert.equal(ask(2000), undefined);
+		assert.equal(linkReason({ status: "waiting", on: "pr", links: [failed], at: 500 }, true), undefined);
+		assert.equal(ask(2000, [{ ...failed, events: ["open", "conflicts"], eventsAt: 3000 }]), "its PR has a merge conflict: rebase it onto its base and push");
+	});
+
+	test("applyStates stamps when a link's events change", () => {
+		const link: Link = { ref: "acme/widgets#5", kind: "pr", events: ["open"], eventsAt: 1 };
+		applyStates([link], new Map([["pr acme/widgets#5", { state: "open", events: ["open"], readAt: "2026-01-01T00:00:00Z" }]]));
+		assert.equal(link.eventsAt, 1);
+		applyStates([link], new Map([["pr acme/widgets#5", { state: "open", events: ["open", "ci-failed"], readAt: "2026-01-01T00:00:01Z" }]]));
+		assert.ok((link.eventsAt ?? 0) > 1);
 	});
 
 	test("review findings cleared to zero neither wake the lead nor flag a waiting ask stale", () => {
