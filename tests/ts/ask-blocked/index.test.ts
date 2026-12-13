@@ -11,7 +11,7 @@ async function setup(mode = "tui") {
 	(await import(pathToFileURL(extension).href)).default({ on: (name: string, handler: () => void) => (handlers[name] ??= []).push(handler) });
 	const original = ui.custom;
 	handlers.session_start.forEach((handler) => handler({}, { mode, ui }));
-	const emit = (name: string, event: object) => handlers[name]?.forEach((handler) => handler(event, {}));
+	const emit = (name: string, event: object, ctx: object = {}) => handlers[name]?.forEach((handler) => handler(event, ctx));
 	return { ui, calls, emit, original };
 }
 
@@ -50,4 +50,21 @@ test("nothing is patched without the terminal UI", async () => {
 	const { ui, emit, original } = await setup("rpc");
 	emit("tool_call", { toolName: "ask_user", input: { question: "Why?" } });
 	assert.equal(ui.custom, original);
+});
+
+test("a ui rebound after session start still gets the question status", async () => {
+	const { calls, emit } = await setup();
+	const rebound = { custom: async (_factory: unknown, options?: any) => void calls.push(options) };
+	emit("tool_call", { toolName: "ask_user", input: { question: "Why?" } }, { mode: "tui", ui: rebound });
+	await rebound.custom(null, { overlay: true });
+	assert.deepEqual(calls[0], { overlay: true, blocked: { kind: "question", message: "Why?" } });
+});
+
+test("repeated ask_user calls patch the ui once", async () => {
+	const { ui, calls, emit } = await setup();
+	emit("tool_call", { toolName: "ask_user", input: { question: "Why?" } }, { mode: "tui", ui });
+	emit("tool_call", { toolName: "ask_user", input: { question: "Why?" } }, { mode: "tui", ui });
+	await ui.custom(null);
+	assert.deepEqual(calls[0].blocked, { kind: "question", message: "Why?" });
+	assert.equal(Object.keys(calls[0]).length, 1);
 });
