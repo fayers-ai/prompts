@@ -17,6 +17,14 @@ describe("task ETA lookup", () => {
 		assert.equal(lookupEta(golden, key, 3)?.checkpoint, 0);
 	});
 
+	test("turns between two checkpoints interpolate the remaining work linearly", () => {
+		const left = lookupEta(golden, key, 1)!;
+		assert.equal(left.checkpoint, 0);
+		assert.ok(Math.abs(left.minutes.p50 - (6 - (6 - 4.67) / 5)) < 1e-9);
+		assert.ok(Math.abs(left.tokens.p50 - (37200 - (37200 - 21700) / 5)) < 1e-6);
+		assert.ok(Math.abs(left.turns.p80 - (30 - 1)) < 1e-9);
+	});
+
 	test("an unknown key falls back to type+role+model, type+role, then role", () => {
 		assert.equal(lookupEta(golden, { ...key, agent: "other" }, 0)?.level, "model");
 		assert.equal(lookupEta(golden, { ...key, agent: "other", model: "m9" }, 0)?.level, "type");
