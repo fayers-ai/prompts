@@ -256,7 +256,7 @@ class Item:
 
 KEY_WIDTH = 30
 EDITABLE = {"setting", "override", "repo", "field", "tool"}
-LISTS = {"repos": "owner/repo", PROJECTS: PATH_HINT}
+LISTS = {"repos": "owner/repo or owner", PROJECTS: PATH_HINT}
 
 
 class SettingsTree(Tree[Item]):
@@ -668,7 +668,9 @@ class SettingsApp(App[bool]):
             ValueError: When ``scope`` is empty or already listed.
         """
         if not scope or scope in self._repos:
-            raise ValueError("Enter a repo that is not listed yet, as owner/repo")
+            raise ValueError(
+                "Enter a repo that is not listed yet, as owner/repo or owner"
+            )
         limit = next(s for s in SETTINGS if s.key == "max_in_flight")
         value = self._own[limit]
         self._repos[scope] = (
