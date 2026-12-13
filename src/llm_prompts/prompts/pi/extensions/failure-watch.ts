@@ -265,6 +265,13 @@ function queued(cwd: string, watcher: Watcher, found: string[]) {
 	return true;
 }
 
+/** Whether a watcher's finding lines call for its act line: any line, or one of an `actOn` kind. */
+function acts(watcher: Watcher, lines: string[]) {
+	const { actOn } = watcher;
+	const labels = actOn && watcher.kinds.filter(([key]) => actOn.includes(key)).map(([, label]) => `- ${label}:`);
+	return lines.some((line) => !labels || labels.some((label) => line.includes(label)));
+}
+
 /** A watcher's finding lines without the kinds only its follow-up watcher gets. */
 function withoutFollowUpOnly(watcher: Watcher, found: string[]) {
 	const hidden = (watcher.followUpOnly ?? []).map((kind) => `- ${watcher.kinds.find(([key]) => key === kind)?.[1] ?? kind}:`);
@@ -293,7 +300,7 @@ function watchTurns(pi: ExtensionAPI) {
 	const keep = (ctx: ExtensionContext, watcher: Watcher, found: string[], fork?: string) => {
 		const lines = withoutFollowUpOnly(watcher, found).map((line) => (fork ? `fork ${fork}: ${line}` : line));
 		if (watcher.dry || queued(ctx.cwd, watcher, withoutFollowUpOnly(watcher, found))) return lines;
-		findings.push(...lines, ...(lines.length && watcher.act ? [watcher.act] : [])); wakes ||= watcher.wakes && lines.length > 0; held ||= watcher.name === "yappiness" && lines.length > 0;
+		findings.push(...lines, ...(watcher.act && acts(watcher, lines) ? [watcher.act] : [])); wakes ||= watcher.wakes && lines.length > 0; held ||= watcher.name === "yappiness" && lines.length > 0;
 		if (lines.length && ctx.hasUI) ctx.ui.notify([`${watcher.label} flagged:`, ...lines].join("\n"), "warning");
 		return lines;
 	};

@@ -1,11 +1,12 @@
 // The watcher registry: the built-in watchers and the custom ones of pi-context/forks.json, the call each joins and the turns each skips. Keep it free of pi imports.
 
 /**
- * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], actions: string[], dry: boolean, trigger: "turn" | "user_message", skip?: string, after?: string, task?: string, afkQuiet?: boolean, run?: number, act?: string, userQuotes?: boolean, followUpOnly?: string[] }} Watcher
+ * @typedef {{ name: string, label: string, scope: "lead" | "maintenance", on: boolean, model: string, budget: number, kinds: [string, string][], keys: string, meaning: string, settings: { model: string, budget: string }, sessionEntry?: string, wakes: boolean, context: string[], isolate: boolean, tools: string[], actions: string[], dry: boolean, trigger: "turn" | "user_message", skip?: string, after?: string, task?: string, afkQuiet?: boolean, run?: number, act?: string, actOn?: string[], userQuotes?: boolean, followUpOnly?: string[] }} Watcher
  * A watcher: its label, where it runs, whether it is on, its `<provider>/<id>` model and USD budget, its reply keys with their note labels and meanings, its model and budget setting names, the custom type of the session entry that saves its findings, if any, whether its findings wake an idle lead, the names of the context sources it reads, and whether its call is its own, not shared with other watchers on its model.
  * An `afkQuiet` watcher is not watching while its session is AFK, and a watcher with a `run` is asked only once that many user turns passed since its session start or its last finding.
  * A dry watcher logs each action as "would: ..." and takes none, and a turn whose delta matches its `skip` pattern is not watched.
  * An action watcher checks each call of its `actions` tools before it runs, in place of the turn's delta.
+ * Its `act` line follows its findings, or only a finding of an `actOn` kind where it names kinds.
  * Its `trigger` is "turn" to watch each turn's delta at its end, or "user_message" to watch each user message as it arrives.
  * A tool watcher also has the MCP tools it may call, the watcher whose findings it acts on in place of the turn's own call, and its task.
  */
@@ -27,7 +28,11 @@ const BUILT_IN = [
 			serial_calls: "independent calls run one after another that one batched call or script could have run together.",
 			slow_step: "a step that took much longer than it needed, such as a full test suite while iterating, a repeated build, or a wait that a watch or background process would have covered.",
 			unfixed_review: "a pull request the turn merged, queued for auto-merge or marked ready while a review finding or failed check shown in a tool result was neither fixed nor answered.",
+			user_complaint: "the user complains about the agent's work or setup, or says a watcher, rule or hook should have caught something.",
+			unmet_order: "an order in a user message that the turn's steps carried out for none or only some of the items it covers.",
 		},
+		act: "A user complaint or unmet order flag: MUST create a `task/` entity for it, search the owning repo's issues for a duplicate and file one where none exists.",
+		actOn: ["user_complaint", "unmet_order"],
 	},
 	{
 		name: "frustration",
@@ -130,7 +135,7 @@ const BUILT_IN = [
 
 /**
  * A watcher entry from its flags, each flag key a reply key whose note label is the key with spaces, unless `labels` names one, and whose reply is a list where `lists` names it.
- * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], trigger?: "turn" | "user_message", skip?: string, after?: string, task?: string, act?: string, userQuotes?: boolean, followUpOnly?: string[], dryKey?: string, flagsKey?: string, afkQuiet?: boolean, run?: number }} spec
+ * @param {{ name: string, label: string, scope: "lead" | "maintenance", flags: Record<string, string>, lists?: string[], labels?: Record<string, string>, sessionEntry?: string, wakes?: boolean, context?: string[], isolate?: boolean, tools?: string[], trigger?: "turn" | "user_message", skip?: string, after?: string, task?: string, act?: string, actOn?: string[], userQuotes?: boolean, followUpOnly?: string[], dryKey?: string, flagsKey?: string, afkQuiet?: boolean, run?: number }} spec
  * @param {{ on: boolean, model: string, budget: number, dry: boolean, settings: { model: string, budget: string } }} config
  * @returns {Watcher}
  */

@@ -85,7 +85,20 @@ describe("maintenance watcher", () => {
 		const system = calls[0]!.context.systemPrompt;
 		assert.match(system, /unfixed_review/);
 		assert.match(calls[0]!.context.messages[0]!.content, /the retry loop never stops/);
-		assert.match((await note())!, /unfixed review: "gh pr merge 2688 --auto"/);
+		const shown = (await note())!;
+		assert.match(shown, /unfixed review: "gh pr merge 2688 --auto"/);
+		assert.doesNotMatch(shown, /task\/` entity/);
+	});
+
+	test("flags a user complaint and an unmet user order, and tells the lead to track each as a task and an issue", async () => {
+		const reply = JSON.stringify({ user_complaint: { quote: "why are the other ones stuck??", confidence: 0.9 }, unmet_order: { quote: "every pr you make needs an owner", confidence: 0.9 } });
+		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, false, undefined, reply);
+		await turn("why are the other ones stuck?? every pr you make needs an owner");
+		assert.match(calls[0]!.context.systemPrompt, /user_complaint[\s\S]*unmet_order/);
+		const shown = (await note())!;
+		assert.match(shown, /user complaint: "why are the other ones stuck\?\?"/);
+		assert.match(shown, /unmet order: "every pr you make needs an owner"/);
+		assert.match(shown, /create a `task\/` entity[\s\S]*file one/);
 	});
 
 	test("sends a finding at once as a saved message that wakes an idle lead", async () => {
