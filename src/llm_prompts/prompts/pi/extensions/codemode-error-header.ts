@@ -8,6 +8,7 @@ const FAILED_HEADER = "Script failed";
 const ERROR_MARKER = "Script error:";
 const OBJECT_PRINTED = "[object Object]";
 const STRING_CALL = String.raw`\s*\.\s*(?:startsWith|endsWith|includes|match|test|split|trim|replace|slice|indexOf|substring|toLowerCase|toUpperCase)\b`;
+const ARRAY_CALL = String.raw`\.\s*(?:map|filter|forEach|find|some|every|reduce|flatMap)\s*\(`;
 const ITEM_HINT = "Hint: ALL_TOOLS items are { name, description }: read $1.name";
 const HINTS = [
 	{ error: /invalid redefinition of/, code: /\b(?:const|let|var)\s+tools\b/, hint: "Hint: `tools` is reserved in codemode scripts - do not declare a variable named `tools`." },
@@ -17,6 +18,8 @@ const HINTS = [
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bALL_TOOLS\s*\.\s*\w+\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*(?:\{[^}]*?)?\b\1` + STRING_CALL), hint: ITEM_HINT },
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`\bfor\s*\(\s*(?:const|let|var)\s+(\w+)\s+of\s+ALL_TOOLS\s*\)[^}]*?\b\1` + STRING_CALL), hint: ITEM_HINT },
 	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`(?:\b(\w+)\s*=\s*await\s+tools\.mcp__\w+\([^;]*?\)[\s\S]*?\b\1|\(\s*await\s+tools\.mcp__\w+\([^;\n]*?\)\s*\))` + STRING_CALL), hint: "Hint: an MCP result is an object, not a string: read its fields, or JSON.stringify it first" },
+	{ error: /^TypeError: .*not a function/, code: new RegExp(String.raw`(?:\b(\w+)\s*=\s*await\s+tools\.mcp__\w+\([^;]*?\)[\s\S]*?\b\1|\.structuredContent\b)[^;]*?` + ARRAY_CALL), hint: "Hint: an MCP result field is an object, not an array: return Object.keys(field) or the field itself first, and read the shape it really has (api(\"<server>.<tool>\") shows the result shape)" },
+	{ error: /^TypeError: .*not a function/, code: /\btools\.mcp__\w+\.\w+\s*\(/, hint: "Hint: call an MCP tool as tools.mcp__<server>__<tool>(args), with two underscores between the server and the tool" },
 	{ error: /^Error: Target entity .* not found/, code: /\btools\.mcp__memory__create_entities\b/, hint: "Hint: a relation target does not exist: search_nodes for the feature/ name, or create it in the same call" },
 	{ error: /^Error: Entity type .* requires at least one relation/, code: /\btools\.mcp__memory__create_entities\b/, hint: "Hint: pass relations inline on each entity in create_entities - a later create_relations cannot fix it" },
 	{ error: /^Error: Entity .* already exists in project/, code: /\btools\.mcp__memory__create_entities\b/, hint: "Hint: one existing name fails the whole batch: search_nodes first, then add_observations to existing entities and create only the new ones" },
