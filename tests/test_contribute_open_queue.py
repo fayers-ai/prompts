@@ -1,0 +1,73 @@
+"""Tests for queuing a ``contribute open`` the open-PR limit refused."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+import pytest
+
+from llm_prompts.git import worktrees
+from llm_prompts.github import any_repo, contribute
+from llm_prompts.github.contribute import open_queue
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+@dataclass
+class Gates:
+    """The limit block the fake GitHub reports, and the branches it opened."""
+
+    limit: str | None = "limit reached"
+    opened: list[str] = field(default_factory=list)
+
+
+@pytest.fixture
+def gates(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gates:
+    """Fake the git and GitHub calls of ``contribute open``."""
+    monkeypatch.setenv(worktrees.RECORD_ENV, str(tmp_path / "record.json"))
+    state = Gates()
+    monkeypatch.setattr(any_repo, "checkout_of", lambda slug: tmp_path)
+    monkeypatch.setattr(
+        contribute,
+        "_git",
+        lambda *args, **kw: {
+            "branch": "feat",
+            "log": "abc\tfeat: x",
+        }.get(args[0], ""),
+    )
+    monkeypatch.setattr(contribute, "base_ref", lambda checkout: "origin/main")
+    monkeypatch.setattr(contribute, "fetch_base", lambda *a: None)
+    monkeypatch.setattr(any_repo, "_template", lambda *a: "")
+    monkeypatch.setattr(
+        any_repo, "body_report", lambda *a: type("R", (), {"problems": []})()
+    )
+    monkeypatch.setattr(contribute, "_review_block", lambda *a: None)
+    monkeypatch.setattr(contribute, "_review_limit_block", lambda *a: state.limit)
+    monkeypatch.setattr(contribute, "_git_network", lambda *a, **kw: "")
+    monkeypatch.setattr(any_repo, "_record_opened", lambda *a: None)
+    monkeypatch.setattr("llm_prompts.guards.pr.undraft.undraft_branch", lambda *a: None)
+
+    def open_pr(
+        checkout: Path, base: str, branch: str, *a: object, **kw: object
+    ) -> tuple[int, bool]:
+        state.opened.append(branch)
+        return 7, False
+
+    monkeypatch.setattr(contribute, "_open_pr", open_pr)
+    return state
+
+
+def test_limit_refusal_is_queued_then_opened_once_the_count_drops(
+    gates: Gates,
+) -> None:
+    assert any_repo.run_open("o/r", "why", None, [3]) == 1
+    queued = open_queue.load()
+    assert [(q.branch, q.closes) for q in queued] == [("feat", (3,))]
+
+    gates.limit = None
+    any_repo.drain_open_queue()
+
+    assert gates.opened == ["feat"]
+    assert open_queue.load() == []

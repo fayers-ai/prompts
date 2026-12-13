@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from ..git.worktrees import WorktreeEntry
+    from .contribute.open_queue import QueuedOpen
     from .contribute import BodyReport
 
 READY_EXAMPLE = "llm-prompts contribute ready <number> --tool NAME --tier agent --wait"
@@ -156,15 +157,49 @@ def run_open(
     slug: str, why: str, title: str | None, closes: Sequence[int | str] = ()
 ) -> int:
     """Push the current branch of the ``slug`` checkout here and open its draft PR, unless a gate blocks it."""
+    from .contribute.open_queue import QueuedOpen
+
+    drain_open_queue()
+    checkout = checkout_of(slug)
+    return _open_branch(QueuedOpen(slug, str(checkout), "", why, title, tuple(closes)))[
+        0
+    ]
+
+
+def drain_open_queue() -> None:
+    """Open each branch the open-PR limit refused earlier, in record order, until one is refused again."""
+    from . import contribute
+    from .contribute import open_queue
+
+    for item in open_queue.load():
+        checkout = Path(item.checkout)
+        if not checkout.is_dir() or (
+            contribute._git("branch", "--show-current", repo=checkout) != item.branch
+        ):
+            open_queue.remove(item)
+            continue
+        code, queued = _open_branch(item, queue=False)
+        if queued:
+            return
+        open_queue.remove(item)
+        if code:
+            print(
+                f"open: dropped queued {item.branch}: it needs a new `contribute open`.",
+                file=sys.stderr,
+            )
+
+
+def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
+    """Open the branch checked out at ``item.checkout``. Return the exit code and whether the limit refused it (queued when ``queue``)."""
     from . import contribute
 
-    checkout = checkout_of(slug)
+    checkout, why, closes = Path(item.checkout), item.why, item.closes
     branch = contribute._git("branch", "--show-current", repo=checkout)
     base = contribute.base_ref(checkout)
     remote, default = base.split("/", 1)
     if branch in ("", default):
         print(f"open: check out a branch other than {default}.", file=sys.stderr)
-        return 1
+        return 1, False
     contribute.fetch_base(checkout, remote)
     log = contribute._git(
         "log", "--reverse", "--format=%H%x09%s", f"{base}..HEAD", repo=checkout
@@ -175,7 +210,7 @@ def run_open(
     ]
     if not commits:
         print(f"open: {branch} has no commits over {base}.", file=sys.stderr)
-        return 1
+        return 1, False
     try:
         template = _template(checkout, base)
         body = contribute._fill_section(
@@ -186,24 +221,39 @@ def run_open(
         report = body_report(checkout, base, template, body)
     except contribute.PrBodyCheckError as error:
         print(f"open: {error}", file=sys.stderr)
-        return 1
-    blocks = [
-        *report.problems,
-        contribute._review_block(checkout, branch),
-        contribute._review_limit_block(checkout, branch),
-    ]
+        return 1, False
+    limit = contribute._review_limit_block(checkout, branch)
+    blocks = [*report.problems, contribute._review_block(checkout, branch), limit]
     if any(blocks):
         print(
             *(f"open: {block}" for block in blocks if block), sep="\n", file=sys.stderr
         )
-        return 1
-    from ..guards.pr.undraft import undraft_branch
+        if limit and not any(blocks[:-1]):
+            if queue:
+                _queue_open(item._replace(branch=branch))
+            return 1, True
+        return 1, False
+    return _publish(item, branch, base, commits, body), False
 
-    if drafted := undraft_branch(checkout, branch):
+
+def _publish(
+    item: QueuedOpen,
+    branch: str,
+    base: str,
+    commits: list[Any],
+    body: str,
+) -> int:
+    """Push ``branch``, open its draft PR and record it. Return the exit code."""
+    from ..guards.pr.undraft import undraft_branch
+    from . import contribute
+
+    checkout, why, title = Path(item.checkout), item.why, item.title
+    drafted = undraft_branch(checkout, branch)
+    if drafted:
         print(*(f"open: {note}" for note in drafted.notes), sep="\n")
-        if drafted.block:
-            print(f"open: {drafted.block}", file=sys.stderr)
-            return 1
+    if drafted and drafted.block:
+        print(f"open: {drafted.block}", file=sys.stderr)
+        return 1
     contribute._git_network(
         "push", "--set-upstream", "origin", f"HEAD:{branch}", repo=checkout
     )
@@ -219,6 +269,25 @@ def run_open(
     print(f"#{number}: {'already open' if existed else 'opened as a draft'}")
     _record_opened(checkout, branch, number, why)
     return 0
+
+
+def _queue_open(item: QueuedOpen) -> None:
+    """Push the branch of ``item`` and record it, so a later ``contribute open`` opens it once the limit allows."""
+    from . import contribute
+    from .contribute import open_queue
+
+    contribute._git_network(
+        "push",
+        "--set-upstream",
+        "origin",
+        f"HEAD:{item.branch}",
+        repo=Path(item.checkout),
+    )
+    open_queue.enqueue(item)
+    print(
+        f"open: queued {item.branch}. The next `contribute open` opens it once the limit allows.",
+        file=sys.stderr,
+    )
 
 
 def _record_opened(checkout: Path, branch: str, number: int, why: str) -> None:
