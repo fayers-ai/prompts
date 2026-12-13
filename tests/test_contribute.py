@@ -14,6 +14,7 @@ import pytest
 from conftest import OPEN_PR_LIST_ARGV, ContributeRemote, FakeGitHub, FakeSubprocess
 
 from support.contribute_patch import patch_contribute, set_contribute
+from support.git_repo import git
 from llm_prompts.github import api as github_api
 from llm_prompts.github import contribute
 from llm_prompts.github.pr_title import title_problem
@@ -1325,16 +1326,40 @@ def test_check_body_command_names_bad_checker_output(
     assert capsys.readouterr().err == "PR body check failed (bad output)\n"
 
 
-def test_check_body_command_names_a_missing_checker_file(
+@pytest.mark.real_io
+def test_check_body_command_names_a_base_without_the_checker_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     body = tmp_path / "body.md"
     body.write_text("## What\n\n- x\n", "utf-8")
     assert contribute.check_body(body, tmp_path) == 1
-    template = tmp_path / ".github/PULL_REQUEST_TEMPLATE.md"
-    assert (
-        capsys.readouterr().err == f"PR body: {template}: No such file or directory\n"
+    assert capsys.readouterr().err == (
+        f"base has no .github/PULL_REQUEST_TEMPLATE.md, wait for the {repos.CI_REPO} sync PR\n"
     )
+
+
+@pytest.mark.real_io
+def test_check_body_command_reads_the_base_when_the_working_tree_lacks_the_files(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    remote = tmp_path / "remote"
+    remote.mkdir()
+    git(remote, "init", "-q", "-b", "main")
+    _checker_repo(remote)
+    git(remote, "add", ".")
+    git(remote, "commit", "-q", "-m", "chore: checker")
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", str(remote), str(clone))
+    for path in contribute.PR_BODY_FILES:
+        (clone / path).unlink()
+    body = tmp_path / "body.md"
+    body.write_text("## What\n\n<!-- x -->\n", "utf-8")
+
+    assert contribute.check_body(body, clone) == 1
+
+    err = capsys.readouterr().err
+    assert "No such file" not in err
+    assert err.startswith("PR body: ")
 
 
 def test_open_pr_with_gh_sends_pr_opened(

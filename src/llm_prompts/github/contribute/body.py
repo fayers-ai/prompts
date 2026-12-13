@@ -190,6 +190,24 @@ def _base_reader(repo: Path, base: str) -> Callable[[str], str]:
     return read
 
 
+def _checkout_or_base_reader(repo: Path) -> Callable[[str], str]:
+    """Return a reader of ``repo``'s checked-out files that falls back to the base branch for one the checkout lacks."""
+
+    def read(path: str) -> str:
+        try:
+            return (repo / path).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            from .landed import base_ref
+
+            try:
+                base = base_ref(repo)
+            except (subprocess.CalledProcessError, OSError) as error:
+                raise _missing_on_base(path) from error
+            return _base_reader(repo, base)(path)
+
+    return read
+
+
 def check_body(body_file: str | Path, repo: Path) -> int:
     """Print each problem in the PR body at ``body_file`` (stdin for ``-``) against ``repo``'s template and return 1 when there is one."""
     try:
@@ -202,11 +220,8 @@ def check_body(body_file: str | Path, repo: Path) -> int:
         print(f"PR body: {body_file}: {error.strerror}", file=sys.stderr)
         return 1
     try:
-        problems = check_pr_body(
-            lambda path: (repo / path).read_text(encoding="utf-8"),
-            (repo / _PR_TEMPLATE_PATH).read_text(encoding="utf-8"),
-            body,
-        ).problems
+        read = _checkout_or_base_reader(repo)
+        problems = check_pr_body(read, read(_PR_TEMPLATE_PATH), body).problems
     except OSError as error:
         print(f"PR body: {error.filename}: {error.strerror}", file=sys.stderr)
         return 1
