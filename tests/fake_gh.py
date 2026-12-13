@@ -137,9 +137,10 @@ def main(argv: list[str]) -> int:
         )
     elif argv[:2] == ["pr", "view"]:
         number = next(
-            n for n, pr in state["prs"].items() if pr["headRefName"] == argv[2]
+            n for n, pr in state["prs"].items() if argv[2] in (n, pr["headRefName"])
         )
-        print(json.dumps({"number": int(number)}))
+        labels = [{"name": name} for name in state["prs"][number].get("labels", [])]
+        print(json.dumps({"number": int(number), "labels": labels}))
     elif argv[:2] == ["pr", "list"]:
         print(
             json.dumps(
