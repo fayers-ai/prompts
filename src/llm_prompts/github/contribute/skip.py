@@ -4,9 +4,44 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+import subprocess
+import tomllib
 
 from ...git.worktrees import WorktreeEntry
 from .commands import _branch_exists, _commit_identity, _commit_shas, _contains
+
+
+def _branch_pins(pyproject: str) -> dict[str, str]:
+    """Return each ``[tool.uv.sources]`` git source of ``pyproject`` that is pinned to a branch, mapped to its branch."""
+    try:
+        sources = tomllib.loads(pyproject).get("tool", {}).get("uv", {}).get("sources")
+    except tomllib.TOMLDecodeError:
+        return {}
+    return {
+        name: source["branch"]
+        for name, source in (sources or {}).items()
+        if isinstance(source, dict) and "git" in source and "branch" in source
+    }
+
+
+def _pyproject_at(repo: Path, ref: str) -> str:
+    """Return the text of ``pyproject.toml`` at ``ref``, empty when there is none."""
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "show", f"{ref}:pyproject.toml"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return shown.stdout if shown.returncode == 0 else ""
+
+
+def _new_branch_pin(repo: Path, base: str, tip: str) -> str | None:
+    """Return a note on a branch pin that commit ``tip`` adds or changes against ``base``, or None."""
+    before = _branch_pins(_pyproject_at(repo, base))
+    for name, branch in _branch_pins(_pyproject_at(repo, tip)).items():
+        if before.get(name) != branch:
+            return f"it pins {name} to the branch {branch} in [tool.uv.sources]"
+    return None
 
 
 def _on_main_only(repo: Path, base: str, entry: WorktreeEntry, sha: str) -> bool:

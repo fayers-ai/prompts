@@ -626,6 +626,29 @@ def test_update_copies_ready_worktrees_into_main_though_upstream_has_nothing_new
     assert cli._pull_local_sources() == set()
 
 
+def test_update_does_not_copy_a_worktree_that_pins_a_git_source_to_a_branch(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure_sources(project)
+    path = project.ready_worktree("feat/pin", "feat: pin")
+    project.commit(
+        path,
+        "pyproject.toml",
+        '[tool.uv.sources]\nfai-core = { git = "https://example.com/core.git", branch = "feat/x" }\n',
+        "feat: pin core to a branch",
+    )
+    project.ready_worktree("feat/ok", "feat: ok")
+    capsys.readouterr()
+
+    cli._pull_local_sources()
+
+    assert project.main_subjects() == ["feat: ok"]
+    assert (
+        "feat/pin: skipped: it pins fai-core to the branch feat/x in [tool.uv.sources]"
+        in capsys.readouterr().out
+    )
+
+
 def test_update_says_when_main_has_no_copy_code_to_add_the_recorded_copies_next_time(
     project: Project, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -4659,7 +4682,7 @@ def test_main_is_left_unchanged_when_a_changed_branch_drops_a_hand_resolved_line
     assert git(project.repo, "rev-parse", "main") == main
 
 
-SYNC_GIT_SPAWN_BUDGET = 15
+SYNC_GIT_SPAWN_BUDGET = 16
 
 
 @pytest.fixture
