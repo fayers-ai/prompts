@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -56,11 +57,11 @@ def add_pr_parsers(subparsers: Any, parents: list[argparse.ArgumentParser]) -> N
     )
     parser.add_argument(
         "--closes",
-        type=int,
+        type=_issue_ref,
         action="append",
         default=[],
         metavar="N",
-        help="An issue the PR closes, put under Issues as 'Closes #N'. Repeatable.",
+        help="An issue the PR closes, put under Issues as 'Closes #N'. Takes N, #N or owner/repo#N. Repeatable.",
     )
     unready = subparsers.add_parser("unready", parents=parents)
     unready.add_argument("numbers", type=int, nargs="+")
@@ -138,7 +139,23 @@ def body_report(checkout: Path, base: str, template: str, body: str) -> BodyRepo
     return contribute.check_pr_body(read, template, body)
 
 
-def run_open(slug: str, why: str, title: str | None, closes: Sequence[int] = ()) -> int:
+_ISSUE_REF = re.compile(r"(?:[\w.-]+/[\w.-]+)?#?\d+")
+
+
+def _issue_ref(text: str) -> str:
+    """Normalise ``N``, ``#N`` or ``owner/repo#N`` to ``#N`` or ``owner/repo#N``."""
+    if not _ISSUE_REF.fullmatch(text) or ("/" in text and "#" not in text):
+        raise argparse.ArgumentTypeError(f"invalid issue reference: {text!r}")
+    return text if "/" in text else f"#{text.lstrip('#')}"
+
+
+def _closes_line(ref: int | str) -> str:
+    return f"Closes #{ref}" if isinstance(ref, int) else f"Closes {ref}"
+
+
+def run_open(
+    slug: str, why: str, title: str | None, closes: Sequence[int | str] = ()
+) -> int:
     """Push the current branch of the ``slug`` checkout here and open its draft PR, unless a gate blocks it."""
     from . import contribute
 
@@ -165,7 +182,7 @@ def run_open(slug: str, why: str, title: str | None, closes: Sequence[int] = ())
         body = contribute._fill_section(
             contribute.pr_body(template, commits, why=why),
             "Issues",
-            "\n".join(f"Closes #{number}" for number in closes),
+            "\n".join(_closes_line(ref) for ref in closes),
         )
         report = body_report(checkout, base, template, body)
     except contribute.PrBodyCheckError as error:
