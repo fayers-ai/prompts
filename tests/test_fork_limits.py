@@ -30,13 +30,11 @@ CONTRIBUTE = {
 @pytest.mark.parametrize(
     ("config", "expected"),
     [
-        ("", {"maxReaders": 10, "maxWork": 3, "maxWorkAfk": 10, "maxFileLines": 400}),
         (
             "[maintenance]\nenabled = true\n",
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "maintenance": True,
             },
@@ -50,7 +48,6 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "maintenanceWatcher": True,
                 "watcherModel": "cheap/small",
@@ -68,7 +65,6 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "agreeabilityWatcher": True,
                 "agreeabilityWatcherModel": "cheap/small",
@@ -83,7 +79,6 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "yappinessWatcher": True,
                 "yappinessWatcherModel": "cheap/small",
@@ -100,7 +95,6 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "workWatcher": True,
                 "workWatcherModel": "cheap/small",
@@ -133,7 +127,6 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "watcherModel": "cheap/small",
                 "watcherBudgetUsd": 2.5,
@@ -150,7 +143,6 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "watcherBudgetUsd": 2.5,
                 "memoryWatcher": True,
@@ -164,7 +156,6 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "watcherModel": "cheap/small",
             },
@@ -182,7 +173,6 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "watchers": [
                     {
@@ -213,7 +203,6 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "memoryDistill": True,
                 "memoryDistillBudgetUsd": 0.5,
@@ -243,18 +232,16 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "maxWork": 3,
-                "maxWorkAfk": 10,
                 "maxFileLines": 400,
                 "maintenanceDir": "~",
             },
         ),
         (
-            "[forks]\nmax_live = 2\nmax_readers = 4\n[work]\nafk_max_in_flight = 6\n",
+            "[forks]\nmax_live = 2\nmax_readers = 4\n[work]\nmax_in_flight = 6\n",
             {
                 "maxLive": 2,
                 "maxReaders": 4,
-                "maxWork": 3,
-                "maxWorkAfk": 6,
+                "maxWork": 6,
                 "maxFileLines": 400,
             },
         ),

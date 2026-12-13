@@ -8,6 +8,7 @@ from typing import Any
 
 from ..common.console import log
 from ..common.exit_reason import ExitReason
+from ..config.migrate.afk_ask_limit import migrate_afk_max_in_flight
 from ..config.migrate_tracked_projects import migrate_tracked_projects
 from ..size.limits import BYTES_PER_TOKEN
 from ..tools.repos import OWNER, REPO_NAMES
@@ -19,7 +20,6 @@ from .watchers.overlay import custom_entries, with_overlay_watchers
 
 PROJECT_KEYS = {
     "work.max_in_flight": "maxWork",
-    "work.afk_max_in_flight": "maxWorkAfk",
     "quality.max_file_lines": "maxFileLines",
 }
 """The per-project settings pi-context reads, by their ``forks.json`` key."""
@@ -458,6 +458,7 @@ def migrated_fork_limits_json(settings_file: Path) -> str:
     for note in (
         *migrate_watcher_settings(),
         *migrate_tracked_projects(),
+        *migrate_afk_max_in_flight(),
         *migrate_checkpoint_settings(settings_file),
     ):
         log("warn", note)

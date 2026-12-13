@@ -67,7 +67,6 @@ def test_check_prints_values_with_defaults(
         "quality.min_test_ratio_lines = 10 (default)\n"
         "forks.max_readers = 10 (default)\n"
         "work.max_in_flight = 3 (default)\n"
-        "work.afk_max_in_flight = 10 (default)\n"
         "work.issue_repos = [] (default)\n"
         "work.own_repos = [] (default)\n"
         "work.own_repos_guard = true (default)\n"
@@ -263,9 +262,7 @@ def test_check_rejects_a_benchmark_value_that_is_not_a_table(
     assert "[benchmark] must be a table" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    "name", ["benchmark.jobs", "work.max_in_flight", "work.afk_max_in_flight"]
-)
+@pytest.mark.parametrize("name", ["benchmark.jobs", "work.max_in_flight"])
 @pytest.mark.parametrize("value", ["0", "-1", '"4"', "true"])
 def test_check_rejects_a_count_below_one(
     isolated_config_dir: Path,
@@ -450,7 +447,7 @@ def test_check_lists_project_overrides_and_rejects_bad_ones(
         isolated_config_dir,
         '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
         '[projects."~/git/a".work]\nmax_in_flight = 5\n'
-        '[projects."~/git/b".work]\nafk_max_in_flight = 0\n'
+        '[projects."~/git/b".work]\nmax_in_flight = 0\n'
         '[projects."~/git/b".forks]\nmax_readers = 2\n'
         '[projects."git/c".quality]\nenabled = true\n',
     )
@@ -460,7 +457,7 @@ def test_check_lists_project_overrides_and_rejects_bad_ones(
     captured = capsys.readouterr()
     assert 'projects."~/git/a".work.max_in_flight = 5\n' in captured.out
     assert captured.err.splitlines() == [
-        'projects."~/git/b".work.afk_max_in_flight must be at least 1, got 0',
+        'projects."~/git/b".work.max_in_flight must be at least 1, got 0',
         'projects."~/git/b".forks.max_readers is not a per-project setting',
         'projects."git/c" must be an absolute path or start with ~',
     ]
