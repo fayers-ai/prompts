@@ -1,4 +1,4 @@
-// Opens a picker of the background forks and an overlay with the picked fork's transcript, which follows its session file while the fork runs and streams the assistant message the file does not hold yet. Its input line sends the typed text to the fork as the user's steer, or as a new task for a finished fork, or to a team member's team for it to pass on, and tells the lead.
+// Also exports the plain-text view of a fork's recent activity for the fork_list tool. Opens a picker of the background forks and an overlay with the picked fork's transcript, which follows its session file while the fork runs and streams the assistant message the file does not hold yet. Its input line sends the typed text to the fork as the user's steer, or as a new task for a finished fork, or to a team member's team for it to pass on, and tells the lead.
 import fs from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -70,21 +70,39 @@ const fileOf = (run: Run): { file?: string; stamp: string } => {
 	return { file: stat ? file : undefined, stamp: stat ? `${file}:${stat.mtimeMs}:${stat.size}` : "" };
 };
 
-/** A fork's transcript as lines: each prompt, the assistant's text and tool calls, and each tool result cut to its first lines. `pending` adds the messages a live fork streamed that its file does not hold yet. */
+/** The lines of an assistant or tool result message. */
+function replyLines(message: Message, paint: Paint): string[] {
+	if (message.role === "assistant" && Array.isArray(message.content))
+		return message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? block.text.trim().split("\n") : block.type === "toolCall" ? [paint.fg("muted", `\u2192 ${block.name}${argOf(block.arguments)}`)] : []));
+	if (message.role !== "toolResult") return [];
+	const lines = messageText(message.content).trimEnd().split("\n");
+	const more = lines.length - RESULT_LINES;
+	return [...lines.slice(0, RESULT_LINES), ...(more > 0 ? [`... ${more} more line${more === 1 ? "" : "s"}`] : [])].map((line) => paint.fg("dim", `  ${line}`));
+}
+
+/** A fork's transcript as lines: each prompt, marked `[received]` for a message after the first, the assistant's text and tool calls, and each tool result cut to its first lines. `pending` adds the messages a live fork streamed that its file does not hold yet. */
 function transcriptLines(entries: Entry[] | undefined, pending: Message[], paint: Paint): string[] {
 	const saved = new Set((entries ?? []).map(({ message }) => message?.timestamp).filter((stamp) => stamp !== undefined));
 	const all = [...(entries ?? []), ...pending.filter(({ timestamp }) => timestamp === undefined || !saved.has(timestamp)).map((message) => ({ type: "message", message }))];
 	if (!all.length) return [paint.fg("dim", "(no transcript yet)")];
+	let prompted = false;
 	return all.flatMap(({ type, message }): string[] => {
 		if (type !== "message" || !message) return [];
-		if (message.role === "user") return messageText(message.content).split("\n").map((line, index) => paint.fg("accent", `${index ? "  " : "> "}${line}`));
-		if (message.role === "assistant" && Array.isArray(message.content))
-			return message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? block.text.trim().split("\n") : block.type === "toolCall" ? [paint.fg("muted", `\u2192 ${block.name}${argOf(block.arguments)}`)] : []));
-		if (message.role !== "toolResult") return [];
-		const lines = messageText(message.content).trimEnd().split("\n");
-		const more = lines.length - RESULT_LINES;
-		return [...lines.slice(0, RESULT_LINES), ...(more > 0 ? [`... ${more} more line${more === 1 ? "" : "s"}`] : [])].map((line) => paint.fg("dim", `  ${line}`));
+		if (message.role === "user") {
+			const mark = prompted ? "> [received] " : "> ";
+			prompted = true;
+			return messageText(message.content).split("\n").map((line, index) => paint.fg("accent", `${index ? "  " : mark}${line}`));
+		}
+		return replyLines(message, paint);
 	});
+}
+
+/** The last `last` transcript lines of run `run`, then each steer it holds and has not received yet. */
+export function forkActivity(run: Run, pending: Message[], last: number, paint: Paint = { fg: (_color, text) => text, bold: (text) => text }): string {
+	const { file } = fileOf(run);
+	const entries = file && run.files ? ownEntries(file, boundaryOf(run.files)) : undefined;
+	const held = (run.held ?? []).map((message) => `[not received yet] ${flat(message, 200)}`);
+	return [...transcriptLines(entries, isLive(run) ? pending : [], paint).slice(-last), ...held].join("\n");
 }
 
 /** The team that started each team member, by the member's run id. */
