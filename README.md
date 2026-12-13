@@ -178,7 +178,7 @@
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/options.py                                       |       37 |        3 |     92% |34, 37, 41 |
 | src/llm\_prompts/guards/pr/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/pr/contribute.py                                 |       59 |        4 |     93% |     53-56 |
+| src/llm\_prompts/guards/pr/contribute.py                                 |       58 |        4 |     93% |     53-56 |
 | src/llm\_prompts/guards/pr/draft.py                                      |       27 |        2 |     93% |    37, 39 |
 | src/llm\_prompts/guards/pr/undraft.py                                    |       42 |        2 |     95% |    30, 33 |
 | src/llm\_prompts/guards/primary\_checkout.py                             |       77 |        0 |    100% |           |
@@ -525,7 +525,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **58540** | **1218** | **98%** |           |
+| **TOTAL**                                                                | **58539** | **1218** | **98%** |           |
 
 
 ## Setup coverage badge
