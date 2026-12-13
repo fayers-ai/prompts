@@ -12,7 +12,7 @@ from cline_hooks.core.plugin import HookResult
 from llm_prompts.guards.gate import GatePlugin
 from llm_prompts.guards.pr.undraft import merge_results, undraft_result
 from llm_prompts.guards.review_limit import pre_shell_commands
-from llm_prompts.tools.repos import OWNER, REPO_NAMES
+from llm_prompts.tools.repos import OWNER
 
 if TYPE_CHECKING:
     import logging
@@ -84,8 +84,7 @@ def contribute_block(command: ParsedCommand, cwd: str) -> str | None:
         return None
     action, repo = found
     repo = repo or _repo_of(command, cwd)
-    owner, _, name = (repo or "").partition("/")
-    if owner != OWNER or name not in REPO_NAMES:
+    if (repo or "").partition("/")[0] != OWNER:
         return None
     use = contribute_command(action, str(repo))
     return (
