@@ -11,34 +11,42 @@ if TYPE_CHECKING:
     from fai_core import Frontend
 
 
+def _env_for(
+    cls: type[Frontend], home: Path, env: Mapping[str, str], account: Path | None
+) -> Mapping[str, str]:
+    """Return ``env``, or nothing where it sets the account's default dir."""
+    override = cls.base_dir_override(home, env)
+    if override is not None and account and override == account / cls.base_path:
+        return {}
+    return env
+
+
 def build_dirs(
     home: Path,
     loaded: Mapping[str, type[Frontend]],
-    roots: Mapping[str, Path] | None = None,
+    env: Mapping[str, str] | None = None,
+    account: Path | None = None,
 ) -> dict[str, dict[str, Path]]:
     """Map each frontend to the directory of each kind of file it installs.
 
     Args:
         home: Home directory that the frontend paths are relative to.
         loaded: Frontend classes by name.
-        roots: Per-frontend replacement for the directory of its rules. Every
-            other kind moves with it where it lies below the rules directory.
+        env: Environment that sets a frontend's base directory. Empty for a
+            rooted install.
+        account: The account's home directory. An override equal to a
+            frontend's default there is ignored.
 
     Returns:
         Frontend names mapped to ``{kind: directory}``.
     """
-    roots = roots or {}
-    result: dict[str, dict[str, Path]] = {}
-    for name, cls in loaded.items():
-        paths = {kind.value: home / rel for kind, rel in cls.install_paths.items()}
-        root = roots.get(name)
-        if root is not None and "rules" in paths:
-            base = paths["rules"]
-            paths = {
-                kind: root / path.relative_to(base)
-                if path.is_relative_to(base)
-                else path
-                for kind, path in paths.items()
-            }
-        result[name] = paths
-    return result
+    env = env or {}
+    return {
+        name: {
+            kind.value: path
+            for kind, path in cls.install_dirs(
+                home, _env_for(cls, home, env, account)
+            ).items()
+        }
+        for name, cls in loaded.items()
+    }

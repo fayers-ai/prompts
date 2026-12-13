@@ -89,7 +89,7 @@ from llm_prompts.render.template import (
     substitute_variables,
 )
 from llm_prompts.size.prompt_lint import CHECKS
-from .dirs import build_dirs
+from .dirs import _env_for, build_dirs
 from .pi_shadow import nearest_pi_version, repoint_shadowing_pi
 from .permissions import (
     _claude_default_permissions as _claude_default_permissions,
@@ -251,34 +251,41 @@ def user_binary(name: str) -> str | None:
     return str(binary) if binary else None
 
 
+def _frontend_env() -> dict[str, str]:
+    """Return the environment that overrides frontend directories."""
+    return {} if is_rooted() else dict(os.environ)
+
+
 def _pi_agent_dir() -> Path:
     """Return pi's config directory.
 
     Returns:
-        ``$PI_CODING_AGENT_DIR`` unless unset, rooted or the account's default.
+        The directory pi's frontend gives, under the home directory.
     """
-    default = user_home() / ".pi" / "agent"
-    override = os.environ.get("PI_CODING_AGENT_DIR")
-    if not override or is_rooted():
-        return default
-    custom, account = Path(override).expanduser(), account_home()
-    return default if account and custom == account / ".pi" / "agent" else custom
+    return _get_base_dir("pi")
 
 
 def _opencode_config_dir() -> Path:
     """Return opencode's global config directory.
 
     Returns:
-        ``$OPENCODE_CONFIG_DIR``, else ``$XDG_CONFIG_HOME/opencode``, where set
-        and no install root is given, else ``~/.config/opencode`` under the
-        home directory.
+        The directory opencode's frontend gives, under the home directory.
     """
-    if not is_rooted():
-        if override := os.environ.get("OPENCODE_CONFIG_DIR"):
-            return Path(override).expanduser()
-        if xdg := os.environ.get("XDG_CONFIG_HOME"):
-            return Path(xdg).expanduser() / "opencode"
-    return user_home() / ".config" / "opencode"
+    return _get_base_dir("opencode")
+
+
+def _get_base_dir(name: str) -> Path:
+    """Return the base directory of a frontend.
+
+    Args:
+        name: Frontend name.
+
+    Returns:
+        Its override from the environment, else its default under the home.
+    """
+    home, cls = user_home(), frontends.load()[name]
+    env = _env_for(cls, home, _frontend_env(), account_home())
+    return cls.base_dir_override(home, env) or home / cls.base_path
 
 
 def _get_dirs() -> dict[str, dict[str, Path]]:
@@ -287,14 +294,7 @@ def _get_dirs() -> dict[str, dict[str, Path]]:
     Returns:
         Mapping of agent names to their content directories.
     """
-    # Core defines only each frontend's default path under the home directory.
-    # The user's environment overrides (pi and opencode honour one) are not
-    # part of a frontend definition, so they are applied here.
-    return build_dirs(
-        user_home(),
-        frontends.load(),
-        {"pi": _pi_agent_dir(), "opencode": _opencode_config_dir()},
-    )
+    return build_dirs(user_home(), frontends.load(), _frontend_env(), account_home())
 
 
 def content_subdirs(agent_name: str) -> list[str]:
