@@ -40,6 +40,7 @@ from ..render.template import (
     _read_text,
     parse_frontmatter,
     render_skill_part,
+    skill_render_variables,
     split_frontmatter,
     strip_gating_keys,
     substitute_variables,
@@ -161,7 +162,7 @@ def _counted_files(
 
     variables = {
         **_builtin_skill_vars(vars_path),
-        "SKILL_DIR": MEASURED_SKILL_DIR,
+        **skill_render_variables(MEASURED_SKILL_DIR),
     }
 
     candidate_dirs = [

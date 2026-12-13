@@ -225,3 +225,14 @@ def _run_extension_factory_check() -> None:
         print(f"{extension}: missing summary header")
     if missing or unsummarised:
         sys.exit(1)
+
+
+def _run_template_lint_check() -> None:
+    """Report Jinja template lint failures in the core prompts and exit 1 if any."""
+    from llm_prompts.render.lint import run_lint
+
+    errors = run_lint()
+    for error in errors:
+        print(error)
+    if errors:
+        sys.exit(1)

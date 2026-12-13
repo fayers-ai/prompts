@@ -47,6 +47,7 @@ from ..install import (
 )
 from ..render.template import (
     MEASURED_SKILL_DIR,
+    skill_render_variables,
     _read_text,
     find_unreplaced_variables,
     parse_frontmatter,
@@ -572,7 +573,7 @@ def _iter_skill_artifacts(
     candidate_dirs = [root / "shared" / "skills", root / target / "skills"]
     variables = {
         **_builtin_skill_vars(_own_vars_path(target, vars_root)),
-        "SKILL_DIR": MEASURED_SKILL_DIR,
+        **skill_render_variables(MEASURED_SKILL_DIR),
     }
 
     gate = measured_skill_gate(target)

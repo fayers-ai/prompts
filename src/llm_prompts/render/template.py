@@ -325,6 +325,18 @@ def substitute_variables(content: str, variables: dict[str, str]) -> str:
     return _compile_template(content).render(variables)
 
 
+def skill_render_variables(skill_dir: str) -> dict[str, str]:
+    """Return the variables set while rendering a skill, outside any ``vars.json``.
+
+    Args:
+        skill_dir: Directory value for ``{{SKILL_DIR}}``.
+
+    Returns:
+        Mapping of variable name to value. Its keys are the render-time variables.
+    """
+    return {"SKILL_DIR": skill_dir}
+
+
 MEASURED_SKILL_DIR = "<skill-dir>"
 """Stand-in for ``{{SKILL_DIR}}`` when measuring a skill, whose installed path varies."""
 
