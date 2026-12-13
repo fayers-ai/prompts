@@ -265,7 +265,7 @@ def _run_eta_build(args: argparse.Namespace) -> None:
     if args.finished:
         import json
 
-        from .common.task_telemetry import send_task_finished
+        from .eta.telemetry import send_task_finished
 
         send_task_finished(json.loads(args.finished), args.fork_mode)
 

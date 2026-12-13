@@ -5,8 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from llm_prompts import telemetry_core
-
-from .telemetry import (
+from llm_prompts.common.telemetry import (
     _BUILT_IN_SUBAGENTS,
     _FORK_MODES,
     _SESSION_ROLES,
