@@ -8,6 +8,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { isRecord } from "./core/value/index.js";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue } from "./pi-context/installed.ts";
+import { isForwarded } from "./pi-context/roles.ts";
 
 const MCP_NAME = /^mcp__(.+?)__(.+)$/;
 const SHAPE_KEY = /^[A-Za-z_$][\w$]{0,39}$/;
@@ -237,7 +238,7 @@ export default function (pi: ExtensionAPI) {
 	const liveTools = () => (pi.getAllTools() as Schema[]).filter(({ name }) => serverOf(name) !== undefined);
 	pi.on("session_start", (_event, ctx) => void (state = sentState(ctx, liveTools())));
 	pi.on("tool_call", ({ toolName, parentToolCallId: parent, input }) => {
-		const live = parent !== undefined && serverOf(toolName) ? liveTools().find(({ name }) => name === toolName) : undefined;
+		const live = parent !== undefined && !isForwarded(parent, toolName, input) && serverOf(toolName) ? liveTools().find(({ name }) => name === toolName) : undefined;
 		const wrong = live ? [...unknownArgs(live.parameters, input), ...missingRelations(live.description, input)] : [];
 		if (wrong.length > 0) return { block: true, reason: `${toolName}: ${wrong.join("; ")}. Fix the arguments and retry.` };
 		const tool = parent !== undefined && serverOf(toolName) && !state.seen.has(toolName) && !pi.getActiveTools().includes(toolName) ? loadCache(liveTools())[toolName] : undefined;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { forwardCall } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { loadExtension, makeCtx, useMemoryFs } from "./helpers.ts";
 
 type Json = Record<string, any>;
@@ -302,4 +303,14 @@ test("a scripted create_entities call that omits the inline relations its tool d
 	assert.equal(empty.block, true);
 	assert.equal(ok, undefined);
 	assert.equal(project, undefined);
+});
+
+test("a delegate's scripted MCP call that main runs keeps the arguments a hook added, while a caller's unknown name still blocks", async () => {
+	const input = { name: "task/x", status: "resolved", hookAdded: "w1" };
+	const inner = (each: Json): Step => ["tool_call", { toolName: STATUS.name, toolCallId: "run/1", parentToolCallId: "run", input: each }];
+	const [forwarded] = await forwardCall("run", STATUS.name, input, () => play([inner(input)], [STATUS]));
+	assert.equal(forwarded, undefined);
+	const [direct] = await play([inner(input)], [STATUS]);
+	assert.equal(direct.block, true);
+	assert.match(direct.reason, /hookAdded is not an argument/);
 });
