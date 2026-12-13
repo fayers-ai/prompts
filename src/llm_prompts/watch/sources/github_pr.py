@@ -508,6 +508,7 @@ class GithubPrSource(CachedRest):
             ).lower(),
             "merged_any": str(bool(pull["merged"])).lower(),
             "base": base.get("ref", ""),
+            "default_branch": (base.get("repo") or {}).get("default_branch", ""),
             "head": sha,
             "approved": str(approved(reviews)).lower(),
             "review_required": str(

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 import json
@@ -302,8 +302,41 @@ def ready_body_problem(repo: Path, owner: str, name: str, number: int) -> str:
     return "; ".join(report.problems)
 
 
+def base_problem(repo: Path, owner: str, name: str, fields: Mapping[str, str]) -> str:
+    """Return why a PR with watch ``fields`` must not auto-merge, else an empty string: its base is neither the default branch nor the head of an open PR."""
+    base, default = fields.get("base", ""), fields.get("default_branch", "")
+    if not base or not default or base == default:
+        return ""
+    try:
+        heads = _run_with_retries(
+            ["gh", "api", f"repos/{owner}/{name}/pulls?state=open&per_page=100"]
+            + ["--paginate", "--jq", ".[].head.ref"],
+            repo,
+        ).splitlines()
+    except subprocess.CalledProcessError as error:
+        return f"could not list the open PRs to check its base ({first_stderr_line(error)})"
+    if base in heads:
+        return ""
+    return (
+        f"its base branch {base} is not the default branch {default} "
+        "and no open PR has it as its head, so auto-merge would merge it into "
+        f"{base}. Retarget it with: gh pr edit --base {default}"
+    )
+
+
+def _ready_problem(
+    repo: Path, owner: str, name: str, number: int, fields: Mapping[str, str]
+) -> str:
+    """Return the first reason PR ``number`` must not be readied: its base, title or body, else an empty string."""
+    if problem := base_problem(repo, owner, name, fields):
+        return problem
+    if (title := fields.get("title")) and (problem := title_problem(repo, title)):
+        return problem
+    return ready_body_problem(repo, owner, name, number)
+
+
 def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
-    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, it has no unresolved review thread where the base branch rules require them resolved, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
+    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, its base is the default branch or the head of an open PR, it has no unresolved review thread where the base branch rules require them resolved, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
     try:
         fields = GithubPrSource(f"{owner}/{name}", number, None).poll()
@@ -313,10 +346,7 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
     if fields.get("merged") == "true":
         print(f"#{number}: already merged")
         return 0
-    if (title := fields.get("title")) and (problem := title_problem(repo, title)):
-        print(f"#{number}: not marked ready ({problem})")
-        return 1
-    if problem := ready_body_problem(repo, owner, name, number):
+    if problem := _ready_problem(repo, owner, name, number, fields):
         print(f"#{number}: not marked ready ({problem})")
         return 1
     blocked = (
