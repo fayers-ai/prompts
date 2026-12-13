@@ -14,13 +14,14 @@
 // Env: PI_CONTEXT_CHILD (set in a delegate, which runs no watcher. The lead checks each fork turn pi-context sends with only the maintenance and memory watchers, the rest stay lead-only), PI_WATCHER_PI (the command a tool watcher's child runs in place of pi, for tests)
 import fs from "node:fs";
 import path from "node:path";
+import type { Message } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { detach } from "./core/detached.js";
 import { failureWatch } from "./core/failures/index.js";
 import { toolFollowUp } from "./core/watch/tool-watcher.js";
 import { textOf } from "./core/value/index.js";
 import { Type } from "typebox";
-import { CAP_FAILURE, INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, watcherState, watcherFooter, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherMessage, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
+import { CAP_FAILURE, INVALID_JSON, JSON_AGAIN, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, watcherState, watcherFooter, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherMessage, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
 import { afkActive } from "./pi-context/afk-state.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
@@ -93,19 +94,25 @@ type Model = NonNullable<ReturnType<ExtensionContext["modelRegistry"]["find"]>>;
 /** The watchers in the registry, read from pi-context/forks.json on each call. */
 const registry = () => watcherRegistry((key) => installedValue(key));
 
-/** Asks the watcher model about one turn for these watchers, records the call's usage for the session totals, and returns the call's cost, token counts, each watcher's findings, and any failure. */
+/** Asks the watcher model about one turn for these watchers, asking once more for only the JSON after a reply with no usable JSON. Records each call's usage for the session totals, logs each unusable reply, and returns the summed cost and token counts, each watcher's findings, and any failure. */
 async function askWatcher(pi: ExtensionAPI, ctx: ExtensionContext, model: Model, watchers: Watcher[], turn: string, known: string): Promise<WatcherCall> {
-	const answer = await ctx.modelRegistry
-		.streamSimple(model, { systemPrompt: watcherPrompt(watchers) + known, messages: [{ role: "user", content: watcherMessage(turn), timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS, cacheRetention: "none" })
-		.result();
-	if (answer.usage) pi.appendUsage({ kind: "watcher", provider: model.provider, model: model.id, usage: answer.usage, note: watchers.map(({ name }) => name).join(", ") });
-	const usage = { cost: answer.usage?.cost?.total ?? 0, inputTokens: answer.usage?.input ?? 0, outputTokens: answer.usage?.output ?? 0 };
-	if (answer.stopReason === "error" || answer.stopReason === "aborted") return { ...usage, found: {}, failure: answer.errorMessage ?? answer.stopReason };
-	if (answer.stopReason === "length") return { ...usage, found: {}, failure: CAP_FAILURE };
-	const text = answer.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
-	const found = watcherFindings(text, watchers, turn);
-	if (!found) logBadReply(INVALID_JSON, text);
-	return { ...usage, found: found ?? {}, failure: found ? undefined : INVALID_JSON };
+	const messages: Message[] = [{ role: "user", content: watcherMessage(turn), timestamp: Date.now() }];
+	const usage = { cost: 0, inputTokens: 0, outputTokens: 0 };
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const answer = await ctx.modelRegistry.streamSimple(model, { systemPrompt: watcherPrompt(watchers) + known, messages }, { maxTokens: MAX_OUTPUT_TOKENS, cacheRetention: "none" }).result();
+		if (answer.usage) pi.appendUsage({ kind: "watcher", provider: model.provider, model: model.id, usage: answer.usage, note: watchers.map(({ name }) => name).join(", ") });
+		usage.cost += answer.usage?.cost?.total ?? 0;
+		usage.inputTokens += answer.usage?.input ?? 0;
+		usage.outputTokens += answer.usage?.output ?? 0;
+		if (answer.stopReason === "error" || answer.stopReason === "aborted") return { ...usage, found: {}, failure: answer.errorMessage ?? answer.stopReason };
+		if (answer.stopReason === "length") return { ...usage, found: {}, failure: CAP_FAILURE };
+		const text = answer.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+		const found = watcherFindings(text, watchers, turn);
+		if (found) return { ...usage, found, failure: undefined };
+		logBadReply(INVALID_JSON, text);
+		messages.push(answer, { role: "user", content: JSON_AGAIN, timestamp: Date.now() });
+	}
+	return { ...usage, found: {}, failure: INVALID_JSON };
 }
 
 /** Appends one JSON line for a reply the watcher could not use to maintenance-watcher.log in the agent dir, with the raw reply capped. Never throws. */

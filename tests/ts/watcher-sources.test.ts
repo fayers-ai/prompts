@@ -43,7 +43,7 @@ describe("watcher groups", () => {
 		await ext.fire("message_end", { message: { role: "user", content: "hi" } }, ext.ctx);
 		await ext.fire("agent_before_settle", {}, ext.ctx);
 		await eventually(() => ext.pi.sentMessages.length > 0);
-		assert.deepEqual(asked.sort(), ["fa", "fa+fb", "fb", "fc"]);
+		assert.deepEqual(asked.sort(), ["fa", "fa+fb", "fa+fb", "fb", "fc"], "the shared call gets one follow-up before each watcher is asked alone");
 		const content = (ext.pi.sentMessages[0][0] as { content: string }).content;
 		assert.ok(["found fa", "found fb", "found fc"].every((quote) => content.includes(quote)));
 		assert.ok(!content.includes("call failed"));
