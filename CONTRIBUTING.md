@@ -30,6 +30,7 @@ A human MUST review the change when:
 - It changes what an agent may do without asking, such as push, delete or change shared state.
 - It adds a new MUST or rewrites one in an always-loaded rule.
 - It changes rule precedence or which instructions an agent trusts.
+- It alters the core architecture, such as a capability kind, a definition interface or how definitions load.
 
 A fix, test, refactor, doc, CI change, config default or cross-repo copy is not a trigger on its own.
 CI swaps `review:human` for `review:agent` once Copilot approves an owner PR whose head has a `local-review` success.
