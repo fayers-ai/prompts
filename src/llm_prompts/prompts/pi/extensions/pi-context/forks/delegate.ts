@@ -8,7 +8,7 @@ import { COLD_CARD, declaredRole, readHandshake, readOnlyMcp, type Role, withRea
 import { cacheRetentionOf, type ForkMode, MEMBERS_FILE, registryOf, type Run, sessionFileOf } from "../registry.ts";
 import { RpcChild, type Turn } from "../runner.ts";
 import { stateDir } from "../state/dir.ts";
-import { resumeKey, warmUp } from "./cache/warmup.ts";
+import { coldKey, resumeKey, warmUp } from "./cache/warmup.ts";
 import { coldArgs } from "./cold/skills.ts";
 import { FINISHED_MARK, forkSettings, SUMMARY_USAGE_FILE } from "./settings.ts";
 import { jsonl, keepSession, permissionParent, relayDialog, stubRole } from "./stub.ts";
@@ -126,7 +126,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 			Object.assign(last, { lastRequestAt: Date.now(), context: input + output + cacheRead + cacheWrite });
 			warmed?.();
 		});
-		const prefix = resume ? stagger && resumeKey(files, Boolean(model)) : model && JSON.stringify([model, stubRole(role).name, stubRole(role).skills, childCwd, main ?? route]);
+		const prefix = resume ? stagger && resumeKey(files, Boolean(model)) : model && coldKey(model, stubRole(role).name, stubRole(role).skills, main ?? route);
 		if (prefix) warmed = await warmUp(prefix, onWarmup, signal);
 		const roleChanged = started !== undefined && !started.stub && started.role.name !== role.name;
 		const announced = mode === "cold" || roleChanged;
