@@ -91,3 +91,22 @@ def test_stacked_branch_is_blocked(
     assert "another open PR" in (
         any_repo._stacked_block(tmp_path, "origin", "origin/main") or ""
     )
+
+
+def test_limit_refusal_queues_even_when_the_push_is_rejected(
+    gates: Gates, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    pushes: list[tuple[str, ...]] = []
+
+    def rejected(*args: str, **kw: object) -> str:
+        pushes.append(args)
+        raise subprocess.CalledProcessError(1, "git", stderr="non-fast-forward")
+
+    monkeypatch.setattr(contribute, "_git_network", rejected)
+
+    assert any_repo.run_open("o/r", "why", None, [3]) == 1
+
+    assert [q.branch for q in open_queue.load()] == ["feat"]
+    assert "--force-with-lease=feat" in pushes[0]

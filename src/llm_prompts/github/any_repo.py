@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -290,7 +291,12 @@ def _publish(
         print(f"open: {drafted.block}", file=sys.stderr)
         return 1
     contribute._git_network(
-        "push", "--set-upstream", "origin", f"HEAD:{branch}", repo=checkout
+        "push",
+        "--set-upstream",
+        f"--force-with-lease={branch}",
+        "origin",
+        f"HEAD:{branch}",
+        repo=checkout,
     )
     number, existed = contribute._open_pr(
         checkout,
@@ -311,13 +317,20 @@ def _queue_open(item: QueuedOpen) -> None:
     from . import contribute
     from .contribute import open_queue
 
-    contribute._git_network(
-        "push",
-        "--set-upstream",
-        "origin",
-        f"HEAD:{item.branch}",
-        repo=Path(item.checkout),
-    )
+    try:
+        contribute._git_network(
+            "push",
+            "--set-upstream",
+            f"--force-with-lease={item.branch}",
+            "origin",
+            f"HEAD:{item.branch}",
+            repo=Path(item.checkout),
+        )
+    except subprocess.CalledProcessError as error:
+        print(
+            f"open: not pushed ({contribute.first_stderr_line(error)})",
+            file=sys.stderr,
+        )
     open_queue.enqueue(item)
     print(
         f"open: queued {item.branch}. The next `contribute open` opens it once the limit allows.",
