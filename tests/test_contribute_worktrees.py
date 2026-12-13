@@ -2238,11 +2238,7 @@ def test_sync_adopts_an_existing_pr_at_the_review_limit(
     assert [e.pr for e in project.entries()] == [7]
 
 
-def test_sync_in_a_pi_session_pushes_only_a_reviewed_diff(
-    project: Project,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def _guarded_origin_head(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
     git(
         project.repo,
@@ -2250,6 +2246,14 @@ def test_sync_in_a_pi_session_pushes_only_a_reviewed_diff(
         "refs/remotes/origin/HEAD",
         "refs/remotes/origin/main",
     )
+
+
+def test_sync_in_a_pi_session_pushes_only_a_reviewed_diff(
+    project: Project,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _guarded_origin_head(project, monkeypatch)
     project.ready_worktree("feat/a", "feat: a")
     capsys.readouterr()
 
@@ -2563,16 +2567,6 @@ def test_a_push_to_a_ready_pr_says_it_is_a_draft_until_readied(
     out = capsys.readouterr().out
     assert "now a draft" in out
     assert "llm-prompts contribute ready 100 --tool " in out
-
-
-def _guarded_origin_head(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
-    git(
-        project.repo,
-        "symbolic-ref",
-        "refs/remotes/origin/HEAD",
-        "refs/remotes/origin/main",
-    )
 
 
 def test_a_push_to_a_labelled_ready_pr_without_a_review_receipt_is_not_readied(
