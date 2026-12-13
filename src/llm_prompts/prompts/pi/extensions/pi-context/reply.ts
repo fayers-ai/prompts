@@ -45,7 +45,7 @@ const replyTool = defineTool({
 
 type Block = { type: string; text?: string };
 
-/** Registers reply: a delegate's call made alone ends its turn, and any other call returns an error result. A delegate whose last text holds a valid OUTCOME line, or that has live forks, is not nudged. */
+/** Registers reply: a delegate's call made alone ends its turn, and any other call returns an error result. A reply is refused while the delegate has live forks. A delegate whose last text holds a valid OUTCOME line, or that has live forks, is not nudged. */
 export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 	if (!delegate) {
 		pi.registerTool(replyTool);
@@ -61,6 +61,8 @@ export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 			recordMainTools(ctx, toolCallId);
 			if (callsInMessage > 1) return errorResult("Call reply alone, in a message with no other tool calls.");
 			if (params.verdict === "FINDINGS" && !params.findings?.length) return errorResult("Verdict FINDINGS needs findings. Put each finding in the findings field.");
+			const members = registryOf().live().map((run) => run.name);
+			if (members.length) return errorResult(`Do not reply yet: ${members.join(", ")} still ${members.length > 1 ? "run" : "runs"}. End your turn and wait for their results, then reply.`);
 			return { content: [{ type: "text", text: "reply sent" }], details: params, terminate: true };
 		},
 	});
