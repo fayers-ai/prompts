@@ -334,6 +334,16 @@ describe("work link stale reasons", () => {
 		assert.equal(waiting(["open"]), undefined);
 	});
 
+	test("a problem PR flags an ask in any state, and a green ready PR does not", () => {
+		const reason = (status: string, staffed: boolean, events: string[], state?: string) => linkReason({ status, links: [{ ref: "acme/widgets#5", kind: "pr", events, state }] }, staffed);
+		assert.match(reason("doing", true, ["open", "ci-failed"]) ?? "", /failed CI/);
+		assert.match(reason("queued", false, ["open", "findings 2"]) ?? "", /unresolved review findings/);
+		assert.match(reason("doing", true, ["open"], "draft") ?? "", /draft/);
+		assert.match(reason("doing", false, ["open", "blocked"]) ?? "", /is blocked/);
+		assert.equal(reason("doing", true, ["open", "ready"], "ci-pass"), undefined);
+		assert.equal(reason("done", false, ["open", "ci-failed"]), undefined);
+	});
+
 	test("review findings cleared to zero neither wake the lead nor flag a waiting ask stale", () => {
 		const link = { ref: "acme/widgets#5", kind: "pr", events: ["open", "findings 2"] };
 		const { woke, urgent } = applyStates([link], new Map([["pr acme/widgets#5", { state: "open", events: ["open", "findings 0"], readAt: "2026-01-01T00:00:00Z" }]]));

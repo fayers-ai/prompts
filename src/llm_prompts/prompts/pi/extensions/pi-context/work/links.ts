@@ -389,13 +389,14 @@ export const firstUnread = (links: Link[] = []) => changes(links).find((link) =>
 /** Whether an ask links a PR not read yet. */
 export const prsUnread = (links: Link[] = []) => Boolean(firstUnread(links));
 
-/** Why an ask waiting on its PRs needs action, or undefined. */
-function waitingReason(links: Link[]): string | undefined {
+/** Why an ask's PRs need action, or undefined. New comments count only where `comments` is set. */
+function waitingReason(links: Link[], comments = true): string | undefined {
 	const blocked = changes(links)
 		.flatMap((link) => (link.events ?? []).filter((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked", "findings"].includes(event.split(" ")[0])).map((event) => wakeText(event, link.ref)))
 		.find(Boolean);
 	if (blocked) return `its PR ${blocked}`;
-	if (changes(links).some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
+	if (changes(links).some((link) => link.state === "draft")) return "its PR is a draft: mark it ready";
+	if (comments && changes(links).some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
 	return undefined;
 }
 
@@ -418,17 +419,17 @@ function terminalLink(link: Link, text: string): string {
 	return url ? hyperlink(text, url) : text;
 }
 
-/** Why an ask's links say its status no longer fits, or undefined. A doing ask with a live fork has none, because the fork owns its PR. */
+/** Why an ask's links say its status no longer fits, or undefined. A PR that needs action flags an ask in any state but done. */
 export function linkReason({ status, on, links = [] }: { status: string; on?: "pr"; links?: Link[] }, staffed: boolean): string | undefined {
-	if (status === "done" || (status === "doing" && staffed)) return undefined;
-	const lost = links.find((link) => (link.misses ?? 0) >= MISS_LIMIT);
-	if (lost) return `${lost.ref} could not be read ${MISS_LIMIT} times in a row: check it still exists`;
+	if (status === "done") return undefined;
 	const own = changes(links);
 	const waiting = status === "waiting" && on === "pr";
-	if (waiting) {
-		const reason = waitingReason(links);
-		if (reason) return reason;
-	} else if (own.some((link) => shows(link, "merged"))) return "its PR merged";
+	const reason = waitingReason(links, waiting);
+	if (reason) return reason;
+	if (status === "doing" && staffed) return undefined;
+	const lost = links.find((link) => (link.misses ?? 0) >= MISS_LIMIT);
+	if (lost) return `${lost.ref} could not be read ${MISS_LIMIT} times in a row: check it still exists`;
+	if (!waiting && own.some((link) => shows(link, "merged"))) return "its PR merged";
 	if (own.some((link) => shows(link, "closed"))) return "a PR closed unmerged";
 	if (links.some((link) => !own.includes(link) && shows(link, "closed")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"))) return "its issue closed";
 	return undefined;
