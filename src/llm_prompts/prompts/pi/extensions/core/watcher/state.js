@@ -52,15 +52,24 @@ export function savedStates(branch) {
  */
 export const shareOf = (value, index, count, part = (/** @type {number} */ each) => each) => (index < count - 1 ? part(value / count) : value - part(value / count) * (count - 1));
 
+/** @typedef {"spent" | "off" | "blocked" | "dry" | "on"} WatcherStateCode */
+
 /**
- * A watcher's status word for `/watcher`.
+ * A watcher's state code, the one source of both the `/watcher` text and the status bar.
  * @param {Watcher} watcher
  * @param {boolean} exhausted
  * @param {boolean} watching
  * @param {string | undefined} problem
+ * @returns {WatcherStateCode}
  */
-export const watcherStatus = ({ dry }, exhausted, watching, problem) =>
-	exhausted ? "budget spent" : !watching ? "off" : problem ? `blocked, ${problem}` : dry ? "on (dry run)" : "on";
+export const watcherState = ({ dry }, exhausted, watching, problem) => (exhausted ? "spent" : !watching ? "off" : problem ? "blocked" : dry ? "dry" : "on");
+
+/**
+ * A watcher's status text for `/watcher`.
+ * @param {WatcherStateCode} state
+ * @param {string | undefined} problem
+ */
+export const watcherStatus = (state, problem) => ({ spent: "budget spent", off: "off", blocked: `blocked, ${problem}`, dry: "on (dry run)", on: "on" })[state];
 
 /** @typedef {{name: string, run?: number}} Counted */
 

@@ -2,6 +2,7 @@
 export * from "./action/index.js";
 export * from "./child.js";
 export * from "./findings.js";
+export * from "./footer.js";
 export * from "./prompts.js";
 export * from "./registry.js";
 export * from "./sources.js";
