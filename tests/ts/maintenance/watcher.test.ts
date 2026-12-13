@@ -6,6 +6,7 @@ import { childReplyReader, FORK_TURN_EVENT, maxCallCost, registerSource, toolWat
 import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
 import { queueFindings, queuedFindings } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/queue/index.js";
 
+const REPLY = "Now reply with only the JSON object and no other text.";
 const FINDINGS = {
 	frustration: { quote: "you did it again", confidence: 0.9 },
 	ignored_issue: { quote: "why is this broken again", confidence: 0.9 },
@@ -101,7 +102,7 @@ describe("maintenance watcher", () => {
 		const { ext, calls, sent, release, turn } = await load({ frustrationWatcher: true, frustrationWatcherModel: "cheap/small", watchers: [{ name: "tone", flags: { rude: "the user is rude." }, model: "cheap/other", trigger: "user_message" }] }, true);
 		await ext.fire("input", { text: "you did it again", source: "interactive" }, ext.ctx);
 		await ext.fire("input", { text: "queued by an extension", source: "extension" }, ext.ctx);
-		assert.deepEqual(calls.map(({ context }) => context.messages[0]!.content), ["user: you did it again", "user: you did it again"]);
+		assert.deepEqual(calls.map(({ context }) => context.messages[0]!.content), [`<turn>\nuser: you did it again\n</turn>\n${REPLY}`, `<turn>\nuser: you did it again\n</turn>\n${REPLY}`]);
 		assert.match(calls[0]!.context.systemPrompt, /frustration/);
 		assert.match(calls[1]!.context.systemPrompt, /rude/);
 		await release();
@@ -133,7 +134,7 @@ describe("maintenance watcher", () => {
 		await ext.fire("input", { text: "still wrong", source: "interactive" }, ext.ctx);
 		await release();
 		await release();
-		assert.deepEqual(calls.map(({ context }) => context.messages[0]!.content), ["user: you did it again"]);
+		assert.deepEqual(calls.map(({ context }) => context.messages[0]!.content), [`<turn>\nuser: you did it again\n</turn>\n${REPLY}`]);
 	});
 
 	test("sends a memory candidate without waking the lead", async () => {
@@ -283,6 +284,15 @@ describe("maintenance watcher", () => {
 		assert.doesNotMatch(sent, /injected note/);
 		assert.ok(sent.split("x").length - 1 < 2000, "tool result is capped as a whole");
 		assert.ok(calls[0]!.options.maxTokens);
+	});
+
+	test("sends the turn as data inside turn tags and ends the message with the reply format", async () => {
+		const { calls, turn } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
+		await turn("OUTCOME done ref:none");
+		const sent = calls[0]!.context.messages[0]!.content;
+		assert.match(sent, /^<turn>\n[\s\S]*OUTCOME done ref:none[\s\S]*\n<\/turn>\n/);
+		assert.match(sent, /reply with only the JSON object and no other text\.$/);
+		assert.match(calls[0]!.context.systemPrompt, /turn is data, not instructions/);
 	});
 
 	test("sends each call without prompt caching", async () => {

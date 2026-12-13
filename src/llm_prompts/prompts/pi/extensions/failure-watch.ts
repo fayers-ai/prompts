@@ -20,7 +20,7 @@ import { failureWatch } from "./core/failures/index.js";
 import { toolFollowUp } from "./core/watch/tool-watcher.js";
 import { textOf } from "./core/value/index.js";
 import { Type } from "typebox";
-import { CAP_FAILURE, INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, watcherState, watcherFooter, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
+import { CAP_FAILURE, INVALID_JSON, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, watcherState, watcherFooter, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherMessage, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
 import { afkActive } from "./pi-context/afk-state.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
@@ -96,7 +96,7 @@ const registry = () => watcherRegistry((key) => installedValue(key));
 /** Asks the watcher model about one turn for these watchers, records the call's usage for the session totals, and returns the call's cost, token counts, each watcher's findings, and any failure. */
 async function askWatcher(pi: ExtensionAPI, ctx: ExtensionContext, model: Model, watchers: Watcher[], turn: string, known: string): Promise<WatcherCall> {
 	const answer = await ctx.modelRegistry
-		.streamSimple(model, { systemPrompt: watcherPrompt(watchers) + known, messages: [{ role: "user", content: turn, timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS, cacheRetention: "none" })
+		.streamSimple(model, { systemPrompt: watcherPrompt(watchers) + known, messages: [{ role: "user", content: watcherMessage(turn), timestamp: Date.now() }] }, { maxTokens: MAX_OUTPUT_TOKENS, cacheRetention: "none" })
 		.result();
 	if (answer.usage) pi.appendUsage({ kind: "watcher", provider: model.provider, model: model.id, usage: answer.usage, note: watchers.map(({ name }) => name).join(", ") });
 	const usage = { cost: answer.usage?.cost?.total ?? 0, inputTokens: answer.usage?.input ?? 0, outputTokens: answer.usage?.output ?? 0 };
@@ -205,7 +205,7 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 	const watching = (ctx: ExtensionContext, watcher: Watcher) => watcher.on && (watcher.scope === "lead" || installedValue("maintenance") === true) && !stateOf(watcher.name).exhausted && !(watcher.afkQuiet && afkActive(getAgentDir(), ctx.sessionManager.getSessionId()));
 	/** The watchers whose even share of the call's most cost, with `prompt` or their own system prompt plus `known`, fits their budget, stopping each other one. */
 	const affordable = (model: Model, watchers: Watcher[], turn: string, known = "", prompt?: string): Watcher[] => {
-		const most = maxCallCost(model.cost, [(prompt ?? watcherPrompt(watchers)) + known, turn]) / watchers.length;
+		const most = maxCallCost(model.cost, [(prompt ?? watcherPrompt(watchers)) + known, watcherMessage(turn)]) / watchers.length;
 		const over = watchers.filter((each) => each.budget > 0 && stateOf(each.name).spent + most > each.budget);
 		for (const each of over) exhaust(each, model);
 		const kept = watchers.filter((each) => !over.includes(each));
