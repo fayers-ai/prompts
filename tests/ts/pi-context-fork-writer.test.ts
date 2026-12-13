@@ -64,6 +64,18 @@ describe("fork tool", () => {
 				assert.equal(git(root, "branch", "--list", "fork/stray"), "");
 			});
 
+			test("a cold worker in a team, whose stub is built first, starts while the machine load is over the limit", async (t) => {
+				t.mock.method(os, "loadavg", () => [(MAX_LOAD_PER_CORE + 1) * os.availableParallelism(), 0, 0]);
+				fs.writeFileSync(path.join(agentDir, "agent-role-variants.json"), JSON.stringify({ worker: { sonnet: { model: "prov/sonnet", efforts: { low: "low" } } } }));
+				t.after(() => fs.rmSync(path.join(agentDir, "agent-role-variants.json")));
+				t.after(() => fs.rmSync(path.join(agentDir, "agents"), { recursive: true }));
+				fs.mkdirSync(path.join(agentDir, "agents"), { recursive: true });
+				fs.writeFileSync(path.join(agentDir, "agents", "worker.md"), '---\nname: worker\nexcludeTools: ["agent"]\n---\n');
+				const { tool } = await start({ task: "STUB_WRITE", agent: "worker@sonnet:low", role: "reader", name: "coldmate" }, root);
+				assert.match(tool.content[0].text, /^(started|waiting) /);
+				assert.doesNotMatch(tool.content[0].text, /waits for a free slot/);
+			});
+
 			test("a team's first writer member starts while the machine load is over the limit, so the team is never stuck", async (t) => {
 				t.mock.method(os, "loadavg", () => [(MAX_LOAD_PER_CORE + 1) * os.availableParallelism(), 0, 0]);
 				const { tool, appended, sent } = await start({ task: "STUB_WRITE", role: "writer", name: "loaded" }, root);
