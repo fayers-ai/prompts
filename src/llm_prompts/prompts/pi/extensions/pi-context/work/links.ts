@@ -26,8 +26,8 @@ const GITHUB_URLS = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\
 /** How many reads in a row a tracked link can fail before its ask shows as stale. */
 const MISS_LIMIT = 3;
 
-/** A link of an ask: a ref a link source matched, such as a GitHub PR or issue as `owner/repo#N`, or any other text (kind `link`), which is shown but never read. `events` holds what the last read showed, `held` the `user-approval` events of that read that wait one read before they wake the lead, `readAt` the UTC time it started, `misses` how many reads in a row left it out. */
-export type Link = { ref: string; kind: string; state?: string; events?: string[]; held?: string[]; comments?: string; seen?: string; readAt?: string; misses?: number };
+/** A link of an ask: a ref a link source matched, such as a GitHub PR or issue as `owner/repo#N`, or any other text (kind `link`), which is shown but never read. `events` holds what the last read showed, `held` the `user-approval` events of that read that wait one read before they wake the lead, `readAt` the UTC time it started, `eventsAt` the epoch ms of the read that last changed its events or comments, and `misses` how many reads in a row left it out. */
+export type Link = { ref: string; kind: string; state?: string; events?: string[]; held?: string[]; comments?: string; seen?: string; readAt?: string; eventsAt?: number; misses?: number };
 type Fields = Record<string, string>;
 
 /**
@@ -337,6 +337,11 @@ const wakesOf = (link: Link, read: Read) => {
 /** Whether a read of `link` differs from what it holds, with `held` the events it holds back. */
 const differs = (link: Link, read: Read, held: string[]) => link.misses !== undefined || held.join() !== (link.held ?? []).join() || read.state !== link.state || read.comments !== link.comments || read.events.join() !== link.events?.join() || read.readAt !== link.readAt;
 
+/** Stamps `link.eventsAt` where a read changes its events or comments. */
+const stampEvents = (link: Link, read: Read) => {
+	if (read.events.join() !== link.events?.join() || read.comments !== link.comments) link.eventsAt = Date.now();
+};
+
 /** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` a read that ran left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read (a `user-approval` event wakes on the next read that still shows it), and whether any of those is `urgent`, one not in QUIET_EVENTS. */
 export function applyStates(links: Link[], states: Map<string, Read | null>, tracked: Link[] = []): { changed: boolean; woke: string[]; urgent: boolean } {
 	let [changed, urgent] = [false, false];
@@ -351,6 +356,7 @@ export function applyStates(links: Link[], states: Map<string, Read | null>, tra
 		woke.push(...new Set(wakes.woke));
 		urgent ||= wakes.urgent;
 		changed ||= differs(link, read, wakes.held);
+		stampEvents(link, read);
 		[link.misses, link.held] = [undefined, wakes.held.length ? wakes.held : undefined];
 		if (!link.events) link.seen ??= read.comments;
 		Object.assign(link, read);
@@ -422,12 +428,13 @@ function terminalLink(link: Link, text: string): string {
 	return url ? hyperlink(text, url) : text;
 }
 
-/** Why an ask's links say its status no longer fits, or undefined. A PR that needs action flags an ask in any state but done. */
-export function linkReason({ status, on, links = [] }: { status: string; on?: "pr"; links?: Link[] }, staffed: boolean): string | undefined {
+/** Why an ask's links say its status no longer fits, or undefined. A PR that needs action flags an ask in any state but done. A waiting ask with a live fork, or that waited (at `at`) after its links' last change, has no wait reason, because someone already saw the event. */
+export function linkReason({ status, on, links = [], at = 0 }: { status: string; on?: "pr"; links?: Link[]; at?: number }, staffed: boolean): string | undefined {
 	if (status === "done") return undefined;
 	const own = changes(links);
 	const waiting = status === "waiting" && on === "pr";
-	const reason = waitingReason(links, waiting);
+	const seen = waiting && (staffed || links.every((link) => (link.eventsAt ?? Infinity) < at));
+	const reason = seen ? undefined : waitingReason(links, waiting);
 	if (reason) return reason;
 	if (status === "doing" && staffed) return undefined;
 	const lost = links.find((link) => (link.misses ?? 0) >= MISS_LIMIT);
