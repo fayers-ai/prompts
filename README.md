@@ -274,7 +274,7 @@
 | src/llm\_prompts/tools/env/last\_good.py                                 |      111 |        6 |     95% |150-151, 189-190, 268-271 |
 | src/llm\_prompts/tools/env/plugin\_load.py                               |       16 |        1 |     94% |        30 |
 | src/llm\_prompts/tools/plugins.py                                        |      198 |       14 |     93% |48, 135-136, 140-141, 165-169, 185, 215, 244, 304, 314, 422, 478 |
-| src/llm\_prompts/tools/repos.py                                          |       18 |        0 |    100% |           |
+| src/llm\_prompts/tools/repos.py                                          |       22 |        0 |    100% |           |
 | src/llm\_prompts/tools/services.py                                       |       86 |        4 |     95% |67, 87-88, 162 |
 | src/llm\_prompts/tools/setup.py                                          |      517 |       20 |     96% |215, 340, 343, 364-365, 414-415, 672-673, 820-821, 891-892, 1125-1128, 1177-1178, 1182 |
 | src/llm\_prompts/tools/setup\_run.py                                     |       62 |        0 |    100% |           |
@@ -506,6 +506,7 @@
 | tests/test\_uninstall.py                                                 |      186 |        0 |    100% |           |
 | tests/test\_worker\_share.py                                             |      136 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
+| tests/tools/test\_repos.py                                               |        4 |        0 |    100% |           |
 | tests/update/test\_auto\_update\_record.py                               |        5 |        0 |    100% |           |
 | tests/update/test\_fetch\_auth.py                                        |       50 |        0 |    100% |           |
 | tests/update/test\_herdsman\_cleanup.py                                  |       19 |        0 |    100% |           |
@@ -525,7 +526,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **58565** | **1218** | **98%** |           |
+| **TOTAL**                                                                | **58573** | **1218** | **98%** |           |
 
 
 ## Setup coverage badge
