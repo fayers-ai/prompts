@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">178 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">178<span class="text"> run</span></button>
+            <span class="text">186 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">186<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_quality_notes_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 19:18 +0000
+            created at 2026-12-13 19:27 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -537,6 +537,21 @@
     <p class="run"><span class="n"><a id="t455" href="#t455">455</a></span><span class="t">    <span class="op">(</span><span class="nam">repo</span> <span class="op">/</span> <span class="nam">folder</span> <span class="op">/</span> <span class="str">&quot;new.py&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="str">&quot;x = 1\n&quot;</span><span class="op">,</span> <span class="nam">encoding</span><span class="op">=</span><span class="str">&quot;utf-8&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t456" href="#t456">456</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t457" href="#t457">457</a></span><span class="t">    <span class="key">assert</span> <span class="nam">any</span><span class="op">(</span><span class="str">&quot;folder has&quot;</span> <span class="key">in</span> <span class="nam">line</span> <span class="key">for</span> <span class="nam">line</span> <span class="key">in</span> <span class="nam">limit_findings</span><span class="op">(</span><span class="nam">repo</span><span class="op">)</span><span class="op">)</span> <span class="key">is</span> <span class="nam">flagged</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t458" href="#t458">458</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t459" href="#t459">459</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t460" href="#t460">460</a></span><span class="t"><span class="key">def</span> <span class="nam">test_does_not_flag_a_crowded_folder_in_a_newly_onboarded_repo</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t461" href="#t461">461</a></span><span class="t">    <span class="nam">isolated_config_dir</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t462" href="#t462">462</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t463" href="#t463">463</a></span><span class="t">    <span class="op">(</span><span class="nam">isolated_config_dir</span> <span class="op">/</span> <span class="str">&quot;config.toml&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t464" href="#t464">464</a></span><span class="t">        <span class="str">&quot;[quality]\nenabled = true\n&quot;</span><span class="op">,</span> <span class="nam">encoding</span><span class="op">=</span><span class="str">&quot;utf-8&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t465" href="#t465">465</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t466" href="#t466">466</a></span><span class="t">    <span class="nam">repo</span> <span class="op">=</span> <span class="nam">_repo</span><span class="op">(</span><span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;r&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t467" href="#t467">467</a></span><span class="t">    <span class="nam">_commit</span><span class="op">(</span><span class="nam">repo</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t468" href="#t468">468</a></span><span class="t">    <span class="op">(</span><span class="nam">repo</span> <span class="op">/</span> <span class="str">&quot;pkg&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">mkdir</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t469" href="#t469">469</a></span><span class="t">    <span class="key">for</span> <span class="nam">n</span> <span class="key">in</span> <span class="nam">range</span><span class="op">(</span><span class="nam">MAX_FILES_PER_FOLDER</span> <span class="op">+</span> <span class="num">1</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t470" href="#t470">470</a></span><span class="t">        <span class="op">(</span><span class="nam">repo</span> <span class="op">/</span> <span class="str">&quot;pkg&quot;</span> <span class="op">/</span> <span class="fst">f&quot;</span><span class="fst">m</span><span class="op">{</span><span class="nam">n</span><span class="op">}</span><span class="fst">.py</span><span class="fst">&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="str">&quot;x = 1\n&quot;</span><span class="op">,</span> <span class="nam">encoding</span><span class="op">=</span><span class="str">&quot;utf-8&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t471" href="#t471">471</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t472" href="#t472">472</a></span><span class="t">    <span class="key">assert</span> <span class="key">not</span> <span class="nam">any</span><span class="op">(</span><span class="str">&quot;folder has&quot;</span> <span class="key">in</span> <span class="nam">line</span> <span class="key">for</span> <span class="nam">line</span> <span class="key">in</span> <span class="nam">limit_findings</span><span class="op">(</span><span class="nam">repo</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -546,7 +561,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_quality_notes_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 19:18 +0000
+            created at 2026-12-13 19:27 +0000
         </p>
     </div>
 </footer>
