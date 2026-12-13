@@ -35,7 +35,12 @@ from .commands import (
     first_stderr_line,
 )
 from .landed import base_ref, fetch_base, open_prs
-from .models import _PR_TEMPLATE_PATH, OpenPr, Target
+from .models import (
+    _PR_TEMPLATE_PATH,
+    OpenPr,
+    Target,
+    _listed_template,
+)
 
 
 def behind_prs(
@@ -244,17 +249,27 @@ REVIEW_LABEL_PREFIX = "review:"
 
 def _remote_file(repo: Path, slug: str, path: str, query: str) -> str:
     """Return ``path`` of the GitHub repo ``slug``, read with ``query`` (a ``?ref=`` or empty for its default branch)."""
-    return _run_with_retries(
-        ["gh", "api", "-H", "Accept: application/vnd.github.raw"]
-        + [f"repos/{slug}/contents/{path}{query}"],
-        repo,
-    )
+    try:
+        return _run_with_retries(
+            ["gh", "api", "-H", "Accept: application/vnd.github.raw"]
+            + [f"repos/{slug}/contents/{path}{query}"],
+            repo,
+        )
+    except subprocess.CalledProcessError:
+        if path != _PR_TEMPLATE_PATH:
+            raise
+        found = _listed_template(
+            lambda args: _run_with_retries(args, repo), slug, query
+        )
+        if found == path:
+            raise
+        return _remote_file(repo, slug, found, query)
 
 
 def _base_or_head_reader(
     repo: Path, base: str, owner: str, name: str, number: int
 ) -> Callable[[str], str]:
-    """Return a reader of the files on ``base`` that falls back to PR ``number``'s head, then to the default branch of the CI repo, for one the base lacks."""
+    """Return a reader of the files on ``base`` that falls back to PR ``number``'s head, then to the default branch of the CI repo and of ``owner``'s ``.github`` repo, for one the base lacks."""
     from_base = _base_reader(repo, base)
 
     def read(path: str) -> str:
@@ -273,9 +288,13 @@ def _base_or_head_reader(
             pass
         try:
             return _remote_file(repo, repos.CI_REPO, path, "")
+        except subprocess.CalledProcessError:
+            pass
+        try:
+            return _remote_file(repo, f"{owner}/.github", path, "")
         except subprocess.CalledProcessError as error:
             raise PrBodyCheckError(
-                f"none of base, PR head and {repos.CI_REPO} has {path}"
+                f"none of base, PR head, {repos.CI_REPO} and {owner}/.github has {path}"
             ) from error
 
     return read

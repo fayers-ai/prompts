@@ -357,3 +357,80 @@ def test_ready_checks_the_body_against_the_ci_repo_when_neither_base_nor_head_ha
     with patch("llm_prompts.github.contribute.update._run_with_retries", gh):
         result = ready_body_problem(checkout, "o", "ci", 7)
     assert (problem in result) if problem else result == ""
+
+
+@pytest.mark.real_io
+def test_ready_checks_the_body_against_the_owner_github_repo_when_the_ci_repo_lacks_pr_files(
+    checkout: Path,
+) -> None:
+    _git(checkout, "switch", "-q", "main")
+    _git(checkout, "rm", "-rq", ".github")
+    _git(checkout, "commit", "-qm", "drop the PR files")
+    _git(checkout, "push", "-q", "origin", "main")
+    _git(checkout, "switch", "-q", "fix")
+    _git(checkout, "rebase", "-q", "main")
+
+    def gh(argv: list[str], _cwd: Path) -> str:
+        if argv[:3] == ["gh", "pr", "view"]:
+            return {"body": "## What\n\nx\n\n## Why\n\n\n", "headRefOid": "fix"}[
+                argv[argv.index("--json") + 1]
+            ]
+        if not argv[-1].startswith("repos/o/.github/contents/"):
+            raise subprocess.CalledProcessError(1, argv)
+        return _git(checkout, "show", f"main~1:{argv[-1].split('/contents/')[1]}")
+
+    with patch("llm_prompts.github.contribute.update._run_with_retries", gh):
+        result = ready_body_problem(checkout, "o", "ci", 7)
+    assert "section Why is empty" in result
+
+
+@pytest.mark.real_io
+def test_ready_finds_the_template_in_docs_in_any_letter_case(
+    checkout: Path,
+) -> None:
+    _git(checkout, "switch", "-q", "main")
+    _git(checkout, "rm", "-rq", ".github")
+    _git(checkout, "commit", "-qm", "drop the PR files")
+    _git(checkout, "push", "-q", "origin", "main")
+    _git(checkout, "switch", "-q", "fix")
+    _git(checkout, "rebase", "-q", "main")
+
+    template = _git(checkout, "show", "main~1:.github/PULL_REQUEST_TEMPLATE.md")
+
+    def gh(argv: list[str], _cwd: Path) -> str:
+        if argv[:3] == ["gh", "pr", "view"]:
+            return {"body": "## What\n\nx\n\n## Why\n\n\n", "headRefOid": "fix"}[
+                argv[argv.index("--json") + 1]
+            ]
+        if argv[-1] == "repos/o/.github/contents/docs":
+            return "docs/pull_request_template.md\ndocs/other.md\n"
+        if argv[-1] == "repos/o/.github/contents/docs/pull_request_template.md":
+            return template
+        if argv[-1].startswith("repos/o/.github/contents/.github/"):
+            path = argv[-1].split("/contents/")[1]
+            if "PULL_REQUEST_TEMPLATE" not in path:
+                return _git(checkout, "show", f"main~1:{path}")
+        raise subprocess.CalledProcessError(1, argv)
+
+    with patch("llm_prompts.github.contribute.update._run_with_retries", gh):
+        result = ready_body_problem(checkout, "o", "ci", 7)
+    assert "section Why is empty" in result
+
+
+@pytest.mark.real_io
+def test_ready_refusal_names_the_owner_github_repo(checkout: Path) -> None:
+    _git(checkout, "switch", "-q", "main")
+    _git(checkout, "rm", "-rq", ".github")
+    _git(checkout, "commit", "-qm", "drop the PR files")
+    _git(checkout, "push", "-q", "origin", "main")
+    _git(checkout, "switch", "-q", "fix")
+    _git(checkout, "rebase", "-q", "main")
+
+    def gh(argv: list[str], _cwd: Path) -> str:
+        if argv[:3] == ["gh", "pr", "view"]:
+            return {"body": "x", "headRefOid": "fix"}[argv[argv.index("--json") + 1]]
+        raise subprocess.CalledProcessError(1, argv)
+
+    with patch("llm_prompts.github.contribute.update._run_with_retries", gh):
+        result = ready_body_problem(checkout, "acme", "ci", 7)
+    assert "acme/.github" in result
