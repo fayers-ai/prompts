@@ -661,9 +661,10 @@ def _iter_agent_artifacts(
     allowances: dict[str, dict[str, int]],
     vars_root: Path | None = None,
 ) -> Iterator[Artifact]:
-    """Yield post-expansion description/validity artifacts for claude-code agents.
+    """Yield post-expansion description/validity artifacts for agent sources.
 
-    For pi, yields only the line checks of each agent source pi installs.
+    For a role-bundle frontend, yields only the line checks of each agent
+    source it installs. A frontend with no agents yields nothing.
 
     Each source is substituted with the target's variables, matching
     `_install_agents`. A `generate_variants` source is measured once per
@@ -676,11 +677,14 @@ def _iter_agent_artifacts(
         vars_root: Prompts directory to read variables from, instead of this
             package's own.
     """
-    if target == "pi":
+    from .roles import has_role_bundles, installs_agents
+
+    if has_role_bundles(target):
         for agents_dir in _agent_source_dirs(root, [], target):
             for src in sorted(agents_dir.glob("*.md")):
                 yield from _line_artifacts(target, src.name, src)
-    if target != "claude-code":
+        return
+    if not installs_agents(target):
         return
     sources = [
         src
@@ -1159,7 +1163,7 @@ def check(
         violations, declaration errors, stale allowances, and a report.
     """
     from .collection import collection_artifacts, evaluate_collection
-    from .roles import pi_role_artifacts
+    from .roles import role_artifacts, role_bundle_targets
 
     with assume_commands(*MEASURED_AS_PRESENT):
         roots = list(roots)
@@ -1168,8 +1172,8 @@ def check(
             _, errors = _declared_allowances(root)
             declaration_errors.extend(errors)
         artifacts = list(iter_artifacts(roots, targets, vars_root))
-        if "pi" in targets:
-            artifacts.extend(pi_role_artifacts(roots, vars_root))
+        for target in role_bundle_targets(targets):
+            artifacts.extend(role_artifacts(roots, target, vars_root))
         violations = evaluate(artifacts)
         collection = collection_artifacts(roots, targets, vars_root)
         artifacts.extend(collection)
@@ -1234,22 +1238,10 @@ def _mirror(tmp: Path, rel_parts: tuple[str, ...], content: str) -> None:
     dest.write_text(content, encoding="utf-8")
 
 
-_PI_ROLE_SOURCE_DIRS: tuple[str, ...] = (
-    "shared/rules",
-    "shared/agents",
-    "pi/rules",
-    "pi/agents",
-    "claude-code/agents",
-    "pi/agent-models.json",
-    "pi/agent-additions.json",
-    ALLOWANCES_FILENAME,
-)
-
-
-def _iter_pi_role_artifacts_with(
-    source: Path, content: str, rel_parts: tuple[str, ...]
+def _iter_role_artifacts_with(
+    source: Path, content: str, rel_parts: tuple[str, ...], target: str
 ) -> Iterator[Artifact]:
-    """Yield the pi role artifacts as if ``source`` held ``content``.
+    """Yield the role artifacts of a role-bundle target as if ``source`` held ``content``.
 
     Copies the rule and agent sources of this package's root, plus the
     overlay ``source`` lives under, into a throwaway tree, writes ``content``
@@ -1260,8 +1252,9 @@ def _iter_pi_role_artifacts_with(
         source: Path of the rule or agent source being measured.
         content: The file's hypothetical text.
         rel_parts: The source's path components relative to its owning root.
+        target: Role-bundle render target.
     """
-    from .roles import pi_role_artifacts
+    from .roles import role_artifacts, role_source_paths
 
     with contextlib.redirect_stderr(io.StringIO()):
         overlay_paths = _discover_overlay_paths()
@@ -1270,7 +1263,7 @@ def _iter_pi_role_artifacts_with(
         mirrored: list[Path] = []
         for index, root in enumerate(roots):
             mirror = Path(tmp_dir) / str(index)
-            for relative in _PI_ROLE_SOURCE_DIRS:
+            for relative in (*role_source_paths(target), ALLOWANCES_FILENAME):
                 original = root / relative
                 if original.is_dir():
                     shutil.copytree(original, mirror / relative)
@@ -1280,22 +1273,22 @@ def _iter_pi_role_artifacts_with(
             if source.is_relative_to(root):
                 _mirror(mirror, rel_parts, content)
             mirrored.append(mirror)
-        yield from pi_role_artifacts(mirrored, _own_root_dir())
+        yield from role_artifacts(mirrored, target, _own_root_dir())
 
 
-def _affects_pi_roles(rel_parts: tuple[str, ...]) -> bool:
-    """Report whether a source's text reaches pi's role prompts.
+def _affects_role_prompts(rel_parts: tuple[str, ...], target: str) -> bool:
+    """Report whether a source's text reaches a target's role prompts.
 
     Args:
         rel_parts: The source's path components relative to its owning root.
+        target: Role-bundle render target.
 
     Returns:
-        True for a rule or agent source pi installs from.
+        True for a rule or agent source the target installs from.
     """
-    return len(rel_parts) == 3 and (
-        (rel_parts[0] in ("shared", "pi") and rel_parts[1] in ("rules", "agents"))
-        or rel_parts[:2] == ("claude-code", "agents")
-    )
+    from .roles import role_source_paths
+
+    return len(rel_parts) == 3 and "/".join(rel_parts[:2]) in role_source_paths(target)
 
 
 def _iter_source_artifacts(
@@ -1316,6 +1309,8 @@ def _iter_source_artifacts(
         allowances: The owning root's declared per-artifact ceilings.
         source: The real source path, for a skill's sibling `SKILL.md` and parts.
     """
+    from .roles import agent_source_dirs, role_bundle_targets
+
     if len(rel_parts) == 3 and rel_parts[1] in ("rules", "workflows"):
         first, kind, _ = rel_parts
         bytes_metric, lines_metric = (
@@ -1348,8 +1343,11 @@ def _iter_source_artifacts(
     elif rel_parts[1:2] == ("agents",) and len(rel_parts) == 3:
         _mirror(tmp, rel_parts, content)
         scoped = _scoped_targets(rel_parts[0], targets)
-        if rel_parts[0] == "claude-code" and "pi" in targets:
-            scoped += ("pi",)
+        scoped += tuple(
+            t
+            for t in role_bundle_targets(targets)
+            if t not in scoped and f"{rel_parts[0]}/agents" in agent_source_dirs(t)
+        )
         for target in scoped:
             yield from _iter_agent_artifacts(tmp, target, allowances)
 
@@ -1383,6 +1381,8 @@ def check_source(
         A `CheckResult` covering only `source`'s artifacts, for `targets`. A
         `source` that is not a gated artifact returns a passing, empty result.
     """
+    from .roles import role_bundle_targets
+
     root = _owning_root(source)
     if root is None:
         return CheckResult(True, [], [], format_report([]))
@@ -1401,8 +1401,11 @@ def check_source(
             )
         if root.resolve() == _own_root_dir().resolve() and source.suffix == ".md":
             artifacts.extend(_repeat_artifacts(root, source, content))
-        if "pi" in targets and _affects_pi_roles(rel_parts):
-            artifacts.extend(_iter_pi_role_artifacts_with(source, content, rel_parts))
+        for target in role_bundle_targets(targets):
+            if _affects_role_prompts(rel_parts, target):
+                artifacts.extend(
+                    _iter_role_artifacts_with(source, content, rel_parts, target)
+                )
         artifacts = [replace(a, source=source) for a in artifacts]
 
     violations = evaluate(artifacts)

@@ -249,7 +249,7 @@ wheels = [
 [[package]]
 name = "fai-core"
 version = "0.1.0"
-source = { git = "https://github.com/fayers-ai/core.git#59fed9c4878e4eb7fce8a5c1db858f33f08f8a62" }
+source = { git = "https://github.com/fayers-ai/core.git?branch=feat%2Frole-bundles-capability#21df35d3666777da81c615325e14220099a27449" }
 
 [[package]]
 name = "fayers-configs"
@@ -464,7 +464,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cline-hooks", git = "https://github.com/fayers-ai/hooks.git" },
-    { name = "fai-core", git = "https://github.com/fayers-ai/core.git" },
+    { name = "fai-core", git = "https://github.com/fayers-ai/core.git?branch=feat%2Frole-bundles-capability" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "textual", specifier = ">=8.2.8" },

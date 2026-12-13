@@ -375,7 +375,7 @@ dev = [
 [tool.uv.sources]
 fayers-configs = { git = "https://github.com/alexfayers/fayers-configs" }
 cline-hooks = { git = "https://github.com/fayers-ai/hooks.git" }
-fai-core = { git = "https://github.com/fayers-ai/core.git" }
+fai-core = { git = "https://github.com/fayers-ai/core.git", branch = "feat/role-bundles-capability" }
 
 [tool.pylint.main]
 jobs = 1

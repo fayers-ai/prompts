@@ -257,10 +257,22 @@ class TestRenderMarkdown:
         changed = render_markdown([_row(1, 2), role]).split("<details>")[2]
         assert (
             changed.index("rules/a.md")
-            < changed.index("pi role prompts grew because their inlined rules changed:")
+            < changed.index("Role prompts grew because their inlined rules changed:")
             < changed.index("| worker (pi, rules inlined) |")
         )
         assert "agents/worker.md" not in changed
+
+    def test_role_prompt_label_names_the_artifact_frontend(self) -> None:
+        role = Row(
+            PI_ROLE_PROMPT_BYTES,
+            ("newfront",),
+            "",
+            "shared/agents/worker.md",
+            10,
+            12,
+            50_000,
+        )
+        assert "| worker (newfront, rules inlined) |" in render_markdown([role])
 
     def test_all_checked_targets_render_as_all(self) -> None:
         row = Row(RULE_BYTES, CHECKED_TARGETS, "", "shared/rules/a.md", 1, 2, 5_000)
