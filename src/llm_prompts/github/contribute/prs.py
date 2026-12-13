@@ -72,12 +72,13 @@ def _open_pr_number(repo: Path, branch: str) -> int | None:
 def _review_limit_block(repo: Path, branch: str) -> str | None:
     """Return why no new PR for ``branch`` may open while the user's open PRs in ``repo`` reach the review limit."""
     from ...guards.review_limit import limit_block, open_pr_count
+    from ...guards.review_total import total_block
 
     scope = "/".join(github_api.base_repo(repo))
     count = open_pr_count(str(repo), scope)
     block = (
         limit_block(scope, str(repo), count, brief=True) if count is not None else None
-    )
+    ) or total_block(scope, str(repo), brief=True)
     return block if block and _open_pr_number(repo, branch) is None else None
 
 

@@ -22,6 +22,7 @@ REPO_SETTINGS = {
     "work.own_repos": (
         "the repos agents may write to without asking, whose work needs a linked issue"
     ),
+    "reviews.total_repos": "the repos whose open PRs count toward the total limit",
     "work.own_repos_guard": "whether the shell guard enforces own_repos",
 }
 """Each setting about repos or projects, with the one fact it holds."""

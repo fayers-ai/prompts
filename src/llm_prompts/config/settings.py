@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import starmap
 import subprocess
 import sys
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
@@ -11,6 +12,7 @@ from cline_hooks.plugins.file_structure import MAX_FILE_LINES
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
+from ..guards.review_total import TOTAL_SETTINGS
 from ..pi.afk_settings import AFK_COUNTS, AFK_SETTINGS
 from ..pi.context_settings import PI_COUNTS, PI_SETTINGS
 from ..tools.setup import config_path, read_config, redact_credentials
@@ -66,6 +68,7 @@ SETTINGS = (
         True,
         "In pi, refuse contribute ready while no clean pr-review covers the PR head.",
     ),
+    *starmap(Setting, TOTAL_SETTINGS),
     Setting("benchmark", "jobs", DEFAULT_JOBS, "Benchmark cells to run in parallel."),
     Setting(
         "output",

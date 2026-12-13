@@ -34,6 +34,7 @@ def open_prs(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         "pulls": "me\nother\n" + "me\n" * 4,
         "repos": "acme/widgets\n",
         "graphql": "",
+        "search": "acme/widgets\nacme/gadgets\nother/tool\nacme/gadgets\n",
     }
     run = MagicMock(
         side_effect=lambda args, **_: MagicMock(
@@ -210,3 +211,22 @@ def test_the_limit_scales_by_the_afk_factor_while_a_session_is_afk(
     config.write_text("[reviews]\nmax_in_flight = 5\n[afk]\nlimit_factor = 0.5\n")
     result = _guard("gh pr create --fill")
     assert result is not None and "at the limit of 2 (x0.5" in (result.block or "")
+
+
+TOTAL = '[reviews]\nmax_in_flight = 50\nmax_in_flight_total = 3\ntotal_repos = ["github.com/acme/*"]\n'
+
+
+@pytest.mark.usefixtures("open_prs")
+def test_blocks_a_new_pr_once_the_open_prs_across_the_group_reach_the_total(
+    isolated_config_dir: Path,
+) -> None:
+    config = isolated_config_dir / "config.toml"
+    config.write_text(TOTAL)
+    result = _guard("gh pr create --fill")
+    assert result is not None and "3 of your reviews across" in (result.block or "")
+    config.write_text(TOTAL.replace("= 3", "= 4"))
+    assert _guard("gh pr create --fill") is None
+    config.write_text(TOTAL.replace("github.com/acme/*", "github.com/elsewhere/*"))
+    assert _guard("gh pr create --fill") is None
+    config.write_text(TOTAL.replace("max_in_flight_total = 3\n", ""))
+    assert _guard("gh pr create --fill") is None
