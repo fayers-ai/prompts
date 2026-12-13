@@ -223,7 +223,12 @@ def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
         print(f"open: {error}", file=sys.stderr)
         return 1, False
     limit = contribute._review_limit_block(checkout, branch)
-    blocks = [*report.problems, contribute._review_block(checkout, branch), limit]
+    blocks = [
+        *report.problems,
+        _stacked_block(checkout, remote, base),
+        contribute._review_block(checkout, branch),
+        limit,
+    ]
     if any(blocks):
         print(
             *(f"open: {block}" for block in blocks if block), sep="\n", file=sys.stderr
@@ -234,6 +239,36 @@ def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
             return 1, True
         return 1, False
     return _publish(item, branch, base, commits, body), False
+
+
+def _stacked_block(checkout: Path, remote: str, base: str) -> str | None:
+    """Return a block when the branch carries a commit of another open PR, else None.
+
+    A dependent change waits for its base PR to merge. A failed read allows the open.
+    """
+    from ..git import main_sync
+
+    try:
+        head = main_sync._read(checkout, "rev-parse", "HEAD").strip()
+        ours = main_sync._read(
+            checkout, "log", "--no-merges", "--format=%at%x09%s", f"{base}..HEAD"
+        ).splitlines()
+        theirs = main_sync._open_pr_commits(checkout, remote, base)
+    except (main_sync._Bail, OSError):
+        return None
+    stacked = {
+        subject
+        for line in ours
+        for subject in [line.partition("\t")[2]]
+        if any(c.head != head for c in theirs.get(main_sync._identity(line), []))
+    }
+    if not stacked:
+        return None
+    return (
+        "the branch carries commits of another open PR: "
+        + "; ".join(sorted(stacked))
+        + ". Wait for that PR to merge, then rebase onto the main branch."
+    )
 
 
 def _publish(

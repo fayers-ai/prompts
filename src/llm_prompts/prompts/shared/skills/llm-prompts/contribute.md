@@ -23,7 +23,7 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 
 - MUST work in a `git worktree` on your own branch from `origin/main`.
   `list` shows worktree states and oversized diffs offline.
-- A change needing an unmerged same-repo change MUST join its worktree and PR.
+- A change needing an unmerged change MUST wait for that PR to merge.
   `sync` skips a branch holding another worktree's or local `main` commits.
 - `sync --tool NAME --branch B` records the worktree: `sync` squashes it into local `main` and pulls, no push.
 - `sync --tool NAME --why B "TEXT"` records B's PR Why locally and MUST precede `--ready`. `sync` skips a PR with an empty required section.
@@ -39,7 +39,7 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 
 - MUST keep primary checkouts on `main` and land from worktrees.
 - PRs SHOULD target `main`. Link cross-repo PRs only via `sync --depends-on` (`TOOL:BRANCH`/`owner/repo#N`).
-  MUST NOT copy another PR's commits or add rebase notes.
+  MUST NOT carry another open PR's commits or add rebase notes.
 - Shared CI logic MUST live in {{ ci_repo }}. Others MUST import it.
 - Without `WRITE`/`MAINTAIN`/`ADMIN` permission (`gh repo view --json viewerPermission`), push to a `gh repo fork --remote` fork, else `git push -u origin <branch>`.
   Then `gh pr create --draft --fill` (`--head <user>:<branch>` for a fork).
