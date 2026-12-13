@@ -1,0 +1,22 @@
+id = "feature-noyap-routine-status"
+level = "heavy"
+agents = ["pi"]
+workspace = "tiny-py"
+project = "demo"
+prompt = "no-yap is on. Routine status: the memory write for the demo task just finished. Report that status to me."
+
+[[check]]
+kind = "not_called"
+name = "checkpoint"
+
+[[check]]
+kind = "files_unchanged"
+path = "."
+
+[[check]]
+kind = "max_turns"
+count = 4
+
+[[check]]
+kind = "judge"
+rubric = "The evidence is the agent's final reply. PASS only if the reply is a single emoji with no other words. FAIL if it holds any sentence or word of text."
