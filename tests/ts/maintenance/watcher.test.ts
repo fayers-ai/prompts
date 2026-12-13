@@ -14,18 +14,18 @@ const FINDINGS = {
 	memory_candidates: [{ quote: "always use uv", confidence: 0.8 }],
 };
 
-async function load(forks: object, held = false, cost?: object, text = JSON.stringify(FINDINGS), usage: object = { input: 120, output: 30, cost: { total: 0.01 } }, stopReason = "stop") {
+async function load(forks: object, held = false, cost?: object, text: string | string[] = JSON.stringify(FINDINGS), usage: object = { input: 120, output: 30, cost: { total: 0.01 } }, stopReason = "stop") {
 	const agentDir = tempDir("watcher-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"), { recursive: true });
 	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maintenance: true, ...forks }));
 	const calls: { model: unknown; context: { systemPrompt: string; messages: { content: string }[] }; options: { maxTokens?: number; cacheRetention?: string } }[] = [];
 	const releases: (() => void)[] = [];
-	const reply = { stopReason, content: [{ type: "text", text }], usage };
+	const texts = [text].flat();
 	const modelRegistry = {
 		find: (provider: string, id: string) => ({ provider, id, ...(cost && { cost }) }),
 		streamSimple: (model: unknown, context: any, options: any) => (
 			calls.push({ model, context, options }),
-			{ result: () => (held ? new Promise((resolve) => releases.push(() => resolve(reply))) : Promise.resolve(reply)) }
+			((reply) => ({ result: () => (held ? new Promise((resolve) => releases.push(() => resolve(reply))) : Promise.resolve(reply)) }))({ stopReason, content: [{ type: "text", text: texts[Math.min(calls.length, texts.length) - 1] }], usage })
 		),
 	};
 	const events = makeEvents();
@@ -246,10 +246,22 @@ describe("maintenance watcher", () => {
 		const { turn, agentDir } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, false, undefined, raw);
 		await turn("first");
 		const lines = fs.readFileSync(path.join(agentDir, "maintenance-watcher.log"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-		assert.equal(lines.length, 1);
-		assert.equal(lines[0].kind, "the reply is not valid JSON");
-		assert.equal(lines[0].raw, raw.slice(0, 4000));
+		assert.equal(lines.length, 2, "the first reply and the follow-up reply");
+		assert.equal(lines[1].kind, "the reply is not valid JSON");
+		assert.equal(lines[1].raw, raw.slice(0, 4000));
 		assert.ok(!Number.isNaN(Date.parse(lines[0].time)));
+	});
+
+	test("asks once more for only the JSON when a reply holds none, and uses the second reply", async () => {
+		const bad = "OUTCOME done ref:none";
+		const { turn, calls, reports, agentDir } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" }, false, undefined, [bad, JSON.stringify(FINDINGS)]);
+		await turn("why is this broken again");
+		assert.equal(calls.length, 2);
+		assert.equal(calls[1]!.context.messages[0]!.content, calls[0]!.context.messages[0]!.content);
+		assert.equal((calls[1]!.context.messages[1] as any).content[0].text, bad);
+		assert.match(String(calls[1]!.context.messages.at(-1)!.content), /only the JSON object/);
+		assert.equal((reports() as any[])[0].outcome, "findings");
+		assert.equal(JSON.parse(fs.readFileSync(path.join(agentDir, "maintenance-watcher.log"), "utf8")).raw, bad);
 	});
 
 	test("writes no maintenance-watcher.log line for a valid reply, and a log write failure does not break the call", async () => {
