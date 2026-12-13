@@ -46,6 +46,7 @@ test("runs before the agent settles add up to one summary line with no reply tex
 	const summary = render({ data }, { expanded: false }, theme);
 	assert.match(lines(summary)[0], /^\u25b8 2 tools \u00b7 \d+s$/);
 	assert.equal(lines(summary, 12).length, 1);
+	assert.match(lines(render({ data }, { expanded: true }, theme))[0], /^\u25be 2 tools/);
 	assert.deepEqual(lines(render({ data }, { expanded: true }, theme)).slice(1), ["  bash, read"]);
 	const transform = ext.pi.markdownTransformer as (text: string, context: { messageType: string }) => string;
 	const think = () => transform("pondering", { messageType: "assistant-thinking" });
@@ -53,15 +54,18 @@ test("runs before the agent settles add up to one summary line with no reply tex
 	summary.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
 	assert.equal(ui.expanded, false);
 	assert.equal(think(), "pondering");
+	assert.match(lines(summary)[0], /^\u25be 2 tools/);
+	assert.deepEqual(lines(summary).slice(1), ["  bash, read"]);
 	summary.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
 	assert.equal(think(), "");
+	assert.deepEqual(lines(summary).map((line: string) => line[0]), ["\u25b8"]);
 });
 
 test("thinking text is blanked and other surfaces are left alone", async () => {
 	const { ext, ui, ctx } = await load();
 	await ext.fire("session_start", {}, ctx);
 	const transform = ext.pi.markdownTransformer as (text: string, context: { messageType: string }) => string;
-	assert.deepEqual((ext.pi.markdownTransformerOptions as any).messageTypes, ["assistant-thinking"]);
+	assert.deepEqual((ext.pi.markdownTransformerOptions as any).messageTypes, ["assistant", "assistant-thinking"]);
 	assert.equal(transform("pondering", { messageType: "assistant-thinking" }), "");
 	ui.expanded = true;
 	assert.equal(transform("pondering", { messageType: "assistant-thinking" }), "pondering");
@@ -94,6 +98,20 @@ test("tool rows hide their result while collapsed, and hide whole once their tur
 	assert.deepEqual(row("2", true), { shell: "default", call: ["bash ls"], result: ["full output"] });
 	ui.expanded = true;
 	assert.deepEqual(row("1"), { shell: "default", call: ["bash ls"], result: ["full output"] });
+});
+
+test("text the agent writes before a tool call is hidden until a turn opens, and its final reply stays shown", async () => {
+	const { ext, ui, ctx } = await load();
+	const early = { role: "assistant", content: [{ type: "text", text: "Loaded earlier." }, { type: "toolCall", id: "8", name: "bash", arguments: {} }] };
+	await ext.fire("session_start", {}, { ...ctx, sessionManager: { ...ctx.sessionManager, getBranch: () => [{ type: "message", message: early }] } } as any);
+	const step = { role: "assistant", content: [{ type: "text", text: "Checking the logs." }, { type: "toolCall", id: "1", name: "bash", arguments: {} }] };
+	await ext.fire("message_end", { message: step }, ctx);
+	await ext.fire("message_end", { message: messages[4] }, ctx);
+	const transform = ext.pi.markdownTransformer as (text: string, context: { messageType: string }) => string;
+	const show = (text: string) => transform(text, { messageType: "assistant" });
+	assert.deepEqual([show("Loaded earlier."), show("Checking the logs."), show("Fixed the bug.\nMore detail here.")], ["", "", "Fixed the bug.\nMore detail here."]);
+	ui.expanded = true;
+	assert.equal(show("Checking the logs."), "Checking the logs.");
 });
 
 test("rows of turns summarised in the loaded session start hidden", async () => {

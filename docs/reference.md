@@ -362,7 +362,7 @@ claude_plugin_skills = false
 
 ### Collapsed turns in pi
 
-Pi hides the tool rows of each finished agent turn that used tools behind a one-line summary, with its tool count and duration (default off). User messages and replies stay shown. Running tool rows show only their call line, and thinking text is hidden. Ctrl+O, or a click on the summary line in fullscreen mode, expands them. Failed tool rows stay shown. Turn it on, then run `llm-prompts update`:
+Pi hides the tool rows of each finished agent turn that used tools behind a one-line summary, with its tool count and duration (default off). User messages and replies stay shown. Running tool rows show only their call line. Thinking text and text written before a tool call are hidden. Ctrl+O, or a click on the summary line in fullscreen mode, expands them. Failed tool rows stay shown. Turn it on, then run `llm-prompts update`:
 
 ```toml
 [pi]

@@ -1,4 +1,4 @@
-// Adds a one-line summary when the agent settles after using tools (tool count, duration, and the tool names when expanded) and hides the settled turn's tool rows, thinking text and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
+// Adds a one-line summary when the agent settles after using tools (tool count, duration, and the tool names when expanded) and hides the settled turn's tool rows, thinking text, text written before a tool call and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
 // Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `collapseTurns` from `collapse_turns` under `[pi]` in config.toml (default false, which turns this extension off).
 import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -57,8 +57,27 @@ function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: st
 }
 
 function summaryLines(tools: string[], ms: number, isOpen: boolean, theme: Theme): string[] {
-	const head = [`\u25b8 ${tools.length} tool${tools.length === 1 ? "" : "s"}`, `${Math.round(ms / 1000)}s`].join(" \u00b7 ");
+	const head = [`${isOpen ? "\u25be" : "\u25b8"} ${tools.length} tool${tools.length === 1 ? "" : "s"}`, `${Math.round(ms / 1000)}s`].join(" \u00b7 ");
 	return [theme.fg("dim", head), ...(isOpen && tools.length ? [theme.fg("dim", `  ${tools.join(", ")}`)] : [])];
+}
+
+const stepTexts = (message: Message | undefined) =>
+	message?.role === "assistant" && Array.isArray(message.content) && message.content.some((block) => block.type === "toolCall")
+		? message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? [block.text.trim()] : []))
+		: [];
+
+// Hides thinking and the text of tool-calling assistant messages while no turn is open. The returned function loads that text from a branch.
+function hideTurnText(pi: ExtensionAPI, anyOpen: () => boolean): (branch: SessionEntry[]) => void {
+	const steps = new Set<string>();
+	const addStep = (message: Message | undefined) => stepTexts(message).forEach((text) => void steps.add(text));
+	pi.on("message_end", (event) => addStep(event.message as Message));
+	return (branch) => {
+		pi.registerMarkdownTransformer(
+			(markdown, { messageType }) => (anyOpen() || (messageType === "assistant" && !steps.has(markdown.trim())) ? markdown : ""),
+			{ messageTypes: ["assistant", "assistant-thinking"] },
+		);
+		for (const entry of branch) if (entry.type === "message") addStep(entry.message as Message);
+	};
 }
 
 function settledIds(branch: SessionEntry[]): string[] {
@@ -86,8 +105,8 @@ export default function (pi: ExtensionAPI) {
 	let started: number | undefined;
 	let runMessages: Message[] = [];
 	let ui: ExtensionContext["ui"] | undefined;
-	const settled = new Set<string>();
-	const open = new Set<string>();
+	const [settled, open] = [new Set<string>(), new Set<string>()];
+	const loadTurnText = hideTurnText(pi, () => open.size > 0 || !!ui?.getToolsExpanded());
 	const invalidators = new Map<string, () => void>();
 
 	pi.registerToolRenderer((_toolName, next) =>
@@ -101,9 +120,9 @@ export default function (pi: ExtensionAPI) {
 
 	pi.registerEntryRenderer<Summary>(ENTRY_TYPE, (entry, { expanded }, theme) => {
 		const { tools, ms, toolCallIds = [] } = entry.data ?? { tools: [], ms: 0 };
-		const isOpen = expanded || toolCallIds.some((id) => open.has(id));
-		const lines = summaryLines(tools, ms, isOpen, theme);
-		return new MouseRegion({ render: (width: number) => lines.map((line) => truncateToWidth(line, width)), invalidate: () => {} }, (event) => {
+		const render = (width: number) =>
+			summaryLines(tools, ms, expanded || toolCallIds.some((id) => open.has(id)), theme).map((line) => truncateToWidth(line, width));
+		return new MouseRegion({ render, invalidate: () => {} }, (event) => {
 			if (event.type !== "click" || event.button !== "left" || !ui) return undefined;
 			for (const id of toolCallIds) {
 				if (!open.delete(id)) open.add(id);
@@ -117,7 +136,7 @@ export default function (pi: ExtensionAPI) {
 		ui = ctx.ui;
 		ui.setHiddenThinkingLabel("");
 		leaveThinkingToCollapseTurns();
-		pi.registerMarkdownTransformer((markdown) => (open.size || ui?.getToolsExpanded() ? markdown : ""), { messageTypes: ["assistant-thinking"] });
+		loadTurnText(ctx.sessionManager.getBranch());
 		settledIds(ctx.sessionManager.getBranch()).forEach((id) => void settled.add(id));
 	});
 
