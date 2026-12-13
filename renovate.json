@@ -1,41 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>fayers-ai/ci"],
-  "minimumReleaseAge": "1 day",
-  "customManagers": [
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/(^|/)pi/settings\\.json$/"
-      ],
-      "matchStrings": [
-        "\"npm:(?<depName>(?:@[^\"@/]+/)?[^\"@/]+)@(?<currentValue>[^\"]+)\""
-      ],
-      "datasourceTemplate": "npm"
-    }
-  ],
-  "packageRules": [
-    {
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "groupName": "pi extensions",
-      "groupSlug": "pi-extensions",
-      "separateMajorMinor": false
-    },
-    {
-      "matchPackageNames": [
-        "@earendil-works/pi-ai",
-        "@earendil-works/pi-coding-agent",
-        "@earendil-works/pi-tui"
-      ],
-      "groupName": "pi extensions",
-      "groupSlug": "pi-extensions",
-      "separateMajorMinor": false
-    },
-    {
-      "matchPackageNames": ["*"],
-      "addLabels": ["review:agent"]
-    }
-  ]
+  "extends": ["github>fayers-ai/ci"]
 }
