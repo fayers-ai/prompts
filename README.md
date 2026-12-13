@@ -150,9 +150,9 @@
 | src/llm\_prompts/github/contribute/sync\_cleanup.py                      |      149 |        3 |     98% |45-46, 133 |
 | src/llm\_prompts/github/contribute/sync\_copy.py                         |      147 |       10 |     93% |96-101, 105, 146-152 |
 | src/llm\_prompts/github/contribute/sync\_publish.py                      |      155 |        4 |     97% |99, 151-152, 219 |
-| src/llm\_prompts/github/contribute/sync\_push.py                         |       60 |        2 |     97% |   43, 126 |
+| src/llm\_prompts/github/contribute/sync\_push.py                         |       65 |        2 |     97% |   43, 126 |
 | src/llm\_prompts/github/contribute/tips.py                               |      124 |        5 |     96% |79, 142, 188-189, 202 |
-| src/llm\_prompts/github/contribute/update.py                             |      181 |        9 |     95% |93-95, 248-249, 264-265, 272-273 |
+| src/llm\_prompts/github/contribute/update.py                             |      190 |       11 |     94% |94-96, 109-117, 276-277, 292-293, 300-301 |
 | src/llm\_prompts/github/pr.py                                            |      199 |        9 |     95% |130-146, 173, 415-416 |
 | src/llm\_prompts/github/pr\_title.py                                     |       16 |        2 |     88% |     32-33 |
 | src/llm\_prompts/github/read\_cache.py                                   |       26 |        2 |     92% |     51-52 |
@@ -432,7 +432,7 @@
 | tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      572 |        0 |    100% |           |
 | tests/test\_contribute\_open\_queue.py                                   |       39 |        0 |    100% |           |
-| tests/test\_contribute\_worktrees.py                                     |     3119 |        0 |    100% |           |
+| tests/test\_contribute\_worktrees.py                                     |     3138 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      474 |        0 |    100% |           |
 | tests/test\_ev\_gate.py                                                  |      384 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
@@ -534,7 +534,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59033** | **1242** | **98%** |           |
+| **TOTAL**                                                                | **59066** | **1244** | **98%** |           |
 
 
 ## Setup coverage badge
