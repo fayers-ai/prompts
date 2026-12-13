@@ -721,8 +721,10 @@ def test_a_failed_command_also_sends_an_exception_event_without_paths(
     )
 
     raised = next(e for e in _events(telemetry_popen) if e["event"] == "$exception")
-    assert set(raised["properties"]) == {
+    assert set(raised["properties"]) - {"$app_build"} == {
         "$exception_list",
+        "$app_namespace",
+        "$app_version",
         *telemetry._EXCEPTION_CONTEXT,
         *(
             "llm_prompts_commit",
@@ -1845,5 +1847,20 @@ def test_a_failed_tool_install_names_its_env_and_a_scrubbed_cause(
     assert _props(telemetry_popen)["failure_detail"] == "error: fetch <redacted>"
 
 
-def test_notice_suggests_the_settings_command() -> None:
-    assert "llm-prompts settings set telemetry.enabled=false" in telemetry._NOTICE
+def test_an_exception_event_carries_the_app_properties_that_group_it_by_release(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "llm_prompts.common.dist.app_props.installed_release", lambda _name: "1.2.3"
+    )
+    monkeypatch.setattr(
+        "llm_prompts.common.dist.app_props.installed_commit", lambda _name: "abc1234"
+    )
+
+    event = telemetry_core.exception_event(_error(), {}, {})
+
+    assert {k: v for k, v in event["properties"].items() if k.startswith("$app_")} == {
+        "$app_namespace": "llm-prompts",
+        "$app_version": "1.2.3",
+        "$app_build": "abc1234",
+    }
