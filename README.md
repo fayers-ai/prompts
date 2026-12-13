@@ -83,7 +83,6 @@
 | src/llm\_prompts/common/session/speed.py                                 |       34 |        0 |    100% |           |
 | src/llm\_prompts/common/session/tag.py                                   |       21 |        1 |     95% |        30 |
 | src/llm\_prompts/common/session/watcher.py                               |       23 |        0 |    100% |           |
-| src/llm\_prompts/common/task\_telemetry.py                               |       23 |        0 |    100% |           |
 | src/llm\_prompts/common/telemetry.py                                     |      205 |        2 |     99% |   482-483 |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/checks/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -109,6 +108,7 @@
 | src/llm\_prompts/eta/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/eta/actuals.py                                          |       18 |        0 |    100% |           |
 | src/llm\_prompts/eta/table.py                                            |       59 |        0 |    100% |           |
+| src/llm\_prompts/eta/telemetry.py                                        |       23 |        0 |    100% |           |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
