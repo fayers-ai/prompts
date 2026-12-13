@@ -23,7 +23,7 @@ from .commands import (
     _refs_moved,
     _snapshot,
 )
-from .skip import _skip_reason
+from .skip import _new_branch_pin, _skip_reason
 
 
 class Tip(NamedTuple):
@@ -51,7 +51,17 @@ def _current_ref(repo: Path, base: str, entry: WorktreeEntry) -> str | None:
 
 def _tips(repo: Path, base: str, entries: Sequence[WorktreeEntry]) -> list[Tip]:
     """Return each entry's commits on the base, taken from its recorded remote head when that is ahead of its local branch, skipping one whose branch went while it was read."""
-    return [_tip(repo, base, entry, entries) for entry in entries]
+    tips = [_tip(repo, base, entry, entries) for entry in entries]
+    open_tips = [tip for tip in tips if tip.skipped is None]
+    _prime_diffs(repo, [(base, tip.commits[-1]) for tip in open_tips])
+    return [
+        tip._replace(skipped=pin)
+        if tip in open_tips
+        and "pyproject.toml" in _diff_of(repo, tip.commits[-1], base).paths
+        and (pin := _new_branch_pin(repo, base, tip.commits[-1]))
+        else tip
+        for tip in tips
+    ]
 
 
 def _tip(
