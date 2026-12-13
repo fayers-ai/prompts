@@ -61,6 +61,22 @@ test("runs before the agent settles add up to one summary line with no reply tex
 	assert.deepEqual(lines(summary).map((line: string) => line[0]), ["\u25b8"]);
 });
 
+test("the summary line shows the turn's token count from assistant usage, and old entries without it are unchanged", async () => {
+	const { ext, ctx, appended } = await load();
+	await ext.fire("session_start", {}, ctx);
+	await ext.fire("agent_start", {}, ctx);
+	const usage = (u: object) => ({ ...messages[1], usage: u });
+	await ext.fire("agent_end", { messages: [usage({ totalTokens: 9000 }), usage({ input: 1000, output: 500, cacheRead: 1000, cacheWrite: 500 }), messages[2]] }, ctx);
+	await ext.fire("agent_settled", { aborted: false }, ctx);
+	const [[type, data]] = appended;
+	const render = ext.pi.entryRenderers[type];
+	assert.match(lines(render({ data }, { expanded: false }, theme))[0], /^\u25b8 1 tool \u00b7 \d+s \u00b7 12k tokens$/);
+	assert.doesNotMatch(lines(render({ data }, { expanded: true }, theme))[0], /tokens/);
+	for (const tokens of [undefined, 0]) {
+		assert.match(lines(render({ data: { ...data, tokens } }, { expanded: false }, theme))[0], /^\u25b8 1 tool \u00b7 \d+s$/);
+	}
+});
+
 test("thinking text is blanked and other surfaces are left alone", async () => {
 	const { ext, ui, ctx } = await load();
 	await ext.fire("session_start", {}, ctx);
