@@ -21,3 +21,4 @@ roles: all
   Each call MUST pass every argument that schema marks required.
 - MUST filter a result in the script that fetches it. MUST NOT `store()` a result only to `load()` or `text()` it in a later call.
 - Where `llm-prompts watch` has no source, MAY poll with `await tools.sleep({ ms })`.
+  A team that waits on a member fork MUST end its turn instead.
