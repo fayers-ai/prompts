@@ -66,5 +66,6 @@ def test_a_stopped_subagent_adds_a_row_and_rebuilds_the_table(
         }
     ]
     assert list(running.iterdir()) == []
-    assert popen.call_args.args[0][1:] == ["eta", "build"]
+    assert popen.call_args.args[0][1:4] == ["eta", "build", "--finished"]
+    assert json.loads(popen.call_args.args[0][4]) == rows[0]
     assert popen.call_args.kwargs["start_new_session"]

@@ -5,7 +5,7 @@ import { beforeEach, describe, test } from "node:test";
 import { tempDir, useEnv } from "./helpers.ts";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { Registry } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
-import { actualsFile, backfillActuals } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/actuals.ts";
+import { actualsFile, backfillActuals, finishedArgs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/actuals.ts";
 
 let state: string;
 useEnv(() => ({ XDG_STATE_HOME: (state = tempDir("state")) }));
@@ -27,6 +27,14 @@ describe("task ETA actuals", () => {
 		const [row, ...rest] = rows();
 		assert.equal(rest.length, 0);
 		assert.deepEqual({ ...row, wallMs: row.wallMs >= 5000, ts: typeof row.ts }, { ts: "number", run: "a", key: { type: "reviewer", typeSource: "role", role: "writer", agent: "reviewer", model: null }, outcome: "done", turns: 3, tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 }, wallMs: true, estimate: null });
+	});
+
+	test("the rebuild that sends the task_finished event gets the row and the fork mode the run started in", () => {
+		const row = { ts: 1, run: "a", key: { type: "fix", typeSource: "work" as const, role: "writer", agent: null, model: null }, outcome: "done", turns: 1, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, wallMs: 1, estimate: null };
+		const run = { id: "a", name: "a", role: "writer", state: "done", task: "t", startedAt: 0 } as const;
+		assert.deepEqual(finishedArgs(row, run), ["--finished", JSON.stringify(row), "--fork-mode", "warm"]);
+		assert.equal(finishedArgs(row, { ...run, model: "p/m" })[3], "cold");
+		assert.equal(finishedArgs(row, { ...run, from: "b" })[3], "from");
 	});
 
 	test("a fork that resolved its key at start records that key and the estimate it showed", () => {
