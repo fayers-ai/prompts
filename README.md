@@ -337,7 +337,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      313 |        1 |     99% |       563 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |       98 |        0 |    100% |           |
-| tests/conftest.py                                                        |      589 |       26 |     96% |194, 409-410, 413, 416, 419, 430, 486, 569-580, 585-587, 605-606, 620, 689-693, 806, 1043, 1083, 1093, 1281, 1308 |
+| tests/conftest.py                                                        |      590 |       26 |     96% |196, 411-412, 415, 418, 421, 432, 488, 571-582, 587-589, 607-608, 622, 691-695, 808, 1045, 1085, 1095, 1283, 1310 |
 | tests/contribute/test\_any\_repo.py                                      |      137 |        0 |    100% |           |
 | tests/contribute/test\_check\_tip\_receipt.py                            |       36 |        0 |    100% |           |
 | tests/contribute/test\_foreign\_pr.py                                    |       47 |        0 |    100% |           |
@@ -525,7 +525,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **58505** | **1218** | **98%** |           |
+| **TOTAL**                                                                | **58506** | **1218** | **98%** |           |
 
 
 ## Setup coverage badge
