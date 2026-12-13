@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_4889545b8ce6dd1c_permissions_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 13:26 +0000
+            created at 2026-12-13 14:26 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -4045,7 +4045,7 @@
     <p class="pln"><span class="n"><a id="t3963" href="#t3963">3963</a></span><span class="t"><span class="str">        Names of the installed plugins; a later source wins on a name collision.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t3964" href="#t3964">3964</a></span><span class="t"><span class="str">        Each plugin also gets ``watchers.json``, the watcher settings ``core/watcher/index.js`` reads.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t3965" href="#t3965">3965</a></span><span class="t"><span class="str">    &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t3966" href="#t3966">3966</a></span><span class="t">    <span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">config</span><span class="op">.</span><span class="nam">migrate_tracked_projects</span> <span class="key">import</span> <span class="nam">migrate_tracked_projects</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t3966" href="#t3966">3966</a></span><span class="t">    <span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">config</span><span class="op">.</span><span class="nam">migrate_own_repos</span> <span class="key">import</span> <span class="nam">migrate_own_repos</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3967" href="#t3967">3967</a></span><span class="t">    <span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">config</span><span class="op">.</span><span class="nam">settings</span> <span class="key">import</span> <span class="nam">configured</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t3968" href="#t3968">3968</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3969" href="#t3969">3969</a></span><span class="t">    <span class="key">if</span> <span class="key">not</span> <span class="nam">configured</span><span class="op">(</span><span class="str">&quot;claude.mods&quot;</span><span class="op">)</span> <span class="key">or</span> <span class="op">(</span><span class="nam">version</span> <span class="op">:=</span> <span class="nam">_claude_version</span><span class="op">(</span><span class="op">)</span><span class="op">)</span> <span class="key">is</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -4057,7 +4057,7 @@
     <p class="run run2"><span class="n"><a id="t3975" href="#t3975">3975</a></span><span class="t">            <span class="fst">f&quot;</span><span class="fst"> or newer is required, found </span><span class="op">{</span><span class="str">&#x27;.&#x27;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="nam">map</span><span class="op">(</span><span class="nam">str</span><span class="op">,</span> <span class="nam">version</span><span class="op">)</span><span class="op">)</span><span class="op">}</span><span class="fst">.</span><span class="fst">&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t3976" href="#t3976">3976</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3977" href="#t3977">3977</a></span><span class="t">        <span class="key">return</span> <span class="nam">set</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t3978" href="#t3978">3978</a></span><span class="t">    <span class="key">for</span> <span class="nam">note</span> <span class="key">in</span> <span class="nam">migrate_tracked_projects</span><span class="op">(</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t3978" href="#t3978">3978</a></span><span class="t">    <span class="key">for</span> <span class="nam">note</span> <span class="key">in</span> <span class="nam">migrate_own_repos</span><span class="op">(</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3979" href="#t3979">3979</a></span><span class="t">        <span class="nam">log</span><span class="op">(</span><span class="str">&quot;warn&quot;</span><span class="op">,</span> <span class="nam">note</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3980" href="#t3980">3980</a></span><span class="t">    <span class="nam">sources</span> <span class="op">=</span> <span class="op">{</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t3981" href="#t3981">3981</a></span><span class="t">        <span class="nam">plugin</span><span class="op">.</span><span class="nam">name</span><span class="op">:</span> <span class="nam">plugin</span>&nbsp;</span><span class="r"></span></p>
@@ -6333,7 +6333,7 @@
             <a class="nav" href="z_4889545b8ce6dd1c_permissions_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 13:26 +0000
+            created at 2026-12-13 14:26 +0000
         </p>
     </div>
 </footer>

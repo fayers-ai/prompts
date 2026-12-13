@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_cli_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 13:26 +0000
+            created at 2026-12-13 14:26 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -171,7 +171,7 @@
     <p class="run run2"><span class="n"><a id="t89" href="#t89">89</a></span><span class="t">        <span class="str">&#x27;[watcher.custom.flags]\nlinked = &quot;a link.&quot;\n&#x27;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t90" href="#t90">90</a></span><span class="t">        <span class="str">&#x27;[[watcher.custom]]\nname = &quot;guard&quot;\nbefore = [&quot;Bash&quot;]\n&#x27;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t91" href="#t91">91</a></span><span class="t">        <span class="str">&#x27;[watcher.custom.flags]\nrisky = &quot;a risky call.&quot;\n&#x27;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t92" href="#t92">92</a></span><span class="t">        <span class="str">&#x27;[work]\nissue_repos = [&quot;acme/app&quot;]\nmax_in_flight = 2\n&#x27;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t92" href="#t92">92</a></span><span class="t">        <span class="str">&#x27;[work]\nown_repos = [&quot;github.com/acme/app&quot;]\nmax_in_flight = 2\n&#x27;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t93" href="#t93">93</a></span><span class="t">        <span class="str">&#x27;[watcher]\nwork = true\nwork_model = &quot;p/cheap&quot;\n&#x27;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t94" href="#t94">94</a></span><span class="t">        <span class="str">&quot;[maintenance]\nenabled = true\n&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t95" href="#t95">95</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -179,7 +179,7 @@
     <p class="run"><span class="n"><a id="t97" href="#t97">97</a></span><span class="t">    <span class="nam">_install</span><span class="op">(</span><span class="nam">home</span><span class="op">,</span> <span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;installed.json&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t98" href="#t98">98</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t99" href="#t99">99</a></span><span class="t">    <span class="nam">values</span> <span class="op">=</span> <span class="nam">json</span><span class="op">.</span><span class="nam">loads</span><span class="op">(</span><span class="nam">watchers</span><span class="op">.</span><span class="nam">read_text</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t100" href="#t100">100</a></span><span class="t">    <span class="key">assert</span> <span class="nam">values</span><span class="op">[</span><span class="str">&quot;issueRepos&quot;</span><span class="op">]</span> <span class="op">==</span> <span class="op">[</span><span class="str">&quot;acme/app&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t100" href="#t100">100</a></span><span class="t">    <span class="key">assert</span> <span class="nam">values</span><span class="op">[</span><span class="str">&quot;ownRepos&quot;</span><span class="op">]</span> <span class="op">==</span> <span class="op">[</span><span class="str">&quot;github.com/acme/app&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t101" href="#t101">101</a></span><span class="t">    <span class="key">assert</span> <span class="nam">values</span><span class="op">[</span><span class="str">&quot;maxWork&quot;</span><span class="op">]</span> <span class="op">==</span> <span class="num">2</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t102" href="#t102">102</a></span><span class="t">    <span class="key">assert</span> <span class="nam">values</span><span class="op">[</span><span class="str">&quot;maintenance&quot;</span><span class="op">]</span> <span class="key">is</span> <span class="key">True</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t103" href="#t103">103</a></span><span class="t">    <span class="key">assert</span> <span class="nam">values</span><span class="op">[</span><span class="str">&quot;memoryWatcher&quot;</span><span class="op">]</span> <span class="key">is</span> <span class="key">True</span>&nbsp;</span><span class="r"></span></p>
@@ -330,7 +330,7 @@
     <p class="run"><span class="n"><a id="t248" href="#t248">248</a></span><span class="t">    <span class="key">assert</span> <span class="nam">checks</span><span class="op">[</span><span class="str">&quot;semicolon&quot;</span><span class="op">]</span><span class="op">[</span><span class="str">&quot;pattern&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t249" href="#t249">249</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t250" href="#t250">250</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t251" href="#t251">251</a></span><span class="t"><span class="key">def</span> <span class="nam">test_a_claude_code_install_removes_tracked_projects</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t251" href="#t251">251</a></span><span class="t"><span class="key">def</span> <span class="nam">test_a_claude_code_install_drops_tracked_projects</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t252" href="#t252">252</a></span><span class="t">    <span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">isolated_config_dir</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">capsys</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">CaptureFixture</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t253" href="#t253">253</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t254" href="#t254">254</a></span><span class="t">    <span class="nam">config</span> <span class="op">=</span> <span class="nam">isolated_config_dir</span> <span class="op">/</span> <span class="str">&quot;config.toml&quot;</span>&nbsp;</span><span class="r"></span></p>
@@ -339,7 +339,7 @@
     <p class="run"><span class="n"><a id="t257" href="#t257">257</a></span><span class="t">    <span class="nam">_install</span><span class="op">(</span><span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;home&quot;</span><span class="op">,</span> <span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;installed.json&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t258" href="#t258">258</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t259" href="#t259">259</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;tracked_projects&quot;</span> <span class="key">not</span> <span class="key">in</span> <span class="nam">config</span><span class="op">.</span><span class="nam">read_text</span><span class="op">(</span><span class="str">&quot;utf-8&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t260" href="#t260">260</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;Removed work.tracked_projects (acme).&quot;</span> <span class="key">in</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">err</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t260" href="#t260">260</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;not in work.own_repos: acme.&quot;</span> <span class="key">in</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">err</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -349,7 +349,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_cli_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 13:26 +0000
+            created at 2026-12-13 14:26 +0000
         </p>
     </div>
 </footer>
