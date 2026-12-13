@@ -179,6 +179,20 @@ describe("landing", () => {
 		assert.ok(!fs.existsSync(tree.path));
 	});
 
+	test("a branchless writer on a branch that tracks an origin branch escalates, keeps its commits and says to give it a branch", async () => {
+		const repo = originRepo("tracked");
+		git(repo, "branch", "--set-upstream-to=origin/main", "main");
+		const before = git(repo, "rev-parse", "HEAD");
+		const tree = await writer(repo, "tracked");
+		commit(tree.path, "a.txt", "1", "fork work");
+		const landing = await land({ tree, first: done });
+		assert.equal(landing.state, "escalated");
+		assert.match(landing.reason ?? "", /main tracks origin\/main.*give the fork a branch/is);
+		assert.equal(git(repo, "rev-parse", "HEAD"), before);
+		assert.ok(fs.existsSync(tree.path));
+		assert.deepEqual(subjects(tree.path, "main..HEAD"), ["fork work"]);
+	});
+
 	test("commits that cannot land escalate and keep the worktree", async () => {
 		const cases: [string, (tree: Awaited<ReturnType<typeof writer>>, repo: string) => void, RegExp][] = [
 			["dirty", (tree) => fs.writeFileSync(path.join(tree.path, "loose.txt"), "x"), /uncommitted changes/],
