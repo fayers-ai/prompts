@@ -1848,7 +1848,7 @@ class TestPiAgents:
         _install(home, tmp_path / "installed.json")
         assert json.loads(limits_path.read_text()) == {
             "afkFactor": 1.0,
-            "afkMaxWork": 5,
+            "afkMaxWork": 10,
             "maxReaders": 10,
             "maxWork": 3,
             "maxFileLines": 400,
@@ -1868,7 +1868,7 @@ class TestPiAgents:
         _install(home, tmp_path / "installed.json")
         assert json.loads(limits_path.read_text()) == {
             "afkFactor": 1.0,
-            "afkMaxWork": 5,
+            "afkMaxWork": 10,
             "maxLive": 3,
             "maxReaders": 10,
             "maxWork": 5,

@@ -6,7 +6,7 @@ AFK_SETTINGS = (
     (
         "afk",
         "max_work",
-        5,
+        10,
         (
             "Most user asks in progress at once in a pi session while it is AFK."
             " It replaces work.max_in_flight in that session and"
