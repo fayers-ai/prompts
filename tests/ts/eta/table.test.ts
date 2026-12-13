@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import { tempDir, useEnv } from "../helpers.ts";
 import { lookupEta, readTable, tableFile, type EtaTable } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/table.ts";
 
@@ -41,5 +41,21 @@ describe("task ETA lookup", () => {
 		fs.mkdirSync(path.dirname(tableFile()), { recursive: true });
 		fs.writeFileSync(tableFile(), JSON.stringify(golden));
 		assert.deepEqual(readTable(), golden);
+	});
+
+	test("an unchanged table file is read once however often the panel asks, and a rewritten one is read again", () => {
+		fs.mkdirSync(path.dirname(tableFile()), { recursive: true });
+		fs.writeFileSync(tableFile(), JSON.stringify(golden));
+		const read = mock.method(fs, "readFileSync");
+		try {
+			for (let i = 0; i < 20; i++) assert.deepEqual(readTable(), golden);
+			assert.equal(read.mock.callCount(), 1);
+			fs.writeFileSync(tableFile(), JSON.stringify({ ...golden, checkpoints: [0] }));
+			assert.deepEqual(readTable()?.checkpoints, [0]);
+			fs.rmSync(tableFile());
+			assert.equal(readTable(), undefined);
+		} finally {
+			read.mock.restore();
+		}
 	});
 });

@@ -14,10 +14,17 @@ export type EtaLookup = Remaining & { level: "key" | "model" | "type" | "role"; 
 /** `table.json` next to the actuals file. */
 export const tableFile = (): string => path.join(path.dirname(actualsFile()), "table.json");
 
-/** The table, or undefined when it is missing or unreadable. */
+let cached: { file: string; mtimeMs: number; size: number; table: EtaTable } | undefined;
+
+/** The table, or undefined when it is missing or unreadable. The panel asks on every render, so an unchanged file is parsed once. */
 export function readTable(): EtaTable | undefined {
 	try {
-		return JSON.parse(fs.readFileSync(tableFile(), "utf8")) as EtaTable;
+		const file = tableFile();
+		const { mtimeMs, size } = fs.statSync(file);
+		if (cached?.file === file && cached.mtimeMs === mtimeMs && cached.size === size) return cached.table;
+		const table = JSON.parse(fs.readFileSync(file, "utf8")) as EtaTable;
+		cached = { file, mtimeMs, size, table };
+		return table;
 	} catch {
 		return undefined;
 	}
