@@ -28,17 +28,26 @@ export function shortlist(items, delta) {
 }
 
 /**
+ * The memory project whose registered path holds `here` most closely, else undefined.
+ * @param {string} here
+ * @param {(op: string, args: object) => Promise<any>} call
+ * @returns {Promise<string | undefined>}
+ */
+export const projectOf = async (here, call) => {
+	/** @type {Record<string, string[]>} */
+	const paths = await call("project-paths", {});
+	return Object.entries(paths)
+		.flatMap(([name, dirs]) => dirs.filter((dir) => here === dir || here.startsWith(`${dir}/`)).map((dir) => ({ name, length: dir.length })))
+		.sort((a, b) => b.length - a.length)[0]?.name;
+};
+
+/**
  * The memory tasks of the project holding `cwd` and of global that match the delta. `call` runs a memory server operation and rejects when the server is down.
  * @param {{ cwd: () => string, call: (op: string, args: object) => Promise<any> }} reader
  * @returns {(delta: string) => Promise<string>}
  */
 export const memoryTasks = ({ cwd, call }) => async (delta) => {
-	const here = cwd();
-	/** @type {Record<string, string[]>} */
-	const paths = await call("project-paths", {});
-	const project = Object.entries(paths)
-		.flatMap(([name, dirs]) => dirs.filter((dir) => here === dir || here.startsWith(`${dir}/`)).map((dir) => ({ name, length: dir.length })))
-		.sort((a, b) => b.length - a.length)[0]?.name;
+	const project = await projectOf(cwd(), call);
 	const rows = await call("surface-relevant", { projects: [...(project ? [project] : []), "global"], message: delta, limit: 20 });
 	return shortlist(
 		rows.filter((/** @type {{ entity: string, status?: string }} */ row) => row.entity.startsWith("task/") && row.status !== "resolved").map((/** @type {{ entity: string, content?: string }} */ row) => ({ id: row.entity, title: row.content ?? "" })),

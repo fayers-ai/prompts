@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { afterEach, describe, test } from "node:test";
 import { knownWork } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { registryOf } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
@@ -95,13 +96,43 @@ describe("watcher readers", () => {
 		assert.equal(calls.length, 1);
 		assert.deepEqual(calls[0].slice(0, 4), ["issue", "list", "--repo", "acme/app"]);
 	});
+
+	test("github-issues skips issueRepos entries that are not GitHub owner/repo names", async () => {
+		const calls: string[][] = [];
+		const { known } = await load({ issueRepos: ["git.example.com/team/app", "app"] }, { exec: gh(calls) });
+		await known("github-issues", "cache crash");
+		assert.equal(calls.length, 0);
+	});
 });
 
 describe("tracked-projects source", () => {
-	test("names the configured projects whose tasks need an issue or ticket, and is empty where none is set", async () => {
-		const { known } = await load({ trackedProjects: ["acme", "infra"] });
-		assert.match(await known("tracked-projects", "x"), /Tasks of these projects need an issue or ticket: acme, infra/);
+	const originalFetch = globalThis.fetch;
+	useEnv({ MCP_MEMORY_URL: "http://memory.test/mcp" });
+	afterEach(() => {
+		globalThis.fetch = originalFetch;
+	});
+
+	test("names the memory project of the folder when its origin repo is in issueRepos, and is empty otherwise", async () => {
+		const tracked = await load({ issueRepos: ["Acme/App"] });
+		execFileSync("git", ["init", "-q"], { cwd: tracked.cwd });
+		execFileSync("git", ["remote", "add", "origin", "git@github.com:acme/app.git"], { cwd: tracked.cwd });
+		globalThis.fetch = (async () => ({ ok: true, json: async () => ({ app: [tracked.cwd], global: [] }) })) as any;
+		assert.match(await tracked.known("tracked-projects", "x"), /Tasks of these projects need an issue or ticket: app$/);
 		assert.equal(await (await load({})).known("tracked-projects", "x"), "");
+	});
+
+	test("matches a non-GitHub origin by its host and path, or the memory project name itself", async () => {
+		const other = await load({ issueRepos: ["Git.Example.com/team/app"] });
+		execFileSync("git", ["init", "-q"], { cwd: other.cwd });
+		execFileSync("git", ["remote", "add", "origin", "git@git.example.com:team/app.git"], { cwd: other.cwd });
+		globalThis.fetch = (async () => ({ ok: true, json: async () => ({ app: [other.cwd], global: [] }) })) as any;
+		assert.match(await other.known("tracked-projects", "x"), /: app$/);
+		const named = await load({ issueRepos: ["App"] });
+		globalThis.fetch = (async () => ({ ok: true, json: async () => ({ app: [named.cwd], global: [] }) })) as any;
+		assert.match(await named.known("tracked-projects", "x"), /: app$/);
+		const unrelated = await load({ issueRepos: ["other"] });
+		globalThis.fetch = (async () => ({ ok: true, json: async () => ({ app: [unrelated.cwd], global: [] }) })) as any;
+		assert.equal(await unrelated.known("tracked-projects", "x"), "");
 	});
 });
 

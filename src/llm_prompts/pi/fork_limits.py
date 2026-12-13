@@ -8,6 +8,7 @@ from typing import Any
 
 from ..common.console import log
 from ..common.exit_reason import ExitReason
+from ..config.migrate_tracked_projects import migrate_tracked_projects
 from ..size.limits import BYTES_PER_TOKEN
 from ..tools.repos import OWNER, REPO_NAMES
 from ..tools.setup import read_config
@@ -293,7 +294,6 @@ def claude_watchers_json() -> str:
             ]
             or None,
             "issueRepos": configured_list("work.issue_repos") or None,
-            "trackedProjects": configured_list("work.tracked_projects") or None,
             "compactTurns": configured("session.compact_turns"),
             "compactMinutes": configured("session.compact_minutes"),
             "maxWork": configured("work.max_in_flight"),
@@ -380,7 +380,6 @@ def fork_limits_json() -> str:
         ]
         or None,
         "issueRepos": configured_list("work.issue_repos") or None,
-        "trackedProjects": configured_list("work.tracked_projects") or None,
         "contribute": contribute_setting(),
         "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,
         "ceilingTokens": configured("context.ceiling_tokens"),
@@ -451,13 +450,14 @@ def migrate_checkpoint_settings(settings_file: Path) -> list[str]:
 
 
 def migrated_fork_limits_json(settings_file: Path) -> str:
-    """Log each note of ``migrate_checkpoint_settings``.
+    """Log each config migration note.
 
     Returns:
         The ``fork_limits_json`` content.
     """
     for note in (
         *migrate_watcher_settings(),
+        *migrate_tracked_projects(),
         *migrate_checkpoint_settings(settings_file),
     ):
         log("warn", note)

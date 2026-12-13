@@ -8,13 +8,28 @@ const GITHUB_REMOTE = /^(?:[\w+]+:\/\/)?(?:[^@/]+@)?github\.com(?::\d+)?[:/]([\w
 const SLUG_REF = /^([\w.-]+\/[\w.-]+)#\d+$/;
 
 /** The `owner/repo` of the GitHub `origin` remote of `cwd`, or undefined. */
-function originRepo(cwd: string): string | undefined {
+export function originRepo(cwd: string): string | undefined {
 	try {
 		return GITHUB_REMOTE.exec(execFileSync("git", ["remote", "get-url", "origin"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim())?.[1];
 	} catch {
 		return undefined;
 	}
 }
+
+const REMOTE = /^(?:[\w+]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/](.+?)(?:\.git)?\/?$/;
+
+/** The `host/path` of the `origin` remote of `cwd` on any git host, or undefined. */
+export function originPath(cwd: string): string | undefined {
+	try {
+		const match = REMOTE.exec(execFileSync("git", ["remote", "get-url", "origin"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
+		return match ? `${match[1]}/${match[2]}` : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Whether an `issueRepos` entry names a GitHub `owner/repo`, which has no dot in its owner, unlike a `host/path`. */
+export const isGithubSlug = (entry: string): boolean => /^[\w-]+\/[\w.-]+$/.test(entry);
 
 /** The repos an ask's work is in: those of its linked GitHub PRs and issues, else the `origin` remote of `cwd`. */
 const askRepos = (row: WorkRow, cwd: string): string[] => {

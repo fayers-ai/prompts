@@ -246,3 +246,15 @@ def test_mods_install_writes_the_reply_wording_checks(
         (home / ".claude" / "skills" / "fai" / "prompt-lint.json").read_text()
     )
     assert checks["semicolon"]["pattern"]
+
+
+def test_a_claude_code_install_removes_tracked_projects(
+    tmp_path: Path, isolated_config_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = isolated_config_dir / "config.toml"
+    config.write_text('[work]\ntracked_projects = ["acme"]\n', encoding="utf-8")
+
+    _install(tmp_path / "home", tmp_path / "installed.json")
+
+    assert "tracked_projects" not in config.read_text("utf-8")
+    assert "Removed work.tracked_projects (acme)." in capsys.readouterr().err

@@ -149,14 +149,7 @@ SETTINGS = (
         "work",
         "issue_repos",
         (),
-        "`owner/repo` names whose work a GitHub issue tracks. A pi fork or `work start` on an ask in one of them with no linked issue is refused, and the refusal names the `work link` fix. Empty turns the refusal off.",
-        rendered=True,
-    ),
-    Setting(
-        "work",
-        "tracked_projects",
-        (),
-        "Memory projects whose open `task/` entities need an issue or ticket outside memory. The work watcher flags a turn that works on one of their tasks with none, as `untracked_task`. It only reminds. Empty turns the flag off.",
+        "Repos whose work a GitHub issue tracks, as `owner/repo`. An entry may also be another remote's `host/path` or a memory project name, which only the `untracked_task` flag reads. A pi fork or `work start` on an ask in one of them with no linked issue is refused, and the refusal names the `work link` fix. The work watcher flags a turn that works on an open memory task of such a repo's project with no issue or ticket, as `untracked_task`. Empty turns both off.",
         rendered=True,
     ),
     Setting(
