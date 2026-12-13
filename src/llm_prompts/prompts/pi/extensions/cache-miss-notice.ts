@@ -65,7 +65,7 @@ const entryCause = (entry: Entry, frozen: boolean): string | undefined => {
 	if (entry.type === "message" && entry.message?.role === "system") return systemCause(entry.message as Parameters<typeof systemCause>[0], frozen);
 };
 
-function findMiss(entries: Entry[], current: Request, prefixChanges: string[] = [], messageChange?: string, frozen = false): string | undefined {
+function findMiss(entries: readonly Entry[], current: Request, prefixChanges: string[] = [], messageChange?: string, frozen = false): string | undefined {
 	const start = entries.map((entry) => Boolean(asRequest(entry))).lastIndexOf(true);
 	if (start < 0) return;
 	const prev = asRequest(entries[start])!;
@@ -110,7 +110,7 @@ export default function (pi: ExtensionAPI) {
 		const message = event.message as { role: string; usage?: Usage; timestamp?: number; diagnostics?: Diagnostic[] };
 		if (message.role !== "assistant" || !message.usage) return;
 		if (skipNext) return void (skipNext = false);
-		pending = findMiss(branchOf(ctx.sessionManager) as Entry[], { usage: message.usage, timestamp: message.timestamp ?? Date.now(), diagnostics: message.diagnostics }, prefixChanges, messageChange, foldsSystemMessages(ctx.model)) ?? pending;
+		pending = findMiss(branchOf(ctx.sessionManager) as readonly Entry[], { usage: message.usage, timestamp: message.timestamp ?? Date.now(), diagnostics: message.diagnostics }, prefixChanges, messageChange, foldsSystemMessages(ctx.model)) ?? pending;
 	});
 	pi.on("before_agent_start", () => {
 		if (!pending) return;

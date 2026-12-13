@@ -2,7 +2,7 @@
 // Config: llmPrompts.forks.checkInMinutes in pi settings (minutes a fork runs before the next tool result names it, default 15; 0 turns the note off) and llmPrompts.forks.checkInTurns (the next tool result names a fork each time its turns pass a multiple of this, default 25; 0 turns the note off)
 // Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
 import { staffLine } from "./work/nudge.ts";
-import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, MessageRenderer, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { clickToOpen, forgetClick } from "./click-open.ts";
 import { startReason } from "./start-reason.ts";
@@ -59,7 +59,7 @@ const AFK_SKILL_READ = /(^|\/)afk\/SKILL\.md$/;
 const AFK_SKILL_COMMAND = /^(<skill name="afk"|\/skill:afk(\s|$))/;
 
 /** Whether an `afk-mode` entry or `/skill:afk` turned AFK on in `entries` after the last `afk-mode` entry that turned it off, or the afk skill was read with no such entry since the last user message. */
-export function afkOn(entries: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>): boolean {
+export function afkOn(entries: readonly SessionEntry[]): boolean {
 	let [on, ended] = [false, false];
 	for (const entry of entries) {
 		if (entry.type === "custom" && entry.customType === AFK_MODE_ENTRY) ended = !(on = (entry.data as { on: boolean }).on);

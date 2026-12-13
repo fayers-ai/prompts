@@ -31,7 +31,7 @@ export const freshState = () => ({ spent: 0, calls: 0, recent: [], exhausted: fa
 
 /**
  * Each watcher's state from the last watcher-state entry of the branch, with a fresh missing-model note, or none without one.
- * @param {{ type: string, customType?: string, data?: unknown }[]} branch
+ * @param {readonly { type: string, customType?: string, data?: unknown }[]} branch
  * @returns {Record<string, WatcherState>}
  */
 export function savedStates(branch) {

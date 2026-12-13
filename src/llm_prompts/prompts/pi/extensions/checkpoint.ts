@@ -275,7 +275,7 @@ export default function (pi: ExtensionAPI) {
 			const visible = visibleMarks(entries).map((mark) => mark.name);
 			const reply = (message: string, details: Details) => ({ content: [{ type: "text" as const, text: message }], details });
 			if (params.action === "mark") {
-				let counter = (branchOf(ctx.sessionManager) as Entry[]).filter((entry) => isCheckpointResult(entry.message, "mark")).length + 1;
+				let counter = (branchOf(ctx.sessionManager) as readonly Entry[]).filter((entry) => isCheckpointResult(entry.message, "mark")).length + 1;
 				while (!params.name && visible.includes(`m${counter}`)) counter += 1;
 				const name = params.name ?? `m${counter}`;
 				if (RESERVED_NAMES.includes(name)) throw new Error(`checkpoint name "${name}" is reserved for a built-in target`);

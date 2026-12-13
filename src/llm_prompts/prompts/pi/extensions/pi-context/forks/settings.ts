@@ -11,7 +11,7 @@ export const trimContext = () => warmMax() * 0.8;
 /** A fork given a new task past this many tokens of context is asked to rewind its earlier tasks first. */
 export const resumeRewind = () => installedSetting("resumeRewindTokens");
 
-export type Summarize = (ctx: ExtensionContext, entries: SessionEntry[], onUsage?: (usage: Usage) => void) => Promise<string>;
+export type Summarize = (ctx: ExtensionContext, entries: readonly SessionEntry[], onUsage?: (usage: Usage) => void) => Promise<string>;
 
 /** The file in a fork's run directory that holds the usage of the summary call it started with. */
 export const SUMMARY_USAGE_FILE = "summary-usage.json";
@@ -20,7 +20,7 @@ export const SUMMARY_USAGE_FILE = "summary-usage.json";
 export const summarizeSession: Summarize = async (ctx, entries, onUsage) => {
 	const { model } = ctx;
 	if (!model) throw new Error("Cannot summarize without a model.");
-	const { text, usage } = await generateSummaryWithUsage(buildSessionContext(entries).messages, model, undefined, undefined, undefined, undefined, undefined, undefined, undefined, (model, context, options) => ctx.modelRegistry.streamSimple(model, context, options));
+	const { text, usage } = await generateSummaryWithUsage(buildSessionContext(entries as SessionEntry[]).messages, model, undefined, undefined, undefined, undefined, undefined, undefined, undefined, (model, context, options) => ctx.modelRegistry.streamSimple(model, context, options));
 	if (usage) onUsage?.(usage);
 	return text;
 };

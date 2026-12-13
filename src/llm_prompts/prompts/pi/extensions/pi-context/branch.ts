@@ -13,8 +13,8 @@ const cacheOf = (manager: Manager): { branch?: Cached & { leaf: string }; entrie
 const tracked = (manager: Manager) => !!(manager.getLeafId && manager.getEntry && manager.getEntryCount && manager.getSessionId);
 const keyOf = (manager: Manager) => `${manager.getSessionId!()}:${manager.getLeafId!()}:${manager.getEntryCount!()}`;
 
-/** The session's current branch, root first, as getBranch() returns it. Entries are append-only, so a moved leaf extends the cached branch from the old leaf. */
-export function branchOf(manager: Manager): SessionEntry[] {
+/** The session's current branch, root first, as getBranch() returns it. The cached array is returned as is, so callers MUST NOT change it. Entries are append-only, so a moved leaf extends the cached branch from the old leaf. */
+export function branchOf(manager: Manager): readonly SessionEntry[] {
 	if (!tracked(manager)) return manager.getBranch!();
 	const cache = cacheOf(manager);
 	const key = keyOf(manager);
@@ -29,23 +29,38 @@ export function branchOf(manager: Manager): SessionEntry[] {
 		const base = current && previous ? previous.entries : [];
 		cache.branch = { key, leaf: manager.getLeafId!() ?? "", entries: base.concat(added.reverse()) };
 	}
-	return cache.branch.entries.slice();
+	return cache.branch.entries;
 }
 
 /** Every session entry, as getEntries() returns it, read again only after an entry is added or the leaf moves. */
-export function entriesOf(manager: Manager): SessionEntry[] {
+export function entriesOf(manager: Manager): readonly SessionEntry[] {
 	if (!tracked(manager)) return manager.getEntries!();
 	const cache = cacheOf(manager);
 	const key = keyOf(manager);
 	if (cache.entries?.key !== key) cache.entries = { key, entries: manager.getEntries!() };
-	return cache.entries.entries.slice();
+	return cache.entries.entries;
 }
 
 /** The projected context entries, as buildSessionProjection().entries returns them, built again only after an entry is added or the leaf moves. */
-export function projectedOf(manager: Manager): Projected {
+export function projectedOf(manager: Manager): Readonly<Projected> {
 	if (!tracked(manager)) return manager.buildSessionProjection!().entries;
 	const cache = cacheOf(manager);
 	const key = keyOf(manager);
 	if (cache.projected?.key !== key) cache.projected = { key, entries: manager.buildSessionProjection!().entries };
-	return cache.projected.entries.slice();
+	return cache.projected.entries;
+}
+
+/** The newest entry of the branch that the test accepts, found walking from the leaf, or undefined. */
+export function latestOf<T extends SessionEntry>(manager: Manager, test: (entry: SessionEntry) => entry is T): T | undefined;
+export function latestOf(manager: Manager, test: (entry: SessionEntry) => boolean): SessionEntry | undefined;
+export function latestOf(manager: Manager, test: (entry: SessionEntry) => boolean): SessionEntry | undefined {
+	const branch = branchOf(manager);
+	for (let index = branch.length - 1; index >= 0; index--) if (test(branch[index]!)) return branch[index];
+	return undefined;
+}
+
+/** The branch entries newest first, without copying the branch. */
+export function* newestFirst(manager: Manager): Generator<SessionEntry> {
+	const branch = branchOf(manager);
+	for (let index = branch.length - 1; index >= 0; index--) yield branch[index]!;
 }

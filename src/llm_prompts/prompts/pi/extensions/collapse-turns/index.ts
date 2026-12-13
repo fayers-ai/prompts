@@ -1,5 +1,6 @@
 // Adds a one-line summary when the agent settles after using tools (tool count, duration, and the tool names when expanded) and hides the settled turn's tool rows, thinking text, text written before a tool call and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
 // Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `collapseTurns` from `collapse_turns` under `[pi]` in config.toml (default false, which turns this extension off).
+import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -67,7 +68,7 @@ const stepTexts = (message: Message | undefined) =>
 		: [];
 
 // Hides thinking and the text of tool-calling assistant messages while no turn is open. The returned function loads that text from a branch.
-function hideTurnText(pi: ExtensionAPI, anyOpen: () => boolean): (branch: SessionEntry[]) => void {
+function hideTurnText(pi: ExtensionAPI, anyOpen: () => boolean): (branch: readonly SessionEntry[]) => void {
 	const steps = new Set<string>();
 	const addStep = (message: Message | undefined) => stepTexts(message).forEach((text) => void steps.add(text));
 	pi.on("message_end", (event) => addStep(event.message as Message));
@@ -80,7 +81,7 @@ function hideTurnText(pi: ExtensionAPI, anyOpen: () => boolean): (branch: Sessio
 	};
 }
 
-function settledIds(branch: SessionEntry[]): string[] {
+function settledIds(branch: readonly SessionEntry[]): string[] {
 	return branch.flatMap((entry) => (entry.type === "custom" && entry.customType === ENTRY_TYPE ? ((entry.data as Summary).toolCallIds ?? []) : []));
 }
 
@@ -136,8 +137,8 @@ export default function (pi: ExtensionAPI) {
 		ui = ctx.ui;
 		ui.setHiddenThinkingLabel("");
 		leaveThinkingToCollapseTurns();
-		loadTurnText(ctx.sessionManager.getBranch());
-		settledIds(ctx.sessionManager.getBranch()).forEach((id) => void settled.add(id));
+		loadTurnText(branchOf(ctx.sessionManager));
+		settledIds(branchOf(ctx.sessionManager)).forEach((id) => void settled.add(id));
 	});
 
 	pi.on("agent_start", () => {

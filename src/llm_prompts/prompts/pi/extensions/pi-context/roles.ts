@@ -1,4 +1,5 @@
 // Defines the roles of delegated pi sessions, the tool_call guard that enforces them, and the rule set a cold worker loads.
+import { latestOf } from "./branch.ts";
 import fs from "node:fs";
 import { installedSetting } from "./installed.ts";
 import os from "node:os";
@@ -432,7 +433,7 @@ export function registerDelegateRules(pi: ExtensionAPI, role: Role["name"], agen
 		const renamed = checkout ? contextFiles.filter((context) => inside(cwd, path.resolve(context.path))) : [];
 		if (checkout) for (const context of renamed) context.path = path.join(checkout, path.relative(cwd, path.resolve(context.path)));
 		const content = renamed.length ? `Use each context file your system prompt names under ${checkout} at the same path under ${cwd}.` : "Use each context file at the path your system prompt names.";
-		const latest = [...ctx.sessionManager.getBranch()].reverse().find((entry) => entry.type === "compaction" || (entry.type === "custom_message" && entry.customType === CHECKOUT_PATHS));
+		const latest = latestOf(ctx.sessionManager, (entry) => entry.type === "compaction" || (entry.type === "custom_message" && entry.customType === CHECKOUT_PATHS));
 		if (latest?.type === "custom_message" ? latest.content === content : !renamed.length) return undefined;
 		return { message: { customType: CHECKOUT_PATHS, content, display: false } };
 	});

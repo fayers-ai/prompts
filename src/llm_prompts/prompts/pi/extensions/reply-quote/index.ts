@@ -1,4 +1,5 @@
 // Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote, which may follow a leading emoji, picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. A `> #u7` line later in a message, outside code fences, shows as that user message's quote, or is hidden when no message has that id. Each typed user message ends with its id, such as `[#u7]`, which the quote and the user message display leave out. Apart from that id, this is display only: the session and model context are unchanged.
+import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { RESULTS_TYPE } from "../pi-context/background.ts";
 import { NOTICE_TYPE } from "../pi-context/afk-state.ts";
@@ -26,7 +27,7 @@ const idOf = (entry: Entry) => (role(entry) === "user" ? ID_TAG.exec(text(entry.
 const role = (entry?: Entry) => (entry?.type === "message" ? entry.message?.role : undefined);
 const quoteOf = (entry: Entry) => oneLine(text(entry.message?.content).replace(ID_TAG, "")) || undefined;
 
-function lastIndex(entries: Entry[], matches: (entry: Entry) => boolean, end = entries.length): number {
+function lastIndex(entries: readonly Entry[], matches: (entry: Entry) => boolean, end = entries.length): number {
 	for (let i = end - 1; i >= 0; i--) if (matches(entries[i])) return i;
 	return -1;
 }
@@ -41,7 +42,7 @@ const isWake = (entry: Entry) =>
 	entry.type === "custom_message" && entry.details?.wakes !== false && (entry.customType === RESULTS_TYPE ? Boolean(entry.details?.forks?.length) : WAKE_TYPES.includes(entry.customType ?? ""));
 
 /** The index of the entry that started the turn holding `entries[end]`: a user message, or a custom message sent after a finished run. Of several such messages, the last fork, work or AFK wake counts, else the last message. */
-function turnStart(entries: Entry[], end: number): number {
+function turnStart(entries: readonly Entry[], end: number): number {
 	for (let i = end; i >= 0; i--) {
 		if (role(entries[i]) === "user") return i;
 		if (entries[i].type !== "custom_message") continue;
@@ -59,7 +60,7 @@ const startsFork = (part: Part, name: string) =>
 		: part.name === "codemode" && new RegExp(`\\btools\\.(?:${FORK_TOOLS.join("|")})\\s*\\(\\s*\\{[^}]*?\\bname["']?\\s*:\\s*["']${name}["']`).test(String(part.arguments?.code ?? ""));
 
 /** The index of the user message whose turn started a fork that the wake at `entries[wake]` reports, or -1. */
-function forkAsker(entries: Entry[], wake: number, depth = 0): number {
+function forkAsker(entries: readonly Entry[], wake: number, depth = 0): number {
 	const { details, content } = entries[wake];
 	const names = details?.forks?.length ? details.forks.map((fork) => fork.name ?? "") : [...text(content).matchAll(/\[fork ([a-z0-9-]+)/g)].map((match) => match[1]);
 	for (let i = wake - 1; i >= 0; i--) {
@@ -75,7 +76,7 @@ function forkAsker(entries: Entry[], wake: number, depth = 0): number {
 const hasText = (entry: Entry) => role(entry) === "assistant" && text(entry.message?.content).trim() !== "";
 
 /** The index of the user message a reply at `entries[end]` that starts with `first` answers, or -1. A default quote counts only on a turn's first text reply. */
-function target(entries: Entry[], end: number, first: string): number {
+function target(entries: readonly Entry[], end: number, first: string): number {
 	const chosen = QUOTE_START.exec(first)?.[2];
 	if (chosen !== undefined) {
 		const id = /^\s*#u(\d+)\b/.exec(chosen)?.[1];
@@ -89,7 +90,7 @@ function target(entries: Entry[], end: number, first: string): number {
 }
 
 /** The quote for a reply that follows `entries` and starts with `first`. A default quote skips a user message an earlier reply already quoted. */
-export function quoteFor(entries: Entry[], first = ""): string | undefined {
+export function quoteFor(entries: readonly Entry[], first = ""): string | undefined {
 	const asked = target(entries, entries.length, first);
 	if (asked < 0) return undefined;
 	const quoted = !QUOTE_START.test(first) && entries.some((entry, i) => i > asked && hasText(entry) && target(entries, i, firstText(entry.message?.content) ?? "") === asked);
@@ -106,7 +107,7 @@ const FENCE_SPLIT = /(^ {0,3}```[^\n]*$[\s\S]*?(?:^ {0,3}```[ \t]*$|(?![\s\S])))
 const withoutLeadingQuote = (markdown: string) => markdown.replace(new RegExp(`${LEAD}(?:>.*(?:\n|$))+(?:[ \t]*\n)?`, "u"), "$1");
 
 /** Renders each finished `> #uN` line outside code fences as the quote of user message N, and drops one naming no message. */
-function midQuoted(markdown: string, entries: () => Entry[], isStreaming: boolean): string {
+function midQuoted(markdown: string, entries: () => readonly Entry[], isStreaming: boolean): string {
 	const line = isStreaming ? /^ {0,3}> ?#u(\d+)[ \t]*\n/gm : /^ {0,3}> ?#u(\d+)[ \t]*(?:\n|$)/gm;
 	return markdown
 		.split(FENCE_SPLIT)
@@ -141,7 +142,7 @@ const withoutIds = (markdown: string) =>
 		.join("");
 
 /** The reply text with its markers expanded and other ids hidden. */
-function shownBody(markdown: string, isFirst: boolean, entries: () => Entry[], isStreaming: boolean): string {
+function shownBody(markdown: string, isFirst: boolean, entries: () => readonly Entry[], isStreaming: boolean): string {
 	const aligned = markerAlone(markdown);
 	return withoutIds(midQuoted(isFirst ? withoutLeadingQuote(aligned) : aligned, entries, isStreaming));
 }
@@ -156,7 +157,7 @@ function tagMessages(pi: ExtensionAPI) {
 	});
 	pi.on("input", (event, ctx) => {
 		if (event.source !== "interactive" || /^\/(?!skill:)/.test(event.text)) return;
-		const entries = (ctx.sessionManager?.getBranch() ?? []) as Entry[];
+		const entries = (ctx.sessionManager ? branchOf(ctx.sessionManager) : []) as readonly Entry[];
 		lastId = Math.max(lastId, ...entries.map((entry) => Number(idOf(entry) ?? 0))) + 1;
 		return { action: "transform", text: `${event.text}\n\n[#u${lastId}]` };
 	});
@@ -169,8 +170,8 @@ export default function (pi: ExtensionAPI) {
 
 function showQuotes(pi: ExtensionAPI) {
 	let session: ExtensionContext["sessionManager"] | undefined;
-	const branch = () => (session?.getBranch() ?? []) as Entry[];
-	let streaming: { entries: Entry[]; quotes: Map<string, string | undefined>; first?: string } | undefined;
+	const branch = () => (session ? branchOf(session) : []) as readonly Entry[];
+	let streaming: { entries: readonly Entry[]; quotes: Map<string, string | undefined>; first?: string } | undefined;
 	const streamedQuote = (markdown: string) => {
 		if (!streaming) return undefined;
 		const key = QUOTE_START.exec(markdown)?.[0] ?? "";

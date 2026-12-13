@@ -212,7 +212,7 @@ type Entry = { type: string; id: string; customType?: string; content?: unknown;
 
 /** State holding the names and notes the branch kept since its last compaction already sent. */
 function sentState(ctx: ExtensionContext, live: Schema[]): ReturnType<typeof newState> {
-	const branch = branchOf(ctx.sessionManager) as Entry[];
+	const branch = branchOf(ctx.sessionManager) as readonly Entry[];
 	const compaction = [...branch].reverse().find((entry) => entry.type === "compaction");
 	const kept = compaction ? branch.slice(Math.max(0, branch.findIndex((entry) => entry.id === compaction.firstKeptEntryId))) : branch;
 	const sent = kept.flatMap((entry) => (entry.type === "custom_message" && entry.customType === MESSAGE_TYPE && typeof entry.content === "string" ? [entry.content] : []));

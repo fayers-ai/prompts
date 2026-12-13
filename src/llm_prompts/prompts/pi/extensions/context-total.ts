@@ -181,7 +181,7 @@ export function createLeadTracker(): LeadTracker {
 	return { index: 0, scan: createScan("") };
 }
 
-export function syncLead(tracker: LeadTracker, sessionId: string, entries: Entry[]): Scan {
+export function syncLead(tracker: LeadTracker, sessionId: string, entries: readonly Entry[]): Scan {
 	if (tracker.sessionId !== sessionId || entries.length < tracker.index) {
 		tracker.sessionId = sessionId;
 		tracker.index = 0;
@@ -369,10 +369,10 @@ export default function (pi: ExtensionAPI, { now = Date.now }: { now?: () => num
 
 	function sample(ctx: ExtensionContext): Promise<{ lead: LeadUsage; sampled: Sample }> {
 		const run = queue.then(async () => {
-			const root = syncLead(tracker, ctx.sessionManager.getSessionId(), entriesOf(ctx.sessionManager) as Entry[]);
+			const root = syncLead(tracker, ctx.sessionManager.getSessionId(), entriesOf(ctx.sessionManager) as readonly Entry[]);
 			addForkChildren(root, scans, forkRegistry()?.withArchived() ?? []);
 			const windowOf = (provider: string, modelId: string) => ctx.modelRegistry.find(provider, modelId)?.contextWindow;
-			return { lead: ctx.getContextUsage(), sampled: { ...(await sampleChildren(root, scans, { windowOf })), cache: cacheRates(entriesOf(ctx.sessionManager) as Entry[]) } };
+			return { lead: ctx.getContextUsage(), sampled: { ...(await sampleChildren(root, scans, { windowOf })), cache: cacheRates(entriesOf(ctx.sessionManager) as readonly Entry[]) } };
 		});
 		queue = run.catch(() => undefined);
 		return run;
