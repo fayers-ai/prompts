@@ -697,3 +697,30 @@ def test_fork_limits_hold_the_eta_branch_types_setting(
     )
 
     assert json.loads(fork_limits_json())["branchTypes"] == ["wip=chore"]
+
+
+def test_watcher_extensions_default_to_the_provider_extensions(
+    isolated_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = tmp_path / "agent"
+    provider = agent / "extensions" / "prov.ts"
+    provider.parent.mkdir(parents=True)
+    provider.write_text("pi.registerProvider(x)\n", encoding="utf-8")
+    (agent / "extensions" / "other.ts").write_text("export {}\n", encoding="utf-8")
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent))
+
+    assert json.loads(fork_limits_json())["watcherExtensions"] == [str(provider)]
+
+
+def test_configured_watcher_extensions_replace_the_provider_default(
+    isolated_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = tmp_path / "agent"
+    (agent / "extensions").mkdir(parents=True)
+    (agent / "extensions" / "prov.ts").write_text("pi.registerProvider(x)\n")
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent))
+    (isolated_config_dir / "config.toml").write_text(
+        '[watcher]\nextensions = ["~/mine.ts"]\n', "utf-8"
+    )
+
+    assert json.loads(fork_limits_json())["watcherExtensions"] == ["~/mine.ts"]
