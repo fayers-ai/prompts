@@ -36,7 +36,7 @@ import { resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
 import { maxReaders, QUEUED_ENTRIES, SUMMARY_USAGE_FILE, type Summarize, coldLabel, forkSettings, idleResumeMax, maxLive, proxiesMcp, resumeRewind, summarizeSession, trimContext, warmMax } from "./forks/settings.ts";
 import { AGENT_TYPE, COLD_STUB_TEXT, STUB_BUILD, STUB_SOURCE, agentOf, coldStubHash, publishStub, stubRole, stubTask, stubsDir, sweepFinished } from "./forks/stub.ts";
 import { type DelegateOptions, newRunId, runDelegate } from "./forks/delegate.ts";
-import { assertInside, assertStarted, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, resumeTree, sameDir, steerTarget, worktreesRoot } from "./forks/session.ts";
+import { assertInside, assertStarted, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, liveMember, resumeTree, sameDir, steerTarget, withMembers, worktreesRoot } from "./forks/session.ts";
 import { pastSummary, summaryCache } from "./forks/summary.ts";
 import { forkParamsOf } from "./forks/params.ts";
 import { measuredCalls, modelKey, warmCutoff } from "./forks/measure/measured.ts";
@@ -132,7 +132,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (params.mode !== undefined && (params.model !== undefined || params.from !== undefined)) throw new Error(`mode cold starts on your model: drop ${params.model !== undefined ? "model" : "from"}`);
 			if (params.from !== undefined && params.model !== undefined) throw new Error("from runs at the source's model and effort: drop model");
 			if (params.from !== undefined) registry.unarchive(params.from);
-			const source = (params as { [STUB_SOURCE]?: Run & { files: string } })[STUB_SOURCE] ?? (params.from === undefined ? undefined : finishedRun(registry.all(), params.from));
+			const source = (params as { [STUB_SOURCE]?: Run & { files: string } })[STUB_SOURCE] ?? (params.from === undefined ? undefined : finishedRun(withMembers(registry.all()), params.from));
 			if (source) await background.ended(source.id);
 			const role: Role = withAgentSkills(ROLES[params.role ?? (source?.role as keyof typeof ROLES | undefined) ?? "reader"], agentOf(params));
 			assertMayStart(role);
@@ -290,7 +290,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	/** Gives a finished run a new task on its own session and model, in the background: on its own role, or as a writer in a new worktree when `upgrade` is set on a reader. */
 	async function continueRun(ctx: ExtensionToolContext, name: string, task: string, toolCallId: string, upgradeRequested = false, work?: string, turns?: number, priority?: Priority) {
 		sweepFinished(); registry.unarchive(name);
-		const run = finishedRun(registry.all(), name), upgrade = upgradeRequested && run.role !== "writer";
+		const run = finishedRun(withMembers(registry.all()), name), upgrade = upgradeRequested && run.role !== "writer";
 		if (upgrade && run.role !== "reader") throw new Error(`only a reader can become a writer: fork ${run.name} is a ${run.role}. A writer or team resumes with task and no role. Work in another checkout needs a new fork with target`);
 		const context = run.context ?? 0;
 		const cold = context > warmMax() || (context > idleResumeMax() && cacheLeftMs(run) === 0);
@@ -411,6 +411,8 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 	async function steerFork(ctx: ExtensionToolContext, name: string, message: string, callId: string, refs: boolean, turns?: number, priority?: Priority) {
 		const target = (registry.unarchive(name), steerTarget(registry, name));
 		if (target && !isLive(target)) return continueRun(ctx, name, message, callId, false, undefined, turns, priority);
+		const inTeam = target ? undefined : liveMember(registry.all(), name);
+		if (inTeam) throw new Error(`fork ${name} is a live member of team ${inTeam.team.name}, which only the team can steer: fork_steer ${inTeam.team.name} with the message for ${name}. A team waiting on a member takes the message after that call returns. To act on ${name} now, fork_cancel ${inTeam.team.name}, then fork_resume ${name}.`);
 		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority }).catch((error: Error) => { throw withWorkKeyHint(error, target ? [] : registry.all(), name); });
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}. Run fork_list with name ${name} to see whether it received the message.` }], details: { name } };
 	}

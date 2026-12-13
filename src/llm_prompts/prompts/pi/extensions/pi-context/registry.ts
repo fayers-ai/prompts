@@ -239,6 +239,15 @@ export function mainToolsContext(wake?: () => void): Promise<MainTools | undefin
 /** The file in a team's run dir where the team writes its members' state, for its lead's widget. */
 export const MEMBERS_FILE = "members.json";
 
+/** The state of the members of the team whose run dir is `files`, as the team last wrote it, or none. */
+export const membersOf = (files: string): Run[] => {
+	try {
+		return JSON.parse(fs.readFileSync(path.join(files, MEMBERS_FILE), "utf8")) as Run[];
+	} catch {
+		return [];
+	}
+};
+
 /** A cold worker that waits on the build of `stub` before it starts. */
 export type StubWaiter = Pick<Run, "name" | "role" | "agent" | "model" | "task" | "work" | "startedAt" | "endedAt"> & { waitsFor: string };
 

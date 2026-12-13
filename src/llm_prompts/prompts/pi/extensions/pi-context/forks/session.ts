@@ -4,7 +4,7 @@ import path from "node:path";
 import type { ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { TEAM_LIMIT_ERROR } from "./slots.ts";
 import { isTeam, type Role } from "../roles.ts";
-import { FINISHED, type Registry, type Run, sessionFileOf } from "../registry.ts";
+import { FINISHED, isLive, membersOf, type Registry, type Run, sessionFileOf } from "../registry.ts";
 import { stateDir } from "../state/dir.ts";
 import { assertWorkAsk } from "./ask.ts";
 import { workKeyHint } from "./steer/work-hint.ts";
@@ -43,8 +43,19 @@ export const sameDir = (a: string, b: string) => fs.realpathSync(a) === fs.realp
 export const canContinue = (run: Run): boolean => !run.stub && [...FINISHED, "cancelled"].includes(run.state) && Boolean(run.files && sessionFileOf(run.files, Boolean(run.model)));
 
 /** The latest finished run named `name` whose session is still there. */
+/** `runs` and the members of their teams, which their team wrote to its run dir. */
+export const withMembers = (runs: Run[]): Run[] => [...runs, ...runs.flatMap((run) => (run.role === "team" && run.files ? membersOf(run.files) : [])).filter((member) => !runs.some((run) => run.id === member.id))];
+
+/** The live member of a team in `runs` named `name`, with its team, which only the team can steer. */
+export const liveMember = (runs: Run[], name: string): { member: Run; team: Run } | undefined => {
+	for (const team of runs) {
+		const member = team.role === "team" && team.files ? membersOf(team.files).find((candidate) => candidate.name === name && isLive(candidate)) : undefined;
+		if (member) return { member, team };
+	}
+};
+
 /** The run `fork_steer` reaches by `name`: its first live fork, else its newest finished one it can continue. */
-export const steerTarget = (registry: Registry, name: string): Run | undefined => registry.live().find((run) => !run.stub && run.name === name) ?? registry.all().filter((run) => run.name === name && canContinue(run)).at(-1);
+export const steerTarget = (registry: Registry, name: string): Run | undefined => registry.live().find((run) => !run.stub && run.name === name) ?? withMembers(registry.all()).filter((run) => run.name === name && canContinue(run)).at(-1);
 
 /** Throws when `run` failed before it started, so it has no session for fork_resume or `from` to continue. */
 export function assertStarted(run: Run | undefined) {

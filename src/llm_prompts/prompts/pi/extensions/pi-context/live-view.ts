@@ -1,11 +1,10 @@
 // Shows the live background forks, and the finished ones until main reads their result and answers their asks, above the editor. UI only: nothing reaches the model.
-import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { PANEL_SET_EVENT } from "./panel.ts";
-import { cacheLeftMs, cacheText, FINISHED, isLive, kindOf, MEMBERS_FILE, registryOf, type Registry, type Run } from "./registry.ts";
+import { cacheLeftMs, cacheText, FINISHED, isLive, kindOf, membersOf, registryOf, type Registry, type Run } from "./registry.ts";
 import { rewriteForWorktree } from "./roles.ts";
 
 type Event = { [key: string]: any };
@@ -108,13 +107,7 @@ const summaryRow = (runs: Run[], now: number, paint: Paint): string => {
 	const cache = minutes.length ? ` \u00b7 cache ${low === high ? low : `${low}-${high}`}m` : runs.some((run) => run.lastRequestAt !== undefined) ? ` \u00b7 ${cacheText(0)}` : "";
 	return `${counts.join(paint.fg("dim", " \u00b7 "))}${paint.fg("dim", cache)}`;
 };
-export const membersOf = (files: string): Run[] => {
-	try {
-		return JSON.parse(fs.readFileSync(path.join(files, MEMBERS_FILE), "utf8")) as Run[];
-	} catch {
-		return [];
-	}
-};
+export { membersOf };
 export const elapsed = (ms: number): string => {
 	const seconds = Math.max(0, Math.round(ms / 1000));
 	const pad = (count: number) => String(count).padStart(2, "0");
