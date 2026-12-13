@@ -1,4 +1,4 @@
-// Adds a one-line summary when the agent settles after using tools (tool count, duration, and the tool names when expanded) and hides the settled turn's tool rows, thinking text, text written before a tool call and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
+// Adds a one-line summary when the agent settles after using tools (tool count, duration, token count, and the tool names when expanded) and hides the settled turn's tool rows, thinking text, text written before a tool call and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
 // Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `collapseTurns` from `collapse_turns` under `[pi]` in config.toml (default false, which turns this extension off).
 import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
@@ -6,14 +6,19 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { MouseRegion, Text, truncateToWidth } from "@earendil-works/pi-tui";
+import { formatTokens } from "../core/status.js";
+import { usageTokens } from "../pi-context/tokens.ts";
 import { installedSetting } from "../pi-context/installed.ts";
 
 const ENTRY_TYPE = "collapse-turns";
 
-type Summary = { tools: string[]; toolCallIds?: string[]; ms: number };
+type Summary = { tools: string[]; toolCallIds?: string[]; ms: number; tokens?: number };
 type Block = { type: string; text?: string };
 type ToolRenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
-type Message = { role: string; toolName?: string; toolCallId?: string; content?: Block[] | string };
+type Message = { role: string; toolName?: string; toolCallId?: string; content?: Block[] | string; usage?: Usage };
+type Usage = { totalTokens?: number; input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
+
+const tokensOf = (usage: Usage | undefined) => (usage ? usageTokens(usage) : 0);
 
 const textOf = (content: Message["content"]) =>
 	typeof content === "string" ? content : (content ?? []).flatMap((block) => (block.type === "text" && block.text ? [block.text] : [])).join("\n");
@@ -24,6 +29,7 @@ function summarise(messages: Message[], ms: number): Summary {
 		tools: results.map((message) => message.toolName ?? ""),
 		toolCallIds: results.flatMap((message) => (message.toolCallId ? [message.toolCallId] : [])),
 		ms,
+		tokens: messages.reduce((sum, message) => sum + (message.role === "assistant" ? tokensOf(message.usage) : 0), 0),
 	};
 }
 
@@ -57,8 +63,8 @@ function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: st
 	};
 }
 
-function summaryLines(tools: string[], ms: number, isOpen: boolean, theme: Theme): string[] {
-	const head = [`${isOpen ? "\u25be" : "\u25b8"} ${tools.length} tool${tools.length === 1 ? "" : "s"}`, `${Math.round(ms / 1000)}s`].join(" \u00b7 ");
+function summaryLines(tools: string[], ms: number, tokens: number | undefined, isOpen: boolean, theme: Theme): string[] {
+	const head = [`${isOpen ? "\u25be" : "\u25b8"} ${tools.length} tool${tools.length === 1 ? "" : "s"}`, `${Math.round(ms / 1000)}s`, ...(!isOpen && tokens ? [`${formatTokens(tokens)} tokens`] : [])].join(" \u00b7 ");
 	return [theme.fg("dim", head), ...(isOpen && tools.length ? [theme.fg("dim", `  ${tools.join(", ")}`)] : [])];
 }
 
@@ -120,9 +126,9 @@ export default function (pi: ExtensionAPI) {
 	);
 
 	pi.registerEntryRenderer<Summary>(ENTRY_TYPE, (entry, { expanded }, theme) => {
-		const { tools, ms, toolCallIds = [] } = entry.data ?? { tools: [], ms: 0 };
+		const { tools, ms, tokens, toolCallIds = [] } = entry.data ?? { tools: [], ms: 0 };
 		const render = (width: number) =>
-			summaryLines(tools, ms, expanded || toolCallIds.some((id) => open.has(id)), theme).map((line) => truncateToWidth(line, width));
+			summaryLines(tools, ms, tokens, expanded || toolCallIds.some((id) => open.has(id)), theme).map((line) => truncateToWidth(line, width));
 		return new MouseRegion({ render, invalidate: () => {} }, (event) => {
 			if (event.type !== "click" || event.button !== "left" || !ui) return undefined;
 			for (const id of toolCallIds) {

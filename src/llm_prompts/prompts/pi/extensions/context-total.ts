@@ -9,7 +9,7 @@ import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@e
 import { coldSessionFilesOf, forkRegistry, isLive, type Run } from "./pi-context/registry.ts";
 import { detach } from "./core/detached.js";
 import { entriesOf } from "./pi-context/branch.ts";
-import { bytesToTokens, utf8Bytes } from "./pi-context/tokens.ts";
+import { bytesToTokens, usageTokens, utf8Bytes } from "./pi-context/tokens.ts";
 import { membersOf } from "./pi-context/live-view.ts";
 import { cacheRates, formatCacheRates, type CacheRates } from "./pi-context/usage/cache-rate.ts";
 import { PACE_EVENT, trackGrowth, type PaceSample } from "./pi-context/pace/note.ts";
@@ -98,18 +98,14 @@ function resetScan(scan: Scan): void {
 	Object.assign(scan, createScan(scan.ownerId, scan.since));
 }
 
-function tokensOf(usage: Usage): number {
-	return usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
-}
-
 function validUsage(message: NonNullable<Entry["message"]>): number {
 	if (message.role !== "assistant" || message.stopReason === "aborted" || message.stopReason === "error" || !message.usage) return 0;
-	return tokensOf(message.usage);
+	return usageTokens(message.usage);
 }
 
 function addUsage(scan: Scan, usage: Usage | undefined): void {
 	if (!usage) return;
-	scan.usage.tokens += tokensOf(usage);
+	scan.usage.tokens += usageTokens(usage);
 	scan.usage.cost += usage.cost?.total ?? 0;
 }
 

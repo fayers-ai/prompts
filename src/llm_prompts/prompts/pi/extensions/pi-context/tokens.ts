@@ -10,3 +10,6 @@ export const bytesPerToken = (): number => (cached ??= installedOr("bytesPerToke
 export const utf8Bytes = (text: string): number => Buffer.byteLength(text, "utf8");
 /** The estimated token count of `bytes` UTF-8 bytes. */
 export const bytesToTokens = (bytes: number): number => Math.ceil(bytes / bytesPerToken());
+/** The token count of one usage record: its `totalTokens`, else the sum of its parts. */
+export const usageTokens = (usage: { totalTokens?: number; input?: number; output?: number; cacheRead?: number; cacheWrite?: number }): number =>
+	usage.totalTokens || (usage.input ?? 0) + (usage.output ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
