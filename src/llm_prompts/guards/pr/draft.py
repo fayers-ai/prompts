@@ -41,6 +41,11 @@ def _names(words: list[str], checkout: Path | None) -> set[str]:
     return set(re.findall(r"github\.com[:/][^/\s]+/([^/\s]+?)(?:\.git)?\s", remotes))
 
 
+def in_managed_repo(words: list[str], checkout: Path | None) -> bool:
+    """Return whether the --repo value, else a remote, names a managed repo."""
+    return bool(_names(words, checkout) & _MANAGED)
+
+
 def ready_block(words: list[str], checkout: Path | None) -> str | None:
     """Return the block for `gh pr create` words opening a managed PR ready."""
     draft = False
@@ -49,4 +54,4 @@ def ready_block(words: list[str], checkout: Path | None) -> str | None:
             draft = True
         elif word == "--draft=false":
             draft = False
-    return None if draft or not _names(words, checkout) & _MANAGED else _BLOCK
+    return None if draft or not in_managed_repo(words, checkout) else _BLOCK

@@ -6,10 +6,13 @@ import logging
 from typing import TYPE_CHECKING
 
 import pytest
+from support.git_repo import git
 
 from llm_prompts.guards.pr.contribute import ContributeGuard
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from cline_hooks.core.plugin import HookResult
 
 
@@ -144,3 +147,22 @@ def test_main_session_sync_apply_allowed() -> None:
 def test_child_env_sync_apply_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PI_CONTEXT_CHILD", "1")
     assert _guard("llm-prompts contribute sync --apply") is not None
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize(
+    "command", ["gh pr ready 3", "gh pr merge 3 --auto --squash", "gh pr ready"]
+)
+def test_blocks_ready_in_a_fork_clone_of_a_registered_repo(
+    command: str, tmp_path: Path
+) -> None:
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "remote", "add", "origin", "https://github.com/alice/prompts.git")
+    result = ContributeGuard().on_hook(
+        "PreShell",
+        logger=logging.getLogger("test"),
+        command=command,
+        workspace_roots=[str(tmp_path)],
+    )
+    assert result
+    assert "contribute ready" in (result.block or "")

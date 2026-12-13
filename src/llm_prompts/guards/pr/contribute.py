@@ -97,9 +97,21 @@ def contribute_block(command: ParsedCommand, cwd: str) -> str | None:
     if command.name != "gh" or not (found := _action(command)):
         return None
     action, repo = found
+    from llm_prompts.guards.pr.draft import in_managed_repo
+
+    api_repo = repo
     repo = repo or _repo_of(command, cwd)
-    if (repo or "").partition("/")[0] != OWNER:
+    owned = (repo or "").partition("/")[0] == OWNER
+    from_fork = (
+        not owned
+        and action == "ready"
+        and not api_repo
+        and not _flag_values(command.words, {"-R", "--repo"})
+        and in_managed_repo(command.words, Path(cwd))
+    )
+    if not owned and not from_fork:
         return None
+    repo = repo or "<owner>/<repo>"
     use = contribute_command(action, str(repo))
     return (
         f"MUST NOT use `gh` to {action} a PR in {repo}. MUST run `{use}`,"
