@@ -393,6 +393,26 @@ class TestExternalRepoWrites:
         )
         assert bool(result and result.block) is blocked
 
+    @pytest.mark.parametrize(
+        ("field", "blocked"),
+        [
+            ("-fi=I_kwDOzyxwvu98", True),
+            ("-Fi=I_kwDOzyxwvu98", True),
+            ("--field=i=I_kwDOzyxwvu98", True),
+            ("--raw-field=i=I_kwDOzyxwvu98", True),
+            ("-fi=I_kwDOabcdef12", False),
+        ],
+    )
+    def test_graphql_mutation_checks_node_ids_in_attached_fields(
+        self, monkeypatch: pytest.MonkeyPatch, field: str, blocked: bool
+    ) -> None:
+        repos = {"I_kwDOabcdef12": "mine/prompts", "I_kwDOzyxwvu98": "acme/other"}
+        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        result = corrected(
+            f"gh api graphql -f query='mutation($i:ID!){{closeIssue(input:{{issueId:$i}}){{clientMutationId}}}}' {field}"
+        )
+        assert bool(result and result.block) is blocked
+
     def test_blocks_a_graphql_mutation_with_an_inline_foreign_node_id(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -575,7 +595,13 @@ class TestExternalRepoWrites:
 
     @pytest.mark.parametrize(
         "extra",
-        ["-F body=@mutation.graphql", "--input body.json", "--input=body.json"],
+        [
+            "-F body=@mutation.graphql",
+            "-Fbody=@mutation.graphql",
+            "--field=body=@mutation.graphql",
+            "--input body.json",
+            "--input=body.json",
+        ],
     )
     def test_blocks_a_graphql_mutation_with_a_field_from_a_file(
         self, monkeypatch: pytest.MonkeyPatch, extra: str
