@@ -34,6 +34,7 @@ from .commands.sources import (
     _print_parked_state as _print_parked_state,
     _print_sources,
     _run_extension_factory_check as _run_extension_factory_check,
+    _run_template_lint_check as _run_template_lint_check,
     _run_size_check as _run_size_check,
     _size_guard_roots as _size_guard_roots,
 )
@@ -302,6 +303,7 @@ def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
         with run.exit_outcome("check_failed"):
             _run_size_check()
             _run_extension_factory_check()
+            _run_template_lint_check()
     elif args.command == "dev" and args.dev_command == "size-report":
         from .size.report import build_report
 

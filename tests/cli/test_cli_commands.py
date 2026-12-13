@@ -24,18 +24,22 @@ class TestCheckSubcommand:
             patch("sys.argv", ["llm-prompts", *argv]),
             patch("llm_prompts.cli._run_size_check") as mock_check,
             patch("llm_prompts.cli._run_extension_factory_check"),
+            patch("llm_prompts.cli._run_template_lint_check") as mock_lint,
         ):
             main()
         mock_check.assert_called_once_with()
+        mock_lint.assert_called_once_with()
 
     def test_check_dispatches_to_run_extension_factory_check(self) -> None:
         with (
             patch("sys.argv", ["llm-prompts", "dev", "check"]),
             patch("llm_prompts.cli._run_size_check"),
             patch("llm_prompts.cli._run_extension_factory_check") as mock_check,
+            patch("llm_prompts.cli._run_template_lint_check") as mock_lint,
         ):
             main()
         mock_check.assert_called_once_with()
+        mock_lint.assert_called_once_with()
 
 
 class TestHelp:

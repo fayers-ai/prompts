@@ -69,6 +69,7 @@ from llm_prompts.render.template import (
     _read_text,
     _scoped_paths,
     clear_read_cache,
+    skill_render_variables,
     env_set,
     frontmatter_list,
     load_vars,
@@ -1940,7 +1941,7 @@ def _materialize_builtin_skill(
     raw = _read_text(skill_md)
     variables = {
         **_builtin_skill_vars(vars_path),
-        "SKILL_DIR": str(dest.absolute()),
+        **skill_render_variables(str(dest.absolute())),
     }
     try:
         substituted = tag_internal_skill(
