@@ -164,7 +164,7 @@ SETTINGS = (
             "test=test",
             "chore=chore",
         ),
-        "`prefix=type` pairs that give a pi fork on a branch its task type for the ETA. A branch segment that is a prefix, or starts with it and a dash, such as `x/fix-foo`, gives the type. Empty turns branch types off.",
+        "`prefix=type` pairs that give a fork on a branch its task type for the ETA. A branch segment that is a prefix, or starts with it and a dash, such as `x/fix-foo`, gives the type. Empty turns branch types off.",
         rendered=False,
     ),
     Setting(
