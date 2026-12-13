@@ -79,7 +79,8 @@ A node's only tests - write no others. Each criterion:
 ## Autonomy check
 
 {% if AGENT == "pi" %}
-- MUST run one cold-worker `fork` per node (`agent` `surveyor@haiku`), given only its brief file (`focus.py briefs <dir> --out <folder>`).
+- MUST run one cold-worker `fork` per node (`agent` `surveyor@haiku`), given only its brief file (`focus.py briefs <dir> --out <folder>`) and the text of `{{SKILL_DIR}}/judge-rules.md`.
+  Its reply MUST be the bare line `YES` or `NO`, then one blocker per line.
 {% else %}
 - MUST give each node a fresh `eagle-vision-checker-haiku-low` with only its brief file (`focus.py briefs <dir> --out <folder>`).
 - {% if TOOL_WORKFLOW %}With {{TOOL_WORKFLOW}}, MUST run `autonomy-check.js` as `{{ TOOL_WORKFLOW_SCRIPT }}`, paths as `args`,
@@ -97,7 +98,7 @@ A node's only tests - write no others. Each criterion:
   (`probeOnly` before wave 1).
 {% endif %}
 - Build steps go in `<dir>/build.sh`, overriding the script's `HOOKS`.
-- MUST fix each escalation (asking the user what only they decide), then `resume: true`.
+- MUST fix each escalation (asking the user what only they decide), then {% if AGENT == "pi" %}`fork_resume` the fork{% else %}`resume: true`{% endif %}.
 - MUST check running waves every 5 min and
   {% if AGENT == "pi" %}run `compact_now` every 3-4 waves or on a `[session]` note{% else %}hand off to a new lead every 3-4 waves or before 300k context{% endif %}.
 - Last, agents MUST run Constraints' post-build steps, `tidy-code` new source and tests, then review and fix the diff (max 2 rounds, rest to user).

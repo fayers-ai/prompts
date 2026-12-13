@@ -6,3 +6,13 @@
 - A writer MUST mark a checkpoint, commit its tests, rewind to the mark with a summary naming the test commit, then build.
   The gate MUST run `focus.py tests <node> --commit <sha>` and fail where test files changed since.
 - `focus.py gate` and `tests` print `<PREFIX>_ESCALATE` after 2 failed rounds. The fork MUST then stop and escalate.
+- The team MUST run `focus.py waves <dir>` to list the wave's nodes.
+  Before wave 1 it MUST run `focus.py probe <dir> [sub] --wave N --stamp S --worktree <path>`.
+- The base fork MUST start cold as `worker@sonnet`. Each node writer forks `from` it with role writer.
+- A writer MUST run `focus.py start <plan> <node>` before it builds.
+  It MUST gate with `focus.py gate <dir> <node> --wave N --stamp S --worktree <writer worktree> --attempt N`.
+  `--worktree` skips the add and sync steps. A pass prints `GATE_PASS <sha>`.
+- Writers land on the team's branch, not by a merge step. `EV_TARGET` in `hooks.sh` MUST name that branch.
+- Before landing, the team MUST run `focus.py checks <plan> base --wave N --stamp S --touched d1,d2`.
+  After landing, it MUST run `checks <plan> wave-build ...` and `checks <plan> cw-<dir> ...` per touched dir.
+  Each prints `CHECK_OK` or `CHECK_FAIL`.
