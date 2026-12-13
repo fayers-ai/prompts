@@ -536,9 +536,18 @@ describe("tool watchers", () => {
 		const { turn, note } = await load(distill, false, undefined, work);
 		await turn("add a dark mode toggle");
 		const shown = (await settle(note))!;
-		assert.match(shown, /- new work: "add a dark mode toggle"/);
+		assert.doesNotMatch(shown, /new work/);
 		const { argv } = JSON.parse(fs.readFileSync(record, "utf8"));
 		assert.match(argv.at(-1), /Findings:\n[^]*new work: "add a dark mode toggle"/);
+	});
+
+	test("never shows the lead new work when distill is off", async () => {
+		const work = JSON.stringify({ memory_candidates: [{ quote: "always use uv", confidence: 0.9 }], new_work: [{ quote: "add a dark mode toggle", confidence: 0.9 }] });
+		const { turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", memoryDistill: false }, false, undefined, work);
+		await turn("add a dark mode toggle");
+		const shown = (await settle(note, /memory candidate/))!;
+		assert.match(shown, /- memory candidate: "always use uv"/);
+		assert.doesNotMatch(shown, /new work/);
 	});
 
 	test("keeps the memory candidates and notes the failure when the distill child fails", async () => {

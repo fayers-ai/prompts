@@ -265,8 +265,11 @@ function queued(cwd: string, watcher: Watcher, found: string[]) {
 	return true;
 }
 
-/** A call without its new work findings: a fork's own task is not new work for the lead. */
-const withoutNewWork = (call: WatcherCall): WatcherCall => ({ ...call, found: Object.fromEntries(Object.entries(call.found).map(([name, found]) => [name, found.filter(({ kind }) => kind !== "new_work")])) });
+/** A watcher's finding lines without the kinds only its follow-up watcher gets. */
+function withoutFollowUpOnly(watcher: Watcher, found: string[]) {
+	const hidden = (watcher.followUpOnly ?? []).map((kind) => `- ${watcher.kinds.find(([key]) => key === kind)?.[1] ?? kind}:`);
+	return found.filter((line) => !hidden.some((prefix) => line.startsWith(prefix)));
+}
 
 /** Sends each lead user turn's delta in the background to each watcher that is on, one call per model, shows each call's findings in the UI, and sends them to the lead as a session message, waking an idle lead for a finding of a watcher that wakes. */
 function watchTurns(pi: ExtensionAPI) {
@@ -288,8 +291,8 @@ function watchTurns(pi: ExtensionAPI) {
 
 	/** Keeps a watcher's finding lines, shows them in the UI and returns them. */
 	const keep = (ctx: ExtensionContext, watcher: Watcher, found: string[], fork?: string) => {
-		const lines = fork ? found.map((line) => `fork ${fork}: ${line}`) : found;
-		if (watcher.dry || queued(ctx.cwd, watcher, found)) return lines;
+		const lines = withoutFollowUpOnly(watcher, found).map((line) => (fork ? `fork ${fork}: ${line}` : line));
+		if (watcher.dry || queued(ctx.cwd, watcher, withoutFollowUpOnly(watcher, found))) return lines;
 		findings.push(...lines, ...(lines.length && watcher.act ? [watcher.act] : [])); wakes ||= watcher.wakes && lines.length > 0; held ||= watcher.name === "yappiness" && lines.length > 0;
 		if (lines.length && ctx.hasUI) ctx.ui.notify([`${watcher.label} flagged:`, ...lines].join("\n"), "warning");
 		return lines;
@@ -304,7 +307,7 @@ function watchTurns(pi: ExtensionAPI) {
 	};
 
 	/** Asks each call's watchers about a turn or user message and keeps their findings. */
-	const ask = (ctx: ExtensionContext, calls: ReturnType<typeof callsFor>, turn: string, fork?: string) => Promise.all(calls.map((call) => askTurn(pi, ctx, budgets, call, turn).then((results) => { for (const { watchers: group, call: result, retried } of results) take(ctx, group, fork ? withoutNewWork(result) : result, retried, turn, fork); budgets.refresh(ctx); })));
+	const ask = (ctx: ExtensionContext, calls: ReturnType<typeof callsFor>, turn: string, fork?: string) => Promise.all(calls.map((call) => askTurn(pi, ctx, budgets, call, turn).then((results) => { for (const { watchers: group, call: result, retried } of results) take(ctx, group, result, retried, turn, fork); budgets.refresh(ctx); })));
 	/** Sends the delta up to the last settle when a user message came before it and no call is running, then checks again once the calls end. */
 	const check = (ctx: ExtensionContext, block = false): Promise<void> | void => {
 		if (inFlight) return;
