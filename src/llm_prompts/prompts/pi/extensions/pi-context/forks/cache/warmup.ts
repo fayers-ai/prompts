@@ -49,3 +49,6 @@ export const resumeKey = (files: string, cold: boolean): string | undefined => {
 	const key = cold ? (fieldOf(files, STUB_PREFIX_FILE, prefix) ?? fieldOf(files, "handshake.json", (json) => json.cacheKey)) : fieldOf(files, LEAD_PREFIX_FILE, prefix);
 	return key === undefined ? undefined : createHash("sha256").update(JSON.stringify(["resume", cold, key])).digest("hex");
 };
+
+/** The warm-up key of a fresh cold worker: the inputs of its prompt prefix. Its directory is left out, as the prompt names none. */
+export const coldKey = (model: string, role: string, skills: unknown, route: unknown): string => JSON.stringify([model, role, skills, route]);
