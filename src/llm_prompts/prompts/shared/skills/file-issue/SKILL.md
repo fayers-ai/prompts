@@ -7,7 +7,8 @@ description: File an issue in a repo's tracker, with or without the user's appro
 
 - An issue body MUST paraphrase the user's goal. It MUST NOT quote the user's chat messages.
 - MUST NOT file outside the user's own repos, as the `verify-before-acting` rule defines them, unless the user says to for that item.
-- Before filing, MUST search the tracker's open issues for a duplicate or a parent. A duplicate gets no new issue.
+- Before filing, MUST search the tracker for a duplicate or a parent.
+  Search open and closed issues and open and merged PRs, with several keyword variants, not one phrase. A duplicate gets no new issue.
 - A tracking issue for work you do in one of the user's own repos that is opted in MUST be filed without asking, then reported.
   A repo is opted in only where memory's `user-preferences/tracking-issue-opt-in` entity names it or its owner. Find that entity with `search_all_projects`, as it may live in any project.
   File it in the tracker the repo or memory names, else in the repo host's issues.
