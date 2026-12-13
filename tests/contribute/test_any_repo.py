@@ -15,6 +15,7 @@ from support.contribute_patch import patch_contribute
 from llm_prompts import cli
 from llm_prompts.git import worktrees
 from llm_prompts.github import contribute
+from llm_prompts.github.contribute.update import ready_body_problem
 
 TEMPLATE = "## What\n\n<!-- What changed. -->\n\n## Why\n\n<!-- Why it changed. -->\n"
 REPO_ROOT = Path(__file__).parents[2]
@@ -294,3 +295,36 @@ def test_open_uses_the_built_body_when_the_base_has_no_pr_template(
     body = open_pr.call_args.args[4]
     assert "- fix(ci): keep the label" in body
     assert "## Why\n\nStalls." in body
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize(
+    "dropped",
+    [[".github"], [".github/PULL_REQUEST_TEMPLATE.md"], [".github/pr-body.json"]],
+)
+@pytest.mark.parametrize(
+    ("why", "problem"), [("Stalls.", ""), ("", "section Why is empty")]
+)
+def test_ready_checks_the_body_against_the_pr_head_when_the_base_lacks_pr_files(
+    checkout: Path, why: str, problem: str, dropped: list[str]
+) -> None:
+    _git(checkout, "switch", "-q", "main")
+    _git(checkout, "rm", "-rq", *dropped)
+    _git(checkout, "commit", "-qm", "drop the PR files")
+    _git(checkout, "push", "-q", "origin", "main")
+    _git(checkout, "switch", "-q", "fix")
+    _git(checkout, "rebase", "-q", "main")
+    _git(checkout, "checkout", "main~1", "--", *dropped)
+    _git(checkout, "commit", "-qm", "chore: add the PR files")
+
+    def gh(argv: list[str], _cwd: Path) -> str:
+        if argv[:3] == ["gh", "pr", "view"]:
+            return {"body": f"## What\n\nx\n\n## Why\n\n{why}\n", "headRefOid": "fix"}[
+                argv[argv.index("--json") + 1]
+            ]
+        path = argv[-1].split("/contents/")[1].split("?")[0]
+        return _git(checkout, "show", f"fix:{path}")
+
+    with patch("llm_prompts.github.contribute.update._run_with_retries", gh):
+        result = ready_body_problem(checkout, "o", "ci", 7)
+    assert (problem in result) if problem else result == ""
