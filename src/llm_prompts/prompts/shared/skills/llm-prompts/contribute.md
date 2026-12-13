@@ -5,13 +5,13 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 - MUST open every PR as a draft until review is clean, and make a ready PR a draft before pushing to it (`sync --apply` does, else `ready --undo`).
   MUST NOT request reviewers unasked.
 - MUST NOT rewrite an approved PR's commits. New work MUST get its own commit and PR.
-- MUST get different-model review and fix notes until re-review has none, reply to and resolve each addressed thread,
+- MUST get different-model review and fix notes until re-review has none, reply to and resolve each addressed thread (start each reply with `[LLM]`),
   then MUST run `contribute ready --tool NAME N --tier TIER` without waiting for CI. It sets squash auto-merge and `review:<tier>`.
   It refuses failed CI, `blocked*` labels but `blocked:dependencies`, and open threads the repo requires resolved. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
 - MUST use `--tier agent` by default. MUST use `--tier human` on the `edit.md` section 7 criteria, and MUST ready a `review:human` PR that way, never leave it a draft.
   Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless a human tier is set.
-  Copilot reviews only ready human-tier PRs, so MUST NOT wait for it on a draft or agent-tier PR.
+  MUST NOT wait for Copilot on a draft or agent-tier PR.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open` plus `--closes N` per closed issue.
 {% if AGENT != "pi" %}
 - `watch gh-pr` MUST add `--until comments`, and on ready PRs `--until blocked`.
