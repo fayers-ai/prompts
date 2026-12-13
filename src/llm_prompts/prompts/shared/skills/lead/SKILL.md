@@ -71,6 +71,7 @@ description: Run a pipeline of delegates that each own one change from request t
 {% if AGENT == "pi" %}
   - `failed CI`, `has new comments`, `is blocked`, `has a merge conflict` or `left the merge queue` -> resume the owner that replied for the PR's branch (`fork_resume` with a task).
     MUST NOT act where that owner still runs. With none, start a new owner that checks out the pushed branch itself.
+    On a flagged-PR note naming a `fork_resume`, MUST run it in the same turn. With none, start a new fork for the PR. MUST NOT wait for the user.
 {% endif %}
   - {% if AGENT == "pi" %}`had CI cancelled`{% else %}`ci=cancelled`{% endif %} -> `gh run rerun <id>` for each run from `gh run list --commit <head> --status cancelled`.
   - `merged` -> delete the branch, and have the owner of each change based on it rebase that change per step 6.
