@@ -90,6 +90,7 @@ from llm_prompts.render.template import (
 )
 from llm_prompts.size.prompt_lint import CHECKS
 from .dirs import build_dirs
+from .pi_shadow import nearest_pi_version, repoint_shadowing_pi
 from .permissions import (
     _claude_default_permissions as _claude_default_permissions,
     _seed_claude_permissions,
@@ -4273,7 +4274,12 @@ def _pi_package_version(manifest: Path) -> str:
     """Return the version in the pi package.json ``manifest``, or "" if it is not one."""
     if not manifest.is_file():
         return ""
-    package = json.loads(_read_text(manifest))
+    try:
+        package = json.loads(_read_text(manifest))
+    except ValueError:
+        return ""
+    if not isinstance(package, dict):
+        return ""
     return str(package.get("version", "")) if package.get("name") == _PI_PACKAGE else ""
 
 
@@ -4285,11 +4291,8 @@ def _path_pi_version(launcher: Path) -> str:
     reads ``current-version``. A pi anywhere else has no known version.
     """
     resolved = launcher.resolve()
-    for parent in resolved.parents:
-        if (parent / "package.json").is_file():
-            if version := _pi_package_version(parent / "package.json"):
-                return version
-            break
+    if version := nearest_pi_version(resolved, _pi_package_version):
+        return version
     version_file = _pi_agent_dir() / "install" / "current-version"
     managed = resolved.is_relative_to(
         _pi_agent_dir().resolve()
@@ -4337,6 +4340,9 @@ def _sync_pi_version(sources: Iterable[str]) -> None:
     pinned version. Any other pi runs ``pi update --self``, which installs the
     latest release.
 
+    A symlink launcher on PATH that resolves into a pi package is first
+    repointed to the managed pi. The warning below covers every other launcher.
+
     A version is only reported for the pi that ``pi`` on PATH resolves to. Where
     that is not the npm install under the pi agent directory, a warning names the
     pi that runs and the PATH fix.
@@ -4358,7 +4364,18 @@ def _sync_pi_version(sources: Iterable[str]) -> None:
     launcher = Path(which)
     npm_dir = _pi_package_dir(_PI_PACKAGE)
     npm_version = _pi_package_version(npm_dir / "package.json")
-    if npm_version and not launcher.resolve().is_relative_to(npm_dir.resolve()):
+    shadowed = bool(npm_version) and not launcher.resolve().is_relative_to(
+        npm_dir.resolve()
+    )
+    if shadowed and repoint_shadowing_pi(
+        launcher,
+        npm_dir,
+        _pi_agent_dir() / "npm" / "node_modules" / ".bin" / "pi",
+        _pi_package_version,
+    ):
+        clear_read_cache()
+        shadowed = not launcher.resolve().is_relative_to(npm_dir.resolve())
+    if shadowed:
         path_version = _path_pi_version(launcher) or "unknown version"
         wants = f", wants {pinned}" if pinned and pinned != npm_version else ""
         npm_bin = _pi_agent_dir() / "npm" / "node_modules" / ".bin"

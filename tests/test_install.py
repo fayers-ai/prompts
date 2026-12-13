@@ -3365,6 +3365,140 @@ class TestPiVersionDrift:
         )
         assert not re.search(r"#\d", err)
 
+    def test_repoints_a_symlink_launcher_that_shadows_the_npm_install(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        set_root(tmp_path)
+        package = self._write_npm_install(tmp_path, "1.2.0")
+        bin_dir = tmp_path / ".pi" / "agent" / "npm" / "node_modules" / ".bin"
+        bin_dir.mkdir()
+        (bin_dir / "pi").symlink_to(package / "dist" / "cli.js")
+        old = tmp_path / "old-pkg"
+        old.mkdir()
+        (old / "package.json").write_text(
+            json.dumps({"name": "@earendil-works/pi-coding-agent", "version": "1.0.0"}),
+            encoding="utf-8",
+        )
+        (old / "cli.js").write_text("", encoding="utf-8")
+        launcher = self._launcher(tmp_path, monkeypatch, old / "cli.js")
+
+        _sync_pi_version(["npm:@earendil-works/pi-coding-agent@1.2.0"])
+
+        assert launcher.is_symlink()
+        assert launcher.resolve() == (package / "dist" / "cli.js").resolve()
+        captured = capsys.readouterr()
+        assert "runs instead of" not in captured.err
+        assert "Repointed" in captured.err + captured.out
+
+    def _launcher(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: Path
+    ) -> Path:
+        launcher = tmp_path / "bin" / "pi"
+        launcher.parent.mkdir()
+        launcher.symlink_to(target)
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+        monkeypatch.setattr(
+            "llm_prompts.install.shutil.which",
+            lambda command: str(launcher) if command == "pi" else None,
+        )
+        return launcher
+
+    def test_does_not_repoint_a_symlink_to_something_that_is_not_pi(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        set_root(tmp_path)
+        package = self._write_npm_install(tmp_path, "1.2.0")
+        bin_dir = tmp_path / ".pi" / "agent" / "npm" / "node_modules" / ".bin"
+        bin_dir.mkdir()
+        (bin_dir / "pi").symlink_to(package / "dist" / "cli.js")
+        other = tmp_path / "other.js"
+        other.write_text("", encoding="utf-8")
+        launcher = self._launcher(tmp_path, monkeypatch, other)
+
+        _sync_pi_version(["npm:@earendil-works/pi-coding-agent@1.2.0"])
+
+        assert launcher.resolve() == other.resolve()
+        assert "runs instead of" in capsys.readouterr().err
+
+    def test_does_not_repoint_a_nested_non_pi_package_under_a_pi_dir(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        set_root(tmp_path)
+        package = self._write_npm_install(tmp_path, "1.2.0")
+        bin_dir = tmp_path / ".pi" / "agent" / "npm" / "node_modules" / ".bin"
+        bin_dir.mkdir()
+        (bin_dir / "pi").symlink_to(package / "dist" / "cli.js")
+        old = tmp_path / "old-pkg"
+        nested = old / "node_modules" / "other"
+        nested.mkdir(parents=True)
+        (old / "package.json").write_text(
+            json.dumps({"name": "@earendil-works/pi-coding-agent", "version": "1.0.0"}),
+            encoding="utf-8",
+        )
+        (nested / "package.json").write_text("{not json", encoding="utf-8")
+        (nested / "cli.js").write_text("", encoding="utf-8")
+        launcher = self._launcher(tmp_path, monkeypatch, nested / "cli.js")
+
+        _sync_pi_version(["npm:@earendil-works/pi-coding-agent@1.2.0"])
+
+        assert launcher.resolve() == (nested / "cli.js").resolve()
+
+    def test_does_not_repoint_a_regular_file_launcher(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        set_root(tmp_path)
+        package = self._write_npm_install(tmp_path, "1.2.0")
+        bin_dir = tmp_path / ".pi" / "agent" / "npm" / "node_modules" / ".bin"
+        bin_dir.mkdir()
+        (bin_dir / "pi").symlink_to(package / "dist" / "cli.js")
+        launcher = tmp_path / "bin" / "pi"
+        launcher.parent.mkdir()
+        launcher.write_text("", encoding="utf-8")
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+        monkeypatch.setattr(
+            "llm_prompts.install.shutil.which",
+            lambda command: str(launcher) if command == "pi" else None,
+        )
+
+        _sync_pi_version(["npm:@earendil-works/pi-coding-agent@1.2.0"])
+
+        assert not launcher.is_symlink()
+        assert "runs instead of" in capsys.readouterr().err
+
+    def test_does_not_repoint_when_the_managed_pi_launcher_is_missing(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        set_root(tmp_path)
+        self._write_npm_install(tmp_path, "1.2.0")
+        old = tmp_path / "old-pkg"
+        old.mkdir()
+        (old / "package.json").write_text(
+            json.dumps({"name": "@earendil-works/pi-coding-agent", "version": "1.0.0"}),
+            encoding="utf-8",
+        )
+        (old / "cli.js").write_text("", encoding="utf-8")
+        launcher = self._launcher(tmp_path, monkeypatch, old / "cli.js")
+
+        _sync_pi_version(["npm:@earendil-works/pi-coding-agent@1.2.0"])
+
+        assert launcher.resolve() == (old / "cli.js").resolve()
+        assert "runs instead of" in capsys.readouterr().err
+
     def test_reports_no_version_when_no_pi_is_on_path(
         self,
         tmp_path: Path,
