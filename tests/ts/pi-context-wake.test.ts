@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { collapseDigest, digestLine, wakeReason, writerNote, writerPrs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/wake.ts";
+import { withResumeHint } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/resume-hint.ts";
 
 const run = (patch: Partial<Run> = {}): Run => ({ id: "a", name: "scan", role: "reader", state: "done", task: "t", outcome: "done", ref: "rc-fork-scan", startedAt: 1, ...patch });
 
@@ -114,5 +115,14 @@ describe("collapseDigest", () => {
 				"<customMessageText>scan <success>done<dim> \u00b7 2 running",
 			].join("\n"),
 		);
+	});
+});
+
+describe("withResumeHint", () => {
+	test("names the one fork that staffs a flagged ask and its fork_resume call", () => {
+		const runs = [run({ name: "fixer", work: "ASK-1" })];
+		const note = withResumeHint("work: ASK-1: ci failed.", runs);
+		assert.match(note, /fork_resume\(\{ name: "fixer"/);
+		assert.equal(withResumeHint("work: ASK-2: ci failed.", runs), "work: ASK-2: ci failed.");
 	});
 });
