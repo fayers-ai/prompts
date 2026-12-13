@@ -389,6 +389,15 @@ describe("work link approval wake", () => {
 		assert.deepEqual(applyStates([link], read(["open"])).woke, []);
 		assert.deepEqual(applyStates([link], read(["open"])).woke, []);
 	});
+
+	test("a user-approval event for a PR an open ask pins gives no wake line", () => {
+		const link: Link = { ref: "acme/widgets#5", kind: "pr", events: ["open"] };
+		const pinned = ["acme/widgets#5"];
+		applyStates([link], read(["open", "user-approval abc1234"]), [], pinned);
+		const { woke, urgent } = applyStates([link], read(["open", "user-approval abc1234"]), [], pinned);
+		assert.deepEqual(woke, []);
+		assert.equal(urgent, false);
+	});
 });
 
 describe("clickable links", () => {
