@@ -4,25 +4,19 @@
 
 const LABELS = { spent: "spent", off: "off", blocked: "blocked", dry: "dry run", on: "on" };
 
-/** @param {FooterRow} row */
-const entry = ({ name, state, running, spent, found }) => {
-	const parts = [name, running ? "running" : state === "on" ? "" : LABELS[state], found ? `${found} found` : "", spent >= 0.005 ? `$${spent.toFixed(2)}` : ""];
-	return parts.filter(Boolean).join(" ");
-};
-
-const MAX_WIDTH = 60;
+/** One short entry: the name with its finding count, or its state when it has none. @param {FooterRow} row */
+const entry = ({ name, state, running, found }) => [name, running ? "running" : found ? String(found) : LABELS[state]].join(" ");
 
 /** @param {FooterRow} row */
 const needsAttention = ({ state, running, found }) => running || found > 0 || state === "spent" || state === "blocked";
 
 /**
- * The footer text listing each watcher that is running, has findings, spent its budget or is blocked, cut to a short width.
+ * The footer text listing each watcher that is running, has findings, spent its budget or is blocked.
  * Undefined when none does, so a quiet setup adds nothing to the footer.
  * @param {FooterRow[]} rows
  */
 export const watcherFooter = (rows) => {
 	const shown = rows.filter((row) => row.state !== "off" && needsAttention(row));
 	if (!shown.length) return undefined;
-	const text = `watchers: ${shown.map(entry).join(", ")}`;
-	return text.length > MAX_WIDTH ? `${text.slice(0, MAX_WIDTH - 3)}...` : text;
+	return `watchers: ${shown.map(entry).join(", ")}`;
 };

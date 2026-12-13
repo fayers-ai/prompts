@@ -16,16 +16,16 @@ const row = (name: string, over: object = {}) => ({ name, state: "on" as "on" | 
 describe("watcherFooter", () => {
 	test("lists each enabled watcher with its state", () => {
 		const text = watcherFooter([row("memory", { running: true }), row("frustration", { spent: 0.0123, found: 2 }), row("work", { state: "dry" })]);
-		assert.equal(text, "watchers: memory running, frustration 2 found $0.01");
+		assert.equal(text, "watchers: memory running, frustration 2");
 	});
 	test("leaves out an off watcher and shows a spent or blocked one", () => {
 		const text = watcherFooter([row("a", { state: "off" }), row("b", { state: "spent", spent: 1 }), row("c", { state: "blocked" })]);
-		assert.equal(text, "watchers: b spent $1.00, c blocked");
+		assert.equal(text, "watchers: b spent, c blocked");
 	});
 	test("omits quiet watchers", () => assert.equal(watcherFooter([row("a"), row("b", { state: "dry" })]), undefined));
-	test("keeps the text within 60 characters", () => {
-		const text = watcherFooter([row("alpha-watcher", { running: true }), row("beta-watcher", { running: true }), row("gamma-watcher", { running: true })]) ?? "";
-		assert.ok(text.length <= 60 && text.endsWith("..."), text);
+	test("never truncates the text", () => {
+		const text = watcherFooter([row("maintenance", { found: 10 }), row("frustration", { found: 7 }), row("memory", { running: true })]);
+		assert.equal(text, "watchers: maintenance 10, frustration 7, memory running");
 	});
 	test("is undefined when no watcher is enabled", () => assert.equal(watcherFooter([row("a", { state: "off" })]), undefined));
 });
@@ -89,7 +89,7 @@ describe("watcher footer in the session", () => {
 		await eventually(() => /\ba running\b/.test(last() ?? ""));
 		release();
 		
-		await eventually(() => /\ba 1 found \$0\.25\b/.test(last() ?? ""));
+		await eventually(() => /^watchers: a 1$/.test(last() ?? ""));
 		
 	});
 	test("refreshes on turn_end, so a state change between calls shows", async () => {

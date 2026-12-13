@@ -1693,6 +1693,9 @@ class TestPiSeedFiles:
         assert starship["format"].startswith("$cwd")
         assert "$model" in starship["format"]
         assert starship["extensionStatuses"]["colorModes"]["context-total"] == "zentui"
+        for token in ("$model", "$tree_cost", "$extensions"):
+            assert token in starship["compactFormat"]
+        assert starship["compactMaxLines"] == 3
         assert starship["format"].index("$context") < starship["format"].index(
             "$tree_context"
         )
