@@ -69,6 +69,7 @@ def test_check_prints_values_with_defaults(
         "quality.max_test_ratio = 3 (default)\n"
         "quality.min_test_ratio_lines = 10 (default)\n"
         "forks.max_readers = 10 (default)\n"
+        "forks.own_base = pushed (default)\n"
         "asks.max_pending = 10 (default)\n"
         "work.max_in_flight = 3 (default)\n"
         "work.own_repos = [] (default)\n"

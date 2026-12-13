@@ -141,6 +141,12 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "forks",
+        "own_base",
+        "pushed",
+        "Where a pi fork writer that gets a branch but no base starts: pushed (the push remote's tip of the current branch, else of the default branch) or local (the local current branch).",
+    ),
+    Setting(
         "asks",
         "max_pending",
         10,

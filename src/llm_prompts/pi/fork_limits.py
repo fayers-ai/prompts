@@ -355,6 +355,7 @@ def fork_limits_json() -> str:
         "afkMaxPendingAsks": configured("afk.max_pending_asks"),
         "maxLive": limit,
         "maxReaders": configured("forks.max_readers"),
+        "ownBase": configured("forks.own_base"),
         "compactTurns": configured("session.compact_turns"),
         "compactMinutes": configured("session.compact_minutes"),
         "compactTokens": configured("session.compact_tokens"),
