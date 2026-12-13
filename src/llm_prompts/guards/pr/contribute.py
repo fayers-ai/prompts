@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from cline_hooks.handlers.commands import ParsedCommand
 
 _PR_OPEN_PATH = re.compile(r"/?repos/([^/]+)/([^/]+)/pulls/?(\?.*)?$")
+_PR_PATH = re.compile(r"/?repos/([^/]+)/([^/]+)/pulls/\d+/?$")
+_UNDRAFT_FIELD = re.compile(r"^draft=false$", re.IGNORECASE)
 _METHOD_FLAGS = {"-X", "--method"}
 _FIELD_FLAGS = {"-f", "-F", "--field", "--raw-field", "--input"}
 
@@ -43,6 +45,15 @@ def _creates_pr_through_api(words: list[str]) -> str | None:
     return f"{paths[0][1]}/{paths[0][2]}" if paths and posts else None
 
 
+def _readies_pr_through_api(words: list[str]) -> str | None:
+    """Return the `owner/name` a `gh api` call patches to `draft=false`, else None."""
+    paths = [m for word in words if (m := _PR_PATH.match(word))]
+    patches = "PATCH" in [m.upper() for m in _flag_values(words, _METHOD_FLAGS)]
+    fields = _flag_values(words, _FIELD_FLAGS - {"--input"})
+    undrafts = any(_UNDRAFT_FIELD.match(field) for field in fields)
+    return f"{paths[0][1]}/{paths[0][2]}" if paths and patches and undrafts else None
+
+
 def _repo_of(command: ParsedCommand, cwd: str) -> str | None:
     """Return the `owner/name` the command targets, from `--repo` or the remotes."""
     from llm_prompts.common.exit_reason import ExitReason
@@ -60,8 +71,10 @@ def _action(command: ParsedCommand) -> tuple[str, str | None] | None:
     """Return the `contribute` subcommand for the call and any API repo, else None."""
     args, words = command.args, command.words
     if args[:1] == ["api"]:
-        repo = _creates_pr_through_api(words)
-        return ("open", repo) if repo else None
+        if repo := _creates_pr_through_api(words):
+            return "open", repo
+        repo = _readies_pr_through_api(words)
+        return ("ready", repo) if repo else None
     if args[:2] == ["pr", "create"]:
         return "open", None
     if (args[:2] == ["pr", "ready"] and "--undo" not in words) or (

@@ -58,6 +58,14 @@ pytestmark = pytest.mark.usefixtures("pi_frontend")
             "gh api repos/fayers-ai/prompts/pulls -f title=x",
             "contribute open --repo fayers-ai/prompts",
         ),
+        (
+            "gh api -X PATCH repos/fayers-ai/ci/pulls/7 -F draft=false",
+            "contribute ready --repo fayers-ai/ci --tier <tier>",
+        ),
+        (
+            "gh api repos/fayers-ai/prompts/pulls/7 --method PATCH -f draft=false",
+            "contribute ready --repo fayers-ai/prompts --tier <tier>",
+        ),
     ],
 )
 def test_blocks_gh_in_a_registered_repo(command: str, use: str) -> None:
@@ -76,6 +84,8 @@ def test_blocks_gh_in_a_registered_repo(command: str, use: str) -> None:
         "gh pr ready 3 --undo -R fayers-ai/prompts",
         "gh api repos/fayers-ai/ci/pulls",
         "gh api -X GET repos/fayers-ai/ci/pulls -f state=open",
+        "gh api -X PATCH repos/fayers-ai/ci/pulls/7 -F draft=true",
+        "gh api -X PATCH repos/fayers-ai/ci/pulls/7 -f title=x",
         "llm-prompts contribute open --repo fayers-ai/ci",
     ],
 )
