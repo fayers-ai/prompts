@@ -27,3 +27,8 @@ jobs:
           repository: ${{ github.repository_owner }}/memory
           path: .deps/mcp-memory
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/core
+          path: .deps/fai-core
+          persist-credentials: false
