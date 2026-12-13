@@ -2858,6 +2858,12 @@ def test_a_branch_that_fills_a_folder_to_the_file_limit_is_not_pushed(
     marker = state_dir(SINCE_FILE)
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("0", encoding="utf-8")
+    (project.repo / "docs").mkdir()
+    for index in range(8):
+        (project.repo / "docs" / f"d{index}.md").write_text("d\n", encoding="utf-8")
+    git(project.repo, "add", "docs")
+    git(project.repo, "commit", "-q", "-m", "chore: docs")
+    git(project.repo, "push", "-q", "origin", "main")
     path = project.worktree("feat/a")
     (path / "pkg").mkdir()
     for index in range(8):

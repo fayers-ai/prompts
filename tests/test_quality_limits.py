@@ -455,3 +455,18 @@ def test_flags_a_new_file_only_in_a_non_root_folder_it_takes_to_the_limit(
     (repo / folder / "new.py").write_text("x = 1\n", encoding="utf-8")
 
     assert any("folder has" in line for line in limit_findings(repo)) is flagged
+
+
+def test_does_not_flag_a_crowded_folder_in_a_newly_onboarded_repo(
+    isolated_config_dir: Path, tmp_path: Path
+) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        "[quality]\nenabled = true\n", encoding="utf-8"
+    )
+    repo = _repo(tmp_path / "r")
+    _commit(repo)
+    (repo / "pkg").mkdir()
+    for n in range(MAX_FILES_PER_FOLDER + 1):
+        (repo / "pkg" / f"m{n}.py").write_text("x = 1\n", encoding="utf-8")
+
+    assert not any("folder has" in line for line in limit_findings(repo))
