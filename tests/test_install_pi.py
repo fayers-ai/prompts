@@ -17,6 +17,7 @@ import yaml
 from cline_hooks.quality.file_length import TEST_PATH
 from conftest import DEFAULT_BRANCH_TYPES, PI_FORK_DEFAULTS, fake_mcp_server
 
+from fai_core.definitions.frontends.pi import Pi
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.pi.fork_limits import contribute_setting
 from llm_prompts.install import (
@@ -50,7 +51,7 @@ _CORE_FRAGMENT = (
     / "src"
     / "llm_prompts"
     / "prompts"
-    / "pi"
+    / Pi.name
     / "settings.json"
 )
 
@@ -134,7 +135,7 @@ def _install(
 
 def _overlay(root: Path, packages: list[str], **settings: Any) -> Path:
     """Build an overlay declaring the given pi packages and settings, returning its prompts dir."""
-    fragment = root / "pi" / "settings.json"
+    fragment = root / Pi.name / "settings.json"
     fragment.parent.mkdir(parents=True, exist_ok=True)
     fragment.write_text(
         json.dumps({"packages": packages, **settings}), encoding="utf-8"

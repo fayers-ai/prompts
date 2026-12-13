@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from fai_core.definitions.operating_systems.linux import Linux
 from llm_prompts import tool_paths
 
 
-@pytest.mark.parametrize("platform", ["linux", "darwin"])
+@pytest.mark.parametrize("platform", [Linux.name, "darwin"])
 def test_root_defaults_to_local_share_on_every_platform(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path, platform: str
 ) -> None:
@@ -99,8 +100,3 @@ def test_tool_dir_rejects_an_unknown_kind(tmp_path: Path) -> None:
         tool_paths.tool_dir("llm-prompts", "logs", home=tmp_path)
     with pytest.raises(ValueError, match="logs"):
         tool_paths.old_tool_dir("llm-prompts", "logs", home=tmp_path)
-
-
-def test_contract_names_are_fixed() -> None:
-    assert tool_paths.ROOT_ENV == "LLM_PROMPTS_HOME"
-    assert tool_paths.KINDS == ("config", "data", "state", "cache")

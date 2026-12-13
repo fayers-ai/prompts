@@ -6,6 +6,8 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
+from fai_core.definitions.frontends.pi import Pi
+
 from llm_prompts.hooks.peer_sessions import PeerSessionsBlock
 
 if TYPE_CHECKING:
@@ -17,7 +19,7 @@ _HC_LS = {
     "terminals": [
         {
             "address": "t1",
-            "agent": "pi",
+            "agent": Pi.name,
             "cwd": "/repo/a",
             "state": "live",
             "status": "working",

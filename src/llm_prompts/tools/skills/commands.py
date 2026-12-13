@@ -8,6 +8,8 @@ import shutil
 import subprocess
 from typing import Any
 
+from fai_core.definitions.notifiers.herdr import Herdr
+
 from llm_prompts import home
 from llm_prompts.tools.plugins import (
     _SKILL_FILE,
@@ -19,7 +21,7 @@ from llm_prompts.tools.plugins import (
 _SKILL_TIMEOUT = 10
 _LINKED_MARKER = ".linked"
 _DETECTED = {
-    "herdr": "Control Herdr panes, tabs and agents with the herdr CLI.",
+    Herdr.name: "Control Herdr panes, tabs and agents with the herdr CLI.",
     "hc": (
         "Run and control persistent herdr-core terminals with hc."
         " Use inside Herdr app (HC_TERMINAL_ID set)."

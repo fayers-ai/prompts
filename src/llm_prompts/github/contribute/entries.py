@@ -8,6 +8,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from fai_core.definitions.notifiers.herdr import Herdr
+
 from ...git.worktrees import Link, WorktreeEntry
 from .. import api as github_api
 from .commands import _git
@@ -16,9 +18,9 @@ from .record import _find
 
 def _remove_worktree(repo: Path, path: Path) -> None:
     """Remove the worktree at ``path`` through Herdr when it has a workspace there, else through git."""
-    if shutil.which("herdr"):
+    if shutil.which(Herdr.name):
         listing = subprocess.run(
-            ["herdr", "worktree", "list", "--cwd", str(repo)],
+            [Herdr.name, "worktree", "list", "--cwd", str(repo)],
             capture_output=True,
             text=True,
             check=False,
@@ -33,7 +35,7 @@ def _remove_worktree(repo: Path, path: Path) -> None:
         if (
             workspace
             and subprocess.run(
-                ["herdr", "worktree", "remove", "--workspace", workspace],
+                [Herdr.name, "worktree", "remove", "--workspace", workspace],
                 capture_output=True,
                 check=False,
             ).returncode

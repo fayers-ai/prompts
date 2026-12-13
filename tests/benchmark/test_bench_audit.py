@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from fai_core.definitions.operating_systems.linux import Linux
 from benchmark.traces import make_trace
 from llm_prompts.benchmark import paths
 from llm_prompts.benchmark.cell import audit as audit_module
@@ -29,7 +30,7 @@ def test_audit_reports_live_paths_ports_and_symlinks(
     monkeypatch: pytest.MonkeyPatch,
     declare_home: Callable[[dict[str, Any]], None],
 ) -> None:
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "platform", Linux.name)
     declare_home(
         {
             ".tools": {"empty": ["state"]},

@@ -23,6 +23,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from fai_core.definitions.notifiers.herdr import Herdr
 from jinja2 import TemplateError
 
 from ..git.main_sync import UPSTREAM, run_git
@@ -165,7 +166,7 @@ class CheckResult:
     stale: list[str] = field(default_factory=list)
 
 
-MEASURED_AS_PRESENT = ("herdr",)
+MEASURED_AS_PRESENT = (Herdr.name,)
 
 
 def _own_root_dir() -> Path:
