@@ -233,6 +233,33 @@ export async function registerTools($) {
   })
 }
 
+const OPEN_CALL = /\bcontribute\s+open\b/
+const REPO_FLAG = /--repo[ =](\S+)/
+const OPENED = /#(\d+): opened as a draft/
+const ORIGIN = /github\.com[:/]([^/]+\/[^/\s]+?)(?:\.git)?\s*$/
+
+/** The `owner/repo#N` of the PR a `contribute open` call printed, or undefined. */
+async function openedPr($, command, output) {
+  const number = OPEN_CALL.test(command) ? OPENED.exec(output)?.[1] : undefined
+  if (!number) return undefined
+  let repo = REPO_FLAG.exec(command)?.[1]
+  if (!repo) {
+    const { exitCode, stdout } = await $.process.run(['git', 'remote', 'get-url', 'origin'], { cwd: await $.session.root() })
+    repo = exitCode === 0 ? ORIGIN.exec(stdout)?.[1] : undefined
+  }
+  return repo ? `${repo}#${number}` : undefined
+}
+
+/** Links a PR that `contribute open` opens to the one doing ask. With none or several doing asks the PR stays unlinked. */
+export async function linkOpened($, e) {
+  if (e.tool_name !== 'Bash') return
+  const ref = await openedPr($, String(e.tool_input?.command ?? ''), String(e.tool_response?.stdout ?? ''))
+  const doing = of('doing')
+  if (!ref || doing.length !== 1 || doing[0].links.some((link) => link.ref === ref)) return
+  doing[0].links.push(await parseLink($, ref, 'pr'))
+  $.ui.invalidate('ui.render')
+}
+
 /** Registers the work tool's hook. `openAsks` returns the pinned asks that let an ask wait on the user. */
 export function register(on, openAsks) {
   pinnedAsks = openAsks
