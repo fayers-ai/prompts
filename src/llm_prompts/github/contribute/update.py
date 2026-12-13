@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+import json
 from pathlib import Path
 import shlex
 import subprocess
@@ -93,6 +94,33 @@ def mark_ready_labelled(repo: Path, number: int, tier: str, is_draft: bool) -> N
         with_retries(partial(github_api.add_label, repo, number, label))
         if is_draft:
             with_retries(partial(github_api.mark_ready, repo, number))
+
+
+def pr_review_tier(repo: Path, number: int) -> str | None:
+    """Return the tier in PR ``number``'s ``review:<tier>`` label, or None where it has none."""
+    if _gh_installed():
+        names = json.loads(
+            _run_with_retries(
+                ["gh", "pr", "view", str(number), "--json", "labels"], repo
+            )
+        )["labels"]
+        labels = [label["name"] for label in names]
+    else:
+        view = with_retries(
+            partial(
+                github_api.pr_view,
+                repo,
+                number,
+                ["labels(first: 50) { nodes { name } }"],
+            )
+        )
+        labels = [label["name"] for label in view["labels"]["nodes"]]
+    tiers = [
+        label.removeprefix(REVIEW_LABEL_PREFIX)
+        for label in labels
+        if label.startswith(REVIEW_LABEL_PREFIX)
+    ]
+    return tiers[0] if tiers else None
 
 
 def update_pr_branch(repo: Path, number: int) -> None:

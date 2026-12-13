@@ -2565,6 +2565,56 @@ def test_a_push_to_a_ready_pr_says_it_is_a_draft_until_readied(
     assert "llm-prompts contribute ready 100 --tool " in out
 
 
+def _guarded_origin_head(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
+    git(
+        project.repo,
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    )
+
+
+def test_a_push_to_a_labelled_ready_pr_without_a_review_receipt_is_not_readied(
+    project: Project, pushed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project.add_pr(
+        100,
+        _remote("feat/a"),
+        isDraft=False,
+        title="feat: a",
+        labels=["review:human"],
+    )
+    _amend(project, pushed, "fix: a")
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "none")
+
+    assert project.run(apply=True) == 0
+
+    assert ["pr", "ready", "100"] not in project.load_state()["calls"]
+    assert project.load_state()["prs"]["100"]["isDraft"] is True
+
+
+def test_a_push_to_a_labelled_ready_pr_readies_it_again_at_its_tier(
+    project: Project, pushed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project.add_pr(
+        100,
+        _remote("feat/a"),
+        isDraft=False,
+        title="feat: a",
+        labels=["review:human"],
+    )
+    _amend(project, pushed, "fix: a")
+    _guarded_origin_head(project, monkeypatch)
+    add_review(project.repo, review_key(project.repo, "feat/a"))
+
+    assert project.run(apply=True) == 0
+
+    calls = project.load_state()["calls"]
+    assert ["pr", "edit", "100", "--add-label", "review:human"] in calls
+    assert project.load_state()["prs"]["100"]["isDraft"] is False
+
+
 def test_a_reviewed_push_to_a_ready_pr_readies_it_again(
     project: Project, pushed: Path
 ) -> None:
