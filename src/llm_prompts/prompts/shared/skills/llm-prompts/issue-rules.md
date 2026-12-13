@@ -44,6 +44,8 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: the same
 - MUST set a real status: the mutation cannot clear one.
 - MUST set `Todo` on an issue picked for now, else `Backlog` (a new idea or parked work).
 - MUST set `In progress` when work on it starts, `Done` when it closes as completed, and `Not planned` when it closes as dropped.
+- MUST NOT set `In progress`, or any status other than `Done` or `Not planned`, on a closed issue. Check `gh api repos/<owner>/<repo>/issues/<n> --jq .state` first.
+  A closed issue keeps its closing status, even where more work on it follows.
 - MUST NOT pick an issue for work where `gh api repos/<owner>/<repo>/issues/<n> --jq '.status.category, .assignees[].login'` shows category `started` or an assignee,
   or where an open PR links it. Our own linked PR moves an issue to `In progress`, so MUST check before opening a PR, not after.
 - MUST rerun this check right before each push or PR creation for the issue. List its open linked PRs with
