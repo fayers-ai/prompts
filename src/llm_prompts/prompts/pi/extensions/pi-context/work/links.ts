@@ -441,3 +441,6 @@ export function linkBadge(links: Link[] = [], linked = false): string {
 	const label = number ? `#${number}` : link?.ref;
 	return link ? ` ${linked ? terminalLink(link, label ?? link.ref) : label}${link.state ? ` ${link.state}` : ""}` : "";
 }
+
+/** The refs of an ask's PRs that are neither merged nor closed, so the ask cannot end yet. */
+export const openPrs = (links: Link[] = []) => changes(links).filter((link) => !shows(link, "merged") && !shows(link, "closed")).map((link) => link.ref);
