@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { deliverPendingNotice } from "../core/shared/pending-notice.js";
 
 type File = { mtimeMs: number; hash: string };
 
@@ -68,16 +69,11 @@ export default function (pi: ExtensionAPI) {
 		const names = changed.slice(0, 5).join(", ") + (changed.length > 5 ? `, and ${changed.length - 5} more` : "");
 		pending = `[extensions] The installed pi extensions changed on disk since this session loaded them (${names}). This session still runs the old code. Only a session already running needs a reload, as a new session loads them. Run reload_now at a safe point. With a large context, rewind or compact_now first, as a reload breaks the prompt cache.`;
 	});
-	pi.on("before_agent_start", () => {
-		if (!pending) return;
-		const content = pending;
-		pending = undefined;
-		return { message: { customType: "stale-extensions", content, display: false } };
-	});
-	pi.on("tool_result", (event) => {
-		if (event.parentToolCallId || !pending) return;
-		const text = pending;
-		pending = undefined;
-		return { content: [...event.content, { type: "text" as const, text }], structuredContent: event.structuredContent };
+	deliverPendingNotice(pi, "stale-extensions", {
+		take: () => {
+			const note = pending;
+			pending = undefined;
+			return note;
+		},
 	});
 }

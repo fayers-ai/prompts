@@ -21,7 +21,7 @@ ci-checks: lint-check _checks
 _local: _checks test
 
 [parallel]
-_checks: type-check type-check-ts (test-ts '2') test-scripts check validate-mods dead-code duplicates ascii-code file-length ts-lint
+_checks: type-check type-check-ts (test-ts '2') test-scripts check validate-mods dead-code duplicates ts-duplicates ascii-code file-length ts-lint
 
 @_uv:
     uv -V 2> /dev/null || { echo 'Please install uv: https://docs.astral.sh/uv/getting-started/installation/'; exit 1;}
@@ -39,6 +39,10 @@ dead-code: _uv
 
 duplicates: _uv
     {{low}} uv run pylint --disable=all --enable=duplicate-code src/
+
+# Report TypeScript duplicates in the pi extensions, with the same minimum lines as pylint.
+ts-duplicates: _pnpm
+    {{low}} pnpm --config.verify-deps-before-run=false exec jscpd --min-lines 6 --threshold 0 --silent --ignore '**/node_modules/**' src/llm_prompts/prompts/pi/extensions
 
 # Fail on a new source file since the merge base with origin/main that is over cline-hooks' MAX_FILE_LINES, or a changed one that grew past 10% over it.
 file-length: _uv

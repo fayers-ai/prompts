@@ -4,6 +4,7 @@ import path from "node:path";
 import { generateDiffString, getAgentDir, renderDiff } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { permissionService } from "./core/shared/permission-service.js";
 
 const PREVIEW_SLOT = Symbol.for("llm-prompts.permission-preview");
 const LONG_PREVIEW_CHARS = 120;
@@ -99,7 +100,6 @@ type PermissionsService = {
 	registerAuthorizer: (name: string, authorize: Authorize) => () => void;
 };
 
-const SERVICES_KEY = Symbol.for("@gotgenes/pi-permission-system:session-services");
 
 function safely(format: Formatter): Formatter {
 	return (input) => {
@@ -260,9 +260,7 @@ export default function (pi: ExtensionAPI): void {
 	});
 
 	pi.events.on("permissions:ready", (data) => {
-		const { sessionId } = data as { sessionId: string | null };
-		const services = (globalThis as Record<symbol, unknown>)[SERVICES_KEY] as Map<string, PermissionsService> | undefined;
-		const service = sessionId ? services?.get(sessionId) : undefined;
+		const service = permissionService<PermissionsService>(data);
 		if (!service || disposers.has(service)) return;
 		const formatters: Record<string, Formatter> = {
 			edit: (input) => formatEditDiff(input, cwd),
