@@ -4370,7 +4370,7 @@ def _sync_pi_version(sources: Iterable[str]) -> None:
     if shadowed and repoint_shadowing_pi(
         launcher,
         npm_dir,
-        _pi_agent_dir() / "npm" / "node_modules" / ".bin" / "pi",
+        _pi_agent_dir() / "npm" / "node_modules" / ".bin" / launcher.name,
         _pi_package_version,
     ):
         clear_read_cache()
