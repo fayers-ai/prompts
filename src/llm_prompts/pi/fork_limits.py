@@ -400,6 +400,7 @@ def fork_limits_json() -> str:
         "afkTargetForks": configured("tuning.afk_target_forks"),
         "cacheMissTokens": configured("tuning.cache_miss_tokens"),
         "collapseTurns": configured("pi.collapse_turns") or None,
+        "pinUserApproval": configured("work.pin_user_approval"),
         "bytesPerToken": BYTES_PER_TOKEN,
         "projects": projects or None,
     }

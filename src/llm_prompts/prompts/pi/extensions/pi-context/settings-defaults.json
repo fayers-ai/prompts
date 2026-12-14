@@ -15,6 +15,7 @@
 	"maxReaders": 10,
 	"ownBase": "pushed",
 	"maxPendingAsks": 10,
+	"pinUserApproval": true,
 	"maxWork": 3,
 	"afkMaxWork": 10,
 	"afkMaxPendingAsks": 5,

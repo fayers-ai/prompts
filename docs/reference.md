@@ -170,6 +170,13 @@ In pi, each session works on at most this many of your asks at once and queues t
 max_in_flight = 3
 ```
 
+`pin_user_approval` (default true) tells the lead to pin an ask for each PR that waits on the user's approval. Set it to false to drop that text from the note:
+
+```toml
+[work]
+pin_user_approval = false
+```
+
 `own_repos` is the one list of repos or projects where agents file issues, PRs, code reviews and comments without asking, and where AFK decides reversible choices alone. It also names the repos whose work a GitHub issue tracks. A fork or `work start` on an ask whose work is in one of them and has no linked issue gets a note naming the `work link <key> <owner/repo#n> issue` fix. The ask's repos are those of its linked PRs and issues, else the session folder's `origin` remote. Each entry is a plain text pattern with `*` globs. It is matched against the repo's remote string as written, in any remote form, including a local path. The default is an empty list, which allows none:
 
 ```toml

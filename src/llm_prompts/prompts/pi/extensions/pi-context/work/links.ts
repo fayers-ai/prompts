@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { hyperlink } from "@earendil-works/pi-tui";
-import { installedValue } from "../installed.ts";
+import { installedSetting, installedValue } from "../installed.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -68,7 +68,7 @@ const WAKE_TEXT: Record<string, (detail: string, ref: string) => string | undefi
 	"ci-failed": () => "failed CI",
 	"ci-cancelled": () => "had CI cancelled",
 	approval: () => "waits on CI approval",
-	"user-approval": (head) => `waits on the user's approval at head ${head}: pin an ask for it`,
+	"user-approval": (head) => `waits on the user's approval at head ${head}${installedSetting("pinUserApproval") ? ": pin an ask for it" : ""}`,
 	blocked: () => "is blocked",
 	ready: () => "is ready for review",
 	conflicts: () => "has a merge conflict: rebase it onto its base and push",

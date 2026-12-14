@@ -155,6 +155,12 @@ SETTINGS = (
     ),
     Setting(
         "work",
+        "pin_user_approval",
+        True,
+        "Whether the note for a PR that waits on the user's approval tells the lead to pin an ask for it.",
+    ),
+    Setting(
+        "work",
         "max_in_flight",
         3,
         "Asks a pi session works on at once. It queues the rest.",

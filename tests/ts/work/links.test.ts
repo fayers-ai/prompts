@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { applyStates, type Link, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
-import { tempDir, useEnv, waitForEntry } from "../helpers.ts";
+import { forksAgentDir, tempDir, useEnv, waitForEntry } from "../helpers.ts";
 import { load, storedFile } from "./helpers.ts";
 
 describe("work link wakes", () => {
@@ -388,6 +388,23 @@ describe("work link approval wake", () => {
 		applyStates([link], read(["open", "user-approval abc1234"]));
 		assert.deepEqual(applyStates([link], read(["open"])).woke, []);
 		assert.deepEqual(applyStates([link], read(["open"])).woke, []);
+	});
+
+	test("the user-approval note names pinning an ask unless pinUserApproval is off", () => {
+		const note = () => {
+			const link: Link = { ref: "acme/widgets#5", kind: "pr", events: ["open"] };
+			applyStates([link], read(["open", "user-approval abc1234"]));
+			return applyStates([link], read(["open", "user-approval abc1234"])).woke.join("\n");
+		};
+		assert.match(note(), /approval at head abc1234: pin an ask for it/);
+		const previous = process.env.PI_CODING_AGENT_DIR;
+		process.env.PI_CODING_AGENT_DIR = forksAgentDir({ pinUserApproval: false });
+		try {
+			assert.match(note(), /approval at head abc1234$/m);
+		} finally {
+			if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+			else process.env.PI_CODING_AGENT_DIR = previous;
+		}
 	});
 
 	test("a user-approval event for a PR an open ask pins gives no wake line", () => {
