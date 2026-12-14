@@ -20,6 +20,8 @@ MUST keep language short and simple, presuming a non-native English reader: shor
 MUST NOT cut a sentence to a fragment to save characters. MAY use contractions.
 MUST cut filler lead-ins and hedges.
 MUST name things instead of using unclear pronouns. SHOULD prefer plain, everyday words over jargon, idioms or internal shorthand, unless the user already uses those terms.
+Where a plain phrase replaces a name, it MUST say what the named item is, and where its data comes from if it holds data. Where it cannot say that, it MUST keep the name and say what it is.
+MUST NOT swap a concrete name for a vague phrase such as "the code's own list".
 SHOULD use active voice and name who does what. MUST NOT use semicolons - split into separate sentences or list items.
 
 Artifacts (PR bodies, commit messages, docs) MUST say WHAT changed, not HOW or why. MUST NOT explain how something works unless the reader needs that explanation to act.
