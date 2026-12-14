@@ -138,7 +138,7 @@
 | src/llm\_prompts/github/contribute/commands.py                           |      135 |        4 |     97% |48, 194-195, 265 |
 | src/llm\_prompts/github/contribute/copies.py                             |       91 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/entries.py                            |       29 |        8 |     72% |     22-44 |
-| src/llm\_prompts/github/contribute/landed.py                             |      122 |        2 |     98% |   279-280 |
+| src/llm\_prompts/github/contribute/landed.py                             |      122 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/listing.py                            |       77 |        1 |     99% |        50 |
 | src/llm\_prompts/github/contribute/models.py                             |       70 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/open\_queue.py                        |       36 |        3 |     92% |     61-63 |
@@ -212,7 +212,7 @@
 | src/llm\_prompts/hooks/gates/skill\_owner.py                             |       23 |        1 |     96% |        51 |
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
 | src/llm\_prompts/hooks/headless\_block.py                                |       16 |        0 |    100% |           |
-| src/llm\_prompts/hooks/peer\_sessions.py                                 |       69 |        2 |     97% |    29, 64 |
+| src/llm\_prompts/hooks/peer\_sessions.py                                 |      124 |       14 |     89% |30, 65, 214-215, 218-221, 223, 225, 238-239, 241-242 |
 | src/llm\_prompts/hooks/reinstall.py                                      |      467 |       24 |     95% |93-94, 100-102, 151, 267, 280-281, 552, 557-558, 586-587, 613-615, 791-792, 827, 837-838, 913-914 |
 | src/llm\_prompts/hooks/remedies.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       16 |        0 |    100% |           |
@@ -399,7 +399,7 @@
 | tests/pi/test\_measured\_limits.py                                       |       20 |        0 |    100% |           |
 | tests/plugins/test\_command\_skill\_refresh\_hook.py                     |        9 |        0 |    100% |           |
 | tests/plugins/test\_command\_skills.py                                   |       65 |        0 |    100% |           |
-| tests/plugins/test\_peer\_sessions.py                                    |       56 |        0 |    100% |           |
+| tests/plugins/test\_peer\_sessions.py                                    |       74 |        0 |    100% |           |
 | tests/settings/test\_afk\_ask\_limit\_migration.py                       |       44 |        0 |    100% |           |
 | tests/settings/test\_lists.py                                            |       25 |        0 |    100% |           |
 | tests/settings/test\_nested\_tables.py                                   |       32 |        0 |    100% |           |
@@ -544,7 +544,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59813** | **1257** | **98%** |           |
+| **TOTAL**                                                                | **59886** | **1267** | **98%** |           |
 
 
 ## Setup coverage badge
