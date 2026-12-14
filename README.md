@@ -213,7 +213,7 @@
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        20 |
 | src/llm\_prompts/hooks/headless\_block.py                                |       16 |        0 |    100% |           |
 | src/llm\_prompts/hooks/peer\_sessions.py                                 |      124 |       14 |     89% |30, 65, 214-215, 218-221, 223, 225, 238-239, 241-242 |
-| src/llm\_prompts/hooks/reinstall.py                                      |      467 |       24 |     95% |93-94, 100-102, 151, 267, 280-281, 552, 557-558, 586-587, 613-615, 791-792, 827, 837-838, 913-914 |
+| src/llm\_prompts/hooks/reinstall.py                                      |      473 |       24 |     95% |94-95, 101-103, 152, 268, 281-282, 553, 558-559, 588-589, 615-617, 798-799, 834, 844-845, 920-921 |
 | src/llm\_prompts/hooks/remedies.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       16 |        0 |    100% |           |
 | src/llm\_prompts/hooks/session/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -276,7 +276,8 @@
 | src/llm\_prompts/telemetry\_core.py                                      |      340 |       13 |     96% |84-85, 93-94, 233, 314-315, 529-530, 568-570, 652 |
 | src/llm\_prompts/tool\_paths.py                                          |       26 |        0 |    100% |           |
 | src/llm\_prompts/tools/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
-| src/llm\_prompts/tools/auto\_update.py                                   |      210 |        6 |     97% |46, 191-194, 362 |
+| src/llm\_prompts/tools/auto\_update.py                                   |      213 |        6 |     97% |47, 192-195, 367 |
+| src/llm\_prompts/tools/auto\_update\_result.py                           |       33 |        1 |     97% |        36 |
 | src/llm\_prompts/tools/clones.py                                         |      248 |       11 |     96% |75, 93-94, 167, 169, 200-201, 211, 316-318 |
 | src/llm\_prompts/tools/env/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/env/extras.py                                     |       28 |        0 |    100% |           |
@@ -525,7 +526,7 @@
 | tests/test\_worker\_share.py                                             |      136 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/tools/test\_repos.py                                               |        4 |        0 |    100% |           |
-| tests/update/test\_auto\_update\_record.py                               |        5 |        0 |    100% |           |
+| tests/update/test\_auto\_update\_record.py                               |       28 |        0 |    100% |           |
 | tests/update/test\_fetch\_auth.py                                        |       50 |        0 |    100% |           |
 | tests/update/test\_herdsman\_cleanup.py                                  |       19 |        0 |    100% |           |
 | tests/update/test\_last\_good.py                                         |      218 |        0 |    100% |           |
@@ -544,7 +545,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59886** | **1269** | **98%** |           |
+| **TOTAL**                                                                | **59951** | **1270** | **98%** |           |
 
 
 ## Setup coverage badge
