@@ -328,6 +328,19 @@ describe("asks tied to a PR", () => {
 		}
 	});
 
+	test("concurrent adds get distinct ids and respect the pending cap", async () => {
+		const gh = await withGh(withThreads([]));
+		try {
+			const { ext, ctx } = await load(undefined, { maxPendingAsks: 10 });
+			const adds = Array.from({ length: 12 }, (_, n) => ext.callTool("asks", { action: "add", text: `q${n}`, options, pr: `acme/app#${n}` }, ctx));
+			const results = await Promise.allSettled(adds);
+			assert.equal(results.filter((r) => r.status === "fulfilled").length, 10);
+			assert.deepEqual(openIds(ext), Array.from({ length: 10 }, (_, n) => `a${n + 1}`));
+		} finally {
+			gh.restore();
+		}
+	});
+
 	test("an ask on a PR with only resolved review threads is pinned", async () => {
 		const gh = await withGh(withThreads([thread(true, "https://github.com/acme/app/pull/7#discussion_r1")]));
 		try {

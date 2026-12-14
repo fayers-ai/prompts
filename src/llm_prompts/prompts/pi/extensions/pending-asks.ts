@@ -146,6 +146,18 @@ const askToolEvent = async (ctx: AskContext, params: AskEvent) => {
 	return result;
 };
 
+let askQueue: Promise<unknown> = Promise.resolve();
+/** Runs asks calls one at a time, so each reads the events the one before appended. */
+const queueAsk = (pi: ExtensionAPI, ctx: AskContext, params: AskEvent): Promise<string> => {
+	const turn = askQueue.then(async () => {
+		const { event, confirmation } = await askToolEvent(ctx, params);
+		if (event) pi.appendEntry(ENTRY_TYPE, event);
+		return confirmation;
+	});
+	askQueue = turn.catch(() => undefined);
+	return turn;
+};
+
 type AskUserInput = { question?: string; context?: string; questions?: { question?: string }[] };
 
 /** The ids of the asks whose id an ask_user call's question or context names as a whole word. */
@@ -260,8 +272,7 @@ export default function (pi: ExtensionAPI) {
 		parameters: ASKS_PARAMETERS,
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
-			const { event, confirmation } = await askToolEvent(ctx, params);
-			if (event) pi.appendEntry(ENTRY_TYPE, event);
+			const confirmation = await queueAsk(pi, ctx, params);
 			refresh(ctx);
 			return { content: [{ type: "text" as const, text: confirmation }], details: {} };
 		},
