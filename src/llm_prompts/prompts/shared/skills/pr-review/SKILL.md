@@ -22,6 +22,12 @@ description: "Review pending changes against the repo's review instructions, and
   MUST check the diff against them and report a break as a finding that names the principle or record.
   A change that replaces a recorded decision MUST update or add its record.
 - MUST always also review as a senior developer: correctness, design, naming, edge cases, tests.
+- MUST flag code more specific than needed, and suggest the one generic form. Flag these cases:
+  - A class or function that only wraps, specialises or renames a generic one.
+  - A type or function named for where it is used.
+  - A check on a frontend, provider, repo or model name that a capability or setting could replace.
+  - A new helper whose job another helper already does.
+  - Near-duplicates across files or languages.
 - MUST flag a PR that fixes a user-facing problem and adds no CI test that fails without the fix.
 - MUST flag each tautological test, as the testing rules define it, as a finding to fix.
 - MUST push back hard on unnecessary changes and unnecessary tests, per the coding rules' smallest change.
