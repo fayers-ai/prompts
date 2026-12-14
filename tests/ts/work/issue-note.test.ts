@@ -166,4 +166,19 @@ describe("work issue gate", () => {
 		await loaded.work({ action: "add", key: "a", text: "fix a" });
 		assert.equal(await call(loaded, "fork", { name: "f", task: "t", work: "a", target }), undefined);
 	});
+
+	test("work add takes a non-GitHub ref as the tracker item, and still refuses no ref", async () => {
+		const { strictWork } = await setup();
+		await assert.rejects(strictWork({ action: "add", key: "a", text: "fix a", type: "feature" }), NOTE);
+		await strictWork({ action: "add", key: "b", text: "fix b", type: "feature", ref: "REV-12345" });
+	});
+
+	test("work add target takes the repo from that directory, not the session cwd", async () => {
+		const { strictWork, result } = await setup();
+		const other = fs.mkdtempSync(path.join(os.tmpdir(), "target-"));
+		execFileSync("git", ["init", "-q"], { cwd: other });
+		execFileSync("git", ["remote", "add", "origin", "git@internal.example:team/thing.git"], { cwd: other });
+		await strictWork({ action: "add", key: "c", text: "fix c", type: "feature", target: other });
+		assert.equal(await result("work", { action: "start", key: "c" }), "ok");
+	});
 });

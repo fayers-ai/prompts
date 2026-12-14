@@ -29,10 +29,10 @@ export function originPath(cwd: string): string | undefined {
 	}
 }
 
-/** The repos an ask's work is in: those of its linked GitHub PRs and issues, else the `origin` remote of `cwd`. */
+/** The repos an ask's work is in: those of its linked GitHub PRs and issues, else the `origin` remote of its target directory, else of `cwd`. */
 const askRepos = (row: WorkRow, cwd: string): string[] => {
 	const linked = (row.links ?? []).flatMap((link) => (link.kind === "link" ? [] : (SLUG_REF.exec(link.ref)?.[1] ?? [])));
-	const origin = originRepo(cwd);
+	const origin = originRepo(row.target ?? cwd);
 	return linked.length ? [...new Set(linked)] : origin ? [origin] : [];
 };
 
@@ -42,7 +42,7 @@ const NO_ISSUE_TYPES = new Set(["research", "chore"]);
 /** The note naming the `work link` fix where an ask's work is in a repo of the installed `ownRepos` and it has no linked issue, else "". */
 export function missingIssueNote(row: WorkRow, cwd: string): string {
 	const tracked = installedValue("ownRepos");
-	if (!Array.isArray(tracked) || (row.type !== undefined && NO_ISSUE_TYPES.has(row.type)) || row.links?.some((link) => link.kind === "issue")) return "";
+	if (!Array.isArray(tracked) || (row.type !== undefined && NO_ISSUE_TYPES.has(row.type)) || row.links?.some((link) => link.kind === "issue" || link.kind === "link")) return "";
 	const repo = askRepos(row, cwd).find((slug) => isOwnRepo(slug, tracked.map(String)));
 	return repo ? `${row.key} has no linked issue, but its work is in ${repo}, which tracks work with issues. File or find one, then \`work link ${row.key} ${repo}#<n> issue\`.` : "";
 }
@@ -61,7 +61,7 @@ export function useIssueNotes(pi: ExtensionAPI, sessionWork: (ctx: ExtensionCont
 	pi.on("tool_call", (event, ctx) => {
 		const key = calledKey(event);
 		const row = key ? sessionWork(ctx).find((candidate) => candidate.key === key) : undefined;
-		const note = row && missingIssueNote(row, path.resolve(ctx.cwd, (event.input as { target?: string }).target ?? ""));
+		const note = row && missingIssueNote(row, path.resolve(ctx.cwd, (event.input as { target?: string }).target ?? row.target ?? ""));
 		if (note) return { block: true, reason: `Refused: ${note}` };
 	});
 }
