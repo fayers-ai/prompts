@@ -94,6 +94,28 @@ def _fresh(
 Discover = Callable[[], Sequence[Source]]
 
 
+def _check_fields(conditions: list[Condition], current: Fields) -> None:
+    for condition in conditions:
+        if condition.field not in current:
+            raise WatchError(
+                f"Unknown field '{condition.field}'. Fields: {', '.join(current)}."
+            )
+
+
+def _report_all(
+    source: Source,
+    fresh: list[Condition],
+    ended: list[Condition],
+    current: Fields,
+    as_json: bool,
+) -> None:
+    shown = {c.field for c in fresh}
+    for condition in fresh + [t for t in ended[:1] if t.field not in shown]:
+        _report(
+            source, condition.label, _describe(condition, current), current, as_json
+        )
+
+
 def _poll_until_done(
     initial: Sequence[Source],
     untils: list[str],
@@ -116,11 +138,7 @@ def _poll_until_done(
                 if isinstance(found_source, Stateful)
                 else found_source
             )
-            terminal = (
-                [parse(text, text) for text in getattr(source, "terminal", ())]
-                if follow
-                else []
-            )
+            terminal = [parse(text, text) for text in getattr(source, "terminal", ())]
             added.append(len(sources))
             sources.append(source)
             terminals.append(terminal)
@@ -133,6 +151,7 @@ def _poll_until_done(
     start = time.time()
     stop = None if timeout is None else start + timeout
     baselines: dict[int, Fields] = {}
+    dead: set[int] = set()
     streaks: dict[int, int] = {}
     reported: dict[int, set[Condition]] = {}
     while True:
@@ -149,11 +168,7 @@ def _poll_until_done(
             currents[index] = current
             if index not in baselines:
                 baselines[index] = current
-                for condition in conditions[index] + terminals[index]:
-                    if condition.field not in current:
-                        raise WatchError(
-                            f"Unknown field '{condition.field}'. Fields: {', '.join(current)}."
-                        )
+                _check_fields(conditions[index] + terminals[index], current)
             fresh, ended, reported[index] = _fresh(
                 conditions[index],
                 terminals[index],
@@ -161,21 +176,18 @@ def _poll_until_done(
                 follow,
                 reported.get(index, set()),
             )
-            shown = {c.field for c in fresh}
-            for condition in fresh + [t for t in ended[:1] if t.field not in shown]:
-                _report(
-                    sources[index],
-                    condition.label,
-                    _describe(condition, current),
-                    current,
-                    as_json,
-                )
+            _report_all(sources[index], fresh, ended, current, as_json)
             if ended or (fresh and not follow):
                 waiting.remove(index)
             else:
                 baselines[index] = current
-            if not require_all and not follow and index not in waiting:
-                return 0
+            dead.update([index] if ended and not fresh and not follow else [])
+            if (
+                not follow
+                and index not in waiting
+                and (not require_all or index in dead)
+            ):
+                return 1 if index in dead else 0
         now = time.time()
         expired = stop is not None and now >= stop
         if expired:
@@ -190,7 +202,7 @@ def _poll_until_done(
         if failures:
             raise failures[0]
         if not waiting and not discover:
-            return 0
+            return 1 if dead else 0
         if expired:
             return EXIT_TIMEOUT
         pause = sources[0].default_interval if interval is None else interval
@@ -212,6 +224,7 @@ def watch(
 
     With follow, print each match once per change, reset its baseline and keep polling until the timeout
     or a state in the source's optional ``terminal`` conditions.
+    Without follow, a terminal state with no match in the same poll is printed and ends that source, and the exit code is 1 once no source can match.
     With discover, call it before each poll and add the sources it returns that are new, so the watch never ends on its own.
     With as_json, print each match and timeout as one JSON object with source, condition and fields.
     """

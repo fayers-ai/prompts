@@ -57,7 +57,8 @@ def test_gh_pr_reports_dequeued_for_a_removal_after_the_watch_started(
     dequeued: bool,
 ) -> None:
     github.pr([{"status": "completed", "conclusion": "success"}])
-    if pull.get("merged"):
+    merged = bool(pull.get("merged"))
+    if merged:
         github.bodies = MergeOnEventsRead(github.bodies)  # type: ignore[assignment]
         pull = {}
     github.bodies["repos/o/r/pulls/7"].update(pull)  # type: ignore[attr-defined]
@@ -65,7 +66,8 @@ def test_gh_pr_reports_dequeued_for_a_removal_after_the_watch_started(
 
     argv = ("7", "--repo", "o/r", "--until", "dequeued", "--json", "--timeout", "0.05")
 
-    assert run_cli(monkeypatch, "gh-pr", *argv) == (0 if dequeued else 124)
+    expected = 0 if dequeued else 1 if merged else 124
+    assert run_cli(monkeypatch, "gh-pr", *argv) == expected
 
 
 def test_gh_pr_since_reports_a_removal_after_that_time(

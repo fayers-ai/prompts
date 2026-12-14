@@ -239,6 +239,26 @@ def test_watch_follow_prints_a_terminal_state_that_matches_with_an_until(
 
 
 @pytest.mark.usefixtures("loop_clock")
+def test_watch_without_follow_exits_nonzero_on_a_terminal_state(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = ReviewLikeSource(("", "false"), ("", "true"))
+
+    assert watch([source], ["update"], interval=0, timeout=5) == 1
+    assert capsys.readouterr().out.splitlines() == ["review: merged=true"]
+
+
+@pytest.mark.usefixtures("loop_clock")
+def test_watch_without_follow_prefers_an_until_match_over_a_terminal_state(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = ReviewLikeSource(("", "false"), ("a", "true"))
+
+    assert watch([source], ["update"], interval=0, timeout=5) == 0
+    assert capsys.readouterr().out.splitlines()[0] == "review: update (approvals=a)"
+
+
+@pytest.mark.usefixtures("loop_clock")
 def test_watch_follow_keeps_watching_until_every_source_is_terminal(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
