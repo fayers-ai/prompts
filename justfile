@@ -44,9 +44,9 @@ duplicates: _uv
 file-length: _uv
     uv run python -m cline_hooks.quality.file_length
 
-# Lint the pi extensions.
+# Lint the pi extensions. _pnpm installs first, so pnpm exec does not reinstall while other checks run.
 ts-lint: _pnpm
-    {{low}} pnpm exec biome lint --error-on-warnings
+    log="${TMPDIR:-/tmp}/biome-lint-$$.log"; RAYON_NUM_THREADS=4 RUST_BACKTRACE=1 {{low}} pnpm --config.verify-deps-before-run=false exec biome lint --error-on-warnings --log-level=error --log-file="$log" || { s=$?; echo "biome lint exited $s. Its log is $log" >&2; exit $s; }
 
 # Fail on any non-ascii character in code. Write one as an escape such as \u00b7.
 ascii-code:

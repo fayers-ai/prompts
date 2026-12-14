@@ -116,3 +116,46 @@ def test_validate_mods_copies_each_plugin_whole_where_cp_drops_a_trailing_slash_
     )
 
     assert ran.returncode == 0, ran.stderr
+
+
+def test_ts_lint_runs_biome_without_a_reinstall_and_names_its_log_on_failure(
+    tmp_path: Path,
+) -> None:
+    just = shutil.which("just")
+    if not just:
+        pytest.skip("just is not on PATH")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "calls"
+    fake_pnpm = bin_dir / "pnpm"
+    fake_pnpm.write_text(
+        "#!/bin/sh\n"
+        f'echo "$RAYON_NUM_THREADS $*" >> {calls}\n'
+        'case "$*" in *exec*) echo panicked >&2; exit 101;; esac\n',
+        encoding="utf-8",
+    )
+    fake_pnpm.chmod(0o755)
+
+    ran = subprocess.run(
+        [
+            just,
+            "--justfile",
+            str(JUSTFILE),
+            "--working-directory",
+            str(tmp_path),
+            "ts-lint",
+        ],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "TMPDIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    exec_call = calls.read_text(encoding="utf-8").splitlines()[-1]
+    assert ran.returncode == 101
+    assert exec_call.startswith(
+        "4 --config.verify-deps-before-run=false exec biome lint"
+    )
+    assert "--log-file=" + str(tmp_path) in exec_call
+    assert "panicked" in ran.stderr
+    assert f"Its log is {tmp_path}/biome-lint-" in ran.stderr
