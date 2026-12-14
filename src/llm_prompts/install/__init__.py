@@ -42,6 +42,7 @@ from llm_prompts.common.console import LogLevel, log
 from llm_prompts.common.exit_reason import ExitReason, size_guard_files
 from llm_prompts.common.jsonfile import write_text_atomic
 from llm_prompts.config.claude.env import try_set_claude_code_env
+from llm_prompts.install.nested_defaults import fill_nested_defaults
 from llm_prompts.install.claude_statusline import (
     install_claude_statusline,
     remove_claude_statusline,
@@ -4256,7 +4257,19 @@ def _sync_pi_packages(
         for k, v in (defaults or {}).items()
         if k not in settings and not (k == "notices" and legacy_notice is not None)
     }
-    if packages == current and not missing_defaults and not migrate_legacy:
+    filled_nested = any(
+        fill_nested_defaults(settings[k], v)
+        for k, v in (defaults or {}).items()
+        if isinstance(v, dict)
+        and isinstance(settings.get(k), dict)
+        and not (k == "notices" and legacy_notice is not None)
+    )
+    if (
+        packages == current
+        and not missing_defaults
+        and not migrate_legacy
+        and not filled_nested
+    ):
         return added_names
     settings["packages"] = packages
     settings.update(missing_defaults)
