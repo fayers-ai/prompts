@@ -13,6 +13,7 @@ from llm_prompts.guards.pr.contribute import ContributeGuard
 from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
 from llm_prompts.guards.review_limit import ReviewLimitGuard
 from llm_prompts.guards.shell_rules import ShellRules
+from llm_prompts.guards.sync.synced_files import SyncedFilesGuard
 from llm_prompts.tools import auto_update
 
 GUARDS = [
@@ -24,6 +25,7 @@ GUARDS = [
     ContributeGuard,
     FullReadGuard,
     ManagedScopeGuard,
+    SyncedFilesGuard,
 ]
 
 

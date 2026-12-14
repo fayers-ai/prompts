@@ -81,6 +81,7 @@ def test_check_prints_values_with_defaults(
         "work.own_repos_guard = true (default)\n"
         "mcp.full_schema_servers = [] (default)\n"
         "scope.managed = [] (default)\n"
+        "scope.shared_files = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
         "afk.max_work = 10 (default)\n"
         "afk.max_pending_asks = 5 (default)\n"

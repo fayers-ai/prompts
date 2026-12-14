@@ -218,6 +218,12 @@ SETTINGS = (
         "Tool names, besides the ones this setup ships, that a core prompt may name. A write under src/llm_prompts/prompts/ that names an MCP server or npm package outside both is blocked.",
     ),
     Setting(
+        "scope",
+        "shared_files",
+        (),
+        "Paths to the shared-files.json lists of repos that sync files into other repos. Each entry names its source repo, and `.github/repos.json` next to the list resolves it. A write to a synced copy is blocked in every repo but the source, and the message names the source file and repo. The guard allows the write where the list or `repos.json` is unreadable.",
+    ),
+    Setting(
         "afk",
         "limit_factor",
         1.0,
