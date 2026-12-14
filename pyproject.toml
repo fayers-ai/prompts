@@ -42,6 +42,8 @@ llm-prompts-quality-notes = "llm_prompts.guards.quality_notes:QualityNotes"
 llm-prompts-full-read = "llm_prompts.guards.full_read:FullReadGuard"
 llm-prompts-managed-scope = "llm_prompts.guards.managed_scope:ManagedScopeGuard"
 llm-prompts-handback-rescue = "llm_prompts.guards.delegation.handback_rescue:HandbackRescuePlugin"
+llm-prompts-bash-timeout = "llm_prompts.guards.delegation.bash_timeout:BashTimeoutPlugin"
+llm-prompts-delegate-peer-guard = "llm_prompts.guards.delegation.delegate_peer_guard:DelegatePeerGuardPlugin"
 
 [tool.ruff]
 extend = ".venv/.fayers-configs/ruff/pyproject.toml"
