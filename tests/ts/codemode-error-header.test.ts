@@ -155,3 +155,10 @@ test("a validation hint shows the nested shape of an object arg, with required f
 	assert.equal(line, "Hint: create_entities args: entities: {name*, relations: {target*, type*}[]}[], scope: object (required: entities)");
 });
 
+
+test("a codemode call to a top-level tool says to call it outside codemode", async () => {
+	ext.pi.allTools = [{ name: "ask_user" }, { name: "mcp__memory__search_nodes" }] as typeof ext.pi.allTools;
+	const event = { toolName: "codemode", isError: true, input: { code: "await tools.ask_user({})" }, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: tools.ask_user does not exist")] };
+	const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
+	assert.deepEqual(hints, ["Hint: ask_user is a top-level tool: call it as a top-level tool, not inside codemode."]);
+});
