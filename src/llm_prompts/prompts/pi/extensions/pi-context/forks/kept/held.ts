@@ -1,4 +1,5 @@
 // Tells whether a fork still works in a kept worktree, so a new fork may take the worktree over.
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { forkRegistry, isLive } from "../../registry.ts";
@@ -13,21 +14,27 @@ const real = (file: string): string => {
 	}
 };
 
-/** Whether a live fork of this session has `dir` as its worktree, or any process of any session has its working directory in `dir` (read from /proc, where the platform has it). */
-export function inUse(dir: string): boolean {
+/** The working directory of every process, from `procDir` where the platform has it, else from lsof (macOS has no /proc), or undefined when neither lists them. */
+function processDirs(procDir: string): string[] | undefined {
+	try {
+		return fs.readdirSync(procDir).filter((name) => /^\d+$/.test(name)).flatMap((pid) => {
+			try {
+				return [fs.readlinkSync(`${procDir}/${pid}/cwd`)];
+			} catch {
+				return [];
+			}
+		});
+	} catch {
+		// no /proc: ask lsof
+	}
+	const listed = spawnSync("lsof", ["-d", "cwd", "-Fn"], { encoding: "utf8", timeout: 10_000, maxBuffer: 64 * 1024 * 1024 });
+	const dirs = (listed.stdout ?? "").split("\n").filter((line) => line.startsWith("n/")).map((line) => line.slice(1));
+	return listed.status && !dirs.length ? undefined : dirs;
+}
+
+/** Whether a live fork of this session has `dir` as its worktree, or any process of any session has its working directory in `dir` (read from /proc, else from lsof). */
+export function inUse(dir: string, procDir = "/proc"): boolean {
 	const tree = real(dir);
 	if (forkRegistry()?.all().some((run) => isLive(run) && run.tree && within(tree, real(run.tree.path)))) return true;
-	let pids: string[] = [];
-	try {
-		pids = fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name));
-	} catch {
-		return false;
-	}
-	return pids.some((pid) => {
-		try {
-			return within(tree, fs.readlinkSync(`/proc/${pid}/cwd`));
-		} catch {
-			return false;
-		}
-	});
+	return processDirs(procDir)?.some((cwd) => within(tree, cwd)) ?? false;
 }

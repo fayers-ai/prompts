@@ -104,3 +104,19 @@ test("a team fork started without a budget gets the default team budget, and oth
 	assert.equal(startTurns("team", 5), 5);
 	assert.equal(startTurns("writer", undefined), undefined);
 });
+
+test("a writer given a short budget late in its run is not told to wrap up on its next turn", async () => {
+	const tree = { repo: "r", path: "p", branch: "b", base: "main", snapshot: "s", own: true };
+	const { registry, steered, turn } = forkWith(undefined, undefined, undefined, { role: "writer", tree, turnsUsed: 57 });
+	registry.update("a", { turnLimit: budgetTurns(registry, "a", 15) });
+	await turn();
+	assert.deepEqual(steered, []);
+	for (let index = 0; index < 6; index++) await turn();
+	assert.deepEqual(steered, [wrapUpSteer(8, true)]);
+});
+
+test("the publish steer defers to the task's own instructions", () => {
+	const text: string = wrapUpSteer(16, true);
+	assert.ok(text.includes("publish as your task says"));
+	assert.ok(text.includes("Your task's own instructions win over this note."));
+});
