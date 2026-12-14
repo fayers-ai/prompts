@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from typing import Self, TYPE_CHECKING
 
 import pytest
 from conftest import FakeSubprocess, run_cli
 
 from llm_prompts.watch.core.condition import expand
+from llm_prompts.watch.core.source import WatchError
 from llm_prompts.watch.sources.command import CommandSource
 from llm_prompts.watch.sources.github_pr import GithubPrSource
+
+if TYPE_CHECKING:
+    import argparse
 
 
 def test_cli_exits_0_when_the_command_succeeds(
@@ -97,6 +102,25 @@ def test_cli_runs_a_source_an_installed_package_provides(
     fake_subprocess.on("test")
 
     assert run_cli(monkeypatch, "plugin-cmd", "--until", "ok", "--", "test") == 0
+
+
+def test_cli_exits_1_when_the_source_rejects_its_target(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class RejectingSource(CommandSource):
+        name = "rejecting"
+
+        @classmethod
+        def from_args(cls, args: argparse.Namespace) -> Self:
+            raise WatchError("bad target")
+
+    monkeypatch.setattr(
+        "llm_prompts.watch.core.registry.entry_points",
+        lambda group: [SimpleNamespace(load=lambda: RejectingSource)],
+    )
+
+    assert run_cli(monkeypatch, "rejecting", "--until", "ok", "--", "test") == 1
+    assert capsys.readouterr().err == "watch: bad target\n"
 
 
 def test_cli_exits_1_when_a_field_never_takes_the_value(

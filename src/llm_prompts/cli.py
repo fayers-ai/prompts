@@ -163,18 +163,19 @@ def _run_watch(args: argparse.Namespace) -> int:
     source_type = sources()[args.source]
     try:
         expand(args.until, source_type.aliases, getattr(source_type, "values", {}))
+        built = source_type.from_args(args)
+        discoverer = getattr(source_type, "discoverer", None)
+        discover = discoverer(args) if discoverer else None
     except WatchError as error:
         print(f"watch: {error}", file=sys.stderr)
         return 1
-    built = source_type.from_args(args)
-    discoverer = getattr(source_type, "discoverer", None)
     return watch(
         built if isinstance(built, Sequence) else [built],
         args.until,
         interval=source_type.default_interval
         if args.interval is None
         else args.interval,
-        discover=discoverer(args) if discoverer else None,
+        discover=discover,
         timeout=args.timeout,
         require_all=args.all,
         follow=args.follow,
