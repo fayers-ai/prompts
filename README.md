@@ -301,7 +301,7 @@
 | src/llm\_prompts/watch/sources/dequeues.py                               |       10 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/github\_issue.py                          |       91 |        3 |     97% |36, 140, 142 |
 | src/llm\_prompts/watch/sources/github\_pr.py                             |      167 |        3 |     98% |105, 220, 222 |
-| src/llm\_prompts/watch/sources/github\_triage.py                         |      148 |        8 |     95% |148, 182, 238-239, 308, 336-337, 339 |
+| src/llm\_prompts/watch/sources/github\_triage.py                         |      150 |        8 |     95% |161, 195, 251-252, 321, 354-355, 357 |
 | src/llm\_prompts/watch/sources/pr/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/blockers.py                            |       14 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/jobs.py                                |       20 |        1 |     95% |        51 |
@@ -540,11 +540,11 @@
 | tests/watch/sources/test\_github\_pr\_dequeued.py                        |       32 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_required.py                        |       48 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_stuck.py                           |       41 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_triage.py                              |      148 |        1 |     99% |        97 |
+| tests/watch/sources/test\_github\_triage.py                              |      155 |        1 |     99% |       103 |
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59794** | **1257** | **98%** |           |
+| **TOTAL**                                                                | **59803** | **1257** | **98%** |           |
 
 
 ## Setup coverage badge
