@@ -15,6 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from ..tools.auto_update_result import UpdateEndWatch
 from cline_hooks.core.plugin import HookResult, HooksPlugin, UserFacingNote
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool
@@ -564,6 +565,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
     def __init__(self) -> None:
         self._source_dirs: list[Path] | None = None
         self._update_check_debouncer = _ReinstallDebouncer()
+        self._update_watch = UpdateEndWatch()
 
     def _get_source_dirs(self) -> list[Path]:
         """Return the source prompt dirs, discovered once per plugin instance."""
@@ -659,6 +661,8 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
                 ),
                 f"{outcome}\nAuto-update stays off until you run `llm-prompts update`, which shows why.",
             ]
+        if _AUTO_UPDATE_STARTED in messages:
+            self._update_watch.arm()
         if not messages:
             return None
         # Status lines the user alone can act on stay out of the model context where the user sees them.
@@ -745,6 +749,9 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
 
         if hook_name != "PostToolUse":
             return None
+
+        if ended := self._update_watch.result():
+            return ended
 
         if kwargs.get("tool_name") == CanonicalTool.SHELL:
             self._send_pr_opened(kwargs)

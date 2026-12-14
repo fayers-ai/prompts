@@ -24,6 +24,7 @@ from .. import home
 from ..common import telemetry
 from ..common.python_argv import python_argv
 from ..git.main_sync import run_git
+from . import auto_update_result
 from .plugins import _checkout_dir
 from .setup import _expand, _is_local_path, config_path, read_config
 
@@ -346,8 +347,12 @@ def run(hold: Sequence[str] = ()) -> None:
                 lines[-1] if lines else f"The update {status}.",
                 os.environ.get(UPSTREAM_ENV, ""),
             )
+            auto_update_result.record(lines[-1] if lines else f"The update {status}.")
         else:
             _failure_file().unlink(missing_ok=True)
+            auto_update_result.record(
+                None, _get_installed_version("llm-prompts")[1] or ""
+            )
 
 
 def _script() -> str:
