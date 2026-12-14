@@ -52,6 +52,7 @@ def test_check_prints_values_with_defaults(
         "Plugins: none\n"
         "\n"
         "update.auto = false\n"
+        "update.channel = latest (default)\n"
         "telemetry.enabled = true (default)\n"
         "reviews.max_in_flight = 5 (default)\n"
         "reviews.repos.example/a = 2\n"

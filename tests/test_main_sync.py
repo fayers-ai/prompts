@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from llm_prompts.git.main_sync import (
     _merge_tree,
     _reuse_resolutions,
     latest_release_tag,
+    point_upstream,
     sync_diverged,
 )
 
@@ -44,6 +46,37 @@ def test_latest_release_tag_is_none_without_a_stable_tag(
 ) -> None:
     fake_subprocess.on("tag", "--list", "v*", stdout="v1.0.0-rc1\n")
     assert latest_release_tag(REPO) is None
+
+
+def _tags_aged(fake: FakeSubprocess, ages: dict[str, int]) -> None:
+    """Make git list release tags, each created the given number of days ago."""
+    now = int(time.time())
+    fake.on(
+        "tag",
+        "--list",
+        "v*",
+        stdout="".join(f"{t} {now - d * 86400}\n" for t, d in ages.items()),
+    )
+
+
+def test_latest_release_tag_can_skip_releases_newer_than_a_minimum_age(
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    _tags_aged(fake_subprocess, {"v1.0.0": 20, "v1.1.0": 8, "v1.2.0": 1})
+    assert latest_release_tag(REPO, min_age_days=7) == "v1.1.0"
+    assert latest_release_tag(REPO, min_age_days=30) is None
+
+
+def test_the_lts_channel_points_upstream_at_a_release_a_week_old(
+    fake_subprocess: FakeSubprocess, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tags_aged(fake_subprocess, {"v1.1.0": 8, "v1.2.0": 1})
+    monkeypatch.setattr("llm_prompts.config.settings.configured", lambda name: "lts")
+    assert point_upstream(REPO)
+    assert any(
+        "symbolic-ref" in argv and "refs/tags/v1.1.0" in argv
+        for argv, _ in fake_subprocess.calls
+    )
 
 
 def _in_progress(repo: Path, fake: FakeSubprocess, marker: str) -> None:

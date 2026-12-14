@@ -54,6 +54,12 @@ SETTINGS = (
         True,
         "Run llm-prompts update in the background at session start.",
     ),
+    Setting(
+        "update",
+        "channel",
+        "latest",
+        "Release to follow: latest (the newest) or lts (the newest at least 7 days old).",
+    ),
     Setting("telemetry", "enabled", True, "Send anonymous usage events."),
     Setting(
         "reviews",

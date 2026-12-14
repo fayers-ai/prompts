@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Literal, NamedTuple
 
 from ..tools.setup import GIT_TIMEOUT, release_version
+from .channel.age import min_age_days, tags_aged
 from . import graceful
 from .network import run_with_retries
 from .squash_subject import SQUASH_SUFFIX as _SQUASH_SUFFIX
@@ -167,13 +168,12 @@ def _failed(repo: Path, detail: str) -> SyncResult:
     return SyncResult("failed", detail=detail + _recovery(repo))
 
 
-def latest_release_tag(repo: Path) -> str | None:
-    """Return the newest stable ``vX.Y.Z`` tag of ``repo``, or ``None`` without one."""
-    releases = {
-        version: tag
-        for tag in run_git(repo, "tag", "--list", "v*").stdout.split()
-        if (version := release_version(tag))
-    }
+def latest_release_tag(repo: Path, min_age_days: int = 0) -> str | None:
+    """Return the newest stable ``vX.Y.Z`` tag of ``repo`` made at least ``min_age_days`` ago, or ``None`` without one."""
+    args = ("--format=%(refname:short) %(creatordate:unix)",) if min_age_days else ()
+    listing = run_git(repo, "tag", "--list", "v*", *args).stdout.splitlines()
+    tags = tags_aged(listing, min_age_days) if min_age_days else listing
+    releases = {version: tag for tag in tags if (version := release_version(tag))}
     return releases[max(releases)] if releases else None
 
 
@@ -182,7 +182,7 @@ def _resolves(repo: Path, ref: str) -> bool:
 
 
 def point_upstream(repo: Path, ref: str = "") -> bool:
-    """Point ``UPSTREAM`` at what local main follows: ``ref`` (a remote branch, a tag or a commit), else the latest release tag, else the upstream branch.
+    """Point ``UPSTREAM`` at what local main follows: ``ref`` (a remote branch, a tag or a commit), else the latest release tag (on the ``lts`` update channel, the latest one a week old), else the upstream branch.
 
     Returns:
         Whether ``UPSTREAM`` now points at a ref.
@@ -199,7 +199,7 @@ def point_upstream(repo: Path, ref: str = "") -> bool:
                 or run_git(repo, "update-ref", target, f"{ref}^{{commit}}").returncode
             ):
                 return False
-    elif tag := latest_release_tag(repo):
+    elif tag := latest_release_tag(repo, min_age_days()):
         target = f"refs/tags/{tag}"
     else:
         target = run_git(
