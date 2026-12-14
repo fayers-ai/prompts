@@ -18,6 +18,7 @@ fai-prompts install <agent>    # set up a new agent (`fai-prompts install --help
 fai-prompts update             # pull new versions and apply changes
 fai-prompts uninstall <agent>  # remove installed files
 fai-prompts settings --check   # print the config and list files left at old paths
+fai-prompts settings --id      # print only the telemetry install id
 fai-prompts settings set telemetry.enabled=false   # change one setting (`get` reads it)
 fai-prompts --help             # all commands and flags
 ```

@@ -39,6 +39,6 @@ Each event waits in a `telemetry-spool` folder in the llm-prompts state folder u
 
 ## Local file
 
-Each command run with agents installed and without `--root` writes `telemetry.json` to `~/.local/state/llm-prompts`. It holds your opt-out choice, its time, the install id and the overlays found public. mcp-memory reads it, so it follows the same opt-out and install id. The file is never sent. `llm-prompts settings --check` prints the install id, which PostHog shows as the person's distinct ID. That person also holds the coarse location PostHog derives.
+Each command run with agents installed and without `--root` writes `telemetry.json` to `~/.local/state/llm-prompts`. It holds your opt-out choice, its time, the install id and the overlays found public. mcp-memory reads it, so it follows the same opt-out and install id. The file is never sent. `llm-prompts settings --check` prints the install id, and `llm-prompts settings --id` prints only it. PostHog shows it as the person's distinct ID. That person also holds the coarse location PostHog derives.
 
 [Public totals](https://eu.posthog.com/shared/qdUBSB6XFctcGy5jzZ4TCqeNN3UXcQ)
