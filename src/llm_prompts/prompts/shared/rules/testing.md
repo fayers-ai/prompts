@@ -13,6 +13,9 @@ paths: '**/test_*.py, **/conftest.py, **/*_test.*, **/*.test.*, **/*.spec.*, **/
 - Tests cover our code only - MUST NOT test a built-in or external library.
 - Test behaviour, not syntax. E.g. do not test that a config has specific defaults. A test MUST fail when the behaviour it covers is reverted.
   MUST NOT delete or weaken a test unless an equal one replaces it.
+- MUST NOT write or keep a tautological test, in any language or repo.
+  It asserts a constant, restates the literal values or structure the code declares, or asserts only what a mock returns.
+  It cannot fail unless someone edits that value.
 - MUST NOT duplicate behaviour in a test definition - always test the live code.
 - MUST NOT couple a test to dynamic external state (live service status, registries, dates) - derive expectations from the same source of truth the code reads, and assert the invariant,
   not a snapshot.
