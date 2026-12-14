@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
-from llm_prompts.git import main_sync
+from llm_prompts.git import graceful, main_sync
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -69,3 +72,16 @@ def test_timed_out_pull_leaves_no_index_lock(
     main_sync.run_git(repo, "pull", "--ff-only")
 
     assert not (repo / ".git" / "index.lock").exists()
+
+
+def test_permission_error_from_killpg_means_group_exited(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def deny(pid: int, sig: int) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(os, "killpg", deny)
+    process = SimpleNamespace(pid=1)
+
+    assert not graceful._group_alive(process)  # type: ignore[arg-type]
+    graceful._signal_group(process, signal.SIGTERM)  # type: ignore[arg-type]
