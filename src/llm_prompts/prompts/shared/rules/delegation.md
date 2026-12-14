@@ -7,7 +7,8 @@ targets: claude-code, pi
 # Delegation
 
 - MUST delegate complex thought to {% if AGENT == "pi" %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
-- Main MUST run work (research, builds, side lookups: API reads, diffs, memory) in background agents, except a known-target read its step needs or a small lookup.
+- Main MUST run work (research, builds, side lookups: API reads, diffs, memory, and code edits or fixes, however small)
+  in background agents, except a known-target read its step needs or a small lookup.
   A small lookup (under 5 independent reads{% if AGENT == "pi" %}, or one codemode script{% endif %}) MUST stay inline unless the user asks for a delegate.{% if AGENT == "pi" %}
   SHOULD `checkpoint rewind` it once acted on.{% endif +%}
 {% if AGENT == "pi" %}
@@ -41,7 +42,7 @@ targets: claude-code, pi
 - Any delegate except a `team` MUST NOT fork.
 - A `team` forks readers and writers (landing in its worktree) and reports once. Given `branch`, it pushes and owns that change per the `lead` skill.
 - A `reader` (default) only reads. A `writer` works only in its worktree, landing on the current branch or its `branch`, one per branch.
-  A writer given `branch` MUST get `target`, the change's checkout, else the fork uses another.
+  A writer given `branch` MUST get `target`, the change's checkout, else the fork uses another. A writer on an existing checkout takes `target` alone.
 - SHOULD keep each writer task in one context, not relay it across contexts.
 - A cold worker starts with an empty session: its `task` MUST carry every binding constraint.
 {% else %}

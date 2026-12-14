@@ -10,6 +10,7 @@ import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
 import { symlinkEscapes } from "./guard/symlinks.ts";
 import { toolCacheRoots } from "./guard/tool-caches.ts";
+import { coverTracker } from "./guard/cover.ts";
 import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./guard/inline.ts";
 import { growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
 import { mainCheckout } from "./git/checkout.ts";
@@ -339,21 +340,24 @@ const INLINE_EXEMPT_MCP = ["mcp__memory__*"];
 type InlineGuardSettings = { tokens?: unknown; limit?: unknown; commands?: unknown; mcp?: unknown };
 const stringsOr = (value: unknown, fallback: string[]) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : fallback);
 
-/** A successful result of a reset tool, of a codemode script that called one, or of a checkpoint rewind. */
-const resetsInlineWork = ({ message }: Entry) =>
+/** A successful result of a reset tool that covers the inline work, of a codemode script that called one, or of a checkpoint rewind. */
+const resetsInlineWork = (uncovering: Set<string>) => ({ message }: Entry) =>
 	message?.role === "toolResult" &&
 	!message.isError &&
-	(INLINE_RESET_TOOLS.includes(message.toolName ?? "") || nestedCallsOf(message).some((call) => INLINE_RESET_TOOLS.includes(call.name)) || (message.toolName === "checkpoint" && message.details?.action === "rewind"));
+	((INLINE_RESET_TOOLS.includes(message.toolName ?? "") && !uncovering.has(message.toolCallId ?? "")) ||
+		nestedCallsOf(message).some((call) => INLINE_RESET_TOOLS.includes(call.name) && !uncovering.has(call.id ?? "")) ||
+		(message.toolName === "checkpoint" && message.details?.action === "rewind"));
 
 /**
- * In a top-level session with the fork tool active, blocks a work call once context grew by `llmPrompts.inlineGuard.tokens` tokens since the last fork, fork_resume, fork_steer or ask_user result or successful checkpoint rewind, across user messages and reloads.
+ * In a top-level session with the fork tool active, blocks a work call once context grew by `llmPrompts.inlineGuard.tokens` tokens since the last ask_user result, or fork, fork_resume or fork_steer result whose call names a target of the inline work, or successful checkpoint rewind, across user messages and reloads.
  * A codemode script's first counted call decides for all its counted calls, and its later blocked calls get a short reason. A delegate's MCP call that main runs for it is not blocked.
  * Exempt: shell commands of `commands`, with file writes before them, MCP tools of `mcp`, a result_fetch of a fork report, and a read of a file that a user message or tool result named by path since then, or that `mayReadDoc` allows.
  * Also exempt since then: a non-shell call whose input strings, other than `action`, a user message or an earlier allowed call named, and a result_fetch of a ref a tool result named.
  */
 export function registerInlineGuard(pi: ExtensionAPI, agentDir = getAgentDir()): void {
 	const mayRead = docReader(pi, agentDir);
-	const growth = growthTracker(pi, resetsInlineWork);
+	const uncovering = coverTracker(pi, (toolName) => matches(INLINE_WORK_TOOLS, toolName));
+	const growth = growthTracker(pi, resetsInlineWork(uncovering));
 	const named = new Set<string>();
 	const targets = new Set<string>();
 	let anchor: string | undefined;
