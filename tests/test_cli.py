@@ -17,6 +17,7 @@ import pytest
 from conftest import FakeSubprocess, run_capturing_exit
 
 from support.contribute_patch import patch_contribute
+from fai_core.definitions.frontends.pi import Pi
 from llm_prompts import cli
 from llm_prompts.cli import (
     UpdateCheckFailure,
@@ -3326,7 +3327,7 @@ class TestInstallRoot:
     def test_root_is_passed_on_and_machine_wide_installs_are_skipped(
         self, tmp_path: Path
     ) -> None:
-        argv = ["llm-prompts", "install", "pi", "--root", str(tmp_path)]
+        argv = ["llm-prompts", "install", Pi.name, "--root", str(tmp_path)]
         with (
             patch("sys.argv", argv),
             patch("llm_prompts.install.main", return_value=False) as install,

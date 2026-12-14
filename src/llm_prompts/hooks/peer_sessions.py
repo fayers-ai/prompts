@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from cline_hooks.core.plugin import HooksPlugin, hookimpl
 from cline_hooks.plugins.startup_blocks import StartupBlock
+from fai_core.definitions.notifiers.herdr import Herdr
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -58,7 +59,7 @@ def _row(*values: object) -> str:
 
 def _herdr_rows(own_pane: str) -> list[str] | None:
     """Return one row per other agent pane in the Herdr session."""
-    output = _run_json(["herdr", "agent", "list"])
+    output = _run_json([Herdr.name, "agent", "list"])
     if output is None:
         return None
     return [

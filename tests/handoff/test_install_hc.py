@@ -7,6 +7,7 @@ import shutil
 from typing import TYPE_CHECKING, Any
 
 from conftest import _REAL_WHICH
+from fai_core.definitions.frontends.pi import Pi
 import pytest
 
 from llm_prompts.install import (
@@ -70,7 +71,7 @@ def test_with_hc_on_path_the_new_session_opens_as_a_split_of_this_tab(
 
 @pytest.mark.usefixtures("herdr_stub")
 def test_with_only_herdr_on_path_the_skills_name_no_hc_command(tmp_path: Path) -> None:
-    skills = _install(tmp_path, "pi")
+    skills = _install(tmp_path, Pi.name)
 
     for text in (
         (skills / "handoff" / "live.md").read_text(encoding="utf-8"),

@@ -12,6 +12,7 @@ from datetime import datetime
 from importlib import resources
 from pathlib import Path
 
+from fai_core.definitions.model_providers.amazon_bedrock import AmazonBedrock
 from llm_prompts.benchmark.agents.adapter import (
     GUARD_ARGV,
     USER_ARGV,
@@ -168,7 +169,7 @@ def _fork_entries(files: Path, since: float) -> Iterator[Mapping[str, object]]:
                 yield entry
 
 
-BEDROCK_PROVIDER = "amazon-bedrock"
+BEDROCK_PROVIDER = AmazonBedrock.name
 LIST_MODELS_TIMEOUT_S = 60
 
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from fai_core.definitions.frontends.claude_code import ClaudeCode
+from fai_core.definitions.frontends.pi import Pi
 import pytest
 
 from llm_prompts.guards.managed_scope import ManagedScopeGuard
@@ -15,7 +17,7 @@ CORE = "src/llm_prompts/prompts/shared/rules/x.md"
 @pytest.fixture
 def pi_frontend(monkeypatch: pytest.MonkeyPatch) -> None:
     """Turn the guards on and list one overlay-less set of shipped tools."""
-    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", Pi.name)
     monkeypatch.setattr(
         "llm_prompts.guards.managed_scope.shipped", lambda: ["mcp-memory", "pi-notify"]
     )
@@ -71,7 +73,7 @@ def test_allows_a_claude_code_mod_plugin_without_scope_managed(
     from llm_prompts import install
     from llm_prompts.render.shipped import shipped
 
-    plugin = tmp_path / "claude-code" / "mods" / "fai" / ".claude-plugin"
+    plugin = tmp_path / ClaudeCode.name / "mods" / "fai" / ".claude-plugin"
     plugin.mkdir(parents=True)
     (plugin / "plugin.json").write_text('{"name": "fai"}', encoding="utf-8")
     monkeypatch.setattr(install, "prompts_dir", lambda _module: tmp_path)

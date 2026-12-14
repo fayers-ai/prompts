@@ -21,6 +21,8 @@ from typing import Any, Self, cast, TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fai_core.definitions.frontends.pi import Pi
+from fai_core.definitions.notifiers.herdr import Herdr
 from llm_prompts.git import graceful
 from support.hooks.data_dir import (
     isolated_cline_hooks_data_dir,  # ruff: ignore[unused-import]
@@ -960,7 +962,7 @@ def herdr_off_path(monkeypatch: pytest.MonkeyPatch) -> None:
     def which(command: str, *args: Any, **kwargs: Any) -> str | None:
         return (
             None
-            if command in ("herdr", "hc", "pi")
+            if command in (Herdr.name, "hc", Pi.name)
             else real_which(command, *args, **kwargs)
         )
 

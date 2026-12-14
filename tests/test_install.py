@@ -16,6 +16,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fai_core.definitions.frontends.pi import Pi
 from conftest import FakeSubprocess, run_capturing_exit
 
 from llm_prompts.cli import PARTIAL_UPDATE_EXIT
@@ -3375,7 +3376,7 @@ class TestPiVersionDrift:
         package = self._write_npm_install(tmp_path, "1.2.0")
         bin_dir = tmp_path / ".pi" / "agent" / "npm" / "node_modules" / ".bin"
         bin_dir.mkdir()
-        (bin_dir / "pi").symlink_to(package / "dist" / "cli.js")
+        (bin_dir / Pi.name).symlink_to(package / "dist" / "cli.js")
         old = tmp_path / "old-pkg"
         old.mkdir()
         (old / "package.json").write_text(
@@ -3396,13 +3397,13 @@ class TestPiVersionDrift:
     def _launcher(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: Path
     ) -> Path:
-        launcher = tmp_path / "bin" / "pi"
+        launcher = tmp_path / "bin" / Pi.name
         launcher.parent.mkdir()
         launcher.symlink_to(target)
         monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
         monkeypatch.setattr(
             "llm_prompts.install.shutil.which",
-            lambda command: str(launcher) if command == "pi" else None,
+            lambda command: str(launcher) if command == Pi.name else None,
         )
         return launcher
 
@@ -3416,7 +3417,7 @@ class TestPiVersionDrift:
         package = self._write_npm_install(tmp_path, "1.2.0")
         bin_dir = tmp_path / ".pi" / "agent" / "npm" / "node_modules" / ".bin"
         bin_dir.mkdir()
-        (bin_dir / "pi").symlink_to(package / "dist" / "cli.js")
+        (bin_dir / Pi.name).symlink_to(package / "dist" / "cli.js")
         other = tmp_path / "other.js"
         other.write_text("", encoding="utf-8")
         launcher = self._launcher(tmp_path, monkeypatch, other)
@@ -3436,7 +3437,7 @@ class TestPiVersionDrift:
         package = self._write_npm_install(tmp_path, "1.2.0")
         bin_dir = tmp_path / ".pi" / "agent" / "npm" / "node_modules" / ".bin"
         bin_dir.mkdir()
-        (bin_dir / "pi").symlink_to(package / "dist" / "cli.js")
+        (bin_dir / Pi.name).symlink_to(package / "dist" / "cli.js")
         old = tmp_path / "old-pkg"
         nested = old / "node_modules" / "other"
         nested.mkdir(parents=True)
@@ -3462,14 +3463,14 @@ class TestPiVersionDrift:
         package = self._write_npm_install(tmp_path, "1.2.0")
         bin_dir = tmp_path / ".pi" / "agent" / "npm" / "node_modules" / ".bin"
         bin_dir.mkdir()
-        (bin_dir / "pi").symlink_to(package / "dist" / "cli.js")
-        launcher = tmp_path / "bin" / "pi"
+        (bin_dir / Pi.name).symlink_to(package / "dist" / "cli.js")
+        launcher = tmp_path / "bin" / Pi.name
         launcher.parent.mkdir()
         launcher.write_text("", encoding="utf-8")
         monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
         monkeypatch.setattr(
             "llm_prompts.install.shutil.which",
-            lambda command: str(launcher) if command == "pi" else None,
+            lambda command: str(launcher) if command == Pi.name else None,
         )
 
         _sync_pi_version(["npm:@earendil-works/pi-coding-agent@1.2.0"])

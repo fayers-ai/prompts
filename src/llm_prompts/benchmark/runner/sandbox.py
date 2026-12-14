@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from fai_core.definitions.operating_systems.linux import Linux
 from llm_prompts.benchmark import paths
 
 
@@ -27,7 +28,7 @@ def _kind() -> str:
     if shutil.which("sandbox-exec"):
         return "macos"
     if shutil.which("bwrap"):
-        return "linux"
+        return Linux.name
     raise SandboxMissing(
         "No OS sandbox found: install sandbox-exec (macOS) or bwrap (Linux),"
         " or pass --no-os-sandbox to run without one."
@@ -43,7 +44,7 @@ def require(enabled: bool) -> None:
 def remaps_paths() -> bool:
     """Return whether the sandbox can show a directory at another path."""
     try:
-        return _kind() == "linux"
+        return _kind() == Linux.name
     except SandboxMissing:
         return False
 
