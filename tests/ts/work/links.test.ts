@@ -449,4 +449,10 @@ describe("clickable links", () => {
 		assert.equal(linkBadge([pull]), " #12 ci-pass");
 		assert.equal(linkBadge([pull], true), " \x1b]8;;https://github.com/o/r/pull/12\x1b\\#12\x1b]8;;\x1b\\ ci-pass");
 	});
+
+	test("linkBadge shows the issue before the PR, each with its state and link", () => {
+		const issue = { ref: "o/r#3", kind: "issue", state: "open" };
+		assert.equal(linkBadge([issue, pull]), " #3 open #12 ci-pass");
+		assert.equal(linkBadge([issue, pull], true), " \x1b]8;;https://github.com/o/r/issues/3\x1b\\#3\x1b]8;;\x1b\\ open \x1b]8;;https://github.com/o/r/pull/12\x1b\\#12\x1b]8;;\x1b\\ ci-pass");
+	});
 });
