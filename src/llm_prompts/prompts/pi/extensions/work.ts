@@ -3,6 +3,7 @@
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
 // Keys: ctrl+shift+l expands or collapses the work list, collapsed by default to one line that names the asks waiting on approval and with failed CI.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import path from "node:path";
 import { Type } from "typebox";
 import { detach } from "./core/detached.js";
 import { openAsks } from "./pending-asks.ts";
@@ -324,6 +325,7 @@ export default function (pi: ExtensionAPI) {
 			on: Type.Optional(Type.Union([Type.Literal("user"), Type.Literal("pr")], { description: "For wait: user (default), or pr when the ask waits only on its PR's CI, review or merge, or on open linked issues" })),
 			ref: Type.Optional(Type.String({ description: "For link, unlink and add: a GitHub PR or issue URL, owner/repo#N, or any other ticket or URL. A repo that tracks work with issues needs an issue ref on add, unless the type is research or chore" })),
 			type: Type.Optional(Type.Union(WORK_TYPES.map((type) => Type.Literal(type)), { description: "What kind of work the ask is, for add. Names the type its forks are estimated by. Research and chore asks add with no issue" })),
+			target: Type.Optional(Type.String({ description: "For add: the directory the ask's work is in, when it is not the session cwd. Its origin remote decides whether the ask needs an issue ref" })),
 			kind: Type.Optional(Type.Union([Type.Literal("pr"), Type.Literal("issue")], { description: "For link of owner/repo#N: whether N is a PR or an issue. Read from GitHub when left out" })),
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
@@ -361,7 +363,7 @@ export default function (pi: ExtensionAPI) {
 					const status = active(rows) < cap ? "doing" : "queued";
 					const resolved = params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined;
 					const link = resolved instanceof Promise ? await resolved : resolved;
-					const added: WorkRow = { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(params.type ? { type: params.type } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() };
+					const added: WorkRow = { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(params.type ? { type: params.type } : {}), ...(params.target ? { target: path.resolve(ctx.cwd, params.target) } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() };
 					const missing = missingIssueNote(added, ctx.cwd);
 					if (missing) throw new Error(`${missing} Or add it with ref <owner/repo>#<n> and kind issue. An ask with no tracker item, such as an investigation, sweep or retrospective, adds with type research or chore.`);
 					rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, added);
