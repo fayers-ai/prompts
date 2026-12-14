@@ -13,7 +13,7 @@ import { PREFIX_FILES } from "./stub.ts";
 import { readText } from "./report.ts";
 import { checkoutOf } from "./dir/checkout.ts";
 import { hasRetry } from "./retry.ts";
-import { createWorktree, restoreWorktree } from "../merge.ts";
+import { createWorktree, restoreWorktree, workspaceProvider } from "../merge.ts";
 
 export const worktreesRoot = () => stateDir(undefined, "worktrees");
 
@@ -107,4 +107,13 @@ export async function resumeTree(registry: Registry, run: Run, writes: boolean, 
 	const tree = checkout ? await createWorktree(checkout, root, run.name, run.own) : undefined;
 	if (tree) registry.update(run.id, { worktree: tree.path, branch: tree.branch, tree });
 	return tree;
+}
+
+/** The workspace provider's worktree a writer run continues in: the one the run already has, else a new one where the provider claims `dir`. Given a registry, it records the worktree on the run. */
+export async function providerWorkspace(registry: Registry | undefined, run: Run, writes: boolean, dir: string): Promise<string | undefined> {
+	if (!writes) return undefined;
+	const provider = workspaceProvider();
+	const found = !run.tree && run.worktree && fs.existsSync(run.worktree) ? run.worktree : provider && (await provider.claims(dir)) ? (await provider.create(dir, run.name)).path : undefined;
+	if (found) registry?.update(run.id, { worktree: found });
+	return found;
 }

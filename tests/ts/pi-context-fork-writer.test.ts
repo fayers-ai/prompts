@@ -466,6 +466,36 @@ describe("fork tool", () => {
 				assert.deepEqual(removed, [path.join(root, "wsearly")]);
 			});
 
+			test("fork_resume continues a writer in the provider worktree it started in", async () => {
+				const root = fs.realpathSync(tempDir("pi-context-ws"));
+				const out = fs.realpathSync(tempDir("pi-context-ws-out"));
+				after(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
+				registered[WORKSPACE_PROVIDER] = claiming(root, out);
+				const { tools, appended, ctx } = await start({ task: "STUB_REPORT", role: "writer", name: "wsresume", target: root }, repo);
+				const run = () => registryOf().all().find((candidate) => candidate.name === "wsresume")!;
+				await eventually(() => !isLive(run()));
+				await tools.fork_resume.execute("r", { name: "wsresume", task: "STUB_INSPECT" }, undefined, undefined, ctx);
+				await eventually(() => appended.length > 1);
+				const seen = JSON.parse((appended.at(-1)![1] as { text: string }).text.split("\n")[0].replace(/^echo: /, ""));
+				assert.deepEqual([seen.cwd, seen.handshake.worktree], [path.join(out, "wsresume"), path.join(out, "wsresume")]);
+				assert.equal(run().worktree, path.join(out, "wsresume"));
+			});
+
+			test("fork_resume with role writer gives a reader in a claimed non-git root a provider worktree", async () => {
+				const root = fs.realpathSync(tempDir("pi-context-ws"));
+				const out = fs.realpathSync(tempDir("pi-context-ws-out"));
+				after(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
+				registered[WORKSPACE_PROVIDER] = claiming(root, out);
+				const { tools, appended, ctx } = await start({ task: "STUB_REPORT", name: "wsup", target: root }, repo);
+				const run = () => registryOf().all().find((candidate) => candidate.name === "wsup")!;
+				await eventually(() => !isLive(run()));
+				await tools.fork_resume.execute("r", { name: "wsup", task: "STUB_INSPECT", role: "writer" }, undefined, undefined, ctx);
+				await eventually(() => appended.length > 1);
+				const seen = JSON.parse((appended.at(-1)![1] as { text: string }).text.split("\n")[0].replace(/^echo: /, ""));
+				assert.deepEqual([seen.cwd, seen.handshake.worktree], [path.join(out, "wsup"), path.join(out, "wsup")]);
+				assert.equal(run().worktree, path.join(out, "wsup"));
+			});
+
 			test("an unclaimed non-git directory still writes in place", async () => {
 				const plain = fs.realpathSync(tempDir("pi-context-ws-plain"));
 				after(() => fs.rmSync(plain, { recursive: true }));
