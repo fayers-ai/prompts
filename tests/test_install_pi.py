@@ -493,8 +493,13 @@ class TestPiPackages:
         assert settings["followUpMode"] == "one-at-a-time"
         assert settings["cacheWarming"] == "streaming"
         assert settings["enableInstallTelemetry"] is True
-        assert settings["notices"] == {"cacheMisses": False}
-        assert settings["markdown"] == {"mermaid": "off"}
+        assert settings["notices"] == {
+            **dict.fromkeys(
+                ("cacheWarming", "compactionCosts", "reasoningDrops"), True
+            ),
+            "cacheMisses": False,
+        }
+        assert settings["markdown"]["mermaid"] == "off"
         assert settings["$schema"] == "https://example.com/user.schema.json"
 
     @pytest.mark.parametrize(
