@@ -25,6 +25,7 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 - source order - memory, local checkout, internal/official docs, public web last - report back if unanswered, never widen.
 - for a tracked task (memory `task/`, plan slice, ticket): its recorded decisions, and that new ones go to the report, never memory.
 - the scope boundary it MUST NOT cross - remote/live systems: read-only, naming disallowed mutations and whether it may push.
+- MUST NOT tell it to stop on a guard block that names a remedy it can follow. It follows the remedy. It MAY quote a block with no remedy.
 - where others edit the same files: its own paths, and that it MUST NOT touch or repair theirs, even half-written.
 - lint/format/test conventions: package config outranks memory/global preferences - MUST match the file edited.
 - where the prompt pins a shape (signature, return type, format) and says match a sibling, MUST reconcile them.
