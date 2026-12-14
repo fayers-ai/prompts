@@ -358,7 +358,7 @@
 | tests/contribute/test\_ready\_wait.py                                    |      116 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       40 |        0 |    100% |           |
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
-| tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       104 |
+| tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       107 |
 | tests/defaults/test\_no\_branch\_pins.py                                 |       10 |        0 |    100% |           |
 | tests/defaults/test\_no\_duplicate\_settings.py                          |       31 |        0 |    100% |           |
 | tests/defaults/test\_settings\_defaults.py                               |       53 |        0 |    100% |           |
