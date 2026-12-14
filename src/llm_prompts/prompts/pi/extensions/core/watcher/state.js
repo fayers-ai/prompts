@@ -55,7 +55,7 @@ export const shareOf = (value, index, count, part = (/** @type {number} */ each)
 /** @typedef {"spent" | "off" | "blocked" | "dry" | "on"} WatcherStateCode */
 
 /**
- * A watcher's state code, the one source of both the `/watcher` text and the status bar.
+ * A watcher's state code, the one source of both the `/watcher` text and the watchers line.
  * @param {Watcher} watcher
  * @param {boolean} exhausted
  * @param {boolean} watching

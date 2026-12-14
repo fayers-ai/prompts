@@ -1,4 +1,4 @@
-// The status bar line for the watchers, one entry per enabled watcher. Keep it free of pi imports.
+// The watchers line, one entry per enabled watcher. Keep it free of pi imports.
 
 /** @typedef {{ name: string, state: import("./state.js").WatcherStateCode, running: boolean, spent: number, found: number }} FooterRow */
 

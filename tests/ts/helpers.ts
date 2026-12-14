@@ -42,6 +42,8 @@ export interface FakeCtx {
 	notices: [string, string | undefined][];
 	/** [key, text] pairs passed to ui.setStatus */
 	statuses: [string, string | undefined][];
+	/** [key, content] pairs passed to ui.setWidget */
+	widgets: [string, unknown][];
 	/** session files passed to switchSession */
 	switched: string[];
 	/** argument lists passed to sendUserMessage on the replacement session */
@@ -117,13 +119,14 @@ export function makeCtx(overrides: Partial<FakeCtx> = {}): FakeCtx & ExtensionCo
 		hasPendingMessages: () => false,
 		notices: [],
 		statuses: [],
+		widgets: [],
 		switched: [],
 		continued: [],
 		continuedMessages: [],
 		ui: {
 			notify: (message: string, level?: string) => ctx.notices.push([message, level]),
 			setStatus: (key: string, text?: string) => ctx.statuses.push([key, text]),
-			setWidget: () => {},
+			setWidget: (key: string, content?: unknown) => ctx.widgets.push([key, content]),
 			custom: async () => undefined,
 		},
 		sessionManager: {
