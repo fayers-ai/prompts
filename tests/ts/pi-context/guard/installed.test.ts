@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { useEnv } from "../../helpers.ts";
 import { ROLES, decide } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
+
+useEnv({ PI_CONTEXT_STATE_DIR: undefined });
 
 const block = (toolName: string, input: Record<string, unknown>) => decide(ROLES.writer, toolName, input, "/wt", "/repo", "/agent")?.reason ?? "";
 

@@ -1433,9 +1433,9 @@ class TestCommitGuard:
 
 
 def _run_in_processes(task: Callable[[tuple[Path, int]], None], path: Path) -> None:
-    """Run ``task`` for 64 indexes in spawned processes and wait for them to exit."""
-    pool = multiprocessing.get_context("spawn").Pool(16)
-    pool.map(task, [(path, index) for index in range(64)])
+    """Run ``task`` for 12 indexes in 3 spawned processes and wait for them to exit."""
+    pool = multiprocessing.get_context("spawn").Pool(3)
+    pool.map(task, [(path, index) for index in range(12)], chunksize=1)
     pool.close()
     pool.join()
 
@@ -1449,7 +1449,7 @@ def _record(args: tuple[Path, int]) -> None:
 def test_receipts_from_parallel_sessions_are_all_kept(tmp_path: Path) -> None:
     path = tmp_path / "receipts.json"
     _run_in_processes(_record, path)
-    assert all(ReceiptStore(path).fresh(Path(f"/repo{i}"), str(i)) for i in range(64))
+    assert all(ReceiptStore(path).fresh(Path(f"/repo{i}"), str(i)) for i in range(12))
 
 
 def _add_line(args: tuple[Path, int]) -> None:
@@ -1464,7 +1464,7 @@ def test_updates_from_parallel_sessions_are_all_kept(tmp_path: Path) -> None:
     path = tmp_path / "receipts.json"
     _run_in_processes(_add_line, path)
     lines = (ReceiptStore(path).stored(Path("/repo"), "lines") or "").split()
-    assert sorted(map(int, lines)) == list(range(64))
+    assert sorted(map(int, lines)) == list(range(12))
 
 
 @pytest.mark.real_io

@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
+import traceback
 import shutil
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
+import fake_gh
 import pytest
 from conftest import run_capturing_exit
 
@@ -33,6 +38,9 @@ from llm_prompts.guards.quality_scope import SINCE_FILE
 from llm_prompts.guards.receipts import add_review, review_key
 from llm_prompts.home import state_dir
 from llm_prompts.tools import auto_update, repos, setup
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 pytestmark = pytest.mark.real_io
 
@@ -64,6 +72,36 @@ def git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
+_GH_LOCK = threading.Lock()
+
+
+def _run_gh_in_process(
+    real_run: Callable[..., subprocess.CompletedProcess[Any]],
+) -> Callable[..., subprocess.CompletedProcess[Any]]:
+    """Return a ``subprocess.run`` that answers ``gh`` calls with the fake in this process and passes the rest on."""
+
+    def run(argv: Any, *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+        if not (isinstance(argv, list) and argv and argv[0] == "gh"):
+            return real_run(argv, *args, **kwargs)
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            _GH_LOCK,
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            try:
+                code = fake_gh.main(argv[1:])
+            except Exception:
+                traceback.print_exc()
+                code = 1
+        done = subprocess.CompletedProcess(argv, code, out.getvalue(), err.getvalue())
+        if kwargs.get("check") and code:
+            raise subprocess.CalledProcessError(code, argv, done.stdout, done.stderr)
+        return done
+
+    return run
+
+
 class Project:
     """A local clone with a bare origin, worktrees and a fake gh."""
 
@@ -88,6 +126,7 @@ class Project:
         gh.write_text(f"#!{sys.executable}\n" + gh.read_text().split("\n", 1)[1])
         gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
         monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+        monkeypatch.setattr(subprocess, "run", _run_gh_in_process(subprocess.run))
         monkeypatch.setenv("GH_FAKE", str(self.state_path))
         monkeypatch.setenv("GH_FAKE_ORIGIN", str(self.origin))
         monkeypatch.setenv(worktrees.RECORD_ENV, str(self.record))
@@ -144,15 +183,26 @@ class Project:
     def copy_base(self, origin: Path, repo: Path) -> None:
         shutil.copytree(self.base / "origin.git", origin, symlinks=True)
         shutil.copytree(self.base / "repo", repo, symlinks=True)
-        git(repo, "remote", "set-url", "origin", str(origin))
+        config = repo / ".git" / "config"
+        config.write_text(
+            config.read_text(encoding="utf-8").replace(
+                str(self.base / "origin.git"), str(origin)
+            ),
+            encoding="utf-8",
+        )
         git(repo, "update-index", "-q", "--refresh")
+
+    def add_commit(
+        self, repo: Path, name: str, content: str, message: str, encoding: str = "utf-8"
+    ) -> None:
+        (repo / name).write_text(content, encoding=encoding)
+        git(repo, "add", name)
+        git(repo, "commit", "-q", "-m", message, "--date", f"{self.clock} +0000")
 
     def commit(
         self, repo: Path, name: str, content: str, message: str, encoding: str = "utf-8"
     ) -> str:
-        (repo / name).write_text(content, encoding=encoding)
-        git(repo, "add", name)
-        git(repo, "commit", "-q", "-m", message, "--date", f"{self.clock} +0000")
+        self.add_commit(repo, name, content, message, encoding)
         return git(repo, "rev-parse", "HEAD")
 
     def worktree(
@@ -169,7 +219,7 @@ class Project:
         path = self.root / "wt" / (prefix + branch).replace("/", "-")
         git(repo, "worktree", "add", "-q", "-b", branch, str(path), start)
         for subject in subjects:
-            self.commit(
+            self.add_commit(
                 path,
                 f"{branch.replace('/', '-')}-{len(subject)}.txt",
                 f"{subject}\n" * lines,
@@ -631,7 +681,7 @@ def test_update_does_not_copy_a_worktree_that_pins_a_git_source_to_a_branch(
 ) -> None:
     configure_sources(project)
     path = project.ready_worktree("feat/pin", "feat: pin")
-    project.commit(
+    project.add_commit(
         path,
         "pyproject.toml",
         '[tool.uv.sources]\nfai-core = { git = "https://example.com/core.git", branch = "feat/x" }\n',
@@ -664,7 +714,7 @@ def test_update_says_when_main_has_no_copy_code_to_add_the_recorded_copies_next_
         "recorded copies: feat/a" in capsys.readouterr().out
     )
     (own / "src/llm_prompts/github").mkdir(parents=True)
-    project.commit(
+    project.add_commit(
         own,
         "src/llm_prompts/github/contribute.py",
         "def copy_recorded(): ...\n",
@@ -713,7 +763,7 @@ def test_update_still_reinstalls_when_a_copy_conflicts_and_names_the_worktree(
     (path / "base.txt").write_text("worktree\n", encoding="utf-8")
     git(path, "commit", "-q", "-am", "feat: a edits base")
     project.ready_worktree("feat/b", "feat: b")
-    project.commit(project.repo, "base.txt", "main\n", "feat: main edits base")
+    project.add_commit(project.repo, "base.txt", "main\n", "feat: main edits base")
 
     with (
         patch("sys.argv", ["llm-prompts", "update"]),
@@ -815,15 +865,15 @@ def _publish_release(project: Project) -> None:
     git(project.repo, "push", "-q", "origin", "v0.1.0")
     other = project.root / "upstream-clone"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "pyproject.toml", "two\n", "feat: two")
-    project.commit(
+    project.add_commit(other, "pyproject.toml", "two\n", "feat: two")
+    project.add_commit(
         other,
         "CHANGELOG.md",
         "## [0.2.0](https://x) (2026-02-01)\n\n* two\n",
         "chore: release 0.2.0",
     )
     git(other, "tag", "v0.2.0")
-    project.commit(other, "later.txt", "later\n", "feat: unreleased")
+    project.add_commit(other, "later.txt", "later\n", "feat: unreleased")
     git(other, "push", "-q", "--tags", "origin", "main")
 
 
@@ -850,7 +900,7 @@ def test_update_moves_a_main_ahead_of_the_release_back_onto_it_keeping_local_com
     configure_sources(project)
     _publish_release(project)
     git(project.repo, "pull", "-q", "--ff-only")
-    project.commit(project.repo, "local.txt", "local\n", "feat: local")
+    project.add_commit(project.repo, "local.txt", "local\n", "feat: local")
 
     run_update(project)
 
@@ -916,7 +966,7 @@ def test_update_runs_the_source_test_after_moving_main_back_onto_the_release(
     configure_sources(project, test="false")
     _publish_release(project)
     git(project.repo, "pull", "-q", "--ff-only")
-    project.commit(project.repo, "local.txt", "local\n", "feat: local")
+    project.add_commit(project.repo, "local.txt", "local\n", "feat: local")
 
     run_update(project)
 
@@ -1011,7 +1061,7 @@ def _land_upstream(project: Project, name: str, pull: bool = True) -> None:
     """Push a new commit to origin main from another clone, and pull it into local main unless ``pull`` is false."""
     other = project.root / "upstream-clone"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, name, "upstream\n", f"chore: {name}")
+    project.add_commit(other, name, "upstream\n", f"chore: {name}")
     git(other, "push", "-q", "origin", "main")
     if pull:
         git(project.repo, "pull", "-q", "--ff-only")
@@ -1026,20 +1076,20 @@ def test_update_warns_about_unrecorded_branches_with_work_not_on_origin_main(
     project.worktree("feat/a", "feat: a")
     project.run(branch="feat/a")
     landed = project.worktree("feat/c")
-    project.commit(landed, "c.txt", "upstream\n", "feat: c")
+    project.add_commit(landed, "c.txt", "upstream\n", "feat: c")
     _land_upstream(project, "c.txt")
     reverted = project.worktree("feat/r", "feat: r")
     git(reverted, "rm", "-q", "feat-r-7.txt")
     git(reverted, "commit", "-q", "-m", "revert: r")
     project.worktree("feat/s", "feat: s")
-    project.commit(project.repo, "s.txt", "squashed\n", "feat: s (#7)")
+    project.add_commit(project.repo, "s.txt", "squashed\n", "feat: s (#7)")
     project.worktree("feat/q", "feat: q1", "feat: q2")
-    project.commit(project.repo, "feat-q-8.txt", "feat: q2\n", "feat: q2 (#8)")
-    project.commit(project.repo, "feat-q-8.txt", "later\n", "chore: edit q")
+    project.add_commit(project.repo, "feat-q-8.txt", "feat: q2\n", "feat: q2 (#8)")
+    project.add_commit(project.repo, "feat-q-8.txt", "later\n", "chore: edit q")
     merged = project.worktree("feat/t")
-    project.commit(merged, "t.txt", "1\n", "feat: t1")
-    project.commit(merged, "t.txt", "v\n", "feat: t2")
-    project.commit(project.repo, "t.txt", "v\n", "chore: t")
+    project.add_commit(merged, "t.txt", "1\n", "feat: t1")
+    project.add_commit(merged, "t.txt", "v\n", "feat: t2")
+    project.add_commit(project.repo, "t.txt", "v\n", "chore: t")
     git(project.repo, "push", "-q", "origin", "main")
     git(project.repo, "branch", "feat/d", "origin/main")
     project.worktree("backup/e", "feat: e")
@@ -1101,8 +1151,8 @@ def _main_with_empty_commits(project: Project) -> None:
     """Land ``feat: a (#5)`` and ``feat: b (#6)`` upstream, then put an empty recorded copy of ``feat: a``, a real commit and a deliberate empty ``feat: b`` on local main."""
     other = project.root / "upstream-clone"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "a.txt", "a\n", "feat: a (#5)")
-    project.commit(other, "b.txt", "b\n", "feat: b (#6)")
+    project.add_commit(other, "a.txt", "a\n", "feat: a (#5)")
+    project.add_commit(other, "b.txt", "b\n", "feat: b (#6)")
     git(other, "push", "-q", "origin", "main")
     git(project.repo, "pull", "-q", "--ff-only")
     for subject in ("feat: a", "feat: b"):
@@ -1119,7 +1169,7 @@ def _main_with_empty_commits(project: Project) -> None:
         )
         if subject == "feat: a":
             copy = git(project.repo, "log", "-1", "--format=%at%x09%s")
-            project.commit(project.repo, "keep.txt", "keep\n", "feat: keep")
+            project.add_commit(project.repo, "keep.txt", "keep\n", "feat: keep")
     worktrees.save_entries(
         worktrees.record_path(),
         [
@@ -1151,7 +1201,7 @@ def test_update_drops_a_recorded_empty_copy_of_a_merged_pr_and_keeps_a_deliberat
 def _main_ahead_of_a_release(project: Project) -> None:
     _publish_release(project)
     git(project.repo, "pull", "-q", "--ff-only")
-    project.commit(project.repo, "local.txt", "local\n", "feat: local")
+    project.add_commit(project.repo, "local.txt", "local\n", "feat: local")
 
 
 @pytest.mark.parametrize("setup", [_main_ahead_of_a_release, _main_with_empty_commits])
@@ -1163,7 +1213,7 @@ def test_update_reports_a_waiting_conflict_and_leaves_main(
     git(project.repo, "worktree", "add", "-q", "--detach", str(work), "HEAD")
     one = project.commit(work, "base.txt", "one\n", "feat: one")
     git(work, "checkout", "-q", "HEAD~1")
-    project.commit(work, "base.txt", "two\n", "feat: two")
+    project.add_commit(work, "base.txt", "two\n", "feat: two")
     with pytest.raises(subprocess.CalledProcessError):
         git(work, "cherry-pick", "--no-commit", one)
     main = git(project.repo, "rev-parse", "main")
@@ -1231,6 +1281,25 @@ def test_main_is_rebuilt_onto_the_fetched_base_when_no_worktree_changed(
 
     assert (project.repo / "upstream.txt").exists()
     assert project.main_subjects() == ["feat: a"]
+
+
+REBUILD_GIT_SPAWN_BUDGET = 25
+
+
+def test_a_rebuild_of_three_local_commits_stays_within_the_git_spawn_budget(
+    project: Project, git_spawns: list[str]
+) -> None:
+    for name in ("a", "b", "c"):
+        project.add_commit(project.repo, f"{name}.txt", name, f"feat: {name}")
+    _land_upstream(project, "upstream.txt", pull=False)
+    git(project.repo, "fetch", "-q", "origin")
+    git_spawns.clear()
+
+    rebuilt = rebuild.rebuild_local(project.repo, "origin/main", {}, (), {}, [])
+
+    assert rebuilt.mode == "rebuilt"
+    assert rebuilt.replayed == 3
+    assert len(git_spawns) <= REBUILD_GIT_SPAWN_BUDGET, git_spawns
 
 
 def test_a_worktree_started_from_main_holding_another_worktrees_copy_is_skipped(
@@ -1340,7 +1409,7 @@ def test_a_file_removed_from_a_worktree_since_its_copy_leaves_main(
     project: Project, record: str
 ) -> None:
     path = project.worktree("feat/a", "feat: a")
-    project.commit(path, "extra.txt", "more\n", "feat: extra")
+    project.add_commit(path, "extra.txt", "more\n", "feat: extra")
     project.run(branch="feat/a")
     project.run(apply=True)
     if record != "saved":
@@ -1366,20 +1435,20 @@ def test_a_file_removed_from_a_worktree_since_its_copy_leaves_main(
 def test_an_edit_reverted_in_a_worktree_since_its_copy_leaves_main_though_upstream_edited_or_renamed_the_file(
     project: Project, name: str, content: str
 ) -> None:
-    project.commit(project.repo, "f.txt", "1\n2\n3\n4\n", "chore: f")
+    project.add_commit(project.repo, "f.txt", "1\n2\n3\n4\n", "chore: f")
     git(project.repo, "push", "-q", "origin", "main")
     path = project.worktree("feat/a", "feat: a")
-    project.commit(path, "f.txt", "1\nlocal\n3\n4\n", "feat: f")
+    project.add_commit(path, "f.txt", "1\nlocal\n3\n4\n", "feat: f")
     project.run(branch="feat/a")
     project.run(apply=True)
     other = project.root / "upstream-clone"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
     if name != "f.txt":
         git(other, "mv", "f.txt", name)
-    project.commit(other, name, content, "chore: upstream")
+    project.add_commit(other, name, content, "chore: upstream")
     git(other, "push", "-q", "origin", "main")
     project.run(apply=True)
-    project.commit(path, "f.txt", "1\n2\n3\n4\n", "fix: revert f")
+    project.add_commit(path, "f.txt", "1\n2\n3\n4\n", "fix: revert f")
 
     assert project.run(apply=True) == 0
 
@@ -1396,7 +1465,7 @@ def test_main_is_left_unchanged_when_a_file_removed_from_a_worktree_was_in_a_cop
         _commit_at(project.repo, "other.txt", "feat: a", at)
     path = project.worktree("feat/a", start="origin/main")
     _commit_at(path, "a.txt", "feat: a", at)
-    project.commit(path, "extra.txt", "more\n", "feat: extra")
+    project.add_commit(path, "extra.txt", "more\n", "feat: extra")
     project.run(branch="feat/a")
     project.run(apply=True)
     if shared != "main":
@@ -1453,7 +1522,7 @@ def test_a_new_commit_in_a_squashed_worktree_replaces_its_main_commit(
     path = project.worktree("feat/a", "feat: a", "feat: a2")
     project.run(branch="feat/a")
     project.run(apply=True)
-    project.commit(path, "extra.txt", "more\n", "feat: a3")
+    project.add_commit(path, "extra.txt", "more\n", "feat: a3")
 
     assert project.run(apply=True) == 0
 
@@ -1492,8 +1561,8 @@ def test_a_rewritten_worktree_replaces_main_copies_of_its_earlier_commits(
     path = project.worktree("feat/a", "feat: a", "feat: a2", "feat: a3")
     git(project.repo, "cherry-pick", "-x", "origin/main..feat/a")
     git(path, "reset", "-q", "--hard", "origin/main")
-    project.commit(path, "feat-a-7.txt", "rewritten\n", "feat: a")
-    project.commit(path, "feat-a-8.txt", "rewritten\n", "fix: a")
+    project.add_commit(path, "feat-a-7.txt", "rewritten\n", "feat: a")
+    project.add_commit(path, "feat-a-8.txt", "rewritten\n", "fix: a")
     project.run(branch="feat/a")
 
     assert project.run(apply=True) == 0
@@ -1507,7 +1576,7 @@ def test_update_copies_the_recorded_remote_head_that_merged_a_newer_main_over_a_
     project: Project,
 ) -> None:
     path = project.worktree("feat/a")
-    project.commit(path, "base.txt", "branch\n", "feat: a")
+    project.add_commit(path, "base.txt", "branch\n", "feat: a")
     stale = git(path, "rev-parse", "HEAD")
     project.run(branch="feat/a")
     worktrees.save_entries(
@@ -1515,11 +1584,11 @@ def test_update_copies_the_recorded_remote_head_that_merged_a_newer_main_over_a_
     )
     other = project.root / "other"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "base.txt", "main\n", "feat: upstream")
+    project.add_commit(other, "base.txt", "main\n", "feat: upstream")
     git(other, "push", "-q", "origin", "main")
     git(project.repo, "fetch", "-q", "origin")
     git(path, "merge", "-q", "-s", "ours", "--no-edit", "origin/main")
-    project.commit(path, "base.txt", "both\n", "fix: a")
+    project.add_commit(path, "base.txt", "both\n", "fix: a")
     head = git(path, "rev-parse", "HEAD")
     git(path, "reset", "-q", "--hard", stale)
     worktrees.save_entries(
@@ -1553,7 +1622,7 @@ def test_update_skips_a_worktree_whose_recorded_remote_head_cannot_be_fetched(
 def test_an_unrelated_main_commit_titled_like_a_later_worktree_commit_is_kept(
     project: Project,
 ) -> None:
-    project.commit(project.repo, "other.txt", "other\n", "feat: a2")
+    project.add_commit(project.repo, "other.txt", "other\n", "feat: a2")
     project.worktree("feat/a", "feat: a", "feat: a2", start="origin/main")
     project.run(branch="feat/a")
 
@@ -1569,7 +1638,7 @@ def stopped_copy(project: Project) -> main_sync.Squash:
     git(repo, "checkout", "-qb", "feat")
     tip = project.commit(repo, "base.txt", "feature\n", "feat: feature")
     git(repo, "checkout", "-q", "main")
-    project.commit(repo, "base.txt", "main\n", "feat: main")
+    project.add_commit(repo, "base.txt", "main\n", "feat: main")
     squash = main_sync.Squash(tip=tip, floor=base, first=tip)
     assert rebuild.rebuild_local(repo, base, {}, (), {}, [squash]).mode == "stopped"
     return squash
@@ -1654,8 +1723,8 @@ def test_a_second_conflict_takes_the_resolve_worktree_after_the_first_is_resolve
         tip = project.commit(repo, name, f"feature {name}\n", f"feat: {name}")
         squashes.append(main_sync.Squash(tip=tip, floor=base, first=tip))
     git(repo, "checkout", "-q", "main")
-    project.commit(repo, "a.txt", "main\n", "feat: main a")
-    project.commit(repo, "b.txt", "main\n", "feat: main b")
+    project.add_commit(repo, "a.txt", "main\n", "feat: main a")
+    project.add_commit(repo, "b.txt", "main\n", "feat: main b")
     work = main_sync.resolve_worktree(repo)
     for name in ("a.txt", "b.txt"):
         assert rebuild.rebuild_local(repo, base, {}, (), {}, squashes).mode == "stopped"
@@ -1711,7 +1780,7 @@ def test_a_conflicting_copy_is_skipped_while_the_other_copies_land(
         tip = project.commit(repo, name, f"feature {name}\n", f"feat: {name}")
         squashes[name] = main_sync.Squash(tip=tip, floor=base, first=tip)
     git(repo, "checkout", "-q", "main")
-    project.commit(repo, "base.txt", "main\n", "feat: main")
+    project.add_commit(repo, "base.txt", "main\n", "feat: main")
     skipped = squashes["base.txt"]
 
     first = rebuild.rebuild_local(
@@ -1735,7 +1804,7 @@ def test_a_hand_resolution_stays_in_its_worktree_until_its_merge_comes_up(
     project: Project, hand_staged: main_sync.Squash
 ) -> None:
     repo = project.repo
-    project.commit(repo, "base.txt", "moved\n", "feat: main moves")
+    project.add_commit(repo, "base.txt", "moved\n", "feat: main moves")
     main = git(repo, "rev-parse", "main")
 
     rebuilt = rebuild.rebuild_local(repo, hand_staged.floor, {}, (), {}, [hand_staged])
@@ -1773,7 +1842,7 @@ def test_a_hand_resolution_that_keeps_main_replays_onto_an_unrelated_main_change
         rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash]).mode
         == "rebuilt"
     )
-    project.commit(project.repo, "other.txt", "other\n", "feat: main other")
+    project.add_commit(project.repo, "other.txt", "other\n", "feat: main other")
 
     rebuilt = rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
 
@@ -1788,7 +1857,7 @@ def test_a_hand_resolution_that_keeps_main_stays_when_main_changes_its_conflict(
     work = main_sync.resolve_worktree(project.repo)
     (work / "base.txt").write_text("main\n", encoding="utf-8")
     git(work, "add", "base.txt")
-    project.commit(project.repo, "base.txt", "moved\n", "feat: main moves")
+    project.add_commit(project.repo, "base.txt", "moved\n", "feat: main moves")
     main = git(project.repo, "rev-parse", "main")
 
     rebuilt = rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
@@ -1807,7 +1876,7 @@ def test_a_staged_hand_resolution_reaches_main_or_stays_when_the_branch_merges_c
     (work / "base.txt").write_text(resolved, encoding="utf-8")
     (work / "related.txt").write_text("fix\n", encoding="utf-8")
     git(work, "add", "base.txt", "related.txt")
-    project.commit(project.repo, "base.txt", "feature\n", "feat: main takes it")
+    project.add_commit(project.repo, "base.txt", "feature\n", "feat: main takes it")
 
     rebuilt = rebuild.rebuild_local(project.repo, squash.floor, {}, (), {}, [squash])
 
@@ -1823,11 +1892,11 @@ def test_a_hand_resolution_that_keeps_main_in_one_file_stays_when_main_changes_i
     repo = project.repo
     base = git(repo, "rev-parse", "HEAD")
     git(repo, "checkout", "-qb", "feat")
-    project.commit(repo, "a.txt", "feature\n", "feat: feature a")
+    project.add_commit(repo, "a.txt", "feature\n", "feat: feature a")
     tip = project.commit(repo, "b.txt", "feature\n", "feat: feature b")
     git(repo, "checkout", "-q", "main")
-    project.commit(repo, "a.txt", "main\n", "feat: main a")
-    project.commit(repo, "b.txt", "main\n", "feat: main b")
+    project.add_commit(repo, "a.txt", "main\n", "feat: main a")
+    project.add_commit(repo, "b.txt", "main\n", "feat: main b")
     squash = main_sync.Squash(tip=tip, floor=base, first=tip)
     assert rebuild.rebuild_local(repo, base, {}, (), {}, [squash]).mode == "stopped"
     work = main_sync.resolve_worktree(repo)
@@ -1835,7 +1904,7 @@ def test_a_hand_resolution_that_keeps_main_in_one_file_stays_when_main_changes_i
     (work / "b.txt").write_text("resolved\n", encoding="utf-8")
     git(work, "add", "a.txt", "b.txt")
     assert rebuild.rebuild_local(repo, base, {}, (), {}, [squash]).mode == "rebuilt"
-    project.commit(repo, "a.txt", "moved\n", "feat: main moves a")
+    project.add_commit(repo, "a.txt", "moved\n", "feat: main moves a")
     main = git(repo, "rev-parse", "main")
 
     rebuilt = rebuild.rebuild_local(repo, base, {}, (), {}, [squash])
@@ -1848,7 +1917,7 @@ def test_a_hand_resolution_that_keeps_main_in_one_file_stays_when_main_changes_i
 def test_a_staged_hand_resolution_replays_onto_an_unrelated_main_change(
     project: Project, hand_staged: main_sync.Squash
 ) -> None:
-    project.commit(project.repo, "other.txt", "other\n", "feat: main other")
+    project.add_commit(project.repo, "other.txt", "other\n", "feat: main other")
 
     rebuilt = rebuild.rebuild_local(
         project.repo, hand_staged.floor, {}, (), {}, [hand_staged]
@@ -1870,12 +1939,12 @@ def test_a_copy_that_follows_a_rename_on_main_is_current(
     project: Project, capsys: pytest.CaptureFixture[str]
 ) -> None:
     body = "".join(f"line {n}\n" for n in range(10))
-    project.commit(project.repo, "old.txt", body, "chore: add old")
+    project.add_commit(project.repo, "old.txt", body, "chore: add old")
     git(project.repo, "push", "-q", "origin", "main")
     git(project.repo, "mv", "old.txt", "new.txt")
     git(project.repo, "commit", "-qm", "chore: rename")
     path = project.worktree("feat/a", start="origin/main")
-    project.commit(path, "old.txt", body.replace("line 3", "edited"), "feat: a")
+    project.add_commit(path, "old.txt", body.replace("line 3", "edited"), "feat: a")
     project.run(branch="feat/a")
     assert project.run(apply=True) == 0
     copied = git(project.repo, "rev-parse", "main")
@@ -1890,10 +1959,10 @@ def test_a_copy_that_follows_a_rename_on_main_is_current(
 def test_a_local_main_commit_a_worktree_was_once_started_from_is_kept(
     project: Project,
 ) -> None:
-    project.commit(project.repo, "local.txt", "local\n", "chore: local")
+    project.add_commit(project.repo, "local.txt", "local\n", "chore: local")
     path = project.worktree("feat/b", "feat: b", "feat: b2")
     git(path, "reset", "-q", "--hard", "origin/main")
-    project.commit(path, "feat-b-7.txt", "rewritten\n", "feat: b")
+    project.add_commit(path, "feat-b-7.txt", "rewritten\n", "feat: b")
     project.run(branch="feat/b")
 
     assert project.run(apply=True) == 0
@@ -1904,10 +1973,10 @@ def test_a_local_main_commit_a_worktree_was_once_started_from_is_kept(
 def test_a_local_main_commit_stays_after_a_rebuild_rewrites_the_commit_a_worktree_started_from(
     project: Project,
 ) -> None:
-    project.commit(project.repo, "local.txt", "local\n", "chore: local")
+    project.add_commit(project.repo, "local.txt", "local\n", "chore: local")
     path = project.worktree("feat/b", "feat: b", "feat: b2")
     git(path, "reset", "-q", "--hard", "origin/main")
-    project.commit(path, "feat-b-7.txt", "rewritten\n", "feat: b")
+    project.add_commit(path, "feat-b-7.txt", "rewritten\n", "feat: b")
     project.run(branch="feat/b")
     _land_upstream(project, "upstream.txt", pull=False)
     assert project.run(apply=True) == 0
@@ -1920,10 +1989,10 @@ def test_a_local_main_commit_stays_after_a_rebuild_rewrites_the_commit_a_worktre
 def test_a_local_main_commit_stays_after_the_reflog_of_main_expired(
     project: Project,
 ) -> None:
-    project.commit(project.repo, "local.txt", "local\n", "chore: local")
+    project.add_commit(project.repo, "local.txt", "local\n", "chore: local")
     path = project.worktree("feat/b", "feat: b", "feat: b2")
     git(path, "reset", "-q", "--hard", "origin/main")
-    project.commit(path, "feat-b-7.txt", "rewritten\n", "feat: b")
+    project.add_commit(path, "feat-b-7.txt", "rewritten\n", "feat: b")
     project.run(branch="feat/b")
     _land_upstream(project, "upstream.txt", pull=False)
     assert project.run(apply=True) == 0
@@ -1961,7 +2030,7 @@ def test_a_worktree_started_in_the_same_second_as_a_copied_one_gets_its_own_main
 def test_an_unrelated_main_commit_from_the_same_second_is_kept(
     project: Project,
 ) -> None:
-    project.commit(project.repo, "stray.txt", "stray\n", "chore: stray")
+    project.add_commit(project.repo, "stray.txt", "stray\n", "chore: stray")
     path = project.worktree("feat/a", start="origin/main")
     (path / "a.txt").write_text("a\n", encoding="utf-8")
     git(path, "add", "a.txt")
@@ -2331,7 +2400,7 @@ def test_a_recorded_title_must_be_a_conventional_commit(
 def test_the_pr_what_leaves_merge_commits_out(project: Project) -> None:
     path = project.worktree("feat/a", "feat: a")
     git(path, "checkout", "-q", "-b", "side", "main")
-    project.commit(path, "other.txt", "x\n", "chore: side")
+    project.add_commit(path, "other.txt", "x\n", "chore: side")
     git(path, "checkout", "-q", "feat/a")
     git(path, "merge", "-q", "--no-ff", "-m", "Merge side into feat/a", "side")
     project.run(branch="feat/a")
@@ -2706,7 +2775,7 @@ def _ready_worktree(project: Project, justfile: str | None = None) -> Path:
     """Record a ready worktree on feat/a, committing ``justfile`` when given."""
     path = project.worktree("feat/a", "feat: a")
     if justfile is not None:
-        project.commit(path, "justfile", justfile, "feat: add a justfile")
+        project.add_commit(path, "justfile", justfile, "feat: add a justfile")
     project.run(branch="feat/a")
     project.run(ready="feat/a")
     return path
@@ -2733,7 +2802,7 @@ def test_an_approved_pr_that_conflicts_with_origin_main_is_not_pushed(
     to_push: bool,
 ) -> None:
     project.add_pr(100, _remote("feat/a"), isDraft=False, reviewDecision="APPROVED")
-    project.commit(pushed, "up.txt", "mine\n", "fix: b")
+    project.add_commit(pushed, "up.txt", "mine\n", "fix: b")
     if not to_push:
         assert project.run(apply=True) == 0
     remote = git(project.origin, "rev-parse", _remote("feat/a"))
@@ -2786,7 +2855,7 @@ def test_a_behind_branch_with_uncommitted_edits_is_rebased_and_keeps_them(
     project: Project,
 ) -> None:
     path = project.worktree("feat/a")
-    project.commit(path, "a.txt", "a\n", "feat: a")
+    project.add_commit(path, "a.txt", "a\n", "feat: a")
     project.run(branch="feat/a")
     project.run(ready="feat/a")
     _land_upstream(project, "up.txt")
@@ -2860,7 +2929,7 @@ def test_a_branch_sending_a_listed_name_to_a_public_remote_is_not_pushed(
     origin = git(project.repo, "remote", "get-url", "origin").strip()
     git(project.repo, "config", "url.git@github.com:o/repo.git.pushInsteadOf", origin)
     path = project.worktree("feat/a")
-    project.commit(path, "a.txt", "uses zorblax\n", "feat: a")
+    project.add_commit(path, "a.txt", "uses zorblax\n", "feat: a")
     project.run(branch="feat/a")
     project.run(ready="feat/a")
 
@@ -3098,7 +3167,7 @@ def test_list_shows_each_entry_offline(
     project.worktree("feat/b", "feat: b", "feat: b2")
     project.worktree("feat/d", "feat: d", "feat: d2", lines=60)
     big = project.worktree("feat/c", "feat: c")
-    project.commit(big, "big.txt", "x\n" * 100, "feat: c big")
+    project.add_commit(big, "big.txt", "x\n" * 100, "feat: c big")
     git(big, "reset", "-q", "--soft", "main")
     git(big, "commit", "-q", "-m", "feat: c")
     for branch in ("feat/a", "feat/b", "feat/c", "feat/d"):
@@ -3233,7 +3302,7 @@ def test_the_main_copy_of_a_merged_worktree_stays_when_it_restores_a_file_an_ear
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3256,7 +3325,7 @@ def test_the_main_copy_of_a_merged_worktree_is_dropped_once_its_squash_landed(
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3280,7 +3349,7 @@ def test_the_main_copy_of_a_merged_worktree_stays_until_a_release_holds_its_squa
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "reviewed\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "reviewed\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3298,7 +3367,7 @@ def test_sync_does_not_call_main_stale_for_a_copy_merged_after_the_release_it_fo
     project.run(apply=True)
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
     capsys.readouterr()
 
@@ -3321,7 +3390,7 @@ def test_a_merged_worktree_is_kept_until_the_main_rebuild_that_drops_its_copy_su
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
     real_run_git = main_sync.run_git
     with monkeypatch.context() as broken:
@@ -3364,7 +3433,7 @@ def test_the_main_copy_of_a_merged_worktree_is_dropped_though_review_changed_its
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3386,7 +3455,7 @@ def test_the_main_copy_of_a_merged_worktree_stays_when_its_pr_reverted_it(
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "review.txt", "review\n", "feat: a (#7)")
+    project.add_commit(other, "review.txt", "review\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3410,12 +3479,12 @@ def test_the_main_copy_of_a_merged_worktree_stays_when_an_open_worktree_shares_i
     )
     upper = project.worktree("feat/b", start="origin/main")
     git(upper, "cherry-pick", "-x", first)
-    project.commit(upper, "feat-b-7.txt", "feat: b\n", "feat: b")
+    project.add_commit(upper, "feat-b-7.txt", "feat: b\n", "feat: b")
     git(upper, "revert", "--no-edit", "HEAD~1")
     project.run(branch="feat/b")
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "review.txt", "review\n", "feat: a (#7)")
+    project.add_commit(other, "review.txt", "review\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3431,7 +3500,7 @@ def test_the_main_copy_of_a_merged_worktree_stays_when_an_open_worktree_copied_w
     path = project.worktree("feat/a", "feat: a")
     upper = project.worktree("feat/b", start="origin/main")
     git(upper, "cherry-pick", "-x", git(path, "rev-parse", "HEAD"))
-    project.commit(upper, "feat-b-7.txt", "feat: b\n", "feat: b")
+    project.add_commit(upper, "feat-b-7.txt", "feat: b\n", "feat: b")
     project.run(branch="feat/b")
     project.run(apply=True)
     project.run(branch="feat/a")
@@ -3446,7 +3515,7 @@ def test_the_main_copy_of_a_merged_worktree_stays_when_an_open_worktree_copied_w
     git(upper, "revert", "--no-edit", "HEAD~1")
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "review.txt", "review\n", "feat: a (#7)")
+    project.add_commit(other, "review.txt", "review\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
     copied = [e for e in project.entries() if e.branch == "feat/b"]
 
@@ -3463,7 +3532,7 @@ def test_main_is_left_unchanged_when_a_main_copy_holds_changes_of_a_merged_and_a
     path = project.worktree("feat/a", "feat: a")
     upper = project.worktree("feat/b", start="origin/main")
     git(upper, "cherry-pick", "-x", git(path, "rev-parse", "HEAD"))
-    project.commit(upper, "b.txt", "b\n", "feat: b")
+    project.add_commit(upper, "b.txt", "b\n", "feat: b")
     project.run(branch="feat/b")
     project.run(apply=True)
     project.run(branch="feat/a")
@@ -3476,10 +3545,10 @@ def test_main_is_left_unchanged_when_a_main_copy_holds_changes_of_a_merged_and_a
         [e._replace(pr=7) if e.branch == "feat/a" else e for e in project.entries()],
     )
     git(upper, "revert", "--no-edit", "HEAD")
-    project.commit(upper, "c.txt", "c\n", "feat: c")
+    project.add_commit(upper, "c.txt", "c\n", "feat: c")
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
     main = git(project.repo, "rev-parse", "main")
     copies = [(e.branch, e.copied, e.copied_tip) for e in project.entries()]
@@ -3507,7 +3576,7 @@ def test_the_main_copy_of_a_merged_worktree_held_upstream_is_dropped_and_an_open
     (upper / "a2.txt").write_text("a2\n", encoding="utf-8")
     git(upper, "add", "a2.txt")
     git(upper, "commit", "-q", "--amend", "--no-edit")
-    project.commit(upper, "b.txt", "b\n", "feat: b")
+    project.add_commit(upper, "b.txt", "b\n", "feat: b")
     project.run(branch="feat/b")
     project.run(apply=True)
     project.add_pr(
@@ -3519,7 +3588,7 @@ def test_the_main_copy_of_a_merged_worktree_held_upstream_is_dropped_and_an_open
     )
     if reverted:
         git(upper, "revert", "--no-edit", "HEAD~1")
-    project.commit(upper, "b2.txt", "b2\n", "feat: b2")
+    project.add_commit(upper, "b2.txt", "b2\n", "feat: b2")
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
     for name in ("feat-a-7.txt", "feat-a-8.txt"):
@@ -3544,7 +3613,7 @@ def test_the_main_copy_of_a_merged_worktree_held_upstream_is_dropped_and_an_open
 def test_main_is_left_unchanged_when_a_merged_copy_holds_an_unpublished_edit_next_to_a_line_its_replacement_changes(
     project: Project,
 ) -> None:
-    project.commit(project.repo, "f.txt", "1\n2\n3\n4\n", "chore: f")
+    project.add_commit(project.repo, "f.txt", "1\n2\n3\n4\n", "chore: f")
     git(project.repo, "push", "-q", "origin", "main")
     path = project.worktree("feat/a", "feat: a")
     project.run(branch="feat/a")
@@ -3567,7 +3636,7 @@ def test_main_is_left_unchanged_when_a_merged_copy_holds_an_unpublished_edit_nex
     git(upper, "commit", "-qa", "--amend", "--no-edit")
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
     main = git(project.repo, "rev-parse", "main")
 
@@ -3590,11 +3659,11 @@ def test_main_is_left_unchanged_when_an_open_worktree_that_claimed_a_merged_copy
     )
     upper = project.worktree("feat/b", start="origin/main")
     git(upper, "cherry-pick", "-x", git(path, "rev-parse", "HEAD"))
-    project.commit(upper, "feat-b-7.txt", "feat: b\n", "feat: b")
+    project.add_commit(upper, "feat-b-7.txt", "feat: b\n", "feat: b")
     project.run(branch="feat/b")
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "landed\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "landed\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
     git(project.repo, "fetch", "-q", "origin")
     rerere = ("-c", "rerere.enabled=true")
@@ -3642,7 +3711,7 @@ def test_the_main_copy_of_a_merged_worktree_stays_when_it_conflicts_with_its_pr_
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "reviewed\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "reviewed\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     for _ in range(2):
@@ -3681,7 +3750,7 @@ def test_a_deleted_merged_worktree_keeps_its_record_and_main_copy_across_the_rel
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "reviewed\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "reviewed\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3705,14 +3774,14 @@ def test_a_merged_copy_whose_squash_is_not_released_yet_replays_without_a_record
     git(project.repo, "tag", "v0.1.0")
     main_sync.point_upstream(project.repo)
     path = project.worktree("feat/a", "feat: a")
-    project.commit(path, "b.txt", "b\n", "feat: b")
+    project.add_commit(path, "b.txt", "b\n", "feat: b")
     project.run(branch="feat/a")
     project.run(apply=True)
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "upstream\n", "feat: other")
+    project.add_commit(other, "feat-a-7.txt", "upstream\n", "feat: other")
     git(other, "tag", "v0.2.0")
-    project.commit(other, "landed.txt", "landed\n", "feat: a (#7)")
+    project.add_commit(other, "landed.txt", "landed\n", "feat: a (#7)")
     git(other, "push", "-q", "--tags", "origin", "main")
     git(project.repo, "fetch", "-q", "--tags", "origin")
     main_sync.point_upstream(project.repo)
@@ -3748,14 +3817,14 @@ def test_the_main_copy_of_a_merged_worktree_stays_when_it_holds_a_commit_its_pr_
     git(path, "reset", "-q", "--hard", "HEAD~1")
     head = project.commit(path, "review.txt", "review\n", "fix: review")
     git(path, "reset", "-q", "--hard", copied)
-    project.commit(path, "c.txt", "c\n", "feat: c")
+    project.add_commit(path, "c.txt", "c\n", "feat: c")
     project.add_pr(7, "feat/a", state="MERGED", headRefOid=head)
     worktrees.save_entries(
         project.record, [e._replace(pr=7) for e in project.entries()]
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "landed.txt", "reviewed\n", "feat: a (#7)")
+    project.add_commit(other, "landed.txt", "reviewed\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3773,7 +3842,7 @@ def test_the_main_copy_of_a_merged_worktree_whose_branch_moved_on_is_dropped_onl
     project.run(apply=True)
     head = project.commit(path, "review.txt", "review\n", "fix: review")
     git(path, "reset", "-q", "--hard", "HEAD~1")
-    project.commit(path, "b.txt", "b\n", "feat: b")
+    project.add_commit(path, "b.txt", "b\n", "feat: b")
     project.add_pr(7, "feat/a", state="MERGED", headRefOid=head)
     worktrees.save_entries(
         project.record, [e._replace(pr=7) for e in project.entries()]
@@ -3783,7 +3852,7 @@ def test_the_main_copy_of_a_merged_worktree_whose_branch_moved_on_is_dropped_onl
     if held:
         (other / "feat-a-7.txt").write_text("feat: a\n", encoding="utf-8")
         git(other, "add", "feat-a-7.txt")
-    project.commit(other, "review.txt", "review\n", "feat: a (#7)")
+    project.add_commit(other, "review.txt", "review\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3822,9 +3891,9 @@ def test_the_main_copy_of_a_merged_worktree_behind_its_pr_is_dropped_though_a_ch
             (lower / name).read_text(encoding="utf-8"), encoding="utf-8"
         )
         git(other, "add", name)
-    project.commit(other, "review.txt", "review\n", "feat: a (#7)")
+    project.add_commit(other, "review.txt", "review\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
-    project.commit(upper, "b2.txt", "b2\n", "feat: b2")
+    project.add_commit(upper, "b2.txt", "b2\n", "feat: b2")
 
     assert project.run(apply=True) == 0
 
@@ -3853,7 +3922,7 @@ def test_the_main_copy_of_a_merged_worktree_stays_when_review_changed_its_tree_a
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "reviewed\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "reviewed\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 1
@@ -3879,7 +3948,7 @@ def test_an_unrelated_main_commit_with_the_time_and_subject_of_a_landed_copy_is_
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
+    project.add_commit(other, "feat-a-7.txt", "feat: a\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3905,7 +3974,7 @@ def test_a_newer_main_copy_of_a_merged_worktree_stays_when_an_older_version_of_i
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "landed.txt", "reviewed\n", "feat: a (#7)")
+    project.add_commit(other, "landed.txt", "reviewed\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3932,7 +4001,7 @@ def test_a_newer_main_copy_stays_when_its_branch_is_deleted_and_an_older_version
     )
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "landed.txt", "reviewed\n", "feat: a (#7)")
+    project.add_commit(other, "landed.txt", "reviewed\n", "feat: a (#7)")
     git(other, "push", "-q", "origin", "main")
 
     assert project.run(apply=True) == 0
@@ -3961,12 +4030,12 @@ def swapped(project: Project) -> Path:
     def shared(edits: dict[int, str]) -> str:
         return "".join(edits.get(n, line) for n, line in enumerate(lines))
 
-    project.commit(project.repo, "shared.txt", shared({}), "chore: shared")
+    project.add_commit(project.repo, "shared.txt", shared({}), "chore: shared")
     git(project.repo, "push", "-q", "origin", "main")
     x = project.worktree("feat/x")
-    project.commit(x, "shared.txt", shared({10: "x\n"}), "feat: x")
+    project.add_commit(x, "shared.txt", shared({10: "x\n"}), "feat: x")
     y = project.worktree("feat/y")
-    project.commit(y, "shared.txt", shared({20: "y\n"}), "feat: y")
+    project.add_commit(y, "shared.txt", shared({20: "y\n"}), "feat: y")
     project.worktree("feat/z", "feat: z")
     for branch in ("feat/x", "feat/y", "feat/z"):
         project.run(branch=branch)
@@ -4507,13 +4576,13 @@ def test_a_changed_branch_replaces_its_hand_resolved_copy_on_main(
     project: Project,
 ) -> None:
     body = "".join(f"line {n}\n" for n in range(9))
-    project.commit(project.repo, "s.txt", body, "chore: add s")
+    project.add_commit(project.repo, "s.txt", body, "chore: add s")
     git(project.repo, "push", "-q", "origin", "main")
-    project.commit(
+    project.add_commit(
         project.repo, "s.txt", body.replace("line 1", "local"), "chore: local"
     )
     path = project.worktree("feat/a", start="origin/main")
-    project.commit(path, "s.txt", body.replace("line 1", "a"), "feat: a")
+    project.add_commit(path, "s.txt", body.replace("line 1", "a"), "feat: a")
     project.run(branch="feat/a")
     project.run(apply=True)
     work = main_sync.resolve_worktree(project.repo)
@@ -4521,7 +4590,7 @@ def test_a_changed_branch_replaces_its_hand_resolved_copy_on_main(
     (work / "s.txt").write_text(resolved, encoding="utf-8")
     git(work, "add", "s.txt")
     assert project.run(apply=True) == 0
-    project.commit(
+    project.add_commit(
         path, "s.txt", body.replace("line 1", "a").replace("line 7", "b"), "fix: a"
     )
 
@@ -4537,10 +4606,10 @@ def test_a_changed_branch_replaces_every_top_up_copy_on_main(
     project: Project,
 ) -> None:
     body = "".join(f"line {n}\n" for n in range(9))
-    project.commit(project.repo, "s.txt", body, "chore: add s")
+    project.add_commit(project.repo, "s.txt", body, "chore: add s")
     git(project.repo, "push", "-q", "origin", "main")
     path = project.worktree("feat/a", start="origin/main")
-    project.commit(path, "s.txt", body.replace("line 1", "a"), "feat: a")
+    project.add_commit(path, "s.txt", body.replace("line 1", "a"), "feat: a")
     project.run(branch="feat/a")
     project.run(apply=True)
     date = git(project.repo, "log", "-1", "--format=%ad", "--date=raw", "main")
@@ -4549,7 +4618,7 @@ def test_a_changed_branch_replaces_every_top_up_copy_on_main(
     )
     git(project.repo, "commit", "-q", "-am", "feat: a", "--date", date)
     fixed = body.replace("line 1", "a").replace("line 3", "top").replace("line 7", "b")
-    project.commit(path, "s.txt", fixed, "fix: a")
+    project.add_commit(path, "s.txt", fixed, "fix: a")
 
     assert project.run(apply=True) == 0
 
@@ -4561,10 +4630,10 @@ def test_a_same_identity_main_commit_whose_changes_the_branch_lacks_is_kept(
     project: Project,
 ) -> None:
     body = "".join(f"line {n}\n" for n in range(9))
-    project.commit(project.repo, "s.txt", body, "chore: add s")
+    project.add_commit(project.repo, "s.txt", body, "chore: add s")
     git(project.repo, "push", "-q", "origin", "main")
     path = project.worktree("feat/a", start="origin/main")
-    project.commit(path, "s.txt", body.replace("line 1", "a"), "feat: a")
+    project.add_commit(path, "s.txt", body.replace("line 1", "a"), "feat: a")
     project.run(branch="feat/a")
     project.run(apply=True)
     date = git(project.repo, "log", "-1", "--format=%ad", "--date=raw", "main")
@@ -4572,7 +4641,7 @@ def test_a_same_identity_main_commit_whose_changes_the_branch_lacks_is_kept(
         body.replace("line 1", "mine"), encoding="utf-8"
     )
     git(project.repo, "commit", "-q", "-am", "feat: a", "--date", date)
-    project.commit(path, "s.txt", body.replace("line 1", "a2"), "fix: a")
+    project.add_commit(path, "s.txt", body.replace("line 1", "a2"), "fix: a")
     main = git(project.repo, "rev-parse", "main")
 
     assert project.run(apply=True) == 1
@@ -4584,17 +4653,17 @@ def test_a_branch_that_merged_main_replaces_its_hand_resolved_copy_below_a_local
     project: Project,
 ) -> None:
     body = "".join(f"line {n}\n" for n in range(9))
-    project.commit(project.repo, "s.txt", body, "chore: add s")
+    project.add_commit(project.repo, "s.txt", body, "chore: add s")
     git(project.repo, "push", "-q", "origin", "main")
     path = project.worktree("feat/a", start="origin/main")
     (path / "a.txt").write_text("a\n", encoding="utf-8")
     git(path, "add", "a.txt")
-    project.commit(path, "s.txt", body.replace("line 1", "a"), "feat: a")
+    project.add_commit(path, "s.txt", body.replace("line 1", "a"), "feat: a")
     project.run(branch="feat/a")
     project.run(apply=True)
     other = project.root / "other"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "s.txt", body.replace("line 1", "up"), "chore: up")
+    project.add_commit(other, "s.txt", body.replace("line 1", "up"), "chore: up")
     git(other, "push", "-q", "origin", "main")
     project.run(apply=True)
     resolved = body.replace("line 1", "up a")
@@ -4607,7 +4676,7 @@ def test_a_branch_that_merged_main_replaces_its_hand_resolved_copy_below_a_local
     subprocess.run(["git", "-C", str(path), "merge", "-q", "origin/main"], check=False)
     (path / "s.txt").write_text(resolved, encoding="utf-8")
     git(path, "commit", "-qam", "Merge origin/main into feat/a")
-    project.commit(path, "b.txt", "b\n", "feat: b")
+    project.add_commit(path, "b.txt", "b\n", "feat: b")
 
     assert project.run(apply=True) == 0
 
@@ -4620,17 +4689,17 @@ def test_a_changed_branch_replaces_its_hand_resolved_copy_with_a_change_its_hist
     project: Project,
 ) -> None:
     body = "".join(f"line {n}\n" for n in range(9))
-    project.commit(project.repo, "s.txt", body, "chore: add s")
-    project.commit(project.repo, "r.txt", body, "chore: add r")
+    project.add_commit(project.repo, "s.txt", body, "chore: add s")
+    project.add_commit(project.repo, "r.txt", body, "chore: add r")
     git(project.repo, "push", "-q", "origin", "main")
-    project.commit(
+    project.add_commit(
         project.repo, "s.txt", body.replace("line 1", "local"), "chore: local"
     )
     path = project.worktree("feat/a", start="origin/main")
     (path / "s.txt").write_text(body.replace("line 1", "a"), encoding="utf-8")
     git(path, "add", "s.txt")
     wrapped = body.replace("line 1", "a").replace("line 7", "a")
-    project.commit(path, "r.txt", wrapped, "feat: a")
+    project.add_commit(path, "r.txt", wrapped, "feat: a")
     project.run(branch="feat/a")
     project.run(apply=True)
     resolved = body.replace("line 1", "local a")
@@ -4638,7 +4707,7 @@ def test_a_changed_branch_replaces_its_hand_resolved_copy_with_a_change_its_hist
     (work / "s.txt").write_text(resolved, encoding="utf-8")
     git(work, "add", "s.txt")
     assert project.run(apply=True) == 0
-    project.commit(path, "r.txt", body.replace("line 1", "a"), "fix: a")
+    project.add_commit(path, "r.txt", body.replace("line 1", "a"), "fix: a")
 
     assert project.run(apply=True) == 0
 
@@ -4654,16 +4723,16 @@ def test_main_is_left_unchanged_when_a_changed_branch_drops_a_hand_resolved_line
     project: Project, encoding: str
 ) -> None:
     body = "".join(f"line {n} \u00e9\n" for n in range(9))
-    project.commit(project.repo, "g.txt", body, "chore: add g")
-    project.commit(project.repo, "s.txt", body, "chore: add s", encoding)
+    project.add_commit(project.repo, "g.txt", body, "chore: add g")
+    project.add_commit(project.repo, "s.txt", body, "chore: add s", encoding)
     git(project.repo, "push", "-q", "origin", "main")
-    project.commit(
+    project.add_commit(
         project.repo, "g.txt", body.replace("line 1", "local"), "chore: local"
     )
     path = project.worktree("feat/a", start="origin/main")
     (path / "g.txt").write_text(body.replace("line 1", "a"), encoding="utf-8")
     git(path, "add", "g.txt")
-    project.commit(path, "s.txt", body.replace("line 1", "a"), "feat: a", encoding)
+    project.add_commit(path, "s.txt", body.replace("line 1", "a"), "feat: a", encoding)
     project.run(branch="feat/a")
     project.run(apply=True)
     work = main_sync.resolve_worktree(project.repo)
@@ -4673,14 +4742,14 @@ def test_main_is_left_unchanged_when_a_changed_branch_drops_a_hand_resolved_line
     )
     git(work, "add", "g.txt", "s.txt")
     assert project.run(apply=True) == 0
-    project.commit(
+    project.add_commit(
         project.repo,
         "s.txt",
         body.replace("line 7", "hand"),
         "chore: undo a",
         encoding,
     )
-    project.commit(path, "b.txt", "b\n", "fix: a")
+    project.add_commit(path, "b.txt", "b\n", "fix: a")
     main = git(project.repo, "rev-parse", "main")
 
     assert project.run(apply=True) == 1
@@ -4688,7 +4757,7 @@ def test_main_is_left_unchanged_when_a_changed_branch_drops_a_hand_resolved_line
     assert git(project.repo, "rev-parse", "main") == main
 
 
-SYNC_GIT_SPAWN_BUDGET = 16
+SYNC_GIT_SPAWN_BUDGET = 15
 
 
 @pytest.fixture
@@ -4771,7 +4840,7 @@ def test_a_fresh_sync_pass_over_amended_worktrees_makes_as_many_git_spawns_as_ov
 def advance_origin_main(project: Project, name: str) -> None:
     other = project.root / f"other-{name}"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, f"{name}.txt", "upstream\n", f"chore: {name}")
+    project.add_commit(other, f"{name}.txt", "upstream\n", f"chore: {name}")
     git(other, "push", "-q", "origin", "main")
     git(project.repo, "fetch", "-q", "origin")
 
@@ -5041,7 +5110,7 @@ def test_only_keeps_another_merged_branchs_landed_copy(
 def _landed_branch(project: Project) -> None:
     """Add branch feat/c whose content has landed upstream without its commits."""
     landed = project.worktree("feat/c")
-    project.commit(landed, "c.txt", "upstream\n", "feat: c")
+    project.add_commit(landed, "c.txt", "upstream\n", "feat: c")
     _land_upstream(project, "c.txt")
 
 
@@ -5160,11 +5229,11 @@ def test_sync_prunes_landed_branches_that_no_worktree_has(
     project: Project, capsys: pytest.CaptureFixture[str]
 ) -> None:
     landed = project.worktree("tester/c")
-    project.commit(landed, "c.txt", "upstream\n", "feat: c")
+    project.add_commit(landed, "c.txt", "upstream\n", "feat: c")
     git(project.repo, "worktree", "remove", str(landed))
     git(project.repo, "branch", "other/c", "tester/c")
     in_use = project.worktree("tester/d")
-    project.commit(in_use, "c.txt", "upstream\n", "feat: d")
+    project.add_commit(in_use, "c.txt", "upstream\n", "feat: d")
     git(project.repo, "worktree", "remove", str(project.worktree("tester/e", "e")))
     _land_upstream(project, "c.txt")
 
@@ -5193,9 +5262,9 @@ def test_sync_prunes_a_branch_of_any_prefix_whose_edited_squash_landed(
         git(project.repo, "worktree", "remove", str(tree))
     other = project.root / "upstream-clone"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
-    project.commit(other, "x.txt", "reviewed\n", "feat: x (#9)")
-    project.commit(other, "y.txt", "reviewed\n", "feat: y")
-    project.commit(other, "z.txt", "reviewed\n", "feat: z (#10)")
+    project.add_commit(other, "x.txt", "reviewed\n", "feat: x (#9)")
+    project.add_commit(other, "y.txt", "reviewed\n", "feat: y")
+    project.add_commit(other, "z.txt", "reviewed\n", "feat: z (#10)")
     git(other, "push", "-q", "origin", "main")
     git(project.repo, "pull", "-q", "--ff-only")
 
@@ -5211,20 +5280,20 @@ def test_sync_prunes_a_login_branch_whose_content_main_held_before_a_later_chang
     project: Project,
 ) -> None:
     held = project.worktree("tester/c")
-    project.commit(held, "c.txt", "draft\n", "feat: draft c")
-    project.commit(held, "c.txt", "upstream\n", "feat: finish c")
+    project.add_commit(held, "c.txt", "draft\n", "feat: draft c")
+    project.add_commit(held, "c.txt", "upstream\n", "feat: finish c")
     git(project.repo, "worktree", "remove", str(held))
     never = project.worktree("tester/d")
-    project.commit(never, "c.txt", "other\n", "feat: d")
+    project.add_commit(never, "c.txt", "other\n", "feat: d")
     git(project.repo, "worktree", "remove", str(never))
     more = project.worktree("tester/e")
-    project.commit(more, "c.txt", "upstream\n", "feat: e")
-    project.commit(more, "e2.txt", "extra\n", "feat: e extra")
+    project.add_commit(more, "c.txt", "upstream\n", "feat: e")
+    project.add_commit(more, "e2.txt", "extra\n", "feat: e extra")
     git(project.repo, "worktree", "remove", str(more))
     _land_upstream(project, "c.txt", pull=False)
     other = project.root / "upstream-clone"
     git(other, "pull", "-q", "--ff-only")
-    project.commit(other, "c.txt", "later\n", "chore: change c again")
+    project.add_commit(other, "c.txt", "later\n", "chore: change c again")
     git(other, "push", "-q", "origin", "main")
     git(project.repo, "pull", "-q", "--ff-only")
 
@@ -5279,7 +5348,7 @@ def test_sync_without_apply_only_names_the_landed_branches_it_would_prune(
     project: Project, capsys: pytest.CaptureFixture[str]
 ) -> None:
     landed = project.worktree("tester/c")
-    project.commit(landed, "c.txt", "upstream\n", "feat: c")
+    project.add_commit(landed, "c.txt", "upstream\n", "feat: c")
     git(project.repo, "worktree", "remove", str(landed))
     _land_upstream(project, "c.txt")
 
@@ -5294,7 +5363,7 @@ def test_sync_without_apply_only_names_the_landed_branches_it_would_prune(
 def _login_branch(project: Project, branch: str) -> Path:
     """Add ``branch`` with the commit ``_land_upstream`` lands for ``c.txt``, and return its worktree."""
     path = project.worktree(branch)
-    project.commit(path, "c.txt", "upstream\n", f"feat: {branch}")
+    project.add_commit(path, "c.txt", "upstream\n", f"feat: {branch}")
     return path
 
 
@@ -5469,9 +5538,9 @@ def test_an_open_pr_that_conflicts_with_another_open_pr_warns(
     stale: bool,
 ) -> None:
     project.add_pr(100, _remote("feat/a"), isDraft=False)
-    project.commit(pushed, "y.txt" if stale else "x.txt", "a\n", "fix: a")
+    project.add_commit(pushed, "y.txt" if stale else "x.txt", "a\n", "fix: a")
     other = project.ready_worktree("feat/b", "feat: b", start="origin/main")
-    project.commit(other, "x.txt", "b\n", "fix: b")
+    project.add_commit(other, "x.txt", "b\n", "fix: b")
     capsys.readouterr()
 
     project.run(apply=True)
@@ -5493,10 +5562,10 @@ def test_pending_conflicts_ignore_unpushed_commits_on_unselected_branches(
     project: Project, pushed: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     project.add_pr(100, _remote("feat/a"), isDraft=False)
-    project.commit(pushed, "x.txt", "a\n", "fix: a")
+    project.add_commit(pushed, "x.txt", "a\n", "fix: a")
     other = project.ready_worktree("feat/b", "feat: b", start="origin/main")
     assert project.run(apply=True) == 0
-    project.commit(other, "x.txt", "b\n", "fix: b")
+    project.add_commit(other, "x.txt", "b\n", "fix: b")
     capsys.readouterr()
 
     assert project.run(apply=True, only="feat/a") == 0
@@ -5521,15 +5590,15 @@ def _push_from_other_clone(project: Project, commits: dict[str, str]) -> None:
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
     for subject, name in commits.items():
-        project.commit(other, name, name[0] + "\n", subject)
+        project.add_commit(other, name, name[0] + "\n", subject)
     git(other, "push", "-q", "origin", "main")
 
 
 def test_sync_resets_main_to_origin_when_its_extra_commits_are_copies_of_upstream_commits(
     project: Project,
 ) -> None:
-    project.commit(project.repo, "a.txt", "a\n", "feat: a")
-    project.commit(project.repo, "b.txt", "b\n", "feat: b")
+    project.add_commit(project.repo, "a.txt", "a\n", "feat: a")
+    project.add_commit(project.repo, "b.txt", "b\n", "feat: b")
     _push_from_other_clone(project, {"feat: a (#7)": "a.txt", "feat: b (#8)": "b.txt"})
     old = git(project.repo, "rev-parse", "main")
 
@@ -5547,8 +5616,8 @@ def test_sync_resets_main_to_origin_when_its_extra_commits_are_copies_of_upstrea
 def test_sync_keeps_main_when_one_extra_commit_is_not_upstream(
     project: Project,
 ) -> None:
-    project.commit(project.repo, "a.txt", "a\n", "feat: a")
-    project.commit(project.repo, "b.txt", "b\n", "feat: b")
+    project.add_commit(project.repo, "a.txt", "a\n", "feat: a")
+    project.add_commit(project.repo, "b.txt", "b\n", "feat: b")
     _push_from_other_clone(project, {"feat: a (#7)": "a.txt"})
 
     assert project.run(apply=True) == 0
@@ -5559,13 +5628,13 @@ def test_sync_keeps_main_when_one_extra_commit_is_not_upstream(
 def test_sync_resets_main_to_origin_when_one_upstream_squash_holds_all_its_extra_commits(
     project: Project,
 ) -> None:
-    project.commit(project.repo, "a.txt", "a\n", "feat: a")
-    project.commit(project.repo, "b.txt", "b\n", "feat: b")
+    project.add_commit(project.repo, "a.txt", "a\n", "feat: a")
+    project.add_commit(project.repo, "b.txt", "b\n", "feat: b")
     other = project.root / "squasher"
     subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
     (other / "a.txt").write_text("a\n")
     git(other, "add", "a.txt")
-    project.commit(other, "b.txt", "b\n", "feat: a and b (#7)")
+    project.add_commit(other, "b.txt", "b\n", "feat: a and b (#7)")
     git(other, "push", "-q", "origin", "main")
     old = git(project.repo, "rev-parse", "main")
 

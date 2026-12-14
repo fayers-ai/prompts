@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -24,6 +25,7 @@ from llm_prompts.render.manifest import (
     record_claude_permissions,
     write_manifest,
 )
+from llm_prompts.size.guard import CheckResult
 
 
 @pytest.fixture
@@ -31,6 +33,13 @@ def home(tmp_path: Path) -> Path:
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     return home
+
+
+@pytest.fixture
+def passing_size_check() -> Iterator[None]:
+    passing = CheckResult(passed=True, artifacts=[], violations=[], report="")
+    with patch("llm_prompts.size.guard.check", return_value=passing):
+        yield
 
 
 def _defaults(directory: Path, **lists: list[str]) -> Path:
@@ -160,6 +169,7 @@ class TestSeedClaudePermissions:
         assert added == previous
 
 
+@pytest.mark.usefixtures("passing_size_check")
 class TestInstallAndUninstall:
     def test_install_records_added_rules_and_uninstall_removes_only_those(
         self, home: Path, tmp_path: Path

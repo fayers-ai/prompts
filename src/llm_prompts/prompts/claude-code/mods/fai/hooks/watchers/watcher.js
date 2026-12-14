@@ -100,7 +100,11 @@ export async function loadWatchers($) {
     githubIssues({
       repos: () => (config.ownRepos ?? []).flatMap((pattern) => /^(?:https:\/\/)?github\.com\/([\w.-]+\/[\w.-]+)$/.exec(pattern)?.[1] ?? []),
       list: async (repo) => {
-        const { exitCode, stdout } = await Promise.race([$.process.run(['gh', ...issueListArgs(repo)], { cwd }), new Promise((_, reject) => setTimeout(() => reject(new Error('gh timed out')), GH_TIMEOUT_MS))])
+        let timer
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('gh timed out')), GH_TIMEOUT_MS)
+        })
+        const { exitCode, stdout } = await Promise.race([$.process.run(['gh', ...issueListArgs(repo)], { cwd }), timeout]).finally(() => clearTimeout(timer))
         if (exitCode) throw new Error(`gh issue list ${repo} failed`)
         return JSON.parse(stdout)
       },

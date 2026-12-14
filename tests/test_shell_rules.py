@@ -6,7 +6,6 @@ import logging
 import subprocess
 from pathlib import Path
 
-import bashlex  # type: ignore[import-untyped]
 import pytest
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.handlers.commands import check_rules, extract_commands
@@ -49,6 +48,8 @@ def checkouts(tmp_path: Path) -> tuple[Path, Path]:
 
 def blocks(command: str) -> bool:
     """Report whether the rules block the shell line."""
+    import bashlex  # type: ignore[import-untyped]
+
     commands = extract_commands(bashlex.parse(command))
     return check_rules(commands, ShellRules().command_rules()) is not None
 
@@ -248,6 +249,8 @@ class TestStashInWorktrees:
     ],
 )
 def test_rule_blocks_name_the_replacement(command: str, replacement: str) -> None:
+    import bashlex
+
     commands = extract_commands(bashlex.parse(command))
     assert replacement in str(check_rules(commands, ShellRules().command_rules()))
 

@@ -11,13 +11,24 @@ after(() => fs.rmSync(scratch, { recursive: true }));
 export const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
 let repoCount = 0;
 
-export function newRepo() {
-	const repo = path.join(scratch, `repo${repoCount++}`);
+function buildRepo(repo: string) {
 	fs.mkdirSync(repo);
 	git(repo, "init", "-b", "main");
 	git(repo, "config", "user.email", "t@example.com");
 	git(repo, "config", "user.name", "t");
 	commit(repo, "shared.txt", "one\ntwo\nthree\n");
+}
+
+let repoTemplate: string | undefined;
+
+export function newRepo() {
+	repoTemplate ??= (() => {
+		const template = path.join(scratch, "template-repo");
+		buildRepo(template);
+		return template;
+	})();
+	const repo = path.join(scratch, `repo${repoCount++}`);
+	fs.cpSync(repoTemplate, repo, { recursive: true });
 	return fs.realpathSync(repo);
 }
 
@@ -32,13 +43,34 @@ export const subjects = (dir: string, range: string) => git(dir, "log", "--forma
 export const writer = (repo: string, name: string) => createWorktree(repo, path.join(scratch, "worktrees"), name);
 export const done: Event = { type: "fork-done" };
 
+let pushedTemplate: string | undefined;
+
+/** A repo with an origin remote holding main, with origin/HEAD set. */
+export function pushedRepo(name: string) {
+	pushedTemplate ??= (() => {
+		const template = path.join(scratch, "template-pushed");
+		fs.mkdirSync(template);
+		const repo = path.join(template, "repo");
+		buildRepo(repo);
+		const remote = path.join(template, "remote.git");
+		git(template, "init", "-q", "--bare", remote);
+		git(repo, "remote", "add", "origin", remote);
+		git(repo, "push", "-q", "origin", "main");
+		git(repo, "remote", "set-head", "origin", "main");
+		return template;
+	})();
+	const dir = path.join(scratch, `origin-${repoCount++}`);
+	fs.cpSync(pushedTemplate, dir, { recursive: true });
+	const remote = path.join(scratch, `${name}.git`);
+	fs.renameSync(path.join(dir, "remote.git"), remote);
+	const repo = path.join(dir, "repo");
+	git(repo, "remote", "set-url", "origin", remote);
+	return { repo: fs.realpathSync(repo), remote };
+}
+
 /** A repo with an origin remote at main and one local-only commit. */
 export function originRepo(name: string) {
-	const repo = newRepo();
-	const remote = path.join(scratch, `${name}.git`);
-	git(scratch, "init", "-q", "--bare", remote);
-	git(repo, "remote", "add", "origin", remote);
-	git(repo, "push", "-q", "origin", "main");
+	const { repo } = pushedRepo(name);
 	git(repo, "fetch", "-q", "origin");
 	commit(repo, "local.txt", "1", "local only");
 	return repo;

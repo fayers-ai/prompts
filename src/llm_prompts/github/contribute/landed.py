@@ -28,6 +28,7 @@ from .commands import (
     _pr_list,
     _pr_view,
     _rejoin_headline,
+    _remotes,
 )
 from .models import (
     HELD_COMMITS,
@@ -49,11 +50,7 @@ def fetch_base(repo: Path, remote: str) -> None:
 
 def base_ref(repo: Path) -> str:
     """Return the base ref to diff against: the default branch of ``upstream`` post-fork, else of ``origin``."""
-    remote = (
-        "upstream"
-        if "upstream" in _git_cached(repo, "remote").splitlines()
-        else "origin"
-    )
+    remote = "upstream" if "upstream" in _remotes(repo) else "origin"
     return f"{remote}/{_default_branch(repo, remote)}"
 
 
@@ -225,7 +222,7 @@ def unrecorded_warning(repo: Path, entries: Sequence[WorktreeEntry]) -> str | No
             "refs/heads",
             repo=repo,
         ).splitlines()
-        if _git_cached(repo, "remote")
+        if _remotes(repo)
         else []
     )
     if not rows:

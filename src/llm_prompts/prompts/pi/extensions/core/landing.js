@@ -53,11 +53,14 @@ const SQUASH_SUFFIX = / \(#\d+\)$/;
 /** @param {string} text */
 const escapeRegExp = (text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
 
-/** The upstream branch of `cwd`: the one `origin/HEAD` names, else the first of `main`, `mainline` and `master` on the push remote that exists, else its `main`. @param {(cwd: string, args: string[]) => Promise<Ran>} run @param {string} cwd */
+/** The upstream branch of `cwd`: the one `origin/HEAD` names, else the first of `main`, `mainline` and `master` on the push remote that exists, else its `main`. One git call. @param {(cwd: string, args: string[]) => Promise<Ran>} run @param {string} cwd */
 export async function upstreamOf(run, cwd) {
-	const head = await run(cwd, ["symbolic-ref", "--quiet", "--short", `refs/remotes/${PUSH_REMOTE}/HEAD`]);
-	if (!head.code && head.out.trim()) return head.out.trim();
-	for (const name of ["main", "mainline", "master"]) if (!(await run(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${PUSH_REMOTE}/${name}^{commit}`])).code) return `${PUSH_REMOTE}/${name}`;
+	const prefix = `refs/remotes/${PUSH_REMOTE}/`;
+	const names = ["HEAD", "main", "mainline", "master"];
+	const found = new Map((await run(cwd, ["for-each-ref", "--format=%(refname)\t%(symref:short)", ...names.map((name) => prefix + name)])).out.split("\n").filter(Boolean).map((line) => /** @type {[string, string]} */ (line.split("\t"))));
+	const head = found.get(`${prefix}HEAD`)?.trim();
+	if (head) return head;
+	for (const name of names.slice(1)) if (found.has(prefix + name)) return `${PUSH_REMOTE}/${name}`;
 	return `${PUSH_REMOTE}/main`;
 }
 

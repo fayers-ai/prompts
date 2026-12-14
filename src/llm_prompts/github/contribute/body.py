@@ -16,13 +16,16 @@ from typing import NamedTuple
 from ...common import telemetry
 from ...common.exit_reason import ExitReason
 from ...git.network import with_pr_create_retries, with_retries
+from ...git.snapshot import resolve_ref
 from ...git.worktrees import WorktreeEntry
 from ...tools import repos
 from .. import api as github_api
 from .commands import (
     _gh_installed,
     _gh_json,
+    _git_at_sha,
     _git_cached,
+    _refs,
     _run_with_retries,
     first_stderr_line,
 )
@@ -185,6 +188,8 @@ def _base_reader(repo: Path, base: str) -> Callable[[str], str]:
 
     def read(path: str) -> str:
         try:
+            if sha := resolve_ref(_refs(repo), base):
+                return _git_at_sha(repo, "show", f"{sha}:{path}")
             return _git_cached(repo, "show", f"{base}:{path}")
         except subprocess.CalledProcessError as error:
             if path == _PR_TEMPLATE_PATH:

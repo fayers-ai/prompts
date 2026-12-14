@@ -313,6 +313,7 @@ describe("fork tool", () => {
 			const modes = path.join(agentDir, "reload-modes.log");
 			try {
 				process.env.STUB_MODES = modes;
+				process.env.STUB_STOP_WAIT_MS = "600";
 				const { background, ctx, handlers, begin } = await start({ task: "STUB_HANG", name: "cut" });
 				const run = () => registryOf().all().find((candidate) => candidate.name === "cut")!;
 				await childStarted(modes, run().id);

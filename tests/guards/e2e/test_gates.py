@@ -87,7 +87,7 @@ def test_push_with_a_listed_name_is_blocked(branch: Path, config: Path) -> None:
     (config / "internal-names.txt").write_text("acme-tool\n")
     (branch / "a.txt").write_text("uses Acme-Tool here\n")
     git(branch, "commit", "-qam", "name")
-    run = shell_call("git push origin HEAD:feature", branch)
+    run = shell_call("git push origin HEAD:feature", branch, real_process=True)
     assert_blocked(run, "`acme-tool`")
 
 
@@ -105,7 +105,7 @@ def test_push_with_quality_findings_is_blocked(
     git(branch, "add", "-A")
     git(branch, "commit", "-qm", "unused import")
     record_review(branch)
-    run = shell_call("git push origin feature", branch)
+    run = shell_call("git push origin feature", branch, real_process=True)
     assert_blocked(run, "MUST fix these code-quality findings")
 
 
@@ -126,7 +126,7 @@ def test_pr_create_must_be_a_draft(tmp_path: Path) -> None:
 def test_pr_body_with_a_listed_name_is_blocked(tmp_path: Path, config: Path) -> None:
     (config / "internal-names.txt").write_text("acme-process\n")
     (tmp_path / "body.md").write_text("Run Acme-Process first.\n")
-    run = shell_call("gh pr comment 1 --body-file body.md", tmp_path)
+    run = shell_call("gh pr comment 1 --body-file body.md", tmp_path, real_process=True)
     assert_blocked(run, "`acme-process`")
 
 
@@ -146,12 +146,16 @@ def _issue_naming_notes(tmp_path: Path, config: Path, delimiter: str) -> str:
 
 
 def test_expanding_heredoc_block_names_the_file(tmp_path: Path, config: Path) -> None:
-    run = shell_call(_issue_naming_notes(tmp_path, config, "EOF"), tmp_path)
+    run = shell_call(
+        _issue_naming_notes(tmp_path, config, "EOF"), tmp_path, real_process=True
+    )
     assert_blocked(run, "notes.md`, whose text contains `acme-process`")
 
 
 def test_quoted_heredoc_mentioning_a_file_is_allowed(
     tmp_path: Path, config: Path
 ) -> None:
-    run = shell_call(_issue_naming_notes(tmp_path, config, "'EOF'"), tmp_path)
+    run = shell_call(
+        _issue_naming_notes(tmp_path, config, "'EOF'"), tmp_path, real_process=True
+    )
     assert (run.returncode, run.stderr) == (0, ""), run

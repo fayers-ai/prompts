@@ -1,9 +1,6 @@
-import { execFile, spawn } from "node:child_process";
-import { promisify } from "node:util";
 import { hyperlink } from "@earendil-works/pi-tui";
 import { installedSetting, installedValue } from "../installed.ts";
-
-const execFileAsync = promisify(execFile);
+import { runner } from "./proc/runner.ts";
 
 /** How often the state of links another extension's source reads is read again at most. GitHub links stream instead. */
 export const LINK_REFRESH_MS = 300_000;
@@ -129,7 +126,7 @@ async function watchRefs(source: string, args: string[], refs: string[], states:
 	let stdout = "";
 	let failed = false;
 	try {
-		({ stdout } = await execFileAsync("llm-prompts", ["watch", source, ...refs, "--follow", ...args, "--timeout", "0", "--json"], { timeout: WATCH_TIMEOUT_MS, maxBuffer: WATCH_MAX_BUFFER_BYTES, signal }));
+		({ stdout } = await runner.execFile("llm-prompts", ["watch", source, ...refs, "--follow", ...args, "--timeout", "0", "--json"], { timeout: WATCH_TIMEOUT_MS, maxBuffer: WATCH_MAX_BUFFER_BYTES, signal }));
 	} catch (error) {
 		const { stdout: printed, code } = error as { stdout?: string; code?: unknown };
 		stdout = printed ?? "";
@@ -160,7 +157,7 @@ type GithubSource = LinkSource & {
 /** Runs `llm-prompts watch` with `args` until `signal` aborts, calling `onFields` with each line it prints. A watch that ends in error starts again after a backoff. One that ends cleanly, as it does once every ref reached a terminal state, does not. */
 function follow(args: string[], source: string, onFields: (ref: string, fields: Fields) => void, onFail: () => void, signal: AbortSignal, retry = retryMs()): void {
 	if (signal.aborted) return;
-	const child = spawn("llm-prompts", args, { signal, stdio: ["ignore", "pipe", "ignore"] });
+	const child = runner.spawn("llm-prompts", args, { signal, stdio: ["ignore", "pipe", "ignore"] });
 	child.unref();
 	(child.stdout as unknown as { unref(): void }).unref();
 	let buffer = "";
@@ -247,7 +244,7 @@ const isNotFound = (error: unknown) => /HTTP 404|"status":\s*"404"/.test(["stder
 async function missing(ref: string, cwd: string): Promise<Error> {
 	const [slug, number] = ref.split("#");
 	const [owner, name] = slug.split("/");
-	const names = await execFileAsync("gh", ["repo", "list", owner, "--limit", "200", "--json", "name", "--jq", ".[].name"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => stdout.split("\n").filter(Boolean), () => []);
+	const names = await runner.execFile("gh", ["repo", "list", owner, "--limit", "200", "--json", "name", "--jq", ".[].name"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => stdout.split("\n").filter(Boolean), () => []);
 	const similar = names.filter((other) => other !== name && (name.includes(other) || other.includes(name))).sort((a, b) => b.length - a.length)[0];
 	return new Error(`${ref} does not exist or GitHub cannot read it${similar ? `. Did you mean ${owner}/${similar}#${number}?` : ""}`);
 }
@@ -256,7 +253,7 @@ async function missing(ref: string, cwd: string): Promise<Error> {
 export function resolveLink(ref: string, kind: string | undefined, cwd: string): Link | Promise<Link> {
 	const short = kind ? null : SHORT_REF.exec(ref);
 	if (!short || sources().some((source) => source.match(ref))) return parseLink(ref, kind);
-	return execFileAsync("gh", ["api", `repos/${short[1]}/issues/${short[2]}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(
+	return runner.execFile("gh", ["api", `repos/${short[1]}/issues/${short[2]}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(
 		({ stdout }) => GITHUB_URL.exec(stdout.trim()),
 		(error) => {
 			if (isNotFound(error)) return missing(ref, cwd).then((failure) => { throw failure; });
@@ -277,7 +274,7 @@ export async function checkLink(link: Link, cwd: string): Promise<string> {
 	if (!GITHUB.some((source) => source.kind === link.kind)) return "";
 	let url: RegExpExecArray | null;
 	try {
-		url = await execFileAsync("gh", ["api", `repos/${slug}/issues/${number}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => GITHUB_URL.exec(stdout.trim()));
+		url = await runner.execFile("gh", ["api", `repos/${slug}/issues/${number}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => GITHUB_URL.exec(stdout.trim()));
 	} catch (error) {
 		if (!isNotFound(error)) return " (unverified: GitHub could not be read)";
 		throw await missing(link.ref, cwd);
