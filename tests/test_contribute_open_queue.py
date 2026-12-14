@@ -20,6 +20,7 @@ class Gates:
     """The limit block the fake GitHub reports, and the branches it opened."""
 
     limit: str | None = "limit reached"
+    quality: str | None = None
     opened: list[str] = field(default_factory=list)
 
 
@@ -45,6 +46,9 @@ def gates(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gates:
     )
     monkeypatch.setattr(any_repo, "_stacked_block", lambda *a: None)
     monkeypatch.setattr(contribute, "_review_block", lambda *a: None)
+    monkeypatch.setattr(
+        "llm_prompts.guards.push.contribute.push_block", lambda *a: state.quality
+    )
     monkeypatch.setattr(contribute, "_review_limit_block", lambda *a: state.limit)
     monkeypatch.setattr(contribute, "_git_network", lambda *a, **kw: "")
     monkeypatch.setattr(any_repo, "_record_opened", lambda *a: None)
@@ -110,3 +114,18 @@ def test_limit_refusal_queues_even_when_the_push_is_rejected(
 
     assert [q.branch for q in open_queue.load()] == ["feat"]
     assert "--force-with-lease=feat" in pushes[0]
+
+
+def test_open_pushes_nothing_while_the_push_gate_blocks(
+    gates: Gates, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gates.limit = None
+    gates.quality = "MUST fix these code-quality findings before git push"
+    pushed: list[object] = []
+    monkeypatch.setattr(contribute, "_git_network", lambda *a, **kw: pushed.append(a))
+
+    assert any_repo.run_open("o/r", "why", None, []) == 1
+
+    assert pushed == []
+    assert gates.opened == []
+    assert "code-quality findings" in capsys.readouterr().err

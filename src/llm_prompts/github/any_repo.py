@@ -228,6 +228,7 @@ def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
         *report.problems,
         _stacked_block(checkout, remote, base),
         contribute._review_block(checkout, branch),
+        _push_gate_block(checkout, branch, base, remote),
         limit,
     ]
     if any(blocks):
@@ -240,6 +241,20 @@ def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
             return 1, True
         return 1, False
     return _publish(item, branch, base, commits, body), False
+
+
+def _push_gate_block(checkout: Path, branch: str, base: str, remote: str) -> str | None:
+    """Return the leak-name or code-quality block that a shell push of ``branch`` would get, else None."""
+    from ..guards.push.contribute import branch_refspec, push_block
+    from . import contribute
+
+    return push_block(
+        checkout,
+        contribute._git("rev-parse", "HEAD", repo=checkout),
+        base,
+        remote,
+        branch_refspec(branch, branch),
+    )
 
 
 def _stacked_block(checkout: Path, remote: str, base: str) -> str | None:
