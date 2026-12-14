@@ -12,3 +12,10 @@ describe("deltaLine", () => {
 		assert.equal(deltaLine({ role: "toolResult", toolName: "mcp", content: [{ type: "text", text: { a: 1 } }] } as any), undefined);
 	});
 });
+
+describe("deltaLine in a fork", () => {
+	test("a lead steer is labelled lead, never user", () => {
+		assert.equal(deltaLine({ role: "user", content: "#3120 failed CI again" }, "lead"), "lead: #3120 failed CI again");
+		assert.equal(deltaLine({ role: "assistant", content: "ok" }, "lead"), "assistant: ok");
+	});
+});

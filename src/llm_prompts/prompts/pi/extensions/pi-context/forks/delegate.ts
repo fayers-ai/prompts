@@ -121,7 +121,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		let waited = false;
 		const turnLines: string[] = [];
 		child.watch((record) => {
-			const line = record.type === "message_end" && record.message && deltaLine(record.message);
+			const line = record.type === "message_end" && record.message && deltaLine(record.message, "lead");
 			if (line) turnLines.push(line);
 			if (record.type === "agent_settled" && turnLines.length) { const turn = turnLines.splice(0).join("\n"); detach(() => pi.events.emit(FORK_TURN_EVENT, { fork: name, turn }))(); }
 			if (record.type !== "message_end" || record.message?.role !== "assistant") return;
