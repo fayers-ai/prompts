@@ -96,6 +96,8 @@ from .permissions import (
     _claude_default_permissions as _claude_default_permissions,
     _seed_claude_permissions,
     _settled_claude_permissions,
+    claude_permission_lists,
+    read_claude_permissions,
 )
 from llm_prompts.tools.services import services
 from llm_prompts.watcher_sources import copy_core, watcher_source_files
@@ -5000,8 +5002,10 @@ def try_allow_update_claude_code() -> None:
     settings_path = user_home() / ".claude" / "settings.json"
     if not settings_path.exists():
         return
-    settings = json.loads(settings_path.read_text(encoding="utf-8"))
-    allow: list[str] = settings.setdefault("permissions", {}).setdefault("allow", [])
+    settings = read_claude_permissions(settings_path, ["allow"])
+    if settings is None:
+        return
+    allow = settings["permissions"].setdefault("allow", [])
     rule = "Bash(llm-prompts update *)"
     if rule not in allow:
         allow.append(rule)
@@ -5212,12 +5216,10 @@ def _disallow_update_claude_code() -> None:
     settings_path = user_home() / ".claude" / "settings.json"
     if not settings_path.exists():
         return
-    try:
-        settings = json.loads(settings_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        log("warn", "Could not parse Claude settings, keeping the update permission.")
+    settings = read_claude_permissions(settings_path, ["allow"])
+    if settings is None:
         return
-    allow: list[str] = settings.get("permissions", {}).get("allow", [])
+    allow = settings["permissions"].get("allow", [])
     rule = "Bash(llm-prompts update *)"
     if rule in allow:
         allow.remove(rule)
@@ -5259,7 +5261,11 @@ def _remove_claude_permissions(
         try:
             text = _read_text(settings_path)
             settings = json.loads(text)
-            permissions: dict[str, list[str]] = settings.get("permissions", {})
+            permissions = claude_permission_lists(settings, list(state["owned"]))
+            if permissions is None:
+                log("warn", f"Unexpected shape in {settings_path}. Keeping its record.")
+                failed[path_text] = state
+                continue
             owned = _settled_claude_permissions(state, text)
             removed = False
             for name, rules in owned.items():

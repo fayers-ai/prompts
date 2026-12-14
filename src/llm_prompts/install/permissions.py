@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from llm_prompts.common.console import log
 from llm_prompts.common.jsonfile import write_text_atomic
@@ -12,7 +12,7 @@ from llm_prompts.home import user_home
 from llm_prompts.render.template import _read_text
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
     from pathlib import Path
 
     from llm_prompts.render.manifest import ClaudePermissionState
@@ -103,6 +103,34 @@ def _with_claude_state(
     return {**others, path: state} if state["owned"] or state["pending"] else others
 
 
+def claude_permission_lists(
+    settings: object, names: Iterable[str]
+) -> dict[str, list[str]] | None:
+    """Return the permissions dict, or None if it or a named list has the wrong type."""
+    if not isinstance(settings, dict):
+        return None
+    permissions = settings.setdefault("permissions", {})
+    if not isinstance(permissions, dict):
+        return None
+    if not all(isinstance(permissions.get(name, []), list) for name in names):
+        return None
+    return permissions
+
+
+def read_claude_permissions(path: Path, names: Iterable[str]) -> dict[str, Any] | None:
+    """Return the parsed Claude settings, or None with a warning if unusable."""
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        log("warn", f"Could not parse {path}, leaving it alone.")
+        return None
+    if claude_permission_lists(settings, names) is None:
+        log("warn", f"Unexpected permissions in {path}, leaving it alone.")
+        return None
+    result: dict[str, Any] = settings
+    return result
+
+
 def _seed_claude_permissions(
     prompt_dirs: Sequence[Path], previous: dict[str, ClaudePermissionState] | None
 ) -> dict[str, ClaudePermissionState] | None:
@@ -134,7 +162,10 @@ def _seed_claude_permissions(
     except json.JSONDecodeError:
         log("warn", "Could not parse Claude settings, skipping default permissions.")
         return previous
-    permissions: dict[str, list[str]] = settings.setdefault("permissions", {})
+    permissions = claude_permission_lists(settings, _PERMISSION_LISTS)
+    if permissions is None:
+        log("warn", "Unexpected Claude settings, skipping default permissions.")
+        return previous
     owned = _settled_claude_permissions(states.get(key), text)
     settled = _with_claude_state(states, key, owned)
     known = {

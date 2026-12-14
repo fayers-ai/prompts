@@ -23,7 +23,11 @@ def try_set_claude_code_env() -> None:
     except json.JSONDecodeError:
         log("warn", "Could not parse Claude settings, skipping the Claude Code env.")
         return
-    env: dict[str, str] = settings.setdefault("env", {})
+    env = settings.get("env", {}) if isinstance(settings, dict) else None
+    if not isinstance(env, dict):
+        log("warn", "Unexpected Claude settings, skipping the Claude Code env.")
+        return
+    settings["env"] = env
     wanted = ["CLAUDE_CODE_ENABLE_TODO_TOOLS"]
     if configured("claude.code_mode"):
         wanted.append(_CODE_MODE)

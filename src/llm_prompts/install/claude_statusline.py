@@ -28,6 +28,9 @@ def install_claude_statusline(source: Path) -> None:
         except json.JSONDecodeError:
             log("warn", "Could not parse Claude settings, skipping the status line.")
             return
+        if not isinstance(settings, dict):
+            log("warn", "Unexpected Claude settings, skipping the status line.")
+            return
     script = claude_dir / _CLAUDE_STATUSLINE
     line = settings.get("statusLine")
     if line is not None:
@@ -50,6 +53,8 @@ def remove_claude_statusline() -> None:
         try:
             settings = json.loads(settings_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
+            return
+        if not isinstance(settings, dict):
             return
         line = settings.get("statusLine")
         if isinstance(line, dict) and line.get("command") == f"node {script}":
