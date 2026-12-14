@@ -224,10 +224,20 @@ describe("pending asks", () => {
 		Object.assign(ctx.ui, { select: async (_title: string, items: string[]) => (shown.push(items), picks.shift()), editor: async () => "Orion" });
 		for (const text of ["name?", "other name?", "third?"]) await ext.callTool("asks", { action: "add", text, options }, ctx);
 		for (const id of ["a1", "a2", "a3"]) await ext.runCommand("answer", id, ctx);
-		assert.deepEqual(shown[0], ["Nova - short and bright", "Vega", "Type my own answer", "Skip"]);
+		assert.deepEqual(shown[0], ["Nova - short and bright", "Vega", "Type my own answer", "More info", "Skip"]);
 		assert.deepEqual(ext.pi.sent.map(([text]) => text), ["Answer to a1: Nova", "Answer to a2: Orion"]);
 		assert.deepEqual(openIds(ext), ["a3"]);
 		await assert.rejects(ext.callTool("asks", { action: "resolve", id: "a3", options }, ctx), /options are only for add/);
+	});
+
+	test("choosing More info sends the question and leaves the ask open", async () => {
+		const { ext, ctx } = await load();
+		const picks = ["More info"];
+		Object.assign(ctx.ui, { select: async () => picks.shift(), editor: async () => "why Nova?" });
+		await ext.callTool("asks", { action: "add", text: "name?", options }, ctx);
+		await ext.runCommand("answer", "a1", ctx);
+		assert.deepEqual(ext.pi.sent, [["Question about a1 (still open): why Nova?", { deliverAs: "steer" }]]);
+		assert.deepEqual(openIds(ext), ["a1"]);
 	});
 
 	test("/answer with no id steps through every open ask and sends the answers chosen, multiline ones too, as one message", async () => {
