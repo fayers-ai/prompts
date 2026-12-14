@@ -110,7 +110,7 @@ _COLUMN_OF = {
 }
 # Percent change below this rounds to "<0.1%".
 _TINY_PCT = 0.05
-_ROLE_NOTE = "pi role prompts grew because their inlined rules changed:"
+_ROLE_NOTE = "Role prompts grew because their inlined rules changed:"
 _SUMMARY_COLUMNS = (
     "rules",
     "frontmatter",
@@ -269,7 +269,7 @@ def _targets(targets: Sequence[str]) -> str:
 
 def _file(row: Row) -> str:
     if row.metric == PI_ROLE_PROMPT_BYTES:
-        return f"{Path(row.file).stem} (pi, rules inlined)"
+        return f"{Path(row.file).stem} ({_targets(row.targets)}, rules inlined)"
     root, separator, path = row.file.rpartition(":")
     file = f"{root}{separator}{path.removeprefix('shared/')}"
     if row.metric == COLLECTION_BYTES or not row.name:

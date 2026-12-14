@@ -14,8 +14,10 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from fai_core import FrontendCapability, InstallKind
 from jinja2 import TemplateError
 
+from .. import frontends
 from ..install import (
     _GATING_FRONTMATTER_KEYS,
     _agent_source_dirs,
@@ -70,6 +72,7 @@ from .limits import (
     START_BYTES,
     WORST_CASE_ON_DEMAND_METRICS,
 )
+from .roles import definition_source_dirs
 
 _KIND_METRICS = {
     "rules": ALWAYS_RULE_BYTES,
@@ -264,15 +267,15 @@ def _agent_bytes(
     Args:
         root: This package's own prompts directory.
         overlays: Discovered overlay prompts directories, in priority order.
-        target: Render target - agents are claude-code only.
+        target: Render target - only a frontend that installs agents counts.
         vars_root: Prompts directory to read variables from, instead of this
             package's own.
 
     Returns:
         Agent-definition bytes installed, split into frontmatter and body, or
-        zero for any other target.
+        zero for a frontend that installs none.
     """
-    if target != "claude-code":
+    if not frontends.get(target).supports(InstallKind.AGENTS):
         return LoadedBytes()
     variables = _builtin_skill_vars(_own_vars_path(target, vars_root))
     rules = _RuleSources.collect(_agent_for(target, root), overlays)
@@ -293,8 +296,11 @@ def _agent_bytes(
     return total
 
 
-def _pi_bundle_bytes(
-    root: Path, overlays: Sequence[Path], vars_root: Path | None = None
+def _bundle_bytes(
+    root: Path,
+    overlays: Sequence[Path],
+    target: str,
+    vars_root: Path | None = None,
 ) -> LoadedBytes:
     """Sum the bytes of the global ``AGENTS.md`` and the rule files outside it.
 
@@ -306,6 +312,7 @@ def _pi_bundle_bytes(
     Args:
         root: This package's own prompts directory.
         overlays: Discovered overlay prompts directories, in priority order.
+        target: Role-bundle render target.
         vars_root: Prompts directory to read variables from, instead of this
             package's own.
 
@@ -314,7 +321,9 @@ def _pi_bundle_bytes(
         ``body``.
     """
     bundle = _PiRuleBundle.build(
-        _agent_for("pi", root), overlays, vars_path=_own_vars_path("pi", vars_root)
+        _agent_for(target, root),
+        overlays,
+        vars_path=_own_vars_path(target, vars_root),
     )
     in_agents_md = set(bundle.lead_names())
     return LoadedBytes(
@@ -327,24 +336,30 @@ def _pi_bundle_bytes(
     )
 
 
-def _pi_definition_bytes(
-    root: Path, overlays: Sequence[Path], vars_root: Path | None = None
+def _definition_bytes(
+    root: Path,
+    overlays: Sequence[Path],
+    target: str,
+    vars_root: Path | None = None,
 ) -> LoadedBytes:
-    """Sum the pi agent definition files, which reference rules rather than inline them.
+    """Sum the role-bundle agent definition files, which reference rules.
 
     Args:
         root: This package's own prompts directory.
         overlays: Discovered overlay prompts directories, in priority order.
+        target: Role-bundle render target.
         vars_root: Prompts directory to read variables from, instead of this
             package's own.
 
     Returns:
         Bytes of the installed definitions, split into frontmatter and body.
     """
-    vars_path = _own_vars_path("pi", vars_root)
-    bundle = _PiRuleBundle.build(_agent_for("pi", root), overlays, vars_path=vars_path)
+    vars_path = _own_vars_path(target, vars_root)
+    bundle = _PiRuleBundle.build(
+        _agent_for(target, root), overlays, vars_path=vars_path
+    )
     definitions, _ = _pi_definitions(
-        _agent_source_dirs(root, overlays, "pi"),
+        definition_source_dirs(root, overlays, target),
         bundle,
         _pi_agent_dialect(root, overlays, strict_skills=False),
         _builtin_skill_vars(vars_path),
@@ -383,8 +398,11 @@ def _target_parts(
         0,
     )
     for subdir in content_subdirs(target):
-        if target == "pi" and subdir == "rules":
-            bundle = _pi_bundle_bytes(root, overlays, vars_root)
+        if (
+            frontends.get(target).supports(FrontendCapability.ROLE_BUNDLES)
+            and subdir == "rules"
+        ):
+            bundle = _bundle_bytes(root, overlays, target, vars_root)
             parts[ALWAYS_RULE_BYTES] += bundle.frontmatter
             parts[ON_DEMAND_ROLE_RULE_BYTES] += bundle.body
         else:
@@ -395,8 +413,8 @@ def _target_parts(
     parts[ALWAYS_SKILL_FRONTMATTER_BYTES] = skills.frontmatter
     parts[ON_DEMAND_SKILL_BODY_BYTES] = skills.body
     agents = (
-        _pi_definition_bytes(root, overlays, vars_root)
-        if target == "pi"
+        _definition_bytes(root, overlays, target, vars_root)
+        if frontends.get(target).supports(FrontendCapability.ROLE_BUNDLES)
         else _agent_bytes(root, overlays, target, vars_root)
     )
     parts[ALWAYS_AGENT_FRONTMATTER_BYTES] = agents.frontmatter

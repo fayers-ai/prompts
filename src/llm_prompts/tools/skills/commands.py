@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from typing import Any
 
+from fai_core.definitions.multiplexers.herdr import HerdrApp
 from fai_core.definitions.notifiers.herdr import Herdr
 
 from llm_prompts import home
@@ -26,7 +27,7 @@ _DETECTED = {
         "Run and control persistent herdr-core terminals with hc."
         " Use inside Herdr app (HC_TERMINAL_ID set)."
     ),
-    "herdr-app": "Arrange Herdr app windows, spaces, tabs and panes with herdr-app.",
+    HerdrApp.name: "Arrange Herdr app windows, spaces, tabs and panes with herdr-app.",
 }
 
 
