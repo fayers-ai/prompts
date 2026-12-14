@@ -79,9 +79,11 @@ function closestTools(missing: string, names: Set<string>): string[] {
 }
 
 function missingToolHint(error: string, code: unknown, tools: ToolInfo[]): string[] {
-	if (!/^TypeError: .*not a function/.test(error) || typeof code !== "string") return [];
+	const reported = /^TypeError: tools\.(\w+) does not exist/.exec(error)?.[1];
+	if (!reported && !/^TypeError: .*not a function/.test(error)) return [];
 	const names = new Set(tools.map((tool) => tool.name));
-	const missing = [...code.matchAll(/\btools\.(\w+)\s*\(/g)].map((match) => match[1]).find((name) => !names.has(name));
+	if (reported && names.has(reported) && !reported.startsWith("mcp__")) return [`Hint: ${reported} is a top-level tool: call it as a top-level tool, not inside codemode.`];
+	const missing = reported ?? (typeof code === "string" ? [...code.matchAll(/\btools\.(\w+)\s*\(/g)].map((match) => match[1]).find((name) => !names.has(name)) : undefined);
 	if (!missing) return [];
 	const scope = /^mcp__.+?__/.exec(missing)?.[0] ?? "";
 	const available = [...names].filter((name) => (scope ? name.startsWith(scope) : !name.startsWith("mcp__"))).sort();
