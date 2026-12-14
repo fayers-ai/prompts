@@ -80,7 +80,7 @@ describe("watcher footer in the session", () => {
 		const reply = JSON.stringify({ fa: { quote: "hi", confidence: 1 } });
 		const streamSimple = () => ({ result: async () => { await gate; return { role: "assistant", content: [{ type: "text", text: reply }], stopReason: "stop", usage: { input: 1, output: 1, cost: { total: 0.25 } } }; } });
 		const ext = await loadExtension("failure-watch", { agentDir: forksAgentDir({ watchers: [{ name: "a", flags: { fa: "x" }, model: "m/1" }] }), pi: { appendUsage: () => {} }, ctx: { modelRegistry: { find: () => model, streamSimple } } as any });
-		const last = () => ext.ctx.statuses.filter(([key]) => key === "watchers").at(-1)?.[1];
+		const last = () => (ext.ctx.widgets.filter(([key]) => key === "watchers").at(-1)?.[1] as string[] | undefined)?.[0];
 		await ext.fire("session_start", { reason: "startup" }, ext.ctx);
 		assert.equal(last(), undefined);
 		await ext.fire("message_end", { message: { role: "user", content: "hi" } }, ext.ctx);
@@ -95,7 +95,7 @@ describe("watcher footer in the session", () => {
 	test("refreshes on turn_end, so a state change between calls shows", async () => {
 		const ext = await loadExtension("failure-watch", { agentDir: forksAgentDir({ watchers: [{ name: "a", flags: { fa: "x" }, model: "m/1" }] }), pi: { appendUsage: () => {} }, ctx: { modelRegistry: { find: () => ({ provider: "m", id: "1" }) } } as any });
 		await ext.fire("session_start", { reason: "startup" }, ext.ctx);
-		const count = () => ext.ctx.statuses.filter(([key]) => key === "watchers").length;
+		const count = () => ext.ctx.widgets.filter(([key]) => key === "watchers").length;
 		const before = count();
 		await ext.fire("turn_end", {}, ext.ctx);
 		assert.equal(count(), before + 1);
