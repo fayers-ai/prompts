@@ -16,7 +16,7 @@ class WatchError(Exception):
 class Source(Protocol):
     """Something that reports named fields about a target.
 
-    An optional ``terminal`` sequence of field=value conditions ends a follow watch once one holds.
+    An optional ``terminal`` sequence of field=value conditions ends a watch once one holds. A watch without follow that has no match by then exits 1.
     An optional ``values`` mapping gives each field with a fixed set of values that set.
     """
 

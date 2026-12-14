@@ -105,7 +105,7 @@ def test_gh_issue_comments_change_only_on_a_comment_from_a_person(
 
 @pytest.mark.parametrize(
     ("until", "code"),
-    [("closed", 0), ("label=wont*", 0), ("label=docs", 124), ("update", 124)],
+    [("closed", 0), ("label=wont*", 0), ("label=docs", 1), ("update", 1)],
 )
 def test_gh_issue_stops_on_its_conditions(
     github: FakeGithub, until: str, code: int
