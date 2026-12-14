@@ -201,19 +201,19 @@ export default function (pi: ExtensionAPI) {
 		}, stream.signal);
 	}
 
-	/** Reads the state of this session's tracked links once each while they have none, and the links that do not stream at most every LINK_REFRESH_MS, with tick (the refresh timer) whenever it fires, or with force at once, after any read in flight, only the links with no state yet. Ends each ask waiting on PRs that all merged, tells the lead once of the wake events links newly show, with force of each link the read showed no state for, and with wake also of new stale asks, starting its turn unless the events are all QUIET_EVENTS and no queued ask can start. */
-	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true, tick = false } = {}): Promise<void> {
+	/** Reads the state of this session's tracked links once each while they have none, and the links that do not stream at most every LINK_REFRESH_MS, with tick (the refresh timer) whenever it fires, or with force at once, after any read in flight, only the links with no state yet, or with fresh also the links that look open. Ends each ask waiting on PRs that all merged, tells the lead once of the wake events links newly show, with force of each link the read showed no state for, and with wake also of new stale asks, starting its turn unless the events are all QUIET_EVENTS and no queued ask can start. */
+	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true, tick = false, fresh = false } = {}): Promise<void> {
 		const started = generation;
 		if (reading) {
 			if (force)
 				followUp ??= reading.then(() => {
 					followUp = undefined;
-					return started === generation ? refreshLinks(ctx, { force, wake }) : undefined;
+					return started === generation ? refreshLinks(ctx, { force, wake, fresh }) : undefined;
 				});
 			return followUp ?? reading;
 		}
 		if (!force && !tick && Date.now() - lastRead < LINK_REFRESH_MS) return Promise.resolve();
-		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => !link.events || (!force && !streamed(link)));
+		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => !link.events || fresh || (!force && !streamed(link)));
 		if (!tracked.length) return Promise.resolve();
 		if (!force) lastRead = Date.now();
 		reading = (async () => {
@@ -430,6 +430,7 @@ export default function (pi: ExtensionAPI) {
 					}
 				}
 				if (params.action === "wait" && params.on === "pr" && row.links?.some((link) => !link.events) && (await refreshLinks(ctx, { force: true, wake: false }).then(() => rows.splice(0, rows.length, ...readFile(file).rows)))) row = rows.find((candidate) => candidate.key === key)!;
+				if (params.action === "done" && openPrs(row.links).length && (await refreshLinks(ctx, { force: true, wake: false, fresh: true }).then(() => rows.splice(0, rows.length, ...readFile(file).rows)))) row = rows.find((candidate) => candidate.key === key)!;
 				const unread = params.action === "wait" && params.on === "pr" ? firstUnread(row.links) : undefined;
 				if (unread) throw new Error(`${key}: could not read ${unread.ref} yet, retry \`work wait ${key} on pr\``);
 				const keep = "keep the ask doing with a fork on it, or `work drop` it.";

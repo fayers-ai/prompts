@@ -326,6 +326,15 @@ describe("work", () => {
 			assert.match(await work({ action: "done", key: "a" }), /^done a\./);
 		});
 
+		test("done re-reads a linked PR that merged since its last read", async () => {
+			const { work } = await load();
+			report(prLine("o/r#12", { ci: "pass" }));
+			await work({ action: "add", key: "a", text: "fix a" });
+			await work({ action: "link", key: "a", ref: "o/r#12", kind: "pr" });
+			report(prLine("o/r#12", merged));
+			assert.match(await work({ action: "done", key: "a" }), /^done a\./);
+		});
+
 		test("link and add refuse a PR that does not exist and name a similarly named repo of the owner, and link one GitHub cannot be read as unverified", async () => {
 			const { work } = await load();
 			report(prLine("o/r#7", {}));
