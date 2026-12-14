@@ -434,3 +434,37 @@ def test_ready_refusal_names_the_owner_github_repo(checkout: Path) -> None:
     with patch("llm_prompts.github.contribute.update._run_with_retries", gh):
         result = ready_body_problem(checkout, "acme", "ci", 7)
     assert "acme/.github" in result
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize(
+    ("target", "error", "expected"),
+    [
+        (
+            "base_ref",
+            subprocess.CalledProcessError(
+                128,
+                ["git", "symbolic-ref", "refs/remotes/origin/HEAD"],
+                stderr="fatal: not a symbolic ref\nhint",
+            ),
+            "git symbolic-ref refs/remotes/origin/HEAD failed: fatal: not a symbolic ref",
+        ),
+        (
+            "check_pr_body",
+            PermissionError("no space left"),
+            "PR body check could not run: no space left",
+        ),
+    ],
+)
+def test_ready_names_a_failure_that_is_not_a_missing_template(
+    checkout: Path, target: str, error: Exception, expected: str
+) -> None:
+    def gh(argv: list[str], _cwd: Path) -> str:
+        return {"body": "x", "headRefOid": "fix"}[argv[argv.index("--json") + 1]]
+
+    with (
+        patch("llm_prompts.github.contribute.update._run_with_retries", gh),
+        patch(f"llm_prompts.github.contribute.update.{target}", side_effect=error),
+    ):
+        result = ready_body_problem(checkout, "o", "ci", 7)
+    assert result == expected

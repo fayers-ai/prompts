@@ -335,7 +335,7 @@ class TestRunReady:
         assert not any(verb.startswith("gh pr") for verb in fake_subprocess.verbs)
 
     @pytest.mark.real_body_check
-    def test_a_base_without_the_checker_files_blocks_ready(
+    def test_a_failed_git_call_in_the_body_check_blocks_ready(
         self,
         fake_subprocess: FakeSubprocess,
         tmp_path: Path,
@@ -347,10 +347,7 @@ class TestRunReady:
         ):
             assert self._run(fake_subprocess, tmp_path) == 1
 
-        assert capsys.readouterr().out == (
-            "#7: not marked ready (base has no .github/PULL_REQUEST_TEMPLATE.md,"
-            f" wait for the {repos.CI_REPO} sync PR)\n"
-        )
+        assert capsys.readouterr().out == ("#7: not marked ready (git failed: )\n")
         assert not any(verb.startswith("gh pr merge") for verb in fake_subprocess.verbs)
 
     def test_unresolved_review_threads_block_ready(

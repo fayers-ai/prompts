@@ -25,7 +25,6 @@ from .adr import ADR_DIR, touches_adr
 from .body import (
     PrBodyCheckError,
     _base_reader,
-    _missing_on_base,
     check_pr_body,
 )
 from .commands import (
@@ -43,6 +42,7 @@ from .models import (
     Target,
     _listed_template,
 )
+from .ready.failure import ready_check_failure
 
 
 def behind_prs(
@@ -316,8 +316,8 @@ def ready_body_problem(repo: Path, owner: str, name: str, number: int) -> str:
         base = base_ref(repo)
         read = _base_or_head_reader(repo, base, owner, name, number)
         report = check_pr_body(read, read(_PR_TEMPLATE_PATH), body)
-    except (subprocess.CalledProcessError, OSError):
-        return str(_missing_on_base(_PR_TEMPLATE_PATH))
+    except (subprocess.CalledProcessError, OSError) as error:
+        return ready_check_failure(error)
     except PrBodyCheckError as error:
         return str(error)
     return "; ".join(report.problems)
