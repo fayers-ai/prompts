@@ -25,6 +25,7 @@ const RESTATE_RULE = `Where something awaits the user's decision, MUST restate E
 
 type AskEntry = { type: string; customType?: string; message?: { role?: string }; data?: { action?: "add" | "resolve"; id?: string; text?: string; options?: Option[]; pr?: string } };
 const OWN_ANSWER = "Type my own answer";
+const MORE_INFO = "More info";
 const SKIP = "Skip";
 const MIN_OPTIONS = 2;
 const ASKS_PARAMETERS = Type.Object({
@@ -92,11 +93,16 @@ function reminder(entries: AskEntry[]): string | undefined {
 }
 
 /** The user's answer to one ask: an option's title or typed text, `skip` to leave it open, or `cancel` where the user dismissed the dialog. */
-async function promptAsk(ui: AskContext["ui"], ask: Ask, title: string): Promise<{ reply: string } | "skip" | "cancel"> {
+async function promptAsk(pi: ExtensionAPI, ui: AskContext["ui"], ask: Ask, title: string): Promise<{ reply: string } | "skip" | "cancel"> {
 	const choices = (ask.options ?? []).map((option) => (option.description ? `${option.title} - ${option.description}` : option.title));
-	const picked = await ui.select(title, [...choices, OWN_ANSWER, SKIP]);
+	const picked = await ui.select(title, [...choices, OWN_ANSWER, MORE_INFO, SKIP]);
 	if (picked === undefined) return "cancel";
 	if (picked === SKIP) return "skip";
+	if (picked === MORE_INFO) {
+		const question = ((await ui.editor(`Question about ${ask.id}`)) ?? "").trim();
+		if (question) pi.sendUserMessage(`Question about ${ask.id} (still open): ${question}`, { deliverAs: "steer" });
+		return "skip";
+	}
 	const reply = ask.options?.[choices.indexOf(picked)]?.title ?? ((await ui.editor(title)) ?? "").trim();
 	return reply ? { reply } : "cancel";
 }
@@ -111,14 +117,14 @@ async function answer(pi: ExtensionAPI, ctx: AskContext, args: string): Promise<
 	if (id) {
 		const ask = asks.find((open) => open.id === id);
 		if (!ask) return ctx.ui.notify(`unknown ask "${id}"`, "error");
-		const answered = given ? { reply: given } : await promptAsk(ctx.ui, ask, `Answer to ${ask.id}: ${ask.text}`);
+		const answered = given ? { reply: given } : await promptAsk(pi, ctx.ui, ask, `Answer to ${ask.id}: ${ask.text}`);
 		if (typeof answered === "string") return;
 		resolveAsk(pi, ctx, ask.id);
 		return pi.sendUserMessage(`Answer to ${ask.id}: ${answered.reply}`, { deliverAs: "steer" });
 	}
 	const pairs: [string, string][] = [];
 	for (const [index, ask] of asks.entries()) {
-		const answered = await promptAsk(ctx.ui, ask, `${ask.id} (${index + 1}/${asks.length}): ${ask.text}`);
+		const answered = await promptAsk(pi, ctx.ui, ask, `${ask.id} (${index + 1}/${asks.length}): ${ask.text}`);
 		if (answered === "cancel") break;
 		if (answered !== "skip") pairs.push([ask.id, answered.reply]);
 	}
