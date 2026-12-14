@@ -12,7 +12,7 @@ delete process.env.PI_CONTEXT_RUN_ID;
 
 const run = (id: string): Run => ({ id, name: id, role: "reader", state: "running", task: "t", startedAt: 1 });
 
-const STAFF = "MUST staff 2 free writer slots while AFK: look for open work no fork owns: planned or in-progress memory `task/` entities, open issues or tickets, and other planned work and start a fork on each, or say why none can start.";
+const STAFF = "MUST staff 2 free writer slots while AFK: look for open work no fork owns: planned or in-progress memory `task/` entities, open issues or tickets, and other planned work and start a fork on each, or, once, say why none can start.";
 
 const parent = { pid: process.ppid, pidStart: processStart(process.ppid) };
 
@@ -51,7 +51,7 @@ test("while AFK is on with no fork live and a writer slot free, main's settle ca
 	assert.equal(await settle(), undefined);
 	background.capacity!.limit = () => 2;
 	background.cancel("b");
-	assert.deepEqual(await settle(), nudge);
+	assert.equal(await settle(), undefined);
 	registry.start(run("c"));
 	background.track("c");
 	background.finish({ isIdle: () => true } as any, "c", { state: "done", outcome: "done", ref: "rc" }, "OUTCOME done ref:rc");
@@ -72,7 +72,7 @@ test("while AFK is on, a digest that would reach an idle main quietly continues 
 	assert.match((await settle()).entries[0].content, /^0 forks running while AFK\./);
 });
 
-test("while AFK with forks live, a writer slot free and work below the cap, the settle repeats the staff line once per change in free slots or work", async () => {
+test("while AFK with forks live, a writer slot free and work below the cap, the settle repeats the staff line only when the free writer slots or queued asks change, not for work counts or reader forks", async () => {
 	let [work, full] = ["[work: 3/10]", false];
 	const { registry, background, settle } = session(() => true);
 	Object.assign(background.capacity!, { workNote: () => work, workFull: () => full });
@@ -81,7 +81,8 @@ test("while AFK with forks live, a writer slot free and work below the cap, the 
 	assert.deepEqual(await settle(), staffed("1 fork", work));
 	assert.equal(await settle(), undefined);
 	work = "[work: 2/10]";
-	assert.deepEqual(await settle(), staffed("1 fork", work));
+	assert.equal(await settle(), undefined);
+	registry.start(run("r"));
 	assert.equal(await settle(), undefined);
 	work = "[work: 10/10]";
 	full = true;
