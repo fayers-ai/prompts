@@ -102,6 +102,15 @@ describe("the reply tool", () => {
 		assert.equal((await ext.callTool("reply", { outcome: "done", ref: "", verdict: "FINDINGS", findings: [finding] })).terminate, true);
 	});
 
+	test("reply rejects a denied entry for a block that says it is not a permission denial", async () => {
+		const ext = await delegate("writer");
+		const block = "Run the skill. This block is not a permission denial: run it yourself.";
+		const result = await ext.callTool("reply", { outcome: "blocked-on-user", ref: "", denied: [block] });
+		assert.deepEqual([result.isError, result.terminate], [true, undefined]);
+		assert.match(result.content[0].text, /Follow the remedy/);
+		assert.equal((await ext.callTool("reply", { outcome: "blocked-on-user", ref: "", denied: ["Denied by policy"] })).terminate, true);
+	});
+
 	test("a delegate whose last text has a valid OUTCOME line is not nudged", async () => {
 		const ext = await delegate("writer");
 		await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text: "OUTCOME done ref:pr-1" }] } });

@@ -11,15 +11,14 @@ These rules MUST override others.
 - If the invocation text names a part (e.g. `tidy`), MUST read that part's file before anything else.
 - MUST use `-P` for paginated output (e.g. `git -P log`).
 - MUST use conventional commits in personal repos or where `git -P log --oneline -20` shows them, otherwise match the existing style.
-- A commit subject MUST be one short, plain idea saying what changed. MUST NOT list changes ("X, Y and Z"). In conventional commits, MUST use a scope only where it fits.
-- Where the user dictates a commit message, MUST use it verbatim, including case - MUST NOT restyle it to match `git log`.
-- A commit MUST reflect the change as the package's consumers see it.
-- MUST NOT add a commit body.
+- A commit subject MUST be one short, plain idea saying what changed. MUST NOT list changes. In conventional commits, MUST use a scope only where it fits.
+- Where the user dictates a commit message, MUST use it verbatim, including case - MUST NOT restyle it.
+- A commit MUST reflect the change as consumers see it. MUST NOT add a commit body.
 - A commit message SHOULD NOT list test names or claim the build, tests, checks or CI pass.
 - SHOULD commit early and often, right after each change. Rule/skill/workflow/agent source edits MUST commit same-turn.
 - MUST run `cd <repo> && git add ... && git commit ...` as one command. MUST NOT use `git -C <repo>` or `git -c <k>=<v>` on commit.
 - Before the commit call, MUST run the repo's check command alone in its own shell call and see it pass. A guard blocks a commit without that fresh pass.
-- After staging explicit paths (not `git add -A`) and committing, MUST re-check `git -P status --short`. Anything still modified/untracked was missed - MUST `--fixup=<sha>` it in.
+- After staging explicit paths (not `git add -A`) and committing, MUST re-check `git -P status --short`. MUST `--fixup=<sha>` in anything missed.
 - Before staging an edited file, MUST run `git -P diff <path>` for foreign unstaged hunks - `git add <path>` stages the WHOLE file.
   MUST stage only your hunks with `git add -p <path>`, confirm with `git -P diff --cached <path>`.
   If a foreign hunk already reached an unpushed commit, MUST `git reset --soft HEAD~1` then re-stage with `-p`.
@@ -30,7 +29,8 @@ These rules MUST override others.
   `--fixup=<target>` for another angle (keeps the better message).
 - Before amending, MUST check `git -P log --oneline @{u}..HEAD`. Empty output means HEAD is pushed - MUST NOT amend.
   MUST make a new commit instead, except each change to your own PR branch (see `llm-prompts` skill `contribute.md`).
-  With no upstream the check fails (exit 128): MUST check `git -P log --oneline HEAD --not --remotes` instead. A failed check is not empty output.
+  With no upstream the check fails (exit 128): MUST check `git -P log --oneline HEAD --not --remotes` instead. A failed check is not empty.
+- MUST check a named remote with `git remote get-url <name>`, not a cut `git remote -v`.
 - In a focus chain, the last task MUST commit the changes.
 - MUST work in a worktree, never the primary checkout or a fresh clone: `git worktree add -b <login>/<slug> ../<repo>-worktrees/<slug> origin/HEAD`.
   Land through the repo's PR or review flow. Where the repo or user opts in to local landing: rebase onto the default branch, `git merge --ff-only` on it, then drop the worktree and branch.

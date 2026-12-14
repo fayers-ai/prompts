@@ -63,6 +63,7 @@ export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 			recordMainTools(ctx, toolCallId);
 			if (callsInMessage > 1) return errorResult("Call reply alone, in a message with no other tool calls.");
 			if (params.verdict === "FINDINGS" && !params.findings?.length) return errorResult("Verdict FINDINGS needs findings. Put each finding in the findings field.");
+			if (params.denied?.some((reason) => reason.includes("This block is not a permission denial"))) return errorResult("A block that says it is not a permission denial does not go in denied. Follow the remedy the block names, then continue.");
 			const members = registryOf().live().map((run) => run.name);
 			if (members.length) return errorResult(`Do not reply yet: ${members.join(", ")} still ${members.length > 1 ? "run" : "runs"}. End your turn and wait for their results, then reply.`);
 			return { content: [{ type: "text", text: "reply sent" }], details: params, terminate: true };
