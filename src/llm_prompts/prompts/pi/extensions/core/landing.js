@@ -134,6 +134,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 
 	/** Returns why the fork's commits may not land on its base, or undefined when they may. @param {Worktree} tree @param {string} [extraNames] @returns {Promise<string | undefined>} */
 	async function refusal(tree, extraNames) {
+		if (!(await exists(checkoutOf(tree)))) return `the worktree is missing: ${checkoutOf(tree)} no longer exists`;
 		const off = await offBranch(tree);
 		if (off) return off;
 		const checkout = checkoutOf(tree);
