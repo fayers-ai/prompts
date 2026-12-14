@@ -16,7 +16,7 @@ Use typed attributes and the core `Capability` enum. Never use free-text capabil
 
 Define one capability per user-visible behaviour, not per mechanism. Before adding one, check that no existing capability covers it. Path-scoped rules and session `load_when` share one conditional-loading capability with a typed list of condition kinds.
 
-Templates use `has(Capability.SUBAGENTS)` for a capability and `frontend.<attr>` for a value. Use only core enums, never frontend name checks.
+Templates use `has(<capability>)` for a capability and `frontend.<attr>` for a value. Use only core enums, never frontend name checks.
 
 ## Consequences
 
