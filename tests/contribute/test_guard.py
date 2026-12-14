@@ -104,3 +104,43 @@ def test_pi_ready_command_template_matches_the_block() -> None:
     assert result
     assert result.block
     assert f"`{command}`" in result.block
+
+
+def _delegate_guard(command: str) -> HookResult | None:
+    return ContributeGuard().on_hook(
+        "PreShell",
+        logger=logging.getLogger("test"),
+        command=command,
+        workspace_roots=["/work"],
+        agent_id="delegate-1",
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "llm-prompts contribute sync --apply",
+        "cd /work && llm-prompts contribute sync --tool pi --apply",
+    ],
+)
+def test_delegate_sync_apply_blocked(command: str) -> None:
+    result = _delegate_guard(command)
+    assert result is not None
+    assert "merged branches and worktrees" in (result.block or "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["llm-prompts contribute sync", "llm-prompts contribute update --apply"],
+)
+def test_delegate_dry_run_allowed(command: str) -> None:
+    assert _delegate_guard(command) is None
+
+
+def test_main_session_sync_apply_allowed() -> None:
+    assert _guard("llm-prompts contribute sync --apply") is None
+
+
+def test_child_env_sync_apply_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PI_CONTEXT_CHILD", "1")
+    assert _guard("llm-prompts contribute sync --apply") is not None

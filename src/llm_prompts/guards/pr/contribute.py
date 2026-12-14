@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import os
 from pathlib import Path
 import re
 from typing import TYPE_CHECKING
@@ -106,6 +107,23 @@ def contribute_block(command: ParsedCommand, cwd: str) -> str | None:
     )
 
 
+_SYNC_APPLY_MESSAGE = (
+    "A delegate MUST NOT run `llm-prompts contribute sync --apply`"
+    " unless its task says so."
+    " It removes merged branches and worktrees in other repos."
+    " Run `llm-prompts contribute sync` without `--apply` for a dry run,"
+    " or leave the apply to the lead."
+)
+
+
+def sync_apply_block(command: ParsedCommand) -> str | None:
+    """Return the block for a `contribute sync --apply` call, else None."""
+    args = command.args
+    if command.name != "llm-prompts" or args[:2] != ["contribute", "sync"]:
+        return None
+    return _SYNC_APPLY_MESSAGE if "--apply" in command.words else None
+
+
 class ContributeGuard(GatePlugin):
     """Blocks `gh pr create`, `gh pr ready` and `gh pr merge --auto` in those repos."""
 
@@ -114,7 +132,10 @@ class ContributeGuard(GatePlugin):
     ) -> HookResult | None:
         """Return a block for a `gh` PR open or ready call on PreShell."""
         results: list[HookResult | None] = []
+        delegate = bool(kwargs.get("agent_id") or os.environ.get("PI_CONTEXT_CHILD"))
         for cmd, cwd in pre_shell_commands(hook_name, kwargs):
+            if delegate and (block := sync_apply_block(cmd)):
+                return merge_results([*results, HookResult(block=block)])
             if block := contribute_block(cmd, cwd):
                 return merge_results([*results, HookResult(block=block)])
             results.append(undraft_result(cmd, cwd))
