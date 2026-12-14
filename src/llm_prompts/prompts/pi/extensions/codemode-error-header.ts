@@ -31,7 +31,7 @@ const OPTIONS_PREFIX = "// @options:";
 const DIRECTIVE_PROLOGUE = /^(?:\s*(?:\/\/[^\n]*\n\s*)*(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')[ \t]*;)*/;
 const MCP_REJECT = 'async(a)=>{const r=await f.call(t,a);if(r?.isError!==true)return r;throw new Error((r.content??[]).filter(c=>c.text).map(c=>c.text).join("\\n")||p+" failed")}';
 const MCP_WRAP = `w=(f,p)=>typeof f!=="function"?f:p in t?${MCP_REJECT}:new Proxy(()=>{},{get:(_,k)=>typeof k==="string"?w(f[k],p+"__"+k):f[k],apply:(_,s,a)=>f.apply(s,a)})`;
-const SHADOW_TOOLS = `;const tools=new Proxy({},{has:(_,p)=>p in globalThis.tools,ownKeys:()=>Reflect.ownKeys(globalThis.tools),getOwnPropertyDescriptor:(_,p)=>{const d=Reflect.getOwnPropertyDescriptor(globalThis.tools,p);return d&&{...d,configurable:true}},get:(_,p)=>{const t=globalThis.tools,${MCP_WRAP};return typeof p==="string"&&p.startsWith("mcp__")?w(t[p],p):t[p]}});`;
+export const SHADOW_TOOLS = `;const tools=new Proxy({},{has:(_,p)=>p in globalThis.tools,ownKeys:()=>Reflect.ownKeys(globalThis.tools),getOwnPropertyDescriptor:(_,p)=>{const d=Reflect.getOwnPropertyDescriptor(globalThis.tools,p);return d&&{...d,configurable:true}},get:(_,p)=>{const t=globalThis.tools,${MCP_WRAP};return typeof p==="string"&&p.startsWith("mcp__")?w(t[p],p):t[p]}});`;
 
 type Block = { type: string; text?: string };
 type Schema = { type?: string; items?: Schema; anyOf?: Schema[]; oneOf?: Schema[]; properties?: Record<string, Schema>; required?: string[] };

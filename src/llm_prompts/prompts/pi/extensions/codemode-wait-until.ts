@@ -3,7 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { prependToScript } from "./codemode-error-header.ts";
 
 const MAX_SLEEP_MS = 600_000;
-const WAIT_UNTIL =
+export const WAIT_UNTIL =
 	"globalThis.waitUntil=async(check,{intervalMs=1000,timeoutMs=600000}={})=>{const end=Date.now()+timeoutMs;" +
 	"for(;;){const left=end-Date.now();const value=await check();if(value)return value;" +
 	"if(left<=0)throw new Error(`waitUntil timed out after ${timeoutMs} ms`);" +
