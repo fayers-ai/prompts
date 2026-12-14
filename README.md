@@ -393,7 +393,9 @@
 | tests/install/test\_maintenance\_rule.py                                 |       13 |        0 |    100% |           |
 | tests/install/test\_permission\_seed.py                                  |       13 |        0 |    100% |           |
 | tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
+| tests/lint/test\_code\_rules\_marked.py                                  |       15 |        0 |    100% |           |
 | tests/lint/test\_template\_lint.py                                       |       36 |        0 |    100% |           |
+| tests/lint/test\_tests\_assert.py                                        |       22 |        0 |    100% |           |
 | tests/pi/test\_measured\_limits.py                                       |       20 |        0 |    100% |           |
 | tests/plugins/test\_command\_skill\_refresh\_hook.py                     |        9 |        0 |    100% |           |
 | tests/plugins/test\_command\_skills.py                                   |       65 |        0 |    100% |           |
@@ -430,7 +432,7 @@
 | tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |      117 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1321 |        1 |     99% |      1526 |
+| tests/test\_cli.py                                                       |     1322 |        1 |     99% |      1526 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      818 |        7 |     99% |510-511, 525, 1291-1292, 1303-1304 |
@@ -519,7 +521,7 @@
 | tests/test\_todos\_script.py                                             |       82 |        0 |    100% |           |
 | tests/test\_tool\_paths.py                                               |       43 |        0 |    100% |           |
 | tests/test\_tool\_settings.py                                            |      149 |        0 |    100% |           |
-| tests/test\_uninstall.py                                                 |      238 |        0 |    100% |           |
+| tests/test\_uninstall.py                                                 |      241 |        0 |    100% |           |
 | tests/test\_worker\_share.py                                             |      136 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |       83 |        0 |    100% |           |
 | tests/tools/test\_repos.py                                               |        4 |        0 |    100% |           |
@@ -542,7 +544,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59706** | **1257** | **98%** |           |
+| **TOTAL**                                                                | **59747** | **1257** | **98%** |           |
 
 
 ## Setup coverage badge
