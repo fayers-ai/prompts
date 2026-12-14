@@ -5,6 +5,8 @@ import path from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
 import { forksAgentDir, loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { guardSession } from "./pi-context/guard/session.ts";
+import waitUntilHook from "../../src/llm_prompts/prompts/pi/extensions/codemode-wait-until.ts";
+import errorHeaderHook from "../../src/llm_prompts/prompts/pi/extensions/codemode-error-header.ts";
 import { registerTeamWait, resetTeamWait, teamWaitBlock } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/guard/team-wait.ts";
 import { ROLES, UPGRADE_HINT, checkReadMcp, decide, forwardCall, readOnlyMcp, rewriteForWorktree, withReadMcp } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 
@@ -32,6 +34,22 @@ describe("decide", () => {
 		assert.equal(teamWaitBlock("read", { path: "a" }), undefined);
 		assert.equal(teamWaitBlock("fork_list", {}), undefined);
 		for (const role of [ROLES.reader, ROLES.writer]) assert.equal(decide(role, "bash", { command: "sleep 1" }, "/wt"), undefined);
+	});
+
+	test("a team script is judged without the wait-until and error-header preludes", () => {
+		const hooks: Array<(event: Record<string, unknown>) => void> = [];
+		const pi = { on: (name: string, handler: (event: Record<string, unknown>) => void) => name === "tool_call" && hooks.push(handler), getAllTools: () => [] } as never;
+		waitUntilHook(pi);
+		errorHeaderHook(pi);
+		const withPrelude = (code: string) => {
+			const input = { code };
+			for (const hook of hooks) hook({ toolName: "codemode", input });
+			assert.match(input.code, /globalThis\.waitUntil=/);
+			return input;
+		};
+		assert.equal(teamWaitBlock("codemode", withPrelude("return await tools.mcp__memory__read_graph({})")), undefined);
+		assert.match(teamWaitBlock("codemode", withPrelude("await tools.sleep({ ms: 1 })"))?.reason ?? "", /end your turn/);
+		assert.match(teamWaitBlock("codemode", withPrelude("await waitUntil(() => x)"))?.reason ?? "", /end your turn/);
 	});
 
 	test("a team may name sleep inside quotes, and a new agent run ends a fork_list run", () => {

@@ -2,6 +2,8 @@
 // Registers tool_call and agent_start hooks for a team session. No commands, config or env vars of its own.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { SHADOW_TOOLS } from "../../codemode-error-header.ts";
+import { WAIT_UNTIL } from "../../codemode-wait-until.ts";
 
 const END_TURN = "end your turn instead of polling, because each member's result arrives as a message";
 const QUOTED_TEXT = /"(?:[^"\\]|\\.)*"|'[^']*'|`(?:[^`\\]|\\.)*`/g;
@@ -32,7 +34,7 @@ function reasonFor(toolName: string, input: Record<string, unknown>): string | u
 	const previous = lastTool;
 	lastTool = toolName;
 	const raw = typeof input.command === "string" ? input.command : typeof input.code === "string" ? input.code : "";
-	const text = raw.replace(QUOTED_TEXT, '""');
+	const text = raw.replace(WAIT_UNTIL, "").replace(SHADOW_TOOLS, "").replace(QUOTED_TEXT, '""');
 	if (toolName === "sleep") return `A team may not use sleep: ${END_TURN}`;
 	if (toolName === "bash" && (SLEEP_COMMAND.test(text) || SHELL_SLEEP.test(raw))) return `A team may not wait with a sleep command: ${END_TURN}`;
 	if (toolName === "codemode" && SLEEP_SCRIPT.test(text)) return `A team may not wait in a codemode script: ${END_TURN}`;
