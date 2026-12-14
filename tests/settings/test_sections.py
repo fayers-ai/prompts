@@ -9,11 +9,13 @@ from textual.widgets import Tree
 
 from llm_prompts.config.edit import load_doc
 from llm_prompts.config.settings import SECTIONS, SETTINGS
-from llm_prompts.config.settings_app import SettingsApp
+from llm_prompts.config.settings_app import Item, SettingsApp
 from llm_prompts.config.tool_settings import Tool, scalar_settings
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from textual.widgets.tree import TreeNode
 
 
 def test_settings_are_grouped_into_sections(isolated_config_dir: Path) -> None:
@@ -21,8 +23,18 @@ def test_settings_are_grouped_into_sections(isolated_config_dir: Path) -> None:
         app = SettingsApp(load_doc())
         async with app.run_test():
             group = app.query_one(Tree).root.children[0]
+
+            def leaves(node: TreeNode[Item]) -> list[str]:
+                out: list[str] = []
+                for child in node.children:
+                    if child.data and child.data.kind == "section":
+                        out.extend(leaves(child))
+                    elif child.data:
+                        out.append(child.data.name)
+                return out
+
             return {
-                node.data.name: [leaf.data.name for leaf in node.children if leaf.data]
+                node.data.name: leaves(node)
                 for node in group.children
                 if node.data and node.data.kind == "section"
             }
