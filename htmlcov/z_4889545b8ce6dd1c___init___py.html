@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">2483 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">2361<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">122<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">2364<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">119<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_4889545b8ce6dd1c_claude_statusline_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-14 14:42 +0000
+            created at 2026-12-14 15:15 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -2751,9 +2751,9 @@
     <p class="run run2"><span class="n"><a id="t2669" href="#t2669">2669</a></span><span class="t">                    <span class="key">else</span> <span class="nam">_rendered_content</span><span class="op">(</span><span class="nam">src</span><span class="op">,</span> <span class="nam">vars_path</span><span class="op">,</span> <span class="nam">agent</span><span class="op">.</span><span class="nam">name</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t2670" href="#t2670">2670</a></span><span class="t">                <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2671" href="#t2671">2671</a></span><span class="t">                <span class="nam">declared</span> <span class="op">=</span> <span class="nam">substitute_template</span><span class="op">(</span><span class="nam">str</span><span class="op">(</span><span class="nam">src</span><span class="op">)</span><span class="op">,</span> <span class="nam">str</span><span class="op">(</span><span class="nam">vars_path</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t2672" href="#t2672">2672</a></span><span class="t">            <span class="key">except</span> <span class="nam">Exception</span> <span class="key">as</span> <span class="nam">e</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t2673" href="#t2673">2673</a></span><span class="t">                <span class="nam">failures</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="op">(</span><span class="nam">src</span><span class="op">,</span> <span class="fst">f&quot;</span><span class="fst">Failed to render rules/</span><span class="op">{</span><span class="nam">name</span><span class="op">}</span><span class="fst">: </span><span class="op">{</span><span class="nam">e</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t2674" href="#t2674">2674</a></span><span class="t">                <span class="key">continue</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t2672" href="#t2672">2672</a></span><span class="t">            <span class="key">except</span> <span class="nam">Exception</span> <span class="key">as</span> <span class="nam">e</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t2673" href="#t2673">2673</a></span><span class="t">                <span class="nam">failures</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="op">(</span><span class="nam">src</span><span class="op">,</span> <span class="fst">f&quot;</span><span class="fst">Failed to render rules/</span><span class="op">{</span><span class="nam">name</span><span class="op">}</span><span class="fst">: </span><span class="op">{</span><span class="nam">e</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t2674" href="#t2674">2674</a></span><span class="t">                <span class="key">continue</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2675" href="#t2675">2675</a></span><span class="t">            <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2676" href="#t2676">2676</a></span><span class="t">                <span class="nam">roles</span><span class="op">[</span><span class="nam">name</span><span class="op">]</span> <span class="op">=</span> <span class="nam">_parse_roles</span><span class="op">(</span><span class="nam">declared</span><span class="op">,</span> <span class="fst">f&quot;</span><span class="fst">rules/</span><span class="op">{</span><span class="nam">name</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t2677" href="#t2677">2677</a></span><span class="t">            <span class="key">except</span> <span class="nam">ValueError</span> <span class="key">as</span> <span class="nam">e</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -6362,7 +6362,7 @@
             <a class="nav" href="z_4889545b8ce6dd1c_claude_statusline_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-14 14:42 +0000
+            created at 2026-12-14 15:15 +0000
         </p>
     </div>
 </footer>
