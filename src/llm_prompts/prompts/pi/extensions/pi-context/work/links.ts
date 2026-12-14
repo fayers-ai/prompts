@@ -85,10 +85,12 @@ const WAKE_TEXT: Record<string, (detail: string, ref: string) => string | undefi
 };
 
 const APPROVAL_LABEL = "pending:approval";
+/** The label that says failed or pending checks block the PR, so it waits on CI. */
+const CHECKS_LABEL = "blocked:checks";
 const HEAD_LENGTH = 7;
 
 /** Whether an open PR out of draft waits on a review GitHub requires, or, where GitHub requires none, carries the label that says it waits on the user's approval. */
-const awaitsUser = (f: Fields) => f.state === "OPEN" && f.draft !== "true" && (f.review_required === "true" || (f.labels ?? "").split(",").includes(APPROVAL_LABEL));
+const awaitsUser = (f: Fields) => f.state === "OPEN" && f.draft !== "true" && !(f.labels ?? "").split(",").includes(CHECKS_LABEL) && (f.review_required === "true" || (f.labels ?? "").split(",").includes(APPROVAL_LABEL));
 const ciState = (ci: string): [string, (fields: Fields) => boolean] => [`ci-${ci}`, (f) => f.ci === ci];
 
 /** Whether a PR merged into any branch: `merged` is true only for a merge into the default branch. */
