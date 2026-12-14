@@ -26,13 +26,14 @@ Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a P
 - A change needing an unmerged change MUST wait for that PR to merge.
   `sync` skips a branch holding another worktree's or local `main` commits.
 - `sync --tool NAME --branch B` records the worktree: `sync` squashes it into local `main` and pulls, no push.
-- `sync --tool NAME --why B "TEXT"` records B's PR Why locally and MUST precede `--ready`. `sync` skips a PR with an empty required section.
+- `sync --tool NAME --why B "TEXT"` records B's PR Why locally and MUST precede `--ready`. `sync` skips a PR with an empty section.
 - `sync --tool NAME --ready B` lets `sync --apply` push B as `<login>/contribute/B` and open its PR (ready with `--reviewed B`) per the template,
-  then refresh its What, and its title if sync wrote it. `--local B` reverses it. `--forget B` drops it.
-- `sync --rescan` records your open PRs' worktrees. `--only B` syncs B.
-- `sync` is a dry run until `--apply`. It rebases onto `origin/main` unless approved, runs CI and pushes.
-  It force-pushes only a PR unchanged remotely since last sync. After a merge, `--apply` removes the worktree and branch.
-- `update --apply` rebases open PRs behind `main`, not auto-merge PRs unless `--include-auto-merge` or `--pr` names them.
+  then refresh its What and title. `--local B` reverses it. `--forget B` drops it.
+- `sync --rescan` records open PR worktrees. `--only B` syncs B.
+- `sync` is a dry run until `--apply`. It rebases onto `origin/main` unless approved, runs CI, pushes.
+  It force-pushes only a PR unchanged remotely since last sync.
+  `--apply` removes merged branches and worktrees, in other repos too. A delegate MUST NOT run it unless tasked.
+- `update --apply` rebases open PRs behind `main`, not auto-merge PRs unless `--include-auto-merge`/`--pr`.
 - MUST NOT edit local `main` by hand. `update` copies ready worktrees into it and installs. On a conflict, MUST resolve, `git add`, rerun.
 
 ## Other
