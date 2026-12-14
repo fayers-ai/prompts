@@ -82,6 +82,13 @@ describe("failure-watch", () => {
 		assert.match((await note()) ?? "", /bash\[ls\] exit 1/);
 	});
 
+	test("ignores pipes inside a command substitution when naming the failed command", async () => {
+		const { ext, note } = await load(true);
+		await ext.fire("tool_result", bash("rg -n foo $(grep -l x a | head -3)", "Command exited with code 1"));
+		await ext.fire("tool_result", bash("grep -c x `ls | head -1`", "0\n\nCommand exited with code 1"));
+		assert.equal(await note(), undefined);
+	});
+
 	test("names a loop by the command in its body and skips a trailing grep -v that found nothing", async () => {
 		const { ext, note } = await load(true);
 		await ext.fire("tool_result", bash("cd ~/git/x; for p in $(pgrep -x git); do readlink /proc/$p/cwd; done", "Command exited with code 1"));

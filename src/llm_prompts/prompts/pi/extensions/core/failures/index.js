@@ -24,8 +24,15 @@ const untilExit = (text) => {
   return exit ? text.slice(0, (exit.index ?? 0) + exit[0].length) : text
 }
 
-/** The command with quoted text and fd redirections masked, so their `;`, `&` or `|` do not split it. @param {string} command */
-const masked = (command) => command.trim().replace(QUOTED_OR_REDIRECT, '_')
+/** The command with quoted text and fd redirections masked, and command substitutions masked, so their `;`, `&` or `|` do not split it. @param {string} command */
+const masked = (command) => {
+  let out = command.trim().replace(QUOTED_OR_REDIRECT, '_').replace(/`[^`]*`/g, '_')
+  for (let before = ''; before !== out; ) {
+    before = out
+    out = out.replace(/\$\([^()]*\)/g, '_')
+  }
+  return out
+}
 
 /** The masked command without a leading `cd <dir> &&`, whose failure prints an error and so still counts. @param {string} command */
 const afterCd = (command) => masked(command).replace(/^cd\s+\S+\s*&&\s*/, '')
