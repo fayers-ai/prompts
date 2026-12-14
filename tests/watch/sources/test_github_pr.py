@@ -1346,3 +1346,59 @@ def test_gh_pr_bare_number_with_several_repos_is_an_error(
     with pytest.raises(SystemExit, match="give owner/repo#N"):
         argv = ("1306", "--repo", "o/r", "--repo", "o/s", "--until", "merged")
         run_cli(monkeypatch, "gh-pr", *argv)
+
+
+def test_gh_pr_ci_judges_a_check_by_its_latest_run_of_that_name(
+    github: FakeGithub,
+) -> None:
+    github.pr(
+        [
+            {
+                "id": 20,
+                "check_suite": {"id": 20},
+                "name": "smoke",
+                "status": "completed",
+                "conclusion": "failure",
+                "started_at": "2026-01-01T23:25:00Z",
+            },
+            {
+                "id": 10,
+                "check_suite": {"id": 10},
+                "name": "smoke",
+                "status": "completed",
+                "conclusion": "success",
+                "started_at": "2026-01-01T23:27:00Z",
+            },
+        ]
+    )
+
+    assert GithubPrSource("o/r", 7, None).poll()["ci"] == "pass"
+
+
+def test_gh_pr_ci_keeps_a_failure_from_another_app_with_the_same_name(
+    github: FakeGithub,
+) -> None:
+    github.pr(
+        [
+            {
+                "id": 20,
+                "check_suite": {"id": 20},
+                "app": {"id": 1},
+                "name": "smoke",
+                "status": "completed",
+                "conclusion": "failure",
+                "started_at": "2026-01-01T23:25:00Z",
+            },
+            {
+                "id": 10,
+                "check_suite": {"id": 10},
+                "app": {"id": 2},
+                "name": "smoke",
+                "status": "completed",
+                "conclusion": "success",
+                "started_at": "2026-01-01T23:27:00Z",
+            },
+        ]
+    )
+
+    assert GithubPrSource("o/r", 7, None).poll()["ci"] == "fail"
