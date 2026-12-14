@@ -7,6 +7,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { tempDir, useEnv } from "./helpers.ts";
 import { MAX_LOAD_PER_CORE, WARM_FORK_MAX_TOKENS } from "./pi-context/config/settings-defaults.ts";
 import { isLive, MEMBERS_FILE, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { WORKSPACE_PROVIDER, type WorkspaceProvider } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 import { markRestart } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/start-reason.ts";
 import { Background, registerBackgroundHooks } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
@@ -429,6 +430,39 @@ describe("fork tool", () => {
 			assert.match(seen.prompt, new RegExp(`${plain} is not a git checkout, so you have no worktree: write in place there\\. Nothing lands\\.\nTask: STUB_INSPECT$`));
 			assert.equal(tool.details.merge, undefined);
 			assert.doesNotMatch(tool.details.digest, /\[merge:/);
+		});
+
+		describe("with a registered workspace provider", () => {
+			const registered = globalThis as { [WORKSPACE_PROVIDER]?: WorkspaceProvider };
+			const made: string[] = [], removed: string[] = [];
+			after(() => delete registered[WORKSPACE_PROVIDER]);
+			const claiming = (root: string, base: string): WorkspaceProvider => ({
+				claims: async (dir) => dir === root,
+				create: async (_dir, name) => (made.push(name), fs.mkdirSync(path.join(base, name), { recursive: true }), { path: path.join(base, name) }),
+				remove: async (dir) => void removed.push(dir),
+			});
+
+			test("a writer in a claimed non-git root works in the provider's worktree, scoped to exactly it, and nothing lands", async () => {
+				const root = fs.realpathSync(tempDir("pi-context-ws"));
+				const out = fs.realpathSync(tempDir("pi-context-ws-out"));
+				after(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
+				fs.mkdirSync(path.join(root, "pkg", ".git"), { recursive: true });
+				registered[WORKSPACE_PROVIDER] = claiming(root, out);
+				const { tool } = await fork({ task: "STUB_INSPECT", role: "writer", name: "wsw", target: root }, repo);
+				const seen = JSON.parse(tool.content[0].text.split("\n")[0]);
+				assert.deepEqual(made, ["wsw"]);
+				assert.equal(seen.cwd, path.join(out, "wsw"));
+				assert.deepEqual([seen.handshake.worktree, seen.handshake.repo], [path.join(out, "wsw"), undefined]);
+				assert.equal(tool.details.merge, undefined);
+			});
+
+			test("an unclaimed non-git directory still writes in place", async () => {
+				const plain = fs.realpathSync(tempDir("pi-context-ws-plain"));
+				after(() => fs.rmSync(plain, { recursive: true }));
+				registered[WORKSPACE_PROVIDER] = claiming("/nowhere", plain);
+				const { tool } = await fork({ task: "STUB_INSPECT", role: "writer", name: "unclaimed", target: plain }, repo);
+				assert.equal(JSON.parse(tool.content[0].text.split("\n")[0]).handshake.worktree, plain);
+			});
 		});
 
 		test("a failure before the child starts removes the clean worktree and its branch", async () => {

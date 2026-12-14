@@ -41,6 +41,19 @@ export interface WorktreeProvider {
 
 export const WORKTREE_PROVIDER = Symbol.for("pi-context.worktree-provider");
 
+/** Makes the worktree of a writer whose directory is a multi-package workspace root, not a git checkout, registered on `globalThis[WORKSPACE_PROVIDER]`. Nothing lands from it: the writer hands landing back to the lead. */
+export interface WorkspaceProvider {
+	/** Whether `dir` is a workspace root this provider makes worktrees of. */
+	claims(dir: string): Promise<boolean>;
+	/** Makes the worktree of the workspace at `dir` for the fork `name`, at a path the provider picks. */
+	create(dir: string, name: string): Promise<{ path: string }>;
+	remove(path: string): Promise<void>;
+}
+
+export const WORKSPACE_PROVIDER = Symbol.for("pi-context.workspace-provider");
+
+export const workspaceProvider = () => (globalThis as { [WORKSPACE_PROVIDER]?: WorkspaceProvider })[WORKSPACE_PROVIDER];
+
 const provider = () => (globalThis as { [WORKTREE_PROVIDER]?: WorktreeProvider })[WORKTREE_PROVIDER];
 
 /** Renames the local branch `branch` to a free `<branch>-backup` or `<branch>-backup-<n>`, which no branch has as its name or ref prefix, with no upstream, and returns the new name. */
