@@ -23,6 +23,7 @@ description: "Review pending changes against the repo's review instructions, and
   A change that replaces a recorded decision MUST update or add its record.
 - MUST always also review as a senior developer: correctness, design, naming, edge cases, tests.
 - MUST flag a PR that fixes a user-facing problem and adds no CI test that fails without the fix.
+- MUST flag each tautological test, as the testing rules define it, as a finding to fix.
 - MUST push back hard on unnecessary changes and unnecessary tests, per the coding rules' smallest change.
   These include an unused extension point, local state a live check can replace, and an unrequested CLI option or doc.
   They also include more than one test per user-facing goal, a test of a layer the goal test already runs,
