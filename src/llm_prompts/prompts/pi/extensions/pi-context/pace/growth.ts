@@ -7,7 +7,7 @@ export type Block = { type: string; id?: string; name?: string; text?: string; a
 export type Details = { action?: "mark" | "rewind"; name?: string; target?: string; mode?: "summary" | "raw"; summary?: string };
 export type Message = { role: string; content?: string | Block[]; toolCallId?: string; toolName?: string; isError?: boolean; details?: Details; customType?: string; nestedCalls?: unknown };
 export type Entry = { id: string; type: string; message?: Message; timestamp?: string };
-type NestedCall = { name: string; status?: string };
+type NestedCall = { id?: string; name: string; status?: string };
 
 /** A tool result's nested calls, which pi records as `{ calls, complete }`. */
 export const nestedCallsOf = ({ nestedCalls }: Message): NestedCall[] => {

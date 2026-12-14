@@ -491,12 +491,23 @@ describe("inline-work guard", () => {
 		assert.equal(await s.run("ls"), true);
 		assert.equal(await s.run("edit"), false);
 		for (const reset of ["fork", "fork_resume", "fork_steer", "ask_user"]) {
-			await s.run(reset);
+			await s.run(reset, { task: "read a.ts" });
 			for (const toolName of ["find", "mcp__semble__search", "web_search"]) assert.equal(await s.run(toolName, {}, 400), false, `${reset} ${toolName}`);
 			assert.equal(await s.run("result_fetch"), true, reset);
 		}
 		await s.run("checkpoint", { action: "rewind" }, 0, { details: { action: "rewind", target: "-1" } });
 		assert.equal(await s.run("web_search"), false);
+	});
+
+	test("a fork result that names none of the inline work's targets does not reset the count", async () => {
+		const s = await guardSession();
+		await s.run("read", { path: "src/a.ts" }, 400);
+		await s.run("read", { path: "src/b.ts" }, 400);
+		await s.run("read", { path: "src/c.ts" }, 400);
+		await s.run("fork", { task: "audit docs/other.md" });
+		assert.equal(await s.run("ls"), true);
+		await s.run("fork", { task: "fix src/b.ts" });
+		assert.equal(await s.run("ls"), false);
 	});
 
 	test("lets many small calls pass", async () => {
