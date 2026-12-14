@@ -138,7 +138,7 @@
 | src/llm\_prompts/github/contribute/commands.py                           |      135 |        4 |     97% |48, 194-195, 265 |
 | src/llm\_prompts/github/contribute/copies.py                             |       91 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/entries.py                            |       29 |        8 |     72% |     22-44 |
-| src/llm\_prompts/github/contribute/landed.py                             |      122 |        0 |    100% |           |
+| src/llm\_prompts/github/contribute/landed.py                             |      122 |        2 |     98% |   279-280 |
 | src/llm\_prompts/github/contribute/listing.py                            |       77 |        1 |     99% |        50 |
 | src/llm\_prompts/github/contribute/models.py                             |       70 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/open\_queue.py                        |       36 |        3 |     92% |     61-63 |
@@ -544,7 +544,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59785** | **1255** | **98%** |           |
+| **TOTAL**                                                                | **59785** | **1257** | **98%** |           |
 
 
 ## Setup coverage badge
