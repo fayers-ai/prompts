@@ -68,11 +68,11 @@ def _await_group_exit(process: subprocess.Popen[Any]) -> None:
 def _group_alive(process: subprocess.Popen[Any]) -> bool:
     try:
         os.killpg(process.pid, 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         return False
     return True
 
 
 def _signal_group(process: subprocess.Popen[Any], sig: int) -> None:
-    with contextlib.suppress(ProcessLookupError):
+    with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(process.pid, sig)
