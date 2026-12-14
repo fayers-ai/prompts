@@ -1,3 +1,4 @@
+import "../../../helpers.ts";
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { eventually, resetForks, start } from "../../../fork-harness.ts";
