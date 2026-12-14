@@ -30,7 +30,7 @@ export async function askGrouped(ask, watchers) {
 const cap = (text) => (text.length > MAX_PART_CHARS ? `${text.slice(0, MAX_PART_CHARS)}...` : text);
 
 /**
- * One transcript line for a user, assistant or tool result message, without thinking. Each text block and tool call is capped, and a tool result as a whole. Undefined for any other message or one with nothing to show.
+ * One transcript line for a user, assistant or tool result message, without thinking. Each text block and tool call is capped, and each line break inside a text block is indented so a line there never starts like a message, and a tool result as a whole. Undefined for any other message or one with nothing to show.
  * @param {{ role: string, content?: unknown, toolName?: string }} message
  * @param {string} [userLabel] the label for a user message, `lead` in a fork, whose user messages come from its lead
  */
@@ -38,7 +38,7 @@ export function deltaLine(message, userLabel = "user") {
 	if (!WATCHED_ROLES.has(message.role)) return undefined;
 	const blocks = typeof message.content === "string" ? [{ type: "text", text: message.content }] : Array.isArray(message.content) ? message.content : [];
 	const parts = blocks.flatMap((block) =>
-		block.type === "text" && typeof block.text === "string" && block.text ? [cap(block.text)] : block.type === "toolCall" ? [`call ${block.name} ${cap(JSON.stringify(block.arguments ?? {}))}`] : [],
+		block.type === "text" && typeof block.text === "string" && block.text ? [cap(block.text).replace(/\n/g, "\n ")] : block.type === "toolCall" ? [`call ${block.name} ${cap(JSON.stringify(block.arguments ?? {}))}`] : [],
 	);
 	if (!parts.length) return undefined;
 	if (message.role !== "toolResult") return `${message.role === "user" ? userLabel : message.role}: ${parts.join("\n")}`;
@@ -102,7 +102,7 @@ const userText = (turn) =>
 	);
 
 /** Kinds about what the user said, so any watcher keeps one only when its quote is in a user message. */
-const USER_KINDS = new Set(["user_complaint", "unmet_order"]);
+const USER_KINDS = new Set(["user_complaint", "unmet_order", "memory_candidates"]);
 
 /**
  * The findings of each named watcher over the confidence threshold, or undefined when the reply holds no valid JSON object.
