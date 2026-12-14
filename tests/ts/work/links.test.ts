@@ -117,6 +117,17 @@ describe("work link wakes", () => {
 		assert.match((await work({ action: "list" })) as string, /^approval a: fix a\n {2}\[acme\/widgets#5\]\([^)]*\) approval$/);
 	});
 
+	test("a PR blocked on checks does not show its ask as waiting on the user's approval", async () => {
+		const { work, ext, ctx } = await lead();
+		pr({ ci: "pass", head: "4e4f59e0123", review_required: "false" });
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		pr({ ci: "pending", head: "4e4f59e0123", review_required: "true", labels: "tests,blocked:checks,review:agent" });
+		await ext.fire("session_start", { reason: "reload" }, ctx);
+		await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.doesNotMatch(await work({ action: "wait", key: "a", on: "pr" }), /user's approval/);
+	});
+
 	test("a PR merge conflict wakes the lead to rebase it, not as blocked", async () => {
 		const { work, wakes } = await lead();
 		pr({});
