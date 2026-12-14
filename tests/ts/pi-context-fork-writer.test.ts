@@ -456,6 +456,16 @@ describe("fork tool", () => {
 				assert.equal(tool.details.merge, undefined);
 			});
 
+			test("a failure before the child starts removes the provider's worktree", async () => {
+				const root = fs.realpathSync(tempDir("pi-context-ws-fail"));
+				after(() => fs.rmSync(root, { recursive: true }));
+				registered[WORKSPACE_PROVIDER] = claiming(root, root);
+				removed.length = 0;
+				const { tool } = await fork({ task: "hi", role: "writer", name: "wsearly", target: root }, repo, { activeTools: [], allTools: undefined as never });
+				assert.match(tool.details.digest, /^\[fork wsearly failed\]/);
+				assert.deepEqual(removed, [path.join(root, "wsearly")]);
+			});
+
 			test("an unclaimed non-git directory still writes in place", async () => {
 				const plain = fs.realpathSync(tempDir("pi-context-ws-plain"));
 				after(() => fs.rmSync(plain, { recursive: true }));
