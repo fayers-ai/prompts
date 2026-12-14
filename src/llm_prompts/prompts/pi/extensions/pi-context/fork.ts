@@ -360,7 +360,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		name: "fork_resume",
 		label: "Fork resume",
 		description:
-			`Without task, restart a background fork that a reload, a crash, the end of the session or fork_cancel stopped, on its own session and worktree. With task, give a finished fork (done, found-it, blocked, failed or cancelled), warm or cold, a new task on its own session, model and role, or cold on a summary of that session when it holds over ${warmMax()} tokens, or over ${idleResumeMax()} once its prompt cache expired: a reader works in its old directory, a writer in a new worktree from the current branch of its checkout, or its kept one. With task and role writer, a finished reader continues as a writer in a new worktree from the current branch of its checkout. Both run in the background. With task on a fork that is still running, queue one task, which the fork starts after it replies done or found-it. fork_cancel drops the queued task.`,
+			`Without task, restart a background fork that a reload, a crash, the end of the session or fork_cancel stopped, on its own session and worktree. With task, give a finished fork (done, found-it, blocked, failed or cancelled), warm or cold, a new task on its own session, model and role, or cold on a summary of that session when it holds over ${warmMax()} tokens, or over ${idleResumeMax()} once its prompt cache expired: a reader works in its old directory, a writer in a new worktree from the current branch of its checkout, or its kept one. With task and role writer, a finished reader continues as a writer in a new worktree from the current branch of its checkout. Both run in the background. Only a finished reader takes role. A writer or team resumes with task and no role. With task on a fork that is still running, queue one task, which the fork starts after it replies done or found-it. fork_cancel drops the queued task.`,
 		promptSnippet: "Resume a lost background fork, give a finished fork a new task, or queue a task for a running fork",
 		promptGuidelines: [
 			"Use fork_resume with task instead of fork when a finished fork of the same role and directory already holds the context the task needs, and its prompt cache is still warm: the fork tool's result names such a fork.",
@@ -368,7 +368,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		parameters: Type.Object({
 			name: Type.String({ description: "Name of the lost, finished or running fork" }),
 			task: Type.Optional(Type.String({ description: "A new task for a finished fork, or one a running fork starts after it replies. Without it, a lost fork continues its own task" })),
-			role: Type.Optional(Type.Literal("writer", { description: "With task: upgrade a finished reader to a writer on its own session, for a task that needs writes its role blocked" })),
+			role: Type.Optional(Type.Literal("writer", { description: "Only a finished reader takes role. With task: upgrade a finished reader to a writer on its own session, for a task that needs writes its role blocked" })),
 			work: Type.Optional(Type.String({ description: "With task: the key of the work ask the new task staffs, as for fork. Without it, the fork staffs the one ask the new task names, else its earlier ask" })), turns: TURNS_PARAM, priority: PRIORITY_PARAM,
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
