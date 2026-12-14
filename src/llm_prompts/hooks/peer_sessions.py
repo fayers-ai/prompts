@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from cline_hooks.core.plugin import HooksPlugin, hookimpl
+from cline_hooks.core.plugin import HookResult, HooksPlugin, hookimpl
 from cline_hooks.plugins.startup_blocks import StartupBlock
 from fai_core.definitions.notifiers.herdr import Herdr
 
@@ -109,6 +110,20 @@ def _hc_rows(own_terminal: str) -> list[str] | None:
     ]
 
 
+_STARTS_MAX_AGE_S = 24 * 3600
+
+
+def _starts_dir() -> Path:
+    """Return the directory where each main session records its start."""
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(state) / "llm-prompts" / "peer-starts"
+
+
+def _own_name() -> str:
+    """Return a short name for this session from its Herdr ids, else empty."""
+    return os.environ.get("HERDR_PANE_ID") or os.environ.get("HC_TERMINAL_ID") or ""
+
+
 def _sources() -> list[tuple[str, str, Callable[[], list[str] | None]]]:
     """Return the label, header and lister of each source in this environment."""
     sources: list[tuple[str, str, Callable[[], list[str] | None]]] = []
@@ -161,3 +176,75 @@ class PeerSessionsBlock(HooksPlugin):
                 order=6,
             )
         ]
+
+    def __init__(self) -> None:
+        """Track each main session's start time and the starts it was told."""
+        self._started: dict[str, float] = {}
+        self._told: dict[str, set[str]] = {}
+
+    def on_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
+        """Record a main session start, and tell running main sessions of newer ones.
+
+        Args:
+            hook_name: The hook event name.
+            **kwargs: Hook-specific keyword arguments.
+
+        Returns:
+            A HookResult with a note naming each newly started main session,
+            otherwise None.
+        """
+        from .update.notice import is_subagent
+
+        task_id = str(kwargs.get("task_id", ""))
+        if not task_id or is_subagent(kwargs):
+            return None
+        directory = _starts_dir()
+        if hook_name == "TaskStart":
+            now = time.time()
+            self._started[task_id] = now
+            self._told[task_id] = set()
+            try:
+                directory.mkdir(parents=True, exist_ok=True)
+                (directory / f"{task_id}.json").write_text(
+                    json.dumps(
+                        {"cwd": str(Path.cwd()), "name": _own_name(), "started": now}
+                    ),
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass
+            return None
+        if hook_name == "SessionEnd":
+            self._started.pop(task_id, None)
+            self._told.pop(task_id, None)
+            (directory / f"{task_id}.json").unlink(missing_ok=True)
+            return None
+        if hook_name not in {"PostToolUse", "UserPromptSubmit"}:
+            return None
+        if task_id not in self._started:
+            return None
+        notes = self._new_starts(directory, task_id)
+        return HookResult(notes=notes) if notes else None
+
+    def _new_starts(self, directory: Path, task_id: str) -> list[str]:
+        """Return a note for each main session that started after this one, once."""
+        own, told = self._started[task_id], self._told[task_id]
+        now = time.time()
+        notes: list[str] = []
+        for file in sorted(directory.glob("*.json")) if directory.is_dir() else []:
+            try:
+                info = json.loads(file.read_text(encoding="utf-8"))
+                started = float(info["started"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if now - started > _STARTS_MAX_AGE_S:
+                file.unlink(missing_ok=True)
+                continue
+            if file.stem == task_id or started <= own or file.stem in told:
+                continue
+            told.add(file.stem)
+            notes.append(
+                "A new main session started: "
+                f"{_field(info.get('name') or file.stem)} in {_field(info.get('cwd'))}."
+            )
+        return notes

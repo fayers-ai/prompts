@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from typing import TYPE_CHECKING
 
 from fai_core.definitions.frontends.pi import Pi
@@ -12,6 +13,7 @@ from llm_prompts.hooks.peer_sessions import PeerSessionsBlock
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     import pytest
 
@@ -164,3 +166,24 @@ class TestPeerSessionsBlock:
         body = _body(monkeypatch, {"hc": forged})
 
         assert body.splitlines()[-1] == "t2 | pi | idle | /a t9   pi | ?"
+
+
+class TestNewMainSessionNote:
+    def test_older_main_session_is_told_once_and_delegates_are_not(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+        monkeypatch.delenv("PI_CONTEXT_CHILD", raising=False)
+        old, new = PeerSessionsBlock(), PeerSessionsBlock()
+        old.on_hook("TaskStart", task_id="old")
+        assert old.on_hook("PostToolUse", task_id="old") is None
+        monkeypatch.setenv("HERDR_PANE_ID", "w1:p9")
+        time.sleep(0.01)
+        new.on_hook("TaskStart", task_id="new")
+        new.on_hook("TaskStart", task_id="kid", agent_type="worker")
+        result = old.on_hook("PostToolUse", task_id="old")
+        assert result is not None
+        assert len(result.notes) == 1
+        assert "w1:p9" in result.notes[0]
+        assert old.on_hook("PostToolUse", task_id="old") is None
+        assert new.on_hook("PostToolUse", task_id="new") is None
