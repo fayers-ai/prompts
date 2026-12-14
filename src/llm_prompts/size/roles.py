@@ -119,10 +119,14 @@ def definition_source_dirs(
 
     Returns:
         The install helper's directories, plus the target's own ``agents``
-        directory of each prompts root, in priority order.
+        directory of each prompts root, overlays first, as install picks.
     """
-    own = (r / target / "agents" for r in (root, *overlays))
-    return list(dict.fromkeys((*own, *_agent_source_dirs(root, overlays, target))))
+    installed = _agent_source_dirs(root, overlays, target)
+    dirs: list[Path] = []
+    for r in (*overlays, root):
+        dirs.append(r / target / "agents")
+        dirs.extend(d for d in installed if d.parent.parent == r)
+    return list(dict.fromkeys(dirs))
 
 
 def agent_source_dirs(target: str) -> tuple[str, ...]:

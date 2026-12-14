@@ -18,7 +18,7 @@ from llm_prompts.size.limits import (
     NO_LONG_LINES,
     PI_ROLE_PROMPT_BYTES,
 )
-from llm_prompts.size.roles import agent_source_dirs
+from llm_prompts.size.roles import agent_source_dirs, definition_source_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -197,4 +197,14 @@ def test_new_role_bundle_frontend_measures_files_in_its_own_agent_dir(
     assert (
         _definition_bytes(tmp_path, [], NEW).total
         > _definition_bytes(other, [], NEW).total
+    )
+
+
+def test_definition_dirs_put_overlay_before_base(tmp_path: Path) -> None:
+    """An overlay's agent file is measured ahead of the base's, as install picks it."""
+    base, overlay = tmp_path / "base", tmp_path / "overlay"
+    dirs = definition_source_dirs(base, [overlay], "pi")
+    assert dirs.index(overlay / "pi" / "agents") < dirs.index(base / "pi" / "agents")
+    assert dirs.index(overlay / "shared" / "agents") < dirs.index(
+        base / "pi" / "agents"
     )
