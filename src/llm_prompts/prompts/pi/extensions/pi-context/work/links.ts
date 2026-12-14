@@ -400,14 +400,15 @@ export const firstUnread = (links: Link[] = []) => changes(links).find((link) =>
 /** Whether an ask links a PR not read yet. */
 export const prsUnread = (links: Link[] = []) => Boolean(firstUnread(links));
 
-/** Why an ask's PRs need action, or undefined. New comments count only where `comments` is set. */
+/** Why an ask's open PRs need action, or undefined. New comments count only where `comments` is set. */
 function waitingReason(links: Link[], comments = true): string | undefined {
-	const blocked = changes(links)
+	const open = changes(links).filter((link) => link.state !== "merged" && link.state !== "closed");
+	const blocked = open
 		.flatMap((link) => (link.events ?? []).filter((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked", "findings"].includes(event.split(" ")[0])).map((event) => wakeText(event, link.ref)))
 		.find(Boolean);
 	if (blocked) return `its PR ${blocked}`;
-	if (changes(links).some((link) => link.state === "draft")) return "its PR is a draft: mark it ready";
-	if (comments && changes(links).some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
+	if (open.some((link) => link.state === "draft")) return "its PR is a draft: mark it ready";
+	if (comments && open.some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
 	return undefined;
 }
 
