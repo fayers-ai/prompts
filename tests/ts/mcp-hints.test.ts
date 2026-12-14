@@ -327,3 +327,11 @@ test("a scripted MCP call keeps the arguments a hook added after the call starte
 	assert.match(direct.reason, /nmae is not an argument/);
 	assert.doesNotMatch(direct.reason, /context_window_id/);
 });
+
+test("a blocked first call carries the tool's schema, and a repeat block does not", async () => {
+	const wrong = (id: string): Step => ["tool_call", { toolName: STATUS.name, toolCallId: `run/${id}`, parentToolCallId: "run", input: { name: "task/x", status: "resolved", nmae: "x" } }];
+	const [first, second] = await play([wrong("1"), wrong("2")], [STATUS]);
+	assert.match(first.reason, /nmae is not an argument/);
+	assert.match(first.reason, new RegExp(`Schema of ${STATUS.name}:`));
+	assert.doesNotMatch(second.reason, /Schema of/);
+});

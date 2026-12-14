@@ -249,6 +249,13 @@ function trackSentArgs(pi: ExtensionAPI): (toolCallId: string, input: unknown) =
 	return (toolCallId, input) => (sentArgs.has(toolCallId) ? sentArgs.get(toolCallId) : input);
 }
 
+function blockReason(toolName: string, wrong: string[], seen: Set<string>, tools: Schema[]): string {
+	const live = seen.has(toolName) ? undefined : tools.find(({ name }) => name === toolName);
+	const schema = live && hintText(live);
+	seen.add(toolName);
+	return `${toolName}: ${wrong.join("; ")}. Fix the arguments and retry.${schema ? ` ${schema}` : ""}`;
+}
+
 export default function (pi: ExtensionAPI) {
 	let state = newState();
 	const liveTools = () => (pi.getAllTools() as Schema[]).filter(({ name }) => serverOf(name) !== undefined);
@@ -256,7 +263,7 @@ export default function (pi: ExtensionAPI) {
 	const sentFor = trackSentArgs(pi);
 	pi.on("tool_call", ({ toolName, toolCallId, parentToolCallId: parent, input }) => {
 		const wrong = parent !== undefined && !isForwarded(parent, toolName, input) && serverOf(toolName) ? wrongArgs(liveTools().find(({ name }) => name === toolName), sentFor(toolCallId, input)) : [];
-		if (wrong.length > 0) return { block: true, reason: `${toolName}: ${wrong.join("; ")}. Fix the arguments and retry.` };
+		if (wrong.length > 0) return { block: true, reason: blockReason(toolName, wrong, state.seen, liveTools()) };
 		const tool = parent !== undefined && serverOf(toolName) && !state.seen.has(toolName) && !pi.getActiveTools().includes(toolName) ? loadCache(liveTools())[toolName] : undefined;
 		const text = tool && hintText(tool);
 		if (parent !== undefined && text !== undefined) state.pending.set(parent, [...(state.pending.get(parent) ?? []), text]);
