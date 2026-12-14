@@ -14,7 +14,7 @@ description: "Check changed code and tests against the coding rules and fix what
 - Specific behaviour lives in a shared area or an overridable stub. Code is as generic as it can be. Prose only.
 - A long file or function MUST be split. For a file, consider several files or a new module folder. Near-duplicate code MUST be shared.
   Tool: `just file-length`, ruff `too-many-statements` and `just duplicates`.
-- A comment MUST NOT restate the code or the description of the change. A comment is allowed only where the code would mislead without it. Prose only.
+- A comment or docstring MUST NOT restate the code, its name or its declared values, or the description of the change. A comment is allowed only where the code would mislead without it. Prose only.
   Ruff `ERA001` catches commented-out code.
 - Control flow MUST stay simple. Deep nesting and long chains of conditions MUST be flattened.
   Tool: ruff `complex-structure`, `too-many-branches` and `too-many-nested-blocks`.

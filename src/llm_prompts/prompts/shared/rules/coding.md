@@ -17,6 +17,7 @@ paths: '**/*.py, **/*.ts, **/*.tsx, **/*.js, **/*.jsx, **/*.mjs, **/*.go, **/*.r
 - MUST NOT cut trust-boundary validation, data-loss error handling, security or accessibility.
 - Code MUST be self-documenting with descriptive names. Comments MUST describe the code. Add one only for genuinely complex code.
   A comment MUST NOT describe the change, its reason, or code using it.
+  A comment or docstring MUST NOT restate the code, its name or its declared values.
 - MUST add new imports in the SAME edit as their code.
 - When a change adds or newly requires an env var, config key or setting, MUST update every doc, template and manifest listing it in the SAME change.
 - Code MUST follow the package's existing style.
