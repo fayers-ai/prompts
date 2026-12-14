@@ -17,6 +17,7 @@ from typing import Literal, NamedTuple
 from ..tools.setup import GIT_TIMEOUT, release_version
 from .channel.age import min_age_days, tags_aged
 from . import graceful
+from .sync import object_cache, repo_state
 from .network import run_with_retries
 from .squash_subject import SQUASH_SUFFIX as _SQUASH_SUFFIX
 from .squash_subject import squash_pr_number
@@ -125,32 +126,19 @@ def run_git(
 
 
 def _operation_in_progress(repo: Path) -> str | None:
-    paths = run_git(
-        repo,
-        "rev-parse",
-        *(arg for marker, _ in _OPERATION_MARKERS for arg in ("--git-path", marker)),
-    ).stdout.splitlines()
-    return next(
-        (
-            operation
-            for (_, operation), path in zip(_OPERATION_MARKERS, paths, strict=False)
-            if (repo / path).exists()
-        ),
-        None,
-    )
+    return repo_state.operation_in_progress(run_git, repo, _OPERATION_MARKERS)
 
 
 def _index_locked(repo: Path) -> SyncResult | None:
     """Return a failed result naming the index lock of ``repo`` and how to remove it, or ``None`` without one."""
-    index = run_git(repo, "rev-parse", "--git-path", "index").stdout.strip()
-    lock = repo / f"{index}.lock"
-    if not lock.is_file():
-        return None
-    return SyncResult(
-        "failed",
-        detail=f"{lock} exists; if no git process is running, remove it with:"
-        f" rm {shlex.quote(str(lock))}",
-    )
+    detail = repo_state.index_lock(run_git, repo)
+    return SyncResult("failed", detail=detail) if detail else None
+
+
+def _blocked(repo: Path) -> SyncResult | None:
+    """Return a failed result where an operation is in progress in ``repo`` or its index is locked, or ``None``."""
+    detail = repo_state.blocked(run_git, repo, _OPERATION_MARKERS)
+    return SyncResult("failed", detail=detail) if detail else None
 
 
 def _recovery(repo: Path) -> str:
@@ -456,16 +444,20 @@ def _identity(line: str) -> _Identity:
 
 def _local_commits(repo: Path, merge_base: str) -> list[LocalCommit]:
     commits: list[LocalCommit] = []
-    for line in _read(
+    fields = _read(
         repo,
         "log",
         "--reverse",
-        "--format=%H%x09%P%x09%at%x09%s",
+        "-z",
+        "--format=%H%x09%P%x09%at%x09%s%x00%an%x00%ae%x00%aI%x00%B",
         f"{merge_base}..HEAD",
-    ).splitlines():
-        sha, parents, authored_at, subject = line.split("\t", 3)
+    ).split("\x00")
+    for start in range(0, len(fields) - 1, 5):
+        head, name, email, date, message = fields[start : start + 5]
+        sha, parents, authored_at, subject = head.split("\t", 3)
         if len(parents.split()) > 1:
             raise _Bail(f"local merge commit {sha}")
+        object_cache.remember_commit(repo, sha, (name, email, date, message))
         commits.append(LocalCommit(sha, authored_at, subject))
     return commits
 
@@ -709,6 +701,14 @@ def unpublished(repo: Path, upstream: str, copied: Collection[str]) -> list[str]
     return [sha for sha, rest in reversed(rows) if _identity(rest) not in on_open_prs]
 
 
+def _trees(repo: Path, *revs: str) -> list[str]:
+    return object_cache.trees(_read, repo, *revs)
+
+
+def _objects(repo: Path, *revs: str) -> list[str]:
+    return object_cache.objects(_read, repo, *revs)
+
+
 def _merge_inputs(repo: Path, base: str, ours: str, theirs: str) -> list[str]:
     """Return the `git merge-tree` arguments that merge ``theirs`` onto ``ours`` from ``base``, each tree replaced by a parentless commit of it: older git takes only commits."""
     return [
@@ -717,12 +717,7 @@ def _merge_inputs(repo: Path, base: str, ours: str, theirs: str) -> list[str]:
         for flag, rev, row in zip(
             ("--merge-base=", "", ""),
             (base, ours, theirs),
-            _read(
-                repo,
-                "cat-file",
-                "--batch-check=%(objectname) %(objecttype)",
-                input=f"{base}\n{ours}\n{theirs}\n",
-            ).splitlines(),
+            _objects(repo, base, ours, theirs),
             strict=True,
         )
     ]
@@ -730,7 +725,7 @@ def _merge_inputs(repo: Path, base: str, ours: str, theirs: str) -> list[str]:
 
 @cache
 def _tree_commit(repo: Path, tree: str) -> str:
-    return _read(
+    commit = _read(
         repo,
         "commit-tree",
         tree,
@@ -738,6 +733,8 @@ def _tree_commit(repo: Path, tree: str) -> str:
         "llm-prompts: merge-tree input",
         env=_EARLIER_MAINS_IDENTITY,
     ).strip()
+    object_cache.remember_commit(repo, commit)
+    return commit
 
 
 def _merge_tree(repo: Path, base: str, ours: str, theirs: str) -> str:
@@ -783,11 +780,9 @@ def _same_change(repo: Path, commit: LocalCommit, chain: tuple[str, ...]) -> boo
 def _commit_as(
     repo: Path, tree: str, parent: str, source: str, copy_of: str = ""
 ) -> str:
-    name, email, date, message = _read(
-        repo, "log", "-1", "--format=%an%x00%ae%x00%aI%x00%B", source
-    ).split("\x00", 3)
+    name, email, date, message = object_cache.author_of(_read, repo, source)
     env = {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email, "GIT_AUTHOR_DATE": date}
-    return _read(
+    commit = _read(
         repo,
         "commit-tree",
         tree,
@@ -808,15 +803,14 @@ def _commit_as(
         else message.rstrip("\n") + "\n",
         env=env,
     ).strip()
+    object_cache.remember_commit(repo, commit)
+    return commit
 
 
 @cache
 def _resolution_ref(repo: Path, base: str, ours: str, theirs: str) -> str:
     """Return the ref that stores the tree staged by hand for merging ``theirs`` onto ``ours`` from ``base``."""
-    trees = _read(
-        repo, "rev-parse", *(f"{rev}^{{tree}}" for rev in (base, theirs, ours))
-    ).split()
-    return "/".join((_RESOLUTIONS_REF, *trees))
+    return "/".join((_RESOLUTIONS_REF, *_trees(repo, base, theirs, ours)))
 
 
 def _staged_tree(repo: Path, base: str, ours: str, theirs: str) -> str | None:
@@ -914,7 +908,7 @@ def holds_changes(repo: Path, tip: str, sha: str) -> bool:
         tree = _merge_tree(repo, f"{sha}^", tip, sha)
     except _Conflict:
         return False
-    return tree == _read(repo, "rev-parse", f"{tip}^{{tree}}").strip()
+    return tree == _trees(repo, tip)[0]
 
 
 def replays_to(
@@ -953,10 +947,7 @@ def _replay(
         resolved = (
             _reuse_resolutions(repo, floor, tip, changes, keep) if reuse else None
         )
-        if (
-            resolved is None
-            or resolved == _read(repo, "rev-parse", f"{tip}^{{tree}}").strip()
-        ):
+        if resolved is None or resolved == _trees(repo, tip)[0]:
             message = (
                 f"local commit {commit.sha[:12]} ({commit.subject}) conflicts with {against}"
                 f" in {', '.join(conflict.paths)}"
@@ -965,9 +956,7 @@ def _replay(
                 raise _Stopped(f"{message}; left in {keep}: {_RESOLVE_STEPS}")
             raise _ReplayConflict(message) from conflict
         tree = resolved
-    tip_tree, floor_tree, changes_tree = _read(
-        repo, "rev-parse", f"{tip}^{{tree}}", f"{floor}^{{tree}}", f"{changes}^{{tree}}"
-    ).split()
+    tip_tree, floor_tree, changes_tree = _trees(repo, tip, floor, changes)
     if tree == tip_tree and floor_tree != changes_tree:
         return tip
     return _commit_as(

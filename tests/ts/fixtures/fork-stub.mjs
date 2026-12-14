@@ -1,4 +1,4 @@
-// Stands in for `pi --mode rpc` as a fork child: the task text picks the reply, STUB_STEER waits for a steer command and exits slowly once its input closes, a resumed fork replies slowly, STUB_INSPECT reports how the child was started, STUB_CACHE_READ:<n> sets the cache read of the last reply and of a later steer's reply, STUB_LOG names a file that logs each prompt and its slow first reply, STUB_MODES names a file that logs each child's run id and fork mode at start, STUB_LIFE:<file> logs the prompt and the child's exit to that file, and STUB_COMPLY or a cold stub's prompt calls reply with the arguments its prompt asks for (without calling it when STUB_BAD_STUB is set), STUB_REPLY:<json> calls reply with those arguments, a cold child continuing a session exits 1 when the cwd in its session header is gone, a new cold session records its cwd in the header, and a cold worker, or a fork told STUB_TURN, writes one assistant entry per prompt into its session.
+// Stands in for `pi --mode rpc` as a fork child: the task text picks the reply, STUB_STEER waits for a steer command and exits slowly once its input closes, a resumed fork replies slowly, STUB_INSPECT reports how the child was started, STUB_CACHE_READ:<n> sets the cache read of the last reply and of a later steer's reply, STUB_LOG names a file that logs each prompt and its slow first reply (STUB_LOG_WAIT_MS sets the wait, 200 ms by default, and STUB_STOP_WAIT_MS the wait of a reply to a stopped session's resume prompt, 600 ms by default), STUB_MODES names a file that logs each child's run id and fork mode at start, STUB_LIFE:<file> logs the prompt and the child's exit to that file, and STUB_COMPLY or a cold stub's prompt calls reply with the arguments its prompt asks for (without calling it when STUB_BAD_STUB is set), STUB_REPLY:<json> calls reply with those arguments, a cold child continuing a session exits 1 when the cwd in its session header is gone, a new cold session records its cwd in the header, and a cold worker, or a fork told STUB_TURN, writes one assistant entry per prompt into its session.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -52,7 +52,7 @@ async function replyTo(text) {
 	const bridged = /STUB_BRIDGE(?::(\S+))?/.exec(text);
 	if (bridged) return `echo: ${await callBridge(JSON.parse(readFileSync(handshake, "utf8")).bridge.socket, bridged[1] ?? "mcp__semble__search")}`;
 	if (text.includes("STUB_CRASH")) process.exit(3);
-	if (text.includes("Your session stopped")) await new Promise((resolve) => setTimeout(resolve, 600));
+	if (text.includes("Your session stopped")) await new Promise((resolve) => setTimeout(resolve, Number(process.env.STUB_STOP_WAIT_MS ?? 600)));
 	if (text.includes("STUB_HANG")) await new Promise(() => undefined);
 	const gate = /STUB_GATE:(\S+)/.exec(text)?.[1];
 	if (gate) {
@@ -110,7 +110,7 @@ for await (const line of createInterface({ input: process.stdin })) {
 		respond({ disposition: "started" });
 		if (process.env.STUB_LOG) {
 			appendFileSync(process.env.STUB_LOG, `${process.env.PI_CONTEXT_RUN_ID} prompt\n`);
-			await new Promise((resolve) => setTimeout(resolve, 200));
+			await new Promise((resolve) => setTimeout(resolve, Number(process.env.STUB_LOG_WAIT_MS ?? 200)));
 			appendFileSync(process.env.STUB_LOG, `${process.env.PI_CONTEXT_RUN_ID} message_end\n`);
 		}
 		out({ type: "message_end", message: { role: "assistant", usage: usage(100) } });

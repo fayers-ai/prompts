@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { after, describe, mock, test } from "node:test";
+import { after, before, describe, mock, test } from "node:test";
 import { eventually, tempDir, useEnv, waitForEntry } from "./helpers.ts";
 import { LINK_REFRESH_MS } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
+import { fakeRunner } from "./work/fakes/runner.ts";
 import { load, storedFile } from "./work/helpers.ts";
 
 describe("work", () => {
@@ -280,29 +281,27 @@ describe("work", () => {
 		const bin = tempDir("work-bin");
 		const lines = path.join(bin, "lines.jsonl");
 		const calls = path.join(bin, "calls.log");
-		const delay = path.join(bin, "delay");
 		const rc = path.join(bin, "rc");
-		const streams = path.join(bin, "streams.log");
 		const broken = path.join(bin, "broken");
-		/** A stream's watch, which `--interval` marks, logs to streams.log and prints the lines of its refs again each time they change, as `--until changed:<field>` does. */
-		const stream = `case "$*" in *--interval*) echo "$*" >> ${streams}; prev=; i=0; while [ $i -lt 600 ]; do [ -f ${broken} ] && exit 1; cur=$(for ref; do grep -F "\\"gh-pr $ref\\"" ${lines}; grep -F "\\"gh-issue $ref\\"" ${lines}; done); [ "$cur" != "$prev" ] && printf '%s\\n' "$cur"; prev=$cur; i=$((i + 1)); sleep 0.05; done; exit 0;; esac\n`;
 		const flaky = path.join(bin, "flaky");
-		const script = `${stream}echo "$*" >> ${calls}\n[ -f ${delay} ] && sleep $(cat ${delay})\nfor ref; do [ "$ref" = o/r#9 ] && exit 1; [ "$ref" = o/r#8 ] && [ ! -f ${flaky} ] && { touch ${flaky}; continue; }; grep -F "\\"gh-pr $ref\\"" ${lines}; grep -F "\\"gh-issue $ref\\"" ${lines}; done\nexit $(cat ${rc} 2>/dev/null || echo 124)\n`;
-		fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\n${script}`, { mode: 0o755 });
 		const missing = path.join(bin, "missing");
 		const down = path.join(bin, "down");
 		const quiet = path.join(bin, "quiet");
 		const kinds = path.join(bin, "kinds");
 		const ghCalls = path.join(bin, "gh.log");
-		const repoNames = path.join(bin, "repo-names");
-		fs.writeFileSync(repoNames, "real\nmemory\nprompts\n");
-		fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> ${ghCalls}\n[ "$1" = repo ] && { cat ${repoNames}; exit; }\n[ -f ${down} ] && { echo 'error connecting to api.github.com' >&2; exit 1; }\nrepo=\${2%/issues/*}\ngrep -qxF "$repo" ${missing} 2>/dev/null && { [ -f ${quiet} ] && echo '{"message":"Not Found","status":"404"}' || echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }\nkind=$(grep -F "$repo " ${kinds} 2>/dev/null | cut -d' ' -f2)\n[ -n "$kind" ] && echo https://github.com/\${repo#repos/}/$kind/\${2##*/} || echo ok\n`, { mode: 0o755 });
-		useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}`, PI_CONTEXT_STREAM_RETRY_MS: "50" }));
+		const fake = fakeRunner(bin);
+		before(fake.install);
+		after(fake.restore);
+		useEnv({ PI_CONTEXT_STREAM_RETRY_MS: "50" });
 		const prLine = (ref: string, fields: object) => JSON.stringify({ source: `gh-pr ${ref}`, condition: "timeout", fields: { state: "OPEN", merged: "false", draft: "false", conflicts: "false", ci: "pending", approved: "false", comments: "", ...fields } });
 		const issueLine = (ref: string, closed: string) => JSON.stringify({ source: `gh-issue ${ref}`, condition: "timeout", fields: { state: "OPEN", closed, comments: "", prs: "" } });
-		const report = (...out: string[]) => (fs.writeFileSync(lines, `${out.join("\n")}\n`), fs.writeFileSync(calls, ""));
+		const report = (...out: string[]) => (fs.writeFileSync(lines, `${out.join("\n")}\n`), fs.writeFileSync(calls, ""), fake.poke());
 		const merged = { state: "CLOSED", merged: "true" };
-		const reset = () => fs.rmSync(delay, { force: true });
+		const settle = async () => {
+			for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+		};
+		let release = () => {};
+		const reset = () => release();
 
 		test("link tracks a PR's state next to its ask, and keeps a ticket untracked", async () => {
 			const { work, lastWidget, expand } = await load();
@@ -473,7 +472,7 @@ describe("work", () => {
 			report(prLine("o/r#1", { state: "CLOSED", merged: "true" }));
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-			await new Promise((resolve) => setTimeout(resolve, 500));
+			await settle();
 			assert.doesNotMatch(await work({ action: "list" }), /done a/);
 		});
 
@@ -586,12 +585,11 @@ describe("work", () => {
 				await ext.fire("session_start", { reason: "startup" }, ctx);
 				mock.timers.tick(1000);
 				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-				for (let i = 0; i < 250 && !fs.readFileSync(calls, "utf8").includes("o/r#1"); i++) await new Promise((resolve) => setTimeout(resolve, 20));
-				await new Promise((resolve) => setTimeout(resolve, 300));
+				await eventually(() => fs.readFileSync(calls, "utf8").includes("o/r#1"), 5000);
+				await settle();
 				report(prLine("o/r#1", {}));
 				mock.timers.tick(LINK_REFRESH_MS - 1000);
-				for (let i = 0; i < 250 && !fs.readFileSync(calls, "utf8").includes("o/r#1"); i++) await new Promise((resolve) => setTimeout(resolve, 20));
-				for (let i = 0; i < 100 && /\[o\/r#1\]\([^)]*\) conflicts/.test(await work({ action: "list" })); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+				for (let i = 0; i < 100 && /\[o\/r#1\]\([^)]*\) conflicts/.test(await work({ action: "list" })); i++) await settle();
 				assert.doesNotMatch(await work({ action: "list" }), /\[o\/r#1\]\([^)]*\) conflicts/);
 			} finally {
 				mock.timers.reset();
@@ -628,7 +626,7 @@ describe("work", () => {
 			await work({ action: "wait", key: "a", on: "pr" });
 			await work({ action: "add", key: "b", text: "fix b" });
 			report(prLine("o/r#1", merged), prLine("o/r#2", { ci: "fail" }));
-			fs.writeFileSync(delay, "1");
+			release = fake.hold();
 			try {
 				await ext.fire("session_start", { reason: "reload" }, ctx);
 				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
@@ -646,13 +644,13 @@ describe("work", () => {
 			report(prLine("o/r#1", {}));
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "wait", key: "a", on: "pr" });
+			release = fake.hold();
 			report(prLine("o/r#1", merged));
-			fs.writeFileSync(delay, "1");
 			try {
 				await ext.fire("session_start", { reason: "reload" }, ctx);
 				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
 				await ext.fire("session_shutdown", {}, ctx);
-				await new Promise((resolve) => setTimeout(resolve, 1500));
+				await settle();
 			} finally {
 				reset();
 			}
@@ -749,7 +747,7 @@ describe("work", () => {
 				await work({ action: "add", key: "b", text: "fix b" });
 				await ext.fire("session_start", { reason: "startup" }, ctx);
 				for (const listener of listeners) listener(run);
-				await new Promise((resolve) => setTimeout(resolve, 300));
+				await settle();
 				assert.match(await work({ action: "list" }), /^doing b: fix b$/m);
 			} finally {
 				delete (globalThis as any)[registry];
@@ -786,7 +784,7 @@ describe("work", () => {
 				await work({ action: "unlink", key: "a", ref: "https://github.com/o/r/pull/1" });
 				await ext.fire("session_start", { reason: "startup" }, ctx);
 				for (const listener of listeners) listener({ name: "w", work: "a", endedAt: Date.now(), ref: "rc-fork-w-1", replyRef: "https://github.com/o/r/pull/1" });
-				await new Promise((resolve) => setTimeout(resolve, 300));
+				await settle();
 				assert.doesNotMatch(await work({ action: "list" }), /#1/);
 			} finally {
 				delete (globalThis as any)[registry];

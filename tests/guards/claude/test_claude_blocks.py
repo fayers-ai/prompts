@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
-import subprocess
 import sys
+from typing import TYPE_CHECKING
 
 from cline_hooks.state.files.disabled_plugins import disable
 import pytest
-from support.git_repo import git
+from support.git_repo import git, linked_worktree, staged_repo
+from support.hooks.agent_call import hook_call
 
 import llm_prompts
+
+if TYPE_CHECKING:
+    import subprocess
 
 pytestmark = [pytest.mark.real_io, pytest.mark.usefixtures("claude_session")]
 
@@ -40,9 +43,11 @@ def claude_call(
     tool_input: dict[str, object],
     cwd: Path,
     env: dict[str, str] | None = None,
+    *,
+    real_process: bool = False,
     **fields: object,
 ) -> subprocess.CompletedProcess[str]:
-    """Run the hook binary on a Claude Code `PreToolUse` event."""
+    """Run the hook on a Claude Code `PreToolUse` event."""
     payload = {
         "hook_event_name": "PreToolUse",
         "tool_name": tool_name,
@@ -52,15 +57,7 @@ def claude_call(
         "transcript_path": str(cwd / "transcript.jsonl"),
         **fields,
     }
-    return subprocess.run(
-        [sys.executable, "-m", "cline_hooks"],
-        input=json.dumps(payload) + "\n",
-        env={**os.environ, **(env or {})},
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    return hook_call(payload, {**os.environ, **(env or {})}, real_process=real_process)
 
 
 def assert_blocked(run: subprocess.CompletedProcess[str], *reasons: str) -> None:
@@ -70,32 +67,25 @@ def assert_blocked(run: subprocess.CompletedProcess[str], *reasons: str) -> None
         assert reason in run.stderr, run.stderr
 
 
-def bash(command: str, cwd: Path, **env: str) -> subprocess.CompletedProcess[str]:
+def bash(
+    command: str, cwd: Path, *, real_process: bool = False, **env: str
+) -> subprocess.CompletedProcess[str]:
     """Run the hook on a Claude Code Bash call."""
-    return claude_call("Bash", {"command": command}, cwd, env)
+    return claude_call(
+        "Bash", {"command": command}, cwd, env, real_process=real_process
+    )
 
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """Return a primary checkout with one commit and a staged change."""
-    path = tmp_path / "repo"
-    path.mkdir()
-    git(path, "init", "-q", "-b", "main")
-    git(path, "remote", "add", "origin", ".")
-    (path / "a.txt").write_text("a\n")
-    git(path, "add", "a.txt")
-    git(path, "commit", "-q", "-m", "base")
-    (path / "a.txt").write_text("b\n")
-    git(path, "add", "a.txt")
-    return path
+    return staged_repo(tmp_path)
 
 
 @pytest.fixture
 def worktree(repo: Path, tmp_path: Path) -> Path:
     """Return a linked worktree of the repo on its own branch."""
-    path = tmp_path / "worktree"
-    git(repo, "worktree", "add", "-q", "-b", "work", str(path))
-    return path
+    return linked_worktree(repo, tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -116,7 +106,10 @@ def test_shell_rules_block_a_stash_in_a_linked_worktree(worktree: Path) -> None:
 
 
 def test_artifact_text_blocks_a_banned_word(worktree: Path) -> None:
-    assert_blocked(bash("git commit -m 'fix the seam'", worktree), "wording rules")
+    assert_blocked(
+        bash("git commit -m 'fix the seam'", worktree, real_process=True),
+        "wording rules",
+    )
 
 
 def test_artifact_text_blocks_a_shared_temp_file(tmp_path: Path) -> None:
@@ -160,7 +153,10 @@ def test_size_guard_blocks_a_prompt_source_write() -> None:
     probe = RULES / "999-claude-gate-probe.md"
     body = "The agent finds the seam in the code.\n"
     run = claude_call(
-        "Write", {"file_path": str(probe), "content": f"# Probe\n\n{body}"}, RULES
+        "Write",
+        {"file_path": str(probe), "content": f"# Probe\n\n{body}"},
+        RULES,
+        real_process=True,
     )
     assert_blocked(run, "prompt-size guard", "prompt_lint")
 
@@ -170,6 +166,9 @@ def test_skill_owner_gate_blocks_a_write_to_another_sources_skill(
 ) -> None:
     skill = tmp_path / "otherpkg/prompts/shared/skills/git-usage/SKILL.md"
     run = claude_call(
-        "Write", {"file_path": str(skill), "content": "# git-usage\n"}, tmp_path
+        "Write",
+        {"file_path": str(skill), "content": "# git-usage\n"},
+        tmp_path,
+        real_process=True,
     )
     assert_blocked(run, "belongs to the prompt source")

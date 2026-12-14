@@ -90,6 +90,7 @@ from llm_prompts.render.template import (
     substitute_variables,
 )
 from llm_prompts.size.prompt_lint import CHECKS
+from . import overlay_memo
 from .dirs import _env_for, build_dirs
 from .pi_shadow import nearest_pi_version, repoint_shadowing_pi
 from .permissions import (
@@ -592,6 +593,11 @@ def prompts_dir(module: str) -> Path:
     return Path(str(files(module) / "prompts"))
 
 
+def memoized_overlay_paths() -> contextlib.AbstractContextManager[None]:
+    """Discover the overlay directories once for the whole block."""
+    return overlay_memo.memoized(_discover_overlay_paths)
+
+
 def _discover_overlay_paths(*, quiet: bool = False) -> list[Path]:
     """Discover overlay directories from installed packages via entry_points.
 
@@ -605,6 +611,8 @@ def _discover_overlay_paths(*, quiet: bool = False) -> list[Path]:
     Returns:
         List of overlay directory paths from installed packages.
     """
+    if (memo := overlay_memo.memo["paths"]) is not None:
+        return list(memo)
     from importlib.metadata import entry_points
 
     paths: list[Path] = []

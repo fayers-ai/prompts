@@ -67,7 +67,7 @@ from llm_prompts.render.template import (
     split_frontmatter,
     strip_gating_keys,
 )
-from llm_prompts.size.guard import Violation
+from llm_prompts.size.guard import CheckResult, Violation
 from llm_prompts.size.limits import AGENT_DESCRIPTION_CHARS, FINALS
 from llm_prompts.tools.setup import _running_as_installed_tool
 
@@ -1161,6 +1161,12 @@ class TestMainChangeSummary:
             patch("llm_prompts.tools.plugins._load_plugins", return_value=[]),
             patch("llm_prompts.install._running_as_installed_tool", return_value=True),
             patch("llm_prompts.install.log") as mock_log,
+            patch(
+                "llm_prompts.size.guard.check",
+                return_value=CheckResult(
+                    passed=True, artifacts=[], violations=[], report=""
+                ),
+            ),
         ):
             install_main(agents)
         return [(call.args[0], call.args[1]) for call in mock_log.call_args_list]
@@ -3970,3 +3976,15 @@ def test_user_binary_survives_cline_hooks_without_user_install() -> None:
 
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout.strip().endswith("sh")
+
+
+def test_memoized_overlay_paths_discovers_once() -> None:
+    from llm_prompts.install import _discover_overlay_paths, memoized_overlay_paths
+
+    with (
+        patch("importlib.metadata.entry_points", return_value=[]) as entry_points,
+        memoized_overlay_paths(),
+    ):
+        _discover_overlay_paths()
+        _discover_overlay_paths()
+    assert entry_points.call_count == 1

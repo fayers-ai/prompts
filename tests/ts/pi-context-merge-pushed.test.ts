@@ -3,19 +3,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { land, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
-import { commit, done, git, newRepo, scratch, writer } from "./merge-helpers.ts";
+import { commit, done, git, newRepo, pushedRepo, scratch, writer } from "./merge-helpers.ts";
 
 describe("landing", () => {
 	describe("a fork whose commits were pushed to another remote branch", () => {
 		let remoteCount = 0;
 		async function pushedFork(name: string, moveMain = true, branch = "main") {
-			const repo = newRepo();
-			const remote = path.join(scratch, `remote${remoteCount++}.git`);
-			git(scratch, "init", "-q", "--bare", remote);
-			git(repo, "remote", "add", "origin", remote);
-			if (branch !== "main") git(repo, "branch", "-m", "main", branch);
-			git(repo, "push", "-q", "origin", branch);
-			git(repo, "remote", "set-head", "origin", branch);
+			const { repo, remote } = pushedRepo(`remote${remoteCount++}`);
+			if (branch !== "main") {
+				git(repo, "branch", "-m", "main", branch);
+				git(repo, "push", "-q", "origin", branch);
+				git(repo, "push", "-q", "origin", "--delete", "main");
+				git(repo, "remote", "set-head", "origin", branch);
+			}
 			const tree = await writer(repo, name);
 			commit(tree.path, "a.txt", "1", "pushed work");
 			git(tree.path, "push", "-q", "origin", "HEAD:pr-branch");

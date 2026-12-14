@@ -113,10 +113,10 @@ class Plan:
         return self.plan / "nodes" / stage / "widget.md"
 
 
-@pytest.fixture
-def plan(tmp_path: Path) -> Iterator[Plan]:
+@pytest.fixture(scope="module")
+def plan_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A git repo holding a plan with one node, widget, and the hooks in build.sh."""
-    repo = tmp_path / "repo"
+    repo = tmp_path_factory.mktemp("template") / "repo"
     repo.mkdir()
     for args in (
         ("init", "-q", "-b", "main"),
@@ -124,7 +124,7 @@ def plan(tmp_path: Path) -> Iterator[Plan]:
         ("config", "user.name", "ev"),
     ):
         git(repo, *args)
-    p = Plan(repo, repo / "plan", Path(f"/tmp/eagle-vision{repo / 'plan'}"))  # ruff: ignore[hardcoded-temp-file]
+    p = Plan(repo, repo / "plan", repo / "plan")
     p.commit("README", "start\n")
     assert p.focus("init", str(p.plan))[0] == 0
     assert (
@@ -138,6 +138,15 @@ def plan(tmp_path: Path) -> Iterator[Plan]:
     )
     (p.plan / "build.sh").write_text(HOOKS)
     p.lint("")
+    return repo
+
+
+@pytest.fixture
+def plan(tmp_path: Path, plan_template: Path) -> Iterator[Plan]:
+    """A copy of the template repo."""
+    repo = tmp_path / "repo"
+    shutil.copytree(plan_template, repo, symlinks=True)
+    p = Plan(repo, repo / "plan", Path(f"/tmp/eagle-vision{repo / 'plan'}"))  # ruff: ignore[hardcoded-temp-file]
     yield p
     shutil.rmtree(p.root, ignore_errors=True)
 

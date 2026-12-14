@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from support.git_repo import git
 
 from llm_prompts import home
 from llm_prompts.git import worktrees
@@ -183,3 +184,28 @@ def test_links_round_trip_and_old_records_load(tmp_path: Path) -> None:
         None,
         "",
     )
+
+
+@pytest.mark.real_io
+def test_belongs_to_reads_only_the_repo_common_dir_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "x")
+    paths = [tmp_path / name for name in "abc"]
+    for path in paths:
+        git(repo, "worktree", "add", "-q", "-b", path.name, str(path))
+    monkeypatch.setattr(worktrees, "_COMMON_DIRS", {})
+    reads: list[Path] = []
+    real = worktrees._git_paths
+
+    def counting(path: Path, *flags: str) -> Any:
+        reads.append(path)
+        return real(path, *flags)
+
+    monkeypatch.setattr(worktrees, "_git_paths", counting)
+
+    assert all(worktrees.belongs_to(repo, path) for path in paths)
+    assert reads == [repo]

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dirname } from "node:path";
 import { loadExtension, useEnv } from "../helpers.ts";
 
 useEnv({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_HEADLESS: undefined });
@@ -36,4 +37,10 @@ test("a main session in print or JSON mode sets PI_CONTEXT_HEADLESS=1 for the ho
 	assert.equal(process.env.PI_CONTEXT_HEADLESS, undefined);
 	await start(false);
 	assert.equal(process.env.PI_CONTEXT_HEADLESS, "1");
+});
+
+test("loading the extension keeps the worktrees it prunes inside the test's temp root", async () => {
+	await loadExtension("pi-context/index", { ctx: { hasUI: false } });
+	const { worktreesRoot } = await import("../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/session.ts");
+	assert.ok(worktreesRoot().startsWith(dirname(process.env.TMPDIR!)));
 });

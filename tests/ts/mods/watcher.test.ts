@@ -77,6 +77,30 @@ test("a watcher naming the github-issues source gets the open issues of the conf
 	assert.match(calls[0].system, /Known work:\n- acme\/app#7: tabs ignored/);
 });
 
+test("the github-issues source leaves no timer running once gh answers", async () => {
+	const mod = await loadMod("index.js");
+	const config = { ownRepos: ["github.com/acme/app"], watchers: [{ name: "w", model: "haiku", flags: { a: "b" }, context: ["github-issues"] }] };
+	const { $ } = fakeSession(config);
+	const live = new Set<unknown>();
+	const { setTimeout: realSet, clearTimeout: realClear } = globalThis;
+	globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+		const timer = realSet(fn, ms);
+		if (ms === 20_000) live.add(timer);
+		return timer;
+	}) as typeof setTimeout;
+	globalThis.clearTimeout = ((timer: any) => (live.delete(timer), realClear(timer))) as typeof clearTimeout;
+	try {
+		await Promise.all(mod.fire("session.start", $, {}));
+		await Promise.all(mod.fire("turn.complete", $, { agentId: "main" }));
+		await settle();
+	} finally {
+		globalThis.setTimeout = realSet;
+		globalThis.clearTimeout = realClear;
+		for (const timer of live) realClear(timer as any);
+	}
+	assert.equal(live.size, 0);
+});
+
 test("the memory-tasks source calls the memory server that ~/.claude.json names", async () => {
 	const mod = await loadMod("index.js");
 	const config = { watchers: [{ name: "w", model: "haiku", flags: { a: "b" }, context: ["memory-tasks"] }] };

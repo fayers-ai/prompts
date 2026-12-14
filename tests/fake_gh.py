@@ -8,18 +8,15 @@ import subprocess
 import sys
 from typing import Any
 
-STATE_PATH = os.environ["GH_FAKE"]
-ORIGIN = os.environ.get("GH_FAKE_ORIGIN", "")
-
 
 def load() -> dict[str, Any]:
-    with open(STATE_PATH, encoding="utf-8") as handle:
+    with open(os.environ["GH_FAKE"], encoding="utf-8") as handle:
         state: dict[str, Any] = json.load(handle)
     return state
 
 
 def save(state: dict[str, Any]) -> None:
-    with open(STATE_PATH, "w", encoding="utf-8") as handle:
+    with open(os.environ["GH_FAKE"], "w", encoding="utf-8") as handle:
         json.dump(state, handle)
 
 
@@ -29,7 +26,13 @@ def option(argv: list[str], name: str) -> str:
 
 def remote_tip(branch: str) -> str:
     done = subprocess.run(
-        ["git", "--git-dir", ORIGIN, "rev-parse", f"refs/heads/{branch}"],
+        [
+            "git",
+            "--git-dir",
+            os.environ.get("GH_FAKE_ORIGIN", ""),
+            "rev-parse",
+            f"refs/heads/{branch}",
+        ],
         capture_output=True,
         text=True,
         check=False,

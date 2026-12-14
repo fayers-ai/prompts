@@ -3,9 +3,8 @@ import { test } from "node:test";
 import { upstreamOf } from "../../src/llm_prompts/prompts/pi/extensions/core/landing.js";
 
 const runWith = (refs: Record<string, string>) => async (_cwd: string, args: string[]) => {
-	const ref = args.find((a) => a.startsWith("refs/remotes/")) ?? "";
-	const hit = args[0] === "symbolic-ref" ? refs[ref] : refs[ref.replace(/\^\{commit\}$/, "")] === undefined ? undefined : "x";
-	return hit === undefined ? { code: 1, out: "" } : { code: 0, out: `${hit}\n` };
+	const lines = args.filter((a) => a.startsWith("refs/remotes/") && a in refs).map((ref) => `${ref}\t${ref.endsWith("/HEAD") ? refs[ref] : ""}`);
+	return { code: 0, out: lines.map((line) => `${line}\n`).join("") };
 };
 
 test("a repo whose origin/HEAD names a non-main default branch lands against it", async () => {

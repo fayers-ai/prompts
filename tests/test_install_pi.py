@@ -18,6 +18,7 @@ from cline_hooks.quality.file_length import TEST_PATH
 from conftest import DEFAULT_BRANCH_TYPES, PI_FORK_DEFAULTS, fake_mcp_server
 
 from fai_core.definitions.frontends.pi import Pi
+from llm_prompts import frontends
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.pi.fork_limits import contribute_setting
 from llm_prompts.install import (
@@ -72,6 +73,22 @@ _CLAUDE_ONLY_TOOLS = (
 )
 
 pytestmark = pytest.mark.usefixtures("bare_tree")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _discovered_frontends() -> dict[str, Any]:
+    """Return the frontend classes, found once for the module."""
+    return dict(frontends.load())
+
+
+@pytest.fixture(autouse=True)
+def _cached_frontends(
+    _discovered_frontends: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Answer `frontends.load` from the module's single entry point scan."""
+    monkeypatch.setattr(
+        frontends, "load", lambda discover=None: dict(_discovered_frontends)
+    )
 
 
 def _install(

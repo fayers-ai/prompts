@@ -11,6 +11,7 @@ import { maxLive, maxWork, worktreesRoot } from "../../src/llm_prompts/prompts/p
 
 const setup = (limits = '{"maxLive":4,"maxWork":3,"afkFactor":2,"afkMaxWork":5}') => {
 	const dir = tempDir("afk");
+	process.env.PI_CONTEXT_STATE_DIR = path.join(dir, "pi-context");
 	fs.mkdirSync(path.join(dir, "pi-context", "afk"), { recursive: true });
 	fs.writeFileSync(path.join(dir, "pi-context", "forks.json"), limits);
 	return { dir, file: (name: string) => path.join(dir, "pi-context", "afk", name) };
@@ -293,6 +294,7 @@ test("a session with no UI keeps AFK off after /back, at its next prompt", async
 test("PI_CONTEXT_STATE_DIR moves the AFK state files and worktrees out of the agent dir", () => {
 	const { dir } = setup();
 	const state = tempDir("state");
+	const previous = process.env.PI_CONTEXT_STATE_DIR;
 	process.env.PI_CONTEXT_STATE_DIR = state;
 	try {
 		writeAfkState(dir, "s1", true);
@@ -301,7 +303,8 @@ test("PI_CONTEXT_STATE_DIR moves the AFK state files and worktrees out of the ag
 		assert.equal(maxLive(dir), 8);
 		assert.equal(worktreesRoot(), path.join(state, "worktrees"));
 	} finally {
-		delete process.env.PI_CONTEXT_STATE_DIR;
+		if (previous === undefined) delete process.env.PI_CONTEXT_STATE_DIR;
+		else process.env.PI_CONTEXT_STATE_DIR = previous;
 	}
 });
 

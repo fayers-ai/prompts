@@ -342,8 +342,10 @@ class TestRunReady:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         fake_subprocess.on("gh", "pr", "view", stdout="## What\n\n- x\n")
-        with patch_contribute(
-            "_git_cached", side_effect=subprocess.CalledProcessError(128, "git")
+        failure = subprocess.CalledProcessError(128, "git")
+        with (
+            patch_contribute("_git_cached", side_effect=failure),
+            patch_contribute("_ref_state", side_effect=failure),
         ):
             assert self._run(fake_subprocess, tmp_path) == 1
 
