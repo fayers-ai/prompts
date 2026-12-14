@@ -125,4 +125,9 @@ describe("withResumeHint", () => {
 		assert.match(note, /fork_resume\(\{ name: "fixer"/);
 		assert.equal(withResumeHint("work: ASK-2: ci failed.", runs), "work: ASK-2: ci failed.");
 	});
+
+	test("adds no hint for an ask the same note ends as done", () => {
+		const note = "work: ASK-1: comment x.\nwork: done ASK-1, its PRs merged.";
+		assert.equal(withResumeHint(note, [run({ name: "fixer", work: "ASK-1" })]), note);
+	});
 });
