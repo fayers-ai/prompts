@@ -178,7 +178,7 @@ SETTINGS = (
         "work",
         "issue_sources",
         (),
-        "The `owner/repo` names of the issue sources a lead session follows. The lead starts one `llm-prompts watch gh-issue --follow` for them at session start and acts on each issue that changes. Empty follows none.",
+        "The `owner/repo` names of the issue sources a lead session follows. The lead starts one `llm-prompts watch gh-issue --follow` and one `llm-prompts watch gh-triage --follow --others-only` for them at session start. It acts on each issue that changes and on each new PR by another author. Empty follows none.",
         rendered=True,
     ),
     Setting(

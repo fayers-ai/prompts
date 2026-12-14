@@ -13,4 +13,6 @@
 {% if setting("work.issue_sources") %}
 - At session start the root session MUST run one watch, so it hears when an issue in those repos changes:
   `llm-prompts watch gh-issue --follow --until update{% for repo in setting("work.issue_sources") %} --repo {{ repo }}{% endfor %}`.
+  The root session MUST also run one watch for new PRs by other authors in them:
+  `llm-prompts watch gh-triage --follow --until update --others-only{% for repo in setting("work.issue_sources") %} {{ repo }}{% endfor %}`.
 {% endif %}

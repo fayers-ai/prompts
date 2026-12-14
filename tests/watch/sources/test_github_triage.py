@@ -23,10 +23,16 @@ ISSUE_PAGE = 2
 
 
 def pull_request(
-    number: int, *, draft: bool = False, unresolved: bool = False, reviewer: str = "x"
+    number: int,
+    *,
+    draft: bool = False,
+    unresolved: bool = False,
+    reviewer: str = "x",
+    author: str = "x",
 ) -> dict[str, Any]:
     return {
         "number": number,
+        "author": {"login": author},
         "url": f"https://github.com/o/r/pull/{number}",
         "title": f"title {number}",
         "isDraft": draft,
@@ -163,6 +169,26 @@ def test_gh_triage_prints_the_full_list_when_a_ready_pr_appears(
         "- \u2705 addressed: [#1](https://github.com/o/r/pull/1) title 1\n"
         "- \U0001f440 to review: [#4](https://github.com/o/r/pull/4) title 4\n"
     )
+
+
+def test_gh_triage_others_only_leaves_out_the_viewers_own_prs(
+    github: FakeGithub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mine = pull_request(1, author=VIEWER)
+    github.upcoming = [[mine], [mine, pull_request(2)]]
+
+    assert (
+        watch(
+            [GithubTriageSource("o/r", others_only=True)],
+            ["changed:list"],
+            interval=0,
+            timeout=5,
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "#2" in out
+    assert "#1" not in out
 
 
 def test_gh_triage_marks_a_pr_addressed_when_the_viewer_opened_a_thread(
