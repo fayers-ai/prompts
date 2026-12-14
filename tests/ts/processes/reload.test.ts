@@ -75,3 +75,11 @@ test("a session that quits or has no live process sends no restart message", asy
 	await none.ext.fire("session_start", { type: "session_start", reason: "reload" }, none.ext.makeCtx(branchOf(none.ext) as never));
 	assert.deepEqual(none.ext.pi.sentMessages, []);
 });
+
+test("a reload finds the restart entry through the cached branch, without a full getBranch walk", async () => {
+	const { ext } = await setup([watcher]);
+	const entry = { id: "e1", parentId: null, type: "custom", customType: "processes-reload", data: { processes: [{ name: "ci-watch", command: "x", cwd: "/w" }] } };
+	const manager = { getSessionId: () => "s", getLeafId: () => "e1", getEntryCount: () => 1, getEntry: (id: string) => (id === "e1" ? entry : undefined), getBranch: () => { throw new Error("getBranch walked"); } };
+	await ext.fire("session_start", { type: "session_start", reason: "reload" }, ext.makeCtx({ sessionManager: manager } as never));
+	assert.equal(ext.pi.sentMessages.length, 1);
+});

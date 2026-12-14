@@ -19,6 +19,21 @@ export const MIN_SAMPLES = 20;
 export const WINDOW_MS = 7 * 24 * 60 * 60_000;
 const INTERVAL_MS = 24 * 60 * 60_000;
 const MARK = ".measured";
+const HEAD_BYTES = 16_384;
+/** Fork accounting sessions are small, so a larger file is not read whole. */
+const MAX_BYTES = 16 * 1024 * 1024;
+
+/** Whether the first line of `file` is a header with fork info, read from its first bytes only. */
+async function hasForkInfo(file: string): Promise<boolean> {
+	const handle = await fs.promises.open(file, "r").catch(() => undefined);
+	if (!handle) return false;
+	try {
+		const buffer = Buffer.alloc(HEAD_BYTES);
+		const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0);
+		const head = buffer.toString("utf8", 0, bytesRead);
+		return head.slice(0, head.indexOf("\n") === -1 ? undefined : head.indexOf("\n")).includes('"piContextForkInfo"');
+	} catch { return false; } finally { await handle.close().catch(() => undefined); }
+}
 
 /** One accounting session as a sample, or undefined without the header fields or a priced reply, or for a cold fork without a summary cost (an explicit cold fork, which a warm fork does not replace). `start` is the first reply's prompt size, and a cold fork's cost includes its summary. */
 export function sampleOf(text: string): { model: string; role: string; mode: string; sample: Sample } | undefined {
@@ -85,6 +100,8 @@ export async function runMeasure(agentDir: string, sessions: string, windowOf: (
 		const file = path.join(sessions, name);
 		const stat = await fs.promises.lstat(file).catch(() => undefined);
 		if (!name.endsWith(".jsonl") || !stat?.isFile() || now - stat.mtimeMs > WINDOW_MS) continue;
+		// Dropping files over MAX_BYTES is intended: they are too large to measure without freezing the UI.
+		if (stat.size > MAX_BYTES || !(await hasForkInfo(file))) continue;
 		const sample = sampleOf(await fs.promises.readFile(file, "utf8").catch(() => ""));
 		if (sample) samples.push(sample);
 	}

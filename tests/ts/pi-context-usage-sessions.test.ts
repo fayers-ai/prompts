@@ -276,6 +276,23 @@ test("pruneKept drops old archives except those a recent usage session needs, an
 	} finally { fs.rmSync(dir, { recursive: true }); }
 });
 
+test("pruneKept reads only the head of a recent usage session", async () => {
+	const dir = root();
+	const read = fs.readFileSync;
+	try {
+		const source = path.join(dir, "seed.jsonl");
+		fs.writeFileSync(source, jsonl([header("big"), message("a", null)]));
+		const kept = await retainSession(source, "big-run.jsonl", undefined, dir);
+		fs.appendFileSync(kept.usage, "x".repeat(1_000_000));
+		fs.utimesSync(kept.archive, new Date(0), new Date(0));
+		const whole: string[] = [];
+		fs.readFileSync = ((file: fs.PathOrFileDescriptor, ...rest: unknown[]) => { whole.push(String(file)); return (read as (...args: unknown[]) => unknown)(file, ...rest); }) as typeof fs.readFileSync;
+		assert.equal(pruneKept(dir), true);
+		assert.deepEqual(whole.filter((file) => file === kept.usage), []);
+		assert.equal(fs.existsSync(kept.archive), true);
+	} finally { fs.readFileSync = read; fs.rmSync(dir, { recursive: true }); }
+});
+
 test("retained sessions follow PI_CODING_AGENT_SESSION_DIR and the archive follows PI_CONTEXT_STATE_DIR", async () => {
 	const dir = root();
 	const saved = { sessions: process.env.PI_CODING_AGENT_SESSION_DIR, state: process.env.PI_CONTEXT_STATE_DIR };
