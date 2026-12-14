@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import tomlkit
 
+from llm_prompts import telemetry_core
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.config.edit import load_doc, save_doc
 from llm_prompts.config.settings import SETTINGS, Setting, configured, parse_value, run
@@ -73,11 +74,16 @@ def set_value(assignment: str) -> str:
 
 
 def add_settings_commands(parser: argparse.ArgumentParser) -> None:
-    """Add ``--check``, ``get`` and ``set`` to the ``settings`` parser."""
+    """Add ``--check``, ``--id``, ``get`` and ``set`` to the ``settings`` parser."""
     parser.add_argument(
         "--check",
         action="store_true",
         help="Print the config even in a terminal instead of opening the editor.",
+    )
+    parser.add_argument(
+        "--id",
+        action="store_true",
+        help="Print only the telemetry install id, else nothing and exit 1.",
     )
     commands = parser.add_subparsers(dest="settings_command")
     commands.add_parser(
@@ -89,11 +95,20 @@ def add_settings_commands(parser: argparse.ArgumentParser) -> None:
 
 
 def run_settings_command(args: argparse.Namespace) -> None:
-    """Run ``settings``: the ``get`` or ``set`` subcommand, else the editor."""
+    """Run ``settings``: ``get``, ``set``, ``--id``, else the editor.
+
+    Raises:
+        ExitReason: ``other`` when ``--id`` finds no install id.
+    """
     command = getattr(args, "settings_command", None)
     if command == "get":
         sys.stdout.write(get(args.name) + "\n")
     elif command == "set":
         sys.stdout.write(set_value(args.assignment) + "\n")
+    elif getattr(args, "id", False):
+        install_id = telemetry_core.install_id()
+        if not install_id:
+            raise ExitReason("other")
+        sys.stdout.write(install_id + "\n")
     else:
         run(check=args.check)

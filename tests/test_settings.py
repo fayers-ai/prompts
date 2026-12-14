@@ -181,6 +181,29 @@ def test_check_prints_the_telemetry_install_id(
     )
 
 
+def test_id_prints_only_the_telemetry_install_id(
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    telemetry_core.update_state(install_id="example-install-id")
+
+    assert _run(monkeypatch, "--id") is None
+
+    assert capsys.readouterr().out == "example-install-id\n"
+
+
+def test_id_prints_nothing_and_exits_nonzero_without_an_install_id(
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _run(monkeypatch, "--id") == 1
+
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", "")
+
+
 def test_check_lists_errors_and_exits_nonzero(
     isolated_config_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
