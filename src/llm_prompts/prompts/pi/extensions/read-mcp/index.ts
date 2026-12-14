@@ -1,6 +1,7 @@
 // Allows a permission ask for an MCP tool that is read-only, by its readOnlyHint or, without one, by its name.
 // Config: settings.json llmPrompts.permissions.readMcpDeny (array of globs over full tool names, mcp__<server>__<tool>, that the read-mcp link never allows, for read tools that expose private data)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { permissionService } from "../core/shared/permission-service.js";
 
 type Verdict = { kind: "allow" | "defer" };
 type AskDetails = { payload?: { kind?: string; request?: { toolName?: string | null } } };
@@ -8,7 +9,6 @@ type PermissionsService = { registerAuthorizer: (name: string, authorize: (detai
 type Annotations = { readOnlyHint?: boolean };
 
 const LINK = "read-mcp";
-const SERVICES_KEY = Symbol.for("@gotgenes/pi-permission-system:session-services");
 const STATE_WORDS = ["mark", "set", "write", "create", "delete", "update", "add", "remove", "send", "post", "put", "move", "archive", "clear", "reset", "toggle", "save", "upsert", "patch", "modify", "submit", "start", "stop", "approve", "merge", "execute", "invoke", "apply", "accept", "reply", "edit", "rotate", "cancel", "revise", "request", "upload", "confirm", "rate", "install", "deploy", "trigger"];
 const READ_WORDS = ["get", "list", "search", "describe", "read"];
 const wordsOf = (tool: string) => tool.split(/[_.-]|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/).map((word) => word.toLowerCase());
@@ -41,9 +41,7 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	pi.events.on("permissions:ready", (data) => {
-		const { sessionId } = data as { sessionId: string | null };
-		const services = (globalThis as Record<symbol, unknown>)[SERVICES_KEY] as Map<string, PermissionsService> | undefined;
-		const service = sessionId ? services?.get(sessionId) : undefined;
+		const service = permissionService<PermissionsService>(data);
 		if (!service) return;
 		try {
 			disposers.push(service.registerAuthorizer(LINK, authorize));

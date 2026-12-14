@@ -5,6 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { changedPrefixParts, foldsSystemMessages, FROZEN_SECTIONS, LISTING_SECTIONS } from "./prompt-cache-stabilizer.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedSetting } from "./pi-context/installed.ts";
+import { deliverPendingNotice } from "./core/shared/pending-notice.js";
 
 type Usage = { input: number; cacheRead: number; cacheWrite: number; cost?: { input: number; cacheRead: number; cacheWrite: number } };
 type Diagnostic = { details?: { transformations?: { type?: string }[] } };
@@ -112,16 +113,11 @@ export default function (pi: ExtensionAPI) {
 		if (skipNext) return void (skipNext = false);
 		pending = findMiss(branchOf(ctx.sessionManager) as readonly Entry[], { usage: message.usage, timestamp: message.timestamp ?? Date.now(), diagnostics: message.diagnostics }, prefixChanges, messageChange, foldsSystemMessages(ctx.model)) ?? pending;
 	});
-	pi.on("before_agent_start", () => {
-		if (!pending) return;
-		const content = pending;
-		pending = undefined;
-		return { message: { customType: "cache-miss-notice", content, display: false } };
-	});
-	pi.on("tool_result", (event) => {
-		if (event.parentToolCallId || !pending) return;
-		const text = pending;
-		pending = undefined;
-		return { content: [...event.content, { type: "text" as const, text }], structuredContent: event.structuredContent };
+	deliverPendingNotice(pi, "cache-miss-notice", {
+		take: () => {
+			const note = pending;
+			pending = undefined;
+			return note;
+		},
 	});
 }
