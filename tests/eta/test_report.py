@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
     import pytest
 
+BASE = 1767571200000  # Monday of 2026-W02
 WEEK = 7 * 24 * 3600 * 1000
 
 
@@ -21,7 +22,7 @@ def _row(
     ts: int, type_: str, minutes: float, estimate: float | None, tokens: int
 ) -> dict[str, object]:
     return {
-        "ts": ts,
+        "ts": BASE + ts,
         "run": str(ts),
         "key": {"type": type_, "typeSource": "work", "role": "r", "agent": None},
         "outcome": "done",
@@ -55,8 +56,8 @@ def test_report_shows_the_error_per_week_and_skips_rows_without_an_estimate(
     out = _report(tmp_path, monkeypatch, capsys).splitlines()
     assert out[:4] == [
         "week      runs  <0.5  0.5-0.8  0.8-1.25  1.25-2  >2",
-        "1970-W01     2     0        0         1       0   1",
-        "1970-W02     1     0        1         0       0   0",
+        "2026-W02     2     0        0         1       0   1",
+        "2026-W03     1     0        1         0       0   0",
         "",
     ]
 

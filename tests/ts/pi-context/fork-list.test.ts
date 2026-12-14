@@ -1,3 +1,4 @@
+import "../helpers.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { registerForkList } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/list.ts";

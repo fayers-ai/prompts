@@ -1,3 +1,4 @@
+import "../../../helpers.ts";
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { registryOf } from "../../../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";

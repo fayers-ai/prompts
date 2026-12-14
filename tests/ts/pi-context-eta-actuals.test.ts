@@ -5,7 +5,7 @@ import { beforeEach, describe, test } from "node:test";
 import { tempDir, useEnv } from "./helpers.ts";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { Registry } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
-import { actualsFile, backfillActuals, finishedArgs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/actuals.ts";
+import { actualsFile, backfillActuals, finishedArgs, recordActual } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/actuals.ts";
 
 let state: string;
 useEnv(() => ({ XDG_STATE_HOME: (state = tempDir("state")) }));
@@ -27,6 +27,11 @@ describe("task ETA actuals", () => {
 		const [row, ...rest] = rows();
 		assert.equal(rest.length, 0);
 		assert.deepEqual({ ...row, wallMs: row.wallMs >= 5000, ts: typeof row.ts }, { ts: "number", run: "a", key: { type: "reviewer", typeSource: "role", role: "writer", agent: "reviewer", model: null }, outcome: "done", turns: 3, tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 }, wallMs: true, estimate: null });
+	});
+
+	test("a resumed fork records the wall time of its last segment only", () => {
+		recordActual({ id: "r", name: "r", role: "writer", state: "done", task: "t", firstStartedAt: 0, startedAt: 1000, endedAt: 2000 });
+		assert.equal(rows()[0].wallMs, 1000);
 	});
 
 	test("the rebuild that sends the task_finished event gets the row and the fork mode the run started in", () => {

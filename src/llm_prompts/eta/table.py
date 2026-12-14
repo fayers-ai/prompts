@@ -100,13 +100,28 @@ def build_table(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+_MIN_START_MS = 1_577_836_800_000  # 2020-01-01
+
+
+def _plausible(row: dict[str, Any]) -> bool:
+    """Return whether a row has a non-negative wall time that starts after 2020."""
+    return bool(row["wallMs"] >= 0 and row["ts"] - row["wallMs"] >= _MIN_START_MS)
+
+
 def read_actuals() -> list[dict[str, Any]]:
     """Return the rows of the actuals file, none if it does not exist."""
     source = actuals_file()
     if not source.exists():
         return []
     lines = source.read_text().splitlines()
-    return [json.loads(line) for line in lines if line.strip()]
+    rows: dict[str, dict[str, Any]] = {}
+    for line in lines:
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row["run"] not in rows and _plausible(row):
+            rows[row["run"]] = row
+    return list(rows.values())
 
 
 def write_table() -> Path:
