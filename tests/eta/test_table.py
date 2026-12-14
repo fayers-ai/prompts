@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from llm_prompts.eta.table import actuals_file, build_table, write_table
+from llm_prompts.eta.table import actuals_file, build_table, read_actuals, write_table
 
 if TYPE_CHECKING:
     import pytest
@@ -66,3 +66,19 @@ def test_write_table_goes_next_to_the_actuals_file(
     assert json.loads(
         (tmp_path / "llm-prompts" / "eta" / "table.json").read_text()
     ) == json.loads((FIXTURES / "table.json").read_text())
+
+
+def test_read_actuals_keeps_a_run_once_and_drops_epoch_wide_and_negative_rows(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    now = 1_800_000_000_000
+    rows = [
+        {"run": "a", "ts": now, "wallMs": 10},
+        {"run": "a", "ts": now, "wallMs": 99},
+        {"run": "b", "ts": now, "wallMs": now - 1},
+        {"run": "c", "ts": now, "wallMs": -5},
+    ]
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    actuals_file().parent.mkdir(parents=True)
+    actuals_file().write_text("".join(json.dumps(row) + "\n" for row in rows))
+    assert [row["wallMs"] for row in read_actuals()] == [10]

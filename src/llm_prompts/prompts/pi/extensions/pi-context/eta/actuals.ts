@@ -46,7 +46,7 @@ const rebuildTable = (args: string[]) => spawn("llm-prompts", ["eta", "build", .
 export function recordActual(run: Run, usage: Usage = noUsage()): void {
 	try {
 		const ts = run.endedAt ?? Date.now();
-		const row: Actual = { ts, run: run.id, key: run.eta?.key ?? { type: run.agent ?? run.role, typeSource: "role", role: run.role, agent: run.agent ?? null, model: run.model ?? null }, outcome: run.outcome ?? run.state, turns: run.turnsUsed ?? 0, tokens: usage, wallMs: ts - (run.firstStartedAt ?? run.startedAt), estimate: run.eta?.minutes ?? null };
+		const row: Actual = { ts, run: run.id, key: run.eta?.key ?? { type: run.agent ?? run.role, typeSource: "role", role: run.role, agent: run.agent ?? null, model: run.model ?? null }, outcome: run.outcome ?? run.state, turns: run.turnsUsed ?? 0, tokens: usage, wallMs: ts - run.startedAt, estimate: run.eta?.minutes ?? null };
 		append([row]);
 		rebuildTable(finishedArgs(row, run));
 	} catch { /* the ETA data is optional */ }
