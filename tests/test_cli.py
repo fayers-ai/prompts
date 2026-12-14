@@ -2746,7 +2746,9 @@ class TestRunExtensionFactoryCheck:
         assert "bare.ts: missing summary header" in out
         assert "good.ts" not in out
 
-    def test_all_extensions_with_default_factory_passes(self, tmp_path: Path) -> None:
+    def test_all_extensions_with_default_factory_passes(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         extensions = tmp_path / "pi" / "extensions"
         extensions.mkdir(parents=True)
         (extensions / "good.ts").write_text(
@@ -2755,6 +2757,8 @@ class TestRunExtensionFactoryCheck:
 
         with patch("llm_prompts.cli._size_guard_roots", return_value=[tmp_path]):
             _run_extension_factory_check()
+
+        assert capsys.readouterr().out == ""
 
 
 class TestVersionFlag:

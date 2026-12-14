@@ -47,6 +47,8 @@ class TestRemoveManifestFiles:
     def test_nonexistent_path_is_noop(self, tmp_path: Path) -> None:
         _remove_manifest_files("kiro", [str(tmp_path / "gone.md")])
 
+        assert list(tmp_path.iterdir()) == []
+
 
 class TestRemoveClineSymlinks:
     def test_removes_symlinks(self, tmp_path: Path) -> None:
@@ -101,6 +103,8 @@ class TestUnpatchKiroAgentConfig:
     def test_missing_file_is_noop(self, tmp_path: Path) -> None:
         _unpatch_kiro_agent_config(str(tmp_path / "gone.json"))
 
+        assert list(tmp_path.iterdir()) == []
+
 
 class TestDisallowUpdateClaudeCode:
     def _write_settings(self, home: Path, allow: list[str]) -> Path:
@@ -127,6 +131,8 @@ class TestDisallowUpdateClaudeCode:
         home = tmp_path / "home"
         with patch("llm_prompts.install.Path.home", return_value=home):
             _disallow_update_claude_code()
+
+        assert not home.exists()
 
     def test_rule_absent_is_noop(self, tmp_path: Path) -> None:
         home = tmp_path / "home"
