@@ -32,15 +32,16 @@ const cap = (text) => (text.length > MAX_PART_CHARS ? `${text.slice(0, MAX_PART_
 /**
  * One transcript line for a user, assistant or tool result message, without thinking. Each text block and tool call is capped, and a tool result as a whole. Undefined for any other message or one with nothing to show.
  * @param {{ role: string, content?: unknown, toolName?: string }} message
+ * @param {string} [userLabel] the label for a user message, `lead` in a fork, whose user messages come from its lead
  */
-export function deltaLine(message) {
+export function deltaLine(message, userLabel = "user") {
 	if (!WATCHED_ROLES.has(message.role)) return undefined;
 	const blocks = typeof message.content === "string" ? [{ type: "text", text: message.content }] : Array.isArray(message.content) ? message.content : [];
 	const parts = blocks.flatMap((block) =>
 		block.type === "text" && typeof block.text === "string" && block.text ? [cap(block.text)] : block.type === "toolCall" ? [`call ${block.name} ${cap(JSON.stringify(block.arguments ?? {}))}`] : [],
 	);
 	if (!parts.length) return undefined;
-	if (message.role !== "toolResult") return `${message.role}: ${parts.join("\n")}`;
+	if (message.role !== "toolResult") return `${message.role === "user" ? userLabel : message.role}: ${parts.join("\n")}`;
 	return cap(`${`result ${message.toolName ?? ""}`.trim()}: ${parts.join("\n")}`);
 }
 
