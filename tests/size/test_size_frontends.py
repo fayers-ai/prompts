@@ -203,8 +203,8 @@ def test_new_role_bundle_frontend_measures_files_in_its_own_agent_dir(
 def test_definition_dirs_put_overlay_before_base(tmp_path: Path) -> None:
     """An overlay's agent file is measured ahead of the base's, as install picks it."""
     base, overlay = tmp_path / "base", tmp_path / "overlay"
-    dirs = definition_source_dirs(base, [overlay], "pi")
-    assert dirs.index(overlay / "pi" / "agents") < dirs.index(base / "pi" / "agents")
-    assert dirs.index(overlay / "shared" / "agents") < dirs.index(
-        base / "pi" / "agents"
-    )
+    name = _shipped_name(_role_bundles)
+    dirs = definition_source_dirs(base, [overlay], name)
+    own = base / name / "agents"
+    assert dirs.index(overlay / name / "agents") < dirs.index(own)
+    assert dirs.index(overlay / "shared" / "agents") < dirs.index(own)
