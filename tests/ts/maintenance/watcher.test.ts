@@ -169,7 +169,7 @@ describe("maintenance watcher", () => {
 	test("checks a fork's turn with only the maintenance and memory watchers and sends their findings to the lead, naming the fork", async () => {
 		const { ext, events, calls, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/small", frustrationWatcher: true, frustrationWatcherModel: "cheap/small" });
 		await ext.fire("session_start", { reason: "startup" }, ext.ctx);
-		events.emit(FORK_TURN_EVENT, { fork: "fixer", turn: "user: fix the build\nassistant: why is this broken again" });
+		events.emit(FORK_TURN_EVENT, { fork: "fixer", turn: "user: fix the build, always use uv\nassistant: why is this broken again" });
 		await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(calls.length, 1);
 		assert.match(calls[0]!.context.messages[0]!.content, /fix the build/);
@@ -181,7 +181,7 @@ describe("maintenance watcher", () => {
 		const work = JSON.stringify({ memory_candidates: [{ quote: "always use uv", confidence: 0.8 }], new_work: [{ quote: "add a dark mode toggle", confidence: 0.9 }] });
 		const { ext, events, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small" }, false, undefined, work);
 		await ext.fire("session_start", { reason: "startup" }, ext.ctx);
-		events.emit(FORK_TURN_EVENT, { fork: "fixer", turn: "user: add a dark mode toggle\nassistant: always use uv" });
+		events.emit(FORK_TURN_EVENT, { fork: "fixer", turn: "user: add a dark mode toggle, always use uv\nassistant: ok" });
 		await new Promise((resolve) => setImmediate(resolve));
 		const shown = (await note())!;
 		assert.match(shown, /fork fixer: .*memory candidate: "always use uv"/);
@@ -395,7 +395,7 @@ describe("memory watcher", () => {
 
 	test("shares one call with the maintenance watcher on the same model, splits its cost evenly and records its usage once", async () => {
 		const { calls, turn, note, reports, usages } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", memoryWatcher: true, memoryWatcherModel: "cheap/small" });
-		await turn("why is this broken again");
+		await turn("why is this broken again, always use uv");
 		assert.equal(calls.length, 1);
 		assert.match((await note())!, /ignored issue[\s\S]*memory candidate/);
 		assert.deepEqual(
@@ -436,7 +436,7 @@ describe("memory watcher", () => {
 
 	test("/watcher lists each watcher's spend and recent findings", async () => {
 		const { turn, note, shown } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small", watcherBudgetUsd: 2, memoryWatcher: true, memoryWatcherModel: "cheap/small" });
-		await turn("why is this broken again");
+		await turn("why is this broken again, always use uv");
 		await note();
 		const text = await shown();
 		assert.match(text, /Maintenance watcher: on, \$0\.0050 spent of \$2\.00 over 1 call\n- ignored issue: "why is this broken again"/);
@@ -579,7 +579,7 @@ describe("tool watchers", () => {
 	test("never shows the lead new work when distill is off", async () => {
 		const work = JSON.stringify({ memory_candidates: [{ quote: "always use uv", confidence: 0.9 }], new_work: [{ quote: "add a dark mode toggle", confidence: 0.9 }] });
 		const { turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", memoryDistill: false }, false, undefined, work);
-		await turn("add a dark mode toggle");
+		await turn("add a dark mode toggle, always use uv");
 		const shown = (await settle(note, /memory candidate/))!;
 		assert.match(shown, /- memory candidate: "always use uv"/);
 		assert.doesNotMatch(shown, /new work/);
@@ -646,7 +646,7 @@ describe("tool watchers", () => {
 		fs.rmSync(record, { force: true });
 		const { ext, calls, turn, note } = await load({ ...distill, maintenance: true, maintenanceWatcher: true, watcherModel: "cheap/small" });
 		await withEnv({ FAKE_PI_HANG: "1" }, async () => {
-			await turn("why is this broken again");
+			await turn("why is this broken again, always use uv");
 			for (let tries = 0; tries < 100 && !fs.existsSync(record); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
 			assert.match((await settle(note, /ignored issue/))!, /ignored issue: "why is this broken again"/);
 			await turn("next");
