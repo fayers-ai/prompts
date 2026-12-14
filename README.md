@@ -102,7 +102,7 @@
 | src/llm\_prompts/config/migrate\_own\_repos.py                           |       24 |        2 |     92% |     45-46 |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
 | src/llm\_prompts/config/settings.py                                      |      114 |        1 |     99% |       536 |
-| src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |75, 105, 137-140, 150-151, 458-460, 539, 597, 601, 636, 671, 706, 713-714, 726, 735, 738, 752, 776-780, 784, 787, 810, 820-821 |
+| src/llm\_prompts/config/settings\_app.py                                 |      538 |       32 |     94% |75, 105, 137-140, 150-151, 458-460, 539, 597, 601, 636, 671, 708, 715-716, 728, 737, 740, 754, 778-782, 786, 789, 812, 822-823 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/values/lists.py                                  |       50 |        0 |    100% |           |
@@ -199,7 +199,7 @@
 | src/llm\_prompts/guards/quality\_scope.py                                |       43 |        2 |     95% |     27-28 |
 | src/llm\_prompts/guards/quality\_tautology.py                            |       88 |       10 |     89% |40-41, 46, 51, 68, 74, 100-101, 148-149 |
 | src/llm\_prompts/guards/receipts.py                                      |      208 |       12 |     94% |83, 85, 93, 96-99, 108, 181, 189, 329-330 |
-| src/llm\_prompts/guards/review\_limit.py                                 |       94 |        7 |     93% |53-54, 128-129, 170-171, 185 |
+| src/llm\_prompts/guards/review\_limit.py                                 |       99 |        7 |     93% |53-54, 138-139, 180-181, 195 |
 | src/llm\_prompts/guards/review\_total.py                                 |       38 |        4 |     89% |60-61, 83, 94 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/external\_repo.py                          |      187 |        6 |     97% |97, 132, 168, 341, 400-401 |
@@ -496,7 +496,7 @@
 | tests/test\_removed\_agents\_notice.py                                   |       42 |        0 |    100% |           |
 | tests/test\_render\_template.py                                          |      203 |        0 |    100% |           |
 | tests/test\_retrospective\_extract.py                                    |      250 |        0 |    100% |           |
-| tests/test\_review\_limit.py                                             |      124 |        0 |    100% |           |
+| tests/test\_review\_limit.py                                             |      140 |        0 |    100% |           |
 | tests/test\_rewrite\_range\_script.py                                    |       89 |        0 |    100% |           |
 | tests/test\_services.py                                                  |       34 |        0 |    100% |           |
 | tests/test\_session\_start\_checklist.py                                 |       60 |        0 |    100% |           |
@@ -540,7 +540,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       69 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **59623** | **1257** | **98%** |           |
+| **TOTAL**                                                                | **59644** | **1257** | **98%** |           |
 
 
 ## Setup coverage badge
