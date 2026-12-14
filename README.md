@@ -91,7 +91,7 @@
 | src/llm\_prompts/config/claude/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/claude/env.py                                    |       32 |        0 |    100% |           |
 | src/llm\_prompts/config/cmd/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
-| src/llm\_prompts/config/cmd/settings.py                                  |       51 |        1 |     98% |        69 |
+| src/llm\_prompts/config/cmd/settings.py                                  |       58 |        1 |     98% |        70 |
 | src/llm\_prompts/config/edit.py                                          |       65 |        3 |     95% | 50-51, 82 |
 | src/llm\_prompts/config/editor/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/editor/projects.py                               |       68 |        8 |     88% |88, 92, 95-96, 112, 119, 122, 124 |
@@ -120,7 +120,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
 | src/llm\_prompts/git/main\_sync.py                                       |      529 |       13 |     98% |264, 322-323, 335, 479-480, 565, 707-708, 883, 932-933, 1095 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -515,7 +515,7 @@
 | tests/test\_rewrite\_range\_script.py                                    |       89 |        0 |    100% |           |
 | tests/test\_services.py                                                  |       35 |        0 |    100% |           |
 | tests/test\_session\_start\_checklist.py                                 |       60 |        0 |    100% |           |
-| tests/test\_settings.py                                                  |      205 |        0 |    100% |           |
+| tests/test\_settings.py                                                  |      213 |        0 |    100% |           |
 | tests/test\_settings\_app.py                                             |      413 |        0 |    100% |           |
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      675 |        0 |    100% |           |
@@ -555,7 +555,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **60453** | **1257** | **98%** |           |
+| **TOTAL**                                                                | **60468** | **1255** | **98%** |           |
 
 
 ## Setup coverage badge
