@@ -364,6 +364,22 @@ describe("asks tied to a PR", () => {
 		}
 	});
 
+	test("a review thread opened after the ask was pinned flags the ask once, naming the thread", async () => {
+		const gh = await withGh(withThreads([]));
+		try {
+			const { ext, ctx } = await load();
+			await ext.callTool("asks", { action: "add", text: "approve?", options, pr: "acme/app#7" }, ctx);
+			assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ctx), undefined);
+			gh.set(withThreads([thread(false, "https://github.com/acme/app/pull/7#discussion_r9")]));
+			const result = await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			assert.match(result.message.content, /a1: PR acme\/app#7 has unresolved review threads: https:\/\/github.com\/acme\/app\/pull\/7#discussion_r9/);
+			assert.deepEqual(openIds(ext), ["a1"]);
+			assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ctx), undefined);
+		} finally {
+			gh.restore();
+		}
+	});
+
 	test("new comments or reviews flag the ask and leave it open", async () => {
 		const gh = await withGh(open);
 		try {
