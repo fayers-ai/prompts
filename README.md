@@ -89,7 +89,7 @@
 | src/llm\_prompts/config/checks/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/checks/problems.py                               |       33 |        1 |     97% |        38 |
 | src/llm\_prompts/config/claude/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/config/claude/env.py                                    |       28 |        3 |     89% |     23-25 |
+| src/llm\_prompts/config/claude/env.py                                    |       32 |        0 |    100% |           |
 | src/llm\_prompts/config/cmd/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/cmd/settings.py                                  |       51 |        1 |     98% |        69 |
 | src/llm\_prompts/config/edit.py                                          |       65 |        3 |     95% | 50-51, 82 |
@@ -129,7 +129,7 @@
 | src/llm\_prompts/git/squash\_subject.py                                  |        6 |        0 |    100% |           |
 | src/llm\_prompts/git/worktrees.py                                        |      109 |        4 |     96% |130, 159-160, 204 |
 | src/llm\_prompts/github/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
-| src/llm\_prompts/github/any\_repo.py                                     |      175 |       18 |     90% |149, 180-181, 184, 187, 202-203, 213-214, 223-225, 258-259, 366-367, 379-386 |
+| src/llm\_prompts/github/any\_repo.py                                     |      179 |       18 |     90% |149, 180-181, 184, 187, 202-203, 213-214, 223-225, 273-274, 381-382, 394-401 |
 | src/llm\_prompts/github/api.py                                           |      151 |        4 |     97% |323-324, 331-335 |
 | src/llm\_prompts/github/branch\_move.py                                  |       14 |        1 |     93% |        33 |
 | src/llm\_prompts/github/contribute/\_\_init\_\_.py                       |       20 |        0 |    100% |           |
@@ -223,10 +223,11 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |26, 45, 51, 79 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2483 |      119 |     95% |248, 328, 616, 748, 762, 766-767, 1064-1065, 1187, 1354-1356, 1408, 1411-1413, 1428, 1456, 1691, 1700-1702, 1776, 1788, 1800, 2085, 2100-2101, 2229, 2472-2473, 2541-2543, 2585, 2969-2976, 2982, 3078, 3135, 3454-3456, 3540, 3543, 3699-3714, 3724-3728, 3747-3754, 3807, 3904, 3917, 3932, 3944, 4096-4097, 4099-4100, 4152, 4156, 4282, 4552, 4604-4605, 4802, 4831, 4985-4998, 5046, 5051, 5204-5206, 5238, 5389, 5452, 5461, 5481-5485, 5526, 5716, 5803, 5805, 6253, 6257, 6273 |
-| src/llm\_prompts/install/claude\_statusline.py                           |       46 |        5 |     89% |28-30, 52-53 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2489 |      112 |     96% |251, 331, 619, 751, 765, 769-770, 1067-1068, 1190, 1357-1359, 1411, 1414-1416, 1431, 1459, 1694, 1703-1705, 1779, 1791, 1803, 2088, 2103-2104, 2232, 2475-2476, 2544-2546, 2588, 2972-2979, 2985, 3081, 3138, 3457-3459, 3543, 3546, 3702-3717, 3727-3731, 3750-3757, 3810, 3907, 3920, 3935, 3947, 4099-4100, 4102-4103, 4155, 4159, 4297, 4567, 4619-4620, 4817, 4846, 5004, 5008-5015, 5063, 5068, 5253, 5408, 5471, 5480, 5500-5504, 5545, 5735, 5822, 5824, 6272, 6276, 6292 |
+| src/llm\_prompts/install/claude\_statusline.py                           |       51 |        0 |    100% |           |
 | src/llm\_prompts/install/dirs.py                                         |       10 |        0 |    100% |           |
-| src/llm\_prompts/install/permissions.py                                  |       69 |        0 |    100% |           |
+| src/llm\_prompts/install/nested\_defaults.py                             |       10 |        1 |     90% |        18 |
+| src/llm\_prompts/install/permissions.py                                  |       92 |        0 |    100% |           |
 | src/llm\_prompts/install/pi\_shadow.py                                   |       29 |        5 |     83% |48, 50, 56-58 |
 | src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
@@ -388,6 +389,7 @@
 | tests/guards/test\_skip.py                                               |       33 |        0 |    100% |           |
 | tests/guards/undraft/test\_push.py                                       |       32 |        0 |    100% |           |
 | tests/handoff/test\_install\_hc.py                                       |       47 |        0 |    100% |           |
+| tests/install/claude/test\_bad\_input.py                                 |       27 |        0 |    100% |           |
 | tests/install/overlay/test\_overlay\_find.py                             |        9 |        0 |    100% |           |
 | tests/install/test\_agent\_specific\_rules.py                            |       18 |        0 |    100% |           |
 | tests/install/test\_ask\_user\_rule.py                                   |        9 |        0 |    100% |           |
@@ -445,7 +447,7 @@
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
 | tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      572 |        0 |    100% |           |
-| tests/test\_contribute\_open\_queue.py                                   |       57 |        0 |    100% |           |
+| tests/test\_contribute\_open\_queue.py                                   |       68 |        0 |    100% |           |
 | tests/test\_contribute\_worktrees.py                                     |     3152 |        0 |    100% |           |
 | tests/test\_e2e\_git.py                                                  |      474 |        0 |    100% |           |
 | tests/test\_ev\_gate.py                                                  |      384 |        0 |    100% |           |
@@ -472,7 +474,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      268 |        1 |     99% |       314 |
 | tests/test\_install\_codex.py                                            |      287 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       61 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     1965 |        1 |     99% |      2888 |
+| tests/test\_install\_pi.py                                               |     1965 |        1 |     99% |      2893 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       71 |        4 |     94% |26, 57, 96, 126 |
@@ -548,7 +550,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **60150** | **1268** | **98%** |           |
+| **TOTAL**                                                                | **60240** | **1254** | **98%** |           |
 
 
 ## Setup coverage badge
