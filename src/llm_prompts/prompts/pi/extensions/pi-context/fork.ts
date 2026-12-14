@@ -108,6 +108,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (registry.get(runId)?.state === "lost" || runSignal.aborted) return;
 			if (registry.get(runId)?.queued) fs.rmSync(path.join(run.files, QUEUED_ENTRIES), { force: true });
 			const removed = tree && (await dropIfClean(tree));
+			if (run.workspace) await workspaceProvider()?.remove(run.workspace).catch(() => undefined);
 			background.finish(ctx, runId, { state: "failed", queued: undefined }, errorMessage(error), removed ? "[merge: worktree removed: clean]" : undefined);
 		};
 		detach(() => running.then(onEnd, onFail).catch((error) => report(ctx, error)))();
