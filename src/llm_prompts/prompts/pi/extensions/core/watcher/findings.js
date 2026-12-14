@@ -101,6 +101,9 @@ const userText = (turn) =>
 			.join(" "),
 	);
 
+/** Kinds about what the user said, so any watcher keeps one only when its quote is in a user message. */
+const USER_KINDS = new Set(["user_complaint", "unmet_order"]);
+
 /**
  * The findings of each named watcher over the confidence threshold, or undefined when the reply holds no valid JSON object.
  * @param {string} reply the model's reply text
@@ -122,7 +125,7 @@ export function watcherFindings(reply, watchers, turn) {
 				const seen = new Set();
 				return kinds.flatMap(([kind]) =>
 					listed(kind)
-						.filter((/** @type {{ quote: string }} */ each) => !userQuotes || turn === undefined || userText(turn).includes(squash(each.quote)))
+						.filter((/** @type {{ quote: string }} */ each) => !(userQuotes || USER_KINDS.has(kind)) || turn === undefined || userText(turn).includes(squash(each.quote)))
 						.filter((/** @type {{ quote: string }} */ each) => !userQuotes || !seen.has(squash(each.quote)) && seen.add(squash(each.quote)))
 						.map((/** @type {{ quote: string }} */ each) => ({ kind, quote: clipQuote(each.quote) })),
 				);
