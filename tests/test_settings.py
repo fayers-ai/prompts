@@ -73,6 +73,7 @@ def test_check_prints_values_with_defaults(
         "asks.max_pending = 10 (default)\n"
         "work.max_in_flight = 3 (default)\n"
         "work.own_repos = [] (default)\n"
+        "work.issue_sources = [] (default)\n"
         'eta.branch_types = ["fix=fix", "bugfix=fix", "feat=feature", '
         '"feature=feature", "refactor=refactor", "docs=docs", "test=test", '
         '"chore=chore"] (default)\n'

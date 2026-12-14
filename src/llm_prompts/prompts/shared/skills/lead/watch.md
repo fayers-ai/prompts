@@ -10,3 +10,7 @@
 - GitHub's GraphQL budget (5000 points/hour per user) is shared by every agent.
   MUST wait with `llm-prompts watch gh-pr` (REST, ETag) at `--interval 300` or more, `llm-prompts watch gh-triage` at its default or more, one watch for all repos.
   SHOULD prefer `gh api` REST.
+{% if setting("work.issue_sources") %}
+- At session start the root session MUST run one watch, so it hears when an issue in those repos changes:
+  `llm-prompts watch gh-issue --follow --until update{% for repo in setting("work.issue_sources") %} --repo {{ repo }}{% endfor %}`.
+{% endif %}
