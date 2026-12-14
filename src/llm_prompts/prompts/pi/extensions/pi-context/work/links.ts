@@ -447,12 +447,16 @@ export function linkReason({ status, on, links = [], at = 0 }: { status: string;
 	return undefined;
 }
 
-/** `#N state` (or `<ref> state` for a ref with no number) of an ask's newest PR, else of its newest other read link, or "". */
+/** `#N state` (or `<ref> state` for a ref with no number) of an ask's newest PR, else of its newest other read link, or "". With a PR, its newest issue comes first. */
 export function linkBadge(links: Link[] = [], linked = false): string {
-	const link = changes(links).at(-1) ?? links.filter((candidate) => candidate.kind !== "link").at(-1);
-	const number = link?.ref.match(/#(\d+)$/)?.[1];
-	const label = number ? `#${number}` : link?.ref;
-	return link ? ` ${linked ? terminalLink(link, label ?? link.ref) : label}${link.state ? ` ${link.state}` : ""}` : "";
+	const pr = changes(links).at(-1);
+	const shown = pr ? [links.filter((link) => link.kind === "issue").at(-1), pr] : [links.filter((candidate) => candidate.kind !== "link").at(-1)];
+	return shown.map((link) => {
+		if (!link) return "";
+		const number = link.ref.match(/#(\d+)$/)?.[1];
+		const label = number ? `#${number}` : link.ref;
+		return ` ${linked ? terminalLink(link, label) : label}${link.state ? ` ${link.state}` : ""}`;
+	}).join("");
 }
 
 /** The refs of an ask's PRs that are neither merged nor closed, so the ask cannot end yet. */

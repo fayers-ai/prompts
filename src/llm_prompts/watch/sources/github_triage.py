@@ -25,6 +25,7 @@ query($owner: String!, $name: String!) {
         url
         title
         isDraft
+        author { login }
         reviewThreads(first: 50) { pageInfo { hasNextPage } nodes { isResolved } }
         reviews(first: 20) { pageInfo { hasNextPage } nodes { author { login } state body } }
       }
@@ -75,6 +76,8 @@ def triage(
     nodes: list[dict[str, Any]],
     viewer: str,
     comment_authors: Callable[[list[int]], Mapping[int, list[dict[str, Any] | None]]],
+    *,
+    others_only: bool = False,
 ) -> list[str]:
     """Return a line per ready PR with every thread resolved, addressed ones first.
 
@@ -85,6 +88,7 @@ def triage(
         node
         for node in nodes
         if not node["isDraft"]
+        and not (others_only and _is_viewer([node["author"]], viewer))
         and all(thread["isResolved"] for thread in node["reviewThreads"]["nodes"])
     ]
     reviewed = {
@@ -122,9 +126,13 @@ class GithubTriageSource:
         "issue": ["changed:issue_changes"],
     }
 
-    def __init__(self, repo: str) -> None:
-        """Watch the pull requests of repo, given as ``owner/name``, or of the current repository if empty."""
+    def __init__(self, repo: str, *, others_only: bool = False) -> None:
+        """Watch the pull requests of repo, given as ``owner/name``, or of the current repository if empty.
+
+        others_only leaves out the pull requests the viewer opened.
+        """
         self._repo = repo
+        self._others_only = others_only
         self._etag: str | None = None
         self._checked = 0.0
         self._fields: Fields | None = None
@@ -141,11 +149,16 @@ class GithubTriageSource:
             nargs="*",
             help="owner/repo, default the current repository. Any match stops the watch.",
         )
+        parser.add_argument(
+            "--others-only",
+            action="store_true",
+            help="List only pull requests the viewer did not open.",
+        )
 
     @classmethod
     def from_args(cls, args: argparse.Namespace) -> list[Self]:
         """Build one source per repository from parsed arguments."""
-        return [cls(repo) for repo in args.repo or [""]]
+        return [cls(repo, others_only=args.others_only) for repo in args.repo or [""]]
 
     def describe(self) -> str:
         """Return the short label printed with the result."""
@@ -154,7 +167,7 @@ class GithubTriageSource:
     @property
     def state_key(self) -> str:
         """Return the repository its stored state belongs to."""
-        return self._resolve_repo()
+        return self._resolve_repo() + (":others" if self._others_only else "")
 
     def load_state(self, state: Mapping[str, Any]) -> None:
         """Restore the open-PR list's ETag and the result computed under it."""
@@ -306,7 +319,12 @@ class GithubTriageSource:
             connections += [node["reviewThreads"], node["reviews"]]
         if any(connection["pageInfo"]["hasNextPage"] for connection in connections):
             raise WatchError(f"{self._repo}: too many items for one query.")
-        lines = triage(nodes, data["viewer"]["login"], self._comment_authors)
+        lines = triage(
+            nodes,
+            data["viewer"]["login"],
+            self._comment_authors,
+            others_only=self._others_only,
+        )
         return {
             "count": str(len(lines)),
             "list": "\n".join([f"**{self._repo}**", *(lines or ["none"])]),

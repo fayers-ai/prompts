@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -114,7 +115,16 @@ test("the idle nudge fires once the other pi process saved the lost run as ended
 });
 
 test("without /proc a process start time comes from ps, and a dead pid has none", () => {
-	assert.ok(Math.abs(psStart(process.pid)! - (Date.now() - process.uptime() * 1000)) < 2000);
+	const before = Date.now();
+	const child = spawn("sleep", ["30"]);
+	const after = Date.now();
+	try {
+		// ps floors its start time to the second, from a boot time it also floors to the second.
+		const start = psStart(child.pid!)!;
+		assert.ok(start > before - 2000 && start <= after, `${before} <= ${start} <= ${after}`);
+	} finally {
+		child.kill();
+	}
 	assert.equal(psStart(2 ** 22 + 1), undefined);
 });
 
