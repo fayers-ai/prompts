@@ -428,3 +428,26 @@ class TestPromptRootLoader:
         )
         source = '{% from "shared/macros.md" import twice %}{{ twice("a") }}'
         assert substitute_variables(source, {}) == "aa"
+
+
+class TestIssueSourceWatch:
+    """The lead's watch guidance names the configured issue sources."""
+
+    WATCH_MD = (
+        Path(install.__file__).parent.parent / "prompts/shared/skills/lead/watch.md"
+    )
+
+    def _render(self, config: str) -> str:
+        config_path().parent.mkdir(parents=True, exist_ok=True)
+        config_path().write_text(config, encoding="utf-8")
+        return substitute_variables(
+            self.WATCH_MD.read_text(encoding="utf-8"), {"AGENT": "pi"}
+        )
+
+    def test_configured_sources_get_one_follow_watch(self) -> None:
+        text = self._render('[work]\nissue_sources = ["acme/app", "acme/lib"]\n')
+
+        assert (
+            "`llm-prompts watch gh-issue --follow --until update"
+            " --repo acme/app --repo acme/lib`" in text
+        )

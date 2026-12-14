@@ -175,6 +175,13 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "work",
+        "issue_sources",
+        (),
+        "The `owner/repo` names of the issue sources a lead session follows. The lead starts one `llm-prompts watch gh-issue --follow` for them at session start and acts on each issue that changes. Empty follows none.",
+        rendered=True,
+    ),
+    Setting(
         "eta",
         "branch_types",
         (
