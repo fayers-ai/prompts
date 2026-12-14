@@ -11,7 +11,7 @@ from llm_prompts.config.settings import SETTINGS
 from llm_prompts.tools.repos import OWNER, REPO_NAMES
 
 _SRC = Path(llm_prompts.__file__).parent
-_ROOTS = (_SRC / "prompts", _SRC / "guards")
+_ROOTS = (_SRC / "prompts", _SRC / "guards", _SRC / "config")
 
 _CHECKS = {
     "fai name": re.compile(rf"\b{re.escape(OWNER)}\b|fayers-default"),
@@ -19,6 +19,8 @@ _CHECKS = {
         r"`llm-prompts` skill(?:'s)? `(?!edit\.md|setup\.md|issue-rules\.md)"
     ),
     "origin/main": re.compile(r"\borigin/main\b"),
+    # files that only the fai CI repo's own layout holds
+    "fai CI file": re.compile(r"\b(?:shared-files|repo-settings)\.json\b"),
 }
 
 # Paths, relative to `src/llm_prompts`, that may match a check. The llm-prompts
@@ -38,6 +40,7 @@ _ALLOWED: dict[str, tuple[str, ...]] = {
         # an example ref in a tool description
         "prompts/pi/extensions/pi-context/forks/params.ts",
     ),
+    "fai CI file": (),
 }
 
 
