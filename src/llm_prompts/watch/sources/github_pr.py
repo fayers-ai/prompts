@@ -456,7 +456,6 @@ class GithubPrSource(CachedRest):
         labels = sorted(label["name"] for label in pull["labels"])
         reviews = self._get_all(f"{pulls}/reviews{PAGE}")
         approval = self._approval_comment() if pull.get("comments") else None
-        author = (pull.get("user") or {}).get("login")
         comments = [
             f"{kind}{comment['id']}"
             for kind, path, count in (
@@ -469,11 +468,6 @@ class GithubPrSource(CachedRest):
             )
             for comment in self._comments(path, count or 0)
             if not is_expected(comment, self._repo.partition("/")[0], approval)
-            and not (
-                comment.get("in_reply_to_id")
-                and author
-                and (comment.get("user") or {}).get("login") == author
-            )
         ]
         comments += [
             f"v{review['id']}"

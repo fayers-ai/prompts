@@ -1062,7 +1062,7 @@ def test_gh_pr_comments_count_a_copilot_review_comment(github: FakeGithub) -> No
     assert source.poll()["comments"] == "r2"
 
 
-def test_gh_pr_comments_skip_the_pr_author_reply_in_a_review_thread(
+def test_gh_pr_comments_skip_an_agent_note_reply_but_count_the_authors_own_reply(
     github: FakeGithub,
 ) -> None:
     github.pr()
@@ -1074,13 +1074,19 @@ def test_gh_pr_comments_skip_the_pr_author_reply_in_a_review_thread(
     pull["review_comments"] = 2
     github.bodies[inline] = [
         {"id": 2, "user": copilot, "body": "nit"},
-        {"id": 3, "user": AUTHOR, "body": "Fixed.", "in_reply_to_id": 2},
+        {"id": 3, "user": AUTHOR, "body": "[LLM] Fixed.", "in_reply_to_id": 2},
     ]
     assert source.poll()["comments"] == "r2"
 
     pull["review_comments"] = 3
     github.bodies[inline] += [{"id": 4, "user": AUTHOR, "body": "rename this"}]  # type: ignore[operator]
     assert source.poll()["comments"] == "r2,r4"
+
+    pull["review_comments"] = 4
+    github.bodies[inline] += [  # type: ignore[operator]
+        {"id": 5, "user": AUTHOR, "body": "do it", "in_reply_to_id": 2}
+    ]
+    assert source.poll()["comments"] == "r2,r4,r5"
 
 
 def test_gh_pr_comments_count_a_review_body_not_from_an_agent(
