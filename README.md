@@ -110,7 +110,7 @@
 | src/llm\_prompts/eta/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/eta/actuals.py                                          |       18 |        0 |    100% |           |
 | src/llm\_prompts/eta/report.py                                           |       27 |        0 |    100% |           |
-| src/llm\_prompts/eta/table.py                                            |       63 |        1 |     98% |       107 |
+| src/llm\_prompts/eta/table.py                                            |       73 |        2 |     97% |  115, 120 |
 | src/llm\_prompts/eta/telemetry.py                                        |       23 |        0 |    100% |           |
 | src/llm\_prompts/frontends.py                                            |       14 |        0 |    100% |           |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
@@ -120,7 +120,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
 | src/llm\_prompts/git/main\_sync.py                                       |      529 |       13 |     98% |264, 322-323, 335, 479-480, 565, 707-708, 883, 932-933, 1095 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -179,6 +179,8 @@
 | src/llm\_prompts/guards/commit/staging.py                                |      108 |       13 |     88% |94, 101, 125, 175, 195, 203, 207, 234, 238, 243, 248, 250, 255 |
 | src/llm\_prompts/guards/commit/worktree.py                               |       38 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit\_guard.py                                 |      174 |        6 |     97% |215, 230, 311, 323, 375, 380 |
+| src/llm\_prompts/guards/dupes/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/dupes/finder.py                                  |       80 |        2 |     98% |    50, 63 |
 | src/llm\_prompts/guards/full\_read.py                                    |      209 |        6 |     97% |146-147, 227-228, 294, 378 |
 | src/llm\_prompts/guards/gate.py                                          |       58 |        2 |     97% |     45-46 |
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
@@ -197,7 +199,7 @@
 | src/llm\_prompts/guards/push/submission.py                               |       43 |        1 |     98% |        49 |
 | src/llm\_prompts/guards/quality\_eslint.py                               |       26 |        2 |     92% |     41-42 |
 | src/llm\_prompts/guards/quality\_files.py                                |       51 |        1 |     98% |        29 |
-| src/llm\_prompts/guards/quality\_gate.py                                 |       35 |        3 |     91% |28, 61, 64 |
+| src/llm\_prompts/guards/quality\_gate.py                                 |       36 |        3 |     92% |29, 63, 66 |
 | src/llm\_prompts/guards/quality\_limits.py                               |      127 |        3 |     98% |155-156, 255 |
 | src/llm\_prompts/guards/quality\_notes.py                                |       21 |        2 |     90% |    24, 45 |
 | src/llm\_prompts/guards/quality\_ruff.py                                 |       63 |        1 |     98% |        79 |
@@ -370,11 +372,12 @@
 | tests/defaults/test\_settings\_defaults.py                               |       53 |        0 |    100% |           |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
 | tests/engine/test\_dirs.py                                               |       31 |        0 |    100% |           |
-| tests/eta/test\_report.py                                                |       23 |        0 |    100% |           |
+| tests/eta/test\_report.py                                                |       24 |        0 |    100% |           |
 | tests/eta/test\_subagent\_stop.py                                        |       24 |        0 |    100% |           |
-| tests/eta/test\_table.py                                                 |       25 |        0 |    100% |           |
+| tests/eta/test\_table.py                                                 |       32 |        0 |    100% |           |
 | tests/guards/claude/test\_claude\_blocks.py                              |       86 |        0 |    100% |           |
 | tests/guards/claude/test\_gate.py                                        |        7 |        0 |    100% |           |
+| tests/guards/dupes/test\_quality\_duplicates.py                          |       66 |        0 |    100% |           |
 | tests/guards/e2e/test\_gates.py                                          |       94 |        0 |    100% |           |
 | tests/guards/e2e/test\_skill\_gates.py                                   |       46 |        0 |    100% |           |
 | tests/guards/edits/test\_pi\_edit\_gates.py                              |       41 |        0 |    100% |           |
@@ -552,7 +555,7 @@
 | tests/watch/test\_runner.py                                              |      166 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **60288** | **1252** | **98%** |           |
+| **TOTAL**                                                                | **60453** | **1257** | **98%** |           |
 
 
 ## Setup coverage badge
