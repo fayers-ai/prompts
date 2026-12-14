@@ -34,6 +34,7 @@ CONTRIBUTE = {
             "[maintenance]\nenabled = true\n",
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -48,6 +49,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -66,6 +68,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -81,6 +84,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -98,6 +102,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -131,6 +136,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -148,6 +154,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -162,6 +169,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -180,6 +188,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -211,6 +220,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -241,6 +251,7 @@ CONTRIBUTE = {
             '[maintenance]\ndir = "~/maint"\n',
             {
                 "maxReaders": 10,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -252,6 +263,7 @@ CONTRIBUTE = {
             {
                 "maxLive": 2,
                 "maxReaders": 4,
+                "pinUserApproval": True,
                 "ownBase": "pushed",
                 "maxWork": 6,
                 "maxFileLines": 400,
