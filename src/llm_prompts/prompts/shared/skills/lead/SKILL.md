@@ -61,6 +61,7 @@ description: Run a pipeline of delegates that each own one change from request t
 - MUST link each owner's PR to its work ask: start the owner with `work`, so the PR URL in its reply `ref` links it, else run `work link`.
   The `work` tool wakes the lead on each event below except `merged`, which wakes it only when an ask newly went stale, or the merge ends an ask and a queued ask can start.
   MUST handle a `merged` event at the next turn. MUST NOT start a `watch gh-pr` for linked PRs.
+- At session start, MUST list open agent PRs in the user's repos. For each with no linked ask, `work add`, `work link`, then start an owner.
 {% else %}
 - MUST run one background watch over all the user's open PRs or reviews across the repos, per `watch.md`, in follow mode.
   For GitHub: `llm-prompts watch gh-pr --author @me --repo <each> --follow --json --interval 300 --until merged --until ci=fail --until ci=cancelled
