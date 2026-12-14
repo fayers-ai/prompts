@@ -6,7 +6,7 @@ import type { ExtensionAPI, ExtensionContext, MessageRenderer, SessionEntry } fr
 import { Box, Text } from "@earendil-works/pi-tui";
 import { clickToOpen, forgetClick } from "./click-open.ts";
 import { startReason } from "./start-reason.ts";
-import { AUTO_RESUME_LIMIT, autoResumes, canResume, isLive, restartsCold, registryOf, runsElsewhere, sessionFileOf, type Registry, type Run } from "./registry.ts";
+import { AUTO_RESUME_LIMIT, autoResumes, canResume, isLive, isWaiter, restartsCold, registryOf, runsElsewhere, sessionFileOf, type Registry, type Run } from "./registry.ts";
 import { budgetTurns } from "./forks/budget.ts";
 import { elapsed, type LiveView, type Watchable } from "./live-view.ts";
 import { isTeam, ROLES } from "./roles.ts";
@@ -400,6 +400,7 @@ const isRetained = (run: Run, recent: Set<string>): boolean =>
 export function registerBackgroundHooks(pi: ExtensionAPI, background: Background, registry: Registry = registryOf()) {
 	let stopSaving: (() => void) | undefined, runSaves = new RunSaves();
 	const save = (run: Run) => {
+		if (isWaiter(run)) return;
 		try {
 			runSaves.save(run, (data) => pi.appendEntry(RUN_TYPE, data));
 		} catch {
@@ -416,7 +417,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 		const entries = entriesOf(ctx.sessionManager);
 		background.restoreNudged(entries);
 		const latest = savedRuns(entries, RUN_TYPE, runSaves);
-		const runs = [...latest.values()];
+		const runs = [...latest.values()].filter((run) => !isWaiter(run));
 		const recent = new Set(runs.slice(-RECENT_RUNS_KEPT).map((run) => run.id));
 		const lost = registry.restore(runs, (run) => isRetained(run, recent));
 		for (const run of lost) {

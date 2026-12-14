@@ -254,8 +254,13 @@ export const membersOf = (files: string): Run[] => {
 /** A cold worker that waits on the build of `stub` before it starts. */
 export type StubWaiter = Pick<Run, "name" | "role" | "agent" | "model" | "task" | "work" | "startedAt" | "endedAt"> & { waitsFor: string };
 
+const WAITER_ID = "waiting:";
+
 /** A cold worker waiting on its stub, shown as a queued running run with an id of its own. */
-export const queuedRun = (waiter: StubWaiter): Run => ({ ...waiter, id: `waiting:${waiter.name}`, state: "running", queued: { message: "", resume: false } });
+export const queuedRun = (waiter: StubWaiter): Run => ({ ...waiter, id: `${WAITER_ID}${waiter.name}`, state: "running", queued: { message: "", resume: false } });
+
+/** Whether `run` is a `queuedRun`, which the stub waiters save and restore on their own. */
+export const isWaiter = (run: Run): boolean => run.id.startsWith(WAITER_ID);
 
 export class Registry {
 	private runs = new Map<string, Run>();

@@ -6,7 +6,7 @@ import { initTheme } from "@earendil-works/pi-coding-agent";
 import { tempDir, useEnv } from "./helpers.ts";
 import { openAsks } from "../../src/llm_prompts/prompts/pi/extensions/pending-asks.ts";
 import { afkOn, Background, RECENT_RUNS_KEPT, registerBackgroundHooks, renderResults } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts"; import { SLOT_POLL, Slots, TEAM_LIMIT_ERROR } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
-import { AUTO_RESUME_LIMIT, canResume, Registry, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { AUTO_RESUME_LIMIT, canResume, queuedRun, Registry, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 
 SLOT_POLL.ms = 100;
 
@@ -512,6 +512,16 @@ describe("hooks", () => {
 		sent = [];
 		handlers.session_start({ reason: "reload" }, session({ ...lost, autoResumes: AUTO_RESUME_LIMIT }));
 		assert.deepEqual(sent.map(([message]) => message.content), [`[fork w lost] a /reload ended it before it finished. It stopped resuming by itself after ${AUTO_RESUME_LIMIT} tries without a reply. fork_resume w continues it. Task: t`]);
+	});
+
+	test("a cold worker waiting on its stub is not saved, and an older session's saved waiter is not restored or resumed", () => {
+		handlers.session_start({ reason: "startup" }, session());
+		registry.addWaiter({ name: "cold", role: "writer", task: "t", startedAt: 1, waitsFor: "stub" });
+		registry.removeWaiter("cold");
+		assert.deepEqual(appended, []);
+		boot();
+		handlers.session_start({ reason: "reload" }, session(queuedRun({ name: "cold", role: "writer", task: "t", startedAt: 1, waitsFor: "stub" })));
+		assert.deepEqual([sent, registry.all()], [[], []]);
 	});
 
 	test("a summary fork with no files says it cannot resume", () => {
