@@ -325,6 +325,14 @@ describe("work", () => {
 			assert.match(await work({ action: "done", key: "a" }), /^done a\./);
 		});
 
+		test("done is allowed on a review ask while its linked PR is open", async () => {
+			const { work } = await load();
+			report(prLine("o/r#12", { ci: "pass" }));
+			await work({ action: "add", key: "a", text: "review a", type: "review" });
+			await work({ action: "link", key: "a", ref: "o/r#12", kind: "pr" });
+			assert.match(await work({ action: "done", key: "a" }), /^done a\./);
+		});
+
 		test("done re-reads a linked PR that merged since its last read", async () => {
 			const { work } = await load();
 			report(prLine("o/r#12", { ci: "pass" }));
