@@ -2,6 +2,11 @@ set quiet
 ts_test_heap_mb := "4096"
 export LLM_PROMPTS_DEV_RUN := "1"
 export PYTEST_QUIET_PROGRESS := "1"
+# No recipe or test may wait on an editor, such as a git rebase or commit that wants a message.
+export EDITOR := "true"
+export VISUAL := "true"
+export GIT_EDITOR := "true"
+export GIT_SEQUENCE_EDITOR := "true"
 ts_test_timeout_seconds := "900"
 ts_test_case_timeout_ms := "60000"
 slot := "python3 tests/slot/run_slot.py"

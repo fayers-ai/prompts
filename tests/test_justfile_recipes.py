@@ -199,3 +199,30 @@ def test_ts_lint_runs_biome_without_a_reinstall_and_names_its_log_on_failure(
     assert "--log-file=" + str(tmp_path) in exec_call
     assert "panicked" in ran.stdout
     assert f"Its log is {tmp_path}/biome-lint-" in ran.stderr
+
+
+@pytest.mark.parametrize(
+    "variable", ["EDITOR", "VISUAL", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR"]
+)
+def test_recipes_run_with_a_non_interactive_editor(
+    tmp_path: Path, variable: str
+) -> None:
+    just = shutil.which("just")
+    if not just:
+        pytest.skip("just is not on PATH")
+    (tmp_path / "justfile").write_text(
+        f'import "{JUSTFILE}"\n\nshow:\n    @printf "%s" "${variable}"\n',
+        encoding="utf-8",
+    )
+
+    ran = subprocess.run(
+        [just, "show"],
+        cwd=tmp_path,
+        env={**os.environ, variable: "vi"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == "true"
