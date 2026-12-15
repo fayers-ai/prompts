@@ -29,7 +29,11 @@ function isEmptySystemMessage(message: Message): boolean {
 
 export function stabilizeSystemMessages(messages: Message[], options: Options): Message[] | undefined {
 	let changed = false;
+	const known = new Map<string, string>();
 	const stabilized = messages.flatMap((message, index) => {
+		const seen = new Map(known);
+		if (message.role === "system")
+			for (const [name, text] of Object.entries(message.sections ?? {})) text === null ? known.delete(name) : known.set(name, text);
 		if (index === 0 || message.role !== "system" || !message.sections) return [message];
 		const reAdded = (name: string) =>
 			messages.slice(index + 1).some((later) => later.role === "system" && typeof later.sections?.[name] === "string");
@@ -37,7 +41,7 @@ export function stabilizeSystemMessages(messages: Message[], options: Options): 
 			Object.entries(message.sections).filter(
 				([name, text]) =>
 					text !== null
-						? !FROZEN_SECTIONS.has(name)
+						? !FROZEN_SECTIONS.has(name) && seen.get(name) !== text
 						: !LISTING_SECTIONS.has(name) &&
 						!reAdded(name) &&
 						(!options.triggered || (message.timestamp ?? 0) <= options.since || BUILT_IN_SECTIONS.has(name)),
