@@ -179,6 +179,8 @@
 | src/llm\_prompts/github/unready.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/guards/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/artifact\_text.py                                |       86 |        0 |    100% |           |
+| src/llm\_prompts/guards/build/redirect.py                                |       73 |       30 |     59% |44-54, 59, 71-73, 80-83, 116-129, 154-156, 164-174 |
+| src/llm\_prompts/guards/build/tools.py                                   |       51 |       27 |     47% |36, 45, 52, 67-83, 88-90, 122-128 |
 | src/llm\_prompts/guards/comments/\_\_init\_\_.py                         |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/comments/gh\_repos.py                            |       12 |        0 |    100% |           |
 | src/llm\_prompts/guards/comments/prefix.py                               |      126 |        4 |     97% |75, 88, 147-148 |
@@ -393,6 +395,7 @@
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
 | tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       106 |
 | tests/defaults/test\_no\_branch\_pins.py                                 |       10 |        0 |    100% |           |
+| tests/defaults/test\_no\_deprecated\_command.py                          |       37 |        2 |     95% |     56-57 |
 | tests/defaults/test\_no\_duplicate\_settings.py                          |       31 |        0 |    100% |           |
 | tests/defaults/test\_settings\_defaults.py                               |       53 |        0 |    100% |           |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
@@ -515,7 +518,7 @@
 | tests/test\_install\_pi.py                                               |     1980 |        1 |     99% |      2935 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
-| tests/test\_justfile\_recipes.py                                         |       90 |        5 |     94% |28, 56, 97, 136, 166 |
+| tests/test\_justfile\_recipes.py                                         |       99 |        6 |     94% |28, 56, 97, 136, 166, 212 |
 | tests/test\_main\_sync.py                                                |      383 |        0 |    100% |           |
 | tests/test\_managed\_scope.py                                            |       41 |        0 |    100% |           |
 | tests/test\_manifest.py                                                  |      101 |        0 |    100% |           |
@@ -588,7 +591,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61769** | **1285** | **98%** |           |
+| **TOTAL**                                                                | **61939** | **1345** | **98%** |           |
 
 
 ## Setup coverage badge
