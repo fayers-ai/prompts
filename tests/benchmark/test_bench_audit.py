@@ -12,6 +12,8 @@ from llm_prompts.benchmark.cell import audit as audit_module
 from llm_prompts.benchmark.cell.audit import AuditHit, audit, audit_trace
 from llm_prompts.benchmark.types import ToolCall
 
+pytestmark = pytest.mark.platform_specific
+
 
 def write(path: Path, data: str | bytes) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)

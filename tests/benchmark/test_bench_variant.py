@@ -20,6 +20,8 @@ from llm_prompts.benchmark.cell import variants
 from llm_prompts.benchmark.types import WORKTREE, Variant
 from llm_prompts.tools import setup
 
+pytestmark = pytest.mark.platform_specific
+
 SHA = "0123456789abcdef0123456789abcdef01234567"
 OVERLAY = "git+https://example.invalid/overlay-prompts.git"
 CONFIG = {

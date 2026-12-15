@@ -18,6 +18,8 @@ from llm_prompts.benchmark.runner.sandbox import (
 if TYPE_CHECKING:
     from .conftest import FakeSandbox
 
+pytestmark = pytest.mark.platform_specific
+
 POLICY = SandboxPolicy(writable=(Path("/tmp/cell"),), denied_ports=(8000,))
 
 

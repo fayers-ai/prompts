@@ -26,7 +26,7 @@ from llm_prompts.install import main as install_main
 from llm_prompts.render.manifest import AgentManifest
 from llm_prompts.render.template import parse_frontmatter, split_frontmatter
 
-pytestmark = pytest.mark.usefixtures("bare_tree")
+pytestmark = [pytest.mark.usefixtures("bare_tree"), pytest.mark.platform_specific]
 
 
 def _make_agent(directory: Path, name: str, body: str = "body") -> Path:

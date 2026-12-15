@@ -161,7 +161,8 @@ jobs:
     uses: fayers-ai/ci/.github/workflows/upgrade-smoke.yml@main
     with:
       repo: llm-prompts
-      macos-test: test test-ts
+      macos-test: test-macos test-ts
+      macos-shards: 1
 
   uat-pi:
     if: github.event_name != 'push'

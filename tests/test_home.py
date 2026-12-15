@@ -14,6 +14,8 @@ from llm_prompts import cli, tool_paths
 from llm_prompts import home as home_module
 from llm_prompts.home import Home
 
+pytestmark = pytest.mark.platform_specific
+
 
 def _tool(base: Path, kind: str) -> Path:
     return base / "llm-prompts" / kind

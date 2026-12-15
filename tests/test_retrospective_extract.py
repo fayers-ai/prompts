@@ -11,6 +11,8 @@ from typing import Any
 from conftest import load_skill_script
 import pytest
 
+pytestmark = pytest.mark.platform_specific
+
 
 @pytest.fixture
 def mod() -> ModuleType:

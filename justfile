@@ -110,6 +110,10 @@ type-check-ts: _pnpm
 test: _uv
     TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal
 
+# Run the Python tests that can differ on macOS.
+test-macos: _uv
+    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal -m "real_io or platform_specific"
+
 # Run with coverage, or only one shard of the tests, such as '2/3'.
 test-cov shard='': _uv
     TEST_SHARD={{shard}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal --cov=. --cov-report=xml
@@ -135,7 +139,7 @@ test-ts-affected: _pnpm _uv
     TS_TEST_CASE_TIMEOUT_MS={{ts_test_case_timeout_ms}} MIN_ACTIVE_RUNS=$min NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node_modules/.bin/vitest run --maxWorkers={share} "${select[@]}"
 
 test-ts min_runs='1' *filters='': _pnpm _uv
-    TS_TEST_CASE_TIMEOUT_MS={{ts_test_case_timeout_ms}} MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node_modules/.bin/vitest run --maxWorkers={share} {{filters}}
+    TS_TEST_CASE_TIMEOUT_MS={{ts_test_case_timeout_ms}} MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node_modules/.bin/vitest run --maxWorkers={share} ${TEST_SHARD:+--shard=$TEST_SHARD} {{filters}}
 
 test-scripts:
     {{low}} node tests/ts/temp-root.mjs node --test --test-reporter=./tests/ts/run/quiet-reporter.mjs .github/scripts/*.test.js .github/scripts/*/*.test.js

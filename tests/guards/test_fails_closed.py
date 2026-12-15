@@ -15,6 +15,8 @@ from llm_prompts.guards.review_limit import ReviewLimitGuard
 from llm_prompts.guards.shell_rules import ShellRules
 from llm_prompts.tools import auto_update
 
+pytestmark = pytest.mark.platform_specific
+
 GUARDS = [
     CommitGuard,
     PrimaryCheckoutGuard,

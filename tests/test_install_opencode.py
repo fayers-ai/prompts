@@ -17,7 +17,7 @@ from llm_prompts.install import (
     try_install_memory_opencode,
 )
 
-pytestmark = pytest.mark.usefixtures("bare_tree")
+pytestmark = [pytest.mark.usefixtures("bare_tree"), pytest.mark.platform_specific]
 
 
 @pytest.fixture(autouse=True)

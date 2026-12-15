@@ -31,6 +31,8 @@ from llm_prompts.benchmark.types import (
     Variant,
 )
 
+pytestmark = pytest.mark.platform_specific
+
 PID = 4242
 TOOL_LINE = '{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}\n'
 

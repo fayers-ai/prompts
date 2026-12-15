@@ -26,9 +26,12 @@ from llm_prompts.benchmark.types import PreparedCell, Tokens, ToolCall, Variant
 from llm_prompts.cli import main
 from llm_prompts.tools import setup
 
-pytestmark = pytest.mark.usefixtures(
-    "live_home", "fake_memory", "bench_dirs", "fake_subprocess"
-)
+pytestmark = [
+    pytest.mark.usefixtures(
+        "live_home", "fake_memory", "bench_dirs", "fake_subprocess"
+    ),
+    pytest.mark.platform_specific,
+]
 SCENARIO_TOML = """\
 id = "{}"
 level = "{}"
