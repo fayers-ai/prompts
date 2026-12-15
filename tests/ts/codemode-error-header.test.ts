@@ -85,6 +85,8 @@ for (const [label, output, code, hint, tools = []] of [
 	["mcp-endswith-not-a-function", "Script error:\nTypeError: not a function", "const r = await tools.mcp__memory__search_all_projects({}); return r.endsWith(\"x\")", "an MCP result is an object", [{ name: "mcp__memory__search_all_projects" }]],
 	["mcp-structured-field-array-method", "Script error:\nTypeError: not a function", "const r = await tools.mcp__memory__search_all_projects({}); return r.structuredContent.results.filter((e) => e.name)", "an MCP result field is an object", [{ name: "mcp__memory__search_all_projects" }]],
 	["mcp-dotted-call", "Script error:\nTypeError: not a function", "return await tools.mcp__memory.search_nodes({})", "tools.mcp__<server>__<tool>"],
+	["mcp-bare-namespace", "Script error:\nReferenceError: mcp__memory is not defined", "return await mcp__memory.search_nodes({})", "tools.mcp__<server>__<tool>"],
+	["other-reference-error", "Script error:\nReferenceError: foo is not defined", "return foo"],
 	["mcp-not-found", "Script error:\nError: Entity 'task/x' not found in project p", "await tools.mcp__memory__get_entity_with_relations({})", "a search or list result"],
 	["memory-needs-relation", "Script error:\nError: Entity type 'task' requires at least one relation. Only ['project'] are exempt.", "await tools.mcp__memory__create_entities({})", "pass relations inline on each entity"],
 	["memory-exists", "Script error:\nError: Entity 'task/x' already exists in project 'p'. create_entities only creates new entities", "await tools.mcp__memory__create_entities({})", "search_nodes first, then add_observations"],
