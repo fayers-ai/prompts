@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_602c99ff0bcf70c7_settings_app_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 15:29 +0000
+            created at 2026-12-15 15:36 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -134,7 +134,7 @@
     <p class="run run2"><span class="n"><a id="t52" href="#t52">52</a></span><span class="t">        <span class="str">&quot;update&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t53" href="#t53">53</a></span><span class="t">        <span class="str">&quot;auto&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t54" href="#t54">54</a></span><span class="t">        <span class="key">True</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t55" href="#t55">55</a></span><span class="t">        <span class="str">&quot;Run llm-prompts update in the background at session start.&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t55" href="#t55">55</a></span><span class="t">        <span class="str">&quot;Run fai-prompts update in the background at session start.&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t56" href="#t56">56</a></span><span class="t">    <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t57" href="#t57">57</a></span><span class="t">    <span class="nam">Setting</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t58" href="#t58">58</a></span><span class="t">        <span class="str">&quot;update&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -266,7 +266,7 @@
     <p class="run run2"><span class="n"><a id="t184" href="#t184">184</a></span><span class="t">        <span class="str">&quot;work&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t185" href="#t185">185</a></span><span class="t">        <span class="str">&quot;issue_sources&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t186" href="#t186">186</a></span><span class="t">        <span class="op">(</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t187" href="#t187">187</a></span><span class="t">        <span class="str">&quot;The `owner/repo` names of the issue sources a lead session follows. The lead starts one `llm-prompts watch gh-issue --follow` and one `llm-prompts watch gh-triage --follow --others-only` for them at session start. It acts on each issue that changes and on each new PR by another author. Empty follows none.&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t187" href="#t187">187</a></span><span class="t">        <span class="str">&quot;The `owner/repo` names of the issue sources a lead session follows. The lead starts one `fai-prompts watch gh-issue --follow` and one `fai-prompts watch gh-triage --follow --others-only` for them at session start. It acts on each issue that changes and on each new PR by another author. Empty follows none.&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t188" href="#t188">188</a></span><span class="t">        <span class="nam">rendered</span><span class="op">=</span><span class="key">True</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t189" href="#t189">189</a></span><span class="t">    <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t190" href="#t190">190</a></span><span class="t">    <span class="nam">Setting</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -747,8 +747,8 @@
     <p class="run"><span class="n"><a id="t665" href="#t665">665</a></span><span class="t">        <span class="nam">commands</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="str">&quot;update&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t666" href="#t666">666</a></span><span class="t">    <span class="key">for</span> <span class="nam">command</span> <span class="key">in</span> <span class="nam">commands</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t667" href="#t667">667</a></span><span class="t">        <span class="key">if</span> <span class="nam">subprocess</span><span class="op">.</span><span class="nam">run</span><span class="op">(</span><span class="op">[</span><span class="nam">sys</span><span class="op">.</span><span class="nam">argv</span><span class="op">[</span><span class="num">0</span><span class="op">]</span><span class="op">,</span> <span class="nam">command</span><span class="op">]</span><span class="op">,</span> <span class="nam">check</span><span class="op">=</span><span class="key">False</span><span class="op">)</span><span class="op">.</span><span class="nam">returncode</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t668" href="#t668">668</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ExitReason</span><span class="op">(</span><span class="str">&quot;other&quot;</span><span class="op">,</span> <span class="fst">f&quot;</span><span class="fst">`llm-prompts </span><span class="op">{</span><span class="nam">command</span><span class="op">}</span><span class="fst">` failed.</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t669" href="#t669">669</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">Ran `llm-prompts </span><span class="op">{</span><span class="nam">command</span><span class="op">}</span><span class="fst">`.</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t668" href="#t668">668</a></span><span class="t">            <span class="key">raise</span> <span class="nam">ExitReason</span><span class="op">(</span><span class="str">&quot;other&quot;</span><span class="op">,</span> <span class="fst">f&quot;</span><span class="fst">`fai-prompts </span><span class="op">{</span><span class="nam">command</span><span class="op">}</span><span class="fst">` failed.</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t669" href="#t669">669</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">Ran `fai-prompts </span><span class="op">{</span><span class="nam">command</span><span class="op">}</span><span class="fst">`.</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t670" href="#t670">670</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t671" href="#t671">671</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t672" href="#t672">672</a></span><span class="t"><span class="key">def</span> <span class="nam">run</span><span class="op">(</span><span class="op">*</span><span class="op">,</span> <span class="nam">check</span><span class="op">:</span> <span class="nam">bool</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -796,7 +796,7 @@
             <a class="nav" href="z_602c99ff0bcf70c7_settings_app_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 15:29 +0000
+            created at 2026-12-15 15:36 +0000
         </p>
     </div>
 </footer>

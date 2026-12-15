@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_build_wave_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 15:29 +0000
+            created at 2026-12-15 15:36 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -219,7 +219,7 @@
     <p class="pln"><span class="n"><a id="t137" href="#t137">137</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t138" href="#t138">138</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t139" href="#t139">139</a></span><span class="t"><span class="key">def</span> <span class="nam">_update</span><span class="op">(</span><span class="op">*</span><span class="nam">args</span><span class="op">:</span> <span class="nam">str</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">tuple</span><span class="op">[</span><span class="nam">int</span> <span class="op">|</span> <span class="nam">str</span> <span class="op">|</span> <span class="key">None</span><span class="op">,</span> <span class="nam">str</span><span class="op">]</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t140" href="#t140">140</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Run ``llm-prompts update`` in this process with the install mocked, and return its exit code and output.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t140" href="#t140">140</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Run ``fai-prompts update`` in this process with the install mocked, and return its exit code and output.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t141" href="#t141">141</a></span><span class="t">    <span class="nam">output</span> <span class="op">=</span> <span class="nam">io</span><span class="op">.</span><span class="nam">StringIO</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t142" href="#t142">142</a></span><span class="t">    <span class="key">with</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t143" href="#t143">143</a></span><span class="t">        <span class="nam">patch</span><span class="op">(</span><span class="str">&quot;sys.argv&quot;</span><span class="op">,</span> <span class="op">[</span><span class="str">&quot;llm-prompts&quot;</span><span class="op">,</span> <span class="str">&quot;update&quot;</span><span class="op">,</span> <span class="op">*</span><span class="nam">args</span><span class="op">]</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -622,7 +622,7 @@
     <p class="run run2"><span class="n"><a id="t540" href="#t540">540</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t541" href="#t541">541</a></span><span class="t">    <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setattr</span><span class="op">(</span><span class="nam">auto_update</span><span class="op">,</span> <span class="str">&quot;state_dir&quot;</span><span class="op">,</span> <span class="key">lambda</span><span class="op">:</span> <span class="nam">tmp_path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t542" href="#t542">542</a></span><span class="t">    <span class="key">with</span> <span class="nam">_held_by_another_process</span><span class="op">(</span><span class="op">)</span><span class="op">,</span> <span class="nam">patch</span><span class="op">(</span><span class="str">&quot;sys.argv&quot;</span><span class="op">,</span> <span class="op">[</span><span class="str">&quot;llm-prompts&quot;</span><span class="op">,</span> <span class="op">*</span><span class="nam">argv</span><span class="op">]</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t543" href="#t543">543</a></span><span class="t">        <span class="key">assert</span> <span class="str">&quot;Another llm-prompts update is running&quot;</span> <span class="key">in</span> <span class="nam">str</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t543" href="#t543">543</a></span><span class="t">        <span class="key">assert</span> <span class="str">&quot;Another fai-prompts update is running&quot;</span> <span class="key">in</span> <span class="nam">str</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t544" href="#t544">544</a></span><span class="t">            <span class="nam">run_capturing_exit</span><span class="op">(</span><span class="nam">cli</span><span class="op">.</span><span class="nam">main</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t545" href="#t545">545</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t546" href="#t546">546</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -853,7 +853,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_build_wave_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 15:29 +0000
+            created at 2026-12-15 15:36 +0000
         </p>
     </div>
 </footer>

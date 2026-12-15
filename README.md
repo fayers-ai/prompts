@@ -25,7 +25,7 @@
 | src/llm\_prompts/benchmark/command.py                                    |      248 |        1 |     99% |        90 |
 | src/llm\_prompts/benchmark/fail\_fast.py                                 |       54 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/guard/\_\_init\_\_.py                         |        0 |        0 |    100% |           |
-| src/llm\_prompts/benchmark/guard/claude.py                               |       26 |        1 |     96% |        64 |
+| src/llm\_prompts/benchmark/guard/claude.py                               |       26 |        1 |     96% |        66 |
 | src/llm\_prompts/benchmark/guard/user.py                                 |       56 |        1 |     98% |       108 |
 | src/llm\_prompts/benchmark/live\_view.py                                 |      114 |        1 |     99% |       176 |
 | src/llm\_prompts/benchmark/paths.py                                      |       62 |        2 |     97% |    29, 84 |
@@ -197,7 +197,7 @@
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/options.py                                       |       37 |        3 |     92% |34, 37, 41 |
 | src/llm\_prompts/guards/pr/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/pr/contribute.py                                 |       83 |        0 |    100% |           |
+| src/llm\_prompts/guards/pr/contribute.py                                 |       85 |        0 |    100% |           |
 | src/llm\_prompts/guards/pr/draft.py                                      |       29 |        1 |     97% |        37 |
 | src/llm\_prompts/guards/pr/undraft.py                                    |       42 |        1 |     98% |        33 |
 | src/llm\_prompts/guards/primary\_checkout.py                             |       77 |        0 |    100% |           |
@@ -496,7 +496,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      276 |        1 |     99% |       324 |
 | tests/test\_install\_codex.py                                            |      287 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       61 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     1972 |        1 |     99% |      2914 |
+| tests/test\_install\_pi.py                                               |     1972 |        1 |     99% |      2904 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       71 |        4 |     94% |26, 57, 96, 126 |
@@ -572,7 +572,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61441** | **1285** | **98%** |           |
+| **TOTAL**                                                                | **61443** | **1285** | **98%** |           |
 
 
 ## Setup coverage badge
