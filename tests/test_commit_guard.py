@@ -245,6 +245,18 @@ class TestCommitGuard:
             ("go test ./...", "go test -list . ./...", "TestA\nok  \tpkg\t0.1s", False),
             ("npm test", "npm test -- -t one", "Tests:       1 passed, 1 total", True),
             ("npm test", "npm test -- --listTests", "/repo/a.test.js", False),
+            (
+                "npm test",
+                "npm test -- --test-name-pattern one",
+                "\u2139 tests 5\n\u2139 pass 5\n\u2139 fail 0",
+                True,
+            ),
+            (
+                "npm test",
+                "npm test -- --test-name-pattern none",
+                "\u2139 tests 0\n\u2139 pass 0\n\u2139 fail 0",
+                False,
+            ),
             ("./gradlew test", "./gradlew test --tests X", "BUILD SUCCESSFUL", True),
             ("./gradlew test", "./gradlew test --tests X", "FAILED", False),
             ("./gradlew test", "./gradlew test -m", "BUILD SUCCESSFUL", False),
