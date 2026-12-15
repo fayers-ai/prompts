@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_4889545b8ce6dd1c_claude_statusline_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 16:51 +0000
+            created at 2026-12-15 16:58 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -171,7 +171,7 @@
     <p class="run run2"><span class="n"><a id="t89" href="#t89">89</a></span><span class="t">    <span class="nam">substitute_template</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t90" href="#t90">90</a></span><span class="t">    <span class="nam">substitute_variables</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t91" href="#t91">91</a></span><span class="t"><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t92" href="#t92">92</a></span><span class="t"><span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">size</span><span class="op">.</span><span class="nam">prompt_lint</span> <span class="key">import</span> <span class="nam">CHECKS</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t92" href="#t92">92</a></span><span class="t"><span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">size</span><span class="op">.</span><span class="nam">prompt_lint</span> <span class="key">import</span> <span class="nam">CHECKS</span><span class="op">,</span> <span class="nam">REPLY_CHECKS</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t93" href="#t93">93</a></span><span class="t"><span class="key">from</span> <span class="op">.</span> <span class="key">import</span> <span class="nam">overlay_memo</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t94" href="#t94">94</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">dirs</span> <span class="key">import</span> <span class="nam">_env_for</span><span class="op">,</span> <span class="nam">build_dirs</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t95" href="#t95">95</a></span><span class="t"><span class="key">from</span> <span class="op">.</span><span class="nam">pi_shadow</span> <span class="key">import</span> <span class="nam">nearest_pi_version</span><span class="op">,</span> <span class="nam">repoint_shadowing_pi</span>&nbsp;</span><span class="r"></span></p>
@@ -3703,13 +3703,13 @@
     <p class="pln"><span class="n"><a id="t3621" href="#t3621">3621</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t3622" href="#t3622">3622</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3623" href="#t3623">3623</a></span><span class="t"><span class="key">def</span> <span class="nam">_prompt_lint_json</span><span class="op">(</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">str</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t3624" href="#t3624">3624</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Return the wording checks of `prompt_lint.CHECKS` as JSON patterns and flags.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t3624" href="#t3624">3624</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Return the wording checks of `prompt_lint.CHECKS` and `REPLY_CHECKS` as JSON patterns and flags.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3625" href="#t3625">3625</a></span><span class="t">    <span class="nam">checks</span> <span class="op">=</span> <span class="op">{</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t3626" href="#t3626">3626</a></span><span class="t">        <span class="nam">name</span><span class="op">:</span> <span class="op">{</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t3627" href="#t3627">3627</a></span><span class="t">            <span class="str">&quot;pattern&quot;</span><span class="op">:</span> <span class="nam">pattern</span><span class="op">.</span><span class="nam">pattern</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t3628" href="#t3628">3628</a></span><span class="t">            <span class="str">&quot;flags&quot;</span><span class="op">:</span> <span class="str">&quot;i&quot;</span> <span class="key">if</span> <span class="nam">pattern</span><span class="op">.</span><span class="nam">flags</span> <span class="op">&amp;</span> <span class="nam">re</span><span class="op">.</span><span class="nam">IGNORECASE</span> <span class="key">else</span> <span class="str">&quot;&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t3629" href="#t3629">3629</a></span><span class="t">        <span class="op">}</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t3630" href="#t3630">3630</a></span><span class="t">        <span class="key">for</span> <span class="nam">name</span><span class="op">,</span> <span class="nam">pattern</span> <span class="key">in</span> <span class="nam">CHECKS</span><span class="op">.</span><span class="nam">items</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t3630" href="#t3630">3630</a></span><span class="t">        <span class="key">for</span> <span class="nam">name</span><span class="op">,</span> <span class="nam">pattern</span> <span class="key">in</span> <span class="op">{</span><span class="op">**</span><span class="nam">CHECKS</span><span class="op">,</span> <span class="op">**</span><span class="nam">REPLY_CHECKS</span><span class="op">}</span><span class="op">.</span><span class="nam">items</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t3631" href="#t3631">3631</a></span><span class="t">    <span class="op">}</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3632" href="#t3632">3632</a></span><span class="t">    <span class="key">return</span> <span class="nam">json</span><span class="op">.</span><span class="nam">dumps</span><span class="op">(</span><span class="nam">checks</span><span class="op">,</span> <span class="nam">indent</span><span class="op">=</span><span class="num">2</span><span class="op">)</span> <span class="op">+</span> <span class="str">&quot;\n&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t3633" href="#t3633">3633</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -6389,7 +6389,7 @@
             <a class="nav" href="z_4889545b8ce6dd1c_claude_statusline_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 16:51 +0000
+            created at 2026-12-15 16:58 +0000
         </p>
     </div>
 </footer>
