@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import itertools
 import json
 import shutil
 import tempfile
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
@@ -168,6 +170,8 @@ class _Script:
     earlier: tuple[Trace, ...] = ()
     raises: BaseException | None = None
     reply_delay: float = 0.0
+    rendezvous: threading.Barrier | None = None
+    rendezvous_from: int = 1
     files: Mapping[str, str] = field(default_factory=dict)
     replies: bool = True
     reply_usage: Tokens = field(default_factory=Tokens)
@@ -179,6 +183,7 @@ class FakeAgent:
         self.executed: list[PreparedCell] = []
         self.policies: list[SandboxPolicy | None] = []
         self.events: list[tuple[str, str]] = []
+        self._start_ranks = itertools.count(1)
         self.sessions: dict[str, Session | None] = {}
         self.seen_files: dict[str, list[str]] = {}
         self._memory = fake_memory
@@ -199,6 +204,7 @@ class FakeAgent:
         session: Session | None = None,
     ) -> Trace:
         self.executed.append(prepared)
+        rank = next(self._start_ranks)
         self.events.append(("start", prepared.cell.id))
         self.sessions[prepared.cell.id] = session
         self.seen_files[prepared.cell.id] = sorted(
@@ -217,6 +223,8 @@ class FakeAgent:
         if on_tool:
             on_tool("Bash")
         time.sleep(script.reply_delay)
+        if script.rendezvous and rank >= script.rendezvous_from:
+            script.rendezvous.wait(timeout=30)
         if on_reply and script.replies:
             self.events.append(("reply", prepared.cell.id))
             on_reply(script.reply_usage)

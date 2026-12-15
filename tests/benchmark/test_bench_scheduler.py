@@ -150,8 +150,15 @@ def test_first_turns_start_one_at_a_time_until_the_sequential_limit(
     go: Go, fake_agent: FakeAgent
 ) -> None:
     names = ("a", "b", "c", "d", "e")
+    after_gate = threading.Barrier(2)
     for name in names:
-        fake_agent.script(name, trace=trace(), reply_delay=0.1)
+        fake_agent.script(
+            name,
+            trace=trace(),
+            reply_delay=0.1,
+            rendezvous=after_gate,
+            rendezvous_from=4,
+        )
 
     scheduler.run(go.cells(*names), len(names), DEFAULT_MODELS, go.run_dir, False)
 
