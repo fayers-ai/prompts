@@ -201,7 +201,7 @@ describe("fork tool", () => {
 		test("a tier fork records its resolved model, and fork_resume reuses it", async () => {
 			fs.writeFileSync(path.join(agentDir, "pi-context", "models.json"), JSON.stringify({ cheap: "prov/cheap" }));
 			const { tool, tools, appended, ctx } = await start({ task: "STUB_REPORT", name: "tier", model: "cheap:low" });
-			assert.match(tool.content[0].text, /^waiting cold worker tier on cheap:low = prov\/cheap:low \(no shared context\) \(background\)\ntier starts when stub-\w+ finishes$/);
+			assert.match(tool.content[0].text, /^started cold worker tier on cheap:low = prov\/cheap:low \(no shared context\) \(background\)$/);
 			await eventually(() => registryOf().all().find((run) => run.name === "tier")?.state === "done");
 			assert.equal(registryOf().all().find((run) => run.name === "tier")!.model, "prov/cheap:low");
 			const before = appended.length;
@@ -421,7 +421,7 @@ describe("fork tool", () => {
 		test("the warm-fork hint prices a cold start at the selected model's rates", async () => {
 			await fork({ task: "STUB_REPORT", name: "lead" });
 			const cheap = await start({ task: "STUB_REPORT", name: "cheapcold", model: "prov/cheap" });
-			assert.match(cheap.tool.content[0].text, /^waiting cold worker cheapcold on prov\/cheap \(no shared context\) \(background\)\ncheapcold starts when stub-\w+ finishes$/);
+			assert.match(cheap.tool.content[0].text, /^started cold worker cheapcold on prov\/cheap \(no shared context\) \(background\)$/);
 			const dear = await start({ task: "STUB_REPORT", name: "dearcold", model: "prov/dear" });
 			assert.match(dear.tool.content[0].text, /\nfork lead: 216 ctx, cache \d+m left\n/);
 		});

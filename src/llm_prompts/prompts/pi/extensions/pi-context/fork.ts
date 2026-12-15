@@ -16,7 +16,8 @@ import { savedRunsBefore } from "./run-saves.ts";
 import { type Priority, loadPerCore, PRIORITY_PARAM, sharedSlotsDir, Slots } from "./forks/slots.ts";
 import { describeMain, readBridgeConfig } from "./bridge.ts";
 import { checkoutOf } from "./forks/dir/checkout.ts";
-import { awaitStub, lockStub, markStubQueued, STUB_LOCK, stubQueued, unlockStub } from "./forks/cache/stub-lock.ts";
+import { awaitStub, lockStub, stubQueued, unlockStub } from "./forks/cache/stub-lock.ts";
+import { publishFirstWorker } from "./forks/cache/first-worker.ts";
 import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
 import { keepFailedStart, takeRetry } from "./forks/retry.ts";
@@ -35,7 +36,7 @@ import { cacheKeyOf } from "./forks/cache/warmup.ts";
 import { resolveAgent, withAgentSkills } from "./forks/agent.ts";
 import { resolveModel, seedEntries, withNamedRefs } from "./forks/seed.ts";
 import { maxReaders, QUEUED_ENTRIES, SUMMARY_USAGE_FILE, type Summarize, coldLabel, forkSettings, idleResumeMax, maxLive, proxiesMcp, resumeRewind, summarizeSession, trimContext, warmMax } from "./forks/settings.ts";
-import { AGENT_TYPE, COLD_STUB_TEXT, STUB_BUILD, STUB_SOURCE, agentOf, coldStubHash, publishStub, stubRole, stubTask, stubsDir, sweepFinished } from "./forks/stub.ts";
+import { AGENT_TYPE, STUB_SOURCE, agentOf, coldStubHash, stubRole, stubsDir, sweepFinished } from "./forks/stub.ts";
 import { type DelegateOptions, newRunId, runDelegate } from "./forks/delegate.ts";
 import { assertInside, providerWorkspace, assertStarted, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, liveMember, resumeTree, sameDir, steerTarget, withMembers, worktreesRoot } from "./forks/session.ts";
 import { pastSummary, summaryCache } from "./forks/summary.ts";
@@ -142,7 +143,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const role: Role = withAgentSkills(ROLES[params.role ?? (source?.role as keyof typeof ROLES | undefined) ?? "reader"], agentOf(params));
 			assertMayStart(role);
 			const repeat = repeatNote(registry.all(), params.work);
-			const base = homeOf(ctx), pool = (params as { [STUB_BUILD]?: Pool })[STUB_BUILD];
+			const base = homeOf(ctx);
 			const name = forkName(registry, params.name, (params as { [STUB_SOURCE]?: Run })[STUB_SOURCE] !== undefined);
 			const inherited = source && (source.target ?? source.cwd);
 			const targetPath = params.target ?? (inherited && (source?.target !== undefined && !fs.existsSync(path.resolve(base, expandHome(inherited))) ? source.cwd : inherited));
@@ -182,25 +183,25 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				}
 				const placed = { worktree: tree?.path ?? workspace?.path, branch: tree?.branch, tree };
 				if (tooLarge) registry.update(runId, placed);
-				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), held: background.takeWaiting(name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), ...(pool && { stub: pool }), agent: agentOf(params), model, eta, ...((params.branch || params.base) && { own: { branch: params.branch, base: params.base } }), state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
+				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), held: background.takeWaiting(name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), agent: agentOf(params), model, eta, ...((params.branch || params.base) && { own: { branch: params.branch, base: params.base } }), state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const message = `${worktreeLine(tree, role.writes ? (workspace?.path ?? home) : undefined, params.task)}${summary ? `Summary of the session you fork from:\n${summary}\n\n` : ""}Task: ${withNamedRefs(branchOf(ctx.sessionManager), params.task, source || tooLarge || params.model ? [] : entries)}`;
-				const queued = slotsOf(role, pool).full(role.name === "team", params.priority);
-				startRun(ctx, { id: runId, name, ref, role, tree, workspace: workspace?.path, target, model, files, mode: tooLarge || params.model !== undefined || STUB_SOURCE in params ? "cold" : source ? "from" : "warm", pool }, { entries, message, resume: Boolean(source), stub: pool !== undefined });
+				const queued = slotsOf(role).full(role.name === "team", params.priority);
+				startRun(ctx, { id: runId, name, ref, role, tree, workspace: workspace?.path, target, model, files, mode: tooLarge || params.model !== undefined || STUB_SOURCE in params ? "cold" : source ? "from" : "warm" }, { entries, message, resume: Boolean(source) });
 				return queued;
 			};
 			if (tooLarge) {
 				signal?.throwIfAborted();
-				busy = slotsOf(role, pool).full(role.name === "team", params.priority);
+				busy = slotsOf(role).full(role.name === "team", params.priority);
 				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, eta, files, ...((params.branch || params.base) && { own: { branch: params.branch, base: params.base } }), state: "running", held: background.takeWaiting(name), task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const cancelled = background.track(runId);
 				const onFail = (error: unknown) => !cancelled.aborted && background.finish(ctx, runId, { state: "failed" }, errorMessage(error));
 				let summaryUsage: Usage | undefined;
 				detach(() => summaryOf(ctx, entries, (usage) => (summaryUsage = usage)).then((summary) => launch(summary, cancelled, summaryUsage)).catch(onFail))();
 			} else queued = await launch();
-			return { content: [{ type: "text", text: [`${queued ? "queued" : "started"} ${cold ?? `fork ${name}`} (background)${queued ? `: starts when ${slotsOf(role, pool).overloaded && params.priority !== "urgent" ? "the machine load drops" : "a running fork finishes"}, at ${params.priority ?? "normal"} priority` : busy ? ": no slot is free now, so it may wait for one once its summary is built" : ""}`, hint, repeat].filter(Boolean).join("\n") }], details: { name, runId } };
+			return { content: [{ type: "text", text: [`${queued ? "queued" : "started"} ${cold ?? `fork ${name}`} (background)${queued ? `: starts when ${slotsOf(role).overloaded && params.priority !== "urgent" ? "the machine load drops" : "a running fork finishes"}, at ${params.priority ?? "normal"} priority` : busy ? ": no slot is free now, so it may wait for one once its summary is built" : ""}`, hint, repeat].filter(Boolean).join("\n") }], details: { name, runId } };
 		},
 	});
-	/** Starts a cold worker as a copy of the stub shared by the cold workers of its model, effort, role, main checkout and prompt files, in main or a team. The first worker without one, or whose stub went unused past `CACHE_LIFE_MS`, builds it under a lock file, and the others, in any session, wait for it to be published, except an urgent one, or one whose pool has a free slot while the build queues, which starts cold without it. */
+	/** Starts a cold worker as a copy of the stub shared by the cold workers of its model, effort, role, main checkout and prompt files, in main or a team. The first worker without one, or whose stub went unused past `CACHE_LIFE_MS`, starts at once and publishes its own session prefix as the stub under a lock file, and the others, in any session, wait for it to be published, except an urgent one, or one whose pool has a free slot while that worker queues, which starts cold without it. */
 	const coldTool = {
 		...forkTool,
 		async execute(toolCallId: string, params: Static<typeof forkParams>, signal: AbortSignal | undefined, onUpdate: Parameters<typeof forkTool.execute>[3], ctx: Parameters<typeof forkTool.execute>[4]): Promise<AgentToolResult<unknown>> {
@@ -233,55 +234,27 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const labelled = (text: string, verb = text.startsWith("queued ") ? "queued" : "started") => ({ content: [{ type: "text" as const, text: text.replace(/^[^\n]*/, (line) => `${verb} ${coldLabel(child.name, params.model!, model)} (background)${verb === "queued" ? (line.split("(background)")[1] ?? "") : ""}`) }], details: { name: child.name } });
 			sweepFinished();
 			if (warmMark(dir)) return labelled(textOf(await startChild(child)));
-			let started = "", token = lockStub(lock);
-			if (!token && (params.priority === "urgent" || ((registry.live().some((run) => run.name === stub && run.queued) || stubQueued(lock)) && !slotsOf(role).full(role.name === "team", params.priority)))) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
+			const token = lockStub(lock);
+			if (!token && (params.priority === "urgent" || (stubQueued(lock) && !slotsOf(role).full(role.name === "team", params.priority)))) return forkTool.execute(toolCallId, params, signal, onUpdate, ctx);
 			if (token) {
 				if (warmMark(dir, true)) {
 					unlockStub(lock, token);
 					return labelled(textOf(await startChild(child)));
 				}
-				let stubId: string | undefined;
-				let stopWatching = () => {};
-				const unlock = () => {
-					clearInterval(beat);
-					stopWatching();
-					unlockStub(lock, token);
-				};
-				/** Publishes the stub and unlocks once its run has ended, once only. */
-				const settle = (run: Run | undefined) => {
-					if (run?.id === stubId) markStubQueued(lock, token, !!run?.queued && isLive(run));
-					if (stubId === undefined || run?.id !== stubId || isLive(run)) return;
-					stubId = undefined;
-					try {
-						if (run.state === "done" && run.files) publishStub(run.files, dir);
-					} catch (error) {
-						report(ctx, error);
-					} finally {
-						unlock();
-					}
-				};
-				/** Keeps this build's lock fresh while it waits for a slot or runs, and settles a build whose end event was missed. */
-				const beat = setInterval(detach(() => {
-					if (stubId !== undefined) settle(registry.get(stubId));
-					try {
-						if (readText(lock) === token) return fs.utimesSync(lock, new Date(), new Date());
-					} catch {}
-					clearInterval(beat);
-				}), Math.min(STUB_LOCK.beatMs, STUB_LOCK.staleMs / 5)).unref();
+				let runId: string | undefined;
+				publishFirstWorker(registry, () => runId, dir, lock, token, (error) => report(ctx, error));
 				try {
-					const result = await forkTool.execute(toolCallId, { ...common, role: stubRole(role).name, name: stub, model: params.model, task: stubTask(COLD_STUB_TEXT), [STUB_BUILD]: poolOf(role), [AGENT_TYPE]: agentOf(params) } as Static<typeof forkParams>, signal, onUpdate, ctx);
-					stubId = (result.details as { runId: string }).runId;
-					started = textOf(result);
-					stopWatching = registry.onChange(settle);
-					settle(registry.get(stubId));
+					const result = await forkTool.execute(toolCallId, { ...params, name: child.name, [AGENT_TYPE]: agentOf(params) } as Static<typeof forkParams>, signal, onUpdate, ctx);
+					runId = (result.details as { runId: string }).runId;
+					return labelled(textOf(result));
 				} catch (error) {
-					unlock();
+					unlockStub(lock, token);
 					throw error;
 				}
 			}
 			background.waitFor(child.name);
 			detach(() => waiters.wait({ ...child, role: role.name, agent: agentOf(params), model, work: params.work, waitsFor: stub, startedAt: Date.now() }, { ...params, name: child.name }, () => awaitStub(dir, lock).then((ready) => (!background.isWaiting(child.name) ? undefined : ready ? startChild(child) : Promise.reject(new Error(`stub ${stub} was not published: its build ended without publishing`)))), (error) => (background.takeWaiting(child.name), failTask(ctx, params.role, child, error))))();
-			return labelled(`${started}\n${child.name} starts when ${stub} finishes${started.startsWith("queued ") ? ", and the stub waits for a free slot" : ""}`, "waiting");
+			return labelled(`\n${child.name} starts when ${stub} is published`, "waiting");
 		},
 	};
 	pi.registerTool(coldTool);

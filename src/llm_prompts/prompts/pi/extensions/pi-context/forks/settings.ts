@@ -30,7 +30,6 @@ export function coldLabel(name: string, model: string, resolved: string): string
 }
 
 export const FINISHED_MARK = "finished";
-export const STUB_SUFFIX = 'That is all the shared context. Once you have read it, call reply with {"outcome":"done","ref":""} and stop. Your specific task arrives next.';
 /** The conversation a queued fork was called with, kept in its files so a resume starts it from that point. */
 export const QUEUED_ENTRIES = "queued-entries.json";
 
