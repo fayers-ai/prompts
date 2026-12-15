@@ -96,6 +96,25 @@ test("concurrent retention recovers a dead or uninitialized owner's lock without
 	} finally { fs.rmSync(dir, { recursive: true }); }
 });
 
+test("each retention attempt waits for the usage lock on its own deadline", async (t) => {
+	process.env.PI_CONTEXT_LOCK_WAIT_MS = "300";
+	t.after(() => void delete process.env.PI_CONTEXT_LOCK_WAIT_MS);
+	const dir = root();
+	try {
+		const lock = path.join(dir, "sessions", "pi-context", ".usage-lock");
+		const owner = path.join(lock, `${process.pid}-held`);
+		fs.mkdirSync(lock, { recursive: true });
+		fs.writeFileSync(owner, "");
+		const source = path.join(dir, "seed.jsonl");
+		fs.writeFileSync(source, jsonl([header("held"), message("held", null)]));
+		const release = setTimeout(() => { fs.unlinkSync(owner); fs.rmdirSync(lock); }, 450);
+		try {
+			const kept = await retainSession(source, "held.jsonl", undefined, dir);
+			assert.deepEqual(fs.readFileSync(kept.archive), fs.readFileSync(source));
+		} finally { clearTimeout(release); }
+	} finally { fs.rmSync(dir, { recursive: true }); }
+});
+
 test("migration keeps a transcript that a resumed fork replaced after migration read it", async (t) => {
 	const dir = root();
 	try {
