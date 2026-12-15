@@ -1719,6 +1719,8 @@ class TestPiSeedFiles:
         for token in ("$model", "$tree_cost", "$extensions"):
             assert token in starship["compactFormat"]
         assert starship["compactMaxLines"] == 3
+        assert "$tokens" not in starship["format"]
+        assert "$tokens" not in starship["compactFormat"]
         assert starship["format"].index("$context") < starship["format"].index(
             "$tree_context"
         )
