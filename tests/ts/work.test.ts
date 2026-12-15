@@ -682,6 +682,8 @@ describe("work", () => {
 			fs.rmSync(broken);
 			await readUntil(() => !ext.module.workNote(ctx).includes("stale"));
 			assert.equal(ext.module.workNote(ctx), "[work: 0/2]");
+			const cleared = sent.map(([note]) => note.content).find((text) => /no longer stale/.test(text));
+			assert.match(cleared, /no longer stale: a \(o\/r#1 could not be read 3 times in a row/);
 		});
 
 		test("a read that moves an ask to waiting on its PR wakes the lead to start the next queued ask", async () => {
