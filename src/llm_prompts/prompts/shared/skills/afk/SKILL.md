@@ -14,6 +14,8 @@ metadata:
   A rule or skill edit shipped as a revertable PR in the user's own repos is easy to undo, so MUST make it alone.
   Such a step MUST wait for the answer.
 - MUST decide every other choice, approval and preference alone and act on it, such as closing a done issue or keeping a default.
+- MUST NOT park a PR for review or merge where the repo's rules already accept an approval on it, such as a bot's approving review or the user's approving comment.
+  MUST read the PR's reviews and comments first, then take the next step itself, such as the repo's ready or merge command.
 - MUST answer a delegate's `ASK:` line for such a choice itself and resume the delegate. MUST NOT park it.
 - `000-rule-precedence.md`'s "in any doubt, MUST stop" line still holds. Where in doubt whether a step can be undone, MUST park it.
 - MUST list each choice decided alone in the handover summary. MUST NOT notify for it.

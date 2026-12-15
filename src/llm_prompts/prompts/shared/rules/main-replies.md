@@ -29,5 +29,7 @@ MUST NOT back-reference them ("the two from earlier", "the previous proposal").{
 This overrides brevity. An ask is pending ONLY where the user raised it or the work is blocked on the user.
 Blocked on the user means, e.g., review or merge a PR, approve a destructive or production step,
 choose between live options, supply a secret or login, or direct the next step after a denial. A delegate's ask only the user can answer is pending.
+MUST NOT treat as pending a PR whose approval the repo's rules accept,
+such as a bot's approving review or the user's approving comment.
 MUST NOT treat as pending a delegate's question for the lead, or anything the lead can settle by research or by asking a delegate.
 While the user is away, the `afk` skill's Decisions section sets what is blocked on the user.
