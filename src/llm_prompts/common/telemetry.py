@@ -21,7 +21,7 @@ from ..tools.setup import read_config
 from .console import log
 from .exit_reason import STOPPED_REASONS, ExitReason, error_kind, failure_fields
 from .session.speed import speed_properties, usage_properties
-from .session.watcher import model_tier, watcher_properties
+from .session.watcher import model_tier
 
 RESUME_ENV = "LLM_PROMPTS_TELEMETRY_RESUME"
 TRIGGER_ENV = "LLM_PROMPTS_TRIGGER"
@@ -128,15 +128,13 @@ def send_session(stats: dict[str, Any] | None = None) -> None:
 
     Args:
         stats: The session's role, model and totals, ``{"event": "pr_opened", "model": ...}``,
-            ``{"event": "watcher", ...}``, or None to only flush.
+            or None to only flush. Any other event is ignored.
     """
     if stats is None:
         telemetry_core.flush()
     elif stats.get("event") == "pr_opened":
         send_pr_opened(str(stats.get("via")), str(stats.get("model") or ""))
-    elif stats.get("event") == "watcher":
-        _send_workflow("watcher", watcher_properties(stats))
-    else:
+    elif "event" not in stats:
         _send_workflow("pi_session", _session_properties(stats))
 
 

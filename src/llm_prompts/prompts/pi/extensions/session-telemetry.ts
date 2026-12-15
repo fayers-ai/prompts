@@ -1,4 +1,4 @@
-// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `fai-prompts session-telemetry` to post them. Gives the session one UUIDv7 id, sent as `$session_id` on every event of the session and set in `LLM_PROMPTS_SESSION_ID` for the `fai-prompts` commands it runs. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and a `watcher` event for each watcher call, whose cost and tokens it adds to the totals. `fai-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
+// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `fai-prompts session-telemetry` to post them. Gives the session one UUIDv7 id, sent as `$session_id` on every event of the session and set in `LLM_PROMPTS_SESSION_ID` for the `fai-prompts` commands it runs. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and adds the cost and tokens of each watcher call to the totals. `fai-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
 // Config: telemetry-spool.json in the pi agent directory, written by fai-prompts install
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -138,7 +138,6 @@ export default function (pi: ExtensionAPI) {
 		const { cost, inputTokens, outputTokens } = payload as { cost: number; inputTokens: number; outputTokens: number };
 		const sums = totals();
 		Object.assign(sums, { cost: sums.cost + cost, inputTokens: sums.inputTokens + inputTokens, outputTokens: sums.outputTokens + outputTokens });
-		send({ event: "watcher", ...(payload as object) });
 	});
 	pi.on("session_compact", () => {
 		const sums = totals();
