@@ -8,7 +8,7 @@ Pass this to the reviewer with the content to review.
 - MUST NOT report style nits.
 - MUST rate each finding's likelihood in real use (likely, rare) as well as its severity.
 - MUST block only on a finding that is likely in real use, or that loses data or exposes a secret in a normal setup.
-  A rare edge case (a hostile setup, a crash at one exact step, a narrow race) that loses no data and exposes no secret MUST NOT be a numbered finding.
+  A rare edge case (a hostile setup, a crash at one exact step, a narrow race) that leaves no wrong persistent state, loses no data and exposes no secret MUST NOT be a numbered finding.
   The reviewer MUST list it on the `DEFERRED:` line, tagged `rare`.
 - A reviewer delegate MUST load the repo's `.github/instructions/review.instructions.md`, where present, and hold to its Severity bar.
 
@@ -16,7 +16,7 @@ Pass this to the reviewer with the content to review.
 
 - Every round, re-reviews included, MUST run `filter_findings.py --scope` on the current diff and pipe its findings through `filter_findings.py`, per `SKILL.md`.
 - A re-reviewer MUST check that each earlier finding is fixed, and look for regressions in the lines the fix touched.
-- After round 2, a re-reviewer MUST check only the earlier findings and any new code they caused to fail. It MUST NOT look for new problems.
+- After round 2, a re-reviewer MUST check only the earlier findings and every line a fix touched. It MUST NOT look for new problems elsewhere.
 - A re-reviewer MUST report a new finding in untouched code only when it is high.
 - A medium finding in untouched code MUST NOT block `CLEAN`. The reviewer MUST list it on the `DEFERRED:` line.
   The caller MUST file each one not tagged `rare` as a follow-up issue.

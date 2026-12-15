@@ -231,6 +231,7 @@ def _review(
     shown: MagicMock | None = None,
     git: Callable[..., str] | None = None,
     fetch: Callable[..., None] | None = None,
+    gh: Callable[..., str] | None = None,
 ) -> tuple[bool, MagicMock, MagicMock]:
     """Run the loop with the agent answering ``replies`` in turn: each review reply, then each fix reply, in call order."""
     asked = MagicMock(side_effect=replies)
@@ -241,7 +242,7 @@ def _review(
         patch("llm_prompts.github.pr._brief", return_value="brief"),
         patch(
             "llm_prompts.github.pr._gh",
-            return_value=json.dumps({"title": "t", "body": "b"}),
+            side_effect=gh or (lambda *_a: json.dumps({"title": "t", "body": "b"})),
         ),
         patch(
             "llm_prompts.github.pr._git",
@@ -557,3 +558,70 @@ def test_a_finished_review_loop_sends_its_rounds_end_and_deferred_count(
     for private in ("feat/x", "/wt", "a.py", "origin/main", '"t"'):
         assert private not in sent
     assert not re.search(r"\b7\b", sent.replace(properties["python"], ""))
+
+
+def test_the_review_prompt_asks_for_whole_files_callers_and_linked_issues() -> None:
+    _, asked, _ = _review(["OUTCOME review\nCLEAN"])
+
+    task = asked.call_args.args[2]
+    assert "Read each changed file whole" in task
+    assert "callers, consumers and config" in task
+    assert "any issue it links" in task
+
+
+def test_the_review_prompt_includes_the_issues_the_pr_text_names() -> None:
+    def gh(_path: Path, *args: str) -> str:
+        if args[0] == "issue":
+            assert args[2] == "12"
+            return json.dumps({"title": "bug", "body": "criteria here"})
+        return json.dumps({"title": "t", "body": "Closes #12"})
+
+    _, asked, _ = _review(["OUTCOME review\nCLEAN"], gh=gh)
+
+    assert "Linked issue #12: bug\n\ncriteria here" in asked.call_args.args[2]
+
+
+def _issue_gh(title: str, body: str, seen: list[tuple[str, ...]]) -> Callable[..., str]:
+    def gh(_path: Path, *args: str) -> str:
+        if args[0] == "issue":
+            seen.append(args)
+            return json.dumps({"title": f"issue {args[2]}", "body": "criteria"})
+        return json.dumps({"title": title, "body": body})
+
+    return gh
+
+
+def test_the_review_task_lets_a_finding_rest_on_the_pr_text() -> None:
+    _, asked, _ = _review(["OUTCOME review\nCLEAN"])
+
+    assert "the PR text" in asked.call_args.args[2]
+
+
+def test_the_review_reads_issues_named_in_the_pr_title() -> None:
+    seen: list[tuple[str, ...]] = []
+
+    _, asked, _ = _review(
+        ["OUTCOME review\nCLEAN"], gh=_issue_gh("fix: timeout (#12)", "", seen)
+    )
+
+    assert "Linked issue #12: issue 12" in asked.call_args.args[2]
+
+
+def test_the_review_reads_cross_repo_issues_with_repo_flag() -> None:
+    seen: list[tuple[str, ...]] = []
+
+    _, asked, _ = _review(
+        ["OUTCOME review\nCLEAN"], gh=_issue_gh("t", "Closes acme/lib#9", seen)
+    )
+
+    assert ("issue", "view", "9", "--repo", "acme/lib", "--json", "title,body") in seen
+    assert "Linked issue acme/lib#9: issue 9" in asked.call_args.args[2]
+
+
+def test_the_review_reads_every_issue_the_pr_text_names() -> None:
+    seen: list[tuple[str, ...]] = []
+    body = " ".join(f"#{n}" for n in range(1, 9))
+
+    _review(["OUTCOME review\nCLEAN"], gh=_issue_gh("t", body, seen))
+
+    assert [a[2] for a in seen] == [str(n) for n in range(1, 9)]

@@ -27,6 +27,7 @@ from ..install import prompts_dir
 from ..render.template import render_template
 from ..size import guard as size_guard
 from . import api as github_api
+from .review.context import review_context
 from .contribute import (
     checkouts,
     contribute_branch,
@@ -75,7 +76,9 @@ REVIEWER_TOOLS: dict[Agent, list[str]] = {
 }
 REVIEW_TASK = (
     "Review this PR. Report only medium and high findings. "
-    "Report a finding only if the diff or a file you read shows it."
+    "Report a finding only if the diff, a file you read, the PR text or a linked issue below shows it. "
+    "Read each changed file whole, plus its callers, consumers and config, "
+    "and check the diff against the intent in the PR text and any issue it links."
 )
 FIX_TASK = (
     "Fix these review findings in the working tree. Do not commit or push. "
@@ -274,8 +277,7 @@ def review_and_fix(
     harness = judge_harness("auto")
     agent = AGENTS[harness]
     brief = _brief(path)
-    text = json.loads(_gh(path, "pr", "view", str(number), "--json", "title,body"))
-    context = f"{text['title']}\n\n{text['body']}"
+    context = review_context(_gh, path, number)
     findings = ""
     rounds = 0
     clean = False
