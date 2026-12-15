@@ -101,7 +101,7 @@
 | src/llm\_prompts/config/migrate/afk\_ask\_limit.py                       |       59 |        3 |     95% |24, 104-105 |
 | src/llm\_prompts/config/migrate\_own\_repos.py                           |       24 |        2 |     92% |     45-46 |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      114 |        1 |     99% |       569 |
+| src/llm\_prompts/config/settings.py                                      |      114 |        1 |     99% |       583 |
 | src/llm\_prompts/config/settings\_app.py                                 |      539 |       32 |     94% |75, 105, 137-140, 150-151, 467-469, 548, 606, 610, 645, 680, 717, 724-725, 737, 746, 749, 763, 787-791, 795, 798, 821, 831-832 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -173,7 +173,10 @@
 | src/llm\_prompts/github/sync/branch.py                                   |       25 |        5 |     80% |27-28, 45-47 |
 | src/llm\_prompts/github/unready.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/guards/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/artifact\_text.py                                |       85 |        0 |    100% |           |
+| src/llm\_prompts/guards/artifact\_text.py                                |       86 |        0 |    100% |           |
+| src/llm\_prompts/guards/comments/\_\_init\_\_.py                         |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/comments/gh\_repos.py                            |       12 |        0 |    100% |           |
+| src/llm\_prompts/guards/comments/prefix.py                               |      126 |        4 |     97% |75, 88, 147-148 |
 | src/llm\_prompts/guards/commit/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/base.py                                   |       15 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/decide.py                                 |       65 |        2 |     97% |   95, 114 |
@@ -364,6 +367,7 @@
 | tests/benchmark/test\_bench\_variant.py                                  |      313 |        1 |     99% |       563 |
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |      100 |        0 |    100% |           |
+| tests/comments/test\_prefix.py                                           |       58 |        0 |    100% |           |
 | tests/conftest.py                                                        |      596 |       26 |     96% |198, 413-414, 417, 420, 423, 434, 490, 573-584, 589-591, 609-610, 624, 693-697, 819, 1056, 1096, 1106, 1294, 1321 |
 | tests/contribute/rest/test\_rest\_reads.py                               |       10 |        0 |    100% |           |
 | tests/contribute/sync/test\_sync\_failures.py                            |       35 |        0 |    100% |           |
@@ -568,7 +572,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61241** | **1281** | **98%** |           |
+| **TOTAL**                                                                | **61438** | **1285** | **98%** |           |
 
 
 ## Setup coverage badge
