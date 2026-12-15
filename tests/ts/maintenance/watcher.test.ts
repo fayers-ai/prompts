@@ -126,6 +126,8 @@ describe("maintenance watcher", () => {
 		assert.match(calls[0]!.context.systemPrompt, /frustration/);
 		assert.match(calls[1]!.context.systemPrompt, /rude/);
 		await release();
+		assert.equal(sent().length, 0);
+		await ext.fire("message_end", { message: { role: "user", content: "you did it again" } }, ext.ctx);
 		const [[message, options]] = sent();
 		assert.match(message.content, /frustration: "you did it again"/);
 		assert.equal((options as { deliverAs?: string }).deliverAs, "steer");
@@ -201,6 +203,7 @@ describe("maintenance watcher", () => {
 		await release();
 		await release();
 		assert.equal(calls.length, 1);
+		await ext.fire("message_end", { message: { role: "user", content: "you did it again" } }, ext.ctx);
 		const [[message, options], ...rest] = sent();
 		assert.equal(rest.length, 0);
 		assert.match(message.content, /frustration: "you did it again"/);

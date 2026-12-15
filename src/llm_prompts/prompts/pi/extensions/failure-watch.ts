@@ -289,12 +289,20 @@ function withoutFollowUpOnly(watcher: Watcher, found: string[]) {
 	return found.filter((line) => !hidden.some((prefix) => line.startsWith(prefix)));
 }
 
+/** Holds a finding about a queued user message until that message reaches the lead's context. `hold` returns the call to make once the finding is ready, `entered` is called with each message line that reaches the context. */
+function messageGate(deliver: () => void) {
+	const waiting = new Map<string, { asked: boolean; entered: boolean }>();
+	return {
+		hold(line: string) { const wait = { asked: false, entered: false }; waiting.set(line, wait); return () => { if (wait.entered) deliver(); else wait.asked = true; }; },
+		entered(line: string) { const wait = waiting.get(line); if (!wait) return; waiting.delete(line); if (wait.asked) deliver(); else wait.entered = true; },
+	};
+}
+
 /** Sends each lead user turn's delta in the background to each watcher that is on, one call per model, shows each call's findings in the UI, and sends them to the lead as a session message, waking an idle lead for a finding of a watcher that wakes. */
 function watchTurns(pi: ExtensionAPI) {
 	const delta: string[] = [];
 	let [userSpoke, settledSpoke, inFlight, settled, wakes, held] = [false, false, false, 0, false, false];
-	const [findings, notices]: string[][] = [[], []];
-	const budgets = watcherBudgets(pi, notices), turns = userTurns();
+	const [findings, notices]: string[][] = [[], []], budgets = watcherBudgets(pi, notices), turns = userTurns();
 	const { callsFor } = budgets, charge = turns.counted(budgets.charge), followUp = toolFollowUp(pi, budgets, registry, reportCall, () => ({ agentDir: getAgentDir(), extensions: [installedValue("watcherExtensions") ?? []].flat().map((each) => expandHome(String(each))) }));
 	watcherCommand(pi, budgets);
 
@@ -302,10 +310,11 @@ function watchTurns(pi: ExtensionAPI) {
 		const message = event.message as { role: string }, line = deltaLine(message);
 		if (message.role === "user") userSpoke = true;
 		if (line) delta.push(line);
+		if (line) gate.entered(line);
 	});
 	/** Sends the findings and notices so far as one saved session message, which a reload keeps, starting a turn when a finding wakes the lead. */
 	const takeContent = () => [watcherNote(findings.splice(0)), ...notices.splice(0)].filter(Boolean).join("\n");
-	const deliver = () => { const content = takeContent(); if (content) pi.sendMessage({ customType: "failure-watch", content, display: false }, { deliverAs: "steer", triggerTurn: wakes }); wakes = false; };
+	const gate = messageGate(() => deliver()), deliver = () => { const content = takeContent(); if (content) pi.sendMessage({ customType: "failure-watch", content, display: false }, { deliverAs: "steer", triggerTurn: wakes }); wakes = false; };
 
 	/** Keeps a watcher's finding lines, shows them in the UI and returns them. */
 	const keep = (ctx: ExtensionContext, watcher: Watcher, found: string[], fork?: string) => {
@@ -339,7 +348,7 @@ function watchTurns(pi: ExtensionAPI) {
 
 	/** Asks the user-message watchers about each user message in the background as it arrives, one message at a time so each call sees the budget the last one spent, so their findings steer the same run. */
 	let asking: Promise<unknown> = Promise.resolve(), queue = (run: () => Promise<unknown> | undefined) => { const next = asking.then(run); asking = next.catch(() => undefined); detach(() => next)(); }; forkTurns(pi, (ctx, fork, turn) => queue(() => { const calls = callsFor(ctx, turn, "turn", (watcher) => FORK_WATCHERS.has(watcher.name)); return calls.length ? ask(ctx, calls, turn, fork).then(deliver) : undefined; }));
-	pi.on("input", (event, ctx) => { const message = event.source === "extension" ? "" : deltaLine({ role: "user", content: event.text }); if (!message) return; queue(() => { const calls = callsFor(ctx, message, "user_message"); return calls.length ? ask(ctx, calls, message).then(() => (ctx.isIdle?.() ? undefined : deliver())) : undefined; }); });
+	pi.on("input", (event, ctx) => { const message = event.source === "extension" ? "" : deltaLine({ role: "user", content: event.text }); if (!message) return; queue(() => { const calls = callsFor(ctx, message, "user_message"); if (!calls.length) return undefined; const asked = ctx.isIdle?.() ? undefined : gate.hold(message); return ask(ctx, calls, message).then(() => asked?.()); }); });
 	pi.on("agent_before_settle", async (event, ctx) => {
 		[settled, settledSpoke, userSpoke] = [delta.length, settledSpoke || userSpoke, false]; const block = installedValue("yappinessWatcherBlock") === true; await check(ctx, block); const hold = block && held; held = false; if (block && !hold) deliver(); const content = hold ? takeContent() : "";
 		if (content) { wakes = false; return { entries: [...event.entries, { type: "custom_message" as const, customType: "failure-watch", content, display: false }], continue: true }; }
