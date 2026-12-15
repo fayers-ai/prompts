@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, test, vi } from "vitest";
 import { loadExtension, makeEvents, restoreMocks, useMemoryFs } from "./helpers.ts";
@@ -369,7 +370,7 @@ describe("pace event after a context drop", () => {
 		});
 		await Promise.all([ext.fire("session_start", {}, ctx), ext.runCommand("context-total", "", ctx)]);
 		await ext.fire("session_shutdown", {}, ctx);
-		assert.deepEqual(pacesAtStart, [0, 1]);
+		assert.deepEqual(pacesAtStart, [0, 0, 1]);
 	});
 });
 
@@ -400,4 +401,39 @@ describe("headless modes", () => {
 		}
 	});
 
+});
+
+describe("reload", () => {
+	const REGISTRY = Symbol.for("pi-context.registry");
+	afterAll(() => {
+		delete (globalThis as any)[REGISTRY];
+		delete (globalThis as any)[Symbol.for("llm-prompts.context-total-scans")];
+	});
+
+	test("a reload into a new extension instance of the same session does not read a finished fork's file again", async () => {
+		delete (globalThis as any)[Symbol.for("llm-prompts.context-total-scans")];
+		ext = await loadExtension("context-total", { agentDir: join(dir, "agent") });
+		const files = join(dir, "run1");
+		writeFileSync(join(files, "seed.jsonl"), assistant(1000));
+		(globalThis as any)[REGISTRY] = { withArchived: () => [{ id: "r1", name: "f", role: "worker", state: "done", files, startedAt: 1 }] };
+		const opened: string[] = [];
+		const open = (vi.isMockFunction(fs.promises.open) ? (fs.promises.open as any).getMockImplementation() : undefined) ?? fs.promises.open;
+		const spy = vi.spyOn(fs.promises, "open").mockImplementation(((file: string, ...rest: unknown[]) => (opened.push(String(file)), (open as any)(file, ...rest))) as any);
+		const ctx = ext.makeCtx({
+			mode: "tui",
+			sessionManager: { getSessionId: () => "lead", getEntries: () => [] } as any,
+			modelRegistry: { find: () => undefined } as any,
+			getContextUsage: () => undefined,
+		});
+		try {
+			await ext.fire("session_start", {}, ctx);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			await ext.fire("session_shutdown", {}, ctx);
+			ext = await loadExtension("context-total", { agentDir: join(dir, "agent") });
+			await ext.fire("session_start", { reason: "reload" }, ctx);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			await ext.fire("session_shutdown", {}, ctx);
+		} finally { spy.mockRestore(); }
+		assert.equal(opened.filter((file) => file.endsWith("seed.jsonl")).length, 1);
+	});
 });
