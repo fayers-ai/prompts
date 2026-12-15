@@ -101,7 +101,7 @@
 | src/llm\_prompts/config/migrate/afk\_ask\_limit.py                       |       59 |        3 |     95% |24, 104-105 |
 | src/llm\_prompts/config/migrate\_own\_repos.py                           |       24 |        2 |     92% |     45-46 |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      114 |        1 |     99% |       555 |
+| src/llm\_prompts/config/settings.py                                      |      114 |        1 |     99% |       569 |
 | src/llm\_prompts/config/settings\_app.py                                 |      539 |       32 |     94% |75, 105, 137-140, 150-151, 467-469, 548, 606, 610, 645, 680, 717, 724-725, 737, 746, 749, 763, 787-791, 795, 798, 821, 831-832 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -249,7 +249,7 @@
 | src/llm\_prompts/pi/cleanup/herdsman.py                                  |       19 |        0 |    100% |           |
 | src/llm\_prompts/pi/context\_settings.py                                 |       27 |        1 |     96% |       154 |
 | src/llm\_prompts/pi/extension\_factories.py                              |       12 |        0 |    100% |           |
-| src/llm\_prompts/pi/fork\_limits.py                                      |      162 |        6 |     96% |145, 197, 241, 434, 448, 472 |
+| src/llm\_prompts/pi/fork\_limits.py                                      |      162 |        6 |     96% |145, 197, 241, 438, 452, 476 |
 | src/llm\_prompts/pi/limits/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/limits/measured.py                                   |       11 |        0 |    100% |           |
 | src/llm\_prompts/pi/limits/settings\_defaults.py                         |       20 |        1 |     95% |        50 |
@@ -491,7 +491,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      276 |        1 |     99% |       324 |
 | tests/test\_install\_codex.py                                            |      287 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       61 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     1972 |        1 |     99% |      2910 |
+| tests/test\_install\_pi.py                                               |     1972 |        1 |     99% |      2914 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       23 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       71 |        4 |     94% |26, 57, 96, 126 |
