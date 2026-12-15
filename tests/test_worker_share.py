@@ -186,6 +186,29 @@ def test_a_stream_on_a_non_blocking_pipe_writes_past_a_full_buffer() -> None:
 
 
 @pytest.mark.real_io
+def test_a_pytest_run_with_piped_output_prints_its_summary() -> None:
+    ran = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:testmon",
+            "-p",
+            "no:cacheprovider",
+            "tests/slot/test_run_slot.py::test_a_taken_slot_frees_up_when_its_holder_closes",
+        ],
+        cwd=Path(__file__).parent.parent,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert "1 passed" in ran.stdout
+
+
+@pytest.mark.real_io
 def test_runs_under_different_tmpdirs_share_one_run_dir(tmp_path: Path) -> None:
     code = "import worker_share; print(worker_share.RUN_DIR)"
     dirs = set()

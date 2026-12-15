@@ -173,10 +173,10 @@ class _BlockingFdWriter(io.RawIOBase):
 
 
 def blocking_stdio(stream: TextIO) -> TextIO:
-    """Return a stream on the same descriptor that waits out EAGAIN instead of raising BlockingIOError."""
+    """Return a line-buffered stream on the same descriptor that waits out EAGAIN instead of raising BlockingIOError."""
     return io.TextIOWrapper(
         io.BufferedWriter(_BlockingFdWriter(stream.fileno())),
         encoding=stream.encoding,
         errors=stream.errors,
-        line_buffering=bool(stream.line_buffering),
+        line_buffering=True,
     )
