@@ -139,12 +139,12 @@ describe("fork tool", () => {
 
 		test("refuses when the variants file is missing", async () => {
 			fs.rmSync(path.join(agentDir, "agent-role-variants.json"));
-			assert.match(await refused({ agent: "worker" }), /agent-role-variants\.json.*llm-prompts update/);
+			assert.match(await refused({ agent: "worker" }), /agent-role-variants\.json.*fai-prompts update/);
 		});
 
 		test("refuses when the role's agent file is missing", async () => {
 			fs.rmSync(path.join(agentDir, "agents", "worker.md"));
-			assert.match(await refused({ agent: "worker" }), /agents\/worker\.md.*llm-prompts update/);
+			assert.match(await refused({ agent: "worker" }), /agents\/worker\.md.*fai-prompts update/);
 		});
 
 		test("loads the skills the agent file lists, from the skills directory or an installed package", async () => {
@@ -162,7 +162,7 @@ describe("fork tool", () => {
 
 		test("refuses when the role's agent file has no excludeTools line", async () => {
 			fs.writeFileSync(path.join(agentDir, "agents", "worker.md"), "---\nname: worker\n---\n");
-			assert.match(await refused({ agent: "worker" }), /excludeTools line in agents\/worker\.md.*llm-prompts update/);
+			assert.match(await refused({ agent: "worker" }), /excludeTools line in agents\/worker\.md.*fai-prompts update/);
 		});
 	});
 

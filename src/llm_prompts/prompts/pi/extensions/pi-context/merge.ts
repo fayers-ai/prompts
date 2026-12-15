@@ -132,10 +132,10 @@ async function freeForkName(repo: string, dirs: string, name: string): Promise<s
 	}
 }
 
-/** The trailer `llm-prompts contribute sync` puts on each copy of a worktree branch it adds to main. */
+/** The trailer `fai-prompts contribute sync` puts on each copy of a worktree branch it adds to main. */
 const COPY_TRAILER = "Contribute-Copy";
 
-/** The file where `llm-prompts contribute` records its worktree branches. */
+/** The file where `fai-prompts contribute` records its worktree branches. */
 const contributeRecord = () =>
 	process.env.LLM_PROMPTS_CONTRIBUTE_RECORD ||
 	path.join(process.env.LLM_PROMPTS_HOME ? path.join(expandHome(process.env.LLM_PROMPTS_HOME), "llm-prompts", "data") : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "llm-prompts"), "contribute-worktrees.json");

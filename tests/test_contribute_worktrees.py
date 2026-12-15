@@ -333,7 +333,7 @@ def test_recording_a_branch_names_the_sync_command_that_publishes_it(
 
     project.run(branch="feat/a")
 
-    assert "llm-prompts contribute sync --tool tool --ready feat/a" in (
+    assert "fai-prompts contribute sync --tool tool --ready feat/a" in (
         capsys.readouterr().out
     )
 
@@ -369,7 +369,7 @@ def test_editing_an_unrecorded_branch_fails(
     assert project.run(ready="feat/zzz") == 1
 
     assert (
-        "feat/zzz: not recorded. Record it with: llm-prompts contribute sync --rescan"
+        "feat/zzz: not recorded. Record it with: fai-prompts contribute sync --rescan"
         in capsys.readouterr().out
     )
 
@@ -639,7 +639,7 @@ def recording_test_command(project: Project, returncode: int) -> tuple[str, Path
 
 
 def run_update(project: Project, exit_code: int | None = None) -> Any:
-    """Run ``llm-prompts update`` with only the copying of recorded worktrees real, and return the install mock.
+    """Run ``fai-prompts update`` with only the copying of recorded worktrees real, and return the install mock.
 
     Args:
         project: The project whose sources the update pulls.
@@ -2279,7 +2279,7 @@ def test_a_pr_create_on_an_unindexed_branch_is_retried_then_names_the_pushed_bra
     assert project.remote_branches() == [_remote("feat/a")]
     message = (
         f"feat/a: pushed origin/{_remote('feat/a')}, but no PR opened (GraphQL: Head sha can't be blank)."
-        " Retry with `llm-prompts contribute sync --tool tool --apply --only feat/a`, or delete the branch"
+        " Retry with `fai-prompts contribute sync --tool tool --apply --only feat/a`, or delete the branch"
         f" with `git push origin --delete {_remote('feat/a')}`"
     )
     assert (message in capsys.readouterr().out) is bool(status)
@@ -2459,7 +2459,7 @@ def test_a_worktree_without_a_why_is_not_opened_and_the_others_still_sync(
     assert create[create.index("--head") + 1] == _remote("feat/b")
     assert (
         "feat/a: not opened, PR section Why is empty. Set Why with: "
-        'llm-prompts contribute sync --tool tool --why feat/a "<why>"'
+        'fai-prompts contribute sync --tool tool --why feat/a "<why>"'
     ) in capsys.readouterr().out
 
 
@@ -2520,7 +2520,7 @@ def test_an_open_pr_with_an_empty_why_is_filled_from_the_record_or_left_alone_an
     assert pr_body(project, 100) == empty
     assert (
         "feat/a: PR #100 body left as it is, PR section Why is empty. Set Why with: "
-        'llm-prompts contribute sync --tool tool --why feat/a "<why>"'
+        'fai-prompts contribute sync --tool tool --why feat/a "<why>"'
     ) in capsys.readouterr().out
 
     project.run(why=("feat/a", WHY))
@@ -2532,7 +2532,7 @@ def test_an_open_pr_with_an_empty_why_is_filled_from_the_record_or_left_alone_an
 def test_empty_sections_message_suggests_only_the_relevant_flag() -> None:
     assert empty_sections_message(["What", "Why"], "tool", "feat/a") == (
         "PR sections What and Why are empty. Set Why with: "
-        'llm-prompts contribute sync --tool tool --why feat/a "<why>"'
+        'fai-prompts contribute sync --tool tool --why feat/a "<why>"'
     )
 
 
@@ -2658,7 +2658,7 @@ def test_a_push_to_a_ready_pr_says_it_is_a_draft_until_readied(
 
     out = capsys.readouterr().out
     assert "now a draft" in out
-    assert "llm-prompts contribute ready 100 --tool " in out
+    assert "fai-prompts contribute ready 100 --tool " in out
 
 
 def test_a_push_to_a_labelled_ready_pr_without_a_review_receipt_is_not_readied(
@@ -2749,7 +2749,7 @@ def test_an_unreviewed_sync_names_the_command_that_readies_its_draft(
 
     out = capsys.readouterr().out
     assert "feat/a: pushed, opened draft PR #100" in out
-    assert "llm-prompts contribute ready 100 --tool " in out
+    assert "fai-prompts contribute ready 100 --tool " in out
 
 
 @pytest.mark.parametrize("is_draft", [True, False])

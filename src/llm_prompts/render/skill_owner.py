@@ -1,4 +1,4 @@
-"""Mark the skill directories llm-prompts installs, and remove the marked ones it no longer installs."""
+"""Mark the skill directories fai-prompts installs, and remove the marked ones it no longer installs."""
 
 import json
 import shutil
@@ -85,7 +85,7 @@ def write_commands(
 
 
 def claim(dest: Path, managed: set[str]) -> None:
-    """Mark ``dest`` as a skill directory llm-prompts installed, and add it to ``managed``.
+    """Mark ``dest`` as a skill directory fai-prompts installed, and add it to ``managed``.
 
     The marker holds the directory name, so a copy under another name is not claimed.
     """
@@ -101,7 +101,7 @@ def prune(
     record_change: Callable[[str, str, str], None],
     enabled: bool,
 ) -> None:
-    """Remove each skill directory in ``skills_dir`` llm-prompts installed but no longer manages.
+    """Remove each skill directory in ``skills_dir`` fai-prompts installed but no longer manages.
 
     Args:
         skills_dir: Directory holding the installed skills.

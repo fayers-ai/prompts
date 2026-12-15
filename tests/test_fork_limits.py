@@ -23,7 +23,7 @@ from llm_prompts.tools.repos import OWNER, REPO_NAMES
 ISSUE_REPOS = [f"{OWNER}/{name}" for name in REPO_NAMES]
 CONTRIBUTE = {
     "repos": ISSUE_REPOS,
-    "ready": "llm-prompts contribute ready --repo {repo} --tier <tier> {number}",
+    "ready": "fai-prompts contribute ready --repo {repo} --tier <tier> {number}",
 }
 
 
@@ -287,11 +287,6 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "maxGrownFileLines": 440,
         "contribute": CONTRIBUTE,
         "branchTypes": DEFAULT_BRANCH_TYPES,
-        "compactTurns": 300,
-        "compactMinutes": 120,
-        "cacheCompactTokens": 150000,
-        "cacheCompactMinutes": 0,
-        "compactTokens": 300000,
         **PI_FORK_DEFAULTS,
     }
 

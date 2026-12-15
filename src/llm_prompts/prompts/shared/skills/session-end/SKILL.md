@@ -50,7 +50,7 @@ Before you end the session or {{TOOL_COMPLETE}}, work through this checklist:
    Base it on step 4, limited to the current or related effort. Do NOT trigger on the broad cross-project backlog.
    Skip if no such work remains, or a `HANDOFF.md` was already written this session, or arrived here from `handoff`.
 6. **Suggest contributing local changes.**
-   Where this session edited installed rules, skills or prompt sources, SHOULD run `llm-prompts contribute list`.
+   Where this session edited installed rules, skills or prompt sources, SHOULD run `fai-prompts contribute list`.
    If it shows anything worth contributing, point the user at the `llm-prompts` skill's `contribute.md` - MUST NOT run it yourself.
 
 Then give the user a few bullets of concrete outcomes (what changed, was decided or fixed), not a replay of the checklist or tool calls.

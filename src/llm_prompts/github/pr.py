@@ -1,4 +1,4 @@
-"""`llm-prompts contribute ready --wait`: take a pull request through size, review, main sync and ready."""
+"""`fai-prompts contribute ready --wait`: take a pull request through size, review, main sync and ready."""
 
 from __future__ import annotations
 

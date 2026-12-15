@@ -25,7 +25,7 @@ const CALL_CHARS = 40;
 const WIDGET_KEY = "pi-context-forks";
 const COLLAPSE_SHORTCUT = "ctrl+shift+b";
 const SNIPPET = 60;
-const WATCH_COMMAND = /\bllm-prompts watch\b/;
+const WATCH_COMMAND = /\b(?:fai|llm)-prompts watch\b/;
 const showsUi = (ctx: Pick<ExtensionContext, "hasUI">): boolean => ctx.hasUI && !process.env.PI_CONTEXT_CHILD;
 const CLOCK_MS = 1000;
 /** The most fork rows, not counting the header and summary rows, the widget draws before it collapses to one summary line on its own. */
@@ -165,7 +165,7 @@ export class LiveView {
 		return streaming ? [streaming] : [];
 	}
 
-	/** The turns a live fork's child took, its last tool call, its slowest finished steps (at least a minute, longest first), whether an `llm-prompts watch` call is still running, and the context size and end time of its last request. */
+	/** The turns a live fork's child took, its last tool call, its slowest finished steps (at least a minute, longest first), whether an `fai-prompts watch` call is still running, and the context size and end time of its last request. */
 	progress(runId: string): { turns: number; lastCall?: string; watching: boolean; context?: number; lastRequestAt?: number; slowest?: { call: string; ms: number }[] } {
 		const { turns, lastCall, watches, usage, lastRequestAt, slowest } = this.activity.get(runId) ?? { turns: 0 };
 		return { turns, lastCall, watching: Boolean(watches?.size), context: usage?.context, lastRequestAt, slowest };

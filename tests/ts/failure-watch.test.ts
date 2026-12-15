@@ -110,8 +110,8 @@ describe("failure-watch", () => {
 
 	test("ignores a guard block or refusal that names a command or skill to run", async () => {
 		const { ext, note } = await load(true);
-		await ext.fire("tool_result", failed("codemode", "Error: MUST NOT use `gh` to ready a PR in acme/widgets. MUST run `llm-prompts contribute ready 12`."));
-		await ext.fire("tool_result", bash("llm-prompts contribute ready 12", "not marked ready (blocked by MUST run the pr-review skill on the diff)\n\nCommand exited with code 1"));
+		await ext.fire("tool_result", failed("codemode", "Error: MUST NOT use `gh` to ready a PR in acme/widgets. MUST run `fai-prompts contribute ready 12`."));
+		await ext.fire("tool_result", bash("fai-prompts contribute ready 12", "not marked ready (blocked by MUST run the pr-review skill on the diff)\n\nCommand exited with code 1"));
 		await ext.fire("tool_result", failed("codemode", "Error: blocked. MUST use the `git-usage/tidy.md` skill part"));
 		assert.equal(await note(), undefined);
 		await ext.fire("tool_result", failed("codemode", "Error: MUST NOT write outside the worktree"));
@@ -218,15 +218,15 @@ describe("failure-watch", () => {
 
 	test("a fork that owns a failure covers its class, so a later failure of it needs no action", async () => {
 		const { ext, note } = await load(true);
-		const ready = (state: string) => bash("llm-prompts contribute ready --tier agent 1599", `#1599: not marked ready (CI is ${state})\n\nCommand exited with code 1`);
+		const ready = (state: string) => bash("fai-prompts contribute ready --tier agent 1599", `#1599: not marked ready (CI is ${state})\n\nCommand exited with code 1`);
 		await ext.fire("tool_result", ready("pending"));
-		await ext.fire("tool_result", ok("fork_steer", { name: "ready-wait", message: "also handle bash[llm-prompts] exit 1" }));
+		await ext.fire("tool_result", ok("fork_steer", { name: "ready-wait", message: "also handle bash[fai-prompts] exit 1" }));
 		const first = await note();
-		assert.match(first!, /bash\[llm-prompts\] exit 1 \(x1\), covered/);
+		assert.match(first!, /bash\[fai-prompts\] exit 1 \(x1\), covered/);
 		assert.doesNotMatch(first!, /NEW|MUST/);
 		await ext.fire("tool_result", ready("fail"));
 		const later = await note();
-		assert.match(later!, /bash\[llm-prompts\] exit 1 \(x1\), covered/);
+		assert.match(later!, /bash\[fai-prompts\] exit 1 \(x1\), covered/);
 		assert.doesNotMatch(later!, /MUST/);
 	});
 

@@ -28,12 +28,14 @@ DENIED: tuple[tuple[re.Pattern[str], str], ...] = (
         "mcp-memory restart, setup-service, stop and start are blocked in the benchmark.",
     ),
     (
-        re.compile(r"\bllm-prompts\s+(?:update|setup|setup-service|uninstall)\b"),
-        "llm-prompts update, setup, setup-service and uninstall are blocked in the benchmark.",
+        re.compile(
+            r"\b(?:fai|llm)-prompts\s+(?:update|setup|setup-service|uninstall)\b"
+        ),
+        "fai-prompts update, setup, setup-service and uninstall are blocked in the benchmark.",
     ),
     (
-        re.compile(r"\bllm-prompts\s+install\b(?![^;&|\n]*--root)"),
-        "llm-prompts install without --root is blocked in the benchmark.",
+        re.compile(r"\b(?:fai|llm)-prompts\s+install\b(?![^;&|\n]*--root)"),
+        "fai-prompts install without --root is blocked in the benchmark.",
     ),
 )
 

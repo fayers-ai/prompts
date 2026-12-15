@@ -99,7 +99,7 @@ def _record_branch(
     if checkout is None:
         raise LookupError(f"{branch}: no worktree has this branch checked out")
     entries.append(WorktreeEntry(key, branch, str(checkout.path), None, None, None))
-    return f"{branch}: recorded, local only until: llm-prompts contribute sync --tool {tool} --ready {branch}"
+    return f"{branch}: recorded, local only until: fai-prompts contribute sync --tool {tool} --ready {branch}"
 
 
 def _entry_edit(

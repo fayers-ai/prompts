@@ -71,7 +71,7 @@ A subagent MUST NOT run `afk`.
 
 ## llm-prompts
 
-You MUST load the `llm-prompts` skill and follow its `setup.md` before running `llm-prompts setup`, `update` or `install` or changing its config.
+You MUST load the `llm-prompts` skill and follow its `setup.md` before running `fai-prompts setup`, `update` or `install` or changing its config.
 
 ## Issues
 

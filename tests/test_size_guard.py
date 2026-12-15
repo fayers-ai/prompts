@@ -347,4 +347,4 @@ class TestSkillParts:
 
 def test_template_failure_tells_to_update_an_older_install() -> None:
     violation = Violation(TEMPLATE_RENDERS, "pi", "a.md", False, True, Path("a.md"))
-    assert "llm-prompts update" in format_report([violation])
+    assert "fai-prompts update" in format_report([violation])

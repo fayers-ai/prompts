@@ -1,6 +1,6 @@
 # Reference
 
-`llm-prompts --help` lists every command, and `llm-prompts <command> --help` lists its flags and defaults.
+`fai-prompts --help` lists every command, and `fai-prompts <command> --help` lists its flags and defaults.
 
 - `install` sets up a new agent. `update` applies changes to installed agents.
 - `install` runs `setup` first. `--no-update` skips it.
@@ -26,7 +26,7 @@
 - With `design.adr_review` on, `contribute ready` forces `review:human` on a PR that changes a file under `docs/adr/`.
 - `contribute ready`, and `contribute sync --apply` for a `--reviewed` branch, post the `local-review` success status on the PR head when a clean pr-review covers the head's diff. In a pi session, or a shell that pi started, `contribute ready` refuses a PR without one, unless `require_local_review = false` under `[reviews]`. Elsewhere, or with that setting off, it warns that a `review:agent` PR without one needs a human.
 - `contribute ready --repo OWNER/NAME` readies a PR in a repo that is not a configured tool, such as the CI repo. `contribute update --repo OWNER/NAME` rebases that repo's PRs from a checkout of it.
-- `contribute ready N --wait` first checks the size of the PR's prompts, reviews and fixes it, rebases it onto main, then readies the PR. It stops at the first failing step. A pending CI does not stop it, and the message names the `llm-prompts watch gh-pr --repo OWNER/NAME N --until ci` command.
+- `contribute ready N --wait` first checks the size of the PR's prompts, reviews and fixes it, rebases it onto main, then readies the PR. It stops at the first failing step. A pending CI does not stop it, and the message names the `fai-prompts watch gh-pr --repo OWNER/NAME N --until ci` command.
 - `contribute ready N [N...] --undo` takes each PR out of the merge queue, turns its auto-merge off and makes it a draft. It needs no `--tier`.
 - `contribute open --repo OWNER/NAME --why TEXT` pushes the current branch of a checkout of that repo and opens its draft PR from the repo's PR template. It needs a clean pr-review of the branch and a body that passes the template check. Each `--closes N` adds `Closes #N` under Issues.
 - `contribute sync --apply` deletes unrecorded `<login>/` branches that no worktree has checked out, rebases or bisects and whose own commits are on `origin/main`, `backup/` branches on `origin/main` that have not moved for 7 days, and the `refs/remotes/pr/` refs that no remote fetches. Without `--apply` it counts them and names the first few. A `--branch` run skips this.
@@ -49,13 +49,13 @@
 
 ## Config
 
-Files live in the `llm-prompts` folder of `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, `$XDG_STATE_HOME` and `$XDG_CACHE_HOME`, else of `~/.config`, `~/.local/share`, `~/.local/state` and `~/.cache`. `<config>` is the first of these. With `$LLM_PROMPTS_HOME` set, they live in `$LLM_PROMPTS_HOME/llm-prompts/{config,data,state,cache}`. With `--root DIR`, the default folders sit under `DIR`.
+Files live in the `fai-prompts` folder of `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, `$XDG_STATE_HOME` and `$XDG_CACHE_HOME`, else of `~/.config`, `~/.local/share`, `~/.local/state` and `~/.cache`. `<config>` is the first of these. With `$LLM_PROMPTS_HOME` set, they live in `$LLM_PROMPTS_HOME/llm-prompts/{config,data,state,cache}`. With `--root DIR`, the default folders sit under `DIR`.
 
-`llm-prompts update` moves each tool's files from `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}` into its current folders. A file already in the current folder stays, and so does its old copy. SQLite databases, and folders holding one, stay. `mcp-memory utils migrate-db` moves the memory database from there, unless the current memory database already exists. A failed move makes the update exit non-zero. Nothing moves with `$LLM_PROMPTS_HOME` or `--root`.
+`fai-prompts update` moves each tool's files from `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}` into its current folders. A file already in the current folder stays, and so does its old copy. SQLite databases, and folders holding one, stay. `mcp-memory utils migrate-db` moves the memory database from there, unless the current memory database already exists. A failed move makes the update exit non-zero. Nothing moves with `$LLM_PROMPTS_HOME` or `--root`.
 
-`llm-prompts settings get TABLE.KEY` prints a setting's value, else its default. `llm-prompts settings set TABLE.KEY=VALUE` writes one setting to the config file and keeps its other content. After a `set`, run `llm-prompts update` to apply it.
+`fai-prompts settings get TABLE.KEY` prints a setting's value, else its default. `fai-prompts settings set TABLE.KEY=VALUE` writes one setting to the config file and keeps its other content. After a `set`, run `fai-prompts update` to apply it.
 
-`llm-prompts settings --check` also lists files that llm-prompts, cline-hooks and mcp-memory left at their old paths, such as `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}`. Nothing reads them. The command deletes none of them.
+`fai-prompts settings --check` also lists files that llm-prompts, cline-hooks and mcp-memory left at their old paths, such as `~/.local/share/llm-prompts/<tool>/{config,data,state,cache}`. Nothing reads them. The command deletes none of them.
 
 `<config>/internal-names.txt`, `<config>/internal-sources.txt` and each overlay's `internal-names.txt` list names that must not reach a public remote, one per line. A name in `internal-sources.txt` shorter than 4 characters is skipped. `CommitGuard` blocks a push or a gh call that sends one. See [pi.md](pi.md).
 
@@ -80,14 +80,14 @@ extras = ["semantic"]  # optional: install the tool with these package extras
 - When a source, a plugin or the tool env cannot update, `update` keeps it at its installed version and updates the rest. It then prints `Updated except:` with each cause and exits 3.
 - When a reinstall leaves the tools unable to start or missing a script, `setup` and `update` put back the previous install. While they reinstall, the tool scripts, such as `cline-hook`, run that previous install. If an update is killed before it ends, run `llm-prompts-recover` to put it back.
 - `test` runs after `update` changes a local main. A failure or a timeout only prints a warning with how to undo it.
-- `llm-prompts settings --check` prints every key with its default and the telemetry install id.
-- `llm-prompts settings --id` prints only the telemetry install id, for scripts. With no id yet, it prints nothing and exits 1.
-- `llm-prompts settings` runs full screen in the terminal's own text and background colours and shows the settings as one list, with each `reviews.repos` repo, each `projects` path with its per-project settings, and each `[[tools]]` and `[[plugins]]` entry on its own lines. A per-project setting left empty shows the global value. Enter switches a true/false setting or edits a value. A list is written as a TOML array or as names split by commas or spaces. `a` adds a repo, a path or an entry. `d` resets a value or removes a repo, a path or an entry. shift+up and shift+down move an entry. ctrl+s reviews and saves.
-- `llm-prompts settings` also shows and edits the settings of cline-hooks and mcp-memory, and saves each to that tool's own config file. A tool lists its settings through an `llm_prompts.settings` entry point named after it. That entry point returns `{"config_file": ..., "schema": ...}`, where `schema` is the JSON schema of its settings. A tool without one shows `<tool>: update it to show its settings`. It edits top-level booleans, numbers, strings and lists of those, with list items separated by commas or written as a TOML array. It shows a table or a field of several types as not editable here, and marks a file value its schema rejects as invalid.
+- `fai-prompts settings --check` prints every key with its default and the telemetry install id.
+- `fai-prompts settings --id` prints only the telemetry install id, for scripts. With no id yet, it prints nothing and exits 1.
+- `fai-prompts settings` runs full screen in the terminal's own text and background colours and shows the settings as one list, with each `reviews.repos` repo, each `projects` path with its per-project settings, and each `[[tools]]` and `[[plugins]]` entry on its own lines. A per-project setting left empty shows the global value. Enter switches a true/false setting or edits a value. A list is written as a TOML array or as names split by commas or spaces. `a` adds a repo, a path or an entry. `d` resets a value or removes a repo, a path or an entry. shift+up and shift+down move an entry. ctrl+s reviews and saves.
+- `fai-prompts settings` also shows and edits the settings of cline-hooks and mcp-memory, and saves each to that tool's own config file. A tool lists its settings through an `llm_prompts.settings` entry point named after it. That entry point returns `{"config_file": ..., "schema": ...}`, where `schema` is the JSON schema of its settings. A tool without one shows `<tool>: update it to show its settings`. It edits top-level booleans, numbers, strings and lists of those, with list items separated by commas or written as a TOML array. It shows a table or a field of several types as not editable here, and marks a file value its schema rejects as invalid.
 
 ### Automatic updates
 
-At session start, llm-prompts runs `llm-prompts update` in the background when updates exist, and logs to `auto-update.log` in the data dir. The log names each held checkout, and a blocked run adds one line naming what blocked it and why, unless another update or update check is running. Only the latest blocked line stays. It syncs local commits and edits the way `llm-prompts update` does. It holds a local checkout a live session uses, but not one whose session works in a linked worktree of it, and a plugin checkout with unpushed commits or edits, at its installed version, and the others still update. The start-up note names each held source. A source whose update check failed stays at its installed version, and the others still update. A held tool reinstalls at its installed commit. A run that would fetch a held git dependency, or a held tool with no installed commit, keeps the tool env at its installed version. Reload the session when it finishes. Turn it off with:
+At session start, llm-prompts runs `fai-prompts update` in the background when updates exist, and logs to `auto-update.log` in the data dir. The log names each held checkout, and a blocked run adds one line naming what blocked it and why, unless another update or update check is running. Only the latest blocked line stays. It syncs local commits and edits the way `fai-prompts update` does. It holds a local checkout a live session uses, but not one whose session works in a linked worktree of it, and a plugin checkout with unpushed commits or edits, at its installed version, and the others still update. The start-up note names each held source. A source whose update check failed stays at its installed version, and the others still update. A held tool reinstalls at its installed commit. A run that would fetch a held git dependency, or a held tool with no installed commit, keeps the tool env at its installed version. Reload the session when it finishes. Turn it off with:
 
 ```toml
 [update]
@@ -143,7 +143,7 @@ A new file over `max_file_lines` is flagged. An existing file may grow up to 10%
 
 ### Per-directory settings
 
-A `[projects."<path>".<table>]` table overrides these settings for every file and folder under `<path>`: `max_in_flight` under `[reviews]`, every `[quality]` setting, and `max_in_flight` under `[work]`. The path is absolute or starts with `~`. Where keys nest, the longest one wins. A file in a linked git worktree uses the keys of the same place in its primary checkout. The work cap and the review limit use the session's or command's folder. A file check uses the file's own path, and the test-ratio check and `agent_gate` use the repo's top level. `[projects]` ranks above `[reviews.repos]` and `[quality.repos]`, which rank above the global value. Pi reads the work cap and `max_file_lines` per folder after `llm-prompts update`:
+A `[projects."<path>".<table>]` table overrides these settings for every file and folder under `<path>`: `max_in_flight` under `[reviews]`, every `[quality]` setting, and `max_in_flight` under `[work]`. The path is absolute or starts with `~`. Where keys nest, the longest one wins. A file in a linked git worktree uses the keys of the same place in its primary checkout. The work cap and the review limit use the session's or command's folder. A file check uses the file's own path, and the test-ratio check and `agent_gate` use the repo's top level. `[projects]` ranks above `[reviews.repos]` and `[quality.repos]`, which rank above the global value. Pi reads the work cap and `max_file_lines` per folder after `fai-prompts update`:
 
 ```toml
 [projects."~/git/repo".work]
@@ -275,7 +275,7 @@ The maintenance and memory watchers also check each fork's turns from the lead s
 
 In pi, each watcher's findings also show as a notice in the UI when they arrive. `/watcher` shows each watcher's state, spend and recent findings, which a reload keeps.
 
-To add a watcher, add a `[[watcher.custom]]` table, then a `[[watcher.custom.findings]]` table for each finding it flags. A finding's `name` is a name you choose, and its `look_for` says what the watcher looks for. A finding shows as its name with spaces, such as `forgot instruction`. A `[watcher.custom.flags]` table that maps each finding name to its `look_for` text also works, but an entry must not have both. `scope = "lead"` (the default) watches every pi lead session, and `"maintenance"` only maintenance mode. `trigger = "turn"` (the default) sends the watcher each finished turn, and `"user_message"` sends it each user message as the user sends it. A `user_message` watcher runs in the background, and its findings reach the agent as a note in that same run. `model` and `budget_usd` work like the built-in ones. `enabled = false` turns it off. `session_entry` saves its findings in the pi session as an entry of that custom type, in the memory watcher's shape. Watchers on the same model share one call per turn, unless a watcher sets `isolate = true`, which gives it its own call. A shared call whose reply is not valid JSON is asked again once for each watcher alone. `context` lists the names of context sources, which an extension registers. Built in: `work-asks` (open asks of this repo's sessions), `forks` (live forks and the asks they staff), and `memory-tasks` (open memory tasks). Also built in: `github-issues` (open issues of the GitHub repos that `own_repos` under `[work]` lists with no glob) and `tracked-projects` (the session folder's memory project, when a pattern of `own_repos` under `[work]` matches it). A pattern may match its `origin` repo, its `origin` `host/path` or its own name. The `fai` mod has no `work-asks` or `tracked-projects`. Before each call, the sources a watcher names add a "Known work" block to the prompt. A source that fails or takes over 300 ms adds nothing, and a name with no source shows in `/watcher`. `llm-prompts settings` reports a malformed entry:
+To add a watcher, add a `[[watcher.custom]]` table, then a `[[watcher.custom.findings]]` table for each finding it flags. A finding's `name` is a name you choose, and its `look_for` says what the watcher looks for. A finding shows as its name with spaces, such as `forgot instruction`. A `[watcher.custom.flags]` table that maps each finding name to its `look_for` text also works, but an entry must not have both. `scope = "lead"` (the default) watches every pi lead session, and `"maintenance"` only maintenance mode. `trigger = "turn"` (the default) sends the watcher each finished turn, and `"user_message"` sends it each user message as the user sends it. A `user_message` watcher runs in the background, and its findings reach the agent as a note in that same run. `model` and `budget_usd` work like the built-in ones. `enabled = false` turns it off. `session_entry` saves its findings in the pi session as an entry of that custom type, in the memory watcher's shape. Watchers on the same model share one call per turn, unless a watcher sets `isolate = true`, which gives it its own call. A shared call whose reply is not valid JSON is asked again once for each watcher alone. `context` lists the names of context sources, which an extension registers. Built in: `work-asks` (open asks of this repo's sessions), `forks` (live forks and the asks they staff), and `memory-tasks` (open memory tasks). Also built in: `github-issues` (open issues of the GitHub repos that `own_repos` under `[work]` lists with no glob) and `tracked-projects` (the session folder's memory project, when a pattern of `own_repos` under `[work]` matches it). A pattern may match its `origin` repo, its `origin` `host/path` or its own name. The `fai` mod has no `work-asks` or `tracked-projects`. Before each call, the sources a watcher names add a "Known work" block to the prompt. A source that fails or takes over 300 ms adds nothing, and a name with no source shows in `/watcher`. `fai-prompts settings` reports a malformed entry:
 
 ```toml
 [[watcher.custom]]
@@ -395,7 +395,7 @@ claude_plugin_skills = false
 
 ### Collapsed turns in pi
 
-Pi folds the tool rows between two messages behind a one-line summary above them, as soon as the next message appears. The summary shows the tool count, duration and context growth over the folded calls (default off). User messages and replies stay shown. Running tool rows show only their call line. Thinking text and text written before a tool call are hidden. Ctrl+O, or a click on the summary line in fullscreen mode, expands them. Failed tool rows stay shown. Turn it on, then run `llm-prompts update`:
+Pi folds the tool rows between two messages behind a one-line summary above them, as soon as the next message appears. The summary shows the tool count, duration and context growth over the folded calls (default off). User messages and replies stay shown. Running tool rows show only their call line. Thinking text and text written before a tool call are hidden. Ctrl+O, or a click on the summary line in fullscreen mode, expands them. Failed tool rows stay shown. Turn it on, then run `fai-prompts update`:
 
 ```toml
 [pi]
@@ -425,7 +425,7 @@ mods = false
 code_mode = true
 ```
 
-Run `llm-prompts update` after editing the file by hand. `llm-prompts settings` runs it for you.
+Run `fai-prompts update` after editing the file by hand. `fai-prompts settings` runs it for you.
 
 ### Plugins
 
@@ -473,7 +473,7 @@ An overlay rule or workflow replaces the core one. Skill files add to the core s
 Kiro needs an agent config that points at the installed files:
 
 ```bash
-llm-prompts install kiro --agent-config ~/.kiro/agents/my-agent.json
+fai-prompts install kiro --agent-config ~/.kiro/agents/my-agent.json
 ```
 
 This adds the steering files and skills. When cline-hooks and mcp-memory are installed, it also adds the hooks, the memory server and auto-approval for the memory tools. To start from scratch, create the file with `{"name": "my-agent", "description": "My agent", "tools": ["*"]}` first.

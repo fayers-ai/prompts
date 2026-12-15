@@ -60,6 +60,6 @@ MAY use it to confirm repos are clean before ending a session:
 uv run --script "{{SKILL_DIR}}/check_repos.py" [--workspace <path>]
 ```
 
-MUST pass `--workspace` once per extra touched repo root (default: cwd). It auto-adds prompt/skill source repos (via `llm-prompts source <agent>`).
+MUST pass `--workspace` once per extra touched repo root (default: cwd). It auto-adds prompt/skill source repos (via `fai-prompts source <agent>`).
 Prints JSON (`repos` of `{path, uncommitted, unpushed, no_upstream}`, plus `clean`), exiting non-zero if anything but `no_upstream` is outstanding.
 MUST commit `uncommitted` entries. MUST report `unpushed` entries to the user. MUST investigate any repo's `error` first.

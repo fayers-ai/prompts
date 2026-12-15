@@ -51,12 +51,12 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
         if manifest.pop(name, None) is not None:
             log(
                 "warn",
-                f"[{name}] no longer supported. Run `llm-prompts uninstall {name}`.",
+                f"[{name}] no longer supported. Run `fai-prompts uninstall {name}`.",
             )
     if not manifest:
         raise ExitReason(
             "no_installed_agents",
-            "No installed agents found. Run `llm-prompts install <agent>` first.",
+            "No installed agents found. Run `fai-prompts install <agent>` first.",
         )
 
     from llm_prompts.install import (

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from .contribute.open_queue import QueuedOpen
     from .contribute import BodyReport
 
-READY_EXAMPLE = "llm-prompts contribute ready <number> --tool NAME --tier agent --wait"
+READY_EXAMPLE = "fai-prompts contribute ready <number> --tool NAME --tier agent --wait"
 
 
 def repo_slug(value: str) -> str:

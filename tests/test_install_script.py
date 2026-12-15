@@ -1,4 +1,4 @@
-"""Tests for install.sh, run with stub uv and llm-prompts commands."""
+"""Tests for install.sh, run with stub uv and fai-prompts commands."""
 
 from __future__ import annotations
 
@@ -24,12 +24,12 @@ if [ "$*" = "tool dir --bin" ]; then
 fi
 rm -f "$HOME/broken"
 if [ -e "$HOME/lands-on-path" ]; then
-    cp "$HOME/llm-prompts-stub" "$HOME/bin/llm-prompts"
+    cp "$HOME/fai-prompts-stub" "$HOME/bin/fai-prompts"
 fi
 """
 
 _LLM_PROMPTS = """#!/bin/sh
-echo "llm-prompts $*" >> "$HOME/calls"
+echo "fai-prompts $*" >> "$HOME/calls"
 if [ "$1" = "--version" ] && [ -e "$HOME/broken" ]; then
     exit 1
 fi
@@ -77,10 +77,10 @@ def _publish(remotes: Path, repo: str) -> str:
 
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
-    """Return a home with stub uv and llm-prompts commands, and a local remote per tool."""
+    """Return a home with stub uv and fai-prompts commands, and a local remote per tool."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for name, body in {"uv": _UV, "llm-prompts": _LLM_PROMPTS}.items():
+    for name, body in {"uv": _UV, "fai-prompts": _LLM_PROMPTS}.items():
         (bin_dir / name).write_text(body)
         (bin_dir / name).chmod(0o755)
     releases = {
@@ -100,8 +100,8 @@ def _registry() -> list[dict[str, str]]:
 
 @pytest.fixture
 def fresh(home: Path) -> Path:
-    """Return a home where llm-prompts is not installed yet."""
-    (home / "bin" / "llm-prompts").rename(home / "llm-prompts-stub")
+    """Return a home where fai-prompts is not installed yet."""
+    (home / "bin" / "fai-prompts").rename(home / "fai-prompts-stub")
     return home
 
 
@@ -153,8 +153,8 @@ def test_a_new_install_clones_each_tool_at_its_release_and_creates_the_config(
     assert {
         name: _git(_clone(fresh, name), "rev-parse", "HEAD") for name in releases
     } == releases
-    assert "llm-prompts setup --init" in calls
-    assert "llm-prompts setup" not in calls
+    assert "fai-prompts setup --init" in calls
+    assert "fai-prompts setup" not in calls
 
 
 def test_the_script_clones_every_registry_tool() -> None:
@@ -295,7 +295,7 @@ def test_a_broken_install_restores_offline_before_cloning(home: Path) -> None:
     calls = (home / "calls").read_text().splitlines()
     assert "llm-prompts-recover" in calls
     assert _installs(calls) == []
-    assert "Restored llm-prompts." in calls_output
+    assert "Restored fai-prompts." in calls_output
     assert not _clone(home, "mcp-memory").exists()
 
 
@@ -307,7 +307,7 @@ def test_a_broken_install_reinstalls_from_its_local_clone(home: Path) -> None:
     calls = _run(home)
 
     assert _installs(calls) == [f"uv tool install {clone} --reinstall --force"]
-    assert calls[-1] == "llm-prompts setup"
+    assert calls[-1] == "fai-prompts setup"
 
 
 def test_a_broken_install_restores_its_saved_copy(home: Path) -> None:
@@ -320,7 +320,7 @@ def test_a_broken_install_restores_its_saved_copy(home: Path) -> None:
 
     assert "llm-prompts-recover" in calls
     assert _installs(calls) == []
-    assert "llm-prompts setup" not in calls
+    assert "fai-prompts setup" not in calls
 
 
 def test_a_failed_restore_falls_back_to_a_reinstall(home: Path) -> None:
@@ -345,13 +345,13 @@ def test_an_existing_config_reinstalls_the_configured_tools(home: Path) -> None:
 
     calls = _run(home)
 
-    assert calls[-2:] == ["llm-prompts setup --init", "llm-prompts setup"]
+    assert calls[-2:] == ["fai-prompts setup --init", "fai-prompts setup"]
 
 
 def test_the_script_does_not_hardcode_the_agent_names() -> None:
     text = _SCRIPT.read_text() + (_SCRIPT.parent / "README.md").read_text()
     install_lines = [
-        line for line in text.splitlines() if "llm-prompts install" in line
+        line for line in text.splitlines() if "fai-prompts install" in line
     ]
 
     assert not [

@@ -19,7 +19,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 
 ## Prompt sources (`**/prompts/**`)
 
-Use `llm-prompts contribute`, never a manual branch. Each worktree branch is a PR:
+Use `fai-prompts contribute`, never a manual branch. Each worktree branch is a PR:
 
 - MUST work in a `git worktree` on your own branch from `origin/main`.
   `list` shows worktree states and oversized diffs offline.

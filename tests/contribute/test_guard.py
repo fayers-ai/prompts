@@ -74,7 +74,7 @@ pytestmark = pytest.mark.usefixtures("pi_frontend")
 def test_blocks_gh_in_a_registered_repo(command: str, use: str) -> None:
     result = _guard(command)
     assert result is not None
-    assert f"`llm-prompts {use}" in (result.block or "")
+    assert f"`fai-prompts {use}" in (result.block or "")
 
 
 @pytest.mark.parametrize(
@@ -89,7 +89,7 @@ def test_blocks_gh_in_a_registered_repo(command: str, use: str) -> None:
         "gh api -X GET repos/fayers-ai/ci/pulls -f state=open",
         "gh api -X PATCH repos/fayers-ai/ci/pulls/7 -F draft=true",
         "gh api -X PATCH repos/fayers-ai/ci/pulls/7 -f title=x",
-        "llm-prompts contribute open --repo fayers-ai/ci",
+        "fai-prompts contribute open --repo fayers-ai/ci",
     ],
 )
 def test_allows_other_commands(command: str) -> None:
@@ -122,8 +122,8 @@ def _delegate_guard(command: str) -> HookResult | None:
 @pytest.mark.parametrize(
     "command",
     [
-        "llm-prompts contribute sync --apply",
-        "cd /work && llm-prompts contribute sync --tool pi --apply",
+        "fai-prompts contribute sync --apply",
+        "cd /work && fai-prompts contribute sync --tool pi --apply",
     ],
 )
 def test_delegate_sync_apply_blocked(command: str) -> None:
@@ -134,19 +134,19 @@ def test_delegate_sync_apply_blocked(command: str) -> None:
 
 @pytest.mark.parametrize(
     "command",
-    ["llm-prompts contribute sync", "llm-prompts contribute update --apply"],
+    ["fai-prompts contribute sync", "fai-prompts contribute update --apply"],
 )
 def test_delegate_dry_run_allowed(command: str) -> None:
     assert _delegate_guard(command) is None
 
 
 def test_main_session_sync_apply_allowed() -> None:
-    assert _guard("llm-prompts contribute sync --apply") is None
+    assert _guard("fai-prompts contribute sync --apply") is None
 
 
 def test_child_env_sync_apply_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PI_CONTEXT_CHILD", "1")
-    assert _guard("llm-prompts contribute sync --apply") is not None
+    assert _guard("fai-prompts contribute sync --apply") is not None
 
 
 @pytest.mark.real_io

@@ -119,7 +119,7 @@ class TestDisallowUpdateClaudeCode:
         home = tmp_path / "home"
         with patch("llm_prompts.install.Path.home", return_value=home):
             settings_path = self._write_settings(
-                home, ["Bash(llm-prompts update *)", "Bash(ls *)"]
+                home, ["Bash(fai-prompts update *)", "Bash(ls *)"]
             )
 
             _disallow_update_claude_code()

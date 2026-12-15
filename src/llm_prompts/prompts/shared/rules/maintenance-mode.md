@@ -12,10 +12,10 @@ pi_load_when: cwd:{{ setting("maintenance.dir") }}
 {% endif %}
 - MUST handle every PR watch result: act on it, or fix the watch or rule that gave a wrong result.
 - MUST run a retrospective at each task end and each compaction. Record each finding, and look for improvements to this agent setup (prompts, memory, hooks).
-- MUST keep the local install current while this mode is on. Rely on auto-update where it works. Otherwise run `llm-prompts update` after each of your PRs merges.
+- MUST keep the local install current while this mode is on. Rely on auto-update where it works. Otherwise run `fai-prompts update` after each of your PRs merges.
 {% if AGENT == "pi" %}
   Then call `reload_now` where the change touches the running agent.
-  MUST NOT ask the user to run `/reload` or `llm-prompts update`. Run the update and call `reload_now` yourself.
+  MUST NOT ask the user to run `/reload` or `fai-prompts update`. Run the update and call `reload_now` yourself.
 {% endif %}
 - MUST NOT dismiss an agent setup problem. MAY open an issue without asking only in the user's own repos per the `verify-before-acting` rule,
   and MUST tell the user afterwards.

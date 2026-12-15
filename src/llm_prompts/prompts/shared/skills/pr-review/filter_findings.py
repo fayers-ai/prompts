@@ -57,7 +57,7 @@ def pr_base() -> str:
 def write_receipt(receipt: str) -> int:
     message = f"Could not store the {receipt} review receipt."
     try:
-        result = run("llm-prompts", "review-receipt", receipt, check=False)
+        result = run("fai-prompts", "review-receipt", receipt, check=False)
     except FileNotFoundError:
         print(f"{message} llm-prompts was not found.", file=sys.stderr)
         return 0

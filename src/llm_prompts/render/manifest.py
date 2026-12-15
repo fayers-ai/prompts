@@ -163,7 +163,7 @@ def write_manifest(
         files: List of installed file paths.
         agent_config: Path to agent config that was patched, if any.
         packages: Agent packages llm-prompts manages in the agent's settings, if any.
-        pi_installed_packages: Names of the npm packages llm-prompts installed into pi, if any.
+        pi_installed_packages: Names of the npm packages fai-prompts installed into pi, if any.
         skills: Agent skill dirs llm-prompts manages in the agent's settings, if any.
         mcp_permissions: Agent MCP permission rule keys llm-prompts manages, if any.
         pi_rule_roles: Roles each pi rule is selected for, by rule filename, if any.

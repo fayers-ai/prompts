@@ -1,5 +1,5 @@
 // Tells the model in a hidden note at its next turn when its last reply had a semicolon, a banned word or a bare URL outside code, using the checks in prompt-lint.json.
-// Config: prompt-lint.json in the pi agent directory, written by llm-prompts install
+// Config: prompt-lint.json in the pi agent directory, written by fai-prompts install
 import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";

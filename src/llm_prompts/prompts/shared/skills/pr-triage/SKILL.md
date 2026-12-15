@@ -5,7 +5,7 @@ description: List open pull requests that are ready and have no unresolved revie
 
 # pr-triage
 
-- MUST run `llm-prompts watch gh-triage [owner/repo ...] --until update --timeout 0` (default: current repo) and show its output verbatim. Exit 124 is expected.
+- MUST run `fai-prompts watch gh-triage [owner/repo ...] --until update --timeout 0` (default: current repo) and show its output verbatim. Exit 124 is expected.
 - MUST NOT reword, reorder or filter the output.
 - The command excludes draft PRs and PRs with an unresolved review thread.
 - The command ignores reviews and comments starting with `[LLM]`.

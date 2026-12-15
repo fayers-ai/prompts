@@ -1,6 +1,6 @@
 # Watch commands
 
-- To wait for an external event (PR or command output), MUST run `llm-prompts watch <source> <target> --until <alias|field=value|changed:field|label=glob>`.
+- To wait for an external event (PR or command output), MUST run `fai-prompts watch <source> <target> --until <alias|field=value|changed:field|label=glob>`.
 - The root session runs it {% if AGENT == "pi" %}with `process start`{% elif AGENT == "claude-code" %}with Bash `run_in_background`{% else %}in the foreground with
   `timeout`{% endif %}{% if AGENT in ["pi", "claude-code"] %} and ends the turn{% endif %}. Exit codes: 0 matched, 124 timeout, 1 error.
   A terminal state (merged, closed, gone) with no match also ends a watch with exit 1.
@@ -9,11 +9,11 @@
 - A PR linked to a work ask needs no watch: the `work` tool wakes the session on its CI, blocker, comment and merge events.
 {% endif %}
 - GitHub's GraphQL budget (5000 points/hour per user) is shared by every agent.
-  MUST wait with `llm-prompts watch gh-pr` (REST, ETag) at `--interval 300` or more, `llm-prompts watch gh-triage` at its default or more, one watch for all repos.
+  MUST wait with `fai-prompts watch gh-pr` (REST, ETag) at `--interval 300` or more, `fai-prompts watch gh-triage` at its default or more, one watch for all repos.
   SHOULD prefer `gh api` REST.
 {% if setting("work.issue_sources") %}
 - At session start the root session MUST run one watch, so it hears when an issue in those repos changes:
-  `llm-prompts watch gh-issue --follow --until update{% for repo in setting("work.issue_sources") %} --repo {{ repo }}{% endfor %}`.
+  `fai-prompts watch gh-issue --follow --until update{% for repo in setting("work.issue_sources") %} --repo {{ repo }}{% endfor %}`.
   The root session MUST also run one watch for new PRs by other authors in them:
-  `llm-prompts watch gh-triage --follow --until update --others-only{% for repo in setting("work.issue_sources") %} {{ repo }}{% endfor %}`.
+  `fai-prompts watch gh-triage --follow --until update --others-only{% for repo in setting("work.issue_sources") %} {{ repo }}{% endfor %}`.
 {% endif %}

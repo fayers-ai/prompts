@@ -40,7 +40,7 @@ const forkModeOf = (run: Run): string => (run.from ? "from" : run.model ? "cold"
 export const finishedArgs = (row: Actual, run: Run): string[] => ["--finished", JSON.stringify(row), "--fork-mode", forkModeOf(run)];
 
 /** Rebuilds `eta/table.json` in the background. A failure leaves the old table. */
-const rebuildTable = (args: string[]) => spawn("llm-prompts", ["eta", "build", ...args], { detached: true, stdio: "ignore" }).on("error", () => undefined).unref();
+const rebuildTable = (args: string[]) => spawn("fai-prompts", ["eta", "build", ...args], { detached: true, stdio: "ignore" }).on("error", () => undefined).unref();
 
 /** Appends the row of an ended run and rebuilds the table. Failing to write loses the row only. */
 export function recordActual(run: Run, usage: Usage = noUsage()): void {

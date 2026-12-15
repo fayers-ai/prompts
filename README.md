@@ -8,7 +8,7 @@ Installs one shared set of rules, skills, workflows and agents into several LLM 
 curl -LsSf https://raw.githubusercontent.com/fayers-ai/prompts/main/install.sh | sh
 ```
 
-This installs [uv](https://docs.astral.sh/uv/) if needed, clones each tool into `~/.llm-prompts/<name>`, then installs `llm-prompts` from its clone and a starter config. It reuses a clone that is already there, and warns when its origin is another repo. It skips a folder that is not a clone, except for `llm-prompts`, which stops the install. Set `LLM_PROMPTS_REPO_BASE` to clone from another owner URL than `https://github.com/fayers-ai`.
+This installs [uv](https://docs.astral.sh/uv/) if needed, clones each tool into `~/.llm-prompts/<name>`, then installs `fai-prompts` from its clone and a starter config. It reuses a clone that is already there, and warns when its origin is another repo. It skips a folder that is not a clone, except for `fai-prompts`, which stops the install. Set `LLM_PROMPTS_REPO_BASE` to clone from another owner URL than `https://github.com/fayers-ai`.
 Run it again to repair an install that cannot start. It puts back the copy saved before the last update. Otherwise it reinstalls from the clone, then the configured tools.
 
 ## Quick start
@@ -39,7 +39,7 @@ See [Features](docs/features.md) for the full list.
 
 ## Config
 
-`~/.config/llm-prompts/config.toml` lists the tools and plugins to install. `llm-prompts settings` edits it. See [Config](docs/reference.md#config).
+`~/.config/llm-prompts/config.toml` lists the tools and plugins to install. `fai-prompts settings` edits it. See [Config](docs/reference.md#config).
 
 Telemetry is anonymous. Turn it off with `DO_NOT_TRACK=1` or `LLM_PROMPTS_NO_TELEMETRY=1`.
 

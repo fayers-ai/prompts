@@ -1,4 +1,4 @@
-"""The ``llm-prompts settings get`` and ``settings set`` commands."""
+"""The ``fai-prompts settings get`` and ``settings set`` commands."""
 
 from __future__ import annotations
 

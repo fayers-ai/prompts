@@ -49,7 +49,7 @@ def test_unfinished_ci_still_marks_the_pr_ready_and_names_the_watch_when_pending
     out = capsys.readouterr()
     assert out.out == "#7: ready, auto-merge on\n"
     assert out.err == (
-        "Wait with: llm-prompts watch gh-pr --repo octo/widgets 7 --until ci.\n"
+        "Wait with: fai-prompts watch gh-pr --repo octo/widgets 7 --until ci.\n"
     ) * (ci == "pending")
 
 

@@ -42,7 +42,7 @@ description: Run a pipeline of delegates that each own one change from request t
      MUST enable auto-merge only where the repo's docs or config, or the user, ask for it. The repo's own ready command MAY enable it.
      Before marking it ready, add any owner-review label the repo's docs or config name.
      A PR left for the user's review or merge MUST be marked ready, never a draft, and MUST NOT carry an agent-review label.
-     In a repo `llm-prompts contribute` manages, MUST label it per the `llm-prompts` skill's `contribute.md` before the ask.
+     In a repo `fai-prompts contribute` manages, MUST label it per the `llm-prompts` skill's `contribute.md` before the ask.
   6. CI failures, review comments and conflicts -> MUST have the writer fix or rebase, back to step 2, until it merges.
      MUST NOT rebase by hand where the repo's automation rebases auto-merge PRs. Otherwise rebase it on the base.
      After rebasing a ready auto-merge PR, MUST rerun its ready command: a merge-queue removal turns auto-merge off.
@@ -64,7 +64,7 @@ description: Run a pipeline of delegates that each own one change from request t
 - At session start, MUST list open agent PRs in the user's repos. For each with no linked ask, `work add`, `work link`, then start an owner.
 {% else %}
 - MUST run one background watch over all the user's open PRs or reviews across the repos, per `watch.md`, in follow mode.
-  For GitHub: `llm-prompts watch gh-pr --author @me --repo <each> --follow --json --interval 300 --until merged --until ci=fail --until ci=cancelled
+  For GitHub: `fai-prompts watch gh-pr --author @me --repo <each> --follow --json --interval 300 --until merged --until ci=fail --until ci=cancelled
   --until conflicts --until comments --until approval`.
 - MUST restart the watch after a reload.
 {% endif %}

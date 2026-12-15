@@ -24,11 +24,11 @@ export function tempDir(prefix: string): string {
 	return dir;
 }
 
-/** A directory holding a no-op `llm-prompts` and a failing `systemd-run`, to put first on PATH so a finished fork does not start the real Python CLI with `eta build` and a fork starts without a real systemd scope. */
+/** A directory holding a no-op `fai-prompts` and a failing `systemd-run`, to put first on PATH so a finished fork does not start the real Python CLI with `eta build` and a fork starts without a real systemd scope. */
 export function noopLlmPrompts(dir: string): string {
 	const bin = join(dir, "bin");
 	fs.mkdirSync(bin);
-	fs.writeFileSync(join(bin, "llm-prompts"), "#!/bin/sh\n", { mode: 0o755 });
+	fs.writeFileSync(join(bin, "fai-prompts"), "#!/bin/sh\n", { mode: 0o755 });
 	fs.writeFileSync(join(bin, "systemd-run"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 	return bin;
 }

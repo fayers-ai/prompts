@@ -31,12 +31,12 @@ class CheckResult(TypedDict):
 
 
 def source_paths() -> list[str]:
-    """Return the deduped filesystem paths printed by `llm-prompts source <agent>` across all agents."""
+    """Return the deduped filesystem paths printed by `fai-prompts source <agent>` across all agents."""
     paths: list[str] = []
     for agent in AGENTS:
         try:
             result = subprocess.run(
-                ["llm-prompts", "source", agent],
+                ["fai-prompts", "source", agent],
                 capture_output=True,
                 text=True,
                 check=False,

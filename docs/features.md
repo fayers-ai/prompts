@@ -1,14 +1,14 @@
 # Features
 
-Items marked "Off by default" need a setting in `config.toml`. Run `llm-prompts settings` to turn them on, or see [Config](reference.md#config).
+Items marked "Off by default" need a setting in `config.toml`. Run `fai-prompts settings` to turn them on, or see [Config](reference.md#config).
 
 ## Every assistant
 
 - Write a rule or skill once, and every supported assistant gets it. A rule can change its text per assistant, or load only when a tool is installed.
-- `llm-prompts watch` waits on a PR's CI, reviews and comments, so the agent doesn't poll. See [Reference](reference.md).
+- `fai-prompts watch` waits on a PR's CI, reviews and comments, so the agent doesn't poll. See [Reference](reference.md).
 - Overlays add your own rules, skills and agents on top of the core ones. See [Overlays](reference.md#overlays).
 - Updates install themselves at session start. See [Automatic updates](reference.md#automatic-updates).
-- `llm-prompts dev benchmark` runs the same tasks on two versions of the prompts and compares the results. See [Benchmark](benchmark.md).
+- `fai-prompts dev benchmark` runs the same tasks on two versions of the prompts and compares the results. See [Benchmark](benchmark.md).
 
 ## Hooks
 

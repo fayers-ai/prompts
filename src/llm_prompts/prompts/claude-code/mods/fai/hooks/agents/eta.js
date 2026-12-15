@@ -1,4 +1,4 @@
-// Works out the task ETA of each fork from the table that `llm-prompts eta build` writes, words it as `eta ~12m ~1.2M` for the fork list and the status line, and keeps each running fork's progress in a file for the actuals row that the SubagentStop hook adds. Config: `eta.branch_types` (read with `llm-prompts settings get`). Env: XDG_STATE_HOME (default ~/.local/state)
+// Works out the task ETA of each fork from the table that `llm-prompts eta build` writes, words it as `eta ~12m ~1.2M` for the fork list and the status line, and keeps each running fork's progress in a file for the actuals row that the SubagentStop hook adds. Config: `eta.branch_types` (read with `fai-prompts settings get`). Env: XDG_STATE_HOME (default ~/.local/state)
 const IDS = [
   ['key', (key) => [key.type, key.role, key.agent, key.model]],
   ['model', (key) => [key.type, key.role, key.model]],
@@ -62,7 +62,7 @@ function branchType(branch, branchTypes) {
 
 async function branchTypes($) {
   try {
-    return JSON.parse((await $.process.run(['llm-prompts', 'settings', 'get', 'eta.branch_types'], {})).stdout)
+    return JSON.parse((await $.process.run(['fai-prompts', 'settings', 'get', 'eta.branch_types'], {})).stdout)
   } catch {
     return []
   }

@@ -91,7 +91,7 @@ def hold_env(env: Any, held: dict[str, Reason] | None, fetches: list[str]) -> No
     name = env.name
     print(
         f"[{name}] A full install would fetch {', '.join(fetches)}, whose update "
-        "check failed. Run `llm-prompts update` once they are reachable.",
+        "check failed. Run `fai-prompts update` once they are reachable.",
         file=sys.stderr,
     )
     if (

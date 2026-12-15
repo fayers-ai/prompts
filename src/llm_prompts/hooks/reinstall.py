@@ -61,14 +61,14 @@ _AUTO_UPDATE_STARTED = (
     "Reload once it finishes to use the new version. Only sessions already running need it. A new session loads it."
 )
 _AUTO_UPDATE_SKIPPED = {
-    "check-failed": "its update check failed. Run `llm-prompts update`.",
-    "failed": "the last automatic update failed ({reason}). Run `llm-prompts update`.",
+    "check-failed": "its update check failed. Run `fai-prompts update`.",
+    "failed": "the last automatic update failed ({reason}). Run `fai-prompts update`.",
 }
 _AUTO_UPDATE_HELD = {
     "session": "a live agent session holds its checkout. "
-    "Run `llm-prompts update` once that session ends.",
+    "Run `fai-prompts update` once that session ends.",
     "local-changes": "its checkout has unpushed commits or edits, which an update would reset. "
-    "Push or drop them, then run `llm-prompts update`.",
+    "Push or drop them, then run `fai-prompts update`.",
 }
 _HEADLESS_ENTRYPOINTS = frozenset({"sdk-cli", "sdk-ts", "sdk-py"})
 _REFRESH = (
@@ -388,7 +388,7 @@ def _flock(path: Path, wait_seconds: float) -> Iterator[bool]:
 
 
 def refresh_update_check(stamp: str) -> None:
-    """Check for llm-prompts updates, cache the notice and start the automatic update when updates exist.
+    """Check for fai-prompts updates, cache the notice and start the automatic update when updates exist.
 
     Fetches when the check is due or a source changed, and otherwise rebuilds the
     notice from the refs already fetched when an installed version moved.
@@ -436,7 +436,7 @@ def refresh_update_check(stamp: str) -> None:
                     sources=sources,
                 )
         except (Exception, SystemExit):
-            logger.warning("Failed to check for llm-prompts updates")
+            logger.warning("Failed to check for fai-prompts updates")
             run.auto_update = "error"
             if fetch:
                 debouncer.mark_run(failed=True)
@@ -519,7 +519,7 @@ def _start_auto_update(
     try:
         return auto_update.start(fingerprint, held, upstream)
     except (Exception, SystemExit):
-        logger.warning("Failed to start the automatic llm-prompts update")
+        logger.warning("Failed to start the automatic fai-prompts update")
         return "error", []
 
 
@@ -530,7 +530,7 @@ def _auto_update_failure(fingerprint: str) -> str | None:
     try:
         return auto_update.failure(fingerprint)
     except (Exception, SystemExit):
-        logger.warning("Failed to read the automatic llm-prompts update result")
+        logger.warning("Failed to read the automatic fai-prompts update result")
         return None
 
 
@@ -560,7 +560,7 @@ def _send_session_end(state_key: str, root: str) -> None:
 
 
 class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
-    """Auto-runs ``llm-prompts update`` when an installed prompt file is edited."""
+    """Auto-runs ``fai-prompts update`` when an installed prompt file is edited."""
 
     def __init__(self) -> None:
         self._source_dirs: list[Path] | None = None
@@ -592,7 +592,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
     def _on_task_start(
         self, source: str, agent_type: str, task_id: str = ""
     ) -> HookResult | None:
-        """Check for llm-prompts source updates and report any as session notes.
+        """Check for fai-prompts source updates and report any as session notes.
 
         Args:
             source: The TaskStart source (e.g. "", "resume", "compact"). A fresh
@@ -626,7 +626,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
                 try:
                     self._update_check_debouncer.refresh_in_background()
                 except OSError:
-                    logger.warning("Failed to start the llm-prompts update check")
+                    logger.warning("Failed to start the fai-prompts update check")
             elif source not in _DEBOUNCED_TASK_START_SOURCES:
                 run.begin("startup-check", ["--cached"])
                 run.auto_update = "cached"
@@ -659,7 +659,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
                     if m != _AUTO_UPDATE_STARTED
                     and "the last automatic update failed (" not in str(m)
                 ),
-                f"{outcome}\nAuto-update stays off until you run `llm-prompts update`, which shows why.",
+                f"{outcome}\nAuto-update stays off until you run `fai-prompts update`, which shows why.",
             ]
         if _AUTO_UPDATE_STARTED in messages:
             self._update_watch.arm()
@@ -932,7 +932,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
         from ..tools.auto_update import LOCK_WAIT_ENV
 
         command = [
-            "llm-prompts",
+            "fai-prompts",
             "update",
             *(arg for path in paths for arg in ("--only", str(path))),
         ]
@@ -946,7 +946,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
                 env={**os.environ, TRIGGER_ENV: HOOK_TRIGGER, LOCK_WAIT_ENV: "0"},
             )
         except (FileNotFoundError, subprocess.TimeoutExpired) as error:
-            logger.warning("Failed to run llm-prompts update")
+            logger.warning("Failed to run fai-prompts update")
             note = reinstall_failure_note(
                 returncode=None, stdout="", stderr="", error=error
             )
@@ -960,7 +960,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
                 return HookResult(
                     notes=[
                         (
-                            "Failed to auto-reinstall prompt files: an llm-prompts update"
+                            "Failed to auto-reinstall prompt files: an fai-prompts update"
                             f" check is running. Rerun `{' '.join(command)}`"
                             " in a few seconds."
                         )
@@ -969,10 +969,10 @@ class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
             if UPDATE_RUNNING in stderr:
                 return HookResult(
                     notes=[
-                        "Skipped auto-reinstall: a running llm-prompts update installs the edit"
+                        "Skipped auto-reinstall: a running fai-prompts update installs the edit"
                     ]
                 )
-            logger.warning("Failed to run llm-prompts update: %s", stderr)
+            logger.warning("Failed to run fai-prompts update: %s", stderr)
             note = reinstall_failure_note(
                 returncode=completed.returncode,
                 stdout=completed.stdout or "",

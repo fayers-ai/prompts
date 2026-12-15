@@ -10,7 +10,7 @@ Guided tour of this pi setup. Plain words.
 
 ## Discover
 
-- MUST run `llm-prompts source pi` and read its `extensions:`, `agents:` and `seed:` lists before offering topics.
+- MUST run `fai-prompts source pi` and read its `extensions:`, `agents:` and `seed:` lists before offering topics.
 - MUST read line 1 and the following `//` header lines of each listed extension. MUST open the extension source before naming a config key, command or env var that the header does not give.
 - MUST read `description` in `package.json` of each package in `settings.json` `packages`, under `npm/node_modules/<package>` in the pi agent dir or the source dir of a git or local package.
 - MUST read the `description` frontmatter of each listed agent.

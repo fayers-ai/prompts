@@ -1,5 +1,5 @@
 // Measures from recent fork accounting sessions when a warm fork beats a cold one: the context size cutoff and the typical number of calls, per model and role. The typical calls come from the task ETA table first.
-// Config: `measured` in pi-context/forks.json in the pi agent directory (written here, kept by llm-prompts install): { [model]: { [role]: { cutoff, calls } } }
+// Config: `measured` in pi-context/forks.json in the pi agent directory (written here, kept by fai-prompts install): { [model]: { [role]: { cutoff, calls } } }
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";

@@ -1,1 +1,1 @@
-"""The command line of `llm-prompts dev benchmark`."""
+"""The command line of `fai-prompts dev benchmark`."""

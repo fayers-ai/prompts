@@ -47,7 +47,7 @@ _PRIMARY_MESSAGE = (
     " Where this checkout has uncommitted changes, wrap the merge in one shell line:"
     " `git stash push -u && git merge --ff-only <branch> && git stash pop`."
 )
-_SYNC = " In llm-prompts, cline-hooks and mcp-memory, land with `llm-prompts contribute sync`."
+_SYNC = " In llm-prompts, cline-hooks and mcp-memory, land with `fai-prompts contribute sync`."
 _PRIMARY_TAIL = (
     " To drop unpushed commits whose patches already landed upstream, run `git reset --hard @{u}` from a clean tree."
     " MUST NOT retry this command: it stays blocked."

@@ -5,7 +5,7 @@ Bugs and annoyances: `{{SKILL_DIR}}/report-issue.md`.
 ## Target repo
 
 - MUST pick the repo that would own the change:
-  - `llm-prompts` - rules, skills, workflows, agents, installer, `llm-prompts` CLI.
+  - `fai-prompts` - rules, skills, workflows, agents, installer, `fai-prompts` CLI.
   - `cline-hooks` - hook plugins, hook-emitted blocks and notes.
   - `mcp-memory` - memory server, memory tools, memory CLI.
 {% include "shared/includes/issue-repo.md" %}

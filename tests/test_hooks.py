@@ -49,7 +49,7 @@ from llm_prompts.size.limits import FINALS, NO_LAZY_CONTINUATIONS, RULE_BYTES
 from llm_prompts.tools import auto_update
 from llm_prompts.tools.setup import _UPDATE_INSTRUCTION, CHECK_ATTEMPTS, CHECK_TIMEOUT
 
-_UPDATE_COMMAND = ("llm-prompts", "update")
+_UPDATE_COMMAND = ("fai-prompts", "update")
 _UPDATE_VERB = " ".join(_UPDATE_COMMAND)
 
 
@@ -264,7 +264,7 @@ class TestAutoReinstallPlugin:
         )
         assert result is not None
         assert result.notes == [
-            "Failed to auto-reinstall prompt files: llm-prompts update exited with 1"
+            "Failed to auto-reinstall prompt files: fai-prompts update exited with 1"
         ]
 
     @patch("llm_prompts.hooks.reinstall.read_manifest")
@@ -284,7 +284,7 @@ class TestAutoReinstallPlugin:
         assert result is not None
         assert result.notes == [
             (
-                "Failed to auto-reinstall prompt files: llm-prompts update exited with 2:\n"
+                "Failed to auto-reinstall prompt files: fai-prompts update exited with 2:\n"
                 "bad rule"
             )
         ]
@@ -292,10 +292,10 @@ class TestAutoReinstallPlugin:
     @pytest.mark.parametrize(
         ("error", "reason"),
         [
-            (FileNotFoundError("llm-prompts"), "llm-prompts was not found"),
+            (FileNotFoundError("fai-prompts"), "fai-prompts was not found"),
             (
-                subprocess.TimeoutExpired("llm-prompts", 30),
-                "llm-prompts update timed out after 30 seconds",
+                subprocess.TimeoutExpired("fai-prompts", 30),
+                "fai-prompts update timed out after 30 seconds",
             ),
         ],
     )
@@ -337,7 +337,7 @@ class TestAutoReinstallPlugin:
         )
         assert result is not None
         assert result.notes == [
-            "Skipped auto-reinstall: a running llm-prompts update installs the edit"
+            "Skipped auto-reinstall: a running fai-prompts update installs the edit"
         ]
 
     @patch("llm_prompts.hooks.reinstall.read_manifest")
@@ -358,8 +358,8 @@ class TestAutoReinstallPlugin:
         assert result is not None
         assert result.notes == [
             (
-                "Failed to auto-reinstall prompt files: an llm-prompts update check is"
-                f" running. Rerun `llm-prompts update --only {Path(path).resolve()}`"
+                "Failed to auto-reinstall prompt files: an fai-prompts update check is"
+                f" running. Rerun `fai-prompts update --only {Path(path).resolve()}`"
                 " in a few seconds."
             )
         ]
@@ -424,7 +424,7 @@ class TestAutoReinstallPlugin:
                 "PostToolUse", tool_name="Write", parameters={"path": str(vars_file)}
             )
         assert result is not None
-        assert any("Run `llm-prompts update`" in note for note in result.notes)
+        assert any("Run `fai-prompts update`" in note for note in result.notes)
         fake_subprocess.assert_sequence()
 
     def test_picks_up_file_added_to_manifest(
@@ -516,9 +516,9 @@ class TestShellChangedPaths:
         )
         assert result is not None
         assert fake_subprocess.commands == [
-            ["llm-prompts", "update", "--only", str(Path(rule).resolve())]
+            ["fai-prompts", "update", "--only", str(Path(rule).resolve())]
         ]
-        assert any("Run `llm-prompts update`" in note for note in result.notes)
+        assert any("Run `fai-prompts update`" in note for note in result.notes)
 
     @patch("llm_prompts.hooks.reinstall.read_manifest")
     def test_shell_change_to_only_a_file_with_no_partial_source_runs_nothing(
@@ -538,7 +538,7 @@ class TestShellChangedPaths:
             changed_paths=[str(vars_file)],
         )
         assert result is not None
-        assert any("Run `llm-prompts update`" in note for note in result.notes)
+        assert any("Run `fai-prompts update`" in note for note in result.notes)
         fake_subprocess.assert_sequence()
 
     @patch("llm_prompts.hooks.reinstall.read_manifest")
@@ -580,7 +580,7 @@ class TestShellChangedPaths:
         assert result.notes == ["Auto-reinstalled prompt files"]
         fake_subprocess.assert_sequence(_UPDATE_VERB)
         assert fake_subprocess.commands == [
-            ["llm-prompts", "update"]
+            ["fai-prompts", "update"]
             + [arg for file in files for arg in ("--only", str(Path(file).resolve()))]
         ]
 
@@ -1507,7 +1507,7 @@ class TestUpdateCheckOnTaskStart:
         )
         messages = [
             "[pkg-a] update available:\n- did a thing",
-            "[pkg-b] not cloned (run `llm-prompts update`)",
+            "[pkg-b] not cloned (run `fai-prompts update`)",
         ]
         with patch(
             "llm_prompts.cli._collect_update_messages",
@@ -1519,7 +1519,7 @@ class TestUpdateCheckOnTaskStart:
         assert len(result.user_notes) == 1
         note = result.user_notes[0]
         assert note.user_text == _format_user_text(
-            "[pkg-a] update available\n\n[pkg-b] not cloned (run `llm-prompts update`)"
+            "[pkg-a] update available\n\n[pkg-b] not cloned (run `fai-prompts update`)"
         )
         assert note.user_text.count(_BANNER_TITLE) == 1
 
@@ -1937,7 +1937,7 @@ class TestUpdateCheckOnTaskStart:
         notice = _ReinstallDebouncer(stamp).cached_notice()
         assert notice[-1] == (
             "Auto-update skipped: the last automatic update failed (boom). "
-            "Run `llm-prompts update`."
+            "Run `fai-prompts update`."
         )
 
     def test_refresh_passes_the_available_updates_as_the_upstream(
@@ -2170,7 +2170,7 @@ class TestUpdateCheckOnTaskStart:
             )
         assert result is not None
         assert f"The automatic update stopped. {held}" in result.notes[-1]
-        assert "until you run `llm-prompts update`" in result.notes[-1]
+        assert "until you run `fai-prompts update`" in result.notes[-1]
         assert "failed" not in result.notes[-1]
 
     def test_a_failure_note_replaces_the_skipped_line(self, tmp_path: Path) -> None:
@@ -2178,7 +2178,7 @@ class TestUpdateCheckOnTaskStart:
         _ReinstallDebouncer(stamp).mark_run()
         skipped = (
             "Auto-update skipped: the last automatic update failed (boom). "
-            "Run `llm-prompts update`."
+            "Run `fai-prompts update`."
         )
         _ReinstallDebouncer(stamp).store_notice(
             ["[pkg] update available", skipped], "a"

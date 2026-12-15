@@ -134,7 +134,7 @@ def _describe(groups: dict[str, list[str]], frontend: str) -> str:
         more = f", and {hidden} more" if hidden > 0 else ""
         parts.append(f"{group} ({shown}{more})")
     return (
-        "[update] `llm-prompts update` changed installed files since this session "
+        "[update] `fai-prompts update` changed installed files since this session "
         f"loaded them: {'; '.join(parts)}. This session still uses the old ones. "
         + _advice(frontend)
     )
@@ -172,7 +172,7 @@ def _told(
     """Return the note and user text for the updates after `seen`."""
     if seen < min(u["gen"] for u in updates) - 1:
         return (
-            "[update] `llm-prompts update` installed more updates since this "
+            "[update] `fai-prompts update` installed more updates since this "
             "session loaded its files than this note can list. This session "
             "still uses the old ones. " + _advice(frontend),
             "",

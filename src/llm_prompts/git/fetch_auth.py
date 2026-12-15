@@ -33,7 +33,7 @@ def credentials_rejected(fetch: subprocess.CompletedProcess[str]) -> bool:
 def _auth_fix(repo: Path) -> str:
     remote = run_git(repo, "remote", "get-url", "origin").stdout
     fix = GITHUB_AUTH_FIX if "github.com" in remote else OTHER_AUTH_FIX
-    return f"{AUTH_FETCH_FAILURE} {fix}, then rerun `llm-prompts update`."
+    return f"{AUTH_FETCH_FAILURE} {fix}, then rerun `fai-prompts update`."
 
 
 def fetch_source(

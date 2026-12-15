@@ -12,7 +12,7 @@ describe("work link wakes", () => {
 	const args = path.join(bin, "args.log");
 	/** A stream's watch, which `--interval` marks, prints the lines again each time they change, as `--until changed:<field>` does, and at its first poll only with the level condition `--until state=OPEN`. */
 	const stream = `case "$*" in *--interval*) case "$*" in *state=OPEN*) prev=;; *) prev=$(cat ${lines});; esac; i=0; while [ $i -lt 600 ]; do cur=$(cat ${lines}); [ "$cur" != "$prev" ] && printf '%s\\n' "$cur"; prev=$cur; i=$((i + 1)); sleep 0.05; done; exit 0;; esac\n`;
-	fs.writeFileSync(path.join(bin, "llm-prompts"), `#!/bin/sh\necho "$@" >> ${args}\n${stream}cat ${lines}\nexit 124\n`, { mode: 0o755 });
+	fs.writeFileSync(path.join(bin, "fai-prompts"), `#!/bin/sh\necho "$@" >> ${args}\n${stream}cat ${lines}\nexit 124\n`, { mode: 0o755 });
 	fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho ok\n", { mode: 0o755 });
 	useEnv(() => ({ PI_CONTEXT_CHILD: undefined, PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 	const report = (source: string, fields: object) => fs.writeFileSync(lines, `${JSON.stringify({ source, condition: "timeout", fields })}\n`);

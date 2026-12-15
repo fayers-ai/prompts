@@ -1454,24 +1454,24 @@ class TestPiSeedFiles:
     @pytest.mark.parametrize(
         ("command", "expected"),
         [
-            ("llm-prompts update --check", "allow"),
-            ("llm-prompts update --check --force", "ask"),
-            ("llm-prompts update", "ask"),
-            ("llm-prompts update --only x.md", "ask"),
-            ("llm-prompts setup --dry-run", "allow"),
-            ("llm-prompts setup -n", "allow"),
-            ("llm-prompts setup --dry-run tool", "ask"),
-            ("llm-prompts setup", "ask"),
-            ("llm-prompts contribute list", "allow"),
-            ("llm-prompts contribute sync", "allow"),
-            ("llm-prompts contribute update", "allow"),
-            ("llm-prompts contribute sync --apply", "ask"),
-            ("llm-prompts contribute update --apply", "ask"),
-            ("llm-prompts contribute sync --cleanup b", "ask"),
-            ("llm-prompts install --help", "allow"),
-            ("llm-prompts uninstall -h", "allow"),
-            ("llm-prompts install pi", "ask"),
-            ("llm-prompts uninstall pi", "ask"),
+            ("fai-prompts update --check", "allow"),
+            ("fai-prompts update --check --force", "ask"),
+            ("fai-prompts update", "ask"),
+            ("fai-prompts update --only x.md", "ask"),
+            ("fai-prompts setup --dry-run", "allow"),
+            ("fai-prompts setup -n", "allow"),
+            ("fai-prompts setup --dry-run tool", "ask"),
+            ("fai-prompts setup", "ask"),
+            ("fai-prompts contribute list", "allow"),
+            ("fai-prompts contribute sync", "allow"),
+            ("fai-prompts contribute update", "allow"),
+            ("fai-prompts contribute sync --apply", "ask"),
+            ("fai-prompts contribute update --apply", "ask"),
+            ("fai-prompts contribute sync --cleanup b", "ask"),
+            ("fai-prompts install --help", "allow"),
+            ("fai-prompts uninstall -h", "allow"),
+            ("fai-prompts install pi", "ask"),
+            ("fai-prompts uninstall pi", "ask"),
         ],
     )
     def test_permission_seed_allows_only_read_only_llm_prompts_variants(
@@ -1886,11 +1886,6 @@ class TestPiAgents:
             "maxGrownFileLines": 440,
             "contribute": contribute_setting(),
             "branchTypes": DEFAULT_BRANCH_TYPES,
-            "compactTurns": 300,
-            "compactMinutes": 120,
-            "cacheCompactTokens": 150000,
-            "cacheCompactMinutes": 0,
-            "compactTokens": 300000,
             **PI_FORK_DEFAULTS,
         }
 
@@ -1913,11 +1908,6 @@ class TestPiAgents:
             "maxGrownFileLines": 440,
             "contribute": contribute_setting(),
             "branchTypes": DEFAULT_BRANCH_TYPES,
-            "compactTurns": 300,
-            "compactMinutes": 120,
-            "cacheCompactTokens": 150000,
-            "cacheCompactMinutes": 0,
-            "compactTokens": 300000,
             **PI_FORK_DEFAULTS,
         }
         recorded = json.loads((tmp_path / "installed.json").read_text())
@@ -3853,7 +3843,7 @@ class TestOnlyExtension:
 
         assert result == "install_failed"
         assert copy.read_text(encoding="utf-8") == "old\n"
-        assert "source is a git URL. Run `llm-prompts update`" in (
+        assert "source is a git URL. Run `fai-prompts update`" in (
             capsys.readouterr().err
         )
 

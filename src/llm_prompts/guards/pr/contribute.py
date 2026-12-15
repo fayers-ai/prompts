@@ -1,4 +1,4 @@
-"""Cline-hooks plugin that sends PR open and ready calls to `llm-prompts contribute`."""
+"""Cline-hooks plugin that sends PR open and ready calls to `fai-prompts contribute`."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def _action(command: ParsedCommand) -> tuple[str, str | None] | None:
 
 def contribute_command(action: str, repo: str, number: str = "<number>") -> str:
     """Return the `contribute` command for ``action`` on a PR in ``repo``."""
-    return f"llm-prompts contribute {action} --repo {repo}" + (
+    return f"fai-prompts contribute {action} --repo {repo}" + (
         f" --tier <tier> {number}" if action == "ready" else ""
     )
 
@@ -120,10 +120,10 @@ def contribute_block(command: ParsedCommand, cwd: str) -> str | None:
 
 
 _SYNC_APPLY_MESSAGE = (
-    "A delegate MUST NOT run `llm-prompts contribute sync --apply`"
+    "A delegate MUST NOT run `fai-prompts contribute sync --apply`"
     " unless its task says so."
     " It removes merged branches and worktrees in other repos."
-    " Run `llm-prompts contribute sync` without `--apply` for a dry run,"
+    " Run `fai-prompts contribute sync` without `--apply` for a dry run,"
     " or leave the apply to the lead."
 )
 
@@ -131,7 +131,9 @@ _SYNC_APPLY_MESSAGE = (
 def sync_apply_block(command: ParsedCommand) -> str | None:
     """Return the block for a `contribute sync --apply` call, else None."""
     args = command.args
-    if command.name != "llm-prompts" or args[:2] != ["contribute", "sync"]:
+    if command.name not in {"fai-prompts", "llm-prompts"}:
+        return None
+    if args[:2] != ["contribute", "sync"]:
         return None
     return _SYNC_APPLY_MESSAGE if "--apply" in command.words else None
 

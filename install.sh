@@ -10,7 +10,7 @@ CLONE="$CLONES/llm-prompts"
 RECOVERED=
 
 starts() {
-    llm-prompts --version >/dev/null 2>&1
+    fai-prompts --version >/dev/null 2>&1
 }
 
 # Install uv if not available
@@ -59,14 +59,14 @@ clone_tool() {
     fi
 }
 
-if command -v llm-prompts >/dev/null 2>&1 && ! starts \
+if command -v fai-prompts >/dev/null 2>&1 && ! starts \
     && command -v llm-prompts-recover >/dev/null 2>&1; then
-    echo "llm-prompts cannot start, restoring the copy saved before the last update..."
+    echo "fai-prompts cannot start, restoring the copy saved before the last update..."
     llm-prompts-recover </dev/null && starts && RECOVERED=1
 fi
 
 if [ -n "$RECOVERED" ]; then
-    echo "Restored llm-prompts."
+    echo "Restored fai-prompts."
 else
     if ! command -v git >/dev/null 2>&1; then
         echo "git is required. Install it, then run this script again." >&2
@@ -75,22 +75,22 @@ else
     for tool in $TOOLS; do
         clone_tool "${tool%%:*}" "${tool#*:}"
     done
-    echo "Installing llm-prompts from $CLONE..."
+    echo "Installing fai-prompts from $CLONE..."
     uv tool install "$CLONE" --reinstall --force </dev/null
 fi
 
-if ! command -v llm-prompts >/dev/null 2>&1; then
+if ! command -v fai-prompts >/dev/null 2>&1; then
     echo ""
-    echo "llm-prompts is installed in $(uv tool dir --bin), which is not on your PATH."
+    echo "fai-prompts is installed in $(uv tool dir --bin), which is not on your PATH."
     echo "Add it to your PATH, then run this script again."
     exit 0
-elif llm-prompts setup --init >/dev/null 2>&1 </dev/null; then
+elif fai-prompts setup --init >/dev/null 2>&1 </dev/null; then
     echo "Created a default config."
 elif [ -z "$RECOVERED" ]; then
     echo "Reinstalling the configured tools..."
-    llm-prompts setup </dev/null
+    fai-prompts setup </dev/null
 fi
 
 echo ""
-echo "Done! Run \`llm-prompts settings\` to customise the config, then run:"
-echo "  llm-prompts install <agent>    # see \`llm-prompts install --help\` for the agents"
+echo "Done! Run \`fai-prompts settings\` to customise the config, then run:"
+echo "  fai-prompts install <agent>    # see \`fai-prompts install --help\` for the agents"

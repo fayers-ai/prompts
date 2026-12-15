@@ -1,4 +1,4 @@
-"""The interactive settings editor behind ``llm-prompts settings``."""
+"""The interactive settings editor behind ``fai-prompts settings``."""
 
 from __future__ import annotations
 
@@ -273,7 +273,7 @@ class SettingsTree(Tree[Item]):
 class SettingsApp(App[bool]):
     """Edit the config file's settings, then review the change and save it."""
 
-    TITLE = "llm-prompts settings"
+    TITLE = "fai-prompts settings"
     KEYS_HELP = "Enter edits, a adds, d resets, ctrl+s reviews and saves, esc quits."
     CSS = """
     SettingsTree { height: 1fr; padding: 0 1; }

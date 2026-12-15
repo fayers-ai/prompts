@@ -129,7 +129,7 @@ class TestShellRules:
             "grep 'JSON.parse' file.js",
             "node -e 'console.log(1)'",
             "node app.js -e JSON.parse",
-            "llm-prompts benchmark --input x.json | jq .",
+            "fai-prompts benchmark --input x.json | jq .",
         ],
     )
     def test_allows_other_json_commands(self, command: str) -> None:

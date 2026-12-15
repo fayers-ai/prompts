@@ -1,4 +1,4 @@
-"""Tests for the pr module (`llm-prompts contribute ready --wait`)."""
+"""Tests for the pr module (`fai-prompts contribute ready --wait`)."""
 
 from __future__ import annotations
 

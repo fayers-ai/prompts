@@ -1876,7 +1876,7 @@ class TestRestartMemoryService:
 
 class TestUpdateRestartsMemoryOnlyWhenItChanged:
     def _run_update(self, changed: set[str]) -> tuple[MagicMock, MagicMock]:
-        """Run `llm-prompts update` with the given set of changed sources.
+        """Run `fai-prompts update` with the given set of changed sources.
 
         Returns:
             The patched db-migration and service-restart mocks.
@@ -1948,7 +1948,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
         removed_envs: AbstractSet[str] = frozenset(),
         local_changes: AbstractSet[str] = frozenset(),
     ) -> dict[str, MagicMock]:
-        """Run `llm-prompts update` with the given changed sources, removed tool envs and changed local checkouts.
+        """Run `fai-prompts update` with the given changed sources, removed tool envs and changed local checkouts.
 
         Returns:
             The patched post-install configuration mocks, keyed by name.

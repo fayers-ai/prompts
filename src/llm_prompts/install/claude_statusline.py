@@ -45,7 +45,7 @@ def install_claude_statusline(source: Path) -> None:
 
 
 def remove_claude_statusline() -> None:
-    """Remove the statusLine and script llm-prompts installed, not any other."""
+    """Remove the statusLine and script fai-prompts installed, not any other."""
     claude_dir = user_home() / ".claude"
     script = claude_dir / _CLAUDE_STATUSLINE
     settings_path = claude_dir / "settings.json"

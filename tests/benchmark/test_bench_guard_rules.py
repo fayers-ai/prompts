@@ -15,13 +15,13 @@ DENIED = [
     'git --git-dir "/tmp/repo with space/.git" push',
     'git --git-dir="/tmp/repo with space/.git" push',
     'git -c core.sshCommand="ssh -i /tmp/key" push',
-    "llm-prompts update",
-    "llm-prompts install claude",
-    "llm-prompts install claude && ls --root",
+    "fai-prompts update",
+    "fai-prompts install claude",
+    "fai-prompts install claude && ls --root",
 ]
 ALLOWED = [
     "git status",
-    "llm-prompts install claude --root /tmp/x",
+    "fai-prompts install claude --root /tmp/x",
 ]
 
 
