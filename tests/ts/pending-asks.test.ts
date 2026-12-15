@@ -21,10 +21,16 @@ const options = [{ title: "Nova", description: "short and bright" }, { title: "V
 const openIds = (ext: Awaited<ReturnType<typeof load>>["ext"]) => ext.module.openAsks(ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data }))).map((ask: any) => ask.id);
 
 describe("pending asks", () => {
-	test("an add past the pending cap is refused with a hold-or-decide message", async () => {
+	test("an add past the pending cap points at the park-and-notify fallback", async () => {
 		const { ext, ctx } = await load();
 		for (let n = 0; n < 10; n++) await ext.callTool("asks", { action: "add", text: `q${n}`, options }, ctx);
-		await assert.rejects(ext.callTool("asks", { action: "add", text: "one too many", options }, ctx), /10 asks already wait.*Hold this ask.*decide it yourself/);
+		await assert.rejects(ext.callTool("asks", { action: "add", text: "plain", options }, ctx), (error: Error) => /park/.test(error.message) && /notification/.test(error.message) && !/decide it yourself/.test(error.message));
+	});
+
+	test("an add past the pending cap is refused with a hold message", async () => {
+		const { ext, ctx } = await load();
+		for (let n = 0; n < 10; n++) await ext.callTool("asks", { action: "add", text: `q${n}`, options }, ctx);
+		await assert.rejects(ext.callTool("asks", { action: "add", text: "one too many", options }, ctx), /10 asks already wait.*Hold this ask/);
 		await ext.callTool("asks", { action: "resolve", id: "a1" }, ctx);
 		assert.match((await ext.callTool("asks", { action: "add", text: "fits now", options }, ctx)).content[0].text, /pinned/);
 	});
@@ -329,13 +335,20 @@ describe("asks tied to a PR", () => {
 	});
 
 	test("concurrent adds get distinct ids and respect the pending cap", async () => {
+		const { ext, ctx } = await load(undefined, { maxPendingAsks: 10 });
+		const adds = Array.from({ length: 12 }, (_, n) => ext.callTool("asks", { action: "add", text: `q${n}`, options }, ctx));
+		const results = await Promise.allSettled(adds);
+		assert.equal(results.filter((r) => r.status === "fulfilled").length, 10);
+		assert.deepEqual(openIds(ext), Array.from({ length: 10 }, (_, n) => `a${n + 1}`));
+	});
+
+	test("an add linked to a PR is pinned past the pending cap", async () => {
 		const gh = await withGh(withThreads([]));
 		try {
-			const { ext, ctx } = await load(undefined, { maxPendingAsks: 10 });
-			const adds = Array.from({ length: 12 }, (_, n) => ext.callTool("asks", { action: "add", text: `q${n}`, options, pr: `acme/app#${n}` }, ctx));
-			const results = await Promise.allSettled(adds);
-			assert.equal(results.filter((r) => r.status === "fulfilled").length, 10);
-			assert.deepEqual(openIds(ext), Array.from({ length: 10 }, (_, n) => `a${n + 1}`));
+			const { ext, ctx } = await load(undefined, { maxPendingAsks: 2 });
+			const adds = Array.from({ length: 4 }, (_, n) => ext.callTool("asks", { action: "add", text: `q${n}`, options, pr: `acme/app#${n}` }, ctx));
+			assert.ok((await Promise.allSettled(adds)).every((r) => r.status === "fulfilled"));
+			await assert.rejects(ext.callTool("asks", { action: "add", text: "no pr", options }, ctx), /2 asks already wait/);
 		} finally {
 			gh.restore();
 		}
