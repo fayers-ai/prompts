@@ -49,9 +49,11 @@ llm-prompts-build-tools = "llm_prompts.guards.build.tools:BuildToolsPlugin"
 
 [tool.ruff]
 extend = ".venv/.fayers-configs/ruff/pyproject.toml"
+# Kept at 88 (shared base is 120): moving to 120 would reformat most files.
 line-length = 88
 
 [tool.ruff.format]
+# Preview formatting off (shared base is on): turning it on would reformat many files.
 preview = false
 
 [tool.ruff.lint]
@@ -373,7 +375,7 @@ exclude = ["/fixtures/"]
 
 [dependency-groups]
 dev = [
-    "fayers-configs",
+    "fayers-configs>=0.2.0",
     "mypy>=1.20.2",
     "pylint>=4.1.5",
     "pytest>=9.0.3",
@@ -387,7 +389,6 @@ dev = [
 ]
 
 [tool.uv.sources]
-fayers-configs = { git = "https://github.com/alexfayers/fayers-configs" }
 cline-hooks = { git = "https://github.com/fayers-ai/hooks.git" }
 fai-core = { git = "https://github.com/fayers-ai/core.git" }
 
