@@ -42,10 +42,19 @@ jobs:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+      - name: Require the app token
+        if: env.HAS_KEY == 'true'
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          if [ -z "$APP_TOKEN" ]; then
+            echo "::error::The app token is empty. The default token reaches only this repo, so the all-repos triage cannot run."
+            exit 1
+          fi
       - name: Triage open issues in every org repo
         if: env.HAS_KEY == 'true'
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           TRIAGE_MODEL: meta-llama/llama-3.3-70b-instruct:free
           TRIAGE_DRY_RUN: ${{ inputs.dry_run }}

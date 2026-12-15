@@ -1,8 +1,9 @@
 // Daily issue triage: reads every open issue in every non-archived repo of the org, asks a free OpenRouter model through pi in print mode
-// to group them, and edits one summary issue. Run by .github/workflows/issue-triage.yml.
+// to group them, merges each group of related issues into one new issue (closing the originals), and edits one summary issue. Run by .github/workflows/issue-triage.yml.
 // The summary issue lives in the current repo. Related issues are grouped across repos.
 // Env: GH_TOKEN (must reach every org repo), GITHUB_REPOSITORY, TRIAGE_ORG (default: owner of GITHUB_REPOSITORY), OPENROUTER_API_KEY, TRIAGE_MODEL, TRIAGE_FALLBACK_MODEL (OpenRouter model ids).
-// TRIAGE_DRY_RUN=true prints the summary to the log and GITHUB_STEP_SUMMARY and writes nothing to GitHub.
+// Issues with a linked PR or an In progress / In review project status are shown as being worked on and never merged.
+// TRIAGE_MERGE=false skips the merging. TRIAGE_DRY_RUN=true prints the summary and the planned merges to the log and GITHUB_STEP_SUMMARY and writes nothing to GitHub.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -19,6 +20,7 @@ const SYSTEM_PROMPT =
   'You triage GitHub issues from several repos. Reply with Markdown only. ' +
   'Group related issues under short headings, and put issues about the same topic together even when they are in different repos. ' +
   'List each issue as "- <id> <title>: <one short sentence>", where <id> is the issue id exactly as given, such as owner/repo#12. ' +
+  'An issue marked [in progress ...] is already being worked on: put all of those under one heading called "In progress". ' +
   'Mention every issue exactly once.';
 
 // An issue id is owner/repo#number. An issue without a repo has the id #number.
@@ -26,10 +28,22 @@ function refOf(issue) {
   return `${issue.repo || ''}#${issue.number}`;
 }
 
+function linkedPrs(issue) {
+  return (issue.closedByPullRequestsReferences || []).map((pr) => `${pr.repository.owner.login}/${pr.repository.name}#${pr.number}`);
+}
+
+// The project status names, plus the linked PRs, of an issue that is already being worked on. Empty when it is not.
+function progressOf(issue) {
+  const statuses = (issue.projectItems || []).map((p) => p.status && p.status.name).filter((n) => /^in (progress|review)$/i.test(n || ''));
+  const prs = linkedPrs(issue);
+  return statuses.length || prs.length ? [...new Set(statuses), ...prs.map((p) => `PR ${p}`)].join(', ') : '';
+}
+
 function describe(issue) {
   const body = (issue.body || '').replace(/\s+/g, ' ').trim().slice(0, BODY_LIMIT);
   const labels = (issue.labels || []).map((l) => l.name).join(', ');
-  return `${refOf(issue)} ${issue.title}${labels ? ` [${labels}]` : ''}\n${body}`;
+  const progress = progressOf(issue);
+  return `${refOf(issue)} ${issue.title}${labels ? ` [${labels}]` : ''}${progress ? ` [in progress: ${progress}]` : ''}\n${body}`;
 }
 
 function buildBatches(issues) {
@@ -136,47 +150,90 @@ function listRepos(org) {
 }
 
 function listIssues(repo) {
-  const listed = JSON.parse(gh(['issue', 'list', '-R', repo, '--state', 'open', '--limit', String(ISSUE_LIMIT), '--json', 'number,title,body,labels']));
+  const listed = JSON.parse(gh(['issue', 'list', '-R', repo, '--state', 'open', '--limit', String(ISSUE_LIMIT), '--json', 'number,title,body,labels,assignees,closedByPullRequestsReferences,projectItems']));
   if (listed.length >= ISSUE_LIMIT) throw new Error(`${repo} has ${ISSUE_LIMIT} or more open issues. The triage cannot read them all.`);
   return listed.map((i) => ({ ...i, repo }));
+}
+
+// Groups from the summary: a heading, then the issue ids listed under it.
+function parseGroups(summary) {
+  const groups = [];
+  for (const line of summary.split('\n')) {
+    const heading = line.match(/^#{1,6}\s+(.*\S)/);
+    if (heading) groups.push({ title: heading[1].replace(/[*_`]/g, '').trim(), refs: [] });
+    const item = line.match(/^\s*[-*] ((?:[\w.-]+\/[\w.-]+)?#\d+)/);
+    if (item && groups.length) groups[groups.length - 1].refs.push(item[1]);
+  }
+  return groups;
+}
+
+// The groups to merge: two or more issues, none of them being worked on.
+function plannedMerges(summary, issues) {
+  const byRef = new Map(issues.map((i) => [refOf(i), i]));
+  return parseGroups(summary)
+    .map((g) => ({ title: g.title, issues: g.refs.map((r) => byRef.get(r)).filter(Boolean) }))
+    .filter((g) => !/in progress/i.test(g.title) && g.issues.length >= 2 && !g.issues.some(progressOf));
+}
+
+// Opens one combined issue in the current repo per group and closes the originals with a link to it.
+function mergeGroups(merges, current) {
+  return merges.map((g) => {
+    const list = g.issues.map((i) => `- ${refOf(i)} ${i.title}`).join('\n');
+    const url = gh(['issue', 'create', '-R', current, '--title', `Merged: ${g.title}`,
+      '--body', `[LLM] Combines these related issues. The triage job closed them.\n\n${list}\n`]).trim();
+    for (const i of g.issues) gh(['issue', 'close', String(i.number), '-R', i.repo, '--reason', 'not planned', '--comment', `Merged into ${url}`]);
+    return { ...g, url };
+  });
+}
+
+function mergeNote(merges, done) {
+  if (!merges.length) return '';
+  const lines = merges.map((g, k) => `- ${g.title}: ${g.issues.map(refOf).join(', ')}${done ? ` -> ${done[k].url}` : ''}`);
+  return `\n\n## ${done ? 'Merged' : 'Planned merges'}\n${lines.join('\n')}`;
 }
 
 function main(env = process.env) {
   const current = env.GITHUB_REPOSITORY;
   const org = env.TRIAGE_ORG || (current || '').split('/')[0];
   if (!org) throw new Error('Set TRIAGE_ORG or GITHUB_REPOSITORY.');
+  const dry = env.TRIAGE_DRY_RUN === 'true';
   const summaryNumber = findSummaryNumber();
   const issues = [];
-  const skipped = [];
   const repos = listRepos(org);
-  for (const repo of repos) {
-    try {
-      issues.push(...listIssues(repo).filter((i) => !(repo === current && i.number === summaryNumber)));
-    } catch (error) {
-      skipped.push(repo);
-      console.log(`::warning::Skipped ${repo}: ${error.message}`);
-    }
-  }
+  // A repo that cannot be read aborts the run, so the summary never covers only part of the org.
+  for (const repo of repos) issues.push(...listIssues(repo).filter((i) => !(repo === current && i.number === summaryNumber)));
+  let body;
+  let merges = [];
+  let done = null;
   if (!issues.length) {
     console.log('No open issues to triage.');
-    return;
+    body = `No open issues in ${repos.length} repos of \`${org}\`. The daily triage job rewrites this issue.\n`;
+  } else {
+    const models = [env.TRIAGE_MODEL, env.TRIAGE_FALLBACK_MODEL].filter(Boolean);
+    const { summary, model } = triage(issues, models, (m, prompt) => askPi(m, prompt, env));
+    if (env.TRIAGE_MERGE !== 'false' && current) merges = plannedMerges(summary, issues);
+    if (!dry) done = mergeGroups(merges, current);
+    body = `${summary}${mergeNote(merges, done)}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
   }
-  const models = [env.TRIAGE_MODEL, env.TRIAGE_FALLBACK_MODEL].filter(Boolean);
-  const { summary, model } = triage(issues, models, (m, prompt) => askPi(m, prompt, env));
-  const skippedNote = skipped.length ? ` Skipped repos: ${skipped.join(', ')}.` : '';
-  const body = `${summary}\n\n---\nSummary of ${issues.length} open issues in ${repos.length - skipped.length} repos of \`${org}\` from \`${model}\`.${skippedNote} The daily triage job rewrites this issue.\n`;
-  if (env.TRIAGE_DRY_RUN === 'true') {
+  if (dry) {
     console.log(`Dry run. Nothing is written to GitHub.\n\n${body}`);
     if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${body}\n`);
     return;
   }
+  if (!issues.length && !summaryNumber) return;
   let target = String(summaryNumber);
   if (summaryNumber) gh(['issue', 'edit', target, '--body', body]);
   else target = gh(['issue', 'create', '--title', SUMMARY_TITLE, '--body', body]).trim();
-  gh(['issue', 'pin', target]);
+  try {
+    gh(['issue', 'pin', target]);
+  } catch (error) {
+    // A summary created this run is closed, so the next run does not find a duplicate that was never pinned.
+    if (!summaryNumber) gh(['issue', 'close', target]);
+    throw error;
+  }
 }
 
-module.exports = { buildBatches, listRepos, main, summarize, triage, MAX_REQUESTS };
+module.exports = { buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS };
 
 if (require.main === module) {
   try {
