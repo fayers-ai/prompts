@@ -33,21 +33,20 @@ def _commit_of(repo: Path, sha: str) -> Commit:
 def _pr_number_of(repo: Path, branch: str) -> int:
     """Return the number of the open PR whose head is ``branch``, through gh or the GitHub API."""
     if _gh_installed():
-        prs = _gh_json(
-            "pr",
-            "list",
-            "--head",
-            branch,
-            "--author",
-            "@me",
-            "--state",
-            "open",
-            "--json",
-            "number,headRefName",
-            "--repo",
-            _gh_repo_name(repo),
+        login = _gh_json("api", "user", repo=repo)["login"]
+        pulls = _gh_json(
+            "api",
+            "--paginate",
+            "--slurp",
+            f"repos/{_gh_repo_name(repo)}/pulls?state=open&per_page=100",
             repo=repo,
         )
+        prs = [
+            {"number": pull["number"], "headRefName": pull["head"]["ref"]}
+            for page in pulls
+            for pull in page
+            if pull["user"]["login"] == login
+        ]
     else:
         prs = with_retries(
             partial(
