@@ -40,8 +40,29 @@ GENERIC_STEMS = {"SKILL", "README", "index", "main"}
 CHANGED = "CHANGED"
 
 
+def merge_base(root: Path) -> str:
+    """The merge base of HEAD and the branch upstream, else origin's default branch.
+
+    Returns:
+        The commit, or ``HEAD`` when neither resolves.
+    """
+    git_bin = shutil.which("git") or "git"
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            [git_bin, *args], cwd=root, capture_output=True, text=True, check=False
+        ).stdout.strip()
+
+    default = git("config", "init.defaultBranch")
+    for ref in ("@{upstream}", f"origin/{default}", "origin/HEAD"):
+        base = git("merge-base", "HEAD", ref)
+        if base:
+            return base
+    return "HEAD"
+
+
 def changed_files(root: Path) -> list[str]:
-    """Files changed since the upstream branch, uncommitted, or untracked.
+    """Files changed since the merge base, uncommitted, or untracked.
 
     Returns:
         The changed paths, relative to the repo root.
@@ -54,10 +75,9 @@ def changed_files(root: Path) -> list[str]:
         ).stdout
         return out.split()
 
-    base = git("merge-base", "HEAD", "@{upstream}") or ["HEAD"]
     return sorted(
         {
-            *git("diff", "--name-only", base[0]),
+            *git("diff", "--name-only", merge_base(root)),
             *git("ls-files", "--others", "--exclude-standard"),
         }
     )
@@ -161,6 +181,9 @@ def main(argv: list[str]) -> int:
         The exit code.
     """
     root = Path(__file__).resolve().parents[2]
+    if argv[1] == "base":
+        sys.stdout.write(merge_base(root) + "\n")
+        return 0
     if argv[1] == "has":
         sys.stdout.write("yes\n" if touches(changed_files(root), argv[2]) else "no\n")
         return 0

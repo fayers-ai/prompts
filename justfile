@@ -124,13 +124,13 @@ test-affected: _uv
     [ -n "$mapped" ] || exit 0
     TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings -p no:testmon -n auto --dist worksteal $mapped
 
-# Run the TS tests that vitest finds affected by a change since the upstream branch.
+# Run the TS tests that vitest finds affected by a change since the branch upstream or origin's default branch.
 test-ts-affected: _pnpm _uv
     #!/usr/bin/env bash
     set -eu
     chosen="$(python3 tests/affect/affected.py ts)"
     min=1
-    select=(--changed "$(git merge-base HEAD @{upstream} 2>/dev/null || echo HEAD)" --passWithNoTests)
+    select=(--changed "$(python3 tests/affect/affected.py base)" --passWithNoTests)
     if [ "$chosen" = ALL ]; then min=2; select=(); fi
     TS_TEST_CASE_TIMEOUT_MS={{ts_test_case_timeout_ms}} MIN_ACTIVE_RUNS=$min NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node_modules/.bin/vitest run --maxWorkers={share} "${select[@]}"
 
