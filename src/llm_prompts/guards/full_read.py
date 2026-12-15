@@ -191,6 +191,9 @@ def _check_read(
         if start > covered + 1 or (
             end is not None and end < len(lines) and not over_cap
         ):
+            if not over_cap:
+                state.mark_full(key)
+                return HookResult(notes=[_delivered(path)])
             return HookResult(block=_message(path, covered))
         state.covered[key] = max(
             covered, min(end or len(lines), _capped_end(lines, start))

@@ -149,7 +149,7 @@ def test_review_limit_guard_blocks_a_review_at_the_limit(tmp_path: Path) -> None
 def test_full_read_guard_blocks_a_partial_read_of_a_skill(tmp_path: Path) -> None:
     skill = tmp_path / "skills" / "demo" / "SKILL.md"
     skill.parent.mkdir(parents=True)
-    skill.write_text("".join(f"line {n}\n" for n in range(1, 101)))
+    skill.write_text("".join(f"line {n}\n" for n in range(1, 3001)))
     run = claude_call(
         "Read", {"file_path": str(skill), "offset": 10, "limit": 5}, tmp_path
     )
