@@ -290,3 +290,28 @@ def test_a_temp_root_left_by_a_dead_or_day_old_run_is_swept_at_start(
     assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
         [live_run.name, unrelated.name]
     )
+
+
+@pytest.mark.real_io
+def test_loading_conftest_opts_the_run_out_of_telemetry() -> None:
+    tests_dir = Path(__file__).parent
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("LLM_PROMPTS_NO_TELEMETRY", "DO_NOT_TRACK", "CI")
+    }
+    env["PYTHONPATH"] = os.pathsep.join([str(tests_dir), str(tests_dir.parent)])
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import conftest, os; print(os.environ.get('LLM_PROMPTS_NO_TELEMETRY'))",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.stdout.strip() == "1", result.stderr

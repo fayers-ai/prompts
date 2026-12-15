@@ -1,4 +1,4 @@
-// Deletes the env vars a pi session sets for itself and its delegates, so the TS tests see the same env in a pi shell as in CI. Gives each test process its own temp root, also used as its state home so a finished fork writes no ETA row to the real one, removed when it exits or is terminated. A killed run's root is swept by the next run. Reports a load average of zero, so forks never wait on the test machine's load.
+// Deletes the env vars a pi session sets for itself and its delegates, so the TS tests see the same env in a pi shell as in CI. Gives each test process its own temp root, also used as its state home so a finished fork writes no ETA row to the real one, removed when it exits or is terminated. A killed run's root is swept by the next run. Opts every test process and its children out of telemetry. Reports a load average of zero, so forks never wait on the test machine's load.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,6 +20,7 @@ const PI_SESSION_VARS = new Set([
 export const isPiSessionVar = (key: string) => PI_SESSION_VARS.has(key) || /^PI_(SUBAGENT|SESSION)_/.test(key);
 
 for (const key of Object.keys(process.env)) if (isPiSessionVar(key)) delete process.env[key];
+process.env.LLM_PROMPTS_NO_TELEMETRY = "1";
 os.loadavg = () => [0, 0, 0];
 
 const PREFIX = "llm-prompts-tests-";
