@@ -9,7 +9,7 @@ roles: lead, reasoner, worker, surveyor, reviewer
 
 - Before `find`/`grep`/`ls` to locate a file, MUST check whether the context (a skill, a prior tool result, a known path pattern)
   or config (e.g. a build tool's output/cache/source directory) names or implies its directory, and search there first.
-  MUST NOT scan from `/` or another too-broad root when a narrower known start exists, nor widen the search until that place is checked and lacks the answer.
+  MUST NOT scan from `/` or another too-broad root when a narrower known start exists, nor widen the search before that place is checked.
 - MUST write the simplest command that does the job. MUST NOT pass a flag that only repeats a default.
 - MUST NOT prepend command batches with `set -e`.
 - MUST NOT filter a build or test runner's output with `| tail`, `| head` or `| grep`, nor redirect it to a log and filter that log in the same call.
@@ -20,7 +20,7 @@ roles: lead, reasoner, worker, surveyor, reviewer
 - MUST NOT pass `-f` to `rm` - use `rm -r`.
 - MUST NOT kill processes by port (e.g. `kill $(lsof -ti:PORT)`) - MUST kill by specific PID.
 - MUST NOT delete a Docker volume (e.g. `docker compose down -v`) to reset state or clean test data.
-  MUST delete only the specific test records, or first confirm the volume is disposable (e.g. verified created fresh this session).
+  MUST delete only the specific test records, or first confirm the volume is disposable (e.g. created fresh this session).
 - MUST NOT run a fixed `sleep` or poll in a loop{% if AGENT == "pi" %}, except a short-backoff retry loop of an MCP call inside one codemode
   script{% else %}, except the one background delegate timer `delegation.md` requires{% endif %}.{% if AGENT == "claude-code" and
   env_set("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE") %} MAY run a short-backoff retry loop of an MCP call inside one `REPL` script.{% endif +%}
@@ -35,7 +35,7 @@ roles: lead, reasoner, worker, surveyor, reviewer
   Kinds and `--until` aliases: `cmd` ok, update. `gh-issue` closed, comments, update, labels. `gh-triage` update, issue.
   `gh-pr` merged, ci, ci=failure, ready, approval, stuck, update, comments, conflicts, blocked, merge_blocked, stalled, missing_checks, unqueued, dequeued.
   MUST NOT use `gh pr checks --watch` or loop `gh pr view`/`gh pr list`.
-- A delegate MUST NOT wait on an external event (PR, CI, review, merge). It replies at once, handing the wait back to the lead, with the PR and what it waits on.
+- A delegate MUST NOT wait on an external event (PR, CI, review, merge). It replies at once, handing the wait back to the lead with the PR and what it waits on.
 {% if AGENT == "pi" %}
 - To run a long command (server, watcher, long build) in the background while you keep working, SHOULD use the `process` tool, not a blocking `bash`.
   A test or build run over a minute, except the full-suite gate, MUST go through `process` where other work remains.

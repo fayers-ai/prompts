@@ -8,17 +8,16 @@ paths: '**/test_*.py, **/conftest.py, **/*_test.*, **/*.test.*, **/*.spec.*, **/
 
 - Unit tests SHOULD mock at system boundaries: the filesystem, subprocesses, git, the network, the clock, external services and third-party libraries.
 - Integration tests MUST use the real dependencies.
-- MAY use the real thing where a mock costs more than it buys. MAY also use it where the project's existing tests do not mock, to match them.
+- MAY use the real thing where a mock costs more than it buys, or where the project's existing tests do not mock.
 - MUST NOT mock our own modules.
-- Tests cover our code only - MUST NOT test a built-in or external library.
+- Tests cover our code only. MUST NOT test a built-in or external library.
 - Test behaviour, not syntax. E.g. do not test that a config has specific defaults. A test MUST fail when the behaviour it covers is reverted.
   MUST NOT delete or weaken a test unless an equal one replaces it.
 - MUST NOT write or keep a tautological test, in any language or repo.
   It asserts a constant, restates the literal values or structure the code declares, or asserts only what a mock returns.
   It cannot fail unless someone edits that value.
 - MUST NOT duplicate behaviour in a test definition - always test the live code.
-- MUST NOT couple a test to dynamic external state (live service status, registries, dates) - derive expectations from the same source of truth the code reads, and assert the invariant,
-  not a snapshot.
+- MUST NOT couple a test to dynamic external state (live service status, registries, dates). Derive expectations from the source of truth the code reads, and assert the invariant, not a snapshot.
 - Keep the real-world case that motivated a change OUT of the test suite - reproduce it with a generic synthetic fixture the test builds itself (neutral names, a temp directory).
 - MUST add one test per new user-facing goal or bug fix, through the public entry point. MUST NOT test internal helpers or layers the goal test already runs.
   MUST extend existing tests where possible, otherwise follow existing patterns.

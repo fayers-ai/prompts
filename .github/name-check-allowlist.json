@@ -40,7 +40,7 @@
   "src/llm_prompts/prompts/shared/rules/anti-yap.md": 1,
   "src/llm_prompts/prompts/shared/rules/ask-user.md": 3,
   "src/llm_prompts/prompts/shared/rules/coding-shell.md": 6,
-  "src/llm_prompts/prompts/shared/rules/context-window.md": 3,
+  "src/llm_prompts/prompts/shared/rules/context-window.md": 2,
   "src/llm_prompts/prompts/shared/rules/cross-session.md": 6,
   "src/llm_prompts/prompts/shared/rules/delegation.md": 15,
   "src/llm_prompts/prompts/shared/rules/git-commits.md": 1,

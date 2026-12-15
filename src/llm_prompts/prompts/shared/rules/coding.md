@@ -6,7 +6,7 @@ paths: '**/*.py, **/*.ts, **/*.tsx, **/*.js, **/*.jsx, **/*.mjs, **/*.go, **/*.r
 
 # Coding guidelines
 
-- MUST keep code concise but readable. MUST treat size limits as ceilings, not targets. MUST make the smallest change that delivers the behaviour, remove redundant code, and fix every caller,
+- MUST keep code concise but readable, and treat size limits as ceilings, not targets. MUST make the smallest change that delivers the behaviour, remove redundant code, and fix every caller,
   test and fixture it breaks.
 - MUST pick the simplest option that fully works, trying these in order:
   1. Use what the codebase has, as nearby code does.
@@ -15,26 +15,25 @@ paths: '**/*.py, **/*.ts, **/*.tsx, **/*.js, **/*.jsx, **/*.mjs, **/*.go, **/*.r
   4. Write it as one readable line.
   5. Write new code.
 - MUST NOT cut trust-boundary validation, data-loss error handling, security or accessibility.
-- Code MUST be self-documenting with descriptive names. Comments MUST describe the code. Add one only for genuinely complex code.
-  A comment MUST NOT describe the change, its reason, or code using it.
-  A comment or docstring MUST NOT restate the code, its name or its declared values.
+- Code MUST be self-documenting with descriptive names. Add a comment only for genuinely complex code, and describe only that code.
+  A comment or docstring MUST NOT describe the change, its reason, or code using it, and MUST NOT restate the code, its name or its declared values.
 - MUST add new imports in the SAME edit as their code.
-- When a change adds or newly requires an env var, config key or setting, MUST update every doc, template and manifest listing it in the SAME change.
+- When a change adds or requires an env var, config key or setting, MUST update every doc, template and manifest listing it in the SAME change.
 - Code MUST follow the package's existing style.
 - Before a new related file takes a non-root folder from {{ max_files_per_folder - 1 }} to {{ max_files_per_folder }},
   SHOULD put it in an existing or new short-named area subfolder (`<area>/<part>`, not `<area>_<part>`), unless a tool requires a flat layout. MUST NOT regroup existing files unasked.
 - MUST NOT {{TOOL_COMPLETE}} until all focus chain tasks are done.
 - {{ACTION_NO_NARRATE}}
 - MUST write for reuse: merge similar functions or add an interface.
-- MUST keep one source of truth per value, rule and gate. MUST change it there, not at each use, deriving the rest at use time.
+- MUST keep one source of truth per value, rule and gate. MUST change it there, not at each use, and derive the rest at use time.
   MUST NOT split one concern across mechanisms, copies or synced checks.
-- Committed text (docs, CLAUDE.md, PR bodies, design decisions) MUST describe only the current state and what the code does, never a failed approach or removed feature.
+- Committed text (docs, CLAUDE.md, PR bodies, design decisions) MUST describe only the current state, never a failed approach or removed feature.
 - SHOULD NOT assign a variable that adds no clarity. A value used once needs no name.
 - SHOULD NOT use magic numbers: where a threshold recurs, derive each use from one named constant.
 - MUST NOT change code the task doesn't need. MUST fix issues you notice in code you edit.
-  MUST NOT edit another team's or package's code just because yours is nearby. Raise the rest separately.
-- When fixing a bug, MUST fix ALL related issues in its code path. MUST NOT dismiss a pre-existing failure with the same root cause or context.
-- MUST fix the root cause of a bug. MUST NOT hide it with a band-aid, such as a special case, retry, suppression or catch-all that only masks the symptom.
+  MUST NOT edit another team's or package's code just because yours is nearby. Raise it separately.
+- When fixing a bug, MUST fix ALL related issues in its code path, and MUST NOT dismiss a pre-existing failure with the same root cause or context.
+- MUST fix the root cause. MUST NOT hide it with a band-aid, such as a special case, retry, suppression or catch-all that only masks the symptom.
   Where only a band-aid is possible, MUST say so and name the root cause.
 - Before adding a parameter to a signature, MUST verify the body uses it.
 - Before declaring code dead, MUST search the WHOLE workspace.

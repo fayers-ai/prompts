@@ -11,6 +11,7 @@ in-code markers (`TODO`, `FIXME`, `HACK`, `XXX`, `BUG`).
 Parts:
 
 - `side-requests.md`: track a side request, a gap in delivered work, or progress in a TODO list. The TODOs rule names when.
+- `work-cap.md`: the `work` tool's linking, queue, stale-ask and adoption rules. The TODOs rule's Work cap names when.
 
 ## 1. Scan
 
