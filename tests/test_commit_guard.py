@@ -158,6 +158,160 @@ class TestCommitGuard:
         (repo / "a.txt").write_text("two", encoding="utf-8")
         assert tested() is not None
 
+    @pytest.mark.parametrize("command", ["just test", "just test -k one"])
+    @pytest.mark.parametrize("push", ["git push", "gh pr create --draft"])
+    def test_a_passing_narrower_run_of_the_runner_unlocks_a_submission(
+        self, tested: Tested, hook: RunHook, command: str, push: str
+    ) -> None:
+        assert tested(push) is not None
+
+        ran(hook, command, tool_result="3 passed in 0.1s")
+        assert tested(push) is None
+
+    @pytest.mark.parametrize(
+        ("command", "output"),
+        [
+            ("just test -k nomatch", "no tests ran in 0.01s"),
+            ("just test -k nomatch", "running 0 tests\n\ntest result: ok. 0 passed"),
+            ("just test --collect-only", "5 tests collected in 0.01s"),
+            ("just test -n", "pytest -k one"),
+            ("just test --help", "usage: just"),
+            ("just test -k nomatch", None),
+        ],
+    )
+    def test_a_run_that_ran_no_tests_does_not_unlock_a_submission(
+        self, tested: Tested, hook: RunHook, command: str, output: str | None
+    ) -> None:
+        ran(hook, command, tool_result=output)
+        assert tested() is not None
+
+    @pytest.mark.parametrize(
+        ("log", "unlocks"),
+        [("3 passed in 0.1s", True), ("0 passed", False), ("", False)],
+    )
+    def test_a_redirected_narrower_run_counts_by_the_output_in_its_file(
+        self, tested: Tested, hook: RunHook, repo: Path, log: str, unlocks: bool
+    ) -> None:
+        (repo / "j.log").write_text(log, encoding="utf-8")
+        ran(hook, "just test -k x > j.log 2>&1; echo rc=$?", tool_result="rc=0\n")
+        assert (tested() is None) is unlocks
+
+    @pytest.mark.parametrize(
+        ("command", "success"),
+        [
+            ("npm test", True),
+            ("just lint", True),
+        ],
+    )
+    def test_a_run_that_is_not_a_passing_run_of_the_runner_does_not_unlock_a_submission(
+        self, tested: Tested, hook: RunHook, command: str, success: bool
+    ) -> None:
+        ran(hook, command, success=success, tool_result="3 passed")
+        assert tested() is not None
+
+    @pytest.mark.parametrize(
+        ("gate", "command", "output", "unlocks"),
+        [
+            ("uv run pytest", "uv run pytest tests/x.py -k y", "2 passed in 1s", True),
+            ("uv run pytest", "pytest -q", "2 passed in 1s", False),
+            (
+                "uv run pytest",
+                "uv run pytest --collect-only",
+                "5 tests collected",
+                False,
+            ),
+            ("uv run pytest", "uv run pytest --help", "usage: pytest", False),
+            (
+                "uv run pytest",
+                "uv run pytest -k nomatch",
+                "no tests ran in 0.1s",
+                False,
+            ),
+            (
+                "cargo test",
+                "cargo test one",
+                "test result: ok. 1 passed; 0 failed",
+                True,
+            ),
+            ("cargo test", "cargo test --no-run", "Finished test profile", False),
+            ("cargo test", "cargo test -- --list", "3 tests, 0 benchmarks", False),
+            ("go test ./...", "go test -run One ./...", "ok  \tpkg\t0.3s", True),
+            (
+                "go test ./...",
+                "go test -run No ./...",
+                "ok  \tpkg\t0.1s [no tests to run]",
+                False,
+            ),
+            ("go test ./...", "go test -list . ./...", "TestA\nok  \tpkg\t0.1s", False),
+            ("npm test", "npm test -- -t one", "Tests:       1 passed, 1 total", True),
+            ("npm test", "npm test -- --listTests", "/repo/a.test.js", False),
+            ("./gradlew test", "./gradlew test --tests X", "BUILD SUCCESSFUL", True),
+            ("./gradlew test", "./gradlew test --tests X", "FAILED", False),
+            ("./gradlew test", "./gradlew test -m", "BUILD SUCCESSFUL", False),
+            (
+                "cargo test --workspace",
+                "cargo test one",
+                "test result: ok. 1 passed; 0 failed",
+                True,
+            ),
+            (
+                "./gradlew test --tests X",
+                "./gradlew test --tests Y",
+                "BUILD SUCCESSFUL",
+                True,
+            ),
+        ],
+    )
+    def test_a_configured_command_counts_a_run_that_its_gate_shows_ran_tests(
+        self,
+        tested: Tested,
+        hook: RunHook,
+        monkeypatch: pytest.MonkeyPatch,
+        gate: str,
+        command: str,
+        output: str,
+        unlocks: bool,
+    ) -> None:
+        monkeypatch.setenv("PI_CONTEXT_TEST_CMD", gate)
+        ran(hook, command, tool_result=output)
+        assert (tested() is None) is unlocks
+
+    @pytest.mark.parametrize("target", ["~/j.log", "$RUNLOG", "$TMPDIR/j.log"])
+    def test_a_redirect_target_with_a_variable_or_home_is_expanded(
+        self,
+        tested: Tested,
+        hook: RunHook,
+        repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        target: str,
+    ) -> None:
+        monkeypatch.setenv("HOME", str(repo))
+        monkeypatch.setenv("TMPDIR", str(repo))
+        monkeypatch.setenv("RUNLOG", str(repo / "j.log"))
+        (repo / "j.log").write_text("3 passed in 0.1s", encoding="utf-8")
+        ran(hook, f"just test -k x > {target} 2>&1; echo rc=$?", tool_result="rc=0\n")
+        assert tested() is None
+
+    def test_a_redirect_target_from_a_shell_variable_is_not_read(
+        self, tested: Tested, hook: RunHook, repo: Path
+    ) -> None:
+        (repo / "j.log").write_text("3 passed in 0.1s", encoding="utf-8")
+        ran(
+            hook,
+            "log=j.log; just test -k x > $log 2>&1; echo rc=$?",
+            tool_result="rc=0\n",
+        )
+        assert tested() is not None
+
+    def test_a_just_repo_counts_a_narrower_run_of_the_runner_of_another_gate(
+        self, tested: Tested, hook: RunHook, repo: Path
+    ) -> None:
+        (repo / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+        (repo / "uv.lock").write_text("", encoding="utf-8")
+        (repo / "tests").mkdir()
+        ran(hook, "uv run pytest tests/x.py -k y", tool_result="1 passed in 0.1s")
+        assert tested() is None
+
     def test_a_chained_line_names_the_sub_command_that_was_blocked(
         self, tested: Tested, repo: Path
     ) -> None:
@@ -254,7 +408,6 @@ class TestCommitGuard:
     ) -> None:
         monkeypatch.setenv("PI_CONTEXT_TEST_CMD", "uv run pytest")
         ran(hook, "uv run --locked --help pytest")
-        ran(hook, "uv run pytest --locked")
         assert tested() is not None
 
         ran(hook, "uv run --locked --no-sync pytest")
@@ -1553,7 +1706,7 @@ def test_push_of_another_ref_checks_the_tests_ran_on_that_ref(
     ran(hook, "just")
     assert hook("PreShell", command="git push origin work") is None
     blocked = hook("PreShell", command="git push origin other")
-    assert blocked is not None and "see it pass" in (blocked.block or "")
+    assert blocked is not None and "see them pass" in (blocked.block or "")
     subprocess.run([*git, "switch", "-q", "other"], check=True)
     ran(hook, "just")
     subprocess.run([*git, "switch", "-q", "work"], check=True)
@@ -1596,7 +1749,7 @@ def test_push_of_several_refs_needs_a_test_run_on_each(
     _git_commit(repo, "commit", "-qam", "y")
     ran(hook, "just")
     blocked = hook("PreShell", command="git push origin work other")
-    assert blocked is not None and "see it pass" in (blocked.block or "")
+    assert blocked is not None and "see them pass" in (blocked.block or "")
 
 
 @pytest.mark.real_io

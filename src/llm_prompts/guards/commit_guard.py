@@ -49,7 +49,6 @@ from .commit.gate_run import (  # ruff: ignore[unused-import]
     _run_key,
     _step,
     _test_gate,
-    _TestRun,
 )
 from .commit.pushing import (
     _push_block,
@@ -59,6 +58,7 @@ from .commit.pushing import (
     _quality_block,
     _unreviewed,
 )
+from .commit.gates.run import _TestRun
 from .commit.staging import (
     _added_earlier,
     _left_out,
@@ -159,7 +159,13 @@ class CommitGuard(GatePlugin):
         if commands is None:
             return self._unparsed(line, workspace_roots)
         for index in _decided(commands, line, tool_result, started=False):
-            run = _gate_run(commands, index, workspace_roots, line)
+            run = _gate_run(
+                commands,
+                index,
+                workspace_roots,
+                line,
+                (tool_result,),
+            )
             if run:
                 toplevel, directory, words = run
                 receipts, key = ReceiptStore(), _run_key(*run)
@@ -394,7 +400,7 @@ class CommitGuard(GatePlugin):
                     else ""
                 )
                 return HookResult(
-                    block=f"Blocked `{shlex.join([cmd.name, *cmd.words])}`: MUST run {gate.label} and see it pass on the current files before {submits}. Run it alone in its own shell call, then run {submits} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir`, `touch` or `<name>=$(mktemp)` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
+                    block=f"Blocked `{shlex.join([cmd.name, *cmd.words])}`: MUST run the tests with {gate.label}{gate.scope} and see them pass on the current files before {submits}. Run it alone in its own shell call, then run {submits} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A run that is not the exact command must show its passing output in the tool result or in a file with a literal path, as a path with a shell variable set in the same command, such as `$log`, is not read. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir`, `touch` or `<name>=$(mktemp)` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
                 )
         return None
 
