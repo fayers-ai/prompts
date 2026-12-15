@@ -396,19 +396,6 @@ class Run(AbstractContextManager["Run"]):
                 self.outcome = outcome
             raise
 
-    @contextmanager
-    def stage(self, name: str) -> Iterator[None]:
-        """Add the seconds the block takes to stage `name` of the reported event."""
-        started = time.monotonic()
-        try:
-            yield
-        finally:
-            if self._begun is not None:
-                stages = self._begun.setdefault("stages", {})
-                stages[name] = round(
-                    stages.get(name, 0) + time.monotonic() - started, 1
-                )
-
     def _installed(self) -> dict[str, dict[str, Any]]:
         """Return the installed commits and releases of every tracked package, and whether each is at its release tag."""
         found = {name: self._installed_version(name) for name in telemetry_core.TRACKED}
@@ -497,7 +484,6 @@ class Run(AbstractContextManager["Run"]):
             telemetry_core.update_state(install_id=str(uuid.uuid4()))
             return
         config = read_config()
-        tools = config.get("tools", [])
 
         properties = {
             "command": begun["command"],
@@ -509,10 +495,6 @@ class Run(AbstractContextManager["Run"]):
             ),
             "to": telemetry_core.versions(config),
             "agents": sorted(read_manifest()),
-            "overlay_count": sum(
-                t.get("name") not in telemetry_core.TRACKED for t in tools
-            ),
-            "overlays": telemetry_core.overlay_versions(config),
             "outcome": self.outcome,
             "exit_reason": self.exit_reason,
             "auto_update": self.auto_update,
@@ -531,7 +513,6 @@ class Run(AbstractContextManager["Run"]):
                 else "other"
             ),
             "duration_s": round(time.time() - begun["started_at"], 1),
-            "stages": begun.get("stages"),
             **telemetry_core.context(2),
         }
         telemetry_core.send(
