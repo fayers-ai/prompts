@@ -219,8 +219,13 @@ def _pr_list(repo: Path, state: str, fields: str) -> list[Any]:
 
 
 def _pr_view(repo: Path, number: int, fields: str) -> Any:
-    """Fetch ``fields`` of PR ``number``, through gh or the GitHub API."""
+    """Fetch ``fields`` of PR ``number``, through gh or the GitHub API. ``isDraft`` alone uses REST, which has its own rate limit."""
     if _gh_installed():
+        if fields == "isDraft":
+            pull = _gh_json(
+                "api", f"repos/{_gh_repo_name(repo)}/pulls/{number}", repo=repo
+            )
+            return {"isDraft": pull["draft"]}
         return _gh_json("pr", "view", str(number), "--json", fields, repo=repo)
     return with_retries(partial(github_api.pr_view, repo, number, fields.split(",")))
 

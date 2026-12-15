@@ -1125,14 +1125,20 @@ class TestWithoutGh:
             calls.append(args)
             if args[:2] == ("repo", "view"):
                 return {"nameWithOwner": "neworg/widgets"}
-            return [{"number": 7, "headRefName": "feat/a"}]
+            if args == ("api", "user"):
+                return {"login": "me"}
+            return [
+                [
+                    {"number": 6, "head": {"ref": "feat/a"}, "user": {"login": "you"}},
+                    {"number": 7, "head": {"ref": "feat/a"}, "user": {"login": "me"}},
+                ]
+            ]
 
         set_contribute(monkeypatch, "_gh_installed", lambda: True)
         set_contribute(monkeypatch, "_gh_json", gh_json)
 
         assert contribute._pr_number_of(tmp_path, "feat/a") == 7
-        assert calls[-1][calls[-1].index("--author") + 1] == "@me"
-        assert calls[-1][calls[-1].index("--repo") + 1] == "neworg/widgets"
+        assert "repos/neworg/widgets/pulls" in calls[-1][-1]
 
     def test_open_prs_carry_head_and_base_and_commits(
         self, fake_github: FakeGitHub, repo: None, tmp_path: Path

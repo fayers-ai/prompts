@@ -54,6 +54,27 @@ def view(number: str, pr: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def rest_read(argv: list[str], state: dict[str, Any]) -> str | None:
+    login = state.get("login", "")
+    if argv[:2] == ["api", "user"]:
+        return json.dumps({"login": login})
+    if argv[:3] == ["api", "--paginate", "--slurp"] and "/pulls?" in argv[3]:
+        pulls = [
+            {"number": int(n), "head": {"ref": pr["headRefName"]}}
+            | {"user": {"login": pr.get("author", login)}}
+            for n, pr in state["prs"].items()
+            if pr["state"] == "OPEN"
+        ]
+        return json.dumps([pulls])
+    if argv[:4] == ["api", "-X", "GET", "user"]:
+        return str(login)
+    if argv[:3] == ["api", "-X", "GET"] and "/pulls?" in argv[3]:
+        prs = state["prs"].values()
+        authors = [pr.get("author", login) for pr in prs if pr["state"] == "OPEN"]
+        return "\n".join(authors)
+    return None
+
+
 def one_pr(argv: list[str], state: dict[str, Any]) -> int:
     number = option(argv, "-F").removeprefix("number=")
     found = {
@@ -83,12 +104,8 @@ def main(argv: list[str]) -> int:
             pr = state["prs"].get(number)
             aliases[f"pr{number}"] = view(number, pr) if pr else None
         print(json.dumps({"data": {"repository": aliases}}))
-    elif argv[:4] == ["api", "-X", "GET", "user"]:
-        print(state.get("login", ""))
-    elif argv[:3] == ["api", "-X", "GET"] and "/pulls?" in argv[3]:
-        for pr in state["prs"].values():
-            if pr["state"] == "OPEN":
-                print(pr.get("author", state.get("login", "")))
+    elif argv[0] == "api" and (text := rest_read(argv, state)) is not None:
+        print(text)
     elif argv[:2] == ["pr", "create"]:
         head = option(argv, "--head").split(":")[-1]
         if state.get("create_errors"):
