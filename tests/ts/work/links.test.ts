@@ -393,6 +393,17 @@ describe("work link stale reasons", () => {
 	});
 });
 
+describe("work link fixing PR wake", () => {
+	const read = (prs: string) => new Map([["issue acme/widgets#3", { state: "open", events: ["open", ...(prs ? [`pr ${prs}`] : [])], readAt: "2026-01-01T00:00:00Z" }]]);
+
+	test("a fixing PR wakes the lead unless the ask already links it", () => {
+		const issue = { ref: "acme/widgets#3", kind: "issue", events: ["open"] };
+		const pull = { ref: "Acme/Widgets#9", kind: "pr" };
+		assert.deepEqual(applyStates([issue, pull], read("acme/widgets#9")).woke, []);
+		assert.deepEqual(applyStates([{ ref: "acme/widgets#3", kind: "issue", events: ["open"] }, { ref: "acme/widgets#4", kind: "pr" }], read("acme/widgets#9")).woke, ["acme/widgets#3 has fixing PR acme/widgets#9"]);
+	});
+});
+
 describe("work link approval wake", () => {
 	const read = (events: string[]) => new Map([["pr acme/widgets#5", { state: "approval", events, readAt: "2026-01-01T00:00:00Z" }]]);
 
