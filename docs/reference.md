@@ -196,6 +196,14 @@ own_repos = ["github.com/my-org/*", "*git.example.com*/pkg/Team*", "/srv/git/*"]
 
 With `own_repos_guard` on (the default), the shell guard blocks a `gh issue` or `gh pr` write (create, comment, review, edit, close, reopen, merge, delete or lock), and a `gh api` POST or PATCH, aimed at a repo that no `own_repos` pattern matches. A write with no repo in it aims at the checkout it runs in, via its `origin` remote, and is blocked where that repo cannot be resolved. A `gh api graphql` mutation passes only where each node ID resolves to an own repo. A node ID may be a literal `-f` field, or a variable set by `id=$(gh api repos/OWNER/REPO/issues/N --jq .node_id)`. Set `own_repos_guard = false` under `[work]` to turn it off.
 
+`comment_prefix` and `comment_prefix_repos` make agent-written GitHub comments start with a marker. Both default to empty, which turns the check off. `comment_prefix_repos` takes the same patterns as `own_repos`. This covers `gh issue comment`, `gh pr comment` and `gh pr review`. It also covers a `gh api` POST or PATCH to a `comments`, `reviews` or `replies` endpoint, and a `gh api graphql` comment or review mutation. In a matching repo, the `ArtifactText` guard adds the prefix to a body that sits in the command. That is a `--body` or `-b` value, a `-f` or `-F` `body=` field, or a heredoc. A body that already starts with the prefix stays as it is. The guard blocks, naming the prefix, a body it cannot rewrite safely. That is a `--body-file` or `-F body=@file` file without the prefix, stdin with no heredoc, or a value the shell expands. A GraphQL mutation resolves its repo from its literal node IDs, else from the checkout's `origin`.
+
+```toml
+[work]
+comment_prefix = "[bot] "
+comment_prefix_repos = ["github.com/my-org/*"]
+```
+
 ### MCP tool list
 
 In pi, the codemode MCP tool list shows each tool's required args, and its optional args where the entry stays short. For each server in `full_schema_servers`, it shows every arg with its full nested type and no caps. Each listed server makes the base context larger. The value is a list of server names, and a string of names split by commas or spaces also works. The default is empty:
