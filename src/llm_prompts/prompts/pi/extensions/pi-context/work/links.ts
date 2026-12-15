@@ -400,14 +400,14 @@ export const firstUnread = (links: Link[] = []) => changes(links).find((link) =>
 /** Whether an ask links a PR not read yet. */
 export const prsUnread = (links: Link[] = []) => Boolean(firstUnread(links));
 
-/** Why an ask's open PRs need action, or undefined. New comments count only where `comments` is set. */
-function waitingReason(links: Link[], comments = true): string | undefined {
+/** Why an ask's open PRs need action, or undefined. New comments count only where `comments` is set, and a draft only where `draft` is. */
+function waitingReason(links: Link[], comments = true, draft = true): string | undefined {
 	const open = changes(links).filter((link) => link.state !== "merged" && link.state !== "closed");
 	const blocked = open
 		.flatMap((link) => (link.events ?? []).filter((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked", "findings"].includes(event.split(" ")[0])).map((event) => wakeText(event, link.ref)))
 		.find(Boolean);
 	if (blocked) return `its PR ${blocked}`;
-	if (open.some((link) => link.state === "draft")) return "its PR is a draft: mark it ready";
+	if (draft && open.some((link) => link.state === "draft")) return "its PR is a draft: mark it ready";
 	if (comments && open.some((link) => link.seen !== undefined && link.comments !== link.seen)) return "new PR comments";
 	return undefined;
 }
@@ -431,13 +431,13 @@ function terminalLink(link: Link, text: string): string {
 	return url ? hyperlink(text, url) : text;
 }
 
-/** Why an ask's links say its status no longer fits, or undefined. A PR that needs action flags an ask in any state but done. A waiting ask with a live fork, or that waited (at `at`) after its links' last change, has no wait reason, because someone already saw the event. */
+/** Why an ask's links say its status no longer fits, or undefined. A PR that needs action flags an ask in any state but done. A draft PR does not flag a doing ask with a live fork, whose own push cycle drafts it. A waiting ask with a live fork, or that waited (at `at`) after its links' last change, has no wait reason, because someone already saw the event. */
 export function linkReason({ status, on, links = [], at = 0 }: { status: string; on?: "pr"; links?: Link[]; at?: number }, staffed: boolean): string | undefined {
 	if (status === "done") return undefined;
 	const own = changes(links);
 	const waiting = status === "waiting" && on === "pr";
 	const seen = waiting && (staffed || links.every((link) => (link.eventsAt ?? Infinity) < at));
-	const reason = seen ? undefined : waitingReason(links, waiting);
+	const reason = seen ? undefined : waitingReason(links, waiting, !(status === "doing" && staffed));
 	if (reason) return reason;
 	if (status === "doing" && staffed) return undefined;
 	const lost = links.find((link) => (link.misses ?? 0) >= MISS_LIMIT);

@@ -242,8 +242,11 @@ export default function (pi: ExtensionAPI) {
 		if (!changed && !landed && !waited.length && !missed.length) return;
 		writeFile(file, rows);
 		refresh(ctx);
-		const fresh = wake && staleText(staleAsks(ctx, true).filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
-		const content = [woke && `work: ${woke}.`, landed, next && `work: ${waited.join(", ")} waits on its PRs.${next}`, fresh && `${STALE_LEAD}${fresh}`].filter(Boolean).join("\n");
+		const stale = staleAsks(ctx, true);
+		const fresh = wake && staleText(stale.filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
+		const now = new Set(stale.map(({ key, reason }) => `${key} ${reason}`));
+		const cleared = wake && [...before].filter((line) => !now.has(line)).map((line) => line.replace(" ", " (") + ")").join(", ");
+		const content = [woke && `work: ${woke}.`, landed, next && `work: ${waited.join(", ")} waits on its PRs.${next}`, fresh && `${STALE_LEAD}${fresh}`, cleared && `work: no longer stale: ${cleared}.`].filter(Boolean).join("\n");
 		const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(next) || Boolean(landed && nextLine(rows, ctx));
 		if (content) sendNote(pi, { customType: LINKS_TYPE, content, display: false }, wakes);
 	}
