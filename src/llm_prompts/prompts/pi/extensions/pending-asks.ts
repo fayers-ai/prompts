@@ -23,7 +23,7 @@ const ANSWER_SHORTCUT = "ctrl+shift+a";
 const ASK_USER_TOOL = "ask_user";
 const RESTATE_RULE = `Where something awaits the user's decision, MUST restate EVERY pending ask in full in each message until it is answered. MUST NOT back-reference them ("the two from earlier", "the previous proposal").`;
 
-type AskEntry = { type: string; customType?: string; message?: { role?: string }; data?: { action?: "add" | "resolve"; id?: string; text?: string; options?: Option[]; pr?: string } };
+type AskEntry = { type: string; customType?: string; message?: { role?: string }; data?: { action?: "add" | "resolve"; id?: string; text?: string; options?: Option[]; pr?: string; review?: boolean } };
 const OWN_ANSWER = "Type my own answer";
 const MORE_INFO = "More info";
 const SKIP = "Skip";
@@ -37,7 +37,8 @@ const ASKS_PARAMETERS = Type.Object({
 		}),
 	),
 	id: Type.Optional(Type.String({ description: "The ask to resolve. Not allowed with add" })),
-	pr: Type.Optional(Type.String({ description: "The PR the ask is about, as owner/repo#N or its GitHub URL. Only for add. One open ask per PR. The ask resolves once the PR merges, closes or goes back to draft, and is flagged on new comments or reviews. Refused while the PR has unresolved review threads" })),
+	pr: Type.Optional(Type.String({ description: "The PR the ask is about, as owner/repo#N or its GitHub URL. Only for add. One open ask per PR. The ask resolves once the PR merges, closes or goes back to draft, and is flagged on new comments or reviews. Refused while the PR has unresolved review threads, unless review is true" })),
+	review: Type.Optional(Type.Boolean({ description: "True where the ask is for the user to review the PR. Only for add, with pr. Such an ask may be pinned while the PR has unresolved review threads. Leave it out where the ask waits on a merge decision" })),
 });
 
 const askEvents = (entries: AskEntry[]): AskEvent[] => entries.flatMap((entry) => (entry.type === "custom" && entry.customType === ENTRY_TYPE && entry.data ? [entry.data as AskEvent] : []));
@@ -142,7 +143,7 @@ const askToolEvent = async (ctx: AskContext, params: AskEvent) => {
 		if (openAskEvents(events).length >= cap) throw new Error(`${cap} asks already wait on the user, the most at once. Hold this ask until the user answers one, or decide it yourself and say so in your next message.`);
 	}
 	const result = askEvent(events, params);
-	if (params.action === "add" && result.event?.pr) await assertThreadsResolved(result.event.pr);
+	if (params.action === "add" && result.event?.pr && !result.event.review) await assertThreadsResolved(result.event.pr);
 	return result;
 };
 
@@ -218,6 +219,7 @@ async function checkPrs(pi: Pick<ExtensionAPI, "appendEntry">, ctx: AskContext, 
 		const before = seen.get(ask.id);
 		if (before !== undefined && count > before) notes.push(`[asks] ${ask.id}: PR ${ask.pr} has new comments or reviews, check the ask still stands`);
 		seen.set(ask.id, count);
+		if (ask.review) continue;
 		const fresh = (await unresolvedThreads(ask.pr).catch(() => [])).filter((url) => !flagged.has(`${ask.id} ${url}`));
 		for (const url of fresh) flagged.add(`${ask.id} ${url}`);
 		if (fresh.length) notes.push(`[asks] ${ask.id}: PR ${ask.pr} has unresolved review threads: ${fresh.join(", ")}. Address them, the ask cannot stand until then`);

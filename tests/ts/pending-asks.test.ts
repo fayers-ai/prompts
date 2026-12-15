@@ -341,6 +341,19 @@ describe("asks tied to a PR", () => {
 		}
 	});
 
+	test("a review ask on a PR with an unresolved review thread is pinned and never flagged for threads", async () => {
+		const gh = await withGh(withThreads([thread(false, "https://github.com/acme/app/pull/7#discussion_r2")]));
+		try {
+			const { ext, ctx } = await load();
+			await ext.callTool("asks", { action: "add", text: "review?", options, pr: "acme/app#7", review: true }, ctx);
+			assert.deepEqual(openIds(ext), ["a1"]);
+			assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ctx), undefined);
+			assert.deepEqual(openIds(ext), ["a1"]);
+		} finally {
+			gh.restore();
+		}
+	});
+
 	test("an ask on a PR with only resolved review threads is pinned", async () => {
 		const gh = await withGh(withThreads([thread(true, "https://github.com/acme/app/pull/7#discussion_r1")]));
 		try {

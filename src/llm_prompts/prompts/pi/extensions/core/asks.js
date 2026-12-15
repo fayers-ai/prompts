@@ -1,8 +1,8 @@
 // Shared by the pi extension and the Claude Code mod: the log of pinned asks and the rules of the asks tool. Keep it free of pi and Claude Code imports.
 
 /** @typedef {{ title: string, description?: string }} AskOption */
-/** @typedef {{ action: "add" | "resolve", id?: string, text?: string, options?: AskOption[], pr?: string }} AskEvent */
-/** @typedef {{ id: string, text: string, options?: AskOption[], pr?: string }} Ask */
+/** @typedef {{ action: "add" | "resolve", id?: string, text?: string, options?: AskOption[], pr?: string, review?: boolean }} AskEvent */
+/** @typedef {{ id: string, text: string, options?: AskOption[], pr?: string, review?: boolean }} Ask */
 
 /**
  * The asks added and not yet resolved, oldest first.
@@ -12,9 +12,9 @@
 export function openAsks(events) {
 	/** @type {Map<string, Ask>} */
 	const open = new Map();
-	for (const { action, id, text, options, pr } of events) {
+	for (const { action, id, text, options, pr, review } of events) {
 		if (!id) continue;
-		if (action === "add") open.set(id, { id, text: text ?? "", options, pr });
+		if (action === "add") open.set(id, { id, text: text ?? "", options, pr, ...(review && { review }) });
 		else open.delete(id);
 	}
 	return [...open.values()];
@@ -51,16 +51,17 @@ function normalizePr(pr) {
  * @returns {{ event?: AskEvent & { id: string }, confirmation: string }}
  * @throws {Error} where the call is invalid
  */
-export function askEvent(events, { action, id = "", text, options, pr }) {
+export function askEvent(events, { action, id = "", text, options, pr, review }) {
 	if (action === "add") {
 		if (!text) throw new Error("add needs text");
 		if (id) throw new Error("add assigns its own id: drop id, and resolve with the id that add returns");
 		const prKey = pinnablePr(events, pr);
 		const newId = `a${events.filter((event) => event.action === "add").length + 1}`;
-		return { event: { action, id: newId, text, ...(options?.length && { options }), ...(prKey && { pr: prKey }) }, confirmation: `ask ${newId} pinned` };
+		return { event: { action, id: newId, text, ...(options?.length && { options }), ...(prKey && { pr: prKey }), ...(prKey && review && { review }) }, confirmation: `ask ${newId} pinned` };
 	}
 	if (options) throw new Error("options are only for add");
 	if (pr) throw new Error("pr is only for add");
+	if (review) throw new Error("review is only for add");
 	const open = openAsks(events).map((ask) => ask.id);
 	if (!open.includes(id)) {
 		if (events.some((event) => event.action === "add" && event.id === id)) return { confirmation: `ask ${id} already resolved` };
