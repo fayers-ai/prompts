@@ -225,6 +225,14 @@ compact_minutes = 120
 compact_tokens = 300000
 ```
 
+A pi main session that holds `cache_compact_tokens` context tokens (0 turns this off) and sits idle compacts itself just before its prompt cache expires, so resuming it costs less. With `cache_compact_minutes` above 0, up to 30, cache refreshes keep the cache warm and the compaction waits that long instead:
+
+```toml
+[session]
+cache_compact_tokens = 150000
+cache_compact_minutes = 0
+```
+
 ### Maintenance mode
 
 Maintenance mode makes the lead handle every PR watch, run retrospectives and look for improvements to the agent setup. It may open issues for setup problems without asking. In pi and the Claude Code `fai` mod, each failed tool call is listed, and the lead starts an investigation fork for each new class of failure. A failure that no later call of its turn acted on is marked, and the lead must act on it next. Acting means a successful retry, a memory write, a fork call, or a `work` add, link or start. A fork call or a `work` add, link or start that names a class marks it covered, so later failures of it need no action. A failure stays in each note until then. It is off by default:

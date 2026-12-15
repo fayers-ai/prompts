@@ -289,6 +289,8 @@ def test_fork_limits_hold_only_the_values_that_are_set(
         "branchTypes": DEFAULT_BRANCH_TYPES,
         "compactTurns": 300,
         "compactMinutes": 120,
+        "cacheCompactTokens": 150000,
+        "cacheCompactMinutes": 0,
         "compactTokens": 300000,
         **PI_FORK_DEFAULTS,
     }

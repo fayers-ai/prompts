@@ -431,6 +431,20 @@ SETTINGS = (
         rendered=True,
     ),
     Setting(
+        "session",
+        "cache_compact_tokens",
+        150000,
+        "Context tokens a pi main session holds before it compacts itself at idle, just before its prompt cache expires. 0 turns it off.",
+        rendered=True,
+    ),
+    Setting(
+        "session",
+        "cache_compact_minutes",
+        0,
+        "Minutes a pi main session waits idle, up to 30, before it compacts itself, kept warm by cache refreshes. 0 compacts just before the cache expires.",
+        rendered=True,
+    ),
+    Setting(
         "watcher",
         "extensions",
         (),
@@ -615,6 +629,8 @@ COUNTS = (
     "session.compact_turns",
     "session.compact_minutes",
     "session.compact_tokens",
+    "session.cache_compact_tokens",
+    "session.cache_compact_minutes",
     *AFK_COUNTS,
     *PI_COUNTS,
 )
