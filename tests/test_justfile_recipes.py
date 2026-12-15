@@ -197,5 +197,5 @@ def test_ts_lint_runs_biome_without_a_reinstall_and_names_its_log_on_failure(
         "4 --config.verify-deps-before-run=false exec biome lint"
     )
     assert "--log-file=" + str(tmp_path) in exec_call
-    assert "panicked" in ran.stderr
+    assert "panicked" in ran.stdout
     assert f"Its log is {tmp_path}/biome-lint-" in ran.stderr

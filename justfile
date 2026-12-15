@@ -1,8 +1,11 @@
+set quiet
 ts_test_heap_mb := "4096"
 export LLM_PROMPTS_DEV_RUN := "1"
+export PYTEST_QUIET_PROGRESS := "1"
 ts_test_timeout_seconds := "900"
 ts_test_case_timeout_ms := "60000"
 slot := "python3 tests/slot/run_slot.py"
+quiet := "python3 " + justfile_directory() + "/tests/support/run/quiet_run.py"
 low := `command -v nice > /dev/null && echo "nice -n 10"`
 # Half the host's cores, at least 4.
 test_cores := `n="$(getconf _NPROCESSORS_ONLN)"; echo $(( n / 2 > 4 ? n / 2 : 4 ))`
@@ -57,11 +60,11 @@ _static-ts-affected:
     {{just_executable()}} type-check-ts ts-duplicates
 
 @_uv:
-    uv -V 2> /dev/null || { echo 'Please install uv: https://docs.astral.sh/uv/getting-started/installation/'; exit 1;}
+    uv -V > /dev/null 2>&1 || { echo 'Please install uv: https://docs.astral.sh/uv/getting-started/installation/'; exit 1;}
 
 lint: _uv
-    uv run ruff check --fix --show-fixes src/ tests/
-    uv run ruff format src/ tests/
+    uv run ruff check --quiet --fix src/ tests/
+    uv run ruff format --quiet src/ tests/
 
 lint-check: _uv
     uv run ruff check src/ tests/
@@ -71,19 +74,19 @@ dead-code: _uv
     uv run vulture
 
 duplicates: _uv
-    {{low}} uv run pylint --disable=all --enable=duplicate-code src/
+    {{low}} {{quiet}} uv run pylint --score=n --disable=all --enable=duplicate-code src/
 
 # Report TypeScript duplicates in the pi extensions, with the same minimum lines as pylint.
 ts-duplicates: _pnpm
-    {{low}} pnpm --config.verify-deps-before-run=false exec jscpd --min-lines 6 --threshold 0 --silent --ignore '**/node_modules/**' src/llm_prompts/prompts/pi/extensions
+    {{low}} {{quiet}} pnpm --config.verify-deps-before-run=false exec jscpd --min-lines 6 --threshold 0 --silent --ignore '**/node_modules/**' src/llm_prompts/prompts/pi/extensions
 
 # Fail on a new source file since the merge base with origin/main that is over cline-hooks' MAX_FILE_LINES, or a changed one that grew past 10% over it.
 file-length: _uv
-    uv run python -m cline_hooks.quality.file_length
+    {{quiet}} uv run python -m cline_hooks.quality.file_length
 
 # Lint the pi extensions. _pnpm installs first, so pnpm exec does not reinstall while other checks run.
 ts-lint: _pnpm
-    log="${TMPDIR:-/tmp}/biome-lint-$$.log"; RAYON_NUM_THREADS=4 RUST_BACKTRACE=1 {{low}} pnpm --config.verify-deps-before-run=false exec biome lint --error-on-warnings --log-level=error --log-file="$log" || { s=$?; echo "biome lint exited $s. Its log is $log" >&2; exit $s; }
+    log="${TMPDIR:-/tmp}/biome-lint-$$.log"; RAYON_NUM_THREADS=4 RUST_BACKTRACE=1 {{low}} {{quiet}} pnpm --config.verify-deps-before-run=false exec biome lint --diagnostic-level=warn --error-on-warnings --log-level=error --log-file="$log" || { s=$?; echo "biome lint exited $s. Its log is $log" >&2; exit $s; }
 
 # Fail on any non-ascii character in code. Write one as an escape such as \u00b7.
 ascii-code:
@@ -94,17 +97,17 @@ type-check: _uv
 
 @_pnpm:
     [ ! -L node_modules ] || { echo 'node_modules is a symlink, so pnpm would write into the checkout it points at. Remove it and run pnpm install in this checkout.' >&2; exit 1; }
-    pnpm install --frozen-lockfile
+    pnpm install --frozen-lockfile --reporter=silent
 
 type-check-ts: _pnpm
     {{slot}} {{low}} pnpm type-check
 
 test: _uv
-    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --nf -n auto --dist worksteal
+    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal
 
 # Run with coverage, or only one shard of the tests, such as '2/3'.
 test-cov shard='': _uv
-    TEST_SHARD={{shard}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --nf -n auto --dist worksteal --cov=. --cov-report=xml
+    TEST_SHARD={{shard}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal --cov=. --cov-report=xml
 
 # Run the Python tests testmon and tests/affect/affected.py select, or all of them when a shared file changed.
 test-affected: _uv
@@ -112,9 +115,9 @@ test-affected: _uv
     set -eu
     mapped="$(uv run python tests/affect/affected.py python)"
     if [ "$mapped" = ALL ]; then {{just_executable()}} test; exit; fi
-    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --testmon -n auto --dist worksteal
+    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --testmon -n auto --dist worksteal
     [ -n "$mapped" ] || exit 0
-    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q -p no:testmon -n auto --dist worksteal $mapped
+    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings -p no:testmon -n auto --dist worksteal $mapped
 
 # Run the TS tests whose imports reach a changed file.
 test-ts-affected: _pnpm _uv
@@ -124,16 +127,16 @@ test-ts-affected: _pnpm _uv
     min=1
     if [ "$chosen" = ALL ]; then min=2; chosen='tests/ts/*.test.ts tests/ts/*/*.test.ts tests/ts/*/*/*.test.ts tests/ts/*/*/*/*.test.ts'; fi
     [ -n "$chosen" ] || exit 0
-    MIN_ACTIVE_RUNS=$min NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --test-timeout={{ts_test_case_timeout_ms}} --import ./tests/ts/clean-env.ts $chosen
+    MIN_ACTIVE_RUNS=$min NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --test-timeout={{ts_test_case_timeout_ms}} --test-reporter=./tests/ts/run/quiet-reporter.mjs --import ./tests/ts/clean-env.ts $chosen
 
 test-ts min_runs='1' files='tests/ts/*.test.ts tests/ts/*/*.test.ts tests/ts/*/*/*.test.ts tests/ts/*/*/*/*.test.ts': _pnpm _uv
-    MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --test-timeout={{ts_test_case_timeout_ms}} --import ./tests/ts/clean-env.ts {{files}}
+    MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --test-timeout={{ts_test_case_timeout_ms}} --test-reporter=./tests/ts/run/quiet-reporter.mjs --import ./tests/ts/clean-env.ts {{files}}
 
 test-scripts:
-    {{low}} node tests/ts/temp-root.mjs node --test .github/scripts/*.test.js
+    {{low}} node tests/ts/temp-root.mjs node --test --test-reporter=./tests/ts/run/quiet-reporter.mjs .github/scripts/*.test.js
 
 check: _uv
-    {{low}} uv run fai-prompts dev check
+    {{low}} {{quiet}} uv run fai-prompts dev check
 
 # Validate the Claude Code mod plugins with claude, each with the shared core copied in as the installer does. It skips where claude is not on PATH.
 validate-mods:
@@ -144,7 +147,7 @@ validate-mods:
     for plugin in src/llm_prompts/prompts/claude-code/mods/*/; do
         cp -r "${plugin%/}" "$scratch/"
         cp -r src/llm_prompts/prompts/pi/extensions/core "$scratch/$(basename "$plugin")/core"
-        claude plugin validate --strict "$scratch/$(basename "$plugin")" || exit 1
+        {{quiet}} claude plugin validate --strict "$scratch/$(basename "$plugin")" || exit 1
     done
 
 # Seed state for the upgrade smoke test. Setup of the latest release already seeds all of it.
