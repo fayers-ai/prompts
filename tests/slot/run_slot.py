@@ -45,13 +45,13 @@ def slot_count() -> int:
     """Count the slots.
 
     Returns:
-        ``LLM_PROMPTS_RUN_SLOTS`` when it is a positive number, else one per 16 cores.
+        ``LLM_PROMPTS_RUN_SLOTS`` when it is a positive number, else one per 8 cores.
     """
     try:
         wanted = int(os.environ.get("LLM_PROMPTS_RUN_SLOTS", ""))
     except ValueError:
         wanted = 0
-    return wanted if wanted > 0 else (os.cpu_count() or 1) // 16 or 1
+    return wanted if wanted > 0 else (os.cpu_count() or 1) // 8 or 1
 
 
 def wait_for_slot() -> int | None:

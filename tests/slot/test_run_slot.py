@@ -72,7 +72,7 @@ def test_a_bad_slot_count_falls_back_to_the_default(
 ) -> None:
     monkeypatch.setenv("LLM_PROMPTS_RUN_SLOTS", value)
     monkeypatch.setattr(os, "cpu_count", lambda: 32)
-    assert run_slot.slot_count() == 2
+    assert run_slot.slot_count() == 4
 
 
 @pytest.mark.real_io
