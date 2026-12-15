@@ -129,10 +129,10 @@ def test_event_carries_only_allowlisted_properties(
     telemetry_core.flush()
     properties = json.loads(posted.call_args.args[0])["properties"]
     assert set(properties) == {
-        *("command", "from", "to", "agents", "overlay_count", "overlays", "outcome"),
+        *("command", "from", "to", "agents", "outcome"),
         *("exit_reason", "auto_update", "auto_update_held", "check_failed_source"),
         *("subcommand", "trigger"),
-        *("pi_failed", "error_kind", "failure_detail", "run_id", "stages"),
+        *("pi_failed", "error_kind", "failure_detail", "run_id"),
         *("size_guard_files", "failed_env"),
         *(
             "flags",
@@ -162,18 +162,6 @@ def test_event_carries_only_allowlisted_properties(
         "ahead": 0,
         "release": "v0.4.0",
         "label": "v0.4.0+aaaaaaa",
-    }
-    assert properties["overlay_count"] == 5
-    assert properties["overlays"] == {
-        "pub-overlay": {
-            "commit": None,
-            "base": A,
-            "local": False,
-            "dirty": False,
-            "ahead": 0,
-            "release": None,
-            "label": "aaaaaaa",
-        }
     }
     for side in ("from", "to"):
         assert set(properties[side]) == {
@@ -678,24 +666,6 @@ def test_command_run_reports_who_started_it(
 
 
 @pytest.mark.usefixtures("stubbed_cli")
-@pytest.mark.parametrize(
-    ("argv", "stages"),
-    [
-        (["update"], ["pull", "setup", "install", "finish"]),
-        (["setup"], None),
-    ],
-)
-def test_an_update_reports_the_seconds_of_each_stage(
-    telemetry_popen: MagicMock, argv: list[str], stages: list[str] | None
-) -> None:
-    _main(*argv)
-
-    reported = _props(telemetry_popen)["stages"]
-    assert list(reported or {}) == (stages or [])
-    assert all(isinstance(s, float) for s in (reported or {}).values())
-
-
-@pytest.mark.usefixtures("stubbed_cli")
 def test_an_automatic_update_is_marked_in_its_event(telemetry_popen: MagicMock) -> None:
     with contextlib.suppress(SystemExit):
         _main("update", "--auto")
@@ -831,9 +801,6 @@ def test_a_command_that_continues_in_a_new_process_reports_once_from_the_last(
 
         assert telemetry_popen.call_count == 1
         assert _from_to(telemetry_popen) == (A, B)
-        if first == ["update"]:
-            stages = ["pull", "setup", "install", "finish"]
-            assert list(_props(telemetry_popen)["stages"]) == stages
 
 
 def test_the_parent_never_looks_up_versions_unless_the_command_installs(
@@ -1357,6 +1324,28 @@ def test_a_finished_review_loop_sends_only_its_rounds_end_deferred_and_version(
         assert set(properties[tool]) == VERSION_KEYS
 
 
+@pytest.mark.parametrize(
+    "send",
+    [
+        lambda: telemetry.send_session_start("acme-agent", "startup"),
+        lambda: telemetry.send_session_end("acme-agent", {"skills": {"tdd": 1}}),
+    ],
+    ids=["session_start", "session_end"],
+)
+def test_a_pi_delegate_sends_no_session_event(
+    telemetry_popen: MagicMock,
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    send: Callable[[], None],
+) -> None:
+    _fresh_record(isolated_config_dir)
+    monkeypatch.setenv("PI_CONTEXT_CHILD", "/fork/handshake.json")
+
+    send()
+
+    assert _events(telemetry_popen) == []
+
+
 @pytest.mark.real_prompts
 def test_a_session_end_names_only_public_prompts_and_plugins(
     telemetry_popen: MagicMock, isolated_config_dir: Path
@@ -1606,71 +1595,6 @@ def test_an_opened_pr_sends_only_a_fixed_way_of_opening_it(
     [event] = _events(telemetry_popen)
     assert event["properties"]["via"] == sent
     assert "acme" not in json.dumps(event["properties"])
-
-
-@pytest.mark.parametrize(
-    ("watcher", "outcome", "sent"),
-    [
-        ("memory", "findings", ("memory", "findings")),
-        ("maintenance", "budget", ("maintenance", "budget")),
-        ("agreeability", "clean", ("agreeability", "clean")),
-        ("work", "failed", ("work", "failed")),
-        ("acme", "acme secret", ("custom", "other")),
-    ],
-)
-def test_a_watcher_call_sends_its_watcher_tier_outcome_cost_and_counts_only(
-    telemetry_popen: MagicMock,
-    isolated_config_dir: Path,
-    watcher: str,
-    outcome: str,
-    sent: tuple[str, str],
-) -> None:
-    _fresh_record(isolated_config_dir)
-    payload = {
-        "event": "watcher",
-        "watcher": watcher,
-        "model": "acme/claude-haiku-4",
-        "outcome": outcome,
-        "cost": 0.01,
-        "inputTokens": 120,
-        "outputTokens": 30,
-        "findings": 2,
-        "text": "acme turn text",
-    }
-    _main("session-telemetry", json.dumps(payload))
-
-    [event] = _events(telemetry_popen)
-    properties = event["properties"]
-    assert event["event"] == "watcher"
-    assert set(properties) == {
-        *("watcher", "model_tier", "outcome", "cost", "input_tokens"),
-        "output_tokens",
-        *("findings", *TRACKED_TOOLS),
-        *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
-    }
-    assert properties["model_tier"] == "haiku"
-    assert (properties["watcher"], properties["outcome"]) == sent
-    assert properties["cost"] == 0.01
-    assert (properties["input_tokens"], properties["output_tokens"]) == (120, 30)
-    assert properties["findings"] == 2
-    assert "acme" not in json.dumps(properties)
-
-
-def test_a_watcher_with_a_budget_setting_is_sent_under_its_own_name(
-    telemetry_popen: MagicMock,
-    isolated_config_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from llm_prompts.config import settings
-
-    extra = settings.Setting("watcher", "zeta_budget_usd", 1.0, "Zeta budget.")
-    monkeypatch.setattr(settings, "SETTINGS", (*settings.SETTINGS, extra))
-    _fresh_record(isolated_config_dir)
-
-    _main("session-telemetry", json.dumps({"event": "watcher", "watcher": "zeta"}))
-
-    [event] = _events(telemetry_popen)
-    assert event["properties"]["watcher"] == "zeta"
 
 
 def test_a_pi_session_sends_token_and_wait_numbers_under_allowlisted_names_only(

@@ -5,7 +5,7 @@ import { beforeEach, describe, test } from "vitest";
 import { tempDir, useEnv } from "./helpers.ts";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { Registry } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
-import { actualsFile, backfillActuals, finishedArgs, recordActual } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/actuals.ts";
+import { actualsFile, backfillActuals, recordActual } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/actuals.ts";
 
 let state: string;
 useEnv(() => ({ XDG_STATE_HOME: (state = tempDir("state")) }));
@@ -32,14 +32,6 @@ describe("task ETA actuals", () => {
 	test("a resumed fork records the wall time of its last segment only", () => {
 		recordActual({ id: "r", name: "r", role: "writer", state: "done", task: "t", firstStartedAt: 0, startedAt: 1000, endedAt: 2000 });
 		assert.equal(rows()[0].wallMs, 1000);
-	});
-
-	test("the rebuild that sends the task_finished event gets the row and the fork mode the run started in", () => {
-		const row = { ts: 1, run: "a", key: { type: "fix", typeSource: "work" as const, role: "writer", agent: null, model: null }, outcome: "done", turns: 1, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, wallMs: 1, estimate: null };
-		const run = { id: "a", name: "a", role: "writer", state: "done", task: "t", startedAt: 0 } as const;
-		assert.deepEqual(finishedArgs(row, run), ["--finished", JSON.stringify(row), "--fork-mode", "warm"]);
-		assert.equal(finishedArgs(row, { ...run, model: "p/m" })[3], "cold");
-		assert.equal(finishedArgs(row, { ...run, from: "b" })[3], "from");
 	});
 
 	test("a fork that resolved its key at start records that key and the estimate it showed", () => {

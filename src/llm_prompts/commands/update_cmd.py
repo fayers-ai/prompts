@@ -81,24 +81,19 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
         failed_sources: dict[str, Reason] = {}
         kinds: dict[str, str] = {}
         hold = {name for name in args.hold if not name.startswith("plugin:")}
-        with run.stage("pull"):
-            cli._print_update_status()
-            size_baseline = snapshot_sources(cli._size_guard_roots())
-            changed_sources = cli._pull_local_sources(failed_sources, hold, kinds)
-            hold |= set(failed_sources)
+        cli._print_update_status()
+        size_baseline = snapshot_sources(cli._size_guard_roots())
+        changed_sources = cli._pull_local_sources(failed_sources, hold, kinds)
+        hold |= set(failed_sources)
 
-            from llm_prompts.tools.plugins import pull_plugin_sources
+        from llm_prompts.tools.plugins import pull_plugin_sources
 
-            failed_plugins = pull_plugin_sources(
-                {
-                    n.removeprefix("plugin:")
-                    for n in args.hold
-                    if n.startswith("plugin:")
-                }
-            )
-            failed_sources |= {
-                f"plugin:{name}": reason for name, reason in failed_plugins.items()
-            }
+        failed_plugins = pull_plugin_sources(
+            {n.removeprefix("plugin:") for n in args.hold if n.startswith("plugin:")}
+        )
+        failed_sources |= {
+            f"plugin:{name}": reason for name, reason in failed_plugins.items()
+        }
 
         def held_reasons() -> dict[str, list[str]]:
             return {
@@ -106,26 +101,24 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
                 for name, reason in failed_sources.items()
             }
 
-        with run.stage("setup"):
-            dists_before_setup = {
-                name: cli._get_installed_dist(name)
-                for name in cli._RUN_SETUP_TRACKED_TOOLS
-            }
-            standalone_before_setup = cli._standalone_tool_envs()
-            stale = detect_stale_local_tools()
-            changed_sources |= detect_changed_configured_tools()
-            try:
-                upgraded = config_path().exists() and run_setup(
-                    force_reinstall=stale or None, hold=hold, held=failed_sources
-                )
-            except BaseException:
-                _print_held(held_reasons())
-                raise
-            held = held_reasons()
-            for name in cli._RUN_SETUP_TRACKED_TOOLS:
-                if cli._get_installed_dist(name) != dists_before_setup[name]:
-                    changed_sources.add(name)
-            changed_sources |= standalone_before_setup - cli._standalone_tool_envs()
+        dists_before_setup = {
+            name: cli._get_installed_dist(name) for name in cli._RUN_SETUP_TRACKED_TOOLS
+        }
+        standalone_before_setup = cli._standalone_tool_envs()
+        stale = detect_stale_local_tools()
+        changed_sources |= detect_changed_configured_tools()
+        try:
+            upgraded = config_path().exists() and run_setup(
+                force_reinstall=stale or None, hold=hold, held=failed_sources
+            )
+        except BaseException:
+            _print_held(held_reasons())
+            raise
+        held = held_reasons()
+        for name in cli._RUN_SETUP_TRACKED_TOOLS:
+            if cli._get_installed_dist(name) != dists_before_setup[name]:
+                changed_sources.add(name)
+        changed_sources |= standalone_before_setup - cli._standalone_tool_envs()
         if upgraded:
             _reexec_update(changed_sources, size_baseline, run, held)
     else:
@@ -135,21 +128,19 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
         changed_sources = set(state["changed_sources"])
         size_baseline = {Path(path): h for path, h in state["size_baseline"].items()}
 
-    with run.stage("install"):
-        install_failure = install_main(
-            list(manifest), size_baseline=size_baseline, verbose=args.verbose
-        )
+    install_failure = install_main(
+        list(manifest), size_baseline=size_baseline, verbose=args.verbose
+    )
 
     memory_changed = _MEMORY_TOOL in changed_sources
-    with run.stage("finish"):
-        if changed_sources:
-            cli._reconfigure_agents(manifest, memory_changed=memory_changed)
-        if (
-            (source := old_memory_source()) or memory_changed
-        ) and not serves_another_home():
-            cli._flush_memory_telemetry()
-            held.update(cli._auto_migrate_memory_db(source))
-            cli._restart_memory_service()
+    if changed_sources:
+        cli._reconfigure_agents(manifest, memory_changed=memory_changed)
+    if (
+        (source := old_memory_source()) or memory_changed
+    ) and not serves_another_home():
+        cli._flush_memory_telemetry()
+        held.update(cli._auto_migrate_memory_db(source))
+        cli._restart_memory_service()
 
     if install_failure in _PARTIAL_INSTALL_FAILURES:
         run.fail_install(install_failure)

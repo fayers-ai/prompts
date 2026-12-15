@@ -21,7 +21,7 @@ from ..tools.setup import read_config
 from .console import log
 from .exit_reason import STOPPED_REASONS, ExitReason, error_kind, failure_fields
 from .session.speed import speed_properties, usage_properties
-from .session.watcher import model_tier, watcher_properties
+from .session.watcher import model_tier
 
 RESUME_ENV = "LLM_PROMPTS_TELEMETRY_RESUME"
 TRIGGER_ENV = "LLM_PROMPTS_TRIGGER"
@@ -128,15 +128,13 @@ def send_session(stats: dict[str, Any] | None = None) -> None:
 
     Args:
         stats: The session's role, model and totals, ``{"event": "pr_opened", "model": ...}``,
-            ``{"event": "watcher", ...}``, or None to only flush.
+            or None to only flush. Any other event is ignored.
     """
     if stats is None:
         telemetry_core.flush()
     elif stats.get("event") == "pr_opened":
         send_pr_opened(str(stats.get("via")), str(stats.get("model") or ""))
-    elif stats.get("event") == "watcher":
-        _send_workflow("watcher", watcher_properties(stats))
-    else:
+    elif "event" not in stats:
         _send_workflow("pi_session", _session_properties(stats))
 
 
@@ -229,13 +227,20 @@ def starts_fresh(source: str) -> bool:
     return _SESSION_START_SOURCES.get(source, "other") == "fresh"
 
 
+def _pi_delegate() -> bool:
+    """Return whether this process runs in a pi fork or delegate, not a main session."""
+    return bool(os.environ.get("PI_CONTEXT_CHILD"))
+
+
 def send_session_start(frontend: str, source: str) -> None:
-    """Send a `session_start` event with the fixed frontend and start source codes.
+    """Send a `session_start` event with the fixed frontend and start source codes, except from a pi delegate.
 
     Args:
         frontend: The running agent frontend's name.
         source: The TaskStart source, such as "", "startup", "new", "clear", "resume" or "compact".
     """
+    if _pi_delegate():
+        return
     _send_workflow(
         "session_start",
         {
@@ -294,11 +299,13 @@ def _public_names() -> tuple[set[str], set[str]]:
 def send_session_end(frontend: str, counts: dict[str, dict[str, int]]) -> None:
     """Send a `session_end` event with the frontend code and a session's usage counts, naming only public prompts and plugins.
 
+    A pi delegate sends none, so the event counts main sessions only.
+
     Args:
         frontend: The running agent frontend's name.
         counts: A count map per kind in `COUNT_KINDS` and the usage maps, as cline-hooks' `session_counts` returns it.
     """
-    if telemetry_core.active_install_id() is None:
+    if _pi_delegate() or telemetry_core.active_install_id() is None:
         return
     prompts, plugins = _public_names()
 
@@ -389,19 +396,6 @@ class Run(AbstractContextManager["Run"]):
                 self.outcome = outcome
             raise
 
-    @contextmanager
-    def stage(self, name: str) -> Iterator[None]:
-        """Add the seconds the block takes to stage `name` of the reported event."""
-        started = time.monotonic()
-        try:
-            yield
-        finally:
-            if self._begun is not None:
-                stages = self._begun.setdefault("stages", {})
-                stages[name] = round(
-                    stages.get(name, 0) + time.monotonic() - started, 1
-                )
-
     def _installed(self) -> dict[str, dict[str, Any]]:
         """Return the installed commits and releases of every tracked package, and whether each is at its release tag."""
         found = {name: self._installed_version(name) for name in telemetry_core.TRACKED}
@@ -490,7 +484,6 @@ class Run(AbstractContextManager["Run"]):
             telemetry_core.update_state(install_id=str(uuid.uuid4()))
             return
         config = read_config()
-        tools = config.get("tools", [])
 
         properties = {
             "command": begun["command"],
@@ -502,10 +495,6 @@ class Run(AbstractContextManager["Run"]):
             ),
             "to": telemetry_core.versions(config),
             "agents": sorted(read_manifest()),
-            "overlay_count": sum(
-                t.get("name") not in telemetry_core.TRACKED for t in tools
-            ),
-            "overlays": telemetry_core.overlay_versions(config),
             "outcome": self.outcome,
             "exit_reason": self.exit_reason,
             "auto_update": self.auto_update,
@@ -524,7 +513,6 @@ class Run(AbstractContextManager["Run"]):
                 else "other"
             ),
             "duration_s": round(time.time() - begun["started_at"], 1),
-            "stages": begun.get("stages"),
             **telemetry_core.context(2),
         }
         telemetry_core.send(
