@@ -1,0 +1,30 @@
+name: Benchmark results
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+concurrency:
+  group: benchmark-results-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark-results:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' | jq -R . | jq -s . > files.json
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' | jq -Rs . > body.json
+          jq -n --slurpfile f files.json --slurpfile b body.json '{filenames: $f[0], body: $b[0]}' | node .github/scripts/bench/results.js
