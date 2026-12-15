@@ -443,7 +443,7 @@ describe("fork tool", () => {
 	test("records the delegate's files directory and model in the registry", async () => {
 		const seen = JSON.parse((await fork({ task: "STUB_INSPECT", name: "recorded", model: "prov/cheap" })).tool.content[0].text.split("\n")[0].replace(/^echo: /, ""));
 		const run = registryOf().all().find((run) => run.name === "recorded")!;
-		assert.deepEqual([run.files, run.model], [path.dirname(path.dirname(seen.args[seen.args.indexOf("--session") + 1])), "prov/cheap"]);
+		assert.deepEqual([run.files, run.model], [path.dirname(seen.args[seen.args.indexOf("--session-dir") + 1]), "prov/cheap"]);
 		assert.equal(seen.env.mode, "cold");
 	});
 

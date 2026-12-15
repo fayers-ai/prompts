@@ -156,7 +156,7 @@ describe("fork tool", () => {
 				await assert.rejects(tools.fork_resume.execute("c", { name: "nested", task: "again" }, undefined, undefined, ctx), /A team cannot start a team/);
 			});
 
-			test("a team's cold member in its worktree starts from the stub main built in the main checkout", async () => {
+			test("a team's cold member in its worktree starts like any cold worker", async () => {
 				const env = { PI_CONTEXT_CHILD: process.env.PI_CONTEXT_CHILD, PI_CONTEXT_ROLE: process.env.PI_CONTEXT_ROLE, PI_CONTEXT_WORKTREE: process.env.PI_CONTEXT_WORKTREE };
 				for (const key of Object.keys(env)) delete process.env[key];
 				try {
@@ -167,7 +167,6 @@ describe("fork tool", () => {
 				}
 				await start({ task: "STUB_REPORT", name: "coldmate", model: "prov/cheap" }, lead);
 				await eventually(() => registryOf().all().find((run) => run.name === "coldmate")?.state === "done");
-				assert.equal(registryOf().all().filter((run) => run.name.startsWith("stub-")).length, 1);
 			});
 
 			test("a team's cold writer started outside its worktree lands on the team's branch", async () => {
@@ -188,22 +187,6 @@ describe("fork tool", () => {
 			assert.ok(seen.args.includes("--no-mcp"));
 			assert.equal(path.basename(seen.env.membersFile), MEMBERS_FILE);
 			assert.equal(seen.env.cacheRetention, "long");
-		});
-
-		test("a team child starts from a stub whose worktree is gone", async () => {
-			const { tool } = await fork({ task: "STUB_REPORT", model: "prov/cheap", role: "team", name: "gone-team" }, primary);
-			const stub = registryOf().all().find((run) => run.stub && run.role === "team")!;
-			assert.ok(stub.worktree);
-			assert.ok(!fs.existsSync(stub.worktree));
-			assert.doesNotMatch(tool.content[0].text, /child exited|does not exist/);
-			assert.equal(registryOf().all().find((run) => run.name === "gone-team")?.state, "done");
-		});
-
-		test("a writer child starts from a reader stub, which has no worktree", async () => {
-			await fork({ task: "STUB_REPORT", model: "prov/cheap", role: "writer", name: "stub-writer" }, primary);
-			const stub = registryOf().all().find((run) => run.stub)!;
-			assert.deepEqual([stub.role, stub.worktree], ["reader", undefined]);
-			assert.equal(registryOf().all().find((run) => run.name === "stub-writer")?.state, "done");
 		});
 
 		test("a writer from a reader that ran in a primary checkout makes its own worktree", async () => {

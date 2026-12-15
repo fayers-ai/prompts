@@ -19,6 +19,7 @@ const coldSession = process.argv.includes("--session-dir") ? `${flag("--session-
 if (process.argv.includes("--session-dir")) {
 	mkdirSync(flag("--session-dir"), { recursive: true });
 	writeFileSync(coldSession, `${JSON.stringify({ type: "session", version: 3, id: process.env.PI_CONTEXT_RUN_ID, cwd: process.cwd() })}\n`);
+	if (handshake) writeFileSync(`${handshake.replace(/[^/]*$/, "")}stub-prefix.json`, "{}");
 } else if (card && seed && existsSync(seed)) {
 	const { cwd } = JSON.parse(readFileSync(seed, "utf8").split("\n")[0]);
 	if (cwd && !existsSync(cwd)) {

@@ -28,33 +28,6 @@ describe("fork tool", () => {
 			assert.deepEqual(appended, [["result-cap", { ref: "rc-fork-bg-call-id", text: "OUTCOME done ref:rc-fork-x\nbody line" }]]);
 		});
 
-		test("a stub that finishes sends no message, wakes nobody and adds nothing to the digest", async () => {
-			const { sent, appended, background } = await start({ task: "STUB_REPORT", name: "quiet", model: "prov/cheap" });
-			await eventually(() => sent.length > 0);
-			const stub = registryOf().all().find((run) => run.name.startsWith("stub-"))!;
-			assert.equal(stub.state, "done");
-			assert.deepEqual(sent.map(([message]) => (message as { content: string }).content.split(" ")[1]), ["quiet"]);
-			assert.deepEqual(appended.map(([, entry]) => (entry as { ref: string }).ref), ["rc-fork-quiet-call-id"]);
-			assert.doesNotMatch(background.digestMessage()?.content ?? "", /stub-/);
-		});
-
-		test("a stub that fails reports its diagnostic under a saved ref", async () => {
-			process.env.STUB_BAD_STUB = "1";
-			try {
-				const { sent, appended } = await start({ task: "STUB_REPORT", name: "unlucky", model: "prov/cheap" });
-				await eventually(() => sent.some(([message]) => /^\[fork stub-/.test((message as { content: string }).content)));
-				const stub = registryOf().all().find((run) => run.name.startsWith("stub-"))!;
-				assert.equal(stub.state, "failed");
-				assert.match((sent.find(([message]) => /^\[fork stub-/.test((message as { content: string }).content))![0] as { content: string }).content, new RegExp(`ref ${stub.ref}`));
-				assert.ok(appended.some(([, entry]) => (entry as { ref: string }).ref === stub.ref));
-				const childFailed = () => sent.some(([message]) => /^\[fork unlucky failed\]/.test((message as { content: string }).content));
-				await eventually(childFailed);
-				assert.ok(childFailed());
-			} finally {
-				delete process.env.STUB_BAD_STUB;
-			}
-		});
-
 		test("a run whose result cannot be saved is still finished and wakes main", async () => {
 			const { sent } = await start({ task: "STUB_REPORT", name: "nosave" }, process.cwd(), undefined, () => {
 				throw new Error("stale");
@@ -70,21 +43,6 @@ describe("fork tool", () => {
 			assert.match(sent[0][0].content, /^\[fork boom failed\] .*ref/);
 			assert.equal(registryOf().all().find((run) => run.name === "boom")?.state, "failed");
 			assert.deepEqual(unhandled, []);
-		});
-
-		test("cold workers started together send their prompts only after the stub's first reply", async () => {
-			const log = path.join(agentDir, "warmup.log");
-			process.env.STUB_LOG = log;
-			const { tools, ctx } = await start({ task: "STUB_REPORT", name: "lead", model: "prov/cheap" });
-			await tools.fork.execute("call-2", { task: "STUB_REPORT", name: "follow", model: "prov/cheap" }, undefined, undefined, ctx);
-			await eventually(() => ["lead", "follow"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"));
-			delete process.env.STUB_LOG;
-			const ids = Object.fromEntries(registryOf().all().map((run) => [run.name, run.id]));
-			const stub = registryOf().all().filter((run) => run.name.startsWith("stub-"));
-			const lines = fs.readFileSync(log, "utf8").trim().split("\n").slice(0, 3);
-			assert.equal(stub.length, 1);
-			assert.deepEqual(lines.slice(0, 2), [`${stub[0].id} prompt`, `${stub[0].id} message_end`]);
-			assert.match(lines[2], new RegExp(`^(${ids.lead}|${ids.follow}) prompt$`));
 		});
 
 		test("fork_steer on a cold worker still waiting for its stub holds the message until the worker starts", async () => {
@@ -104,7 +62,8 @@ describe("fork tool", () => {
 			for (const hash of fs.readdirSync(stubs)) fs.utimesSync(path.join(stubs, hash), old, old);
 			await tools.fork.execute("call-2", { task: "STUB_REPORT", name: "late", model: "prov/cheap" }, undefined, undefined, ctx);
 			await eventually(() => sent.length > 1);
-			assert.equal(registryOf().all().filter((run) => run.name.startsWith("stub-")).length, 2);
+			assert.equal(registryOf().all().some((run) => run.name.startsWith("stub-")), false);
+			assert.ok(Date.now() - fs.statSync(path.join(stubs, fs.readdirSync(stubs).find((entry) => !entry.includes(".lock"))!)).mtimeMs < 60_000, "the late worker published a fresh stub");
 			assert.equal(registryOf().all().find((run) => run.name === "late")?.state, "done");
 		});
 
@@ -139,33 +98,42 @@ describe("fork tool", () => {
 			assert.ok(registryOf().all().find((run) => run.name === "second")!.startedAt >= opened, "a queued fork's time starts when it gets a slot");
 		});
 
-		test("a cold worker's receipt says waiting while its stub builds, queued with the queued suffix when no slot is free, and a cold writer takes no reader slot for its stub or a reader's queued shared stub", async () => {
-			const { tool, launch } = await start({ task: "STUB_REPORT", name: "builder", model: "prov/cheap" });
-			assert.match(tool.content[0].text, /^waiting cold worker builder on prov\/cheap \(no shared context\) \(background\)\nbuilder starts when stub-\w+ finishes$/);
-			await eventually(() => registryOf().all().find((run) => run.name === "builder")?.state === "done");
+		test("a cold worker's receipt says started, or queued when no slot is free, and a waiting one names the stub it waits for", async () => {
 			limit(1); const gate = path.join(agentDir, "gate-cold-queue");
-			await launch({ task: `STUB_GATE:${gate}`, name: "holder" });
-			assert.match((await launch({ task: "STUB_REPORT", name: "later", model: "prov/cheap" })).content[0].text, /^queued cold worker later on prov\/cheap \(no shared context\) \(background\): starts when a running fork finishes/);
-			assert.match((await launch({ task: "STUB_REPORT", name: "blocked", model: "prov/other" })).content[0].text, /^waiting cold worker blocked on prov\/other \(no shared context\) \(background\)\nblocked starts when stub-\w+ finishes, and the stub waits for a free slot$/);
-			assert.match((await launch({ task: "STUB_REPORT", name: "coldwriter", role: "writer", model: "prov/other", target: fs.realpathSync(tempDir("pi-context-cold-writer")) })).content[0].text, /\ncoldwriter starts when stub-\w+ finishes$/); await eventually(() => registryOf().all().find((run) => run.name === "coldwriter")?.state === "done");
-			const shared = fs.realpathSync(tempDir("pi-context-shared-stub")); await launch({ task: "STUB_REPORT", name: "sharedreader", model: "prov/cheap", target: shared }); assert.match((await launch({ task: "STUB_REPORT", name: "sharedwriter", role: "writer", model: "prov/cheap", target: shared })).content[0].text, /^started /); await eventually(() => registryOf().all().find((run) => run.name === "sharedwriter")?.state === "done");
-			fs.writeFileSync(gate, ""); await eventually(() => ["later", "blocked", "sharedreader"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"), SETTLE_MS);
+			assert.match((await start({ task: `STUB_GATE:${gate}`, name: "holder", model: "prov/cheap" })).tool.content[0].text, /^started cold worker holder on prov\/cheap \(no shared context\) \(background\)$/);
+			const { launch } = await start({ task: "STUB_REPORT", name: "later", model: "prov/cheap" });
+			assert.match((await launch({ task: "STUB_REPORT", name: "blocked", model: "prov/cheap" })).content[0].text, /^queued cold worker blocked on prov\/cheap \(no shared context\) \(background\): starts when a running fork finishes|^waiting cold worker blocked on prov\/cheap \(no shared context\) \(background\)\nblocked starts when stub-\w+ is published$/);
+			fs.writeFileSync(gate, ""); await eventually(() => ["holder", "later", "blocked"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"), SETTLE_MS);
+		});
+		test("the first cold worker for a key starts at once and its prefix becomes the stub the next cold worker copies, while two first workers never both publish", async () => {
+			const gate = path.join(agentDir, "gate-first-worker");
+			const stubs = path.join(agentDir, "pi-context", "stubs");
+			const { tool, launch } = await start({ task: `STUB_GATE:${gate}`, name: "first", model: "prov/first" });
+			assert.match(tool.content[0].text, /^started cold worker first on prov\/first \(no shared context\) \(background\)$/);
+			const published = () => fs.existsSync(stubs) && fs.readdirSync(stubs).some((entry) => !entry.includes(".lock") && fs.existsSync(path.join(stubs, entry, "session")));
+			await eventually(published);
+			assert.equal(registryOf().all().find((run) => run.name === "first")?.state, "running", "the stub is published while the first worker still runs");
+			assert.equal(fs.readdirSync(stubs).filter((entry) => entry.includes(".lock")).length, 0, "the lock is released once the stub is published");
+			assert.match((await launch({ task: "STUB_REPORT", name: "second", model: "prov/first" })).content[0].text, /^started cold worker second on prov\/first/);
+			assert.equal(registryOf().all().some((run) => run.name.startsWith("stub-")), false, "no stub build runs");
+			const [a, b] = await Promise.all([launch({ task: `STUB_GATE:${gate}`, name: "racea", model: "prov/race" }), launch({ task: `STUB_GATE:${gate}`, name: "raceb", model: "prov/race" })]);
+			assert.match(a.content[0].text + b.content[0].text, /started cold worker race[ab]/);
+			await eventually(() => fs.readdirSync(stubs).filter((entry) => !entry.includes(".lock") && !entry.endsWith(".tmp")).length === 2);
+			fs.writeFileSync(gate, "");
+			await eventually(() => ["first", "second", "racea", "raceb"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"), SETTLE_MS);
 		});
 
-		test("fork_list shows a cold worker waiting for its stub as queued, naming the stub and its ask", async () => {
+		test("fork_list shows a cold worker waiting for the stub of a queued first worker, naming the stub and its ask", async () => {
 			limit(1); const gate = path.join(agentDir, "gate-stub-list");
 			const { launch } = await start({ task: `STUB_GATE:${gate}`, name: "holder" }, addAsks(agentDir, tempDir("work-stub-list"), ["ask-b"]));
+			await launch({ task: "STUB_REPORT", name: "first", model: "prov/cheap" });
 			await launch({ task: "STUB_REPORT", name: "blocked", model: "prov/cheap", work: "ask-b" });
-			const stubs = path.join(agentDir, "pi-context", "stubs");
-			assert.equal(fs.readdirSync(stubs).filter((entry) => entry.endsWith(".lock.queued")).length, 1, "a stub that waits for a slot is marked queued where other sessions see it");
 			const tools: Record<string, any> = {};
 			registerForkList({ registerTool: (tool: any) => (tools[tool.name] = tool) } as any, new LiveView());
 			const text = await tools.fork_list.execute("l", {}, undefined, undefined, {}).then((result: any) => result.content[0].text, (error: Error) => error.message).finally(() => fs.writeFileSync(gate, ""));
 			assert.match(text, /^blocked \[reader \u00b7 cheap\] queued \u00b7 waits for stub-\w+ \u00b7 \d+s \u00b7 ask ask-b$/m);
-			await eventually(() => registryOf().all().find((run) => run.name === "blocked")?.state === "done", SETTLE_MS);
-			await eventually(() => fs.readdirSync(stubs).every((entry) => !entry.endsWith(".lock.queued")), SETTLE_MS);
+			await eventually(() => ["first", "blocked"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"), SETTLE_MS);
 		});
-
 		test("a queued team that fails when maxLive drops below 2 is not kept as queued", async () => {
 			limit(3);
 			const gate = path.join(agentDir, "gate-team-limit");

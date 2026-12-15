@@ -10,7 +10,7 @@ import type { UiAnswer, UiRequest } from "../runner.ts";
 import { type ForkInfo, retainSession } from "../usage-sessions.ts";
 import { stateDir } from "../state/dir.ts";
 import { skillPrompt } from "./cold/skills.ts";
-import { FINISHED_MARK, STUB_SUFFIX } from "./settings.ts";
+import { FINISHED_MARK } from "./settings.ts";
 import { readText } from "./report.ts";
 
 export async function keepSession(files: string, cold: boolean, name: string, runId: string, agentDir = getAgentDir(), info?: ForkInfo): Promise<void> {
@@ -36,15 +36,10 @@ export function sweepFinished(root = stateDir(), now = Date.now()): void {
 	for (const entry of fs.existsSync(stubs) ? fs.readdirSync(stubs) : []) if (now - fs.statSync(path.join(stubs, entry)).mtimeMs > KEEP_FINISHED_MS) fs.rmSync(path.join(stubs, entry), { recursive: true, force: true });
 }
 
-export const stubTask = (shared: string) => `${shared}\n\n${STUB_SUFFIX}`;
-export const COLD_STUB_TEXT = "You hold the system prompt, rules and context that the cold workers on your model share.";
-
 const STUBS = "stubs";
 export const stubsDir = () => stateDir(undefined, STUBS);
 /** Names the published stub a child copies, which no `from` can name. */
 export const STUB_SOURCE = Symbol("stubSource");
-/** Marks the run that builds a stub, which no public fork control reaches, with the pool of the cold worker that asked for it, which the build takes a slot of. */
-export const STUB_BUILD = Symbol("stubBuild");
 /** The agent type a cold worker started as, which the run records for the views. */
 export const AGENT_TYPE = Symbol("agentType");
 export const agentOf = (params: object): string | undefined => (params as { [AGENT_TYPE]?: string })[AGENT_TYPE];
@@ -70,11 +65,13 @@ export const coldStubHash = (role: Role, model: string, dir: string, mcp: MainDe
 /** The files that hold the system prompt and tools a copied session must keep sending. */
 export const PREFIX_FILES = [LEAD_PREFIX_FILE, STUB_PREFIX_FILE];
 
-/** Copies what a child needs of the stub run's files to `dir` in one rename, so no reader sees half a stub. */
-export function publishStub(files: string, dir: string): void {
+/** Publishes what a child needs of a running cold worker's files to `dir`: its system prompt and tools, and its session cut to the header, so a copy sends them and none of the worker's task. */
+export function publishPrefix(files: string, dir: string): void {
+	const session = sessionFileOf(files, true);
+	if (!session) throw new Error(`the session in ${files} is gone`);
 	const temp = `${dir}.${randomUUID()}.tmp`;
-	fs.mkdirSync(temp, { recursive: true });
-	fs.cpSync(path.join(files, "session"), path.join(temp, "session"), { recursive: true });
+	fs.mkdirSync(path.join(temp, "session"), { recursive: true });
+	fs.writeFileSync(path.join(temp, "session", path.basename(session)), `${fs.readFileSync(session, "utf8").split("\n")[0]}\n`);
 	for (const name of ["handshake.json", ...PREFIX_FILES]) if (fs.existsSync(path.join(files, name))) fs.copyFileSync(path.join(files, name), path.join(temp, name));
 	try {
 		fs.renameSync(temp, dir);

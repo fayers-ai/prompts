@@ -5,7 +5,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 import { git, newRepo } from "./merge-helpers.ts";
 import { childGuard, COLD_CARD, ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
-import { isLive, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { STUB_LOCK } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cache/stub-lock.ts";
 import { agentDir, limit, MAIN_TOOLS, eventually, start, fork, resetForks } from "./fork-harness.ts";
 
@@ -110,45 +110,7 @@ describe("fork tool", () => {
 			const grandchild = inspect(await tools.fork.execute("call-3", { task: "STUB_INSPECT", name: "c3", from: "c1" }, undefined, undefined, ctx));
 			assert.equal(grandchild.handshake.cacheKey, key);
 			const runs = ["c1", "c2", "c3"].map((name) => registryOf().all().find((run) => run.name === name)!);
-			assert.deepEqual(runs.map((entry) => [entry.from, entry.cacheKey]), Array(3).fill([source.from, key]));
-		});
-
-		test("cold forks on one model and effort start from one stub, built once even when they start together", async () => {
-			const { tools, ctx } = await start({ task: "STUB_REPORT", name: "warm" });
-			const cold = (name: string, model: string) => tools.fork.execute("call-2", { task: "STUB_REPORT", name, model }, undefined, undefined, ctx);
-			await Promise.all([cold("cs1", "prov/cheap:low"), cold("cs2", "prov/cheap:low"), cold("cs3", "prov/cheap:low"), cold("cs4", "prov/cheap:high")]);
-			const runs = registryOf().all();
-			const stubs = runs.filter((run) => run.name.startsWith("stub-")).sort((a, b) => a.model!.localeCompare(b.model!));
-			assert.deepEqual(stubs.map((stub) => stub.model), ["prov/cheap:high", "prov/cheap:low"]);
-			assert.deepEqual(["cs1", "cs2", "cs3", "cs4"].map((name) => runs.find((run) => run.name === name)?.from), [stubs[1].name, stubs[1].name, stubs[1].name, stubs[0].name]);
-		});
-
-		test("cold forks of two sessions that start together share one published stub", async () => {
-			const sessions = await Promise.all(["s1", "s2"].map((name) => start({ task: "STUB_REPORT", name, model: "prov/cheap" })));
-			await eventually(() => ["s1", "s2"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"));
-			const runs = registryOf().all();
-			const stubs = runs.filter((run) => run.name.startsWith("stub-"));
-			assert.equal(stubs.length, 1);
-			assert.deepEqual(["s1", "s2"].map((name) => runs.find((run) => run.name === name)?.from), [stubs[0].name, stubs[0].name]);
-			assert.deepEqual(fs.readdirSync(path.join(agentDir, "pi-context", "stubs")), [stubs[0].name.slice("stub-".length)]);
-			assert.equal(sessions.length, 2);
-		});
-
-		test("a stale lock of a dead build is replaced, and an urgent fork starts without the stub while a live build holds the lock", async () => {
-			const stubs = path.join(agentDir, "pi-context", "stubs");
-			await fork({ task: "STUB_REPORT", name: "l1", model: "prov/cheap" });
-			const [published] = fs.readdirSync(stubs);
-			fs.rmSync(path.join(stubs, published), { recursive: true });
-			const lock = path.join(stubs, `${published}.lock`);
-			fs.writeFileSync(lock, "");
-			fs.utimesSync(lock, new Date(0), new Date(0));
-			await fork({ task: "STUB_REPORT", name: "l2", model: "prov/cheap" });
-			assert.deepEqual(fs.readdirSync(stubs), [published]);
-			assert.equal(registryOf().all().filter((run) => run.name.startsWith("stub-")).length, 2);
-			fs.rmSync(path.join(stubs, published), { recursive: true });
-			fs.writeFileSync(lock, "other");
-			await fork({ task: "STUB_REPORT", name: "l3", model: "prov/cheap", priority: "urgent" }).finally(() => fs.rmSync(lock));
-			assert.equal(registryOf().all().find((run) => run.name === "l3")?.state, "done");
+			assert.deepEqual(runs.map((entry) => [entry.from, entry.cacheKey]), Array(3).fill(["csrc", key]));
 		});
 
 		test("a cold worker whose stub build waits for a slot past the lock's stale time starts once a slot frees", async () => {
@@ -173,49 +135,6 @@ describe("fork tool", () => {
 			}
 		});
 
-		test("a cold worker that waits on a stub build when the session reloads starts again in the next session", async () => {
-			limit(1);
-			const gate = path.join(agentDir, "gate-stub-reload");
-			const { sent, ctx, background, handlers, begin, launch } = await start({ task: `STUB_GATE:${gate}`, name: "holder" });
-			await launch({ task: "STUB_REPORT", name: "waiter", model: "prov/cheap" });
-			background.shutdown();
-			await handlers.session_shutdown({ reason: "reload" });
-			await new Promise((resolve) => setTimeout(resolve, 300));
-			await begin({ reason: "reload" }, ctx);
-			fs.writeFileSync(gate, "");
-			await eventually(() => registryOf().all().find((run) => run.name === "waiter")?.state === "done");
-			assert.equal(registryOf().all().find((run) => run.name === "waiter")?.state, "done");
-			assert.ok(sent.some(([message]) => /resumed forks: waiter/.test(message.content)));
-			assert.ok(!sent.some(([message]) => /waiter failed|was not published/.test(message.content)));
-		});
-
-		test("a stub build neither refreshes nor removes a lock that another build took over", async () => {
-			limit(1);
-			const staleMs = STUB_LOCK.staleMs;
-			STUB_LOCK.staleMs = 300;
-			const stubs = path.join(agentDir, "pi-context", "stubs");
-			let lock = "";
-			try {
-				const gate = path.join(agentDir, "gate-stub-takeover");
-				const { launch } = await start({ task: `STUB_GATE:${gate}`, name: "holder2" });
-				await launch({ task: "STUB_REPORT", name: "taken", model: "prov/cheap" });
-				lock = path.join(stubs, fs.readdirSync(stubs).find((entry) => entry.endsWith(".lock"))!);
-				fs.writeFileSync(lock, "other");
-				const old = new Date(Date.now() - 60_000);
-				fs.utimesSync(lock, old, old);
-				await new Promise((resolve) => setTimeout(resolve, STUB_LOCK.staleMs));
-				assert.equal(fs.statSync(lock).mtimeMs, old.getTime());
-				fs.writeFileSync(gate, "");
-				const stubDone = () => registryOf().all().some((run) => run.name.startsWith("stub-") && run.state === "done");
-				await eventually(stubDone);
-				assert.ok(stubDone());
-				assert.equal(fs.readFileSync(lock, "utf8"), "other");
-			} finally {
-				STUB_LOCK.staleMs = staleMs;
-				if (lock) fs.rmSync(lock, { force: true });
-			}
-		});
-
 		test("a stub published between the waiter's checks is used, not reported as unpublished", async () => {
 			const stubs = path.join(agentDir, "pi-context", "stubs");
 			await fork({ task: "STUB_REPORT", name: "r1", model: "prov/cheap" });
@@ -236,31 +155,7 @@ describe("fork tool", () => {
 			assert.equal(registryOf().all().find((run) => run.name === "r2")?.state, "done");
 		});
 
-		test("a stub build whose end event was missed is still published and unlocked", async () => {
-			const beatMs = STUB_LOCK.beatMs;
-			STUB_LOCK.beatMs = 20;
-			const registry = registryOf();
-			const onChange = registry.onChange;
-			const unsubscribes: (() => void)[] = [];
-			registry.onChange = (listener) => {
-				const unsubscribe = onChange.call(registry, listener);
-				unsubscribes.push(unsubscribe);
-				return unsubscribe;
-			};
-			try {
-				await start({ task: "STUB_REPORT", name: "missed", model: "prov/cheap" });
-				registry.onChange = onChange;
-				unsubscribes.at(-1)!();
-				const done = () => registry.all().find((run) => run.name === "missed")?.state === "done";
-				await eventually(done, 30_000);
-				assert.deepEqual(fs.readdirSync(path.join(agentDir, "pi-context", "stubs")).filter((entry) => entry.endsWith(".lock")), []);
-			} finally {
-				registry.onChange = onChange;
-				STUB_LOCK.beatMs = beatMs;
-			}
-		});
-
-		test("a changed rules file, ancestor AGENTS.md or SYSTEM.md builds a new stub", async () => {
+		test("a changed rules file, ancestor AGENTS.md or SYSTEM.md makes the next first cold worker publish a new stub", async () => {
 			const root = fs.realpathSync(tempDir("pi-context-prompt"));
 			after(() => fs.rmSync(root, { recursive: true }));
 			const cwd = path.join(root, "a", "b");
@@ -268,16 +163,18 @@ describe("fork tool", () => {
 			const rules = path.join(agentDir, "AGENTS.delegate.md");
 			fs.writeFileSync(path.join(agentDir, "AGENTS.md"), "main rules");
 			after(() => [rules, path.join(agentDir, "AGENTS.md")].forEach((file) => fs.rmSync(file)));
-			const from = (name: string) => registryOf().all().find((run) => run.name === name)?.from;
+			const stubs = () => fs.existsSync(path.join(agentDir, "pi-context", "stubs")) ? fs.readdirSync(path.join(agentDir, "pi-context", "stubs")).filter((entry) => !entry.endsWith(".lock")).length : 0;
 			const changes = [() => undefined, () => fs.writeFileSync(rules, "a new rule"), () => fs.writeFileSync(path.join(root, "AGENTS.md"), "ancestor rule"), () => fs.writeFileSync(path.join(cwd, ".pi", "SYSTEM.md"), "system prompt")];
 			for (const [at, change] of changes.entries()) {
 				change();
+				const before = stubs();
 				await fork({ task: "STUB_REPORT", name: `p${at}`, model: "prov/cheap" }, cwd);
+				await eventually(() => stubs() === before + 1);
 			}
-			assert.equal(new Set(changes.map((_, at) => from(`p${at}`))).size, changes.length);
 		});
 
-		test("a changed skill description of the role builds a new stub", async () => {
+		test("a changed skill description of the role makes the next first cold worker publish a new stub", async () => {
+			const stubs = () => fs.existsSync(path.join(agentDir, "pi-context", "stubs")) ? fs.readdirSync(path.join(agentDir, "pi-context", "stubs")).filter((entry) => !entry.endsWith(".lock")).length : 0;
 			const role = ROLES.reader;
 			const skills = role.skills;
 			role.skills = ["demo"];
@@ -287,72 +184,27 @@ describe("fork tool", () => {
 			try {
 				for (const description of ["first", "second"]) {
 					fs.writeFileSync(path.join(skill, "SKILL.md"), `---\nname: demo\ndescription: ${description}\n---\nBody`);
+					const before = stubs();
 					await fork({ task: "STUB_REPORT", name: `k-${description}`, model: "prov/cheap" });
+					await eventually(() => stubs() === before + 1);
 				}
 			} finally {
 				role.skills = skills;
 			}
-			const from = (name: string) => registryOf().all().find((run) => run.name === name)?.from;
-			assert.notEqual(from("k-first"), from("k-second"));
 		});
 
-		test("a stub published while a build waits for the lock is used, not built again", async () => {
-			const stubs = path.join(agentDir, "pi-context", "stubs");
-			await fork({ task: "STUB_REPORT", name: "w1", model: "prov/cheap" });
-			const [published] = fs.readdirSync(stubs);
-			const aside = path.join(agentDir, "stub-aside");
-			fs.renameSync(path.join(stubs, published), aside);
-			const open = fs.openSync;
-			fs.openSync = ((file: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => {
-				if (String(file).endsWith(".lock")) {
-					fs.openSync = open;
-					fs.renameSync(aside, path.join(stubs, published));
-				}
-				return open(file, flags, mode);
-			}) as typeof fs.openSync;
-			try {
-				await fork({ task: "STUB_REPORT", name: "w2", model: "prov/cheap" });
-			} finally {
-				fs.openSync = open;
-			}
-			assert.equal(registryOf().all().filter((run) => run.name.startsWith("stub-")).length, 1);
-			assert.equal(fs.existsSync(path.join(stubs, `${published}.lock`)), false);
-			assert.equal(registryOf().all().find((run) => run.name === "w2")?.state, "done");
-		});
-
-		test("a stub that is still building cannot be steered, cancelled, resumed or forked from by name", async () => {
-			process.env.STUB_LOG = path.join(agentDir, "building.log");
-			try {
-				const { tools, ctx } = await start({ task: "STUB_REPORT", name: "q1", model: "prov/cheap" });
-				const stub = registryOf().all().find((run) => run.name.startsWith("stub-"))!;
-				assert.equal(isLive(stub), true);
-				const calls = [
-					() => tools.fork_steer.execute("s", { name: stub.name, message: "x" }, undefined, undefined, ctx),
-					() => tools.fork_cancel.execute("c", { name: stub.name }, undefined, undefined, ctx),
-					() => tools.fork_resume.execute("r", { name: stub.name }, undefined, undefined, ctx),
-					() => tools.fork_resume.execute("r", { name: stub.name, task: "x" }, undefined, undefined, ctx),
-					() => tools.fork.execute("f", { task: "x", from: stub.name }, undefined, undefined, ctx),
-				];
-				for (const call of calls) await assert.rejects(call(), /no (live background|lost|finished) fork/);
-				assert.equal(registryOf().get(stub.id)!.next, undefined);
-				assert.equal(isLive(registryOf().get(stub.id)!), true);
-				await eventually(() => registryOf().all().find((run) => run.name === "q1")?.state === "done");
-			} finally {
-				delete process.env.STUB_LOG;
-			}
-		});
-
-		test("the stub is private and immutable: no from or resume reaches it, and children copy it", async () => {
+		test("the published stub is private and immutable: no from or resume reaches it, and children copy it", async () => {
 			const { tools, ctx } = await fork({ task: "STUB_REPORT", name: "h1", model: "prov/cheap" });
-			const stub = registryOf().all().find((run) => run.name.startsWith("stub-"))!;
-			const published = path.join(agentDir, "pi-context", "stubs", stub.name.slice("stub-".length), "session", "session.jsonl");
+			const stubs = path.join(agentDir, "pi-context", "stubs");
+			await eventually(() => fs.readdirSync(stubs).some((entry) => !entry.endsWith(".lock")));
+			const hash = fs.readdirSync(stubs).find((entry) => !entry.endsWith(".lock"))!;
+			const published = path.join(stubs, hash, "session", "session.jsonl");
 			const before = fs.readFileSync(published, "utf8");
-			assert.equal(stub.stub, "reader");
-			await assert.rejects(tools.fork.execute("call-2", { task: "x", from: stub.name }, undefined, undefined, ctx), /no finished fork/);
-			await assert.rejects(tools.fork_resume.execute("r", { name: stub.name, task: "x" }, undefined, undefined, ctx));
+			await assert.rejects(tools.fork.execute("call-2", { task: "x", from: `stub-${hash}` }, undefined, undefined, ctx), /no finished fork/);
+			await assert.rejects(tools.fork_resume.execute("r", { name: `stub-${hash}`, task: "x" }, undefined, undefined, ctx));
 			await tools.fork.execute("call-3", { task: "STUB_REPORT", name: "h2", model: "prov/cheap" }, undefined, undefined, ctx);
 			assert.equal(fs.readFileSync(published, "utf8"), before);
-			assert.notEqual(registryOf().all().find((run) => run.name === "h2")?.files, stub.files);
+			assert.ok(!registryOf().all().find((run) => run.name === "h2")!.files!.startsWith(path.join(stubs, hash)));
 		});
 
 		test("a follow-up from a writer defaults to the source's target", async () => {
@@ -393,18 +245,15 @@ describe("fork tool", () => {
 				for (const name of ["edit", "write"]) assert.match(String((guard({ toolName: name, input: { path: "x" } } as any, { cwd: process.cwd() } as any) as any)?.reason), /role reader may not use/);
 			});
 
-			test("a cold writer's first message holds its role and the writer rules, a cold reader's neither, and both share one stub", async () => {
+			test("a cold writer's first message holds its role and the writer rules, a cold reader's neither", async () => {
 				const target = scratch();
 				const writer = inspect((await fork({ task: "STUB_INSPECT", role: "writer", name: "cw1", model: "prov/cheap", target }, process.cwd(), main)).tool);
 				const reader = inspect((await fork({ task: "STUB_INSPECT", name: "cr1", model: "prov/cheap", target }, process.cwd(), main)).tool);
 				assert.ok(writer.prompt.startsWith(`${ROLES.writer.duty}\n\nYou work in your worktree ${writer.handshake.worktree}, not in the directory your system prompt names.\n\nWRITER ONLY RULES\n\n`), writer.prompt);
 				assert.doesNotMatch(reader.prompt, /not in the directory your system prompt names/);
-				assert.doesNotMatch(`${writer.prompt}${reader.prompt}`, /Your role is now/);
-				assert.ok(reader.prompt.startsWith(`${ROLES.reader.duty}\n\n`), reader.prompt);
+				assert.doesNotMatch(writer.prompt, /Your role is now/);
+				assert.ok(reader.prompt.includes(ROLES.reader.duty), reader.prompt);
 				assert.doesNotMatch(reader.prompt, /WRITER ONLY RULES|Commit your work there/);
-				const runs = registryOf().all();
-				assert.deepEqual(runs.filter((run) => run.name.startsWith("stub-")).map((run) => run.role), ["reader"]);
-				assert.equal(runs.find((run) => run.name === "cw1")!.from, runs.find((run) => run.name === "cr1")!.from);
 				assert.deepEqual(declared(writer.handshake), declared(reader.handshake));
 			});
 
