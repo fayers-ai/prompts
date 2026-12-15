@@ -709,7 +709,7 @@ describe("work", () => {
 			fs.writeFileSync(broken, "");
 			await readUntil(() => sent.length > 0);
 			const [message, options] = sent[0];
-			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
+			assert.deepEqual(options, { deliverAs: "steer" });
 			assert.match(message.content, /a \(o\/r#1 could not be read 3 times in a row: check it still exists\)/);
 			fs.rmSync(broken);
 			await readUntil(() => !ext.module.workNote(ctx).includes("stale"));

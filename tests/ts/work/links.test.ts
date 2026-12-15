@@ -83,6 +83,17 @@ describe("work link wakes", () => {
 		assert.doesNotMatch(dequeued.content, /failed CI|is blocked/);
 	});
 
+	test("a PR leaving the merge queue does not start a turn while every ask waits", async () => {
+		const { work, wakes } = await lead();
+		pr({});
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		await work({ action: "wait", key: "a", on: "pr" });
+		pr({ dequeued: "true" });
+		const [message, options] = await wakes(1);
+		assert.match(message.content, /left the merge queue/);
+		assert.deepEqual(options, { deliverAs: "steer" });
+	});
+
 	test("a dequeued PR in a repo that has a contribute command gets the ready command with its repo and number", async () => {
 		const { work, wakes, agentDir } = await lead();
 		fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2, contribute: { repos: ["acme/widgets"], ready: "acme ready --repo {repo} --tier <tier> {number}" } }));

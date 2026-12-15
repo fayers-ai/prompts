@@ -50,6 +50,9 @@ export const workCap = (ctx: Session) => maxWork(undefined, ctx.cwd, ctx.session
 /** Whether this session's doing asks fill the work cap. */
 export const workFull = (ctx: Session) => active(sessionWork(ctx)) >= workCap(ctx);
 
+/** Whether any ask is doing or queued: with every ask waiting, work is paused and a note starts no turn. */
+const unpaused = (rows: WorkRow[]) => rows.some((row) => row.status !== "waiting");
+
 let staleSeen = new Set<string>();
 
 /** Whether this session's asks need the lead to act: one went stale since the last call, or a queued one can start. */
@@ -250,7 +253,7 @@ export default function (pi: ExtensionAPI) {
 		const now = new Set(stale.map(({ key, reason }) => `${key} ${reason}`));
 		const cleared = wake && [...before].filter((line) => !now.has(line)).map((line) => line.replace(" ", " (") + ")").join(", ");
 		const content = [woke && `work: ${woke}.`, landed, next && `work: ${waited.join(", ")} waits on its PRs.${next}`, fresh && `${STALE_LEAD}${fresh}`, cleared && `work: no longer stale: ${cleared}.`].filter(Boolean).join("\n");
-		const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(next) || Boolean(landed && nextLine(rows, ctx));
+		const wakes = unpaused(rows) && (applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(next) || Boolean(landed && nextLine(rows, ctx)));
 		if (content) sendNote(pi, { customType: LINKS_TYPE, content, display: false }, wakes);
 	}
 
