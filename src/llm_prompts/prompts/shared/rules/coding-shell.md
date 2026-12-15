@@ -12,6 +12,8 @@ roles: lead, reasoner, worker, surveyor, reviewer
   MUST NOT scan from `/` or another too-broad root when a narrower known start exists, nor widen the search until that place is checked and lacks the answer.
 - MUST write the simplest command that does the job. MUST NOT pass a flag that only repeats a default.
 - MUST NOT prepend command batches with `set -e`.
+- MUST NOT pipe a command with side effects (upload, submit, publish, push) into `| head`, `| tail` or `| grep`.
+  Redirect it to a `mktemp` path and read that file.
 - MUST NOT filter a build or test runner's output with `| tail`, `| head` or `| grep`, nor redirect it to a log and filter that log in the same call.
   A hook runs such a call and adds a note naming the log. MUST then read the whole log where the filtered lines miss the cause.
   MUST run the runner bare and read its summary. If the output is too large, MAY redirect it

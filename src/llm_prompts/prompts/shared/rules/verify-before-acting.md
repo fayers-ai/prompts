@@ -20,6 +20,8 @@ A confidence label MUST match how you established the fact:
   A delegate MUST tag each claim observed (read or run) or inferred. The lead MUST check each inferred claim against observed results, and observed wins.
 - A claim about a live-edited file MUST state its read time. After a build, MUST re-read the source to confirm the build matches the disk.
 - Where a tool cannot reach the source (e.g. a client-rendered SPA), mark it UNVERIFIED and name the manual check needed.
+- To verify a write (upload, push, publish), MUST read a field the write changes, such as a review's tip commit against local HEAD. A field that stays the same proves nothing.
+- A claim that a review is clean or its findings are fixed MUST come from the open comments on the live review, not a local run of the same check. A lead MUST check it there before reporting.
 - A source existing does not confirm its contents. To cite Y for X, MUST have read Y and seen X. Otherwise say "Y exists. I have not confirmed it contains X".
 - Where a recommendation depends on an unverified fact, frame it to hold **either way**. On later confirming or refuting it, update the label in the same edit.
 
