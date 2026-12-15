@@ -200,7 +200,7 @@ export default function (pi: ExtensionAPI) {
 		name: "compact_now",
 		label: "Compact now",
 		description:
-			"Compact this session's context. It ends the turn at once. `instructions` is the summary that replaces the old context. It follows the context-window rule for summaries: goals, then open tasks, asks and decisions, naming each in-progress memory `task/` entity with the project of its last memory read or write, with each PR, issue, CI or merge state timed or left out, and each action it names marked done with its time, or pending. Messages that arrive later stay in context. The session continues automatically after compaction.",
+			"Compact this session's context. It ends the turn at once. `instructions` is the summary that replaces the old context. It follows the context-window rule for summaries: goals, then open tasks, asks and decisions, naming each memory entity it names (an in-progress `task/`, or any other entity a later step writes) with the project of its last memory read or write, with each PR, issue, CI or merge state timed or left out, and each action it names marked done with its time, or pending. Messages that arrive later stay in context. The session continues automatically after compaction.",
 		promptSnippet: "Compact the session context with a model-written summary",
 		parameters: PARAMETERS,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
