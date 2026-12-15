@@ -5,6 +5,7 @@
   `timeout`{% endif %}{% if AGENT in ["pi", "claude-code"] %} and ends the turn{% endif %}. Exit codes: 0 matched, 124 timeout, 1 error.
   A terminal state (merged, closed, gone) with no match also ends a watch with exit 1.
 - A session MUST pass all the PRs it waits on to one `watch gh-pr` (any match ends it, `--all` waits for every one) instead of one process per PR.
+- A `watch gh-pr` that covers the user's PRs MUST include `--until comments` and `--until update`, even where it waits on CI or merge. Without them, a review comment from the user raises no event.
 {% if AGENT == "pi" %}
 - A PR linked to a work ask needs no watch: the `work` tool wakes the session on its CI, blocker, comment and merge events.
 {% endif %}
