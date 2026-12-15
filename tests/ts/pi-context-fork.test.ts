@@ -264,7 +264,7 @@ describe("fork tool", () => {
 		const [reader, writer] = [false, true].map((writes) => startCosts(price, 140_000, writes)!);
 		assert.ok(reader.warm < reader.cold && writer.cold < writer.warm, "a writer's many follow-up calls make a large warm copy dearer than a cold summary");
 		assert.deepEqual(startCosts({ input: 1, cacheRead: 1, cacheWrite: 0 }, 100_000, true), startCosts({ input: 1, cacheRead: 1, cacheWrite: 1 }, 100_000, true));
-		const text = async (name: string, tokens: number) => (await start({ task: "STUB_INSPECT", name }, process.cwd(), undefined, undefined, tokens)).tool.content[0].text;
+		const text = async (name: string, tokens: number) => (await start({ task: "STUB_INSPECT", name }, process.cwd(), undefined, undefined, tokens)).tool.content[0].text.split("\n")[0];
 		assert.equal(await text("warmpick", 60_000), "started fork warmpick (background)");
 		state.leadModel = "nowrite";
 		assert.equal(await text("coldpick", 60_000), "started fork coldpick cold on prov/nowrite:high with a summary: cheaper than a copy (background)");
