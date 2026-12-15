@@ -235,9 +235,9 @@ test("the report counts only live sessions and the footer shows the billed tree 
 			"Tree cumulative: 9.0M tokens, $8.40",
 		].join("\n"),
 	);
-	assert.equal(ext.module.formatContext(sample, 45_000), "\u03a39.0M 45k/min");
-	assert.equal(ext.module.formatContext(bare, 0), "\u03a30 0/min partial");
-	assert.equal(ext.module.formatContext({ ...bare, partial: false, tree: { tokens: 4_626_900_000, cost: 0 } }, 2_800_000), "\u03a34.6B 2.8M/min");
+	assert.equal(ext.module.formatContext(sample), "\u03a39.0M");
+	assert.equal(ext.module.formatContext(bare), "\u03a30 partial");
+	assert.equal(ext.module.formatContext({ ...bare, partial: false, tree: { tokens: 4_626_900_000, cost: 0 } }), "\u03a34.6B");
 	assert.equal(ext.module.formatCost({ ...bare, session: { tokens: 0, cost: 585.57 }, tree: { tokens: 0, cost: 765.04 } }), "$586/$765");
 });
 
@@ -250,23 +250,22 @@ describe("publishing the footer", () => {
 		events.on("zentui:variable-capability", (payload) => {
 			if (active.includes(payload.key)) payload.active = true;
 		});
-		ext.module.publishFooter({ events }, { setStatus: (...args: unknown[]) => statuses.push(args) }, sample, 12_000);
+		ext.module.publishFooter({ events }, { setStatus: (...args: unknown[]) => statuses.push(args) }, sample);
 		return { published: events.emitted.filter(([event]) => event === "zentui:variable").map(([, { key, text }]: any) => [key, text]), statuses };
 	};
 
-	test("active variables leave the latest cache rate to pi-zentui's tokens segment and clear the status line", () => {
+	test("active variables publish the total and the cost, without rates, and clear the status line", () => {
 		const { published, statuses } = publish(keys);
-		assert.deepEqual(published, [[keys[0], "\u03a3109.6M 12k/min \u{f01bc}\u03a338%"], [keys[1], "$1.20/$8.40"]]);
+		assert.deepEqual(published, [[keys[0], "\u03a3109.6M"], [keys[1], "$1.20/$8.40"]]);
 		assert.deepEqual(statuses, [["context-total", undefined]]);
-		assert.ok(published[0][1].length < "\u03a3109.6M 12k/min cache \u03a338% last 25%".length);
 	});
 
-	test("inactive variables fall back to one status line with both cache rates", () => {
-		assert.deepEqual(publish([]), { published: [], statuses: [["context-total", "\u03a3109.6M 12k/min \u{f01bc}\u03a338% 25% $1.20/$8.40"]] });
+	test("inactive variables fall back to one status line with the total and the cost", () => {
+		assert.deepEqual(publish([]), { published: [], statuses: [["context-total", "\u03a3109.6M $1.20/$8.40"]] });
 	});
 });
 
-test("the footer shows the session total cache hit rate next to the latest one", async () => {
+test("the footer shows no rates or cache hit rates", async () => {
 	memory.write(join(dir, "agent/context-total.json"), '{"footer":true}');
 	const reply = (input: number, cacheRead: number, cacheWrite: number) => ({
 		type: "message",
@@ -284,7 +283,7 @@ test("the footer shows the session total cache hit rate next to the latest one",
 	await ext.fire("session_shutdown", {}, ctx);
 	assert.deepEqual(
 		ctx.statuses.filter(([, text]: any) => text),
-		[["context-total", "\u03a33k 0/min \u{f01bc}\u03a338% 25% $0.00/$0.00"]],
+		[["context-total", "\u03a33k $0.00/$0.00"]],
 	);
 });
 

@@ -1,4 +1,4 @@
-// Shows billed tokens, their rate per minute and cost for the session and its forks, and live context size in /context-total.
+// Shows billed tokens and cost for the session and its forks in the footer, and live context size in /context-total.
 // Samples the rates every interval in the terminal UI, footer on or off, and emits the "llm-prompts:pace" event with them for checkpoint's pace note. The footer flag gates only the status line.
 // Commands: /context-total [footer on|off]
 // Config: context-total.json keys footer, intervalSeconds
@@ -11,7 +11,7 @@ import { detach } from "./core/detached.js";
 import { entriesOf } from "./pi-context/branch.ts";
 import { bytesToTokens, usageTokens, utf8Bytes } from "./pi-context/tokens.ts";
 import { membersOf } from "./pi-context/live-view.ts";
-import { cacheRates, formatCacheRates, type CacheRates } from "./pi-context/usage/cache-rate.ts";
+import { cacheRates, type CacheRates } from "./pi-context/usage/cache-rate.ts";
 import { PACE_EVENT, trackGrowth, type PaceSample } from "./pi-context/pace/note.ts";
 import { RUN_TYPE, RunSaves, savedRuns } from "./pi-context/run-saves.ts";
 import { formatDollars, formatTokens, trackRate } from "./core/status.js";
@@ -283,8 +283,8 @@ function liveTotal(lead: LeadUsage, sample: Sample): { tokens: number; sessions:
 	return { tokens: values.reduce<number>((sum, tokens) => sum + (tokens ?? 0), 0), sessions: values.length, unknown: values.includes(null) };
 }
 
-export function formatContext(sample: Sample, rate: number): string {
-	return `\u03a3${formatTokens(sample.tree.tokens)} ${formatTokens(rate)}/min${sample.partial ? " partial" : ""}${formatCacheRates(sample.cache)}`;
+export function formatContext(sample: Sample): string {
+	return `\u03a3${formatTokens(sample.tree.tokens)} ${sample.partial ? "partial" : ""}`.trimEnd();
 }
 
 export function formatCost(sample: Sample): string {
@@ -300,15 +300,15 @@ function variableActive({ events }: EventSource, key: string): boolean {
 	return probe.active;
 }
 
-export function publishFooter(pi: EventSource, ui: StatusUi, sample: Sample, rate: number): void {
+export function publishFooter(pi: EventSource, ui: StatusUi, sample: Sample): void {
 	const cost = formatCost(sample);
 	if (variableActive(pi, CONTEXT_VARIABLE) && variableActive(pi, COST_VARIABLE)) {
-		const context = formatContext({ ...sample, cache: { total: sample.cache?.total } }, rate);
+		const context = formatContext(sample);
 		pi.events.emit(VARIABLE_EVENT, { key: CONTEXT_VARIABLE, text: context });
 		pi.events.emit(VARIABLE_EVENT, { key: COST_VARIABLE, text: cost });
 		ui.setStatus(STATUS_KEY, undefined);
 	} else {
-		ui.setStatus(STATUS_KEY, `${formatContext(sample, rate)} ${cost}`);
+		ui.setStatus(STATUS_KEY, `${formatContext(sample)} ${cost}`);
 	}
 }
 
@@ -389,7 +389,7 @@ export default function (pi: ExtensionAPI, { now = Date.now }: { now?: () => num
 				const sigmaPerMin = trackRate(rates, at, sampled.tree.tokens);
 				const contextTokens = lead?.tokens ?? 0;
 				pi.events.emit(PACE_EVENT, { at, sigmaPerMin, contextTokens, contextPerMin: trackGrowth(contextRates, at, contextTokens), contextWindow: lead?.contextWindow ?? 0 } satisfies PaceSample);
-				if (footerOn) publishFooter(pi, ctx.ui, sampled, sigmaPerMin);
+				if (footerOn) publishFooter(pi, ctx.ui, sampled);
 			} catch {
 				stopSampler();
 			} finally {
