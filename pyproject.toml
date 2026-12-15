@@ -47,6 +47,10 @@ llm-prompts-bash-timeout = "llm_prompts.guards.delegation.bash_timeout:BashTimeo
 llm-prompts-delegate-peer-guard = "llm_prompts.guards.delegation.delegate_peer_guard:DelegatePeerGuardPlugin"
 llm-prompts-build-redirect = "llm_prompts.guards.build.redirect:BuildRedirectPlugin"
 llm-prompts-build-tools = "llm_prompts.guards.build.tools:BuildToolsPlugin"
+llm-prompts-agent-worktree = "llm_prompts.guards.worktree.agent_worktree:AgentWorktreePlugin"
+llm-prompts-checkout-lock = "llm_prompts.guards.worktree.checkout_lock:CheckoutLockPlugin"
+llm-prompts-fork-guard = "llm_prompts.guards.worktree.fork_guard:ForkGuardPlugin"
+llm-prompts-fixup-guard = "llm_prompts.guards.worktree.fixup_guard:FixupGuardPlugin"
 
 [tool.ruff]
 extend = ".venv/.fayers-configs/ruff/pyproject.toml"
@@ -129,6 +133,11 @@ ignore = [
 "tests/support/contribute_patch.py" = ["any-type"]
 "src/llm_prompts/github/any_repo.py" = ["line-too-long", "unsorted-imports", "relative-imports", "docstring-missing-exception", "any-type", "docstring-missing-returns", "private-member-access", "literal-membership", "print"]
 "src/llm_prompts/github/api.py" = ["unsorted-imports", "typing-only-standard-library-import", "hardcoded-password-string", "docstring-missing-exception", "start-process-with-partial-path", "any-type", "docstring-missing-returns", "suspicious-url-open-usage", "too-many-arguments", "too-many-positional-arguments", "line-too-long", "relative-imports", "print"]
+"src/llm_prompts/guards/worktree/agent_worktree.py" = ["line-too-long"]
+"src/llm_prompts/guards/worktree/checkout_lock.py" = ["line-too-long"]
+"src/llm_prompts/guards/worktree/fixup_guard.py" = ["line-too-long"]
+"src/llm_prompts/guards/worktree/fork_guard.py" = ["line-too-long"]
+"tests/guards/test_agent_worktree.py" = ["line-too-long"]
 "src/llm_prompts/guards/artifact_text.py" = ["relative-imports", "line-too-long", "os-getcwd", "hardcoded-temp-file"]
 "src/llm_prompts/guards/commit_guard.py" = ["complex-structure", "too-many-branches", "magic-value-comparison", "unsorted-imports", "relative-imports", "line-too-long", "doc-line-too-long", "any-type", "os-getcwd", "start-process-with-partial-path", "docstring-missing-returns", "literal-membership", "repeated-equality-comparison", "os-path-join", "os-path-expanduser", "os-path-dirname", "too-many-locals", "too-many-return-statements", "unused-noqa"]
 "src/llm_prompts/guards/commit/base.py" = ["complex-structure", "too-many-branches", "magic-value-comparison", "unsorted-imports", "relative-imports", "line-too-long", "doc-line-too-long", "any-type", "os-getcwd", "start-process-with-partial-path", "docstring-missing-returns", "literal-membership", "repeated-equality-comparison", "os-path-join", "os-path-expanduser", "os-path-dirname", "too-many-locals", "too-many-return-statements", "unused-noqa"]
@@ -379,10 +388,12 @@ exclude = ["/fixtures/"]
 [dependency-groups]
 dev = [
     "fayers-configs>=0.2.0",
+    "gitpython",
     "mypy>=1.20.2",
     "pylint>=4.1.5",
     "pytest>=9.0.3",
     "pytest-cov>=7.1.0",
+    "pytest-mock>=3.14",
     "pytest-testmon>=2.4.2",
     "pytest-xdist>=3.8.0",
     "pyyaml>=6.0.2",
