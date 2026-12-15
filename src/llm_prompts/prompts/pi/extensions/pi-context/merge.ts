@@ -200,10 +200,11 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 		if ((await git(repo, "rev-parse", "--verify", "--quiet", `refs/remotes/${PUSH_REMOTE}/${branch}`)).code === 0) remoteTip = `${PUSH_REMOTE}/${branch}`;
 		if (remoteTip && own.base && own.base !== branch) throw new Error(`${branch} already exists on ${PUSH_REMOTE}: leave out base to continue it`);
 	}
-	const local = own?.base === branch ? (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`)).out.trim() : undefined;
+	const found = own?.base === branch ? (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`)).out.trim() : undefined;
 	const fetchedTip = fetched ? remoteTip : undefined;
-	if (local === "") throw new Error(`base ${branch} names no local branch ${branch}${fetchedTip ? `: leave out base to continue ${fetchedTip}` : ""}`);
-	const base = local ? (fetchedTip ?? (await upstream(repo))) : (own?.base ?? remoteTip ?? (own?.branch && installedSetting("ownBase") === "pushed" ? await pushedHead(repo) : undefined) ?? ((await git(repo, "symbolic-ref", "-q", "--short", "HEAD")).out.trim() || (await gitOut(repo, "rev-parse", "HEAD"))));
+	const local = found || undefined;
+	if (found === "" && !fetchedTip) throw new Error(`base ${branch} names no local branch ${branch}`);
+	const base = local ? (fetchedTip ?? (await upstream(repo))) : ((found === "" ? undefined : own?.base) ?? remoteTip ?? (own?.branch && installedSetting("ownBase") === "pushed" ? await pushedHead(repo) : undefined) ?? ((await git(repo, "symbolic-ref", "-q", "--short", "HEAD")).out.trim() || (await gitOut(repo, "rev-parse", "HEAD"))));
 	const snapshot = await mainSnapshot(repo);
 	const copies = own?.branch ? undefined : await withoutCopies(repo, base);
 	const left = copies && "from" in copies ? copies : undefined;

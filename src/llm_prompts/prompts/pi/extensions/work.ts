@@ -363,12 +363,12 @@ export default function (pi: ExtensionAPI) {
 						refresh(ctx);
 						throw new Error(`${error.message}${kept}`);
 					});
+				if (row?.status === "waiting" && params.action === "add") params = { ...params, action: "start" };
 				if (params.action === "add") {
 					if (!params.text) throw new Error("add needs text");
 					if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}. ${["doing", "closing"].includes(row.status) ? "A follow-up joins it" : `Run \`work start ${key}\` to claim it`}, or add under a new key`);
 					const status = active(rows) < cap ? "doing" : "queued";
-					const resolved = params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined;
-					const link = resolved instanceof Promise ? await resolved : resolved;
+					const link = await (params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined);
 					const added: WorkRow = { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(params.type ? { type: params.type } : {}), ...(params.target ? { target: path.resolve(ctx.cwd, params.target) } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() };
 					const missing = missingIssueNote(added, ctx.cwd);
 					if (missing) throw new Error(`${missing} Or add it with ref <owner/repo>#<n> and kind issue${added.type === "review" ? ", or type review adds with a PR as ref (<owner/repo>#<n>, kind pr)" : ""}. An ask with no tracker item, such as an investigation, sweep or retrospective, adds with type research or chore.`);

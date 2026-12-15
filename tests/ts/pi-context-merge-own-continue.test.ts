@@ -176,11 +176,11 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(repo, "rev-parse", "feature/pr"), git(tree.path, "rev-parse", "HEAD"));
 	});
 
-	test("names a missing local branch when base names the branch", async () => {
+	test("continues from the origin tip when base names a branch that exists only on origin", async () => {
 		const repo = originRepo("kept-missing");
 		git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature/pr");
-		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-missing", { base: "feature/pr", branch: "feature/pr" }), /no local branch feature\/pr: leave out base to continue origin\/feature\/pr$/);
-		assert.equal(git(repo, "branch", "--list", "feature/pr"), "");
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-kept-missing", { base: "feature/pr", branch: "feature/pr" });
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/feature/pr"));
 		const bare = originRepo("kept-missing-bare");
 		await assert.rejects(createWorktree(bare, path.join(scratch, "worktrees"), "own-kept-missing-bare", { base: "feature/pr", branch: "feature/pr" }), /no local branch feature\/pr$/);
 	});
