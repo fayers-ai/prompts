@@ -61,8 +61,8 @@ metadata:
   until the user {% if AGENT == "pi" %}runs `/back` or presses ctrl+shift+y{% else %}says they are back{% endif %}. Answering a parked ask or sending a new request does not end it.
 - When the user returns, MUST give a short summary of what happened while they were away. This holds even with no-yap on.
   It lists the READY links, choices decided alone, findings and actions only the user can take. MUST put long detail in a handover doc or memory.
-- When the user returns, MUST withdraw the ask of each parked rule or skill edit that needs no approval, then start the edit itself. MUST NOT list it as the user's work.
-  A step that still needs authorization stays parked.
+- When the user returns, MUST withdraw the ask of each parked rule or skill edit that needs no user input, then start the edit itself. MUST NOT list it as the user's work.
+  An edit that still needs approval, a login, a secret or a missing fact stays parked with its ask.
   Where one confirmation is needed first, MUST confirm them all with one ask, raised as `## User input` says.
 - Before the user returns or the session ends, MUST record open follow-ups as tasks.
 
