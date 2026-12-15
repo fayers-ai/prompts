@@ -28,8 +28,9 @@
   The summary MUST name each memory entity it names (an in-progress `task/`, or any other entity a later step writes)
   with the project of its last memory read or write, copied from that tool result.
   It MUST NOT guess the project from the target repo.
+  It MUST quote the user's latest question and its answer under an `Answers` heading.
   It MUST keep every finding, decision, open ask and unanswered fork `ASK:` line from the region it replaces,
-  and restate each fact it relies on, never "per earlier summary" or "prior summaries still hold".
+  and restate each fact it relies on, never "per earlier summary".
   A rewind summary MUST end by saying to keep using checkpoints (rewind each finished task or detour)
 - SHOULD rewind to the start of the finished work (`user`, `fork:<name>` or its first call), not just the last few calls.
   A summary costs about the same however much it folds
