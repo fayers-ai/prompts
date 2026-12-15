@@ -18,6 +18,7 @@ import { formatDollars, formatTokens, trackRate } from "./core/status.js";
 
 export { trackRate };
 
+const SCANS = Symbol.for("llm-prompts.context-total-scans");
 const MESSAGE_LINE_START = '{"type":"message"';
 const CONFIG_FILE = "context-total.json";
 const STATUS_KEY = "context-total";
@@ -358,7 +359,9 @@ export function writeFooterSetting(file: string, footer: boolean): void {
 export default function (pi: ExtensionAPI, { now = Date.now }: { now?: () => number } = {}) {
 	const configPath = path.join(getAgentDir(), CONFIG_FILE);
 	const tracker = createLeadTracker();
-	const scans = new Map<string, Scan>();
+	// Kept on globalThis, so a reload of the same session reuses the fork file scans instead of reading every file again.
+	const shared = ((globalThis as Record<symbol, unknown>)[SCANS] ??= { session: undefined, scans: new Map<string, Scan>() }) as { session?: string; scans: Map<string, Scan> };
+	const scans = shared.scans;
 	const [rates, contextRates]: { at: number; tokens: number }[][] = [[], []];
 	let [footerOn, sampling, queue]: [boolean, boolean, Promise<unknown>] = [false, false, Promise.resolve()];
 	let timer: ReturnType<typeof setInterval> | undefined;
@@ -414,7 +417,9 @@ export default function (pi: ExtensionAPI, { now = Date.now }: { now?: () => num
 
 	pi.on("session_start", (_event, ctx) => {
 		if (ctx.mode !== "tui") return;
-		scans.clear();
+		const id = ctx.sessionManager.getSessionId();
+		if (id !== shared.session) scans.clear();
+		shared.session = id;
 		rates.length = contextRates.length = 0;
 		footerOn = readConfig(configPath).footer;
 		startSampler(ctx);
