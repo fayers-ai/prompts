@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   tested-tree:
+    if: github.head_ref != 'release-please--branches--main'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -163,6 +164,7 @@ jobs:
       macos-test: test test-ts
 
   name-check:
+    if: github.head_ref != 'release-please--branches--main'
     permissions:
       contents: read
     uses: fayers-ai/ci/.github/workflows/name-check.yml@main
