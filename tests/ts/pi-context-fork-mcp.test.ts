@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, test } from "node:test";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
-import { agentDir, state, eventually, fork, resetForks } from "./fork-harness.ts";
+import { agentDir, state, eventually, fork, resetForks, writeForks } from "./fork-harness.ts";
 import { newRepo } from "./merge-helpers.ts";
 
 describe("fork tool", () => {
@@ -125,6 +125,39 @@ describe("fork tool", () => {
 			}
 			const run = registryOf().all().find((run) => run.name === "teamed")!;
 			assert.deepEqual([run.model, run.role, run.agent], ["prov/claude-sonnet-5-5:medium", "writer", "worker"]);
+		});
+
+		test("refuses a team or writer fork with no agent, model or from, naming the tiers", async () => {
+			writeForks({ requireTier: true });
+			for (const params of [{ role: "team" }, { role: "writer", mode: "cold" }]) {
+				assert.match(await refused(params), /worker@haiku for exact lookups, worker@sonnet for mechanical work, reasoner@opus for reasoning/);
+			}
+		});
+
+		test("refuses a writer on a judgment tier without a reason, naming the cheaper tiers", async () => {
+			writeForks({ requireTier: true });
+			for (const params of [{ agent: "reasoner@opus", role: "writer" }, { model: "opus", role: "writer" }]) {
+				assert.match(await refused(params), /needs a short reason.*worker@haiku for exact lookups, worker@sonnet for mechanical work/);
+			}
+		});
+
+		test("starts a writer on a judgment tier with a reason, and a reader on one without", async () => {
+			writeForks({ requireTier: true });
+			assert.deepEqual(await started("reasoner@opus", { role: "writer", reason: "root cause across two services" }), ["prov/opus:high", "writer", "reasoner"]);
+			assert.deepEqual(await started("reasoner@opus"), ["prov/opus:high", "reader", "reasoner"]);
+			assert.deepEqual(await started("worker@sonnet", { role: "writer" }), ["prov/claude-sonnet-5-5:medium", "writer", "worker"]);
+		});
+
+		test("still starts a reader with no agent, and a team fork that names an agent", async () => {
+			writeForks({ requireTier: true });
+			await fork({ task: "STUB_REPORT", name: "warm-reader", target: agentDir });
+			assert.ok(registryOf().all().some((run) => run.name === "warm-reader"));
+			assert.deepEqual(await started("worker@haiku", { role: "team" }), ["prov/haiku:low", "team", "worker"]);
+		});
+
+		test("starts a team fork with no agent once forks.requireTier is off", async () => {
+			await fork({ task: "STUB_REPORT", name: "free-team", role: "team", target: agentDir });
+			assert.ok(registryOf().all().some((run) => run.name === "free-team"));
 		});
 
 		test("refuses agent with model or from, and an unknown role, alias or effort", async () => {

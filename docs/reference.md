@@ -187,6 +187,13 @@ max_in_flight = 3
 pin_user_approval = false
 ```
 
+`require_tier` under `[forks]` (default true) makes a pi lead name a tier for each writer or team fork. A `fork` with that role and no `agent`, `model` or `from` is refused, as it would run at the lead's own model. A writer `fork` on a judgment tier (a `reasoner` or `reviewer` agent, or an opus model) is refused unless it passes a short `reason`. Set it to false to allow that:
+
+```toml
+[forks]
+require_tier = false
+```
+
 `own_repos` is the one list of repos or projects where agents file issues, PRs, code reviews and comments without asking, and where AFK decides reversible choices alone. It also names the repos whose work a GitHub issue tracks. A fork or `work start` on an ask whose work is in one of them and has no linked issue gets a note naming the `work link <key> <owner/repo#n> issue` fix. The ask's repos are those of its linked PRs and issues, else the session folder's `origin` remote. Each entry is a plain text pattern with `*` globs. It is matched against the repo's remote string as written, in any remote form, including a local path. The default is an empty list, which allows none:
 
 ```toml

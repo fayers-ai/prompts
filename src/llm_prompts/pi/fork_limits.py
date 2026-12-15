@@ -405,6 +405,7 @@ def fork_limits_json() -> str:
         "cacheMissTokens": configured("tuning.cache_miss_tokens"),
         "collapseTurns": configured("pi.collapse_turns") or None,
         "pinUserApproval": configured("work.pin_user_approval"),
+        "requireTier": configured("forks.require_tier"),
         "bytesPerToken": BYTES_PER_TOKEN,
         "projects": projects or None,
     }

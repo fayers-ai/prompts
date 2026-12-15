@@ -148,6 +148,12 @@ SETTINGS = (
     ),
     Setting(
         "forks",
+        "require_tier",
+        True,
+        "Refuse a pi writer or team fork that names no agent, model or from, as it would run at the lead's own model, and a writer fork on a judgment tier (a reasoner or reviewer agent, or an opus model) that gives no reason. The refusal names the tiers: worker@haiku, worker@sonnet and reasoner@opus.",
+    ),
+    Setting(
+        "forks",
         "own_base",
         "pushed",
         "Where a pi fork writer that gets a branch but no base starts: pushed (the push remote's tip of the current branch, else of the default branch) or local (the local current branch).",

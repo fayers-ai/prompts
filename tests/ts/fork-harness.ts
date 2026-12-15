@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { after, afterEach } from "node:test";
+import { after, afterEach, beforeEach } from "node:test";
 import { eventually, noopLlmPrompts, tempDir, useEnv } from "./helpers.ts";
 import { isLive, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
@@ -20,7 +20,10 @@ export const state = { settings: {} as object, mainContext: 1000, leadModel: "mo
 export const MODEL_COSTS: Record<string, { input: number; cacheRead: number; cacheWrite: number }> = { mod: { input: 3, cacheRead: 0.3, cacheWrite: 3.75 }, cheap: { input: 0.01, cacheRead: 0.001, cacheWrite: 0.0125 }, nowrite: { input: 1, cacheRead: 1, cacheWrite: 0 }, noread: { input: 1, cacheRead: 0, cacheWrite: 0 }, unpriced: undefined as never, dear: { input: 1000, cacheRead: 100, cacheWrite: 1250 } };
 afterEach(() => Object.assign(state, { settings: {}, mainContext: 1000, leadModel: "mod" }));
 export const FORKS_FILE = path.join(agentDir, "pi-context", "forks.json");
-export const limit = (maxLive: unknown, maxReaders = maxLive) => (fs.mkdirSync(path.dirname(FORKS_FILE), { recursive: true }), fs.writeFileSync(FORKS_FILE, JSON.stringify({ maxLive, maxReaders })));
+export const limit = (maxLive: unknown, maxReaders = maxLive) => (fs.mkdirSync(path.dirname(FORKS_FILE), { recursive: true }), fs.writeFileSync(FORKS_FILE, JSON.stringify({ maxLive, maxReaders, requireTier: false })));
+/** The harness starts tierless writer forks, so the tier refusal is off unless a test turns it on in forks.json. */
+export const writeForks = (forks: object) => (fs.mkdirSync(path.dirname(FORKS_FILE), { recursive: true }), fs.writeFileSync(FORKS_FILE, JSON.stringify({ requireTier: false, ...forks })));
+beforeEach(() => writeForks({}));
 afterEach(() => fs.rmSync(FORKS_FILE, { force: true }));
 
 export const branch = [user("u1"), assistantCalling("a1", "c1"), result("r1", "c1"), assistantCalling("a2", "call-id")];
