@@ -10,7 +10,8 @@ metadata:
 ## Decisions
 
 - MUST park a step per `## User input` only where it is blocked on the user (a login, a secret, a missing fact) or is hard to undo.
-  Hard to undo means irreversible, production, spend, account risk, a write outside the user's own repos per the `verify-before-acting` rule, or a rule or skill edit.
+  Hard to undo means irreversible, production, spend, account risk, or a write outside the user's own repos per the `verify-before-acting` rule.
+  A rule or skill edit shipped as a revertable PR in the user's own repos is easy to undo, so MUST make it alone.
   Such a step MUST wait for the answer.
 - MUST decide every other choice, approval and preference alone and act on it, such as closing a done issue or keeping a default.
 - MUST answer a delegate's `ASK:` line for such a choice itself and resume the delegate. MUST NOT park it.
@@ -59,7 +60,10 @@ metadata:
 - MUST keep following this skill across later user messages
   until the user {% if AGENT == "pi" %}runs `/back` or presses ctrl+shift+y{% else %}says they are back{% endif %}. Answering a parked ask or sending a new request does not end it.
 - When the user returns, MUST give a short summary of what happened while they were away. This holds even with no-yap on.
-  It lists the READY links, choices decided alone, findings and actions the user must take. MUST put long detail in a handover doc or memory.
+  It lists the READY links, choices decided alone, findings and actions only the user can take. MUST put long detail in a handover doc or memory.
+- When the user returns, MUST withdraw the ask of each parked rule or skill edit that needs no approval, then start the edit itself. MUST NOT list it as the user's work.
+  A step that still needs authorization stays parked.
+  Where one confirmation is needed first, MUST confirm them all with one ask, raised as `## User input` says.
 - Before the user returns or the session ends, MUST record open follow-ups as tasks.
 
 ## Extensions
