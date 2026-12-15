@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { createWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 import { git, newRepo, scratch } from "./merge-helpers.ts";
 

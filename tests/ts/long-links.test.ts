@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, describe, test } from "node:test";
+import { afterAll, describe, test } from "vitest";
 import { loadExtension } from "./helpers.ts";
 import { MESSAGE_TYPES } from "../../src/llm_prompts/prompts/pi/extensions/long-links.ts";
 
 const LONG_URL = `https://example.com/?q=${"x".repeat(3000)}`;
 
 const agentDir = fs.mkdtempSync(join(tmpdir(), "long-links-"));
-after(() => fs.rmSync(agentDir, { recursive: true }));
+afterAll(() => fs.rmSync(agentDir, { recursive: true }));
 
 async function transform(markdown: string, { dir = agentDir, isStreaming = false } = {}) {
 	const ext = await loadExtension("long-links", { agentDir: dir });

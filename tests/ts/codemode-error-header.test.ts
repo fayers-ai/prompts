@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import vm from "node:vm";
 import { loadExtension } from "./helpers.ts";
 
@@ -123,7 +123,7 @@ test("a delegate's call to a tool its role blocks says the role blocks it", asyn
 	const handshake = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hs-")), "handshake.json");
 	fs.writeFileSync(handshake, JSON.stringify({ role: "reader" }));
 	process.env.PI_CONTEXT_CHILD = handshake;
-	t.after(() => delete process.env.PI_CONTEXT_CHILD);
+	t.onTestFinished(() => void delete process.env.PI_CONTEXT_CHILD);
 	ext.pi.allTools = [{ name: "mcp__memory__add_observations" }] as typeof ext.pi.allTools;
 	const input = { code: "await tools.mcp__memory__create_entities({})" };
 	const event = { toolName: "codemode", isError: true, input, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: not a function")] };

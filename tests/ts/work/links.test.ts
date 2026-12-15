@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { applyStates, type Link, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { forksAgentDir, tempDir, useEnv, waitForEntry } from "../helpers.ts";
 import { load, storedFile } from "./helpers.ts";

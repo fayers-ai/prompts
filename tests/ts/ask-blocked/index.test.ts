@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { test } from "node:test";
+import { test } from "vitest";
 
 async function setup(mode = "tui") {
 	const handlers: Record<string, ((...args: any[]) => void)[]> = {};

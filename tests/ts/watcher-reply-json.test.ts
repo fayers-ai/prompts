@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 // @ts-ignore js module
 import { replyObject } from "../../src/llm_prompts/prompts/pi/extensions/core/watcher/findings.js";
 

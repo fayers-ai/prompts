@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, mock, test } from "node:test";
+import { afterEach, describe, test, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
@@ -229,8 +229,8 @@ describe("agent_before_settle", () => {
 
 describe("idle fold", () => {
 	const MINUTE = 60_000;
-	const clock = (minutes: number) => mock.method(Date, "now", () => 1_000_000 + minutes * MINUTE);
-	afterEach(() => mock.restoreAll());
+	const clock = (minutes: number) => vi.spyOn(Date, "now").mockImplementation(() => 1_000_000 + minutes * MINUTE);
+	afterEach(() => vi.restoreAllMocks());
 
 	const IDLE_ENTRIES = [user("u0"), assistant("a1", thinking("t1"), call("c1")), result("r1", "c1", "bash", BIG), assistant("a2", thinking("t2"), call("c2")), result("r2", "c2", "bash", BIG), assistant("a3", text("done")), user("u1")];
 

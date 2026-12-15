@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, test } from "node:test";
+import { beforeEach, describe, test, vi } from "vitest";
 import { getCurrentTools } from "@earendil-works/pi-ai";
-import { tempDir, useEnv } from "./helpers.ts";
+import { tempDir, useEnv, spyFor } from "./helpers.ts";
 import { ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { coldArgs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cold/skills.ts";
@@ -398,7 +398,7 @@ describe("fork tool", () => {
 		const hidden = `${usage}-saved`;
 		fs.renameSync(usage, hidden);
 		fs.writeFileSync(usage, "not a directory");
-		const warning = t.mock.method(console, "warn", () => undefined);
+		const warning = spyFor(t, () => vi.spyOn(console, "warn").mockImplementation(() => undefined));
 		try {
 			const { tool } = await fork({ task: "STUB_REPORT", name: "recovery" });
 			assert.match(tool.content[0].text, /OUTCOME done/);
@@ -407,7 +407,7 @@ describe("fork tool", () => {
 			assert.equal(fs.existsSync(path.join(run.files!, "finished")), false);
 			sweepFinished(path.join(agentDir, "pi-context"), Date.now() + KEEP_FINISHED_MS + 1);
 			assert.equal(fs.existsSync(run.files!), true);
-			assert.match(String(warning.mock.calls[0].arguments[0]), /keeping the full run for recovery/);
+			assert.match(String(warning.mock.calls[0][0]), /keeping the full run for recovery/);
 		} finally { fs.unlinkSync(usage); fs.renameSync(hidden, usage); }
 	});
 

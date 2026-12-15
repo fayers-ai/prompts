@@ -36,14 +36,11 @@ def test_a_data_file_selects_the_tests_that_name_it(tmp_path: Path) -> None:
     assert select(tmp_path, "python", changed) == ["tests/test_bench.py"]
 
 
-def test_a_ts_change_selects_tests_that_import_it_directly_or_indirectly(
+def test_a_ts_change_leaves_the_pick_to_vitest_unless_it_runs_everything(
     tmp_path: Path,
 ) -> None:
-    _write(tmp_path, "tests/ts/a.test.ts", "import { f } from './helpers.ts'\n")
-    _write(tmp_path, "tests/ts/helpers.ts", "export * from '../../src/dep.js'\n")
-    _write(tmp_path, "src/dep.js")
-    _write(tmp_path, "tests/ts/b.test.ts", "import x from 'node:fs'\n")
-    assert select(tmp_path, "ts", ["src/dep.js"]) == ["tests/ts/a.test.ts"]
+    assert select(tmp_path, "ts", ["src/dep.js"]) == ["CHANGED"]
+    assert select(tmp_path, "ts", ["vitest.config.ts"]) == [ALL]
 
 
 def test_a_shared_test_helper_or_config_change_runs_everything(

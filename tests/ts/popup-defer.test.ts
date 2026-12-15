@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, mock, test } from "node:test";
+import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { useEnv } from "./helpers.ts";
 
 const { register } = await import("../../src/llm_prompts/prompts/pi/extensions/popup-defer.ts");
@@ -24,7 +24,7 @@ const elapsed = () => Date.now() - started;
 const flush = () => new Promise((done) => setImmediate(done));
 async function elapse(ms: number) {
 	for (let spent = 0; spent < ms; spent += 10) {
-		mock.timers.tick(10);
+		vi.advanceTimersByTime(10);
 		await flush();
 	}
 }
@@ -64,7 +64,7 @@ const methods = () => shown.map((call) => call.method);
 
 useEnv({ PI_POPUP_DEFER_MS: String(DEBOUNCE_MS) });
 beforeEach(() => {
-	mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 	started = Date.now();
 	shown = [];
 	notices = [];
@@ -73,7 +73,7 @@ beforeEach(() => {
 	ui = makeUi();
 });
 afterEach(() => {
-	mock.timers.reset();
+	vi.useRealTimers();
 });
 
 test("every dialog method is held while typing then shown after a pause", async () => {

@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, mock, test } from "node:test";
+import { afterEach, describe, test, vi } from "vitest";
 import { loadExtension } from "../helpers.ts";
 
 afterEach(() => {
 	delete process.env.PI_CONTEXT_CHILD;
-	mock.timers.reset();
+	vi.useRealTimers();
 });
 const SEC = 1000;
 const add = (id: string, at: number, owner = "session-id") => ({ type: "custom", customType: "scheduled-wakeup", data: { action: "add", wakeup: { id, at, prompt: `p-${id}`, owner } } });
 const clear = (id: string) => ({ type: "custom", customType: "scheduled-wakeup", data: { action: "clear", id } });
 async function start(branch: unknown[] = [], sessionId = "session-id", now = 0) {
-	mock.timers.enable({ apis: ["setTimeout", "Date"], now });
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now });
 	const ext = await loadExtension("scheduled-wakeup/index");
 	let current = branch;
 	const ctx = ext.makeCtx({ sessionManager: { getSessionId: () => sessionId, getBranch: () => current } });
@@ -21,9 +21,9 @@ describe("scheduled wakeup", () => {
 	test("fires the prompt as a follow-up that starts a turn", async () => {
 		const { ext, ctx } = await start();
 		await ext.callTool("schedule_wakeup", { delay_seconds: 120, prompt: "check CI" }, ctx);
-		mock.timers.tick(119 * SEC);
+		vi.advanceTimersByTime(119 * SEC);
 		assert.equal(ext.pi.sentMessages.length, 0);
-		mock.timers.tick(SEC);
+		vi.advanceTimersByTime(SEC);
 		assert.deepEqual(ext.pi.sentMessages, [[{ customType: "scheduled-wakeup", content: "check CI", display: true }, { deliverAs: "followUp", triggerTurn: true }]]);
 	});
 
@@ -31,9 +31,9 @@ describe("scheduled wakeup", () => {
 		const { ext, ctx } = await start();
 		await ext.callTool("schedule_wakeup", { delay_seconds: 1, prompt: "short" }, ctx);
 		await ext.callTool("schedule_wakeup", { delay_seconds: 99999, prompt: "long" }, ctx);
-		mock.timers.tick(60 * SEC);
+		vi.advanceTimersByTime(60 * SEC);
 		assert.equal(ext.pi.sentMessages.length, 1);
-		mock.timers.tick(3540 * SEC);
+		vi.advanceTimersByTime(3540 * SEC);
 		assert.equal(ext.pi.sentMessages.length, 2);
 	});
 
@@ -45,7 +45,7 @@ describe("scheduled wakeup", () => {
 
 	test("an overdue wakeup fires once on restore", async () => {
 		const { ext } = await start([add("a", 5 * SEC)], "session-id", 10_000 * SEC);
-		mock.timers.tick(3600 * SEC);
+		vi.advanceTimersByTime(3600 * SEC);
 		assert.equal(ext.pi.sentMessages.length, 1);
 	});
 
@@ -53,10 +53,10 @@ describe("scheduled wakeup", () => {
 		const branch = [add("a", 60 * SEC), add("b", 60 * SEC, "other"), add("c", 60 * SEC), clear("c")];
 		const { ext, ctx } = await start(branch);
 		await ext.fire("session_start", {}, ext.makeCtx({ sessionManager: { getSessionId: () => "fork-id", getBranch: () => branch } }));
-		mock.timers.tick(3600 * SEC);
+		vi.advanceTimersByTime(3600 * SEC);
 		assert.equal(ext.pi.sentMessages.length, 0);
 		await ext.fire("session_start", {}, ctx);
-		mock.timers.tick(3600 * SEC);
+		vi.advanceTimersByTime(3600 * SEC);
 		assert.deepEqual(ext.pi.sentMessages.map((m) => (m[0] as any).content), ["p-a"]);
 	});
 
@@ -64,9 +64,9 @@ describe("scheduled wakeup", () => {
 		const { ext, ctx, setBranch } = await start([add("a", 60 * SEC)]);
 		setBranch([add("b", 120 * SEC)]);
 		await ext.fire("session_tree", {}, ctx);
-		mock.timers.tick(60 * SEC);
+		vi.advanceTimersByTime(60 * SEC);
 		assert.equal(ext.pi.sentMessages.length, 0);
-		mock.timers.tick(60 * SEC);
+		vi.advanceTimersByTime(60 * SEC);
 		assert.deepEqual(ext.pi.sentMessages.map((m) => (m[0] as any).content), ["p-b"]);
 	});
 
@@ -78,7 +78,7 @@ describe("scheduled wakeup", () => {
 		await ext.callTool("schedule_wakeup", { cancel: result.details.id }, ctx);
 		await assert.rejects(ext.callTool("schedule_wakeup", { cancel: "missing" }, ctx), /No pending wakeup missing/);
 		await ext.runCommand("wakeups", "cancel a", ctx);
-		mock.timers.tick(3600 * SEC);
+		vi.advanceTimersByTime(3600 * SEC);
 		assert.equal(ext.pi.sentMessages.length, 0);
 		assert.deepEqual(ext.pi.appended.slice(-2).map((e) => (e[1] as any).action), ["clear", "clear"]);
 	});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, describe, test } from "node:test";
+import { afterAll, beforeAll, describe, test } from "vitest";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -18,8 +18,8 @@ useEnv({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined, PI_CONTEX
 
 const unhandled: unknown[] = [];
 const onUnhandled = (reason: unknown) => unhandled.push(reason);
-before(() => void process.on("unhandledRejection", onUnhandled));
-after(() => void process.off("unhandledRejection", onUnhandled));
+beforeAll(() => void process.on("unhandledRejection", onUnhandled));
+afterAll(() => void process.off("unhandledRejection", onUnhandled));
 
 /** A session on a faux model that has the fork tools backed by the stub child, and a `pause` tool that blocks until released. */
 async function setup(options: { withUi: boolean }) {

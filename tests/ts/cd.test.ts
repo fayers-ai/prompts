@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { basename, join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { loadExtension, restoreMocks, useMemoryFs } from "./helpers.ts";
 
 const forkFrom = (source: string, target: string) => ({ getSessionFile: () => join(target, `fork-of-${basename(source)}`) });
@@ -17,7 +17,7 @@ async function load() {
 	});
 }
 
-after(restoreMocks);
+afterAll(restoreMocks);
 
 test("change_dir moves after the turn and continues", async () => {
 	const ext = await load();

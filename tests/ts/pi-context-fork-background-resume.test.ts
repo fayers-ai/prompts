@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, afterEach, before, beforeEach, describe, test } from "node:test";
-import { loadExtension, tempDir } from "./helpers.ts";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
+import { loadExtension, tempDir, spyFor } from "./helpers.ts";
 import { addAsks } from "./work/asks.ts";
 import { MAX_LOAD_PER_CORE } from "./pi-context/config/settings-defaults.ts";
 import { trackPrefix } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
@@ -17,8 +17,8 @@ describe("fork tool", () => {
 	describe("in the background", () => {
 		const unhandled: unknown[] = [];
 		const onUnhandled = (reason: unknown) => unhandled.push(reason);
-		before(() => void process.on("unhandledRejection", onUnhandled));
-		after(() => void process.off("unhandledRejection", onUnhandled));
+		beforeAll(() => void process.on("unhandledRejection", onUnhandled));
+		afterAll(() => void process.off("unhandledRejection", onUnhandled));
 
 		describe("a fork that a reload resumed", () => {
 			const waitMs = MAIN_TOOLS_WAIT.ms;
@@ -191,10 +191,10 @@ describe("fork tool", () => {
 		});
 
 		test("a reader fork waits while the machine load is over the limit", async (t) => {
-			t.mock.method(os, "loadavg", () => [(MAX_LOAD_PER_CORE + 1) * os.availableParallelism(), 0, 0]);
+			const load = spyFor(t, () => vi.spyOn(os, "loadavg").mockImplementation(() => [(MAX_LOAD_PER_CORE + 1) * os.availableParallelism(), 0, 0]));
 			const { tool } = await start({ task: "STUB_INSPECT", role: "reader", name: "loadedreader" });
 			assert.match(tool.content[0].text, /^queued fork loadedreader .*machine load drops/);
-			t.mock.restoreAll();
+			load.mockRestore();
 			await eventually(() => registryOf().all().find((run) => run.name === "loadedreader")?.state !== "running");
 		});
 

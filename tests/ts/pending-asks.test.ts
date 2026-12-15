@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { forksAgentDir, loadExtension, makeEvents, renderWidget, tempDir } from "./helpers.ts";
 import { load as loadWork } from "./work/helpers.ts";

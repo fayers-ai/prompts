@@ -17,7 +17,7 @@ from typing import IO, Any, TextIO
 from xdist.scheduler import WorkStealingScheduling  # type: ignore[import-untyped]
 
 MIN_WORKERS = 2
-# node --test runs one file per core but one, so 3 on a 4-core host.
+# vitest runs one file per worker, one per core but one, so 3 on a 4-core host.
 MIN_NODE_FILES = 3
 # A fixed local path: sessions set their own TMPDIR, and runs must see each other.
 # LLM_PROMPTS_RUN_DIR gives one session its own run dir, apart from other sessions.

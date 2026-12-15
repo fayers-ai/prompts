@@ -1,6 +1,6 @@
 import "../../../helpers.ts";
 import assert from "node:assert/strict";
-import { beforeEach, describe, test } from "node:test";
+import { beforeEach, describe, test } from "vitest";
 import { eventually, resetForks, start } from "../../../fork-harness.ts";
 import { registryOf } from "../../../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 

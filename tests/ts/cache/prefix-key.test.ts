@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, describe, test } from "node:test";
+import { afterAll, describe, test } from "vitest";
 import { loadExtension, useEnv } from "../helpers.ts";
 import { writeLeadPrefix } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 
 const state = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-prefix-cache-"));
-after(() => fs.rmSync(state, { recursive: true }));
+afterAll(() => fs.rmSync(state, { recursive: true }));
 
 describe("main session prompt cache", () => {
 	useEnv(() => ({ PI_CONTEXT_STATE_DIR: fs.mkdtempSync(path.join(state, "run-")) }));

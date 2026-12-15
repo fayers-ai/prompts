@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { after, before, describe, mock, test } from "node:test";
+import { afterAll, beforeAll, describe, onTestFinished, test, vi } from "vitest";
 import { eventually, tempDir, useEnv, waitForEntry } from "./helpers.ts";
 import { LINK_REFRESH_MS } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { fakeRunner } from "./work/fakes/runner.ts";
@@ -316,8 +316,8 @@ describe("work", () => {
 		const kinds = path.join(bin, "kinds");
 		const ghCalls = path.join(bin, "gh.log");
 		const fake = fakeRunner(bin);
-		before(fake.install);
-		after(fake.restore);
+		beforeAll(fake.install);
+		afterAll(fake.restore);
 		useEnv({ PI_CONTEXT_STREAM_RETRY_MS: "50" });
 		const prLine = (ref: string, fields: object) => JSON.stringify({ source: `gh-pr ${ref}`, condition: "timeout", fields: { state: "OPEN", merged: "false", draft: "false", conflicts: "false", ci: "pending", approved: "false", comments: "", ...fields } });
 		const issueLine = (ref: string, closed: string) => JSON.stringify({ source: `gh-issue ${ref}`, condition: "timeout", fields: { state: "OPEN", closed, comments: "", prs: "" } });
@@ -498,7 +498,7 @@ describe("work", () => {
 		test("a merged PR does not end an ask a live fork still staffs", async () => {
 			const { ext, work, ctx } = await load(1, tempDir("work-agent"));
 			const registry = Symbol.for("pi-context.registry");
-			after(() => delete (globalThis as any)[registry]);
+			onTestFinished(() => { delete (globalThis as any)[registry]; });
 			(globalThis as any)[registry] = { all: () => [{ name: "w", task: "t", work: "a", state: "running", startedAt: 0 }], live: () => [{ name: "w", task: "t", work: "a", state: "running", startedAt: 0 }], onChange: () => () => {} };
 			report(prLine("o/r#1", {}));
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
@@ -614,19 +614,19 @@ describe("work", () => {
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "wait", key: "a", on: "pr" });
 			assert.match(await work({ action: "list" }), /\[o\/r#1\]\([^)]*\) conflicts/);
-			mock.timers.enable({ apis: ["setInterval", "Date"], now: Date.now() });
+			vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: Date.now() });
 			try {
 				await ext.fire("session_start", { reason: "startup" }, ctx);
-				mock.timers.tick(1000);
+				vi.advanceTimersByTime(1000);
 				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
 				await eventually(() => fs.readFileSync(calls, "utf8").includes("o/r#1"), 5000);
 				await settle();
 				report(prLine("o/r#1", {}));
-				mock.timers.tick(LINK_REFRESH_MS - 1000);
+				vi.advanceTimersByTime(LINK_REFRESH_MS - 1000);
 				for (let i = 0; i < 100 && /\[o\/r#1\]\([^)]*\) conflicts/.test(await work({ action: "list" })); i++) await settle();
 				assert.doesNotMatch(await work({ action: "list" }), /\[o\/r#1\]\([^)]*\) conflicts/);
 			} finally {
-				mock.timers.reset();
+				vi.useRealTimers();
 			}
 		});
 

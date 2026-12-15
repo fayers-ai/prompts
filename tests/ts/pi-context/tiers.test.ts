@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { newestOfTier } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/tiers.ts";
 
 const available = [

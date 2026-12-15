@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { branchOf, entriesOf, projectedOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/branch.ts";
 

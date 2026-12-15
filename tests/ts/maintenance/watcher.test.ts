@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { childReplyReader, FORK_TURN_EVENT, maxCallCost, registerSource, toolWatcherPrompt, watcherPrompt, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
 import { queueFindings, queuedFindings } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/queue/index.js";

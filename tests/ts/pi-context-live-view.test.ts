@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, mock, test } from "node:test";
+import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { tempDir } from "./helpers.ts";
 import { Background, registerBackgroundHooks } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { LiveView, registerLiveView } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/live-view.ts";
@@ -245,7 +245,8 @@ test("a fork list taller than its row limit collapses until its shortcut expands
 });
 
 test("the widget is set only when it shows or hides, and in between repaints in place at most once a clock tick, only when its lines change", (t) => {
-	t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: 0 });
+	t.onTestFinished(() => void vi.useRealTimers());
 	const registry = new Registry();
 	const view = new LiveView(registry);
 	const widgets: unknown[] = [];
@@ -259,7 +260,7 @@ test("the widget is set only when it shows or hides, and in between repaints in 
 	for (let index = 0; index < 50; index++) listeners.forEach((listener) => listener({ type: "tool_execution_start", toolName: "bash", args: { command: `echo ${index}` } }));
 	registry.update("r1", { task: "t2" });
 	assert.equal(repaints, 0);
-	t.mock.timers.tick(1000);
+	vi.advanceTimersByTime(1000);
 	assert.equal(repaints, 1);
 	assert.match(widget.render(200)[1], /bash: echo 49/);
 	view.refresh();
@@ -335,7 +336,7 @@ describe("check-in note", () => {
 	const register = (forks?: object) => registerBackgroundHooks({ on: (event: string, handler: any) => (handlers[event] = handler), getSettings: () => ({ llmPrompts: { forks } }) } as any, background, registry);
 	const notes = () => handlers.tool_result({ content: [{ type: "text", text: "out" }] }, { isIdle: () => true })?.content.slice(1).map((block: { text: string }) => block.text);
 	beforeEach(() => {
-		mock.timers.enable({ apis: ["Date"], now: 100 * MINUTE });
+		vi.useFakeTimers({ toFake: ["Date"], now: 100 * MINUTE });
 		handlers = {};
 		listeners = [];
 		registry = new Registry();
@@ -348,27 +349,27 @@ describe("check-in note", () => {
 		turn();
 		call("git diff --stat");
 	});
-	afterEach(() => mock.timers.reset());
+	afterEach(() => vi.useRealTimers());
 
 	test("a fork past the 15-minute default is named with its turns and last call on a tool result, once per interval", () => {
-		mock.timers.setTime(110 * MINUTE);
+		vi.setSystemTime(110 * MINUTE);
 		assert.equal(notes(), undefined);
-		mock.timers.setTime(115 * MINUTE);
+		vi.setSystemTime(115 * MINUTE);
 		assert.deepEqual(notes(), ["[fork a] still running after 15m, 1 turn, last call bash: git diff --stat. Check on it with fork_steer, or stop it with fork_cancel."]);
 		assert.equal(notes(), undefined);
-		mock.timers.setTime(130 * MINUTE);
+		vi.setSystemTime(130 * MINUTE);
 		assert.match(notes()?.[0], /after 30m/);
 	});
 
 	test("a note skips a codemode-nested call and keeps structuredContent on a top-level result", () => {
-		mock.timers.setTime(115 * MINUTE);
+		vi.setSystemTime(115 * MINUTE);
 		const structuredContent = { output: "out", exit_code: 0 };
 		assert.equal(handlers.tool_result({ content: [{ type: "text", text: "out" }], structuredContent, parentToolCallId: "p" }, { isIdle: () => true }), undefined);
 		assert.deepEqual(handlers.tool_result({ content: [{ type: "text", text: "out" }], structuredContent }, { isIdle: () => true })?.structuredContent, structuredContent);
 	});
 
 	test("a fork is named each time its turns pass a multiple of the 25-turn default, before the time interval", () => {
-		mock.timers.setTime(102 * MINUTE);
+		vi.setSystemTime(102 * MINUTE);
 		turn(23);
 		assert.equal(notes(), undefined);
 		turn();
@@ -382,27 +383,27 @@ describe("check-in note", () => {
 	test("a writer's last call names a path in its worktree relative to that worktree", () => {
 		registry.update("a", { worktree: "/wt/a" });
 		emit({ type: "tool_execution_start", toolName: "edit", args: { path: "/wt/a/src/settings.py" } });
-		mock.timers.setTime(115 * MINUTE);
+		vi.setSystemTime(115 * MINUTE);
 		assert.match(notes()?.[0], /last call edit: src\/settings\.py\./);
 	});
 
 	test("a writer's last call names a lead-checkout path as the worktree path the guard points it at", () => {
 		registry.update("a", { worktree: "/wt/a", cwd: "/repo" });
 		emit({ type: "tool_execution_start", toolName: "edit", args: { path: "/repo/src/settings.py" } });
-		mock.timers.setTime(115 * MINUTE);
+		vi.setSystemTime(115 * MINUTE);
 		assert.match(notes()?.[0], /last call edit: src\/settings\.py\./);
 	});
 
 	test("a queued fork is not noted while it waits for a slot", () => {
 		registry.update("a", { queued: { message: "m", resume: false } });
-		mock.timers.setTime(120 * MINUTE);
+		vi.setSystemTime(120 * MINUTE);
 		assert.equal(notes(), undefined);
 	});
 
 	test("a fork is not noted while an fai-prompts watch call runs, and is again once it ends", () => {
 		emit({ type: "tool_execution_start", toolCallId: "w1", toolName: "bash", args: { command: "timeout 540 fai-prompts watch gh-pr fayers-ai/prompts#1 --until merged" } });
 		call("git status");
-		mock.timers.setTime(120 * MINUTE);
+		vi.setSystemTime(120 * MINUTE);
 		assert.equal(notes(), undefined);
 		emit({ type: "tool_execution_end", toolCallId: "w1", toolName: "bash" });
 		assert.match(notes()?.[0], /after 20m, 1 turn, last call bash: git status/);
@@ -411,7 +412,7 @@ describe("check-in note", () => {
 	test("a note names the slowest finished steps of the fork with their durations, longest first, and skips steps under a minute", () => {
 		const step = (id: string, command: string, minutes: number) => {
 			emit({ type: "tool_execution_start", toolCallId: id, toolName: "bash", args: { command } });
-			mock.timers.setTime(Date.now() + minutes * MINUTE);
+			vi.setSystemTime(Date.now() + minutes * MINUTE);
 			emit({ type: "tool_execution_end", toolCallId: id, toolName: "bash" });
 		};
 		step("s1", "pnpm test", 4);
@@ -420,22 +421,22 @@ describe("check-in note", () => {
 		step("s4", "uv sync", 2);
 		step("s5", "git status", 1);
 		call("git diff --stat");
-		mock.timers.setTime(130 * MINUTE);
+		vi.setSystemTime(130 * MINUTE);
 		assert.match(notes()?.[0], / Slowest steps: bash: just 9m00s, bash: pnpm test 4m00s, bash: uv sync 2m00s\. /);
 	});
 
 	test("a note names no slowest steps while every step ran under a minute", () => {
-		mock.timers.setTime(115 * MINUTE);
+		vi.setSystemTime(115 * MINUTE);
 		assert.doesNotMatch(notes()?.[0], /Slowest/);
 	});
 
 	test("the llmPrompts.forks checkInMinutes and checkInTurns settings set the interval and turn limit, and 0 turns each off", () => {
 		register({ checkInMinutes: 2, checkInTurns: 0 });
 		turn(30);
-		mock.timers.setTime(103 * MINUTE);
+		vi.setSystemTime(103 * MINUTE);
 		assert.match(notes()?.[0], /still running after 3m/);
 		register({ checkInMinutes: 0, checkInTurns: 5 });
-		mock.timers.setTime(200 * MINUTE);
+		vi.setSystemTime(200 * MINUTE);
 		assert.match(notes()?.[0], /past 30 turns/);
 	});
 });

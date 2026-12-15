@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { join } from "node:path";
-import { after, describe, test } from "node:test";
+import { afterAll, describe, test } from "vitest";
 import { getCurrentSystemMessage } from "@earendil-works/pi-ai";
 import { noteReceipt } from "../../../src/llm_prompts/prompts/pi/extensions/context-dedupe.ts";
 import { type LoadedExtension, loadExtension, restoreMocks, tempDir, useEnv } from "../helpers.ts";
@@ -61,7 +61,7 @@ async function load(name: string) {
 
 describe("per-request hooks send only the saved session messages and system prompt", () => {
 	useEnv(() => ({ PI_CODING_AGENT_DIR: tempDir("request-prefix"), CONTEXT_DEDUPE: "dry" }));
-	after(restoreMocks);
+	afterAll(restoreMocks);
 
 	for (const name of extensions)
 		test(name, async () => {
@@ -77,7 +77,7 @@ describe("per-request hooks send only the saved session messages and system prom
 
 describe("context-dedupe with CONTEXT_DEDUPE=on", () => {
 	useEnv(() => ({ PI_CODING_AGENT_DIR: tempDir("request-prefix"), CONTEXT_DEDUPE: "on" }));
-	after(restoreMocks);
+	afterAll(restoreMocks);
 
 	test("sends the same receipt for a repeated note on every request", async () => {
 		const { ext, ctx } = await load("context-dedupe");

@@ -2,7 +2,7 @@ import "../../helpers.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, test } from "node:test";
+import { beforeEach, test } from "vitest";
 import { registryOf } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { LEAD_PREFIX_FILE } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 import { agentDir, eventually, start, resetForks } from "../../fork-harness.ts";

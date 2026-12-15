@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, beforeEach, describe, mock, test } from "node:test";
+import { afterAll, beforeEach, describe, test, vi } from "vitest";
 import { loadExtension, makeEvents, restoreMocks, useMemoryFs } from "./helpers.ts";
 import { BYTES_PER_TOKEN } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/tokens.ts";
 
@@ -40,7 +40,7 @@ beforeEach(async () => {
 	ext = await loadExtension("context-total", { agentDir: join(dir, "agent") });
 	scan = ext.module.createScan("owner");
 });
-after(restoreMocks);
+afterAll(restoreMocks);
 
 test("context estimate is the last usage plus trailing bytes, ignoring failed replies until compaction", async () => {
 	const trailing = toolResult("\u00e9\u4e2d".repeat(50));
@@ -330,8 +330,8 @@ describe("pace event", () => {
 describe("pace event after a context drop", () => {
 	test("regrowth after a compaction is measured from the new level", async (t) => {
 		memory.write(join(dir, "agent/context-total.json"), '{"footer":false,"intervalSeconds":2}');
-		mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
-		t.after(() => mock.timers.reset());
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: 0 });
+		t.onTestFinished(() => void vi.useRealTimers());
 		ext = await loadExtension("context-total", { agentDir: join(dir, "agent") });
 		let tokens = 100_000;
 		const ctx = ext.makeCtx({
@@ -341,7 +341,7 @@ describe("pace event after a context drop", () => {
 			getContextUsage: () => ({ tokens, contextWindow: 200_000, percent: 0 }),
 		});
 		const advance = async (ms: number) => {
-			mock.timers.tick(ms);
+			vi.advanceTimersByTime(ms);
 			await new Promise((resolve) => setImmediate(resolve));
 		};
 		await ext.fire("session_start", {}, ctx);

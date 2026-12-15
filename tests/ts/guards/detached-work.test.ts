@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { dirname, join, posix } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 
 const EXTENSIONS_DIR = join(import.meta.dirname, "../../../src/llm_prompts/prompts/pi/extensions");
 const sources = fs.readdirSync(EXTENSIONS_DIR, { recursive: true, encoding: "utf8" }).filter((name) => /\.[jt]s$/.test(name) && !name.endsWith(".d.ts"));

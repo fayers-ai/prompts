@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadExtension } from "../helpers.ts";
 
 /** A bus that hands the payload to the handlers as is, so a `reply` function reaches them as it does in pi. */

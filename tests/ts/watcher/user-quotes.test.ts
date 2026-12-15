@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { watcherFindings, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 
 const turn = ["user: fix the cache crash", "assistant: I will also rewrite the parser", "call bash {\"command\":\"ls\"}", "result bash: parser.js"].join("\n");

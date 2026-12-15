@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test, vi } from "vitest";
 import { knownWork, registerSource, sourceNotes, watcherRegistry } from "../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { eventually, forksAgentDir, loadExtension } from "./helpers.ts";
 
@@ -16,12 +16,13 @@ describe("watcher context sources", () => {
 	});
 
 	test("a failing or slow source gives empty text and a long one is cut", async (t) => {
-		t.mock.timers.enable({ apis: ["setTimeout"] });
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		t.onTestFinished(() => void vi.useRealTimers());
 		registerSource("broken", async () => Promise.reject(new Error("boom")));
 		registerSource("slow", () => new Promise<string>(() => {}));
 		registerSource("long", async () => "x".repeat(100_000));
 		const run = knownWork(custom([{ name: "w", flags, context: ["broken", "slow", "long"] }]), "turn");
-		t.mock.timers.tick(300);
+		vi.advanceTimersByTime(300);
 		const text = await run;
 		assert.ok(text.startsWith("\n\nKnown work:\nxxx") && text.length < 10_000);
 		assert.ok(!text.includes("boom"));

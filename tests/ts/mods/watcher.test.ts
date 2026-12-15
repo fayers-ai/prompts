@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "../mod-helpers.ts";
 
 const REPLY = '```json\n{"memory_candidates": [{"quote": "I always want tabs", "confidence": 0.9}]}\n```';

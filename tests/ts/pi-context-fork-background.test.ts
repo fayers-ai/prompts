@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 import { tempDir } from "./helpers.ts";
 import { addAsks } from "./work/asks.ts";
 import { AUTO_RESUME_LIMIT, processStart, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
@@ -16,8 +16,8 @@ describe("fork tool", () => {
 	describe("in the background", () => {
 		const unhandled: unknown[] = [];
 		const onUnhandled = (reason: unknown) => unhandled.push(reason);
-		before(() => void process.on("unhandledRejection", onUnhandled));
-		after(() => void process.off("unhandledRejection", onUnhandled));
+		beforeAll(() => void process.on("unhandledRejection", onUnhandled));
+		afterAll(() => void process.off("unhandledRejection", onUnhandled));
 
 		test("returns at once and wakes main with the result when the run ends", async () => {
 			const { tool, sent, appended } = await start({ task: "STUB_REPORT", name: "bg" });

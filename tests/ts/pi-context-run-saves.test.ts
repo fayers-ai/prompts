@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { registerBackgroundHooks, Background, RECENT_RUNS_KEPT } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { Registry, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { loadExtension } from "./helpers.ts";

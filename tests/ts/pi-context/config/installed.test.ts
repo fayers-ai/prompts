@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { tempDir } from "../../helpers.ts";
 import { installedValue, maintenanceOn, projectPath } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/installed.ts";
 import { maxWork } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";

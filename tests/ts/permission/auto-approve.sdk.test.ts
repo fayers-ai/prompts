@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
-import { afterEach, test } from "node:test";
+import { afterEach, test } from "vitest";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, type ExtensionContext, initTheme, ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import { registerAfkState } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/afk-state.ts";

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "./mod-helpers.ts";
 
 const PORCELAIN = "## main...origin/main [ahead 2]\n M a.ts\n?? b.ts\n";

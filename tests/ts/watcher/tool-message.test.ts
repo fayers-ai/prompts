@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { toolWatcherMessage, toolWatcherPrompt } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 
 const watcher = { name: "distill", task: "Save lasting facts.", keys: '"a": F', meaning: "Meaning.", tools: ["mcp__memory__add_observations"] } as any;

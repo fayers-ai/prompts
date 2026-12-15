@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadExtension } from "./helpers.ts";
 
 const SESSION_MODEL = { provider: "main", id: "session-1", reasoning: true, thinkingLevelMap: { xhigh: "xhigh", max: "max" } };

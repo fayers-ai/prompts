@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { tempDir, useEnv } from "../helpers.ts";
 import { WRITER_ETA_KEY, writeTable } from "./table-file.ts";
 import { Registry } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";

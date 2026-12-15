@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { loadExtension } from "./helpers.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "reply-lint-"));
@@ -17,7 +17,7 @@ const checks = {
 	"fork-claim": { pattern: String.raw`\b(?:warm|cold) forks?\b|\bforks?\b[^.\n]{0,60}\b(?:opus|sonnet|warm|cold)\b`, flags: "i" },
 };
 writeFileSync(join(dir, "prompt-lint.json"), JSON.stringify(checks));
-after(() => rmSync(dir, { recursive: true }));
+afterAll(() => rmSync(dir, { recursive: true }));
 
 async function note(text: string, calls: string[] = []) {
 	const ext = await loadExtension("reply-lint", { agentDir: dir });

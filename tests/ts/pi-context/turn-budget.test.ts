@@ -1,6 +1,6 @@
 import "../helpers.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { BUDGET_STEER, budgetTurns, startTurns, TEAM_TURNS, WRAP_UP_TURNS, watchBudget, wrapUpSteer, wrapUpTurns } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/budget.ts";
 import { Registry } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 

@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { after, before, beforeEach, describe, test } from "node:test";
-import { tempDir, useEnv } from "./helpers.ts";
+import { afterAll, beforeAll, beforeEach, describe, test, vi } from "vitest";
+import { tempDir, useEnv, spyFor } from "./helpers.ts";
 import { MAX_LOAD_PER_CORE, WARM_FORK_MAX_TOKENS } from "./pi-context/config/settings-defaults.ts";
 import { isLive, MEMBERS_FILE, registryOf, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { WORKSPACE_PROVIDER, type WorkspaceProvider } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
@@ -22,9 +22,9 @@ describe("fork tool", () => {
 
 		const primary = fs.realpathSync(tempDir("pi-context-primary"));
 		const repo = path.join(primary, "lead");
-		after(() => fs.rmSync(primary, { recursive: true }));
+		afterAll(() => fs.rmSync(primary, { recursive: true }));
 
-		before(() => {
+		beforeAll(() => {
 			git(primary, "init", "-b", "main");
 			git(primary, "config", "user.email", "t@example.com");
 			git(primary, "config", "user.name", "t");
@@ -44,8 +44,8 @@ describe("fork tool", () => {
 			const root = fs.realpathSync(tempDir("pi-context-team"));
 			const lead = path.join(root, "lead");
 			const handshake = path.join(root, "team-handshake.json");
-			after(() => fs.rmSync(root, { recursive: true }));
-			before(() => {
+			afterAll(() => fs.rmSync(root, { recursive: true }));
+			beforeAll(() => {
 				git(root, "init", "-b", "main");
 				git(root, "config", "user.email", "t@example.com");
 				git(root, "config", "user.name", "t");
@@ -66,7 +66,7 @@ describe("fork tool", () => {
 			});
 
 			test("a team's first writer member starts while the machine load is over the limit, so the team is never stuck", async (t) => {
-				t.mock.method(os, "loadavg", () => [(MAX_LOAD_PER_CORE + 1) * os.availableParallelism(), 0, 0]);
+				spyFor(t, () => vi.spyOn(os, "loadavg").mockImplementation(() => [(MAX_LOAD_PER_CORE + 1) * os.availableParallelism(), 0, 0]));
 				const { tool, appended, sent } = await start({ task: "STUB_WRITE", role: "writer", name: "loaded" }, root);
 				assert.match(tool.content[0].text, /^started fork loaded/);
 				await settle(tool, appended, sent);
@@ -351,7 +351,7 @@ describe("fork tool", () => {
 
 		test("with a target lands its commits on the target and leaves the session repo untouched", async () => {
 			const other = fs.realpathSync(tempDir("pi-context-target"));
-			after(() => fs.rmSync(other, { recursive: true }));
+			afterAll(() => fs.rmSync(other, { recursive: true }));
 			git(other, "init", "-b", "trunk");
 			git(other, "config", "user.email", "t@example.com");
 			git(other, "config", "user.name", "t");
@@ -374,7 +374,7 @@ describe("fork tool", () => {
 
 		test("a missing target names the sibling directories whose names contain its name", async () => {
 			const parent = fs.realpathSync(tempDir("pi-context-guess"));
-			after(() => fs.rmSync(parent, { recursive: true }));
+			afterAll(() => fs.rmSync(parent, { recursive: true }));
 			fs.mkdirSync(path.join(parent, "prompts-ci"));
 			fs.mkdirSync(path.join(parent, "other"));
 			const { tool } = await fork({ task: "STUB_INSPECT", name: "guess", target: path.join(parent, "ci") }, repo);
@@ -405,7 +405,7 @@ describe("fork tool", () => {
 
 		test("with a target that is not a git checkout writes in place there and reports its outcome without landing", async () => {
 			const plain = fs.realpathSync(tempDir("pi-context-plain"));
-			after(() => fs.rmSync(plain, { recursive: true }));
+			afterAll(() => fs.rmSync(plain, { recursive: true }));
 			const { tool } = await fork({ task: "STUB_INSPECT", role: "writer", name: "plain", target: plain }, repo);
 			const seen = JSON.parse(tool.content[0].text.split("\n")[0]);
 			assert.equal(seen.cwd, plain);
@@ -418,7 +418,7 @@ describe("fork tool", () => {
 		describe("with a registered workspace provider", () => {
 			const registered = globalThis as { [WORKSPACE_PROVIDER]?: WorkspaceProvider };
 			const made: string[] = [], removed: string[] = [];
-			after(() => delete registered[WORKSPACE_PROVIDER]);
+			afterAll(() => delete registered[WORKSPACE_PROVIDER]);
 			const claiming = (root: string, base: string): WorkspaceProvider => ({
 				claims: async (dir) => dir === root,
 				create: async (_dir, name) => (made.push(name), fs.mkdirSync(path.join(base, name), { recursive: true }), { path: path.join(base, name) }),
@@ -428,7 +428,7 @@ describe("fork tool", () => {
 			test("a writer in a claimed non-git root works in the provider's worktree, scoped to exactly it, and nothing lands", async () => {
 				const root = fs.realpathSync(tempDir("pi-context-ws"));
 				const out = fs.realpathSync(tempDir("pi-context-ws-out"));
-				after(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
+				afterAll(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
 				fs.mkdirSync(path.join(root, "pkg", ".git"), { recursive: true });
 				registered[WORKSPACE_PROVIDER] = claiming(root, out);
 				const { tool } = await fork({ task: "STUB_INSPECT", role: "writer", name: "wsw", target: root }, repo);
@@ -441,7 +441,7 @@ describe("fork tool", () => {
 
 			test("a failure before the child starts removes the provider's worktree", async () => {
 				const root = fs.realpathSync(tempDir("pi-context-ws-fail"));
-				after(() => fs.rmSync(root, { recursive: true }));
+				afterAll(() => fs.rmSync(root, { recursive: true }));
 				registered[WORKSPACE_PROVIDER] = claiming(root, root);
 				removed.length = 0;
 				const { tool } = await fork({ task: "hi", role: "writer", name: "wsearly", target: root }, repo, { activeTools: [], allTools: undefined as never });
@@ -452,7 +452,7 @@ describe("fork tool", () => {
 			test("fork_resume continues a writer in the provider worktree it started in", async () => {
 				const root = fs.realpathSync(tempDir("pi-context-ws"));
 				const out = fs.realpathSync(tempDir("pi-context-ws-out"));
-				after(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
+				afterAll(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
 				registered[WORKSPACE_PROVIDER] = claiming(root, out);
 				const { tools, appended, ctx } = await start({ task: "STUB_REPORT", role: "writer", name: "wsresume", target: root }, repo);
 				const run = () => registryOf().all().find((candidate) => candidate.name === "wsresume")!;
@@ -467,7 +467,7 @@ describe("fork tool", () => {
 			test("fork_resume with role writer gives a reader in a claimed non-git root a provider worktree", async () => {
 				const root = fs.realpathSync(tempDir("pi-context-ws"));
 				const out = fs.realpathSync(tempDir("pi-context-ws-out"));
-				after(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
+				afterAll(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
 				registered[WORKSPACE_PROVIDER] = claiming(root, out);
 				const { tools, appended, ctx } = await start({ task: "STUB_REPORT", name: "wsup", target: root }, repo);
 				const run = () => registryOf().all().find((candidate) => candidate.name === "wsup")!;
@@ -481,7 +481,7 @@ describe("fork tool", () => {
 
 			test("an unclaimed non-git directory still writes in place", async () => {
 				const plain = fs.realpathSync(tempDir("pi-context-ws-plain"));
-				after(() => fs.rmSync(plain, { recursive: true }));
+				afterAll(() => fs.rmSync(plain, { recursive: true }));
 				registered[WORKSPACE_PROVIDER] = claiming("/nowhere", plain);
 				const { tool } = await fork({ task: "STUB_INSPECT", role: "writer", name: "unclaimed", target: plain }, repo);
 				assert.equal(JSON.parse(tool.content[0].text.split("\n")[0]).handshake.worktree, plain);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { collapsedMeta, WORK_COLLAPSE_SHORTCUT } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/view/collapse.ts";
 import { useEnv } from "../helpers.ts";
 import { load } from "./helpers.ts";

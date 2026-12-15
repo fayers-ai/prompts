@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, mock, test } from "node:test";
+import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { noopLlmPrompts, tempDir, useEnv } from "./helpers.ts";
 import { openAsks } from "../../src/llm_prompts/prompts/pi/extensions/pending-asks.ts";
@@ -724,15 +724,15 @@ describe("Slots", () => {
 		fs.writeFileSync(slot, `${process.pid} team`);
 		const read = fs.readFileSync;
 		let reads = 0;
-		mock.method(fs, "readFileSync", (file: string, ...rest: [BufferEncoding]) => {
+		const spy = vi.spyOn(fs, "readFileSync").mockImplementation(((file: string, ...rest: [BufferEncoding]) => {
 			const text = read(file, ...rest);
 			if (file === slot && ++reads === 2) fs.rmSync(slot);
 			return text;
-		});
+		}) as any);
 		try {
 			assert.equal(new Slots(() => 3).full(true), false);
 		} finally {
-			mock.restoreAll();
+			spy.mockRestore();
 		}
 	});
 

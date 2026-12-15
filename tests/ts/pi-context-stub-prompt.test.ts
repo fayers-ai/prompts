@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { tempDir } from "./helpers.ts";
 import { describeMain } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 import { coldArgs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cold/skills.ts";
@@ -25,8 +25,8 @@ const server = http.createServer((request, response) => {
 		response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "stop" } }));
 	});
 });
-before(() => new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)));
-after(() => server.close());
+beforeAll(() => new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)));
+afterAll(() => server.close());
 
 const prefixOf = ({ messages, tools }: Request) => ({ system: messages.filter(({ role }) => role === "system" || role === "developer"), tools });
 

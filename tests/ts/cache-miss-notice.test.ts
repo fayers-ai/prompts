@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { loadExtension, useEnv } from "./helpers.ts";
 
 const usage = (cacheRead: number, cacheWrite: number) => ({ input: 10, cacheRead, cacheWrite, cost: { input: 0, cacheRead: cacheRead * 0.3e-6, cacheWrite: cacheWrite * 3.75e-6 } });

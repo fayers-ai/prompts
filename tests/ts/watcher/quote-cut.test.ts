@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { MAX_QUOTE_CHARS, watcherFindings } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/findings.js";
 
 const watchers = [{ name: "w", kinds: [["a", "Label"]] }] as any;

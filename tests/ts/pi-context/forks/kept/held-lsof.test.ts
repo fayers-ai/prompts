@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, test } from "vitest";
 import { inUse } from "../../../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/kept/held.ts";
 
 // A platform without /proc, such as macOS, lists process working directories through lsof.

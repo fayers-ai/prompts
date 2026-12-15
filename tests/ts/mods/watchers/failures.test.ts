@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "../../mod-helpers.ts";
 
 /** A fake mods API whose installed watcher settings are `config`. */

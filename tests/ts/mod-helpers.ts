@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after } from "node:test";
+import { afterAll } from "vitest";
 import { pathToFileURL } from "node:url";
 
 const PROMPTS = path.join(import.meta.dirname, "../../src/llm_prompts/prompts");
@@ -11,8 +11,8 @@ type Handler = (...args: any[]) => any;
 
 /** Import the `register` of each hooks file of the `fai` mod and run it against one recorder of their hooks. */
 export async function loadMod(...hooksFiles: string[]) {
-	const plugin = fs.mkdtempSync(path.join(os.tmpdir(), "fai-mod-"));
-	after(() => fs.rmSync(plugin, { recursive: true }));
+	const plugin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fai-mod-")));
+	afterAll(() => fs.rmSync(plugin, { recursive: true }));
 	fs.cpSync(path.join(PROMPTS, "claude-code/mods/fai"), plugin, { recursive: true });
 	fs.cpSync(path.join(PROMPTS, "pi/extensions/core"), path.join(plugin, "core"), { recursive: true });
 	const hooks: { event: string; filter: Record<string, string>; handler: Handler }[] = [];

@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { join } from "node:path";
-import { registerHooks } from "node:module";
-import { pathToFileURL } from "node:url";
-import { after, afterEach, beforeEach, describe, mock, test } from "node:test";
+import { afterAll, afterEach, beforeEach, describe, test, vi } from "vitest";
 import { loadExtension, restoreMocks } from "./helpers.ts";
 
 const PREVIEW_SLOT = Symbol.for("llm-prompts.permission-preview");
@@ -18,12 +16,7 @@ const unpainted = () => {
 
 const AGENT_DIR = "/agent";
 const compactLayout = join(AGENT_DIR, "npm", "node_modules", "pi-compact-tools", "extensions", "compact-tools-layout.ts");
-const compactLayoutUrl = pathToFileURL(compactLayout).href;
-const layoutSource = "export const renderCodeDiff = (...call) => globalThis.compactRender(...call);";
-const layoutHooks = registerHooks({
-	resolve: (specifier, context, next) => (specifier === compactLayout ? { url: compactLayoutUrl, format: "module", shortCircuit: true } : next(specifier, context)),
-	load: (url, context, next) => (url === compactLayoutUrl ? { format: "module", source: layoutSource, shortCircuit: true } : next(url, context)),
-});
+vi.doMock(compactLayout, () => ({ renderCodeDiff: (...call: any[]) => (globalThis as any).compactRender(...call) }));
 
 let files: Map<string, string | null>;
 
@@ -37,12 +30,12 @@ const readFileSync = (file: string, ...rest: any[]) => {
 
 beforeEach(() => {
 	files = new Map();
-	mock.method(fs, "readFileSync", readFileSync);
+	vi.spyOn(fs, "readFileSync").mockImplementation(readFileSync as any);
 	delete (globalThis as any)[PREVIEW_SLOT];
 });
-afterEach(() => mock.restoreAll());
-after(() => {
-	layoutHooks.deregister();
+afterEach(() => vi.restoreAllMocks());
+afterAll(() => {
+	vi.doUnmock(compactLayout);
 	restoreMocks();
 });
 

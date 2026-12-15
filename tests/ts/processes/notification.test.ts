@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { loadExtension } from "../helpers.ts";
 
 const theme = { fg: (color: string, text: string) => `<${color}>${text}`, bg: (_color: string, text: string) => text } as any;

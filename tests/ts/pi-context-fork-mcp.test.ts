@@ -2,7 +2,7 @@ import "./helpers.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, test } from "node:test";
+import { beforeEach, describe, test } from "vitest";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { agentDir, state, eventually, fork, resetForks, writeForks } from "./fork-harness.ts";
 import { newRepo } from "./merge-helpers.ts";

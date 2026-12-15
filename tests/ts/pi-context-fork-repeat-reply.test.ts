@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { beforeEach, describe, test } from "node:test";
+import { beforeEach, describe, test } from "vitest";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { repeatNote } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/steer/work-hint.ts";
 import { addAsks } from "./work/asks.ts";

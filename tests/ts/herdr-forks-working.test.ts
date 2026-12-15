@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, test } from "node:test";
+import { beforeEach, test } from "vitest";
 import { loadExtension, tempDir } from "./helpers.ts";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 

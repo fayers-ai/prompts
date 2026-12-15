@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "../../mod-helpers.ts";
 
 /** One session of the mod: `type` submits a typed prompt and returns its context, `draw` renders an assistant block and returns the text it shows. */

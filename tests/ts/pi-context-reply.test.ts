@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, describe, test } from "node:test";
+import { afterAll, describe, test } from "vitest";
 import { loadExtension, useEnv } from "./helpers.ts";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { replyText } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/reply.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-reply-"));
-after(() => fs.rmSync(dir, { recursive: true }));
+afterAll(() => fs.rmSync(dir, { recursive: true }));
 useEnv({ PI_CONTEXT_CHILD: undefined });
 
 async function delegate(role: string) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { test } from "node:test";
+import { test } from "vitest";
 import { makeEvents } from "./helpers.ts";
 
 async function run(mode: string) {

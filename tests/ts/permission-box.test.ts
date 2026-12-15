@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { after, afterEach, beforeEach, describe, mock, test } from "node:test";
+import { afterAll, afterEach, beforeEach, describe, test, vi } from "vitest";
 import { useEnv } from "./helpers.ts";
 
 const ESC = /\x1b\[[\d;]*m/g;
@@ -11,7 +11,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 /** Moves the mocked clock on by `ms`, settling after each 10 ms step. */
 async function elapse(ms: number) {
 	for (let spent = 0; spent < ms; spent += 10) {
-		mock.timers.tick(10);
+		vi.advanceTimersByTime(10);
 		await settle();
 	}
 }
@@ -20,8 +20,7 @@ const SERVICES_KEY = Symbol.for("@gotgenes/pi-permission-system:session-services
 const OVERLAY = { overlay: true, overlayOptions: { anchor: "center", width: "92%", minWidth: 40, maxHeight: "85%", margin: 1 } };
 const EXTENSIONS_DIR = join(import.meta.dirname, "../../src/llm_prompts/prompts/pi/extensions");
 
-mock.module("@earendil-works/pi-tui", {
-	exports: {
+vi.doMock("@earendil-works/pi-tui", () => ({
 		visibleWidth: (text: string) => text.replace(ESC, "").length,
 		truncateToWidth: (text: string, width: number, _ellipsis = "", pad = false) => {
 			const stripped = text.replace(ESC, "");
@@ -30,11 +29,8 @@ mock.module("@earendil-works/pi-tui", {
 		matchesKey: (data: string, key: string) => data === key,
 		wrapTextWithAnsi: (text: string, width: number) =>
 			text.length === 0 ? [""] : Array.from({ length: Math.ceil(text.length / width) }, (_, n) => text.slice(n * width, (n + 1) * width)),
-	},
-});
-mock.module("@earendil-works/pi-coding-agent", {
-	exports: { getAgentDir: () => "/nonexistent-agent-dir", generateDiffString: () => ({ diff: "" }), renderDiff: (text: string) => text },
-});
+}));
+vi.doMock("@earendil-works/pi-coding-agent", () => ({ getAgentDir: () => "/nonexistent-agent-dir", generateDiffString: () => ({ diff: "" }), renderDiff: (text: string) => text }));
 
 const theme = {
 	fg: (color: string, text: string) => `\x1b[3${({ accent: 1, dim: 2, muted: 3 } as Record<string, number>)[color] ?? 2}m${text}\x1b[0m`,
@@ -112,7 +108,7 @@ async function setup(names = ["permission-box"], cwd = "/") {
 	return { emit, ui, ctx, shown, log, open, rows, type: (data: string) => listeners.forEach((listener) => listener(data)) };
 }
 
-after(() => mock.restoreAll());
+afterAll(() => vi.restoreAllMocks());
 afterEach(() => delete (globalThis as Record<symbol, unknown>)[PREVIEW_SLOT]);
 
 describe("box", () => {
@@ -331,8 +327,8 @@ describe("wrapping", () => {
 
 describe("with popup-defer and diff-preview", () => {
 	useEnv({ PI_POPUP_DEFER_MS: "100" });
-	beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
-	afterEach(() => mock.timers.reset());
+	beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+	afterEach(() => vi.useRealTimers());
 
 	async function start(order: string[], restart = false) {
 		const authorizers = new Map<string, (details: unknown) => Promise<unknown>>();
