@@ -78,8 +78,14 @@ _MESSAGE = (
 )
 _UNRESOLVED_MESSAGE = (
     "MUST NOT run a GraphQL mutation whose target repo the guard cannot resolve. "
-    "MUST pass each node ID as a literal `-f` field, "
-    "or set it with `id=$(gh api repos/OWNER/REPO/issues/N --jq .node_id)` first."
+    "It could not resolve {unresolved}. "
+    "MUST pass each node ID as a literal `-f` field. "
+    "That fits every kind of ID, such as an issue (I_), PR (PR_), "
+    "review (PRR_) or review thread (PRRT_). "
+    "Else set it with `id=$(gh api repos/OWNER/REPO/issues/N --jq .node_id)` first, "
+    "using `pulls/N` for a PR. "
+    "MUST NOT add `-F owner` or `-F repo` to a mutation that does not declare them: "
+    "GitHub rejects it."
 )
 
 
@@ -374,7 +380,22 @@ def _graphql_block(
         if pos <= name_end and repo and name in referenced
     ]
     if node_ids is None or None in repos or not any(repos):
-        return _UNRESOLVED_MESSAGE
+        names = [
+            f"`${name}`"
+            for name in dict.fromkeys(
+                name
+                for value in _field_values(words)
+                if "{" not in value
+                for match in _VARIABLE.findall(value)
+                for name in match
+                if name
+            )
+        ]
+        names += [
+            f"`{node_id}`" for node_id in node_ids or [] if _node_repo(node_id) is None
+        ]
+        unresolved = ", ".join(names) or "a node ID in an `--input` or `@file` field"
+        return _UNRESOLVED_MESSAGE.format(unresolved=unresolved)
     foreign = next((repo for repo in repos if repo and not _own(repo)), None)
     return _MESSAGE.format(repo=foreign) if foreign else None
 
