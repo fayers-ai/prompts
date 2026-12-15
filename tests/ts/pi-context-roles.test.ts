@@ -227,6 +227,28 @@ describe("decide", () => {
 		assert.match(decide(ROLES.writer, "write", { path: "/dev/sda" }, "/wt/a")?.reason ?? "", /only inside/);
 	});
 
+	test("a writer may write in an earlier pi-tmp dir after TMPDIR changes, and the block names the temp dir", () => {
+		const previous = process.env.TMPDIR;
+		const root = fs.mkdtempSync(path.join(process.cwd(), "roles-tmproot-"));
+		const earlier = path.join(root, "pi-tmp-AAAAAA");
+		const current = path.join(root, "pi-tmp-BBBBBB");
+		fs.mkdirSync(earlier);
+		fs.mkdirSync(current);
+		fs.symlinkSync("/usr", path.join(root, "pi-tmp-link"));
+		process.env.TMPDIR = current;
+		try {
+			assert.equal(decide(ROLES.writer, "write", { path: path.join(earlier, "manifest.json") }, "/wt/a"), undefined);
+			assert.equal(decide(ROLES.writer, "bash", { command: `cat > ${earlier}/manifest.json` }, "/wt/a"), undefined);
+			const blocked = decide(ROLES.writer, "write", { path: "/other/x.md" }, "/wt/a");
+			assert.match(blocked?.reason ?? "", new RegExp(`only inside /wt/a or the temp dir ${current}`));
+			assert.match(decide(ROLES.writer, "write", { path: path.join(root, "pi-tmp-link", "x.md") }, "/wt/a")?.reason ?? "", /only inside/);
+		} finally {
+			fs.rmSync(root, { recursive: true });
+			if (previous === undefined) delete process.env.TMPDIR;
+			else process.env.TMPDIR = previous;
+		}
+	});
+
 	test("a writer may write in a temp dir that TMPDIR names after the guard loaded", () => {
 		const previous = process.env.TMPDIR;
 		const dir = fs.mkdtempSync(path.join(process.cwd(), "roles-tmpdir-"));
@@ -358,7 +380,7 @@ describe("child mode", () => {
 		const input = { command: "ls /main" };
 		assert.equal((await call(file, "bash", input)).result, undefined);
 		assert.equal(input.command, "cd '/wt/a' && ls /wt/a");
-		assert.deepEqual((await call(file, "edit", { path: "/other/x" })).result, { block: true, reason: "role writer may write only inside /wt/a or the temp dir" });
+		assert.deepEqual((await call(file, "edit", { path: "/other/x" })).result, { block: true, reason: `role writer may write only inside /wt/a or the temp dir ${os.tmpdir()}` });
 		assert.match(String(((await call(file, "fork", {})).result as any).reason), /may not use fork/);
 		assert.match(String(((await call(handshake({ role: "writer" }), "write", { path: "x" })).result as any).reason), /no worktree/);
 	});

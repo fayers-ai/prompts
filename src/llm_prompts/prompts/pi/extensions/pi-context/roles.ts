@@ -16,6 +16,7 @@ import { growthTracker, nestedCallsOf, type Entry } from "./pace/growth.ts";
 import { mainCheckout } from "./git/checkout.ts";
 import { delegateSkills } from "./forks/cold/skills.ts";
 import { stateDir } from "./state/dir.ts";
+import { tempRoots } from "./tmp/scratch.ts";
 
 export type Role = {
 	name: "reader" | "writer" | "team" | "orchestrator";
@@ -248,9 +249,6 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 	return writeBlock(role, typeof target === "string" ? path.resolve(worktree, expandHome(target)) : undefined, worktree, repo, agentDir, tempRoots());
 }
 
-/** Directories a writer may write scratch files to besides the worktree. Read per call, as TMPDIR can change after load. */
-const tempRoots = () => [...new Set(["/tmp", os.tmpdir()])];
-
 /** The block for a write to `resolved`, which may land only inside `worktree`, a fork worktree of another repo under the agent dir, or one of `extraRoots`. */
 function writeBlock(role: Role, lexical: string | undefined, worktree: string, repo: string | undefined, agentDir: string, extraRoots: string[] = []): Block | undefined {
 	const resolved = lexical && canonical(lexical);
@@ -258,7 +256,7 @@ function writeBlock(role: Role, lexical: string | undefined, worktree: string, r
 	const main = resolved && repo ? aliasesOf(repo).find((root) => inside(root, resolved)) : undefined;
 	if (main !== undefined && resolved) return { block: true, reason: `role ${role.name} may not change the main checkout ${repo}. Use ${worktree + resolved.slice(main.length)} in your worktree instead` };
 	if (resolved && aliasesOf(agentDir).some((root) => inside(root, resolved))) return { block: true, reason: installedReason(role, agentDir, worktree) };
-	return { block: true, reason: `role ${role.name} may write only inside ${worktree} or the temp dir` };
+	return { block: true, reason: `role ${role.name} may write only inside ${worktree} or the temp dir ${os.tmpdir()}` };
 }
 
 const installedReason = (role: Role, agentDir: string, worktree: string) => `role ${role.name} may not change installed prompt files under ${agentDir}. Edit the source in ${worktree}/src/llm_prompts/prompts/ instead`;
