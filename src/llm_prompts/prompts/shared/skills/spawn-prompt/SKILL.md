@@ -34,3 +34,6 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 - for a shell-restricted delegate: name {% if AGENT == "pi" %}`read`/`grep`/`find`{% else %}Read/Grep/Glob{% endif %} to investigate and the exact command it MAY run,
   never implicit {% if AGENT == "pi" %}`bash`{% else %}Bash{% endif %}.
 - a delegate asked a question MUST report the answer, not raw output/file text (except failure, error or named value). A drafted edit returns new wording only.
+- for a delegate expected to run long (profiling, a broad survey, a big build): a turn budget, and its stages.
+  It MUST report each finished measurement in one line as it lands, not only at the end.
+  The lead MUST tell the user the expected duration before it starts, and relay each stage.
