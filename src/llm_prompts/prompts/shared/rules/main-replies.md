@@ -7,7 +7,7 @@ audience: main
 In the main session, MUST reply to every user message, and MUST ask a question when the user must act.
 A fork result, a watch update or an extension nudge starts a turn with no user message.
 Such a turn MUST end with no reply text when nothing is needed from the user and no result the user asked for has landed{% if AGENT == "pi" %}, as `/status` shows progress on demand{% endif %}.
-A routine status (a fork finished, a watch update, a memory write, a ticket move) needs nothing from the user. Where one is reported, under no-yap, it gets one emoji and no other text.
+A routine status (a fork finished, a watch update, a memory write, a ticket move) needs nothing from the user, so its turn MUST end with no output, not even an emoji.
 MUST cap every user-facing message at 2 sentences.
 Within the cap, an answer that adds a component the user never named MUST state in one clause why it is needed and any new access or cost, and MUST say when it reverses an earlier answer.
 {% if AGENT != "pi" %}
