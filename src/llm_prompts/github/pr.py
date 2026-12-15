@@ -23,10 +23,9 @@ from ..benchmark.types import Agent
 from ..common import telemetry
 from ..git.network import run_with_retries
 from ..guards.receipts import add_review, review_key
-from ..install import prompts_dir
-from ..render.template import render_template
 from ..size import guard as size_guard
 from . import api as github_api
+from .review.brief import brief
 from .review.context import review_context
 from .contribute import (
     checkouts,
@@ -53,14 +52,6 @@ CLEAN_VERDICT = re.compile(r"\A\s*OUTCOME[^\n]*\nCLEAN[ \t\r]*(?:\n|\Z)")
 NUMBERED_FINDING = re.compile(r"^\s*\d+[.)]", re.MULTILINE)
 DEFERRED_LINE = re.compile(r"^[ \t]*DEFERRED:(.*)$", re.MULTILINE)
 FINDING_LOCATION = re.compile(r"\S+:\d+")
-VERDICT_FORMAT = (
-    "Start the reply with a line `OUTCOME review`. Then, on the next line, write exactly "
-    "`CLEAN` when there are no findings, with no numbered finding anywhere in the reply. "
-    "Otherwise write the numbered findings."
-)
-REVIEW_LOOP = Path("shared/skills/pr-review/review-loop.md")
-REVIEW_INSTRUCTIONS = Path(".github/instructions/review.instructions.md")
-BRIEF_TARGET = "claude-code"
 FIXER_TOOLS: dict[Agent, list[str]] = {
     "pi": ["--tools", "read,edit,write,grep,find"],
     "claude": [
@@ -96,20 +87,6 @@ class StaleCheckout(RuntimeError):
 
 class DirtyWorktree(RuntimeError):
     """The worktree has uncommitted changes the fixer could not be told apart from."""
-
-
-def _brief(checkout: Path) -> str:
-    """Return the review-loop prompt, followed by the repo's review instructions where it has them."""
-    root = prompts_dir("llm_prompts")
-    loop = render_template(
-        str(root / REVIEW_LOOP), str(root / BRIEF_TARGET / "vars.json"), BRIEF_TARGET
-    )
-    instructions = checkout / REVIEW_INSTRUCTIONS
-    return f"{loop}\n\n{VERDICT_FORMAT}" + (
-        f"\n\n{instructions.read_text(encoding='utf-8')}"
-        if instructions.is_file()
-        else ""
-    )
 
 
 def _is_clean(reply: str) -> bool:
@@ -276,7 +253,7 @@ def review_and_fix(
     start = _require_pr_head(path, number)
     harness = judge_harness("auto")
     agent = AGENTS[harness]
-    brief = _brief(path)
+    review_brief = brief(path)
     context = review_context(_gh, path, number)
     findings = ""
     rounds = 0
@@ -288,7 +265,7 @@ def review_and_fix(
         earlier = f"\n\nEarlier findings:\n{findings}" if findings else ""
         findings = _ask(
             harness,
-            brief,
+            review_brief,
             f"{REVIEW_TASK}\n\nPR #{number}: {context}{earlier}\n\nDiff:\n{diff}",
             path,
             agent.judge_model,
@@ -305,7 +282,7 @@ def review_and_fix(
             continue
         _ask(
             harness,
-            brief,
+            review_brief,
             f"{FIX_TASK}\n\nPR #{number}: {context}\n\nFindings:\n{findings}",
             path,
             agent.judge_model,
