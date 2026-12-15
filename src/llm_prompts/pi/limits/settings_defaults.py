@@ -24,6 +24,9 @@ def camel(key: str) -> str:
 OTHER_SETTINGS = {
     "forks.max_readers": "maxReaders",
     "forks.own_base": "ownBase",
+    "forks.workspace_marker": "workspaceMarker",
+    "forks.workspace_create": "workspaceCreate",
+    "forks.workspace_remove": "workspaceRemove",
     "forks.require_tier": "requireTier",
     "work.max_in_flight": "maxWork",
     "afk.max_work": "afkMaxWork",

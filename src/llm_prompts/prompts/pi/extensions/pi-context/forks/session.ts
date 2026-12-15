@@ -110,10 +110,11 @@ export async function resumeTree(registry: Registry, run: Run, writes: boolean, 
 }
 
 /** The workspace provider's worktree a writer run continues in: the one the run already has, else a new one where the provider claims `dir`. Given a registry, it records the worktree on the run. */
-export async function providerWorkspace(registry: Registry | undefined, run: Run, writes: boolean, dir: string): Promise<string | undefined> {
+export async function providerWorkspace(registry: Registry | undefined, run: Run, writes: boolean, dir: string): Promise<{ path: string; created: boolean } | undefined> {
 	if (!writes) return undefined;
 	const provider = workspaceProvider();
-	const found = !run.tree && run.worktree && fs.existsSync(run.worktree) ? run.worktree : provider && (await provider.claims(dir)) ? (await provider.create(dir, run.name)).path : undefined;
-	if (found) registry?.update(run.id, { worktree: found });
+	const kept = !run.tree && run.worktree && fs.existsSync(run.worktree) ? run.worktree : undefined;
+	const found = kept ? { path: kept, created: false } : provider && (await provider.claims(dir)) ? { path: (await provider.create(dir, run.name)).path, created: true } : undefined;
+	if (found) registry?.update(run.id, { worktree: found.path });
 	return found;
 }
