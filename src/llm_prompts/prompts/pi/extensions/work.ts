@@ -111,9 +111,10 @@ function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: stri
 	const runs = forkRegistry();
 	const processes = liveProcesses(), waiting = runs?.waiting?.() ?? [];
 	const live = new Set<Fork>([...(runs?.live() ?? []), ...waiting, ...processes]);
-	const unlinked = (runs?.live() ?? []).filter((fork) => !fork.stub && !fork.work && !rows.some((row) => ownForks(row, rows, [fork]).length)).map((fork) => fork.name);
-	const loose = unlinked.length ? `, live forks with no work key: ${unlinked.join(", ")}` : "";
-	return rows.flatMap((row) => {
+	const unlinked = (runs?.live() ?? []).filter((fork) => !fork.stub && !rows.some((row) => row.status !== "done" && ownForks(row, rows, [fork]).length)).map((fork) => fork.name);
+	const loose = unlinked.length ? `, live forks on no open ask: ${unlinked.join(", ")}` : "";
+	let named = false;
+	const stale = rows.flatMap((row) => {
 		const own = ownForks(row, rows, [...(runs?.all() ?? []), ...waiting, ...processes]);
 		const staffed = own.some((fork) => live.has(fork));
 		const reasons = [
@@ -121,8 +122,10 @@ function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: stri
 			row.status === "waiting" && own.some((fork) => !live.has(fork) && (fork.endedAt ?? 0) > row.at) ? "a fork finished since it waited" : undefined,
 			linkReason(row, staffed),
 		].filter((reason): reason is string => !!reason);
+		named ||= reasons.some((reason) => reason.includes(loose) && !!loose);
 		return reasons.length ? [{ key: row.key, reason: reasons.join(", ") }] : [];
 	});
+	return unlinked.length && !named ? [...stale, { key: "loose forks", reason: `${unlinked.join(", ")} on no open ask: \`work add\` the goal or end them` }] : stale;
 }
 
 const staleText = (stale: { key: string; reason: string }[]) => stale.map(({ key, reason }) => `${key} (${reason})`).join(", ");
@@ -468,7 +471,8 @@ export default function (pi: ExtensionAPI) {
 				const landed = params.action === "wait" ? landAsks(rows, ctx) : "";
 				save();
 				if (params.action === "start") return reply(`started ${key}${row.closeout ? " to close it out, outside the cap" : ""} (${active(rows)}/${cap})`);
-				return reply(landed || `${rewait}${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${nextLine(rows, ctx)}`);
+				const left = ["drop", "done"].includes(params.action) ? (forkRegistry()?.live() ?? []).filter((fork) => fork.work === key).map((fork) => fork.name) : [];
+				return reply(landed || `${rewait}${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${left.length ? ` Live forks still on it: ${left.join(", ")}. Move or end them.` : ""}${params.action === "done" ? " Report its outcome to the user in this reply." : ""}${nextLine(rows, ctx)}`);
 			});
 		},
 	});

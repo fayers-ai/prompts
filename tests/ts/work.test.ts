@@ -48,7 +48,7 @@ describe("work", () => {
 		const { work, widgets } = await load(1);
 		await work({ action: "add", key: "a", text: "fix a" });
 		await work({ action: "add", key: "b", text: "fix b" });
-		assert.match(await work({ action: "done", key: "a" }), /done a\. Next queued: b/);
+		assert.match(await work({ action: "done", key: "a" }), /done a\. Report its outcome to the user in this reply\. Next queued: b/);
 		assert.match(await work({ action: "start", key: "b" }), /started b \(1\/1\)/);
 		await assert.rejects(work({ action: "add", key: "b", text: "again" }), /already/);
 		await work({ action: "done", key: "b" });
@@ -78,14 +78,14 @@ describe("work", () => {
 		assert.equal(await work({ action: "start", key: "a" }), "started a to close it out, outside the cap (1/1)");
 		assert.deepEqual(lastWidget(), ["Work \u00b7 1/1", " doing    b", " closing  a", " queued   c"]);
 		assert.equal(await work({ action: "add", key: "d", text: "fix d" }), "We're already working on 1 things: b. I've queued d and will start it when one finishes.");
-		assert.match(await work({ action: "done", key: "a" }), /done a\.$/);
-		assert.match(await work({ action: "done", key: "b" }), /done b\. Next queued: c/);
+		assert.match(await work({ action: "done", key: "a" }), /done a\. Report its outcome to the user in this reply\.$/);
+		assert.match(await work({ action: "done", key: "b" }), /done b\. Report its outcome to the user in this reply\. Next queued: c/);
 	});
 
 	test("drop of a doing ask names the next queued ask, and done of a queued ask at the cap names none", async () => {
 		const { work } = await load(1);
 		for (const key of ["a", "b", "c"]) await work({ action: "add", key, text: `fix ${key}` });
-		assert.equal(await work({ action: "done", key: "b" }), "done b.");
+		assert.equal(await work({ action: "done", key: "b" }), "done b. Report its outcome to the user in this reply.");
 		assert.match(await work({ action: "drop", key: "a" }), /dropped a\. Next queued: c/);
 	});
 
@@ -133,6 +133,23 @@ describe("work", () => {
 		assert.match(await work({ action: "start", key: "a" }, next), /started a/);
 		assert.doesNotMatch(await work({ action: "list" }, next), /fix b/);
 		assert.match(await work({ action: "start", key: "c" }, next), /started c/);
+	});
+
+	test("a done reply cues the report, and a live fork on a dropped ask is flagged loose and named on drop", async () => {
+		const { ext, work, ctx, pin } = await load(3);
+		pin();
+		const registry = Symbol.for("pi-context.registry");
+		const runs = [{ name: "f", state: "running", task: "", work: "a" }, { name: "b", state: "running", task: "" }];
+		(globalThis as any)[registry] = { all: () => runs, live: () => runs };
+		try {
+			await work({ action: "add", key: "a", text: "fix a" });
+			await work({ action: "add", key: "b", text: "fix b" });
+			assert.match(await work({ action: "drop", key: "a" }), /Live forks still on it: f/);
+			assert.match(ext.module.workNote(ctx), /stale: loose forks \(f on no open ask/);
+			assert.match(await work({ action: "done", key: "b" }), /Report its outcome to the user in this reply/);
+		} finally {
+			delete (globalThis as any)[registry];
+		}
 	});
 
 	test("a turn flags a doing ask with no fork on it only when the stale set changes", async () => {
@@ -194,8 +211,8 @@ describe("work", () => {
 			assert.doesNotMatch(await work({ action: "list" }), /Stale/);
 			await work({ action: "wait", key: "b" });
 			runs = [fork("a", "done", Date.now()), fork("b", "done", Date.now() + 1), fork("helper", "running")];
-			assert.match(await work({ action: "list" }), /Stale asks.*a \(its forks finished, live forks with no work key: helper\), b \(a fork finished since it waited\)/);
-			assert.match(ext.module.workNote(ctx), /\| stale: a \(its forks finished, live forks with no work key: helper\), b/);
+			assert.match(await work({ action: "list" }), /Stale asks.*a \(its forks finished, live forks on no open ask: helper\), b \(a fork finished since it waited\)/);
+			assert.match(ext.module.workNote(ctx), /\| stale: a \(its forks finished, live forks on no open ask: helper\), b/);
 			runs.push(fork("helper2", "running"));
 			assert.doesNotMatch(await work({ action: "list" }), /Stale asks/);
 			assert.doesNotMatch(await work({ action: "done", key: "a" }), /a \(its forks/);
@@ -270,7 +287,7 @@ describe("work", () => {
 		(globalThis as any)[registry] = { all: () => runs, live: () => runs };
 		try {
 			for (const key of ["a", "b", "c"]) await work({ action: "add", key, text: `fix ${key}` });
-			assert.equal(ext.module.workNote(ctx), "[work: 3/3 | stale: b (no live fork or process on it, live forks with no work key: idle), c (no live fork or process on it, live forks with no work key: idle)]");
+			assert.equal(ext.module.workNote(ctx), "[work: 3/3 | stale: b (no live fork or process on it, live forks on no open ask: idle), c (no live fork or process on it, live forks on no open ask: idle)]");
 			assert.deepEqual([ext.module.resumedAsk(ctx, { name: "x", task: "fix c" }, { name: "x", task: "", work: "a" }), ext.module.resumedAsk(ctx, { name: "x", task: "go" }, { name: "x", task: "fix b" }), ext.module.resumedAsk(ctx, { name: "x", task: "b and c" }, { name: "x", task: "", work: "a" })], ["c", "b", "a"]);
 		} finally {
 			delete (globalThis as any)[registry];
