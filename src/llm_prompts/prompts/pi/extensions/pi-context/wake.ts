@@ -1,6 +1,7 @@
 // Decides which fork runs wake the main session, and builds their digest lines.
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ThemeColor } from "@earendil-works/pi-coding-agent";
+import { sendOrHold } from "./pause/index.ts";
 import { MAX_BODY_CHARS, OUTCOME_CODES, projectReply } from "./outcome.ts";
 import { forkRegistry, type Run } from "./registry.ts";
 import { replyText, type Reply } from "./reply.ts";
@@ -40,7 +41,7 @@ type Note = { customType: string; content: string; display: boolean; details?: o
 
 /** Steers a background note into main's session with `wakes` in its details: one that wakes starts a turn on an idle lead, any other waits for its next turn. */
 export const sendNote = (pi: Pick<ExtensionAPI, "sendMessage">, note: Note, wakes: boolean) =>
-	pi.sendMessage({ ...note, content: note.customType === "work-links" ? withResumeHint(note.content, forkRegistry()?.all() ?? []) : note.content, details: { ...note.details, wakes } }, wakes ? { deliverAs: "steer", triggerTurn: true } : { deliverAs: "steer" });
+	sendOrHold(pi, { ...note, content: note.customType === "work-links" ? withResumeHint(note.content, forkRegistry()?.all() ?? []) : note.content, details: { ...note.details, wakes } }, wakes ? { deliverAs: "steer", triggerTurn: true } : { deliverAs: "steer" });
 
 /** The lines of a reply main may keep, each marked whole when it is never cut: a reply call's verdict, findings, asks and denials, then its report quoted, or a text reply's ASK and DENIED lines. */
 function digestParts(reply: string | Reply): { lines: { line: string; whole: boolean }[]; cut: boolean } {

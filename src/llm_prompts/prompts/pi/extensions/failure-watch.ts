@@ -12,6 +12,7 @@
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), frustrationWatcher, frustrationWatcherModel and frustrationWatcherBudgetUsd, and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, workWatcher, workWatcherModel, workWatcherBudgetUsd and workWatcherDryRun (default false), agreeabilityWatcher, agreeabilityWatcherModel and agreeabilityWatcherBudgetUsd, yappinessWatcher, yappinessWatcherModel and yappinessWatcherBudgetUsd, yappinessWatcherBlock, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, trigger, enabled, model, budgetUsd, context, isolate, dryRun, tools, after, task and before), in pi-context/forks.json
 // Config: settings.json shellCommandPrefix (with pipefail, a trailing grep or test that found nothing still counts)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which runs no watcher. The lead checks each fork turn pi-context sends with only the maintenance and memory watchers, the rest stay lead-only), PI_WATCHER_PI (the command a tool watcher's child runs in place of pi, for tests)
+import { sendOrHold } from "./pi-context/pause/index.ts";
 import fs from "node:fs";
 import path from "node:path";
 import type { Message } from "@earendil-works/pi-ai";
@@ -314,7 +315,7 @@ function watchTurns(pi: ExtensionAPI) {
 	});
 	/** Sends the findings and notices so far as one saved session message, which a reload keeps, starting a turn when a finding wakes the lead. */
 	const takeContent = () => [watcherNote(findings.splice(0)), ...notices.splice(0)].filter(Boolean).join("\n");
-	const gate = messageGate(() => deliver()), deliver = () => { const content = takeContent(); if (content) pi.sendMessage({ customType: "failure-watch", content, display: false }, { deliverAs: "steer", triggerTurn: wakes }); wakes = false; };
+	const gate = messageGate(() => deliver()), deliver = () => { const content = takeContent(); if (content) sendOrHold(pi, { customType: "failure-watch", content, display: false }, { deliverAs: "steer", triggerTurn: wakes }); wakes = false; };
 
 	/** Keeps a watcher's finding lines, shows them in the UI and returns them. */
 	const keep = (ctx: ExtensionContext, watcher: Watcher, found: string[], fork?: string) => {

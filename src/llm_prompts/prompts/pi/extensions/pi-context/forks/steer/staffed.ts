@@ -6,6 +6,7 @@ import { type Registry, recordMainTools } from "../../registry.ts";
 import { type Priority, PRIORITY_PARAM } from "../slots.ts";
 import { TURNS_PARAM } from "../budget.ts";
 import { assertMayFork } from "../session.ts";
+import { assertNotPaused } from "../../pause/index.ts";
 import { attachWork, staffedBy } from "./work-hint.ts";
 
 /** Registers a tool whose `name` may be a work ask key that exactly one fork staffs: it acts on that fork and says so first in its result. */
@@ -55,6 +56,7 @@ export const steerTool = (registry: Registry, steerFork: SteerFork) => defineToo
 	parameters: Type.Object({ name: Type.String({ description: "Name of the background fork" }), message: Type.String({ description: "What the fork should do differently or also do" }), work: Type.Optional(Type.String({ description: "The key of the work ask a running fork staffs from now on, for a fork started without one" })), turns: TURNS_PARAM, priority: PRIORITY_PARAM }),
 	async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 		recordMainTools(ctx, toolCallId);
+		assertNotPaused();
 		assertMayFork(ctx, params.work); attachWork(registry, params.name, params.work);
 		return steerFork(ctx, params.name, params.message, toolCallId, true, params.turns, params.priority);
 	},

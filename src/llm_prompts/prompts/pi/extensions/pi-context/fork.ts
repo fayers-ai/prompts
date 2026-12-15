@@ -9,6 +9,7 @@ import path from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
 import { type AgentToolResult, defineTool, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
+import { assertNotPaused } from "./pause/index.ts";
 import { detach } from "../core/detached.js";
 import { errorMessage } from "../core/value/index.js";
 import { Background, type Pool, RESULTS_TYPE } from "./background.ts";
@@ -127,6 +128,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		async execute(toolCallId, given, signal, _onUpdate, ctx): Promise<AgentToolResult<unknown>> {
 			const params = { ...given, ...(given.branch?.trim() === "" && { branch: undefined }), ...(given.base?.trim() === "" && { base: undefined }) };
 			recordMainTools(ctx, toolCallId);
+			assertNotPaused();
 			assertMayFork(ctx, params.work);
 			if (!ctx.model) throw new Error("Cannot fork without a model.");
 			sweepFinished();
@@ -323,6 +325,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
+			assertNotPaused();
 			assertMayFork(ctx, params.work);
 			if (params.role !== undefined && params.task === undefined) throw new Error("role writer needs a task");
 			const running = params.task !== undefined && registry.live().find((live) => !live.stub && live.name === params.name);

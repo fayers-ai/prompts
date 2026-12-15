@@ -11,6 +11,7 @@ import { budgetTurns } from "./forks/budget.ts";
 import { elapsed, type LiveView, type Watchable } from "./live-view.ts";
 import { isTeam, ROLES } from "./roles.ts";
 import { replyText, type Reply } from "./reply.ts";
+import { isPaused } from "./pause/index.ts";
 import { afterSent, askLines, capDigest, collapseDigest, digestLine, needsLead, replyRef, sendNote, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
@@ -210,6 +211,11 @@ export class Background {
 		return this.cancelRun(this.registry.live().find((live) => !live.stub && live.name === name)?.id);
 	}
 
+	/** Stops every live background run, and returns their names. */
+	cancelAll(): string[] {
+		return this.registry.live().flatMap((run) => (this.cancelRun(run.id) ? [run.name] : []));
+	}
+
 	/** Stops a live background run by id, with `dropped` naming the held steering messages it did not take. */
 	cancelRun(runId: string | undefined): (Run & { dropped?: string }) | undefined {
 		const run = runId && this.registry.live().find((live) => live.id === runId);
@@ -245,6 +251,7 @@ export class Background {
 
 	/** While AFK is on with a writer slot free, a results message telling main to staff open work: with no fork live here or in another pi process, or with forks live and work below its cap. It comes once per change in forks, slots or work, and again after a fork finishes, whatever starts the turn between. */
 	idleNudge(): { customType: string; content: string; display: false } | undefined {
+		if (isPaused()) return undefined;
 		if (!this.capacity?.afk?.() || this.headless) return undefined;
 		const live = this.registry.live();
 		if (!live.length && this.runsLiveElsewhere()) return undefined;
@@ -471,6 +478,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 	});
 
 	pi.on("agent_before_settle", async (event, ctx) => {
+		if (isPaused()) return undefined;
 		const headless = isHeadless(ctx);
 		if (headless || isTeam()) {
 			const until = Date.now() + MAX_HOLD_MS;
