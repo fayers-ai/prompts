@@ -1,6 +1,6 @@
 # fai-prompts setup
 
-- MUST use the installed `fai-prompts` (PATH), never `uv run llm-prompts` - it can miss overlays and delete their installed files.
+- MUST use the installed `fai-prompts` (PATH), never `uv run fai-prompts` - it can miss overlays and delete their installed files.
 - `fai-prompts setup` is for initial setup only. `fai-prompts update` reinstalls every tool, including local changes, from its sources.
 - `fai-prompts install <agent>` MUST run only to set up a new agent. To apply changes, MUST run `fai-prompts update`.
 - Config is at `${XDG_CONFIG_HOME:-~/.config}/llm-prompts/config.toml` (`$LLM_PROMPTS_HOME/llm-prompts/config/` when set) - run `fai-prompts setup --init` to create it.
