@@ -133,7 +133,7 @@ test-ts min_runs='1' *filters='': _pnpm _uv
     TS_TEST_CASE_TIMEOUT_MS={{ts_test_case_timeout_ms}} MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node_modules/.bin/vitest run --maxWorkers={share} {{filters}}
 
 test-scripts:
-    {{low}} node tests/ts/temp-root.mjs node --test --test-reporter=./tests/ts/run/quiet-reporter.mjs .github/scripts/*.test.js
+    {{low}} node tests/ts/temp-root.mjs node --test --test-reporter=./tests/ts/run/quiet-reporter.mjs .github/scripts/*.test.js .github/scripts/*/*.test.js
 
 check: _uv
     {{low}} {{quiet}} uv run fai-prompts dev check
