@@ -41,6 +41,13 @@ describe("stabilizeSystemMessages", () => {
 		assert.deepEqual(out.filter((m: any) => m.role === "system").map((m: any) => m.sections), [LEAD.sections, { tools: "T2" }]);
 	});
 
+	test("a restart's full copy of unchanged sections, tools and rules included, is dropped", () => {
+		const head = system(1, { tools: "T", rules: "R", skills: "S" });
+		const out = stabilize([head, user(2), system(3, { tools: "T", rules: "R", skills: "S", extra: "D" })], false);
+		assert.deepEqual(out.filter((m: any) => m.role === "system").slice(1).map((m: any) => m.sections), [{ extra: "D" }]);
+		assert.equal(stabilize([head, user(2), system(3, { tools: "T", rules: "R", skills: "S" })], false)?.filter((m: any) => m.role === "system").length, 1);
+	});
+
 	test("the leading system message is never changed", () => {
 		assert.equal(stabilize([system(1, { custom: null }), system(2, { custom: "C" })], true), undefined);
 	});
