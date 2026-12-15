@@ -72,6 +72,15 @@ describe("fork tool", () => {
 			for (const call of [() => tools.fork_resume.execute("r", { name: "unstarted", task: "x" }, undefined, undefined, ctx), () => tools.fork.execute("f", { task: "x", from: "unstarted" }, undefined, undefined, ctx)]) await assert.rejects(call(), /fork unstarted failed before it started, so it has no session to continue: call fork again with its task, or fork_resume unstarted with no task to retry it as the same fork call/);
 		});
 
+		test("an empty or blank branch is treated as omitted, not passed to git", async () => {
+			const repo = newRepo();
+			for (const [name, branch] of [["nobranch1", ""], ["nobranch2", "  "]]) {
+				const { tool } = await fork({ task: "STUB_REPORT", role: "writer", name, branch }, repo);
+				assert.doesNotMatch(String(tool), /not a valid branch name/);
+				assert.equal(registryOf().all().some((run) => run.name === name), true);
+			}
+		});
+
 		test("fork_resume without a task retries a fork that failed before it started as the same fork call", async () => {
 			const repo = newRepo();
 			fs.mkdirSync(path.join(agentDir, "pi-context", "worktrees"), { recursive: true });
