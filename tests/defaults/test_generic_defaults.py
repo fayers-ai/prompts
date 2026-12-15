@@ -29,7 +29,6 @@ _CHECKS = {
 _ALLOWED: dict[str, tuple[str, ...]] = {
     "fai name": (),
     "llm-prompts skill part": (
-        "prompts/shared/skills/git-usage/SKILL.md",
         "prompts/shared/skills/lead/SKILL.md",
         "prompts/shared/skills/session-end/SKILL.md",
     ),

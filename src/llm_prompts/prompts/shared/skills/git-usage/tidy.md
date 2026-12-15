@@ -4,7 +4,8 @@
 
 - Only rewrite unpushed commits - `git -P log --oneline @{u}..HEAD` MUST include every commit touched. With no upstream, the gate treats every commit as unpushed. Its `commits` lists them.
 - MUST NOT use `--no-verify`, MUST NOT `git rebase --skip` on conflict - resolve properly or `git rebase --abort`.
-- MUST NOT push - a rewritten history needs a force-push, out of scope here.
+- MUST NOT push from here. Push a rewrite of your own PR branch afterwards with `git push --force-with-lease`.
+  The gate then needs the PR's base, such as `origin/HEAD`.
 - MUST present the planned end-state and get explicit confirmation before any rewrite.
 
 ## Workflow
