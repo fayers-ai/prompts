@@ -332,7 +332,7 @@ def _add_contribute_parser(
 
     ready_parser = contribute_sub.add_parser(
         "ready",
-        help="Mark a PR ready with its review:<tier> label and enable squash auto-merge, only if its CI passes and it has no blocked* label besides blocked:dependencies.",
+        help="Mark a PR ready with its review-tier status and review:<tier> label and enable squash auto-merge, only if its CI passes and it has no blocked* label besides blocked:dependencies.",
         parents=[tool_parser, repo_parser],
         epilog=f"Example: {READY_EXAMPLE}",
     )

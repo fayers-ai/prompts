@@ -105,3 +105,11 @@ def test_touches_adr_reads_the_pr_file_list(
         "gh", "api", "repos/octo/widgets/pulls/7/files", "--paginate",
         "--jq", ".[].filename",
     ]  # fmt: skip
+
+
+@pytest.mark.real_io
+def test_adr_change_posts_the_human_tier_status(tmp_path: Path) -> None:
+    with patch_contribute("post_review_tier") as post:
+        _ready(tmp_path, "agent", adr=True)
+
+    assert post.call_args.args[-1] == "human"

@@ -305,3 +305,53 @@ def test_a_blocked_local_review_leaves_the_pr_unlabelled_and_draft(
         assert labelled.mark_ready_labelled(tmp_path, 7, "agent", True) is False
     run.assert_not_called()
     assert "#7: not marked ready, left as it was (no review)" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("tier", ["agent", "human", "maintainers"])
+def test_the_review_tier_is_posted_as_a_status_named_after_the_tier(
+    tier: str,
+) -> None:
+    with patch(
+        "llm_prompts.github.api.request", return_value={"workflow_runs": []}
+    ) as request:
+        ready_wait.post_review_tier("octo", "widgets", 7, "abc123", tier)
+
+    assert request.call_args_list[0] == call(
+        "POST",
+        "/repos/octo/widgets/statuses/abc123",
+        {"state": "success", "context": "review-tier", "description": tier},
+    )
+
+
+def test_a_forbidden_review_tier_post_fails_instead_of_skipping() -> None:
+    error = subprocess.CalledProcessError(1, ["POST"], stderr="HTTP 403: nope")
+    with (
+        patch("llm_prompts.github.api.request", side_effect=error),
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        ready_wait.post_review_tier("octo", "widgets", 7, "abc123", "agent")
+
+
+def test_a_push_re_ready_posts_the_tier_status_for_the_new_head_before_labelling(
+    tmp_path: Path,
+) -> None:
+    from llm_prompts.github.contribute.label import labelled
+
+    order: list[str] = []
+    with (
+        patch("llm_prompts.github.api.base_repo", return_value=("o", "r")),
+        patch.object(labelled, "post_local_review", return_value=[]),
+        patch.object(labelled, "_fetch_head", return_value="newsha"),
+        patch.object(
+            labelled,
+            "post_review_tier",
+            side_effect=lambda *args: order.append(f"status {args}"),
+        ),
+        patch.object(labelled, "_gh_installed", return_value=True),
+        patch.object(
+            labelled, "_run_with_retries", side_effect=lambda *a: order.append("label")
+        ),
+    ):
+        assert labelled.mark_ready_labelled(tmp_path, 7, "human", False) is True
+
+    assert order == [f"status {('o', 'r', 7, 'newsha', 'human')}", "label"]

@@ -9,23 +9,27 @@ import sys
 
 from ....git.network import with_retries
 from ... import api as github_api
-from ...ready_wait import post_local_review
+from ...ready_wait import _fetch_head, post_local_review, post_review_tier
 from ..commands import _gh_installed, _run_with_retries
 from ..update import REVIEW_LABEL_PREFIX
 
 
 def mark_ready_labelled(repo: Path, number: int, tier: str, is_draft: bool) -> bool:
-    """Post PR ``number``'s ``local-review`` status and add its ``review:<tier>`` label, then mark it ready if it is a draft, so both are on it when it becomes ready.
+    """Post PR ``number``'s ``local-review`` status and add its ``review-tier`` status and ``review:<tier>`` label, then mark it ready if it is a draft, so both are on it when it becomes ready.
 
     Returns:
         False, after printing why, if the status is blocked, leaving the PR unlabelled and as it was.
     """
-    if blocked := post_local_review(repo, *github_api.base_repo(repo), number):
+    owner, name = github_api.base_repo(repo)
+    if blocked := post_local_review(repo, owner, name, number):
         print(
             f"#{number}: not marked ready, left as it was ({'; '.join(blocked)})",
             file=sys.stderr,
         )
         return False
+    post_review_tier(
+        owner, name, number, _fetch_head(repo, owner, name, number, ""), tier
+    )
     label = f"{REVIEW_LABEL_PREFIX}{tier}"
     if _gh_installed():
         _run_with_retries(["gh", "pr", "edit", str(number), "--add-label", label], repo)
