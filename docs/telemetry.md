@@ -21,6 +21,7 @@ Paths, usernames, hostnames, repo names, PR numbers, branches, titles, review te
 - Each session event also holds a random per-session id as `$session_id`. It holds no user data.
 - A failure sends a second event with the exception types and the llm-prompts, cline-hooks and mcp-memory stack frames. Only llm-prompts and cline-hooks send a message, cut short and with local values removed.
 - Session events cover session start, the startup update check, pi and Claude Code session usage, PRs opened, session watcher calls and `fai-prompts contribute ready --wait` review loops. They hold counts, timings, fixed codes, tool versions and platform fields.
+- `session_start` and `session_end` count main sessions only. A pi fork or delegate sends neither.
 - A failed command sends only its exit status. Ctrl-C sends no failure event.
 - A message from mcp-memory or any other tool sends `<message withheld>`.
 - A `session_end` name that no public source ships counts as `other`. Agent names also pass as fixed codes: a pi fork's role and mode, such as `fork:reader:cold` or `fork_resume:writer`, never its name, `spawn_agent` for an agent call with no subagent type, and Claude Code's built-in subagent types.

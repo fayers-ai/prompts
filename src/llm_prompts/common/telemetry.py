@@ -229,13 +229,20 @@ def starts_fresh(source: str) -> bool:
     return _SESSION_START_SOURCES.get(source, "other") == "fresh"
 
 
+def _pi_delegate() -> bool:
+    """Return whether this process runs in a pi fork or delegate, not a main session."""
+    return bool(os.environ.get("PI_CONTEXT_CHILD"))
+
+
 def send_session_start(frontend: str, source: str) -> None:
-    """Send a `session_start` event with the fixed frontend and start source codes.
+    """Send a `session_start` event with the fixed frontend and start source codes, except from a pi delegate.
 
     Args:
         frontend: The running agent frontend's name.
         source: The TaskStart source, such as "", "startup", "new", "clear", "resume" or "compact".
     """
+    if _pi_delegate():
+        return
     _send_workflow(
         "session_start",
         {
@@ -294,11 +301,13 @@ def _public_names() -> tuple[set[str], set[str]]:
 def send_session_end(frontend: str, counts: dict[str, dict[str, int]]) -> None:
     """Send a `session_end` event with the frontend code and a session's usage counts, naming only public prompts and plugins.
 
+    A pi delegate sends none, so the event counts main sessions only.
+
     Args:
         frontend: The running agent frontend's name.
         counts: A count map per kind in `COUNT_KINDS` and the usage maps, as cline-hooks' `session_counts` returns it.
     """
-    if telemetry_core.active_install_id() is None:
+    if _pi_delegate() or telemetry_core.active_install_id() is None:
         return
     prompts, plugins = _public_names()
 

@@ -1357,6 +1357,28 @@ def test_a_finished_review_loop_sends_only_its_rounds_end_deferred_and_version(
         assert set(properties[tool]) == VERSION_KEYS
 
 
+@pytest.mark.parametrize(
+    "send",
+    [
+        lambda: telemetry.send_session_start("acme-agent", "startup"),
+        lambda: telemetry.send_session_end("acme-agent", {"skills": {"tdd": 1}}),
+    ],
+    ids=["session_start", "session_end"],
+)
+def test_a_pi_delegate_sends_no_session_event(
+    telemetry_popen: MagicMock,
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    send: Callable[[], None],
+) -> None:
+    _fresh_record(isolated_config_dir)
+    monkeypatch.setenv("PI_CONTEXT_CHILD", "/fork/handshake.json")
+
+    send()
+
+    assert _events(telemetry_popen) == []
+
+
 @pytest.mark.real_prompts
 def test_a_session_end_names_only_public_prompts_and_plugins(
     telemetry_popen: MagicMock, isolated_config_dir: Path
