@@ -517,6 +517,17 @@ class TestExternalRepoWrites:
         assert result and result.block
         assert "--jq .node_id" in result.block
 
+    def test_unresolved_graphql_target_names_the_value_and_warns_on_variables(
+        self,
+    ) -> None:
+        result = corrected(
+            "R=$(cat id); gh api graphql -f query='mutation($r:ID!){addPullRequestReviewThread(input:{pullRequestReviewId:$r}){clientMutationId}}' -f r=$R"
+        )
+        assert result and result.block
+        assert "`$R`" in result.block
+        assert "PRRT_" in result.block
+        assert "-F owner" in result.block
+
     @pytest.mark.parametrize(
         ("owner", "blocked"), [("mine/*", False), ("acme/*", True)]
     )
