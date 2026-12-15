@@ -69,7 +69,7 @@ export function installedOr<T>(key: string, fallback: T): T {
 
 const defaultsFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "settings-defaults.json");
 if (!fs.existsSync(defaultsFile)) throw new Error(`pi-context: ${defaultsFile} is missing, so reinstall`);
-const defaults = readJson(defaultsFile) as { ceilingTokens: number; nudgeTokens: number; paceMinutes: number[]; foldShape: string; warmForkMaxTokens: number; resumeRewindTokens: number; trimStepTokens: number; maxLoadPerCore: number; afkTargetForks: number; cacheMissTokens: number; maxReaders: number; maxWork: number; afkMaxWork: number; maxPendingAsks: number; afkMaxPendingAsks: number; collapseTurns: boolean; pinUserApproval: boolean; ownBase: string };
+const defaults = readJson(defaultsFile) as { ceilingTokens: number; nudgeTokens: number; paceMinutes: number[]; foldShape: string; warmForkMaxTokens: number; resumeRewindTokens: number; trimStepTokens: number; maxLoadPerCore: number; afkTargetForks: number; cacheMissTokens: number; maxReaders: number; maxWork: number; afkMaxWork: number; maxPendingAsks: number; afkMaxPendingAsks: number; collapseTurns: boolean; pinUserApproval: boolean; requireTier: boolean; ownBase: string };
 
 /** One `config.toml` setting from the installed `forks.json`, else its default from `settings-defaults.json`, which is generated from the settings table. */
 export function installedSetting<K extends keyof typeof defaults>(key: K): (typeof defaults)[K] {

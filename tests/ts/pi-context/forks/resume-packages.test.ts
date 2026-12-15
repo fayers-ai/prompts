@@ -10,6 +10,8 @@ import { isLive, registryOf } from "../../../../src/llm_prompts/prompts/pi/exten
 
 const [agentDir, repo] = ["agent", "repo"].map((name) => fs.realpathSync(tempDir(`resume-packages-${name}`)));
 useEnv({ PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined, PI_CONTEXT_TEST_CMD: "true" });
+fs.mkdirSync(path.join(agentDir, "pi-context"));
+fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ requireTier: false }));
 test("a resumed writer whose worktree has a lockfile but no node_modules is told to install its packages", async () => {
 	for (const args of ["init -q -b main", "config user.email t@example.com", "config user.name t", "commit -q --allow-empty -m start"]) execFileSync("git", args.split(" "), { cwd: repo });
 	const [tools, appended]: [Record<string, any>, unknown[][]] = [{}, []];

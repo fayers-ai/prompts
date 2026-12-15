@@ -35,6 +35,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -50,6 +51,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -69,6 +71,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -85,6 +88,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -103,6 +107,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -137,6 +142,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -155,6 +161,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -170,6 +177,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -189,6 +197,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -221,6 +230,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -252,6 +262,7 @@ CONTRIBUTE = {
             {
                 "maxReaders": 10,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 3,
                 "maxFileLines": 400,
@@ -264,6 +275,7 @@ CONTRIBUTE = {
                 "maxLive": 2,
                 "maxReaders": 4,
                 "pinUserApproval": True,
+                "requireTier": True,
                 "ownBase": "pushed",
                 "maxWork": 6,
                 "maxFileLines": 400,

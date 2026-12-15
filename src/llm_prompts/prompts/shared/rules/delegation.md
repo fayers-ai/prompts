@@ -13,6 +13,8 @@ targets: claude-code, pi
   SHOULD `checkpoint rewind` it once acted on.{% endif +%}
 {% if AGENT == "pi" %}
 - SHOULD run mechanical or review work, writers included, as a cold worker (`fork` + its tier's `agent`, else `model`), judgment and side lookups as a warm fork.
+  A writer or team `fork` with no `agent`, `model` or `from` is refused, as it would run at your own model.
+  A writer `fork` on `reasoner`, `reviewer` or opus is refused without a short `reason`.
 {% else %}
 - SHOULD match {{TOOL_AGENT}}'s `model` to the work. Name one only for expected follow-up, e.g. a foreseeable-blocker stop (size/lint gate, permission denial, build slot).
 {% endif %}

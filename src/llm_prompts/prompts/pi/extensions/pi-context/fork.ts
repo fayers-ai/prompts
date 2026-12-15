@@ -43,7 +43,8 @@ import { pastSummary, summaryCache } from "./forks/summary.ts";
 import { forkParamsOf } from "./forks/params.ts";
 import { startEta } from "./eta/key.ts";
 import { readTable } from "./eta/table.ts";
-import { installedValue } from "./installed.ts";
+import { tierRefusal } from "./forks/tier/guard.ts";
+import { installedSetting, installedValue } from "./installed.ts";
 import { sessionWork } from "../work.ts";
 import { measuredCalls, modelKey, warmCutoff } from "./forks/measure/measured.ts";
 import { cachedHint, freshStartCost, priceOf, savedPrice, startCosts } from "./forks/price.ts";
@@ -212,6 +213,10 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				} catch {
 					// No installed worker@sonnet: the writer stays a warm fork.
 				}
+			}
+			if (installedSetting("requireTier") && (params as { [AGENT_TYPE]?: string })[AGENT_TYPE] === undefined) {
+				const refusal = tierRefusal(params, !process.env.PI_CONTEXT_CHILD || isTeam());
+				if (refusal) throw new Error(refusal);
 			}
 			if (params.agent !== undefined) {
 				const clash = (["model", "from", "mode"] as const).find((key) => params[key] !== undefined);

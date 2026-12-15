@@ -10,6 +10,8 @@ import { checkoutOf } from "../../../../src/llm_prompts/prompts/pi/extensions/pi
 
 const [agentDir, workspace] = ["agent", "workspace"].map((name) => fs.realpathSync(tempDir(`fork-checkout-${name}`)));
 useEnv({ PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined });
+fs.mkdirSync(path.join(agentDir, "pi-context"));
+fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ requireTier: false }));
 
 test("refuses a writer in a directory that is not a git checkout but holds one, naming the checkout to pass as target", async () => {
 	const pkg = path.join(workspace, "src", "Pkg");
