@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import shutil
+import subprocess
 from typing import TYPE_CHECKING
 
-from affected import ALL, select, touches
+from affected import ALL, changed_files, select, touches
+import pytest
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+GIT = shutil.which("git") or "git"
 
 
 def _write(root: Path, name: str, text: str = "") -> None:
@@ -61,3 +66,28 @@ def test_static_checks_run_only_for_the_kinds_of_file_that_changed() -> None:
     assert touches(["x/a.ts"], "ts")
     assert not touches(["x/a.md"], "py")
     assert touches(["pyproject.toml"], "ts")
+
+
+@pytest.mark.real_io
+def test_a_branch_without_an_upstream_counts_its_commits_since_the_default_branch(
+    tmp_path: Path,
+) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(
+            [GIT, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-b", "main")
+    git("config", "init.defaultBranch", "main")
+    _write(tmp_path, "base.txt")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("switch", "-c", "feature")
+    _write(tmp_path, "src/changed.py")
+    git("add", ".")
+    git("commit", "-m", "change")
+    assert changed_files(tmp_path) == ["src/changed.py"]
