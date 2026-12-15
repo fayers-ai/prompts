@@ -2747,13 +2747,26 @@ class TestPiLoadWhenRules:
             "The fork runs gemini-2.5 today.",
             "The fork uses acme/big-model.",
             "A gpt fork is running.",
+            "The fork runs o3.",
+            "The fork uses o4-mini today.",
+            "The fork is on qwen2.5.",
+            "The fork runs llama3 locally.",
         ],
     )
     def test_fork_claim_matches_any_model_id(self, claim: str) -> None:
         assert REPLY_CHECKS["fork-claim"].search(claim)
 
-    def test_fork_claim_ignores_a_fork_that_ran_tests(self) -> None:
-        assert not REPLY_CHECKS["fork-claim"].search("The fork runs tests.")
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "The fork runs tests.",
+            "The fork fixed pr3473 and step2.",
+            "The fork finished in 3 minutes, not 30.",
+            "The fork read utf8 files and sha256 sums.",
+        ],
+    )
+    def test_fork_claim_ignores_ordinary_fork_prose(self, text: str) -> None:
+        assert not REPLY_CHECKS["fork-claim"].search(text)
 
     @pytest.mark.usefixtures("core_tree")
     def test_install_records_the_telemetry_spool_folder(
