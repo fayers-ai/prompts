@@ -11,6 +11,8 @@ description: "Review pending changes against the repo's review instructions, and
   and untracked paths.
 - MUST read the contents of each untracked path.
 - MUST also review the PR title and body where given.
+- MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry. They count as evidence.
+- MUST read each issue the PR closes or refs, and check its criteria.
 
 ## Rules
 
@@ -21,7 +23,10 @@ description: "Review pending changes against the repo's review instructions, and
 - MUST find the repo's recorded design docs and decision records, such as links in its README or AGENTS.md, a design folder, or an ADR folder.
   MUST check the diff against them and report a break as a finding that names the principle or record.
   A change that replaces a recorded decision MUST update or add its record.
+- MUST check each new or changed prompt rule against the other rules and the rest of its file, for every case and agent target. MUST list what a removal drops.
+- MUST check an ADR's base cases, invariants and numbers.
 - MUST always also review as a senior developer: correctness, design, naming, edge cases, tests.
+  Check the failure paths of side-effecting calls, reverse transitions (draft, dismissed, removed), and stale inputs before a write.
 - MUST flag code more specific than needed, and suggest the one generic form. Flag these cases:
   - A class or function that only wraps, specialises or renames a generic one.
   - A type or function named for where it is used.
@@ -40,7 +45,7 @@ description: "Review pending changes against the repo's review instructions, and
 ## Report
 
 - MUST give each finding a `severity`, a `likelihood` (`likely`, `rare`), `path:line`, and the rule file cited. A general finding cites no rule file.
-- MUST NOT pass a `rare` finding that loses no data and exposes no secret through the script. MUST list it on the `DEFERRED:` line, tagged `rare`.
+- MUST NOT pass a `rare` finding that leaves no wrong persistent state, loses no data and exposes no secret through the script. MUST list it on the `DEFERRED:` line, tagged `rare`.
 - MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --help` for the severity scale.
 - MUST pipe the findings as a JSON array through the script, and report only its output:
 
@@ -53,7 +58,8 @@ JSON
 - MUST pipe `[]` only after reviewing all the `--scope` output. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again.
 - MUST NOT pipe `[]` to hide findings. After findings on a diff, the filter refuses `[]` until the diff changes. To decline one, pipe it again with a `"declined"` reason.
 - MUST NOT report style the repo's formatter or linter already enforces.
-- MUST NOT report a finding without evidence in the diff, a new file, or PR text.
+- MUST NOT report a finding without evidence in the diff, a new file, PR text, a file read under Scope, or a linked issue.
+- MUST NOT report a finding that contradicts the PR's stated intent.
 - Output `[]`: say there are no findings.
 - MUST suggest fixes for the findings. MUST NOT apply them.
 - A review loop (review, fix, re-review) MUST follow `{{SKILL_DIR}}/review-loop.md`.
