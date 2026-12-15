@@ -447,8 +447,9 @@
 | tests/support/contribute\_patch.py                                       |       18 |        0 |    100% |           |
 | tests/support/git\_repo.py                                               |       29 |        0 |    100% |           |
 | tests/support/hooks/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
-| tests/support/hooks/agent\_call.py                                       |       92 |        4 |     96% |119, 122-123, 212 |
+| tests/support/hooks/agent\_call.py                                       |       94 |        4 |     96% |121, 124-125, 214 |
 | tests/support/hooks/data\_dir.py                                         |       13 |        0 |    100% |           |
+| tests/support/hooks/test\_agent\_call.py                                 |        9 |        0 |    100% |           |
 | tests/support/just\_stub.py                                              |       20 |        1 |     95% |        34 |
 | tests/support/run/\_\_init\_\_.py                                        |        0 |        0 |    100% |           |
 | tests/support/run/shard.py                                               |       15 |        1 |     93% |        18 |
@@ -579,7 +580,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61629** | **1290** | **98%** |           |
+| **TOTAL**                                                                | **61640** | **1290** | **98%** |           |
 
 
 ## Setup coverage badge
