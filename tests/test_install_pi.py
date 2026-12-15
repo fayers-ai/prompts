@@ -44,7 +44,7 @@ from llm_prompts.size.limits import (
     PI_ROLE_SHARE_BYTES,
     RULE_BYTES,
 )
-from llm_prompts.size.prompt_lint import CHECKS
+from llm_prompts.size.prompt_lint import CHECKS, REPLY_CHECKS
 from llm_prompts.tools.setup import config_path
 
 _CORE_FRAGMENT = (
@@ -2737,7 +2737,21 @@ class TestPiLoadWhenRules:
         written = json.loads(
             (herdsman_home / "prompt-lint.json").read_text(encoding="utf-8")
         )
-        assert written.keys() == CHECKS.keys()
+        assert written.keys() == CHECKS.keys() | REPLY_CHECKS.keys()
+
+    @pytest.mark.parametrize(
+        "claim",
+        [
+            "The fork runs gemini-2.5 today.",
+            "The fork uses acme/big-model.",
+            "A gpt fork is running.",
+        ],
+    )
+    def test_fork_claim_matches_any_model_id(self, claim: str) -> None:
+        assert REPLY_CHECKS["fork-claim"].search(claim)
+
+    def test_fork_claim_ignores_a_fork_that_ran_tests(self) -> None:
+        assert not REPLY_CHECKS["fork-claim"].search("The fork runs tests.")
 
     @pytest.mark.usefixtures("core_tree")
     def test_install_records_the_telemetry_spool_folder(

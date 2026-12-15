@@ -89,7 +89,7 @@ from llm_prompts.render.template import (
     substitute_template,
     substitute_variables,
 )
-from llm_prompts.size.prompt_lint import CHECKS
+from llm_prompts.size.prompt_lint import CHECKS, REPLY_CHECKS
 from . import overlay_memo
 from .dirs import _env_for, build_dirs
 from .pi_shadow import nearest_pi_version, repoint_shadowing_pi
@@ -3621,13 +3621,13 @@ def _write_pi_telemetry_spool(agent: _Agent) -> str:
 
 
 def _prompt_lint_json() -> str:
-    """Return the wording checks of `prompt_lint.CHECKS` as JSON patterns and flags."""
+    """Return the wording checks of `prompt_lint.CHECKS` and `REPLY_CHECKS` as JSON patterns and flags."""
     checks = {
         name: {
             "pattern": pattern.pattern,
             "flags": "i" if pattern.flags & re.IGNORECASE else "",
         }
-        for name, pattern in CHECKS.items()
+        for name, pattern in {**CHECKS, **REPLY_CHECKS}.items()
     }
     return json.dumps(checks, indent=2) + "\n"
 
