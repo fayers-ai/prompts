@@ -18,6 +18,12 @@ test("clean-env drops the pi session vars and keeps the test opt-in vars", () =>
 	assert.equal(childEnv.PI_CONTEXT_INTEGRATION, "1");
 });
 
+test("clean-env opts the test process and its children out of telemetry", () => {
+	const { LLM_PROMPTS_NO_TELEMETRY: _drop, ...inherited } = process.env;
+	const seen = execFileSync(process.execPath, ["--import", join(import.meta.dirname, "clean-env.ts"), "-e", "console.log(process.env.LLM_PROMPTS_NO_TELEMETRY)"], { env: inherited, encoding: "utf8" });
+	assert.equal(seen.trim(), "1");
+});
+
 test("a test file run without the clean-env import still drops the pi session vars once it loads the helpers", () => {
 	const inherited = { PI_CONTEXT_CHILD: "/handshake.json", PI_CONTEXT_ROLE: "team", PI_CONTEXT_WORKTREE: "/real/worktree" };
 	const helpers = JSON.stringify(join(import.meta.dirname, "helpers.ts"));

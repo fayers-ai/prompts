@@ -56,6 +56,8 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 isolate_temp_root()
+# No test, subprocess or fork it starts may send telemetry from a throwaway HOME.
+os.environ["LLM_PROMPTS_NO_TELEMETRY"] = "1"
 
 # One telemetry version property per tool in repos.json.
 TRACKED_TOOLS = tuple(name.replace("-", "_") for name in repos.TOOLS)
