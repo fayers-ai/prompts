@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import pty
 import shutil
 import subprocess
 from pathlib import Path
@@ -46,6 +48,44 @@ def test_ascii_code_passes_only_when_git_grep_finds_nothing(
     )
 
     assert (ran.returncode == 0) is passes
+
+
+def test_ascii_code_starts_no_pager_on_a_terminal(tmp_path: Path) -> None:
+    just = shutil.which("just")
+    if not just:
+        pytest.skip("just is not on PATH")
+    git = shutil.which("git")
+    assert git
+    subprocess.run([git, "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    subprocess.run([git, "-C", str(tmp_path), "add", "a.py"], check=True)
+    paged = tmp_path / "paged"
+    leader, follower = pty.openpty()
+    try:
+        ran = subprocess.run(
+            [
+                just,
+                "--justfile",
+                str(JUSTFILE),
+                "--working-directory",
+                str(tmp_path),
+                "ascii-code",
+            ],
+            env={
+                "PATH": f"{Path(git).parent}:/usr/bin:/bin",
+                "HOME": str(tmp_path),
+                "GIT_PAGER": f"touch {paged}",
+            },
+            stdout=follower,
+            stderr=follower,
+            check=False,
+        )
+    finally:
+        os.close(follower)
+        os.close(leader)
+
+    assert ran.returncode == 0
+    assert not paged.exists()
 
 
 @pytest.mark.parametrize("linked", [True, False], ids=["symlink", "own-dir"])

@@ -87,7 +87,7 @@ ts-lint: _pnpm
 
 # Fail on any non-ascii character in code. Write one as an escape such as \u00b7.
 ascii-code:
-    git grep -nP '[^\x00-\x7f]' -- '*.py' '*.ts' '*.js' '*.mjs'; test $? -eq 1
+    git --no-pager grep -nP '[^\x00-\x7f]' -- '*.py' '*.ts' '*.js' '*.mjs'; test $? -eq 1
 
 type-check: _uv
     {{slot}} {{low}} uv run mypy src/ tests/
