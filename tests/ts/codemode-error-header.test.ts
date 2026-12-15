@@ -156,6 +156,14 @@ test("a validation hint shows the nested shape of an object arg, with required f
 });
 
 
+test("a create_entities validation error naming provenance says it goes on each entity", async () => {
+	ext.pi.allTools = [{ name: "mcp__memory__create_entities" }] as typeof ext.pi.allTools;
+	const output = 'Script error:\nError: Validation failed for tool "mcp__memory__create_entities":\n  - provenance: unknown field';
+	const event = { toolName: "codemode", isError: true, input: { code: "await tools.mcp__memory__create_entities({ project: 'p', provenance: 'user', entities: [] })" }, content: [text("Script failed\nOutput:\n"), text(output)] };
+	const hints = (await ext.fire("tool_result", event))?.content[0].text.split("\n").filter((line: string) => line.startsWith("Hint:"));
+	assert.deepEqual(hints, ["Hint: provenance is a field of each entity in create_entities, not of the call: put it inside each object in entities"]);
+});
+
 test("a codemode call to a top-level tool says to call it outside codemode", async () => {
 	ext.pi.allTools = [{ name: "ask_user" }, { name: "mcp__memory__search_nodes" }] as typeof ext.pi.allTools;
 	const event = { toolName: "codemode", isError: true, input: { code: "await tools.ask_user({})" }, content: [text("Script failed\nOutput:\n"), text("Script error:\nTypeError: tools.ask_user does not exist")] };
