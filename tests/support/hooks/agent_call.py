@@ -69,6 +69,7 @@ def _run_in_process(
         The outcome, shaped as the finished hook process.
     """
     from cline_hooks import _main, server  # ruff: ignore[import-private-name]
+    from cline_hooks.core import protocol
 
     from llm_prompts import home
 
@@ -81,6 +82,7 @@ def _run_in_process(
     saved_env = dict(os.environ)
     saved_handlers = logging.root.handlers[:]
     saved_pids = server._served_agent_pid[:]  # ruff: ignore[private-member-access]
+    saved_protocol = protocol._active_protocol  # ruff: ignore[private-member-access]
     os.environ.clear()
     os.environ.update(env)
     server._served_agent_pid[:] = [os.getpid()]  # ruff: ignore[private-member-access]
@@ -103,6 +105,7 @@ def _run_in_process(
             handler.close()
         logging.root.handlers[:] = saved_handlers
         server._served_agent_pid[:] = saved_pids  # ruff: ignore[private-member-access]
+        protocol._active_protocol = saved_protocol  # ruff: ignore[private-member-access]
         os.environ.clear()
         os.environ.update(saved_env)
         for name, function in saved_dirs.items():
