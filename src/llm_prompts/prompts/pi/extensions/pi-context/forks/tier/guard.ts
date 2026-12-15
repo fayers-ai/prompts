@@ -8,6 +8,6 @@ const judgment = (agent: string | undefined, model: string | undefined) => (agen
 export function tierRefusal(params: { role?: string; agent?: string; model?: string; from?: string; reason?: string }, lead: boolean): string | undefined {
 	if (!lead || (params.role !== "writer" && params.role !== "team")) return undefined;
 	if (params.agent === undefined && params.model === undefined && params.from === undefined) return `a ${params.role} fork needs an agent, model or from, else it runs at your own model. Pick the tier: ${TIERS}`;
-	if (params.role === "writer" && params.from === undefined && judgment(params.agent, params.model) && !params.reason?.trim()) return `a writer fork on a judgment tier needs a short reason, such as why this is not mechanical work. Else use ${TIERS.replace(", reasoner@opus for reasoning", "")}`;
+	if (params.from === undefined && judgment(params.agent, params.model) && !params.reason?.trim()) return `a ${params.role} fork on a judgment tier needs a short reason, such as why this is not mechanical work. Else use ${TIERS.replace(", reasoner@opus for reasoning", "")}`;
 	return undefined;
 }

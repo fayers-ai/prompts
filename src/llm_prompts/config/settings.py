@@ -150,7 +150,7 @@ SETTINGS = (
         "forks",
         "require_tier",
         True,
-        "Refuse a pi writer or team fork that names no agent, model or from, as it would run at the lead's own model, and a writer fork on a judgment tier (a reasoner or reviewer agent, or an opus model) that gives no reason. The refusal names the tiers: worker@haiku, worker@sonnet and reasoner@opus.",
+        "Refuse a pi writer or team fork that names no agent, model or from, as it would run at the lead's own model, and a writer or team fork on a judgment tier (a reasoner or reviewer agent, or an opus model) that gives no reason. The refusal names the tiers: worker@haiku, worker@sonnet and reasoner@opus.",
     ),
     Setting(
         "forks",

@@ -76,7 +76,7 @@ export const ROLES: Record<Exclude<Role["name"], "orchestrator">, Role> = {
 	},
 	team: {
 		name: "team",
-		...cards("You are the team coordinator that was asked for, so do not fork a team. Fork each member with the fork tool as a reader or writer, and give each branch its own writer. A member cannot fork. You work in your own git worktree, and your writers' commits land there. A writer given branch, and optionally base and target (another checkout), instead starts on that new branch and lands by pushing it. After you fork them, end your turn without polling or sleeping: each result arrives as a message when its member finishes. Then put any ask of theirs in the asks of your own reply, and report once."),
+		...cards("You are the team coordinator that was asked for, so do not fork a team. Fork each member with the fork tool as a reader or writer, and give each branch its own writer. A member cannot fork. Do not edit files yourself: fork a worker writer for each edit, however small. You work in your own git worktree, and your writers' commits land there. A writer given branch, and optionally base and target (another checkout), instead starts on that new branch and lands by pushing it. After you fork them, end your turn without polling or sleeping: each result arrives as a message when its member finishes. Then put any ask of theirs in the asks of your own reply, and report once."),
 		tools: [...WRITER_TOOLS, ...FORK_TOOLS],
 		mcp: ALL_MCP,
 		skills: [],
