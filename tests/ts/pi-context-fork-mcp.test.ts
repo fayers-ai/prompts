@@ -141,6 +141,14 @@ describe("fork tool", () => {
 			}
 		});
 
+		test("refuses a team on a judgment tier without a reason, and starts one with a reason", async () => {
+			writeForks({ requireTier: true });
+			for (const params of [{ agent: "reasoner@opus", role: "team" }, { model: "opus", role: "team" }]) {
+				assert.match(await refused(params), /a team fork on a judgment tier needs a short reason.*worker@sonnet for mechanical work/);
+			}
+			assert.deepEqual(await started("reasoner@opus", { role: "team", reason: "design across three repos" }), ["prov/opus:high", "team", "reasoner"]);
+		});
+
 		test("starts a writer on a judgment tier with a reason, and a reader on one without", async () => {
 			writeForks({ requireTier: true });
 			assert.deepEqual(await started("reasoner@opus", { role: "writer", reason: "root cause across two services" }), ["prov/opus:high", "writer", "reasoner"]);
