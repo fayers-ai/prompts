@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_78950b400b9926d6_test_gate_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 02:47 +0000
+            created at 2026-12-15 10:40 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -231,7 +231,7 @@
     <p class="run"><span class="n"><a id="t149" href="#t149">149</a></span><span class="t"><span class="key">def</span> <span class="nam">test_full_read_guard_blocks_a_partial_read_of_a_skill</span><span class="op">(</span><span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t150" href="#t150">150</a></span><span class="t">    <span class="nam">skill</span> <span class="op">=</span> <span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;skills&quot;</span> <span class="op">/</span> <span class="str">&quot;demo&quot;</span> <span class="op">/</span> <span class="str">&quot;SKILL.md&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t151" href="#t151">151</a></span><span class="t">    <span class="nam">skill</span><span class="op">.</span><span class="nam">parent</span><span class="op">.</span><span class="nam">mkdir</span><span class="op">(</span><span class="nam">parents</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t152" href="#t152">152</a></span><span class="t">    <span class="nam">skill</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="str">&quot;&quot;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">line </span><span class="op">{</span><span class="nam">n</span><span class="op">}</span><span class="fst">\n</span><span class="fst">&quot;</span> <span class="key">for</span> <span class="nam">n</span> <span class="key">in</span> <span class="nam">range</span><span class="op">(</span><span class="num">1</span><span class="op">,</span> <span class="num">101</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t152" href="#t152">152</a></span><span class="t">    <span class="nam">skill</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="str">&quot;&quot;</span><span class="op">.</span><span class="nam">join</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">line </span><span class="op">{</span><span class="nam">n</span><span class="op">}</span><span class="fst">\n</span><span class="fst">&quot;</span> <span class="key">for</span> <span class="nam">n</span> <span class="key">in</span> <span class="nam">range</span><span class="op">(</span><span class="num">1</span><span class="op">,</span> <span class="num">3001</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t153" href="#t153">153</a></span><span class="t">    <span class="nam">run</span> <span class="op">=</span> <span class="nam">claude_call</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t154" href="#t154">154</a></span><span class="t">        <span class="str">&quot;Read&quot;</span><span class="op">,</span> <span class="op">{</span><span class="str">&quot;file_path&quot;</span><span class="op">:</span> <span class="nam">str</span><span class="op">(</span><span class="nam">skill</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;offset&quot;</span><span class="op">:</span> <span class="num">10</span><span class="op">,</span> <span class="str">&quot;limit&quot;</span><span class="op">:</span> <span class="num">5</span><span class="op">}</span><span class="op">,</span> <span class="nam">tmp_path</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t155" href="#t155">155</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -264,7 +264,7 @@
             <a class="nav" href="z_78950b400b9926d6_test_gate_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 02:47 +0000
+            created at 2026-12-15 10:40 +0000
         </p>
     </div>
 </footer>

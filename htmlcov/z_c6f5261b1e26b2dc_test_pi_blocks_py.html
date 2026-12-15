@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">70 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">70<span class="text"> run</span></button>
+            <span class="text">72 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">72<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_c6f5261b1e26b2dc_test_primary_push_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 02:47 +0000
+            created at 2026-12-15 10:40 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -223,21 +223,20 @@
     <p class="run"><span class="n"><a id="t141" href="#t141">141</a></span><span class="t">    <span class="key">return</span> <span class="nam">path</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t142" href="#t142">142</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t143" href="#t143">143</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t144" href="#t144">144</a></span><span class="t"><span class="key">def</span> <span class="nam">test_full_read_guard_blocks_a_partial_read_of_a_skill</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t144" href="#t144">144</a></span><span class="t"><span class="key">def</span> <span class="nam">test_full_read_guard_gives_the_whole_skill_on_a_partial_read</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t145" href="#t145">145</a></span><span class="t">    <span class="nam">skill</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t146" href="#t146">146</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t147" href="#t147">147</a></span><span class="t">    <span class="nam">assert_blocked</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t148" href="#t148">148</a></span><span class="t">        <span class="nam">pi_call</span><span class="op">(</span><span class="str">&quot;read&quot;</span><span class="op">,</span> <span class="op">{</span><span class="str">&quot;path&quot;</span><span class="op">:</span> <span class="nam">str</span><span class="op">(</span><span class="nam">skill</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;offset&quot;</span><span class="op">:</span> <span class="num">10</span><span class="op">,</span> <span class="str">&quot;limit&quot;</span><span class="op">:</span> <span class="num">5</span><span class="op">}</span><span class="op">,</span> <span class="nam">tmp_path</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t149" href="#t149">149</a></span><span class="t">        <span class="str">&quot;in full&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t150" href="#t150">150</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t147" href="#t147">147</a></span><span class="t">    <span class="nam">run</span> <span class="op">=</span> <span class="nam">pi_call</span><span class="op">(</span><span class="str">&quot;read&quot;</span><span class="op">,</span> <span class="op">{</span><span class="str">&quot;path&quot;</span><span class="op">:</span> <span class="nam">str</span><span class="op">(</span><span class="nam">skill</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;offset&quot;</span><span class="op">:</span> <span class="num">10</span><span class="op">,</span> <span class="str">&quot;limit&quot;</span><span class="op">:</span> <span class="num">5</span><span class="op">}</span><span class="op">,</span> <span class="nam">tmp_path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t148" href="#t148">148</a></span><span class="t">    <span class="key">assert</span> <span class="nam">run</span><span class="op">.</span><span class="nam">returncode</span> <span class="op">==</span> <span class="num">0</span><span class="op">,</span> <span class="nam">run</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t149" href="#t149">149</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;line 100&quot;</span> <span class="key">in</span> <span class="nam">run</span><span class="op">.</span><span class="nam">stdout</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t150" href="#t150">150</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t151" href="#t151">151</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t152" href="#t152">152</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t153" href="#t153">153</a></span><span class="t"><span class="key">def</span> <span class="nam">test_full_read_guard_runs_a_shell_filter_of_a_skill_with_its_text</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t154" href="#t154">154</a></span><span class="t">    <span class="nam">skill</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t155" href="#t155">155</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t156" href="#t156">156</a></span><span class="t">    <span class="nam">run</span> <span class="op">=</span> <span class="nam">pi_call</span><span class="op">(</span><span class="str">&quot;bash&quot;</span><span class="op">,</span> <span class="op">{</span><span class="str">&quot;command&quot;</span><span class="op">:</span> <span class="fst">f&quot;</span><span class="fst">grep x </span><span class="op">{</span><span class="nam">skill</span><span class="op">}</span><span class="fst"> &amp;&amp; true</span><span class="fst">&quot;</span><span class="op">}</span><span class="op">,</span> <span class="nam">tmp_path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t157" href="#t157">157</a></span><span class="t">    <span class="key">assert</span> <span class="nam">run</span><span class="op">.</span><span class="nam">returncode</span> <span class="op">==</span> <span class="num">0</span><span class="op">,</span> <span class="nam">run</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t158" href="#t158">158</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;line 100&quot;</span> <span class="key">in</span> <span class="nam">run</span><span class="op">.</span><span class="nam">stdout</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t152" href="#t152">152</a></span><span class="t"><span class="key">def</span> <span class="nam">test_full_read_guard_runs_a_shell_filter_of_a_skill_with_its_text</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t153" href="#t153">153</a></span><span class="t">    <span class="nam">skill</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t154" href="#t154">154</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t155" href="#t155">155</a></span><span class="t">    <span class="nam">run</span> <span class="op">=</span> <span class="nam">pi_call</span><span class="op">(</span><span class="str">&quot;bash&quot;</span><span class="op">,</span> <span class="op">{</span><span class="str">&quot;command&quot;</span><span class="op">:</span> <span class="fst">f&quot;</span><span class="fst">grep x </span><span class="op">{</span><span class="nam">skill</span><span class="op">}</span><span class="fst"> &amp;&amp; true</span><span class="fst">&quot;</span><span class="op">}</span><span class="op">,</span> <span class="nam">tmp_path</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t156" href="#t156">156</a></span><span class="t">    <span class="key">assert</span> <span class="nam">run</span><span class="op">.</span><span class="nam">returncode</span> <span class="op">==</span> <span class="num">0</span><span class="op">,</span> <span class="nam">run</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t157" href="#t157">157</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;line 100&quot;</span> <span class="key">in</span> <span class="nam">run</span><span class="op">.</span><span class="nam">stdout</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -247,7 +246,7 @@
             <a class="nav" href="z_c6f5261b1e26b2dc_test_primary_push_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 02:47 +0000
+            created at 2026-12-15 10:40 +0000
         </p>
     </div>
 </footer>
