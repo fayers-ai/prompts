@@ -28,53 +28,65 @@ async function load() {
 	return { ext, ui, ctx, appended };
 }
 
-test("runs before the agent settles add up to one summary line with no reply text, and a click on it opens only its batch, with thinking", async () => {
+const end = (ext: any, ctx: any, ...list: object[]) => list.reduce((p: Promise<unknown>, message) => p.then(() => ext.fire("message_end", { message }, ctx)), Promise.resolve());
+const rowOf = (ext: any, ui: any, id: string, isError = false) => {
+	const base = { renderCall: () => ({ render: () => ["bash ls"] }), renderResult: () => ({ render: () => ["full output"] }) };
+	const renderers = ext.pi.toolRenderers[0]("bash", () => base);
+	const context = { toolCallId: id, isError, isPartial: false, expanded: ui.expanded, invalidate: () => {} };
+	return renderers.renderCall({}, theme, context);
+};
+
+test("tool rows fold into one summary above them when the next message appears, and a click opens only that run, with thinking", async () => {
 	const { ext, ui, ctx, appended } = await load();
 	await ext.fire("session_start", {}, ctx);
 	assert.equal(ui.hiddenThinkingLabel, "");
 	await ext.fire("agent_start", {}, ctx);
-	await ext.fire("agent_end", { messages: messages.slice(0, 3) }, ctx);
+	await end(ext, ctx, messages[0], messages[1], messages[2], messages[3]);
 	assert.equal(appended.length, 0);
-	await ext.fire("agent_start", {}, ctx);
-	const reply = { role: "assistant", content: [{ type: "text", text: "\u{1F98E}\n\u{1F6F0}\uFE0F > #u167\nDone, it works." }] };
-	await ext.fire("agent_end", { messages: [messages[3], reply] }, ctx);
-	await ext.fire("agent_settled", { aborted: false }, ctx);
-
+	assert.deepEqual(lines(rowOf(ext, ui, "1")), ["bash ls"]);
+	await end(ext, ctx, messages[4]);
 	assert.equal(appended.length, 1);
-	const [[type, data]] = appended;
-	const render = ext.pi.entryRenderers[type];
-	const summary = render({ data }, { expanded: false }, theme);
-	assert.match(lines(summary)[0], /^\u25b8 2 tools \u00b7 \d+s$/);
-	assert.equal(lines(summary, 12).length, 1);
-	assert.match(lines(render({ data }, { expanded: true }, theme))[0], /^\u25be 2 tools/);
-	assert.deepEqual(lines(render({ data }, { expanded: true }, theme)).slice(1), ["  bash, read"]);
+	const [[, data]] = appended;
+	assert.deepEqual(data.toolCallIds, ["1", "2"]);
+	const first = rowOf(ext, ui, "1");
+	assert.match(lines(first)[0], /^\u25b8 2 tools \u00b7 \d+s$/);
+	assert.equal(lines(first).length, 1);
+	assert.deepEqual(lines(rowOf(ext, ui, "2")), []);
+	assert.deepEqual(lines(ext.pi.entryRenderers["collapse-turns"]({ data }, { expanded: false }, theme)), []);
 	const transform = ext.pi.markdownTransformer as (text: string, context: { messageType: string }) => string;
 	const think = () => transform("pondering", { messageType: "assistant-thinking" });
 	assert.equal(think(), "");
-	summary.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
-	assert.equal(ui.expanded, false);
+	first.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
 	assert.equal(think(), "pondering");
-	assert.match(lines(summary)[0], /^\u25be 2 tools/);
-	assert.deepEqual(lines(summary).slice(1), ["  bash, read"]);
-	summary.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
+	const open = lines(rowOf(ext, ui, "1"));
+	assert.match(open[0], /^\u25be 2 tools/);
+	assert.deepEqual(open.slice(1, 2), ["  bash, read"]);
+	assert.equal(open[2], "bash ls");
+	first.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
 	assert.equal(think(), "");
-	assert.deepEqual(lines(summary).map((line: string) => line[0]), ["\u25b8"]);
 });
 
-test("the summary line shows the turn's token count from assistant usage, and old entries without it are unchanged", async () => {
+test("a user message also folds the rows before it, and the leftover run folds when the agent settles", async () => {
 	const { ext, ctx, appended } = await load();
+	await ext.fire("agent_start", {}, ctx);
+	await end(ext, ctx, messages[1], messages[2], { role: "user", content: "next" });
+	assert.equal(appended.length, 1);
+	await end(ext, ctx, messages[1], { ...messages[3], toolCallId: "5" });
+	assert.equal(appended.length, 1);
+	await ext.fire("agent_settled", { aborted: false }, ctx);
+	assert.equal(appended.length, 2);
+});
+
+test("the summary line shows context growth over the folded calls, and old entries without it are unchanged", async () => {
+	const { ext, ui, ctx, appended } = await load();
 	await ext.fire("session_start", {}, ctx);
 	await ext.fire("agent_start", {}, ctx);
-	const usage = (u: object) => ({ ...messages[1], usage: u });
-	await ext.fire("agent_end", { messages: [usage({ totalTokens: 9000 }), usage({ input: 1000, output: 500, cacheRead: 1000, cacheWrite: 500 }), messages[2]] }, ctx);
-	await ext.fire("agent_settled", { aborted: false }, ctx);
-	const [[type, data]] = appended;
-	const render = ext.pi.entryRenderers[type];
-	assert.match(lines(render({ data }, { expanded: false }, theme))[0], /^\u25b8 1 tool \u00b7 \d+s \u00b7 12k tokens$/);
-	assert.doesNotMatch(lines(render({ data }, { expanded: true }, theme))[0], /tokens/);
-	for (const tokens of [undefined, 0]) {
-		assert.match(lines(render({ data: { ...data, tokens } }, { expanded: false }, theme))[0], /^\u25b8 1 tool \u00b7 \d+s$/);
-	}
+	const call = (usage: object, id: string) => ({ role: "assistant", content: [{ type: "toolCall", id, name: "bash", arguments: {} }], usage });
+	await end(ext, ctx, call({ totalTokens: 100000 }, "0"), messages[2], call({ totalTokens: 109000 }, "1"), call({ totalTokens: 112000 }, "2"), messages[3], messages[4]);
+	assert.equal(appended[0][1].growth, 12000);
+	assert.match(lines(rowOf(ext, ui, "1"))[0], /^\u25b8 2 tools \u00b7 \d+s \u00b7 \+12k ctx$/);
+	ui.expanded = true;
+	assert.doesNotMatch(lines(rowOf(ext, ui, "1"))[0], /ctx/);
 });
 
 test("thinking text is blanked and other surfaces are left alone", async () => {
@@ -90,7 +102,7 @@ test("thinking text is blanked and other surfaces are left alone", async () => {
 test("a turn with no tools gets no summary line", async () => {
 	const { ext, ctx, appended } = await load();
 	await ext.fire("agent_start", {}, ctx);
-	await ext.fire("agent_end", { messages: [messages[0], messages[4]] }, ctx);
+	await end(ext, ctx, messages[0], messages[4]);
 	await ext.fire("agent_settled", { aborted: false }, ctx);
 	assert.deepEqual(appended, []);
 });
@@ -108,12 +120,13 @@ test("tool rows hide their result while collapsed, and hide whole once their tur
 	await ext.fire("session_start", {}, ctx);
 	assert.deepEqual(row("1"), { shell: "default", call: ["bash ls"], result: [] });
 	await ext.fire("agent_start", {}, ctx);
-	await ext.fire("agent_end", { messages }, ctx);
-	await ext.fire("agent_settled", { aborted: false }, ctx);
-	assert.deepEqual(row("1"), { shell: "self", call: [], result: [] });
+	await end(ext, ctx, ...messages);
+	assert.deepEqual(row("1").result, []);
+	assert.equal(row("1").shell, "self");
+	assert.equal(row("2").call.length, 0);
 	assert.deepEqual(row("2", true), { shell: "default", call: ["bash ls"], result: ["full output"] });
 	ui.expanded = true;
-	assert.deepEqual(row("1"), { shell: "default", call: ["bash ls"], result: ["full output"] });
+	assert.deepEqual(row("1"), { shell: "default", call: ["\u25be 2 tools \u00b7 0s", "  bash, read", "bash ls"], result: ["full output"] });
 });
 
 test("text the agent writes before a tool call is hidden until a turn opens, and its final reply stays shown", async () => {
@@ -135,14 +148,14 @@ test("rows of turns summarised in the loaded session start hidden", async () => 
 	const branch = [{ type: "custom", customType: "collapse-turns", data: { tools: ["bash"], toolCallIds: ["9"], ms: 0 } }];
 	await ext.fire("session_start", {}, { ...ctx, sessionManager: { ...ctx.sessionManager, getBranch: () => branch } } as any);
 	const renderers = ext.pi.toolRenderers[0]("bash", () => ({}));
-	assert.deepEqual(renderers.renderCall({}, theme, { toolCallId: "9", isError: false, invalidate: () => {} }).render(80), []);
+	assert.match(renderers.renderCall({}, theme, { toolCallId: "9", isError: false, invalidate: () => {} }).render(80)[0], /1 tool/);
 	assert.equal(renderers.renderShell, "self");
 });
 
 test("does nothing unless the setting is on", async () => {
 	const ext = await loadExtension("collapse-turns/index", { agentDir: forksAgentDir() });
 	await ext.fire("agent_start");
-	await ext.fire("agent_end", { messages });
+	await ext.fire("message_end", { message: messages[2] });
 	await ext.fire("agent_settled", { aborted: false });
 	assert.deepEqual(ext.pi.appended, []);
 	assert.deepEqual(ext.pi.toolRenderers, []);

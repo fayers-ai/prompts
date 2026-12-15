@@ -1,18 +1,18 @@
-// Adds a one-line summary when the agent settles after using tools (tool count, duration, token count, and the tool names when expanded) and hides the settled turn's tool rows, thinking text, text written before a tool call and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
+// Folds the tool rows between two messages into a one-line summary drawn above them (tool count, duration, context growth, and the tool names when expanded) once the next message appears, and hides those tool rows, thinking text, text written before a tool call and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
 // Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `collapseTurns` from `collapse_turns` under `[pi]` in config.toml (default false, which turns this extension off).
 import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { MouseRegion, Text, truncateToWidth } from "@earendil-works/pi-tui";
+import { MouseRegion, Text, truncateToWidth, type Component } from "@earendil-works/pi-tui";
 import { formatTokens } from "../core/status.js";
 import { usageTokens } from "../pi-context/tokens.ts";
 import { installedSetting } from "../pi-context/installed.ts";
 
 const ENTRY_TYPE = "collapse-turns";
 
-type Summary = { tools: string[]; toolCallIds?: string[]; ms: number; tokens?: number };
+type Summary = { tools: string[]; toolCallIds?: string[]; ms: number; growth?: number };
 type Block = { type: string; text?: string };
 type ToolRenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 type Message = { role: string; toolName?: string; toolCallId?: string; content?: Block[] | string; usage?: Usage };
@@ -23,19 +23,22 @@ const tokensOf = (usage: Usage | undefined) => (usage ? usageTokens(usage) : 0);
 const textOf = (content: Message["content"]) =>
 	typeof content === "string" ? content : (content ?? []).flatMap((block) => (block.type === "text" && block.text ? [block.text] : [])).join("\n");
 
-function summarise(messages: Message[], ms: number): Summary {
+// The context size after the last call in the run minus the size before the first. `before` is the context size of the call that came before the run.
+function summarise(messages: Message[], ms: number, before?: number): Summary {
 	const results = messages.filter((message) => message.role === "toolResult" && message.toolName);
+	const sizes = messages.flatMap((message) => (message.role === "assistant" && message.usage ? [tokensOf(message.usage)] : []));
+	const base = before ?? sizes[0];
 	return {
 		tools: results.map((message) => message.toolName ?? ""),
 		toolCallIds: results.flatMap((message) => (message.toolCallId ? [message.toolCallId] : [])),
 		ms,
-		tokens: messages.reduce((sum, message) => sum + (message.role === "assistant" ? tokensOf(message.usage) : 0), 0),
+		growth: base === undefined || !sizes.length ? undefined : sizes[sizes.length - 1] - base,
 	};
 }
 
 const empty = () => new Text("", 0, 0);
 
-function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: string) => boolean, isOpen: (id: string) => boolean, onTrack: (context: ToolRenderContext) => void): ToolRenderers {
+function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: string) => boolean, isOpen: (id: string) => boolean, onTrack: (context: ToolRenderContext) => void, summaryOf: (id: string, theme: Theme) => Component | undefined): ToolRenderers {
 	let row: { id: string; isError: boolean } | undefined;
 	const hidden = () => !!row && !row.isError && isHidden(row.id);
 	const track = (context: ToolRenderContext) => {
@@ -51,10 +54,13 @@ function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: st
 			return hidden() ? "self" : base?.renderShell;
 		},
 		renderCall(args, theme, context) {
-			if (track(context)) return empty();
+			const hide = track(context);
+			const summary = summaryOf(context.toolCallId, theme);
+			if (hide) return summary ?? empty();
 			// pi draws its default call line when renderCall throws.
 			if (!base?.renderCall) throw new Error("no call renderer");
-			return base.renderCall(args, theme, context);
+			const call = base.renderCall(args, theme, context);
+			return summary ? { render: (width: number) => [...summary.render(width), ...call.render(width)], invalidate: () => call.invalidate?.() } : call;
 		},
 		renderResult(result, options, theme, context) {
 			if (track(context) || (!options.expanded && !isOpen(context.toolCallId) && !context.isError)) return empty();
@@ -63,8 +69,8 @@ function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: st
 	};
 }
 
-function summaryLines(tools: string[], ms: number, tokens: number | undefined, isOpen: boolean, theme: Theme): string[] {
-	const head = [`${isOpen ? "\u25be" : "\u25b8"} ${tools.length} tool${tools.length === 1 ? "" : "s"}`, `${Math.round(ms / 1000)}s`, ...(!isOpen && tokens ? [`${formatTokens(tokens)} tokens`] : [])].join(" \u00b7 ");
+function summaryLines(tools: string[], ms: number, growth: number | undefined, isOpen: boolean, theme: Theme): string[] {
+	const head = [`${isOpen ? "\u25be" : "\u25b8"} ${tools.length} tool${tools.length === 1 ? "" : "s"}`, `${Math.round(ms / 1000)}s`, ...(!isOpen && growth ? [`${growth < 0 ? "-" : "+"}${formatTokens(Math.abs(growth))} ctx`] : [])].join(" \u00b7 ");
 	return [theme.fg("dim", head), ...(isOpen && tools.length ? [theme.fg("dim", `  ${tools.join(", ")}`)] : [])];
 }
 
@@ -87,10 +93,6 @@ function hideTurnText(pi: ExtensionAPI, anyOpen: () => boolean): (branch: readon
 	};
 }
 
-function settledIds(branch: readonly SessionEntry[]): string[] {
-	return branch.flatMap((entry) => (entry.type === "custom" && entry.customType === ENTRY_TYPE ? ((entry.data as Summary).toolCallIds ?? []) : []));
-}
-
 // pi-compact-tools restyles thinking, which undoes the hiding here.
 // Turn that off in its config so this extension owns it, and keep every other setting.
 // Drop `custom_tools.enabled: false`, so custom tools render compact.
@@ -107,14 +109,65 @@ function leaveThinkingToCollapseTurns(): void {
 	}
 }
 
+// Gathers the messages of each run of tool calls and stores a summary entry once a user message or an assistant message with no tool call follows, or the agent settles.
+function foldOnMessages(pi: ExtensionAPI, getUi: () => ExtensionContext["ui"] | undefined, onSummary: (summary: Summary) => void): void {
+	let started = Date.now();
+	let group: Message[] = [];
+	let lastContext: number | undefined;
+	let contextBefore: number | undefined;
+	const fold = () => {
+		const summary = summarise(group, Date.now() - started, contextBefore);
+		group = [];
+		started = Date.now();
+		if (!summary.tools.length) return;
+		pi.appendEntry<Summary>(ENTRY_TYPE, summary);
+		onSummary(summary);
+	};
+	pi.on("agent_start", () => {
+		started = Date.now();
+		getUi()?.setHiddenThinkingLabel("");
+	});
+	pi.on("message_end", (event) => {
+		const message = event.message as Message;
+		const calls = message.role === "assistant" && Array.isArray(message.content) && message.content.some((block) => block.type === "toolCall");
+		if (message.role === "user" || (message.role === "assistant" && !calls)) fold();
+		if (!group.length) contextBefore = lastContext;
+		if (message.role === "assistant" || message.role === "toolResult") group.push(message);
+		if (message.role === "assistant" && message.usage) lastContext = tokensOf(message.usage);
+	});
+	pi.on("agent_settled", fold);
+}
+
+function summaryComponent(summary: Summary | undefined, theme: Theme, allExpanded: () => boolean, open: Set<string>, invalidators: Map<string, () => void>): Component | undefined {
+	const { tools, ms, growth, toolCallIds = [] } = summary ?? { tools: [], ms: 0 };
+	if (!toolCallIds.length) return undefined;
+	const render = (width: number) => summaryLines(tools, ms, growth, allExpanded() || toolCallIds.some((each) => open.has(each)), theme).map((line) => truncateToWidth(line, width));
+	return new MouseRegion({ render, invalidate: () => {} }, (event) => {
+		if (event.type !== "click" || event.button !== "left") return undefined;
+		for (const each of toolCallIds) {
+			if (!open.delete(each)) open.add(each);
+			invalidators.get(each)?.();
+		}
+		return { handled: true };
+	});
+}
+
 export default function (pi: ExtensionAPI) {
 	if (!installedSetting("collapseTurns")) return;
-	let started: number | undefined;
-	let runMessages: Message[] = [];
 	let ui: ExtensionContext["ui"] | undefined;
 	const [settled, open] = [new Set<string>(), new Set<string>()];
+	const summaries = new Map<string, Summary>();
 	const loadTurnText = hideTurnText(pi, () => open.size > 0 || !!ui?.getToolsExpanded());
 	const invalidators = new Map<string, () => void>();
+
+	const addSummary = (summary: Summary) => {
+		const ids = summary.toolCallIds ?? [];
+		if (ids.length) summaries.set(ids[0], summary);
+		ids.forEach((id) => void settled.add(id));
+	};
+
+	// The summary is drawn above the first row of its run, as an entry would land after the rows.
+	const summaryOf = (id: string, theme: Theme) => summaryComponent(summaries.get(id), theme, () => !!ui?.getToolsExpanded(), open, invalidators);
 
 	pi.registerToolRenderer((_toolName, next) =>
 		collapsibleRenderers(
@@ -122,47 +175,24 @@ export default function (pi: ExtensionAPI) {
 			(id) => settled.has(id) && !open.has(id) && ui?.getToolsExpanded() === false,
 			(id) => open.has(id),
 			(context) => invalidators.set(context.toolCallId, context.invalidate),
+			summaryOf,
 		),
 	);
 
-	pi.registerEntryRenderer<Summary>(ENTRY_TYPE, (entry, { expanded }, theme) => {
-		const { tools, ms, tokens, toolCallIds = [] } = entry.data ?? { tools: [], ms: 0 };
-		const render = (width: number) =>
-			summaryLines(tools, ms, tokens, expanded || toolCallIds.some((id) => open.has(id)), theme).map((line) => truncateToWidth(line, width));
-		return new MouseRegion({ render, invalidate: () => {} }, (event) => {
-			if (event.type !== "click" || event.button !== "left" || !ui) return undefined;
-			for (const id of toolCallIds) {
-				if (!open.delete(id)) open.add(id);
-				invalidators.get(id)?.();
-			}
-			return { handled: true };
-		});
-	});
+	// The summary is drawn by the first tool row, so the entry only stores it.
+	pi.registerEntryRenderer<Summary>(ENTRY_TYPE, () => empty());
 
 	pi.on("session_start", (_event, ctx) => {
 		ui = ctx.ui;
 		ui.setHiddenThinkingLabel("");
 		leaveThinkingToCollapseTurns();
-		loadTurnText(branchOf(ctx.sessionManager));
-		settledIds(branchOf(ctx.sessionManager)).forEach((id) => void settled.add(id));
+		const branch = branchOf(ctx.sessionManager);
+		loadTurnText(branch);
+		for (const entry of branch) if (entry.type === "custom" && entry.customType === ENTRY_TYPE) addSummary(entry.data as Summary);
 	});
 
-	pi.on("agent_start", () => {
-		started ??= Date.now();
-		ui?.setHiddenThinkingLabel("");
-	});
-
-	pi.on("agent_end", (event) => void runMessages.push(...(event.messages as Message[])));
-
-	pi.on("agent_settled", (_event, ctx) => {
-		ui = ctx.ui;
-		const summary = summarise(runMessages, Date.now() - (started ?? Date.now()));
-		[started, runMessages] = [undefined, []];
-		if (!summary.tools.length) return;
-		pi.appendEntry<Summary>(ENTRY_TYPE, summary);
-		for (const id of summary.toolCallIds ?? []) {
-			settled.add(id);
-			invalidators.get(id)?.();
-		}
+	foldOnMessages(pi, () => ui, (summary) => {
+		addSummary(summary);
+		for (const id of summary.toolCallIds ?? []) invalidators.get(id)?.();
 	});
 }
