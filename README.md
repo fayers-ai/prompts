@@ -174,11 +174,13 @@
 | src/llm\_prompts/guards/commit/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/base.py                                   |       15 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/decide.py                                 |       65 |        2 |     97% |   95, 114 |
-| src/llm\_prompts/guards/commit/gate\_run.py                              |      150 |        1 |     99% |       249 |
+| src/llm\_prompts/guards/commit/gate\_run.py                              |      119 |        1 |     99% |       224 |
+| src/llm\_prompts/guards/commit/gates/\_\_init\_\_.py                     |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/commit/gates/run.py                              |      110 |        2 |     98% |   161-162 |
 | src/llm\_prompts/guards/commit/pushing.py                                |       71 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/staging.py                                |      108 |       13 |     88% |94, 101, 125, 175, 195, 203, 207, 234, 238, 243, 248, 250, 255 |
 | src/llm\_prompts/guards/commit/worktree.py                               |       38 |        0 |    100% |           |
-| src/llm\_prompts/guards/commit\_guard.py                                 |      174 |        6 |     97% |215, 230, 311, 323, 375, 380 |
+| src/llm\_prompts/guards/commit\_guard.py                                 |      175 |        6 |     97% |221, 236, 317, 329, 381, 386 |
 | src/llm\_prompts/guards/delegation/\_\_init\_\_.py                       |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/delegation/handback\_rescue.py                   |       22 |        0 |    100% |           |
 | src/llm\_prompts/guards/dupes/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
@@ -449,9 +451,9 @@
 | tests/test\_cli.py                                                       |     1323 |        1 |     99% |      1527 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
-| tests/test\_commit\_guard.py                                             |      818 |        7 |     99% |510-511, 525, 1291-1292, 1303-1304 |
+| tests/test\_commit\_guard.py                                             |      859 |        7 |     99% |663-664, 678, 1444-1445, 1456-1457 |
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
-| tests/test\_commit\_guard\_prefixes.py                                   |       49 |        0 |    100% |           |
+| tests/test\_commit\_guard\_prefixes.py                                   |       60 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |       99 |        0 |    100% |           |
 | tests/test\_conftest.py                                                  |      129 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      572 |        0 |    100% |           |
@@ -558,7 +560,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **60567** | **1257** | **98%** |           |
+| **TOTAL**                                                                | **60699** | **1259** | **98%** |           |
 
 
 ## Setup coverage badge
