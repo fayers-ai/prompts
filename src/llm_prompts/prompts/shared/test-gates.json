@@ -3,16 +3,16 @@
 	"gates": [
 		{ "any": ["justfile", "Justfile", ".justfile"], "command": "just" },
 		{ "any": ["Makefile", "makefile", "GNUmakefile"], "match": { "pattern": "^test\\s*::?(?![:=])" }, "command": "make test" },
-		{ "all": ["package.json", "pnpm-lock.yaml"], "match": { "file": "package.json", "pattern": "\"test\"\\s*:" }, "command": "pnpm test" },
-		{ "all": ["package.json", "yarn.lock"], "match": { "file": "package.json", "pattern": "\"test\"\\s*:" }, "command": "yarn test" },
-		{ "all": ["package.json"], "any": ["bun.lock", "bun.lockb"], "match": { "file": "package.json", "pattern": "\"test\"\\s*:" }, "command": "bun run test" },
-		{ "all": ["package.json"], "match": { "file": "package.json", "pattern": "\"test\"\\s*:" }, "command": "npm test" },
-		{ "all": ["pyproject.toml", "uv.lock"], "any": ["tests", "pytest.ini", "conftest.py"], "command": "uv run pytest" },
-		{ "all": ["pyproject.toml", "uv.lock"], "match": { "file": "pyproject.toml", "pattern": "\\[tool\\.pytest" }, "command": "uv run pytest" },
-		{ "any": ["pytest.ini"], "command": "pytest" },
-		{ "all": ["pyproject.toml"], "match": { "file": "pyproject.toml", "pattern": "\\[tool\\.pytest" }, "command": "pytest" },
-		{ "all": ["Cargo.toml"], "command": "cargo test" },
-		{ "all": ["go.mod"], "command": "go test ./..." },
-		{ "all": ["gradlew"], "command": "./gradlew test" }
+		{ "all": ["package.json", "pnpm-lock.yaml"], "match": { "file": "package.json", "pattern": "\"test\"\\s*:" }, "command": "pnpm test", "ran_tests": ["(?m)(Tests?:?\\s+(.*, )?[1-9]\\d* passed|^\\s*[1-9]\\d* passing|^# pass [1-9])"] },
+		{ "all": ["package.json", "yarn.lock"], "match": { "file": "package.json", "pattern": "\"test\"\\s*:" }, "command": "yarn test", "ran_tests": ["(?m)(Tests?:?\\s+(.*, )?[1-9]\\d* passed|^\\s*[1-9]\\d* passing|^# pass [1-9])"] },
+		{ "all": ["package.json"], "any": ["bun.lock", "bun.lockb"], "match": { "file": "package.json", "pattern": "\"test\"\\s*:" }, "command": "bun run test", "ran_tests": ["(?m)(Tests?:?\\s+(.*, )?[1-9]\\d* passed|^\\s*[1-9]\\d* passing|^# pass [1-9])"] },
+		{ "all": ["package.json"], "match": { "file": "package.json", "pattern": "\"test\"\\s*:" }, "command": "npm test", "ran_tests": ["(?m)(Tests?:?\\s+(.*, )?[1-9]\\d* passed|^\\s*[1-9]\\d* passing|^# pass [1-9])"] },
+		{ "all": ["pyproject.toml", "uv.lock"], "any": ["tests", "pytest.ini", "conftest.py"], "command": "uv run pytest", "ran_tests": ["[1-9]\\d* passed"] },
+		{ "all": ["pyproject.toml", "uv.lock"], "match": { "file": "pyproject.toml", "pattern": "\\[tool\\.pytest" }, "command": "uv run pytest", "ran_tests": ["[1-9]\\d* passed"] },
+		{ "any": ["pytest.ini"], "command": "pytest", "ran_tests": ["[1-9]\\d* passed"] },
+		{ "all": ["pyproject.toml"], "match": { "file": "pyproject.toml", "pattern": "\\[tool\\.pytest" }, "command": "pytest", "ran_tests": ["[1-9]\\d* passed"] },
+		{ "all": ["Cargo.toml"], "command": "cargo test", "ran_tests": ["test result: ok\\. [1-9]\\d* passed"], "skip_flags": ["--no-run"] },
+		{ "all": ["go.mod"], "command": "go test ./...", "ran_tests": ["(?m)^ok\\s(?!.*\\[no tests to run\\])"], "skip_flags": ["-list"] },
+		{ "all": ["gradlew"], "command": "./gradlew test", "ran_tests": ["BUILD SUCCESSFUL"], "skip_flags": ["-m", "--dry-run"] }
 	]
 }

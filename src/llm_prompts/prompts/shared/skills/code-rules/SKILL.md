@@ -38,4 +38,4 @@ description: "Check changed code and tests against the coding rules and fix what
 ## Fixing
 
 - MUST fix only the changed lines and what they directly touch. A problem in older code goes in a TODO. Prose only.
-- MUST keep behaviour the same and run the tests that cover each fix, then the full suite before push. Tool: the commit guard blocks a commit without a fresh check pass.
+- MUST keep behaviour the same and run the tests that cover each fix, then the tests the testing rules name before push. Tool: the commit guard blocks a commit without a fresh check pass.

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import os
 import re
 import shlex
 import shutil
 import subprocess
-from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
+from dataclasses import replace
+from typing import TYPE_CHECKING, cast
 
 from cline_hooks.handlers.search_scope import effective_cwd
 
@@ -25,6 +25,19 @@ if TYPE_CHECKING:
 
 
 from .base import _repo
+from .gates.run import (  # ruff: ignore[unused-import]
+    _UV_RUN_OPTIONS,
+    _WRAPPERS,
+    _Gate,
+    _Match,
+    _output,
+    _runner,
+    _TestRun,
+    _from_command,
+    _from_gate,
+    _just_with_uv_run,
+    _without_uv_run_options,
+)
 
 TEST_COMMAND_ENV = "PI_CONTEXT_TEST_CMD"
 
@@ -38,9 +51,6 @@ _ENV_FLAGS = frozenset({"-i", "--ignore-environment"})
 _ENV_VALUE_OPTIONS = frozenset({"-u", "--unset"})
 
 
-_UV_RUN_OPTIONS = frozenset({"--frozen", "--locked", "--offline", "--no-sync"})
-
-
 _LOCKFILE_TOOLS = {
     "uv.lock": ("uv",),
     "pnpm-lock.yaml": ("pnpm", "node"),
@@ -50,70 +60,6 @@ _LOCKFILE_TOOLS = {
     "bun.lock": ("bun",),
     "bun.lockb": ("bun",),
 }
-
-
-class _Match(TypedDict):
-    pattern: str
-    file: NotRequired[str]
-
-
-class _Gate(TypedDict):
-    command: NotRequired[str]
-    pattern: NotRequired[str | list[str]]
-    all: NotRequired[list[str]]
-    any: NotRequired[list[str]]
-    match: NotRequired[_Match]
-    unless: NotRequired[_Match]
-
-
-@dataclass(frozen=True)
-class _TestRun:
-    """What counts as a repo's test run, or the block a broken gate gives."""
-
-    label: str
-    command: list[str] | None = None
-    patterns: tuple[re.Pattern[str], ...] = ()
-    error: str | None = None
-
-    def matches(self, words: list[str]) -> bool:
-        """Report whether the words are the command, or match a pattern in full, ignoring `uv run` lockfile or sync options."""
-        stripped = _without_uv_run_options(words)
-        if self.command is not None:
-            return stripped == _without_uv_run_options(self.command) or (
-                self.command == ["just"]
-                and (_just_with_uv_run(words) or stripped == ["uv", "run", "just"])
-            )
-        return any(
-            regex.fullmatch(shlex.join(candidate))
-            for candidate in (words, stripped)
-            for regex in self.patterns
-        )
-
-
-def _from_command(command: str) -> _TestRun:
-    """Return the test run of an exact command."""
-    return _TestRun(f"`{command}`", shlex.split(command))
-
-
-def _from_gate(gate: _Gate, source: Path) -> _TestRun:
-    """Return the test run of a gate from the source file, with an error where a pattern does not compile."""
-    if "command" in gate:
-        return _from_command(gate["command"])
-    pattern = gate.get("pattern", [])
-    regexes = [pattern] if isinstance(pattern, str) else pattern
-    compiled = []
-    for regex in regexes:
-        try:
-            compiled.append(re.compile(regex))
-        except re.error as error:
-            return _TestRun(
-                "",
-                error=f"MUST fix the test gate pattern `{regex}` in {source}: {error}.",
-            )
-    return _TestRun(
-        "a command matching " + " or ".join(f"`{regex}`" for regex in regexes),
-        patterns=tuple(compiled),
-    )
 
 
 def _installed(command: str, toplevel: Path) -> bool:
@@ -167,6 +113,8 @@ def _detected_gate(toplevel: Path, removed: set[str]) -> _TestRun | None:
         for root in prompt_roots()
         for gate in merged_test_gates([root])
     ]
+    wrappers = tuple(regex for gate, _ in gates for regex in gate.get("ran_tests", []))
+    found: list[tuple[_Gate, Path]] = []
     for gate, source in gates:
         if "command" not in gate and "pattern" not in gate:
             continue
@@ -178,12 +126,12 @@ def _detected_gate(toplevel: Path, removed: set[str]) -> _TestRun | None:
             continue
         if some is not None and not any(map(present, some)):
             continue
-        found = next((n for n in [*every, *(some or [])] if present(n)), None)
+        named = next((n for n in [*every, *(some or [])] if present(n)), None)
         if any(
             rule
             and wanted
             != bool(
-                (file := rule.get("file") or found)
+                (file := rule.get("file") or named)
                 and present(file)
                 and re.search(
                     rule["pattern"],
@@ -194,8 +142,35 @@ def _detected_gate(toplevel: Path, removed: set[str]) -> _TestRun | None:
             for rule, wanted in ((gate.get("match"), True), (gate.get("unless"), False))
         ):
             continue
-        return _from_gate(gate, source)
-    return None
+        found.append((gate, source))
+    if not found:
+        return None
+    first, source = found[0]
+    others = tuple(
+        _from_gate(gate, src)
+        for gate, src in found[1:]
+        if "command" in gate and shlex.split(gate["command"])[0] not in _WRAPPERS
+    )
+    return _from_gate(first, source, wrappers, others)
+
+
+def _configured_gate(command: str) -> _TestRun:
+    """Return the test run of the env setting's command, with the `ran_tests` and `skip_flags` of the gate that has the same runner."""
+    from llm_prompts.render.overlay import TEST_GATES, merged_test_gates
+
+    plain = _from_command(command)
+    for root in prompt_roots():
+        for entry in merged_test_gates([root]):
+            gate = cast("_Gate", entry)
+            if (
+                "command" in gate
+                and _runner(shlex.split(gate["command"])) == plain.runner
+            ):
+                found = _from_gate(gate, root / TEST_GATES)
+                return replace(
+                    found, label=plain.label, command=plain.command, runner=plain.runner
+                )
+    return plain
 
 
 def _test_gate(
@@ -204,7 +179,7 @@ def _test_gate(
     """Return the repo's test run: the env setting as a command, else the gate detected without the ``removed`` paths, in the tree of ``ref`` where given, else None."""
     configured = os.environ.get(TEST_COMMAND_ENV)
     return (
-        _from_command(configured)
+        _configured_gate(configured)
         if configured
         else ref_gate(toplevel, ref)
         if ref
@@ -273,24 +248,6 @@ def _gate_words(words: list[str]) -> list[str]:
     return _gate_words(words[index + 1 :])
 
 
-def _without_uv_run_options(words: list[str]) -> list[str]:
-    """Drop the lockfile or sync options that directly follow a leading `uv run`."""
-    if words[:2] != ["uv", "run"]:
-        return words
-    index = 2
-    while index < len(words) and words[index] in _UV_RUN_OPTIONS:
-        index += 1
-    return [*words[:2], *words[index:]]
-
-
-def _just_with_uv_run(words: list[str]) -> bool:
-    """Report whether the words are `just --set uv_run <value>` with a value of `uv run` and only lockfile or sync options."""
-    if len(words) != 4 or words[:3] != ["just", "--set", "uv_run"]:
-        return False
-    value = words[3].split()
-    return value[:2] == ["uv", "run"] and _UV_RUN_OPTIONS.issuperset(value[2:])
-
-
 def _step(
     commands: list[ParsedCommand], index: int, roots: list[str]
 ) -> tuple[Path, str, list[str]] | None:
@@ -313,11 +270,28 @@ def _step(
 
 
 def _gate_run(
-    commands: list[ParsedCommand], index: int, roots: list[str], line: str
+    commands: list[ParsedCommand],
+    index: int,
+    roots: list[str],
+    line: str,
+    result: tuple[str | None] | None = None,
 ) -> tuple[Path, str, list[str]] | None:
-    """Return the repo top level, directory and words of the command at ``index`` where it is the repo's test run, else None."""
+    """Return the repo top level, directory and words of the command at ``index`` where it is the repo's test run, else None. Where ``result`` is the one-item tuple of a call's tool result, a run that is not the exact command must also show in the ``result`` and the files it wrote that tests passed."""
     if any(_changes_run(word) for word in _prefix_assignments(line, commands[index])):
         return None
     step = _step(commands, index, roots)
     gate = step and _test_gate(step[0])
-    return step if step and gate and gate.matches(step[2]) else None
+    return (
+        step
+        if step
+        and gate
+        and gate.counts(step[2])
+        and (
+            result is None
+            or gate.shows_tests(
+                step[2],
+                _output(result[0], commands[index].redirect_outputs, step[1]),
+            )
+        )
+        else None
+    )

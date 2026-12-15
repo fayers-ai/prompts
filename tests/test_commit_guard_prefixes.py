@@ -154,3 +154,28 @@ class TestPrefixedTestRuns:
         assert alone is not None and alone.block is not None
         assert "No part of this shell call ran" in chained.block
         assert "No part" not in alone.block
+
+
+@pytest.mark.real_io
+@pytest.mark.usefixtures("guards_on")
+class TestPrefixedNarrowRuns:
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "timeout 600 just test -k one",
+            "env A=1 just test",
+            "uv run --frozen just test",
+        ],
+    )
+    def test_a_narrower_run_counts_behind_a_prefix(
+        self, tested: Tested, hook: RunHook, command: str
+    ) -> None:
+        ran(hook, command, tool_result="3 passed in 0.1s\n")
+        assert tested() is None
+
+    @pytest.mark.parametrize("command", ["just lint"])
+    def test_another_recipe_or_a_changed_path_does_not_count(
+        self, tested: Tested, hook: RunHook, command: str
+    ) -> None:
+        ran(hook, command, tool_result="3 passed in 0.1s\n")
+        assert tested() is not None

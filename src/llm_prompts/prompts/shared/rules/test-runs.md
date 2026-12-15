@@ -6,10 +6,11 @@ description: When and how to run and add tests
 # Testing guidelines
 
 - While iterating and before each commit, MUST run only the tests that cover the change.
-- Before EVERY push, PR, review submission or task completion, MUST run the full suite to a pass, unless it passed on this exact tree.
-  MUST run the test command alone in its own shell call, no heredoc, and wait for it to end.
+- Before EVERY push or PR, MUST run the tests that cover the change to a pass on this exact tree. Where CI runs the full suite, MAY run only those. Otherwise MUST run the full suite.
+- Before a review submission or task completion, MUST run the full suite to a pass, unless it passed on this exact tree.
+- MUST run the test command alone in its own shell call, no heredoc, and wait for it to end.
 - A skip that says "Skipped: the tests already passed on these exact files and tool versions." counts as a pass. MUST NOT investigate or rerun it.
-- MUST verify through the project's standard build/test command, with its real CI config and flags. MUST NOT use a bespoke script or a stricter config you chose.
+- MUST run tests through the project's own test runner and config. MAY add a test filter or flags that narrow the run. MUST NOT use a bespoke script or a stricter config you chose.
   MUST compare against the committed baseline before calling something a regression.
 - When fixing a REPORTED bug, MUST reproduce the symptom with a harness matching how code runs, then confirm the fix makes it pass.
   If you cannot reproduce it, MUST say so and keep investigating. MUST NOT ship a speculative fix and claim it resolved.
