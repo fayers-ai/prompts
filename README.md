@@ -188,6 +188,8 @@
 | src/llm\_prompts/guards/commit/worktree.py                               |       38 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit\_guard.py                                 |      175 |        5 |     97% |221, 236, 329, 381, 386 |
 | src/llm\_prompts/guards/delegation/\_\_init\_\_.py                       |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/delegation/bash\_timeout.py                      |       17 |        0 |    100% |           |
+| src/llm\_prompts/guards/delegation/delegate\_peer\_guard.py              |       27 |        2 |     93% |     31-32 |
 | src/llm\_prompts/guards/delegation/handback\_rescue.py                   |       22 |        0 |    100% |           |
 | src/llm\_prompts/guards/dupes/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/dupes/finder.py                                  |       80 |        2 |     98% |    50, 63 |
@@ -393,6 +395,9 @@
 | tests/fake\_gh.py                                                        |       95 |        6 |     94% |75, 97, 119-121, 181 |
 | tests/guards/claude/test\_claude\_blocks.py                              |       75 |        0 |    100% |           |
 | tests/guards/claude/test\_gate.py                                        |        7 |        0 |    100% |           |
+| tests/guards/delegation/test\_bash\_timeout.py                           |       28 |        0 |    100% |           |
+| tests/guards/delegation/test\_delegate\_peer\_guard.py                   |       24 |        0 |    100% |           |
+| tests/guards/delegation/test\_delegation\_plugins\_ship.py               |        9 |        0 |    100% |           |
 | tests/guards/delegation/test\_handback\_rescue.py                        |       59 |        2 |     97% |    33, 41 |
 | tests/guards/dupes/test\_quality\_duplicates.py                          |       66 |        0 |    100% |           |
 | tests/guards/e2e/test\_gates.py                                          |       94 |        0 |    100% |           |
@@ -572,7 +577,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61462** | **1286** | **98%** |           |
+| **TOTAL**                                                                | **61567** | **1288** | **98%** |           |
 
 
 ## Setup coverage badge
