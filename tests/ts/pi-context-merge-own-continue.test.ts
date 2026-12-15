@@ -111,6 +111,14 @@ describe("a writer that starts its own branch from a base ref", () => {
 			assert.equal(git(repo, "rev-parse", "feature/pr"), tip);
 		});
 
+	test("says a kept fork worktree with uncommitted changes holds the branch, and names target as a remedy", async () => {
+		const repo = originRepo("kept-dirty-held");
+		const root = path.join(scratch, "worktrees");
+		const tree = await createWorktree(repo, root, "own-kept-dirty", { base: "origin/main", branch: "feature/pr" });
+		fs.writeFileSync(path.join(tree.path, "wip.txt"), "wip");
+		await assert.rejects(createWorktree(repo, root, "own-kept-dirty-again", { base: "origin/main", branch: "feature/pr" }), new RegExp(`checked out in ${fs.realpathSync(tree.path)}, a kept fork worktree with uncommitted changes: .*target=${fs.realpathSync(tree.path)}`));
+	});
+
 	test("continues a kept local branch ahead of its origin branch when base names the branch", async () => {
 		const repo = originRepo("kept-rebased");
 		git(repo, "push", "-q", "origin", "HEAD:refs/heads/feature/pr");
