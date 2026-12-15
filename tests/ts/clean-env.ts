@@ -5,9 +5,11 @@ import path from "node:path";
 const PI_SESSION_VARS = new Set([
 	"PI_CACHE_RETENTION",
 	"PI_CODING_AGENT_DIR",
+	"PI_CODING_AGENT_SESSION_DIR",
 	"PI_CONTEXT_CHECKPOINT_NUDGE",
 	"PI_CONTEXT_CHILD",
 	"PI_CONTEXT_FORK_MODE",
+	"PI_CONTEXT_GATED",
 	"PI_CONTEXT_MEMBERS_FILE",
 	"PI_CONTEXT_ROLE",
 	"PI_CONTEXT_RUN_ID",
@@ -47,6 +49,8 @@ sweepStaleTempRoots(os.tmpdir());
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `${PREFIX}${process.pid}-`));
 process.env.TMPDIR = tempRoot;
 process.env.XDG_STATE_HOME = path.join(tempRoot, "state");
+process.env.PI_CONTEXT_STATE_DIR = path.join(tempRoot, "pi-context");
+process.env.PI_CONTEXT_LOCK_WAIT_MS = "2000";
 const removeTempRoot = () => fs.rmSync(tempRoot, { recursive: true, force: true });
 process.on("exit", removeTempRoot);
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)

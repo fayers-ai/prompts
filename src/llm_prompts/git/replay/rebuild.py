@@ -19,19 +19,18 @@ from ..main_sync import (
     Squash,
     SyncResult,
     _Bail,
+    _blocked,
     _changed_paths,
     _Conflict,
     _earlier_main,
     _local_commits,
     _merge_tree,
-    _operation_in_progress,
     _read,
     _replay,
     _save_refs,
     _ReplayConflict,
     _Stopped,
     holds_changes,
-    _index_locked,
     resolve_worktree,
     run_git,
 )
@@ -121,6 +120,7 @@ def _blocks_lacked(
 
 def _replay_locals(
     repo: Path,
+    local: Sequence[LocalCommit],
     merge_base: str,
     tip: str,
     substitutions: Mapping[str, Squash],
@@ -135,7 +135,7 @@ def _replay_locals(
     copied: list[str] = []
     removed: dict[str, Squash | None] = {}
     untouched = tip == merge_base
-    for commit in _local_commits(repo, merge_base):
+    for commit in local:
         squash = substitutions.get(commit.sha)
         dropped = commit.sha in drops or (
             commit.sha in landed and holds_changes(repo, tip, commit.sha)
@@ -372,20 +372,19 @@ def rebuild_local(
     Returns:
         ``rebuilt`` with the count of replayed commits and the first commit of each squash replayed into a new commit, ``stopped`` with the first commit of each ``skipped`` addition when main is rebuilt without them, ``stopped`` at a conflict waiting for its hand resolution, or a failed result. Both rebuilt kinds carry ``notes`` on dropped resolve worktrees. Neither of the last two changes main.
     """
-    if (operation := _operation_in_progress(repo)) is not None:
-        return SyncResult("failed", detail=f"a {operation} is in progress")
-    if locked := _index_locked(repo):
-        return locked
+    if blocked := _blocked(repo):
+        return blocked
     try:
         branch = _read(repo, "symbolic-ref", "--short", "-q", "HEAD").strip()
         if branch != "main":
             raise _Bail(f"{repo} has {branch or 'no branch'} checked out, not main")
         merge_base = _read(repo, "merge-base", "HEAD", base).strip()
+        local = _local_commits(repo, merge_base)
         recorded = record_resolution(
             repo,
             [
                 *(squash.tip for squash in (*substitutions.values(), *additions)),
-                *(commit.sha for commit in _local_commits(repo, merge_base)),
+                *(commit.sha for commit in local),
             ],
         )
         work = resolve_worktree(repo)
@@ -393,7 +392,16 @@ def rebuild_local(
         head, tip = _read(repo, "rev-parse", "HEAD", base).split()
         guarded = {*landed, *exact, *(copies[sha] for sha in exact if sha in copies)}
         tip, replayed, copied, removed = _replay_locals(
-            repo, merge_base, tip, substitutions, drops, copies, landed, guarded, keep
+            repo,
+            local,
+            merge_base,
+            tip,
+            substitutions,
+            drops,
+            copies,
+            landed,
+            guarded,
+            keep,
         )
         added = _replay_additions(repo, tip, additions, guarded, keep, work)
         tip, copied = added.tip, [*copied, *added.copied]

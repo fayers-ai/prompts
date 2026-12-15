@@ -331,7 +331,7 @@ class TestPullLocalSources:
             "cherry",
             "log --no-merges",
             "remote",
-            "symbolic-ref",
+            "for-each-ref --format=%(objectname)",
             "rev-parse --abbrev-ref",
             "branch --show-current",
             "for-each-ref --no-merged",

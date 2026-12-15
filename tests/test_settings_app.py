@@ -18,6 +18,20 @@ from llm_prompts.config.settings import SECTIONS, SETTINGS
 from llm_prompts.config.settings_app import Item, SettingsApp
 from llm_prompts.config.tool_settings import Tool, scalar_settings
 
+
+@pytest.fixture
+def _no_cpu_idle_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace textual's wait for the process to go CPU-idle with a short sleep."""
+
+    async def short_wait(*_: float) -> None:
+        await asyncio.sleep(0.002)
+
+    monkeypatch.setattr("textual.pilot.wait_for_idle", short_wait)
+    monkeypatch.setattr("textual.app.wait_for_idle", short_wait)
+
+
+pytestmark = pytest.mark.usefixtures("_no_cpu_idle_wait")
+
 _TOOL = '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
 
 

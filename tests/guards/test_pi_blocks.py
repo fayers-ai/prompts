@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from cline_hooks.state.files.disabled_plugins import disable
 import pytest
-from support.git_repo import git
+from support.git_repo import git, linked_worktree, staged_repo
 from support.hooks.agent_call import assert_blocked, pi_call
 
 if TYPE_CHECKING:
@@ -38,24 +38,13 @@ def pi_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """Return a primary checkout with one commit and a staged change."""
-    path = tmp_path / "repo"
-    path.mkdir()
-    git(path, "init", "-q", "-b", "main")
-    git(path, "remote", "add", "origin", ".")
-    (path / "a.txt").write_text("a\n")
-    git(path, "add", "a.txt")
-    git(path, "commit", "-q", "-m", "base")
-    (path / "a.txt").write_text("b\n")
-    git(path, "add", "a.txt")
-    return path
+    return staged_repo(tmp_path)
 
 
 @pytest.fixture
 def worktree(repo: Path, tmp_path: Path) -> Path:
     """Return a linked worktree of the repo on its own branch."""
-    path = tmp_path / "worktree"
-    git(repo, "worktree", "add", "-q", "-b", "work", str(path))
-    return path
+    return linked_worktree(repo, tmp_path)
 
 
 @pytest.mark.parametrize(

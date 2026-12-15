@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { after, afterEach } from "node:test";
-import { eventually, tempDir, useEnv } from "./helpers.ts";
+import { eventually, noopLlmPrompts, tempDir, useEnv } from "./helpers.ts";
 import { isLive, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { registerFork, type Summarize } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
@@ -14,7 +14,8 @@ export const result = (id: string, call: string) => ({ type: "message", id, mess
 export const STUB = path.join(import.meta.dirname, "fixtures/fork-stub.mjs");
 export const agentDir = fs.realpathSync(tempDir("pi-context-fork"));
 after(() => fs.rmSync(agentDir, { recursive: true }));
-useEnv({ PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined });
+const noopBin = noopLlmPrompts(agentDir);
+useEnv({ PATH: `${noopBin}${path.delimiter}${process.env.PATH}`, PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_STATE_DIR: undefined, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined, STUB_STOP_WAIT_MS: "0", STUB_LOG_WAIT_MS: "20" });
 export const state = { settings: {} as object, mainContext: 1000, leadModel: "mod" };
 export const MODEL_COSTS: Record<string, { input: number; cacheRead: number; cacheWrite: number }> = { mod: { input: 3, cacheRead: 0.3, cacheWrite: 3.75 }, cheap: { input: 0.01, cacheRead: 0.001, cacheWrite: 0.0125 }, nowrite: { input: 1, cacheRead: 1, cacheWrite: 0 }, noread: { input: 1, cacheRead: 0, cacheWrite: 0 }, unpriced: undefined as never, dear: { input: 1000, cacheRead: 100, cacheWrite: 1250 } };
 afterEach(() => Object.assign(state, { settings: {}, mainContext: 1000, leadModel: "mod" }));

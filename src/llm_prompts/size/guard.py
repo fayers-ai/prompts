@@ -46,6 +46,7 @@ from ..install import (
     _targets_agent,
     assume_commands,
     content_subdirs,
+    memoized_overlay_paths,
     prompts_dir,
 )
 from ..render.template import (
@@ -1169,7 +1170,7 @@ def check(
     from .collection import collection_artifacts, evaluate_collection
     from .roles import role_artifacts
 
-    with assume_commands(*MEASURED_AS_PRESENT):
+    with assume_commands(*MEASURED_AS_PRESENT), memoized_overlay_paths():
         roots = list(roots)
         declaration_errors = []
         for root in roots:

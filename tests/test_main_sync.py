@@ -294,8 +294,19 @@ class TestRebase:
         assert fake_subprocess.matching("ls-remote") == []
 
 
-LOCAL_LOG = (
-    "l1\tp0\t100\tlocal work\nl2\tl1\t150\tpatch equal\nl3\tl2\t200\tpr commit\n"
+def _log_records(*rows: tuple[str, str, str, str]) -> str:
+    """The ``-z`` output of the local commits log, with a fixed author for each row of sha, parents, author time and subject."""
+    return "".join(
+        f"{sha}\t{parents}\t{at}\t{subject}\x00Jo Dev\x00jo@example.com"
+        f"\x002024-01-02T03:04:05+00:00\x00local work\n\nbody\n\n\x00"
+        for sha, parents, at, subject in rows
+    )
+
+
+LOCAL_LOG = _log_records(
+    ("l1", "p0", "100", "local work"),
+    ("l2", "l1", "150", "patch equal"),
+    ("l3", "l2", "200", "pr commit"),
 )
 LOCAL_AUTHOR = (
     "Jo Dev\x00jo@example.com\x002024-01-02T03:04:05+00:00\x00local work\n\nbody\n\n"
@@ -697,8 +708,11 @@ def _route_fixup_group(fake: FakeSubprocess) -> None:
     fake.on(
         "log",
         "--reverse",
-        stdout="l1\tp0\t100\tlocal work\nl3\tl1\t200\tpr commit\n"
-        "l4\tl3\t300\tfixup! pr commit\n",
+        stdout=_log_records(
+            ("l1", "p0", "100", "local work"),
+            ("l3", "l1", "200", "pr commit"),
+            ("l4", "l3", "300", "fixup! pr commit"),
+        ),
     )
     fake.on("cherry", "@{u}", stdout="+ l1\n+ l3\n+ l4\n")
     fake.on("cherry", "h1", stdout="+ l1\n+ l3\n+ l4\n")
@@ -783,7 +797,9 @@ class TestSquashSyncBails:
         self, fake_subprocess: FakeSubprocess
     ) -> None:
         _route_divergence(fake_subprocess)
-        fake_subprocess.on("log", "--reverse", stdout="l1\tp0 p1\t100\tmerge\n")
+        fake_subprocess.on(
+            "log", "--reverse", stdout=_log_records(("l1", "p0 p1", "100", "merge"))
+        )
         fake_subprocess.on("rev-parse", "HEAD", stdout="c1\nc0\n")
 
         assert sync_diverged(REPO) == SyncResult(
@@ -802,7 +818,9 @@ class TestSquashSyncBails:
 
     def test_local_merge_commit(self, fake_subprocess: FakeSubprocess) -> None:
         _route_divergence(fake_subprocess)
-        fake_subprocess.on("log", "--reverse", stdout="l1\tp0 p1\t100\tmerge\n")
+        fake_subprocess.on(
+            "log", "--reverse", stdout=_log_records(("l1", "p0 p1", "100", "merge"))
+        )
 
         _assert_untouched_bail(fake_subprocess, "local merge commit l1")
 

@@ -1,5 +1,5 @@
 // Preserves complete fork transcripts outside usage stores and writes child-only accounting sessions.
-// Env: PI_CODING_AGENT_SESSION_DIR (pi's session directory, which holds the retained fork sessions in its `pi-context` directory), PI_CONTEXT_STATE_DIR (holds the kept archive)
+// Env: PI_CODING_AGENT_SESSION_DIR (pi's session directory, which holds the retained fork sessions in its `pi-context` directory), PI_CONTEXT_STATE_DIR (holds the kept archive), PI_CONTEXT_LOCK_WAIT_MS (usage lock wait, default 30000)
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -143,6 +143,7 @@ export async function retainSession(source: string, name: string, inherited: str
 	const projected = projection(entries, hash(data), inherited, info);
 	const archive = archiveSession(data, agentDir);
 	const sessions = sessionsRoot(agentDir);
+	const deadline = Date.now() + LOCK_WAIT_MS;
 	for (let attempt = 1; ; attempt++) {
 		let usage = path.join(sessions, name);
 		try {
@@ -157,7 +158,7 @@ export async function retainSession(source: string, name: string, inherited: str
 				if (!header.piContextUsage) archiveSession(previous.data, agentDir);
 				else verifyArchive(header.piContextUsage.sourceHash, agentDir);
 			}
-			await withUsageLock(agentDir, () => {
+			await withUsageLock(agentDir, deadline, () => {
 				if (identity(usage) !== previous?.identity) throw new ChangedError(`Accounting session changed during retention: ${usage}`);
 				replace(usage, projected);
 			});
@@ -168,13 +169,13 @@ export async function retainSession(source: string, name: string, inherited: str
 	}
 }
 
-const LOCK_WAIT_MS = 30_000;
+const LOCK_WAIT_MS = Number(process.env.PI_CONTEXT_LOCK_WAIT_MS) || 30_000;
 const ignore = (codes: string[], run: () => void) => {
 	try { run(); } catch (error) { if (!codes.includes((error as NodeJS.ErrnoException).code ?? "")) throw error; }
 };
 
 /** Holds `.usage-lock`, a directory installed by rename with its owner marker inside, so an empty lock directory is always abandoned. */
-async function withUsageLock<T>(agentDir: string, run: () => T | Promise<T>): Promise<T> {
+async function withUsageLock<T>(agentDir: string, deadline: number, run: () => T | Promise<T>): Promise<T> {
 	directory(path.dirname(sessionsRoot(agentDir)));
 	directory(sessionsRoot(agentDir));
 	const lock = path.join(sessionsRoot(agentDir), ".usage-lock");
@@ -182,7 +183,6 @@ async function withUsageLock<T>(agentDir: string, run: () => T | Promise<T>): Pr
 	const staged = `${lock}.${ownerName}.tmp`;
 	fs.mkdirSync(staged, { mode: 0o700 });
 	fs.writeFileSync(path.join(staged, ownerName), "", { flag: "wx", mode: 0o600 });
-	const deadline = Date.now() + LOCK_WAIT_MS;
 	try {
 		for (;;) {
 			try {
@@ -373,7 +373,7 @@ export async function migrateUsageSessions(agentDir: string, apply = false): Pro
 		const archive = archiveSession(before.data, agentDir);
 		const projected = projection(before.entries, change.sourceHash, change.inherited);
 		// A file retained or resumed by a fork since planning is already current and stays as is.
-		const replaced = await withUsageLock(agentDir, () => {
+		const replaced = await withUsageLock(agentDir, Date.now() + LOCK_WAIT_MS, () => {
 			if (identity(change.file) !== before.identity) return false;
 			regular(archive);
 			if (fs.statSync(archive).size !== before.data.length) throw new Error("Missing or corrupt full archive");

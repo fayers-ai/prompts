@@ -40,22 +40,33 @@ class SnapshotCommit(NamedTuple):
         return f"{self.authored_at}\t{self.subject}".strip()
 
 
-def read_refs(repo: Path) -> dict[str, str]:
-    """Return the sha of every local branch, ``llm-prompts`` ref and remote-tracking branch of origin and upstream, by full ref name."""
+def read_ref_state(repo: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Return ``read_refs``' shas and, for each symbolic ref it lists, the full ref name it points at, from one ``git for-each-ref``."""
     rows = subprocess.run(
         [
             "git",
             "-C",
             str(repo),
             "for-each-ref",
-            "--format=%(objectname) %(refname)",
+            "--format=%(objectname) %(refname) %(symref)",
             *_REF_PATTERNS,
         ],
         capture_output=True,
         text=True,
         check=True,
     ).stdout.splitlines()
-    return {name: sha for sha, name in (row.split(" ", 1) for row in rows)}
+    refs: dict[str, str] = {}
+    symrefs: dict[str, str] = {}
+    for sha, name, symref in (row.split(" ", 2) for row in rows):
+        refs[name] = sha
+        if symref:
+            symrefs[name] = symref
+    return refs, symrefs
+
+
+def read_refs(repo: Path) -> dict[str, str]:
+    """Return the sha of every local branch, ``llm-prompts`` ref and remote-tracking branch of origin and upstream, by full ref name."""
+    return read_ref_state(repo)[0]
 
 
 def read_reflogs(repo: Path, refs: Collection[str]) -> dict[str, list[str]]:

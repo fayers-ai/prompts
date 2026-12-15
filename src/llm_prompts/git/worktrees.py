@@ -218,7 +218,35 @@ def _git_paths(path: Path, *flags: str) -> list[Path] | None:
     return [Path(line).resolve() for line in done.stdout.splitlines()]
 
 
+_COMMON_DIRS: dict[Path, list[Path]] = {}
+
+
+def _common_dir(repo: Path) -> list[Path]:
+    """Return ``repo``'s common git dir, read once per process."""
+    if repo not in _COMMON_DIRS:
+        found = _git_paths(repo, "--git-common-dir")
+        if found is None:
+            return []
+        _COMMON_DIRS[repo] = found
+    return _COMMON_DIRS[repo]
+
+
 def belongs_to(repo: Path, path: Path) -> bool:
     """Whether ``path`` is the top of a worktree of ``repo``."""
+    common = _common_dir(repo)
+    link = path / ".git"
+    try:
+        if link.is_file():
+            admin = Path(
+                link.read_text(encoding="utf-8").removeprefix("gitdir:").strip()
+            )
+            back = (admin / "gitdir").read_text(encoding="utf-8").strip()
+            return [admin.resolve().parent.parent] == common and Path(
+                back
+            ).resolve() == link.resolve()
+        if link.is_dir():
+            return [link.resolve()] == common
+    except OSError:
+        return False
     found = _git_paths(path, "--show-toplevel", "--git-common-dir")
-    return found == [path.resolve(), *(_git_paths(repo, "--git-common-dir") or [])]
+    return found == [path.resolve(), *common]

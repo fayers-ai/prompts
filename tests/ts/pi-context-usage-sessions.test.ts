@@ -5,6 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { KEPT_MAX_AGE_MS, migrateUsageSessions, pruneKept, retainSession } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/usage-sessions.ts";
+import { useEnv } from "./helpers.ts";
+
+useEnv({ PI_CODING_AGENT_SESSION_DIR: undefined, PI_CONTEXT_STATE_DIR: undefined });
 
 const jsonl = (entries: unknown[]) => entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
 const header = (id: string) => ({ type: "session", version: 3, id });

@@ -8,6 +8,8 @@ import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
+process.env.PI_CONTEXT_STATE_DIR ??= join(process.env.TMPDIR!, "pi-context");
+
 const EXTENSIONS_DIR = join(import.meta.dirname, "../../src/llm_prompts/prompts/pi/extensions");
 
 const tempDirs: string[] = [];
@@ -20,6 +22,15 @@ export function tempDir(prefix: string): string {
 	const dir = fs.mkdtempSync(join(os.tmpdir(), `${prefix}-`));
 	tempDirs.push(dir);
 	return dir;
+}
+
+/** A directory holding a no-op `llm-prompts` and a failing `systemd-run`, to put first on PATH so a finished fork does not start the real Python CLI with `eta build` and a fork starts without a real systemd scope. */
+export function noopLlmPrompts(dir: string): string {
+	const bin = join(dir, "bin");
+	fs.mkdirSync(bin);
+	fs.writeFileSync(join(bin, "llm-prompts"), "#!/bin/sh\n", { mode: 0o755 });
+	fs.writeFileSync(join(bin, "systemd-run"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+	return bin;
 }
 
 /** A temp agent directory whose `pi-context/forks.json` holds `forks`. */

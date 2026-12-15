@@ -18,7 +18,7 @@ for (const name of SHARED_CACHES) {
 	fs.symlinkSync(path.join(root, name), path.join(dir, name));
 }
 
-const child = spawn(command, args, { stdio: "inherit", env: { ...process.env, TMPDIR: dir } });
+const child = spawn(command, args, { stdio: "inherit", env: { ...process.env, TMPDIR: dir, NODE_COMPILE_CACHE: path.join(dir, "node-compile-cache") } });
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
 const finish = (code) => {
 	const leaked = fs.readdirSync(dir).filter((name) => !SHARED_CACHES.includes(name));

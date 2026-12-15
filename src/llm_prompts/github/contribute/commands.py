@@ -12,7 +12,7 @@ from typing import Any
 
 from ...common.exit_reason import ExitReason
 from ...git.network import run_with_retries, with_retries
-from ...git.snapshot import Snapshot, read_reflogs, read_refs, resolve_ref
+from ...git.snapshot import Snapshot, read_ref_state, read_reflogs, resolve_ref
 from ...git.worktrees import WorktreeEntry
 from .. import api as github_api
 
@@ -35,9 +35,26 @@ def _git_cached(repo: Path, *args: str) -> str:
 
 
 @cache
+def _ref_state(repo: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Return what ``read_ref_state`` reads, kept until ``_refs_moved``."""
+    return read_ref_state(repo)
+
+
 def _refs(repo: Path) -> dict[str, str]:
     """Return the sha of every ref ``read_refs`` lists, kept until ``_refs_moved``."""
-    return read_refs(repo)
+    return _ref_state(repo)[0]
+
+
+@cache
+def _git_at_sha(repo: Path, *args: str) -> str:
+    """Return ``_git``'s output for a command that names only full shas, kept for the process as a commit never changes."""
+    return _git(*args, repo=repo)
+
+
+@cache
+def _remotes(repo: Path) -> list[str]:
+    """Return the names of ``repo``'s remotes, kept until ``_track`` starts a sync or listing."""
+    return _git("remote", repo=repo).splitlines()
 
 
 @cache
@@ -82,6 +99,7 @@ def _track(
     _tracked[repo] = entries
     _floors[repo] = tuple(dict.fromkeys(floors))
     _snapshot.cache_clear()
+    _remotes.cache_clear()
 
 
 def _ask[Answer](
@@ -115,7 +133,7 @@ def _reflog(repo: Path, ref: str) -> list[str]:
 def _refs_moved() -> None:
     """Forget the git reads that depend on where refs point. Call it after anything moves a ref."""
     _reflogs.clear()
-    for cached in (_git_cached, _git_contains, _refs, _snapshot, _default_branch):
+    for cached in (_git_cached, _git_contains, _ref_state, _snapshot, _default_branch):
         cached.cache_clear()
 
 
@@ -210,12 +228,10 @@ def _pr_view(repo: Path, number: int, fields: str) -> Any:
 @cache
 def _default_branch(repo: Path, remote: str) -> str:
     """Return the branch ``remote`` points its HEAD at, else the checked-out branch's same-named upstream there, else ``main``."""
-    try:
-        head = _git("symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD", repo=repo)
-        if head.startswith(f"{remote}/"):
-            return head.removeprefix(f"{remote}/")
-    except subprocess.CalledProcessError:
-        pass
+    prefix = f"refs/remotes/{remote}/"
+    head = _ref_state(repo)[1].get(f"{prefix}HEAD", "")
+    if head.startswith(prefix):
+        return head.removeprefix(prefix)
     try:
         tracked = _git("rev-parse", "--abbrev-ref", "@{u}", repo=repo)
         if tracked == f"{remote}/{_git('branch', '--show-current', repo=repo)}":

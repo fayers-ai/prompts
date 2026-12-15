@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { initTheme } from "@earendil-works/pi-coding-agent";
-import { tempDir, useEnv } from "./helpers.ts";
+import { noopLlmPrompts, tempDir, useEnv } from "./helpers.ts";
 import { openAsks } from "../../src/llm_prompts/prompts/pi/extensions/pending-asks.ts";
 import { afkOn, Background, RECENT_RUNS_KEPT, registerBackgroundHooks, renderResults } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts"; import { SLOT_POLL, Slots, TEAM_LIMIT_ERROR } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 import { AUTO_RESUME_LIMIT, canResume, queuedRun, Registry, type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
@@ -14,7 +14,8 @@ const run = (id: string, patch: Partial<Run> = {}): Run => ({ id, name: id, role
 const done = (code = "done") => ({ state: "done" as const, outcome: code, ref: "rc" });
 const PR_DONE = "OUTCOME done ref:https://github.com/o/r/pull/7";
 
-useEnv({ PI_CONTEXT_RUN_ID: undefined, PI_CONTEXT_ROLE: undefined });
+const noopBin = noopLlmPrompts(tempDir("pi-context-background"));
+useEnv({ PI_CONTEXT_RUN_ID: undefined, PI_CONTEXT_ROLE: undefined, PATH: `${noopBin}${path.delimiter}${process.env.PATH}` });
 let sent: [{ customType: string; content: string }, Record<string, unknown>][];
 let appended: { type: string; customType: string; data: any }[];
 let registry: Registry;
