@@ -27,7 +27,7 @@ async function setup(remote = "git@github.com:acme/tool.git") {
 		fs.writeFileSync(file, JSON.stringify(stored));
 	};
 	/** Adds an ask the way an older session left it: with the repo untracked, so `work add` accepts it without an issue. */
-	const work = async (input: { action: string; key?: string; text?: string; ref?: string }) => {
+	const work = async (input: { action: string; key?: string; text?: string; type?: string; ref?: string }) => {
 		if (input.action !== "add" || input.ref) return loaded.work(input);
 		fs.writeFileSync(forks, JSON.stringify({ maxWork: 2 }));
 		try {
@@ -130,6 +130,18 @@ describe("work add without an issue", () => {
 		await assert.rejects(loaded.strictWork({ action: "add", key: "fixit", text: "fix it", type: "fix" }), /adds with type research or chore/);
 		assert.match(await loaded.strictWork({ action: "add", key: "retro", text: "retro", type: "research" }), /started retro/);
 		assert.match(await loaded.strictWork({ action: "add", key: "sweep", text: "sweep", type: "chore" }), /started sweep/);
+	});
+
+	test("a review ask takes a PR link in place of an issue, and the error for it says so", async () => {
+		const loaded = await setup();
+		await assert.rejects(loaded.strictWork({ action: "add", key: "rev", text: "review it", type: "review" }), /type review adds with a PR as ref/);
+		await assert.rejects(loaded.strictWork({ action: "add", key: "fixit", text: "fix it", type: "fix" }), (error: Error) => !/type review/.test(error.message));
+		await loaded.work({ action: "add", key: "rev", text: "review it", type: "review" });
+		loaded.link("rev", [{ ref: "acme/tool#5", kind: "pr" }]);
+		for (const [toolName, input] of [["fork", { name: "f", task: "t", work: "rev" }], ["work", { action: "start", key: "rev" }]] as const) {
+			assert.equal(await loaded.ext.fire("tool_call", { toolName, input }, loaded.ctx), undefined);
+		}
+		await assert.rejects(loaded.strictWork({ action: "add", key: "fix2", text: "fix", type: "fix", ref: "acme/tool#5", kind: "pr" }), /has no linked issue/);
 	});
 
 	test("a research ask passes the work start and fork gate and is left out of the work note", async () => {
