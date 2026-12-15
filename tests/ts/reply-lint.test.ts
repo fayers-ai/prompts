@@ -10,12 +10,19 @@ const checks = {
 	"banned-word": { pattern: String.raw`\b(?:seams?|corpus)\b`, flags: "i" },
 	semicolon: { pattern: ";", flags: "" },
 	"non-ascii": { pattern: String.raw`[^\x00-\x7f]`, flags: "" },
+	"agreeing-opener": {
+		pattern: String.raw`^[^\w]*(?:you(?:'|\u2019)re (?:absolutely )?right|(?:good|great) catch|exactly\b|that was my mistake)`,
+		flags: "i",
+	},
+	"fork-claim": { pattern: String.raw`\b(?:warm|cold) forks?\b|\bforks?\b[^.\n]{0,60}\b(?:opus|sonnet|warm|cold)\b`, flags: "i" },
 };
 writeFileSync(join(dir, "prompt-lint.json"), JSON.stringify(checks));
 after(() => rmSync(dir, { recursive: true }));
 
-async function note(text: string) {
+async function note(text: string, calls: string[] = []) {
 	const ext = await loadExtension("reply-lint", { agentDir: dir });
+	await ext.fire("before_agent_start", { systemPrompt: "base" });
+	for (const toolName of calls) await ext.fire("tool_call", { toolName, input: {} });
 	await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text }] } });
 	return (await ext.fire("before_agent_start", { systemPrompt: "base" }))?.message;
 }
@@ -74,3 +81,29 @@ for (const [text, phrase] of [
 for (const text of ["The test fails because the path is wrong. You're right about the path.", "Fixed the path in the test."]) {
 	test(`no agreeing-opener note for: ${text}`, async () => assert.equal(await note(text), undefined));
 }
+
+test("the opener note says to record the correction as a setup failure", async () => {
+	const message = await note("Exactly, I got it wrong.");
+	assert.match(message.content, /agreeing-opener \("Exactly"\)/);
+	assert.match(message.content, /setup failure/);
+});
+
+test("a reply claiming a fork's model with no fork_list call gives a note naming the missing read", async () => {
+	const message = await note("They are warm forks copying main's model.");
+	assert.match(message.content, /fork-claim/);
+	assert.match(message.content, /fork_list/);
+});
+
+test("a reply that follows a fork_list call gives no fork note", async () => {
+	assert.equal(await note("They are cold forks on opus.", ["fork_list"]), undefined);
+});
+
+test("a fork_list call in an earlier turn does not cover a later reply", async () => {
+	const ext = await loadExtension("reply-lint", { agentDir: dir });
+	await ext.fire("tool_call", { toolName: "fork_list", input: {} });
+	await ext.fire("before_agent_start", {});
+	await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text: "The fork runs on opus." }] } });
+	assert.match((await ext.fire("before_agent_start", {}))?.message.content, /fork-claim/);
+});
+
+test("a reply that names no fork model or state gets no fork note", async () => assert.equal(await note("The fork finished the review."), undefined));
