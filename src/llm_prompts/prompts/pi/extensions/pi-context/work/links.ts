@@ -325,11 +325,11 @@ const wakeText = (event: string, ref: string) => {
 	return WAKE_TEXT[name]?.(detail.join(" "), ref);
 };
 
-/** The wake lines a read of `link` gives now, whether any is urgent, and the fresh `user-approval` events held back to the next read. */
-const wakesOf = (link: Link, read: Read, pinned: string[]) => {
+/** The wake lines a read of `link` gives now (a `pr` event for a PR in `own`, the ask's links, gives none), whether any is urgent, and the fresh `user-approval` events held back to the next read. */
+const wakesOf = (link: Link, read: Read, pinned: string[], own: Link[]) => {
 	const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];
 	const held = fresh.filter((event) => event.startsWith("user-approval "));
-	const live = [...fresh.filter((event) => !held.includes(event)), ...(link.held ?? []).filter((event) => read.events.includes(event))].filter((event) => wakeText(event, link.ref) && !(pinned.includes(link.ref) && event.startsWith("user-approval ")));
+	const live = [...fresh.filter((event) => !held.includes(event)), ...(link.held ?? []).filter((event) => read.events.includes(event))].filter((event) => wakeText(event, link.ref) && !own.some((pr) => pr.kind === "pr" && `pr ${pr.ref}`.toLowerCase() === event.toLowerCase()) && !(pinned.includes(link.ref) && event.startsWith("user-approval ")));
 	return { held, woke: live.map((event) => `${link.ref} ${wakeText(event, link.ref)}`), urgent: live.some((event) => !QUIET_EVENTS.has(event.split(" ")[0])) };
 };
 
@@ -351,7 +351,7 @@ export function applyStates(links: Link[], states: Map<string, Read | null>, tra
 			if (read === undefined && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)) [link.misses, changed] = [(link.misses ?? 0) + 1, true];
 			continue;
 		}
-		const wakes = wakesOf(link, read, pinned);
+		const wakes = wakesOf(link, read, pinned, links);
 		woke.push(...new Set(wakes.woke));
 		urgent ||= wakes.urgent;
 		changed ||= differs(link, read, wakes.held);
