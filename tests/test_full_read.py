@@ -14,6 +14,8 @@ from llm_prompts.render.manifest import write_manifest
 if TYPE_CHECKING:
     from cline_hooks.core.plugin import HookResult
 
+pytestmark = pytest.mark.platform_specific
+
 LOGGER = logging.getLogger("test")
 
 

@@ -27,6 +27,8 @@ from llm_prompts.render.manifest import (
 )
 from llm_prompts.size.guard import CheckResult
 
+pytestmark = pytest.mark.platform_specific
+
 
 @pytest.fixture
 def home(tmp_path: Path) -> Path:

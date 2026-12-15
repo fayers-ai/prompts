@@ -8,6 +8,8 @@ from llm_prompts.benchmark.cell import home_dirs
 from llm_prompts.benchmark.cell.home_dirs import HomeDir, link_home_dirs
 from llm_prompts.install import _discover_overlay_paths
 
+pytestmark = pytest.mark.platform_specific
+
 
 def test_declared_home_dir_links_and_empties_only_listed_subdirs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

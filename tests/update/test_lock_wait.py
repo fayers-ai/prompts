@@ -16,6 +16,8 @@ from llm_prompts.tools import auto_update
 if TYPE_CHECKING:
     from conftest import FakeSubprocess
 
+pytestmark = pytest.mark.platform_specific
+
 
 @pytest.fixture
 def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:

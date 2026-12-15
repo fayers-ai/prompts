@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from llm_prompts.common.jsonfile import write_json_atomic
+
+pytestmark = pytest.mark.platform_specific
 
 
 def test_writes_json_and_leaves_no_scratch_file(tmp_path: Path) -> None:

@@ -20,6 +20,8 @@ from llm_prompts.render.template import substitute_template
 if TYPE_CHECKING:
     from pathlib import Path
 
+pytestmark = pytest.mark.platform_specific
+
 SKILLS = prompts_dir("llm_prompts") / "shared" / "skills"
 
 

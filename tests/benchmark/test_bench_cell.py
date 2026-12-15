@@ -29,9 +29,10 @@ from llm_prompts.benchmark.types import (
     Variant,
 )
 
-pytestmark = pytest.mark.usefixtures(
-    "live", "cell_roots", "fake_memory", "fake_subprocess"
-)
+pytestmark = [
+    pytest.mark.usefixtures("live", "cell_roots", "fake_memory", "fake_subprocess"),
+    pytest.mark.platform_specific,
+]
 MakeCell = Callable[..., Cell]
 DEAD_PID = 4_000_001
 SEED = (MemoryEntity("alpha", "knowledge", ("a fact",)),)

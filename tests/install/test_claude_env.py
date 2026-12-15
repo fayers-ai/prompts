@@ -4,12 +4,16 @@ import json
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import pytest
+
 from llm_prompts.config.claude.env import try_set_claude_code_env
 from llm_prompts.install import main as install_main
 from llm_prompts.tools.setup import config_path
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+pytestmark = pytest.mark.platform_specific
 
 _ENV_ON = {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}
 

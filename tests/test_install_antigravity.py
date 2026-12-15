@@ -13,7 +13,7 @@ from llm_prompts.install import get_managed_dirs
 from llm_prompts.install import main as install_main
 from llm_prompts.render.template import render_template
 
-pytestmark = pytest.mark.usefixtures("bare_tree")
+pytestmark = [pytest.mark.usefixtures("bare_tree"), pytest.mark.platform_specific]
 
 
 def _make_rule(directory: Path, name: str, body: str = "body") -> Path:

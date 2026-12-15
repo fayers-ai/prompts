@@ -30,6 +30,8 @@ from llm_prompts.install.claude_statusline import (
 )
 from llm_prompts.render.manifest import read_manifest, write_manifest
 
+pytestmark = pytest.mark.platform_specific
+
 
 class TestRemoveManifestFiles:
     def test_removes_files_and_directory(self, tmp_path: Path) -> None:

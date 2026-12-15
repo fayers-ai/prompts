@@ -12,6 +12,8 @@ from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.config import edit as config_edit
 from llm_prompts.tools.setup import config_errors
 
+pytestmark = pytest.mark.platform_specific
+
 _CONFIG = """\
 # my tools
 [[tools]]

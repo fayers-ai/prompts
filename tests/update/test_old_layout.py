@@ -23,6 +23,8 @@ from llm_prompts.tools.services import services
 if TYPE_CHECKING:
     from conftest import FakeSubprocess
 
+pytestmark = pytest.mark.platform_specific
+
 
 def test_moving_the_old_layout_keeps_a_file_already_in_the_new_folder(
     isolated_home: Path,

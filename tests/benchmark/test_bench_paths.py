@@ -4,6 +4,8 @@ import pytest
 
 from llm_prompts.benchmark import paths
 
+pytestmark = pytest.mark.platform_specific
+
 
 def test_work_dir_avoids_a_ram_filesystem(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
