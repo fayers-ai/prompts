@@ -12,10 +12,10 @@
   ```toml
   [[tools]]
   name = "<package-name>"
-  source = "<local-path>"
+  source = "<local-path-or-git-url>"
   ```
 
-- `source` MUST be the path of a local clone (`~/path/to/repo`). Given a repository URL, MUST clone it first and use the clone's path.
+- `source` is a local path (`~/path/to/repo`) or a git URL. A URL is cloned into `~/.llm-prompts/<name>` at the newest release tag, unless `ref` is set.
 - Memory: `name = "mcp-memory"`, `source = "~/.llm-prompts/mcp-memory"`.
 - Lifecycle hooks: `name = "cline-hooks"`, `source = "~/.llm-prompts/cline-hooks"`.
 - `setup` clones a missing `~/.llm-prompts/<name>` folder for those two.
