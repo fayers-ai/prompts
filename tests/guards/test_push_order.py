@@ -95,3 +95,24 @@ def test_a_push_of_a_missing_ref_names_the_ref_and_the_remote(
     assert "asks-current" in (blocked.block or "")
     assert "fork" in (blocked.block or "")
     assert "pr-review" not in (blocked.block or "")
+
+
+def test_a_review_block_names_the_installed_filter_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = tmp_path / "skills" / "pr-review" / "filter_findings.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("", encoding="utf-8")
+    dirs = {"agent": {"rules": tmp_path / "rules", "skills": tmp_path / "skills"}}
+    monkeypatch.setattr("llm_prompts.install._get_dirs", lambda: dirs)
+    block = review_block("git push", "`just`")
+    assert f"{script} --scope, then {script} printing []" in block
+
+
+def test_a_review_block_without_an_installed_script_names_the_skill_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dirs = {"agent": {"rules": tmp_path / "rules"}}
+    monkeypatch.setattr("llm_prompts.install._get_dirs", lambda: dirs)
+    block = review_block("git push", "`just`")
+    assert "the filter_findings.py script in the pr-review skill's directory" in block
