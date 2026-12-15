@@ -372,7 +372,7 @@
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |      100 |        0 |    100% |           |
 | tests/comments/test\_prefix.py                                           |       58 |        0 |    100% |           |
-| tests/conftest.py                                                        |      597 |       26 |     96% |200, 415-416, 419, 422, 425, 436, 492, 575-586, 591-593, 611-612, 626, 695-699, 821, 1058, 1098, 1108, 1296, 1323 |
+| tests/conftest.py                                                        |      598 |       26 |     96% |201, 416-417, 420, 423, 426, 437, 493, 576-587, 592-594, 612-613, 627, 696-700, 822, 1059, 1099, 1109, 1297, 1324 |
 | tests/contribute/rest/test\_rest\_reads.py                               |       10 |        0 |    100% |           |
 | tests/contribute/sync/test\_sync\_failures.py                            |       35 |        0 |    100% |           |
 | tests/contribute/test\_any\_repo.py                                      |      241 |        0 |    100% |           |
@@ -452,7 +452,9 @@
 | tests/support/hooks/test\_agent\_call.py                                 |        9 |        0 |    100% |           |
 | tests/support/just\_stub.py                                              |       20 |        1 |     95% |        34 |
 | tests/support/run/\_\_init\_\_.py                                        |        0 |        0 |    100% |           |
+| tests/support/run/quiet.py                                               |        9 |        1 |     89% |        24 |
 | tests/support/run/shard.py                                               |       15 |        1 |     93% |        18 |
+| tests/support/run/test\_quiet\_run.py                                    |       18 |        0 |    100% |           |
 | tests/support/run/test\_shard.py                                         |       25 |        0 |    100% |           |
 | tests/support/skill\_commands.py                                         |        5 |        0 |    100% |           |
 | tests/support/temp\_root.py                                              |       43 |        7 |     84% |24-25, 36-37, 50-52 |
@@ -558,7 +560,7 @@
 | tests/test\_tool\_paths.py                                               |       41 |        0 |    100% |           |
 | tests/test\_tool\_settings.py                                            |      149 |        0 |    100% |           |
 | tests/test\_uninstall.py                                                 |      241 |        0 |    100% |           |
-| tests/test\_worker\_share.py                                             |      136 |        0 |    100% |           |
+| tests/test\_worker\_share.py                                             |      140 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |      102 |        0 |    100% |           |
 | tests/tools/test\_repos.py                                               |        4 |        0 |    100% |           |
 | tests/update/test\_auto\_update\_record.py                               |       28 |        0 |    100% |           |
@@ -580,7 +582,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61678** | **1290** | **98%** |           |
+| **TOTAL**                                                                | **61710** | **1291** | **98%** |           |
 
 
 ## Setup coverage badge
