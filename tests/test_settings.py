@@ -123,6 +123,8 @@ def test_check_prints_values_with_defaults(
         "session.compact_turns = 300 (default)\n"
         "session.compact_minutes = 120 (default)\n"
         "session.compact_tokens = 300000 (default)\n"
+        "session.cache_compact_tokens = 150000 (default)\n"
+        "session.cache_compact_minutes = 0 (default)\n"
         "watcher.extensions = [] (default)\n"
         "pi.claude_plugin_skills = true (default)\n"
         "pi.collapse_turns = false (default)\n"

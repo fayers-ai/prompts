@@ -1888,6 +1888,8 @@ class TestPiAgents:
             "branchTypes": DEFAULT_BRANCH_TYPES,
             "compactTurns": 300,
             "compactMinutes": 120,
+            "cacheCompactTokens": 150000,
+            "cacheCompactMinutes": 0,
             "compactTokens": 300000,
             **PI_FORK_DEFAULTS,
         }
@@ -1913,6 +1915,8 @@ class TestPiAgents:
             "branchTypes": DEFAULT_BRANCH_TYPES,
             "compactTurns": 300,
             "compactMinutes": 120,
+            "cacheCompactTokens": 150000,
+            "cacheCompactMinutes": 0,
             "compactTokens": 300000,
             **PI_FORK_DEFAULTS,
         }
