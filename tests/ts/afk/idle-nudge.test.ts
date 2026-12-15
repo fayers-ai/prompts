@@ -13,7 +13,7 @@ delete process.env.PI_CONTEXT_RUN_ID;
 
 const run = (id: string): Run => ({ id, name: id, role: "reader", state: "running", task: "t", startedAt: 1 });
 
-const STAFF = "MUST staff 2 free writer slots while AFK: look for open work no fork owns: planned or in-progress memory `task/` entities, open issues of your repos that no fork or ask owns, by priority, then oldest first (repos from `work.own_repos` or the workspace), open tickets, your open non-draft PRs that no fork or ask owns and that are not in the merge queue, and other planned work and start a fork on each, or, once, say why none can start.";
+const STAFF = "MUST staff 2 free writer slots while AFK: look for open work no fork owns, earliest target day first: planned or in-progress memory `task/` entities, open issues of your repos that no fork or ask owns, by priority, then oldest first (repos from `work.own_repos` or the workspace), open tickets, your open non-draft PRs that no fork or ask owns and that are not in the merge queue, and other planned work and start a fork on each, or, once, say why none can start.";
 
 const parent = { pid: process.ppid, pidStart: processStart(process.ppid) };
 

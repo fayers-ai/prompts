@@ -41,7 +41,7 @@ metadata:
   The change applies to every session and agent.
 {% endif %}
 - MUST staff, review and merge changes per the `lead` skill, with one change or many. MUST apply its Watching section only once a change is pushed.
-- While fork slots are free, the lead MUST fill them with open work that needs no user decision and that no one else owns, one delegate per item.
+- While fork slots are free, the lead MUST fill them with open work that needs no user decision and that no one else owns, one delegate per item, earliest target day first.
   MUST NOT answer a check-in with only an emoji while such an item is unstaffed.
 {% if AGENT == "pi" %}
 - Open work includes the planned or in-progress memory `task/` entities, the open issues or tickets, and other planned work that no fork owns.
