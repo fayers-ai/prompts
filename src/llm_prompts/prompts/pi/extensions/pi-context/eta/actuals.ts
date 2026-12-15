@@ -1,4 +1,4 @@
-// Appends one row per finished fork to the task ETA actuals file and rebuilds the table with `llm-prompts eta build`, which also sends the row's `task_finished` telemetry event, and backfills rows from the accounting sessions: `node eta/actuals.ts --backfill [--agent-dir <path>]` prints the rows added.
+// Appends one row per finished fork to the task ETA actuals file and rebuilds the table with `fai-prompts eta build`, which also sends the row's `task_finished` telemetry event, and backfills rows from the accounting sessions: `node eta/actuals.ts --backfill [--agent-dir <path>]` prints the rows added.
 // Env: XDG_STATE_HOME (holds `llm-prompts/eta/actuals.jsonl`, default `~/.local/state`), PI_CODING_AGENT_SESSION_DIR (the accounting sessions the backfill reads)
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -36,7 +36,7 @@ const noUsage = (): Usage => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0
 /** The fork mode of a run as the delegate was started: `from` joined a finished fork's session, a model means cold, else warm. */
 const forkModeOf = (run: Run): string => (run.from ? "from" : run.model ? "cold" : "warm");
 
-/** The `llm-prompts eta build` arguments that also send the `task_finished` event of a row. */
+/** The `fai-prompts eta build` arguments that also send the `task_finished` event of a row. */
 export const finishedArgs = (row: Actual, run: Run): string[] => ["--finished", JSON.stringify(row), "--fork-mode", forkModeOf(run)];
 
 /** Rebuilds `eta/table.json` in the background. A failure leaves the old table. */

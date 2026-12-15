@@ -1,4 +1,4 @@
-// Reads the task ETA table that `llm-prompts eta build` writes next to the actuals file, and looks up the remaining work for a run.
+// Reads the task ETA table that `fai-prompts eta build` writes next to the actuals file, and looks up the remaining work for a run.
 // Env: XDG_STATE_HOME (holds `llm-prompts/eta/table.json`, default `~/.local/state`)
 import fs from "node:fs";
 import path from "node:path";
