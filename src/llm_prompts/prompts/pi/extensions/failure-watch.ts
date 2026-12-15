@@ -234,8 +234,7 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 		const found = call.found[watcher.name] ?? [];
 		const lines = found.map(findingLine(watcher));
 		const each = stateOf(watcher.name);
-		each.spent += shareOf(call.cost, index, count);
-		each.calls++;
+		Object.assign(each, { spent: each.spent + shareOf(call.cost, index, count), calls: each.calls + 1, found: each.found + lines.length });
 		each.recent = [...each.recent, ...lines].slice(-RECENT_FINDINGS);
 		if (watcher.budget > 0 && each.spent >= watcher.budget) exhaust(watcher);
 		pi.appendEntry(STATE_ENTRY, Object.fromEntries(state));
@@ -246,7 +245,7 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 	const running = new Set<string>();
 	/** Shows each watcher that is on, with its state, spend and findings, on its own line. */
 	const refresh = (ctx: ExtensionContext) => {
-		const rows = registry().map((watcher) => { const { spent, recent, exhausted } = stateOf(watcher.name); return { name: watcher.name, state: watcherState(watcher, exhausted, watching(ctx, watcher), modelProblem(ctx, watcher)), running: running.has(watcher.name), spent, found: recent.length }; });
+		const rows = registry().map((watcher) => { const { spent, found, exhausted } = stateOf(watcher.name); return { name: watcher.name, state: watcherState(watcher, exhausted, watching(ctx, watcher), modelProblem(ctx, watcher)), running: running.has(watcher.name), spent, found }; });
 		ctx.ui?.setWidget("watchers", watcherFooter(rows)?.split("\n"));
 	};
 	for (const event of ["session_start", "turn_end", "model_select"] as const) pi.on(event as "turn_end", (_event, ctx) => refresh(ctx));
