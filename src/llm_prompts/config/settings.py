@@ -52,7 +52,7 @@ SETTINGS = (
         "update",
         "auto",
         True,
-        "Run llm-prompts update in the background at session start.",
+        "Run fai-prompts update in the background at session start.",
     ),
     Setting(
         "update",
@@ -184,7 +184,7 @@ SETTINGS = (
         "work",
         "issue_sources",
         (),
-        "The `owner/repo` names of the issue sources a lead session follows. The lead starts one `llm-prompts watch gh-issue --follow` and one `llm-prompts watch gh-triage --follow --others-only` for them at session start. It acts on each issue that changes and on each new PR by another author. Empty follows none.",
+        "The `owner/repo` names of the issue sources a lead session follows. The lead starts one `fai-prompts watch gh-issue --follow` and one `fai-prompts watch gh-triage --follow --others-only` for them at session start. It acts on each issue that changes and on each new PR by another author. Empty follows none.",
         rendered=True,
     ),
     Setting(
@@ -665,8 +665,8 @@ def _apply(changed_tables: set[str]) -> None:
         commands.append("update")
     for command in commands:
         if subprocess.run([sys.argv[0], command], check=False).returncode:
-            raise ExitReason("other", f"`llm-prompts {command}` failed.")
-        print(f"Ran `llm-prompts {command}`.")
+            raise ExitReason("other", f"`fai-prompts {command}` failed.")
+        print(f"Ran `fai-prompts {command}`.")
 
 
 def run(*, check: bool) -> None:

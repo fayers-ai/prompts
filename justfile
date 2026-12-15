@@ -133,7 +133,7 @@ test-scripts:
     {{low}} node tests/ts/temp-root.mjs node --test .github/scripts/*.test.js
 
 check: _uv
-    {{low}} uv run llm-prompts dev check
+    {{low}} uv run fai-prompts dev check
 
 # Validate the Claude Code mod plugins with claude, each with the shared core copied in as the installer does. It skips where claude is not on PATH.
 validate-mods:
@@ -173,8 +173,8 @@ upgrade-smoke: _uv
     ' "$@"
     }
     hook_capped gh --version > /dev/null || fail "gh failed under the cline-hooks resource caps (CLINE_HOOKS_MAX_MEMORY_MB)."
-    hook_capped llm-prompts update < /dev/null \
-        || fail "llm-prompts update failed under the cline-hooks resource caps (CLINE_HOOKS_MAX_MEMORY_MB)."
+    hook_capped fai-prompts update < /dev/null \
+        || fail "fai-prompts update failed under the cline-hooks resource caps (CLINE_HOOKS_MAX_MEMORY_MB)."
     rendered="$(cd "$(mktemp -d)" && pwd -P)"
     trap 'rm -r "$rendered"' EXIT
     # The render reads the MCP servers, and so the memory tool names agents list, from .claude.json.

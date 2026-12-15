@@ -39,7 +39,7 @@ class _SyncPush(_SyncCopy):
     ) -> str:
         reason = first_stderr_line(error)
         if number is None and entry.remote_head == tip:
-            return f"pushed {remote}/{name}, but no PR opened ({reason}). Retry with `llm-prompts contribute sync --tool {self.tool} --apply --only {entry.branch}`, or delete the branch with `git push {remote} --delete {name}`"
+            return f"pushed {remote}/{name}, but no PR opened ({reason}). Retry with `fai-prompts contribute sync --tool {self.tool} --apply --only {entry.branch}`, or delete the branch with `git push {remote} --delete {name}`"
         return f"not pushed ({reason})"
 
     def _push_block(
@@ -120,7 +120,7 @@ class _SyncPush(_SyncCopy):
     ) -> PrState | None:
         opened = f"PR #{number} ready for review"
         if not self.opens_ready(entry):
-            opened = f"draft PR #{number}. After pr-review, ready it with `llm-prompts contribute ready {number} --tool {self.tool} --tier <agent|human>`"
+            opened = f"draft PR #{number}. After pr-review, ready it with `fai-prompts contribute ready {number} --tool {self.tool} --tier <agent|human>`"
         self.say(entry, f"pushed, opened {opened}")
         if adopted:
             pr = pr_states(self.repo, [number]).get(number)
@@ -154,7 +154,7 @@ class _SyncPush(_SyncCopy):
             else:
                 self.say(
                     entry,
-                    f"pushed, PR #{number} is now a draft. After pr-review, ready it with `llm-prompts contribute ready {number} --tool {self.tool} --tier <agent|human>`",
+                    f"pushed, PR #{number} is now a draft. After pr-review, ready it with `fai-prompts contribute ready {number} --tool {self.tool} --tier <agent|human>`",
                 )
                 pr = pr._replace(is_draft=True)
         elif action:

@@ -7,7 +7,7 @@ inclusion: manual
 When installing for Kiro, use `--agent-config` to automatically patch the agent JSON with resources, MCP servers, hooks, and tool approvals:
 
 ```bash
-llm-prompts install kiro --agent-config ~/.kiro/agents/<name>.json
+fai-prompts install kiro --agent-config ~/.kiro/agents/<name>.json
 ```
 
 If [mcp-memory]({{ repo_url("mcp-memory") }}) is installed, this also injects the memory MCP server entry, adds `@memory` to `allowedTools` and `tools`,

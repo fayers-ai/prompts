@@ -813,7 +813,7 @@ class TestStaleMainWarning:
         fake_subprocess.on("cherry", "origin/main", "main", stdout="-abc123 old\n")
         warning = stale_main_warning(tmp_path, "origin/main")
         assert warning is not None
-        assert "fix with: llm-prompts update" in warning
+        assert "fix with: fai-prompts update" in warning
 
     def test_mixed_minus_and_plus_lines_still_warns(
         self, fake_subprocess: FakeSubprocess, tmp_path: Path

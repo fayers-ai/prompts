@@ -399,8 +399,8 @@ describe("check-in note", () => {
 		assert.equal(notes(), undefined);
 	});
 
-	test("a fork is not noted while an llm-prompts watch call runs, and is again once it ends", () => {
-		emit({ type: "tool_execution_start", toolCallId: "w1", toolName: "bash", args: { command: "timeout 540 llm-prompts watch gh-pr fayers-ai/prompts#1 --until merged" } });
+	test("a fork is not noted while an fai-prompts watch call runs, and is again once it ends", () => {
+		emit({ type: "tool_execution_start", toolCallId: "w1", toolName: "bash", args: { command: "timeout 540 fai-prompts watch gh-pr fayers-ai/prompts#1 --until merged" } });
 		call("git status");
 		mock.timers.setTime(120 * MINUTE);
 		assert.equal(notes(), undefined);

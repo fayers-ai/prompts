@@ -1,5 +1,5 @@
-// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `llm-prompts session-telemetry` to post them. Gives the session one UUIDv7 id, sent as `$session_id` on every event of the session and set in `LLM_PROMPTS_SESSION_ID` for the `llm-prompts` commands it runs. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and a `watcher` event for each watcher call, whose cost and tokens it adds to the totals. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
-// Config: telemetry-spool.json in the pi agent directory, written by llm-prompts install
+// Spools one session's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, chars context-dedupe saved, wall time and its split into model calls, tool calls and user waits, and the wait per tool and per shell command binary name) when the session ends, then runs `llm-prompts session-telemetry` to post them. Gives the session one UUIDv7 id, sent as `$session_id` on every event of the session and set in `LLM_PROMPTS_SESSION_ID` for the `fai-prompts` commands it runs. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and a `watcher` event for each watcher call, whose cost and tokens it adds to the totals. `llm-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
+// Config: telemetry-spool.json in the pi agent directory, written by fai-prompts install
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -37,14 +37,14 @@ const fresh = (now = Date.now()): Totals => ({
 	clock: { tools: 0, userTools: 0, prompts: 0, last: now, idleSince: now, prCalls: new Set() },
 });
 const OPT_OUT_ENV = ["DO_NOT_TRACK", "LLM_PROMPTS_NO_TELEMETRY", "CI"];
-/** Returns whether an opt-out variable is set to something other than empty or 0, as `llm-prompts` itself checks. */
+/** Returns whether an opt-out variable is set to something other than empty or 0, as `fai-prompts` itself checks. */
 const optedOut = () => OPT_OUT_ENV.some((name) => !["", "0", undefined].includes(process.env[name]));
 const send = (stats?: object) =>
 	optedOut() ||
-	spawn("llm-prompts", ["session-telemetry", ...(stats ? [JSON.stringify(stats)] : [])], { detached: true, stdio: "ignore" })
+	spawn("fai-prompts", ["session-telemetry", ...(stats ? [JSON.stringify(stats)] : [])], { detached: true, stdio: "ignore" })
 		.on("error", () => {})
 		.unref();
-/** Returns the telemetry spool folder `llm-prompts install` recorded, or "" when none is recorded. */
+/** Returns the telemetry spool folder `fai-prompts install` recorded, or "" when none is recorded. */
 const spoolDir = (): string => {
 	try {
 		return JSON.parse(readFileSync(path.join(getAgentDir(), "telemetry-spool.json"), "utf8")).dir ?? "";

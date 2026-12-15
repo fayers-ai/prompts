@@ -132,7 +132,7 @@ def test_pr_body_with_a_listed_name_is_blocked(tmp_path: Path, config: Path) -> 
 
 def test_pr_create_in_a_contribute_repo_is_blocked(tmp_path: Path) -> None:
     run = shell_call("gh pr create --draft --fill --repo fayers-ai/prompts", tmp_path)
-    assert_blocked(run, "`llm-prompts contribute open --repo fayers-ai/prompts")
+    assert_blocked(run, "`fai-prompts contribute open --repo fayers-ai/prompts")
 
 
 def _issue_naming_notes(tmp_path: Path, config: Path, delimiter: str) -> str:

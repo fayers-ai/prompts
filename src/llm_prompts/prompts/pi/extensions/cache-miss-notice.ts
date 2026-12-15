@@ -1,5 +1,5 @@
 // Tells the model about a large prompt cache miss and its likely cause, by adding one line to the next tool result, or as a message at the next run start when the turn had no tool call.
-// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `cacheMissTokens` from `cache_miss_tokens` under `[tuning]` in config.toml (the cache write and miss size that gets a notice, default 20000)
+// Config: pi-context/forks.json in the pi agent directory, written by fai-prompts install: `cacheMissTokens` from `cache_miss_tokens` under `[tuning]` in config.toml (the cache write and miss size that gets a notice, default 20000)
 // Env: PI_CACHE_RETENTION (long means a one hour cache, otherwise five minutes), PI_CONTEXT_CHILD (a delegate's handshake, whose first request misses by design unless it resumes), PI_CONTEXT_FORK_MODE (resume for a delegate that continues its own session)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { changedPrefixParts, foldsSystemMessages, FROZEN_SECTIONS, LISTING_SECTIONS } from "./prompt-cache-stabilizer.ts";

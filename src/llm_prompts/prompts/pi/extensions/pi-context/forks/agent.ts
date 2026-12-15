@@ -32,7 +32,7 @@ export function resolveAgent(agent: string, agentDir = getAgentDir()): { name: s
 	try {
 		variants = JSON.parse(fs.readFileSync(path.join(agentDir, "agent-role-variants.json"), "utf8"));
 	} catch {
-		throw new Error("agent needs agent-role-variants.json in the pi agent directory, which is missing or unreadable: run llm-prompts update");
+		throw new Error("agent needs agent-role-variants.json in the pi agent directory, which is missing or unreadable: run fai-prompts update");
 	}
 	const [spec, given] = agent.split(":", 2);
 	const [name, level] = spec.split("@", 2);
@@ -51,10 +51,10 @@ export function resolveAgent(agent: string, agentDir = getAgentDir()): { name: s
 	try {
 		source = fs.readFileSync(path.join(agentDir, "agents", `${name}.md`), "utf8");
 	} catch {
-		throw new Error(`agent ${name} needs agents/${name}.md in the pi agent directory, which is missing or unreadable: run llm-prompts update`);
+		throw new Error(`agent ${name} needs agents/${name}.md in the pi agent directory, which is missing or unreadable: run fai-prompts update`);
 	}
 	const excluded = /^excludeTools:(.*)$/m.exec(source);
-	if (!excluded) throw new Error(`agent ${name} needs an excludeTools line in agents/${name}.md: run llm-prompts update`);
+	if (!excluded) throw new Error(`agent ${name} needs an excludeTools line in agents/${name}.md: run fai-prompts update`);
 	return { name, model: `${variant.model}:${thinking}`, role: excluded[1].includes('"write"') ? "reader" : "writer" };
 }
 

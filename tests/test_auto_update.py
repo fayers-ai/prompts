@@ -137,7 +137,7 @@ def test_auto_and_manual_update_give_the_same_result_on_the_same_checkout(
 
 
 def _update(*args: str) -> tuple[int | str | None, str]:
-    """Run ``llm-prompts update`` in this process with the install mocked, and return its exit code and output."""
+    """Run ``fai-prompts update`` in this process with the install mocked, and return its exit code and output."""
     output = io.StringIO()
     with (
         patch("sys.argv", ["llm-prompts", "update", *args]),
@@ -540,7 +540,7 @@ def test_a_command_that_installs_refuses_while_another_holds_the_lock(
 ) -> None:
     monkeypatch.setattr(auto_update, "state_dir", lambda: tmp_path)
     with _held_by_another_process(), patch("sys.argv", ["llm-prompts", *argv]):
-        assert "Another llm-prompts update is running" in str(
+        assert "Another fai-prompts update is running" in str(
             run_capturing_exit(cli.main)
         )
 

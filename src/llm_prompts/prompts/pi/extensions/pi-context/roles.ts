@@ -335,7 +335,7 @@ export function registerOrchestrator(pi: ExtensionAPI, agentDir = getAgentDir())
 
 const INLINE_WORK_TOOLS = ["bash", "read", "grep", "find", "ls", "web_search", "fetch_content", "get_search_content", "result_fetch", "transcript", "mcp__*"];
 const INLINE_RESET_TOOLS = ["fork", "fork_resume", "fork_steer", "ask_user"];
-const INLINE_EXEMPT_COMMANDS = ["git push", "gh pr", "llm-prompts contribute"];
+const INLINE_EXEMPT_COMMANDS = ["git push", "gh pr", "fai-prompts contribute"];
 const INLINE_EXEMPT_MCP = ["mcp__memory__*"];
 type InlineGuardSettings = { tokens?: unknown; limit?: unknown; commands?: unknown; mcp?: unknown };
 const stringsOr = (value: unknown, fallback: string[]) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : fallback);

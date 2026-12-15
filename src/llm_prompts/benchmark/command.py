@@ -1,4 +1,4 @@
-"""Options for the `llm-prompts dev benchmark` command."""
+"""Options for the `fai-prompts dev benchmark` command."""
 
 from __future__ import annotations
 

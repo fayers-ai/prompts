@@ -1,4 +1,4 @@
-"""Tests for the `llm-prompts` command names, their old names and help."""
+"""Tests for the `fai-prompts` command names, their old names and help."""
 
 from __future__ import annotations
 
@@ -171,7 +171,7 @@ def test_ready_without_tier_or_undo_is_refused(
     err = capsys.readouterr().err
     assert "ready needs --tier, or --undo." in err
     assert (
-        "llm-prompts contribute ready <number> --tool NAME --tier agent --wait" in err
+        "fai-prompts contribute ready <number> --tool NAME --tier agent --wait" in err
     )
 
 
@@ -182,7 +182,7 @@ def test_ready_help_shows_a_tier_example(
     monkeypatch.setenv("COLUMNS", "200")
     with patch("sys.argv", ["llm-prompts", "contribute", "ready", "--help"]):
         assert run_capturing_exit(main) == 0
-    assert "llm-prompts contribute ready <number> --tool NAME --tier agent --wait" in (
+    assert "fai-prompts contribute ready <number> --tool NAME --tier agent --wait" in (
         capsys.readouterr().out
     )
 

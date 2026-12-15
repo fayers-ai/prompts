@@ -263,7 +263,7 @@ def empty_sections_message(missing: Sequence[str], tool: str, branch: str) -> st
     message = f"PR {'sections' if many else 'section'} {names} {'are' if many else 'is'} empty."
     if "Why" not in missing:
         return message
-    return f'{message} Set Why with: llm-prompts contribute sync --tool {tool} --why {branch} "<why>"'
+    return f'{message} Set Why with: fai-prompts contribute sync --tool {tool} --why {branch} "<why>"'
 
 
 def _fill_section(body: str, heading: str, text: str) -> str:

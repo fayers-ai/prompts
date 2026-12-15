@@ -446,6 +446,6 @@ class TestIssueSourceWatch:
         text = self._render('[work]\nissue_sources = ["acme/app", "acme/lib"]\n')
 
         assert (
-            "`llm-prompts watch gh-issue --follow --until update"
+            "`fai-prompts watch gh-issue --follow --until update"
             " --repo acme/app --repo acme/lib`" in text
         )

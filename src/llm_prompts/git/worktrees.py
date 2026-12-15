@@ -69,7 +69,7 @@ class WorktreeEntry(NamedTuple):
 
 
 RECORD_HINT = (
-    ". Record it with: llm-prompts contribute sync --rescan, or --branch BRANCH"
+    ". Record it with: fai-prompts contribute sync --rescan, or --branch BRANCH"
 )
 """What a "not recorded" error adds to say how to record the branch."""
 
@@ -133,7 +133,7 @@ def load_entries(path: Path) -> list[WorktreeEntry]:
         path.replace(aside)
         raise CorruptRecord(
             f"{path} is unreadable and was renamed to {aside.name}; "
-            "rebuild it with: llm-prompts contribute sync --rescan"
+            "rebuild it with: fai-prompts contribute sync --rescan"
         ) from error
     entries: list[WorktreeEntry] = []
     skipped: list[str] = []

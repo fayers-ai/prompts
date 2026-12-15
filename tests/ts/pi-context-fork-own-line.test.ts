@@ -7,7 +7,7 @@ const tree = (base: string): Worktree => ({ repo: "/r", path: "/w", branch: "fea
 
 describe("worktreeLine for a writer with its own branch", () => {
 	test("calls a base without the push remote prefix a local branch, names the push remote, and names the contribute command", () => {
-		assert.match(worktreeLine(tree("fork/name")), /Your branch is feature\/x, from the local branch fork\/name\. Push it to origin: in a contribute repo, open the PR with `llm-prompts contribute open`\./);
+		assert.match(worktreeLine(tree("fork/name")), /Your branch is feature\/x, from the local branch fork\/name\. Push it to origin: in a contribute repo, open the PR with `fai-prompts contribute open`\./);
 	});
 
 	test("leaves a base on the push remote as it is", () => {

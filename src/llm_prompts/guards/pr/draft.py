@@ -19,7 +19,7 @@ _MANAGED = {
 }
 _BLOCK = (
     "MUST open the PR as a draft: rerun it as `gh pr create --draft ...`, then mark"
-    " it ready with `llm-prompts contribute ready --tier <tier> --repo <owner>/<repo>"
+    " it ready with `fai-prompts contribute ready --tier <tier> --repo <owner>/<repo>"
     " <n>`. CI asks Copilot to review a PR opened ready without the review:agent"
     " label, and `contribute ready` adds that label before it marks the PR ready."
 )

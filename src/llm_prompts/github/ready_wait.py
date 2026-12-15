@@ -160,6 +160,6 @@ def note_pending(ci: str, slug: str, number: int) -> None:
     """Print to stderr the command that waits for a pending CI."""
     if ci == "pending":
         print(
-            f"Wait with: llm-prompts watch gh-pr --repo {slug} {number} --until ci.",
+            f"Wait with: fai-prompts watch gh-pr --repo {slug} {number} --until ci.",
             file=sys.stderr,
         )

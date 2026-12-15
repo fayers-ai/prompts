@@ -606,7 +606,7 @@ describe("inline-work guard", () => {
 		const s = await guardSession();
 		await s.ext.fire("input", { text: "look at @src/x/roles.ts", source: "interactive" });
 		await s.work(3);
-		for (const command of ["git push origin HEAD", "cd /repo && gh pr view 1", "llm-prompts contribute", "gh pr create --title 'a; b' --body \"$(cat <<'EOF'\nline | two\n\"q\" && x\nEOF\n)\""]) assert.equal(await s.run("bash", { command }), false);
+		for (const command of ["git push origin HEAD", "cd /repo && gh pr view 1", "fai-prompts contribute", "gh pr create --title 'a; b' --body \"$(cat <<'EOF'\nline | two\n\"q\" && x\nEOF\n)\""]) assert.equal(await s.run("bash", { command }), false);
 		assert.equal(await s.run("read", { path: "/repo/src/x/roles.ts" }), false);
 		assert.equal(await s.run("read", { path: "src/x/roles.ts" }), false);
 		assert.equal(await s.run("mcp__memory__create_entities"), false);

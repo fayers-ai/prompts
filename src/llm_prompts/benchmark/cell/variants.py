@@ -47,7 +47,7 @@ TEMPLATE_UNUSED_DIRS = frozenset({"__pycache__", ".npm"})
 UNUSED_FILES = frozenset({"installed.json"})
 
 
-NOT_IN_CHECKOUT = "Run llm-prompts dev benchmark from inside an llm-prompts checkout."
+NOT_IN_CHECKOUT = "Run fai-prompts dev benchmark from inside an llm-prompts checkout."
 
 
 def _canonical(name: str) -> str:
@@ -376,7 +376,7 @@ def template(venv_dir: Path, agent: Agent, template_dir: Path) -> Path:
     _run(
         name,
         [
-            str(bin_dir / "llm-prompts"),
+            str(bin_dir / "fai-prompts"),
             "install",
             name,
             "--root",

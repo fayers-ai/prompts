@@ -281,10 +281,10 @@ async function keepReasonUnlessCandidate(main: Checkout, checkout: Checkout): Pr
 
 const topLevel = (directory: string) => git(directory, ["rev-parse", "--show-toplevel"]).then((out) => out.trim(), () => "");
 
-/** The top level of every git repository holding a prompt source that `llm-prompts source pi` lists. */
+/** The top level of every git repository holding a prompt source that `fai-prompts source pi` lists. */
 async function listSourceRepos(): Promise<string[]> {
 	try {
-		const { stdout } = await execFileAsync("llm-prompts", ["source", "pi"], { timeout: SOURCE_TIMEOUT_MS, maxBuffer: EXEC_MAX_BUFFER_BYTES, env: { ...process.env, LLM_PROMPTS_TRIGGER: "hook" } });
+		const { stdout } = await execFileAsync("fai-prompts", ["source", "pi"], { timeout: SOURCE_TIMEOUT_MS, maxBuffer: EXEC_MAX_BUFFER_BYTES, env: { ...process.env, LLM_PROMPTS_TRIGGER: "hook" } });
 		const directories = new Set(stdout.split("\n").map((line) => line.trim()).filter((line) => path.isAbsolute(line)).map((file) => path.dirname(file)));
 		return Promise.all([...directories].map(topLevel));
 	} catch {

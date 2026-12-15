@@ -1,5 +1,5 @@
 // Adds each rule listed in conditional-rules.json when its load_when condition (env:, tool:, cwd: or ui:none, a headless session) holds or a read, grep, find, edit or write call touches a file matching its paths.
-// Config: conditional-rules.json and rules/ in the pi agent directory, written by llm-prompts install
+// Config: conditional-rules.json and rules/ in the pi agent directory, written by fai-prompts install
 // Env: PI_CONTEXT_CHILD (a pi-context handshake without `inherited` marks a cold delegate, which skips audience:main rules), PI_CONTEXT_HEADLESS (1 makes ui:none hold in a session with a UI)
 import fs from "node:fs";
 import os from "node:os";

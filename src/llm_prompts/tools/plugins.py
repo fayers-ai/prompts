@@ -297,7 +297,7 @@ def plugin_source_messages(plugin: dict[str, Any], fetch: bool = True) -> list[s
     name = str(plugin.get("name", ""))
     checkout = _checkout_dir(name)
     if not (checkout / ".git").is_dir():
-        return [f"[{name}] not cloned (run `llm-prompts update`)"]
+        return [f"[{name}] not cloned (run `fai-prompts update`)"]
 
     git_url = _extract_git_url(str(plugin.get("source", "")))
     if git_url is None:

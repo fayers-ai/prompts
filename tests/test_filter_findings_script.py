@@ -142,7 +142,7 @@ def test_scope_writes_a_scope_receipt(
     fake_subprocess: FakeSubprocess,
 ) -> None:
     _run(mod, capsys, "", "--scope")
-    assert fake_subprocess.matching("llm-prompts", "review-receipt", "scope")
+    assert fake_subprocess.matching("fai-prompts", "review-receipt", "scope")
 
 
 @pytest.mark.parametrize(
@@ -161,8 +161,8 @@ def test_an_empty_result_writes_a_clean_receipt(
     receipts: str,
 ) -> None:
     _run(mod, capsys, stdin)
-    assert fake_subprocess.matching("llm-prompts") == [
-        ["llm-prompts", "review-receipt", receipts]
+    assert fake_subprocess.matching("fai-prompts") == [
+        ["fai-prompts", "review-receipt", receipts]
     ]
 
 
@@ -181,8 +181,8 @@ def test_declining_every_finding_writes_a_declined_receipt(
     fake_subprocess: FakeSubprocess,
 ) -> None:
     _run(mod, capsys, '[{"severity": 2, "declined": "by design"}]')
-    assert fake_subprocess.matching("llm-prompts") == [
-        ["llm-prompts", "review-receipt", "declined"]
+    assert fake_subprocess.matching("fai-prompts") == [
+        ["fai-prompts", "review-receipt", "declined"]
     ]
 
 
@@ -200,7 +200,7 @@ def test_an_empty_list_after_findings_is_refused_with_a_message(
     capsys: pytest.CaptureFixture[str],
     fake_subprocess: FakeSubprocess,
 ) -> None:
-    fake_subprocess.on("llm-prompts", returncode=2)
+    fake_subprocess.on("fai-prompts", returncode=2)
     with (
         patch("sys.argv", ["filter_findings.py"]),
         patch("sys.stdin", io.StringIO("[]")),
@@ -218,7 +218,7 @@ def test_a_failed_receipt_write_keeps_the_output_and_notes_it(
     fake_subprocess: FakeSubprocess,
     failure: dict[str, Any],
 ) -> None:
-    fake_subprocess.on("llm-prompts", **failure)
+    fake_subprocess.on("fai-prompts", **failure)
     with (
         patch("sys.argv", ["filter_findings.py"]),
         patch("sys.stdin", io.StringIO("[]")),
@@ -235,7 +235,7 @@ def test_a_failed_receipt_write_shows_the_exit_code_and_stderr(
     capsys: pytest.CaptureFixture[str],
     fake_subprocess: FakeSubprocess,
 ) -> None:
-    fake_subprocess.on("llm-prompts", returncode=3, stderr="not a git repo")
+    fake_subprocess.on("fai-prompts", returncode=3, stderr="not a git repo")
     with (
         patch("sys.argv", ["filter_findings.py"]),
         patch("sys.stdin", io.StringIO("[]")),
@@ -250,5 +250,5 @@ def test_a_review_receipt_outside_a_repo_fails(
     fake_subprocess: FakeSubprocess,
 ) -> None:
     fake_subprocess.on("git", returncode=128)
-    with patch("sys.argv", ["llm-prompts", "review-receipt", "clean"]):
+    with patch("sys.argv", ["fai-prompts", "review-receipt", "clean"]):
         assert run_capturing_exit(cli.main) == 1

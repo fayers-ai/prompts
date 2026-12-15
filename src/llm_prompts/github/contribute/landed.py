@@ -61,7 +61,7 @@ def stale_main_warning(repo: Path, base: str) -> str | None:
         return None
     return (
         "warning: local main has commits already merged upstream that are not "
-        f"ancestors of {base} - fix with: llm-prompts update"
+        f"ancestors of {base} - fix with: fai-prompts update"
     )
 
 

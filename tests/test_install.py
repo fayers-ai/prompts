@@ -2807,7 +2807,7 @@ class TestGetSourceForManagedFile:
 
 @pytest.mark.usefixtures("fake_subprocess")
 class TestSkipFailingPrompt:
-    """End-to-end: a real `llm-prompts update` skips only the over-limit prompt."""
+    """End-to-end: a real `fai-prompts update` skips only the over-limit prompt."""
 
     _OVERSIZED_DESCRIPTION = "x" * (FINALS[AGENT_DESCRIPTION_CHARS] + 50)
     _SHORT_DESCRIPTION = "A short synthetic agent description."
@@ -3368,7 +3368,7 @@ class TestPiVersionDrift:
         assert err == (
             "[-] [pi] ~/.pi/agent/bin/pi (1.0.0) runs instead of the managed pi "
             "(1.2.0, wants 1.2.1). Put ~/.pi/agent/npm/node_modules/.bin first "
-            "on PATH, then rerun llm-prompts update.\n"
+            "on PATH, then rerun fai-prompts update.\n"
         )
         assert not re.search(r"#\d", err)
 

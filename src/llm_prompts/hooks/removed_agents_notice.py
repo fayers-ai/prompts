@@ -28,7 +28,7 @@ class RemovedAgentsNotice(HooksPlugin):
 
         manifest = read_manifest()
         commands = [
-            f"llm-prompts uninstall {n}" for n in REMOVED_AGENTS if n in manifest
+            f"fai-prompts uninstall {n}" for n in REMOVED_AGENTS if n in manifest
         ]
         if not commands:
             return None

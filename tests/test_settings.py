@@ -21,7 +21,7 @@ def _no_tool_exports(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _run(monkeypatch: pytest.MonkeyPatch, *args: str) -> int | str | None:
-    monkeypatch.setattr(sys, "argv", ["llm-prompts", "settings", *args])
+    monkeypatch.setattr(sys, "argv", ["fai-prompts", "settings", *args])
     return run_capturing_exit(main)
 
 
@@ -405,9 +405,9 @@ def test_in_a_terminal_invalid_toml_exits_without_the_editor(
 @pytest.mark.parametrize(
     ("changed", "commands"),
     [
-        ({"tools"}, [["llm-prompts", "setup"], ["llm-prompts", "update"]]),
-        ({"plugins"}, [["llm-prompts", "update"]]),
-        ({"tools", "plugins"}, [["llm-prompts", "setup"], ["llm-prompts", "update"]]),
+        ({"tools"}, [["fai-prompts", "setup"], ["fai-prompts", "update"]]),
+        ({"plugins"}, [["fai-prompts", "update"]]),
+        ({"tools", "plugins"}, [["fai-prompts", "setup"], ["fai-prompts", "update"]]),
     ],
 )
 def test_saving_changed_tools_or_plugins_installs_them(
@@ -431,7 +431,7 @@ def test_saving_changed_tools_or_plugins_installs_them(
 
     assert fake_subprocess.commands == commands
     assert capsys.readouterr().out == "".join(
-        f"Ran `llm-prompts {argv[1]}`.\n" for argv in commands
+        f"Ran `fai-prompts {argv[1]}`.\n" for argv in commands
     )
 
 
@@ -448,13 +448,13 @@ def test_a_failed_install_after_saving_exits_with_an_error(
 
     monkeypatch.setattr("llm_prompts.config.settings._has_terminal", lambda: True)
     monkeypatch.setattr(SettingsApp, "run", saved)
-    fake_subprocess.on("llm-prompts", "setup", returncode=1)
+    fake_subprocess.on("fai-prompts", "setup", returncode=1)
 
     result = _run(monkeypatch)
 
     assert isinstance(result, str)
-    assert "`llm-prompts setup` failed" in result
-    assert fake_subprocess.commands == [["llm-prompts", "setup"]]
+    assert "`fai-prompts setup` failed" in result
+    assert fake_subprocess.commands == [["fai-prompts", "setup"]]
 
 
 @pytest.mark.real_io

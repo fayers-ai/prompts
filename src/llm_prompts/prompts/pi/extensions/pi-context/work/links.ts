@@ -121,12 +121,12 @@ const PR_EVENTS: [string, (fields: Fields) => boolean][] = [
 
 const listed = (name: string, value = "") => value.split(",").filter(Boolean).map((item) => `${name} ${item}`);
 
-/** Runs one `llm-prompts watch --timeout 0` call and adds each line it printed to `states`. Returns whether it ended in error, other than its timeout. */
+/** Runs one `fai-prompts watch --timeout 0` call and adds each line it printed to `states`. Returns whether it ended in error, other than its timeout. */
 async function watchRefs(source: string, args: string[], refs: string[], states: Map<string, Fields>, signal?: AbortSignal): Promise<boolean> {
 	let stdout = "";
 	let failed = false;
 	try {
-		({ stdout } = await runner.execFile("llm-prompts", ["watch", source, ...refs, "--follow", ...args, "--timeout", "0", "--json"], { timeout: WATCH_TIMEOUT_MS, maxBuffer: WATCH_MAX_BUFFER_BYTES, signal }));
+		({ stdout } = await runner.execFile("fai-prompts", ["watch", source, ...refs, "--follow", ...args, "--timeout", "0", "--json"], { timeout: WATCH_TIMEOUT_MS, maxBuffer: WATCH_MAX_BUFFER_BYTES, signal }));
 	} catch (error) {
 		const { stdout: printed, code } = error as { stdout?: string; code?: unknown };
 		stdout = printed ?? "";
@@ -154,10 +154,10 @@ type GithubSource = LinkSource & {
 	stream(refs: string[], onFields: (ref: string, fields: Fields) => void, onFail: () => void, signal: AbortSignal, since?: string): void;
 };
 
-/** Runs `llm-prompts watch` with `args` until `signal` aborts, calling `onFields` with each line it prints. A watch that ends in error starts again after a backoff. One that ends cleanly, as it does once every ref reached a terminal state, does not. */
+/** Runs `fai-prompts watch` with `args` until `signal` aborts, calling `onFields` with each line it prints. A watch that ends in error starts again after a backoff. One that ends cleanly, as it does once every ref reached a terminal state, does not. */
 function follow(args: string[], source: string, onFields: (ref: string, fields: Fields) => void, onFail: () => void, signal: AbortSignal, retry = retryMs()): void {
 	if (signal.aborted) return;
-	const child = runner.spawn("llm-prompts", args, { signal, stdio: ["ignore", "pipe", "ignore"] });
+	const child = runner.spawn("fai-prompts", args, { signal, stdio: ["ignore", "pipe", "ignore"] });
 	child.unref();
 	(child.stdout as unknown as { unref(): void }).unref();
 	let buffer = "";
@@ -185,7 +185,7 @@ function follow(args: string[], source: string, onFields: (ref: string, fields: 
 	child.on("close", (code) => end(code !== 0));
 }
 
-/** A GitHub link source for any repo, reading through `llm-prompts watch <source> --until <until>`, with `--since` where `since` is set, and streaming changes to `fields`. */
+/** A GitHub link source for any repo, reading through `fai-prompts watch <source> --until <until>`, with `--since` where `since` is set, and streaming changes to `fields`. */
 const github = (kind: string, path: string, source: string, until: string, fields: string[], since = false): Omit<GithubSource, "state" | "events"> => {
 	const sinceArgs = (time?: string) => (since && time ? ["--since", time] : []);
 	return {

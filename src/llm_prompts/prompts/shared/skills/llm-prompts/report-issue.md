@@ -5,7 +5,7 @@ Feature requests and ideas: `{{SKILL_DIR}}/request.md`.
 ## Target repo
 
 - MUST pick the repo where the faulty behaviour lives:
-  - `llm-prompts` - rules, skills, workflows, agents, installer, `llm-prompts` CLI.
+  - `fai-prompts` - rules, skills, workflows, agents, installer, `fai-prompts` CLI.
   - `cline-hooks` - hook plugins, hook-emitted blocks and notes.
   - `mcp-memory` - memory server, memory tools, memory CLI.
 {% include "shared/includes/issue-repo.md" %}

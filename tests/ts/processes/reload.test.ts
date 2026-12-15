@@ -17,7 +17,7 @@ function makeBus() {
 const watcher = {
 	id: "p1",
 	name: "ci-watch",
-	command: "llm-prompts watch gh-pr 12 --until ci",
+	command: "fai-prompts watch gh-pr 12 --until ci",
 	cwd: "/work/repo",
 	status: "running",
 	wake: { exitAttention: { success: "turn", failure: "turn", killed: "context" }, watches: [{ pattern: "ci=", mode: "literal", stream: "both", repeat: false, on: "turn", fired: false }] },
@@ -49,7 +49,7 @@ test("a reload records the live processes and the next session asks the model to
 	const [[message, options]] = next.pi.sentMessages as [[{ customType: string; content: string }, { triggerTurn: boolean }]];
 	assert.equal(message.customType, "processes-reload");
 	assert.match(message.content, /ci-watch/);
-	assert.match(message.content, /llm-prompts watch gh-pr 12 --until ci/);
+	assert.match(message.content, /fai-prompts watch gh-pr 12 --until ci/);
 	assert.match(message.content, /\/work\/repo/);
 	assert.match(message.content, /"onSuccess":"turn"/);
 	assert.match(message.content, /"pattern":"ci="/);

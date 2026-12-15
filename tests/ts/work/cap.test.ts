@@ -26,7 +26,7 @@ test("the panel renders after a reload makes the captured context stale", async 
 test("concurrent adds both persist and both count toward the cap", async () => {
 	const bin = tempDir("work-cap-bin");
 	fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\nsleep 0.2\necho "https://github.com/acme/widgets/issues/${2##*/}"\n', { mode: 0o755 });
-	fs.writeFileSync(path.join(bin, "llm-prompts"), "#!/bin/sh\nexit 124\n", { mode: 0o755 });
+	fs.writeFileSync(path.join(bin, "fai-prompts"), "#!/bin/sh\nexit 124\n", { mode: 0o755 });
 	const restore = process.env.PATH;
 	process.env.PATH = `${bin}${path.delimiter}${restore}`;
 	try {

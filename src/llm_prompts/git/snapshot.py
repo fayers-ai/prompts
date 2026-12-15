@@ -65,7 +65,7 @@ def read_ref_state(repo: Path) -> tuple[dict[str, str], dict[str, str]]:
 
 
 def read_refs(repo: Path) -> dict[str, str]:
-    """Return the sha of every local branch, ``llm-prompts`` ref and remote-tracking branch of origin and upstream, by full ref name."""
+    """Return the sha of every local branch, ``fai-prompts`` ref and remote-tracking branch of origin and upstream, by full ref name."""
     return read_ref_state(repo)[0]
 
 

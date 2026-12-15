@@ -3679,7 +3679,7 @@ def _previous_pi_bundle_files(
 
 
 def _kiro_resources() -> list[str]:
-    """Return the resource URIs that llm-prompts installs for Kiro.
+    """Return the resource URIs that fai-prompts installs for Kiro.
 
     Returns:
         List of resource URI strings for steering files and skills.
@@ -3884,7 +3884,7 @@ def _install_pi_extensions(
     Args:
         source_dirs: Candidate ``pi/extensions`` directories, core first, then overlays.
         dest_dir: pi's extensions directory.
-        previous_files: File paths llm-prompts installed for pi last time.
+        previous_files: File paths fai-prompts installed for pi last time.
 
     Returns:
         Installed file paths; a later source wins on a filename collision.
@@ -3984,7 +3984,7 @@ def _install_claude_mods(
     Args:
         source_dirs: Candidate ``claude-code/mods`` directories, core first, then overlays.
         skills_dir: Claude Code's skills directory.
-        previous_files: File paths llm-prompts installed for Claude Code last time.
+        previous_files: File paths fai-prompts installed for Claude Code last time.
         core_dir: The shared modules, copied into each plugin as ``core``.
         claimed: Names of the skills installed into ``skills_dir`` this run.
 
@@ -4406,7 +4406,7 @@ def _sync_pi_version(sources: Iterable[str]) -> None:
             "warn",
             f"[pi] {tilde(launcher)} ({path_version}) runs instead of the managed pi "
             f"({npm_version}{wants}). Put {tilde(npm_bin)} first on PATH, then rerun "
-            "llm-prompts update.",
+            "fai-prompts update.",
         )
         return
     installed = _running_pi_version()
@@ -4610,10 +4610,10 @@ def _install_pi_packages(
 
 
 def _remove_owned_pi_packages(owned: set[str], wanted: set[str]) -> set[str]:
-    """Run ``pi remove`` for each package llm-prompts installed and no longer declares.
+    """Run ``pi remove`` for each package fai-prompts installed and no longer declares.
 
     Args:
-        owned: Package names llm-prompts installed.
+        owned: Package names fai-prompts installed.
         wanted: Package names llm-prompts now declares.
 
     Returns:
@@ -5004,7 +5004,7 @@ def try_install_hooks_pi() -> bool:
 
 
 def try_allow_update_claude_code() -> None:
-    """Add Bash(llm-prompts update *) to Claude Code permissions.allow."""
+    """Add Bash(fai-prompts update *) to Claude Code permissions.allow."""
     import json
 
     settings_path = user_home() / ".claude" / "settings.json"
@@ -5014,13 +5014,13 @@ def try_allow_update_claude_code() -> None:
     if settings is None:
         return
     allow = settings["permissions"].setdefault("allow", [])
-    rule = "Bash(llm-prompts update *)"
+    rule = "Bash(fai-prompts update *)"
     if rule not in allow:
         allow.append(rule)
         settings_path.write_text(
             json.dumps(settings, indent=2) + "\n", encoding="utf-8"
         )
-        log("success", "Added Bash(llm-prompts update *) to Claude Code permissions.")
+        log("success", "Added Bash(fai-prompts update *) to Claude Code permissions.")
 
 
 def _memory_service_exists() -> bool:
@@ -5220,7 +5220,7 @@ def _unpatch_kiro_agent_config(agent_config_path: str) -> None:
 
 
 def _disallow_update_claude_code() -> None:
-    """Remove Bash(llm-prompts update *) from Claude Code permissions.allow."""
+    """Remove Bash(fai-prompts update *) from Claude Code permissions.allow."""
     settings_path = user_home() / ".claude" / "settings.json"
     if not settings_path.exists():
         return
@@ -5228,7 +5228,7 @@ def _disallow_update_claude_code() -> None:
     if settings is None:
         return
     allow = settings["permissions"].get("allow", [])
-    rule = "Bash(llm-prompts update *)"
+    rule = "Bash(fai-prompts update *)"
     if rule in allow:
         allow.remove(rule)
         settings_path.write_text(
@@ -5236,7 +5236,7 @@ def _disallow_update_claude_code() -> None:
         )
         log(
             "success",
-            "Removed Bash(llm-prompts update *) from Claude Code permissions.",
+            "Removed Bash(fai-prompts update *) from Claude Code permissions.",
         )
 
 
@@ -5534,7 +5534,7 @@ def _install_extension_only(
 
     The write happens only where ``only`` is the source an install would use,
     judged by the running env's overlays and the installed env's, and the
-    destination is an extension llm-prompts installed. Anything else is refused.
+    destination is an extension fai-prompts installed. Anything else is refused.
     """
     name = only.name
 
@@ -5554,8 +5554,8 @@ def _install_extension_only(
     with contextlib.suppress(ExitReason, KeyError, IndexError):
         if _extract_git_url(str(_load_config()[0]["source"])):
             return refuse(
-                "the llm-prompts source is a git URL. "
-                "Run `llm-prompts update` to move it to a clone."
+                "the fai-prompts source is a git URL. "
+                "Run `fai-prompts update` to move it to a clone."
             )
     installed_overlays = _installed_overlay_paths()
     if installed_overlays is None:
@@ -5694,7 +5694,7 @@ def main(
             log(
                 "warn",
                 "Installing anyway as these changed in this update; run "
-                "`llm-prompts dev check` once they pass.",
+                "`fai-prompts dev check` once they pass.",
             )
         for line in parked_state_lines(size_result.artifacts):
             log("debug", line)
@@ -6189,9 +6189,9 @@ def main(
 
 
 def get_managed_dirs() -> list[Path]:
-    """Return directories managed by llm-prompts installation.
+    """Return directories managed by fai-prompts installation.
 
-    These are directories where ``llm-prompts install`` writes files.
+    These are directories where ``fai-prompts install`` writes files.
     External tools can use this to guard against direct edits.
 
     Returns:

@@ -18,7 +18,8 @@ _TOKEN_KINDS = ("input", "output", "cache_write")
 _FORK_TOOLS = ("fork", "fork_resume", "fork_steer", "fork_cancel")
 _SHELL_BINARIES = (
     *("git", "gh", "uv", "just", "pnpm", "npm", "node", "python", "pytest", "ruff"),
-    *("llm-prompts", "rg", "grep", "find", "ls", "cat", "jq", "sleep", "docker"),
+    *("fai-prompts", "llm-prompts", "rg", "grep", "find", "ls", "cat", "jq"),
+    *("sleep", "docker"),
     *("make", "cargo", "go", "curl", "mkdir", "rm", "cp", "mv", "cd", "echo", "sed"),
 )
 _OTHER = "other"

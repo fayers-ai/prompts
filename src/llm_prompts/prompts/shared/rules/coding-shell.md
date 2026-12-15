@@ -31,7 +31,7 @@ roles: lead, reasoner, worker, surveyor, reviewer
 {% else %}
   Run long commands in the foreground with an explicit `timeout`.
 {% endif %}
-- To wait for an external event (PR, CI or command output), a lead MUST run `llm-prompts watch` per the `lead` skill's `watch.md`, read before the first watch, not a `sleep` poll.
+- To wait for an external event (PR, CI or command output), a lead MUST run `fai-prompts watch` per the `lead` skill's `watch.md`, read before the first watch, not a `sleep` poll.
   Kinds and `--until` aliases: `cmd` ok, update. `gh-issue` closed, comments, update, labels. `gh-triage` update, issue.
   `gh-pr` merged, ci, ci=failure, ready, approval, stuck, update, comments, conflicts, blocked, merge_blocked, stalled, missing_checks, unqueued, dequeued.
   MUST NOT use `gh pr checks --watch` or loop `gh pr view`/`gh pr list`.

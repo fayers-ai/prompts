@@ -285,7 +285,7 @@ class TestInstallAndUninstall:
     ) -> None:
         core = _defaults(tmp_path / "core", allow=["Bash(ls *)"])
         _write_settings(
-            home, {"permissions": {"allow": ["Bash(llm-prompts update *)"]}}
+            home, {"permissions": {"allow": ["Bash(fai-prompts update *)"]}}
         )
         calls: list[object] = []
 
@@ -359,7 +359,7 @@ class TestInstallAndUninstall:
                 home,
                 {
                     "permissions": {
-                        "allow": ["Bash(ls *)", "Bash(llm-prompts update *)"]
+                        "allow": ["Bash(ls *)", "Bash(fai-prompts update *)"]
                     }
                 },
             )

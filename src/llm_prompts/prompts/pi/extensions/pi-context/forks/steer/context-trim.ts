@@ -1,5 +1,5 @@
 // Steers a fork when its context reaches a limit, and again each trim step it grows after, to rewind its finished detours so a later fork_resume can start warm.
-// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `trimStepTokens` from `trim_step_tokens` under `[tuning]` in config.toml
+// Config: pi-context/forks.json in the pi agent directory, written by fai-prompts install: `trimStepTokens` from `trim_step_tokens` under `[tuning]` in config.toml
 import type { Watchable } from "../../live-view.ts";
 import { installedSetting } from "../../installed.ts";
 import { isLive, type ForkMode, type Registry } from "../../registry.ts";

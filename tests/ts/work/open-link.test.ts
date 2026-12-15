@@ -21,7 +21,7 @@ describe("work open link", () => {
 		const { work, ext, ctx, agentDir } = await load();
 		await work({ action: "add", key: "a", text: "fix a" });
 		await work({ action: "add", key: "b", text: "fix b" });
-		await opened(ext, ctx, "llm-prompts contribute open --repo o/r --why x", "#42: opened as a draft\n");
+		await opened(ext, ctx, "fai-prompts contribute open --repo o/r --why x", "#42: opened as a draft\n");
 		assert.deepEqual(linksOf(agentDir, "a"), []);
 	});
 });

@@ -51,8 +51,8 @@ _OWN_PACKAGE = telemetry_core.OWN
 TEST_TIMEOUT = 600
 
 _DEFAULT_CONFIG = """\
-# llm-prompts setup configuration
-# Run `llm-prompts setup` to install all tools into one shared environment.
+# fai-prompts setup configuration
+# Run `fai-prompts setup` to install all tools into one shared environment.
 
 # Each [[tools]] entry is a package to install.
 # `source` is a local path (~/git/pkg or /abs/path), installed from the checkout.
@@ -62,14 +62,14 @@ _DEFAULT_CONFIG = """\
 # A clone follows its latest stable release tag (vX.Y.Z). Set `ref = "main"`
 # (a branch, tag or commit) on an entry to follow that instead.
 #
-# A local-path entry can set `test = "just test"`. `llm-prompts update` runs it in
+# A local-path entry can set `test = "just test"`. `fai-prompts update` runs it in
 # the checkout after rebasing or replaying local commits or changing main by copying
 # recorded worktrees, and only warns if it fails.
 #
 # The first entry owns the environment; the others are installed alongside it.
 # Each tool's commands are taken from its pyproject.toml scripts.
 #
-# Agent sessions run `llm-prompts update` in the background when updates exist.
+# Agent sessions run `fai-prompts update` in the background when updates exist.
 # Add `[update]` with `auto = false` to turn that off.
 
 """
@@ -845,7 +845,7 @@ def _repair_unstartable(env: SharedEnv) -> bool:
         print(
             f"[{env.name}] Still cannot start: {problem}\n"
             "A configured tool source may be out of date. "
-            "Update every source checkout, then rerun `llm-prompts update`.",
+            "Update every source checkout, then rerun `fai-prompts update`.",
             file=sys.stderr,
         )
         raise ExitReason("tool_unstartable", kind=exception_type(problem))
@@ -1043,7 +1043,7 @@ def _load_config(config: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     if not config_path().exists():
         print(
             f"Config not found at {config_path()}\n"
-            f"Run `llm-prompts setup --init` to create one.",
+            f"Run `fai-prompts setup --init` to create one.",
             file=sys.stderr,
         )
         raise ExitReason("config_missing")
@@ -1125,7 +1125,7 @@ def init_config() -> None:
     config_path().parent.mkdir(parents=True, exist_ok=True)
     config_path().write_text(_default_config(), encoding="utf-8")
     print(f"Created {config_path()}")
-    print("Edit it to add your tools and overlay paths, then run `llm-prompts setup`.")
+    print("Edit it to add your tools and overlay paths, then run `fai-prompts setup`.")
 
 
 def _run_install(env: SharedEnv, held: dict[str, Reason] | None = None) -> bool:

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.real_io
 
-SYNC = "llm-prompts contribute sync"
+SYNC = "fai-prompts contribute sync"
 
 
 def _block(tmp_path: Path, remote: str) -> str:

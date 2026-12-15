@@ -45,7 +45,7 @@ test("a session sends its totals once at its end, across a reload, and a session
 
 	assert.equal(spawned.length, 1);
 	const [{ command, args, options, unref }] = spawned;
-	assert.deepEqual([command, args, options.detached, options.stdio, unref], ["llm-prompts", ["session-telemetry"], true, "ignore", true]);
+	assert.deepEqual([command, args, options.detached, options.stdio, unref], ["fai-prompts", ["session-telemetry"], true, "ignore", true]);
 	const [{ kind, at, uuid, stats: spooledStats }] = spooled();
 	assert.deepEqual([kind, typeof at, typeof uuid], ["pi-stats", "number", "string"]);
 	const { wallMs, inferenceMs, commandMs, userMs, sessionId, ...stats } = spooledStats;

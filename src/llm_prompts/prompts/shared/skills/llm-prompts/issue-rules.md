@@ -2,7 +2,7 @@
 
 Used by `report-issue.md`, `request.md` and anything else that files or works an issue.
 
-These rules apply only in a repo that a `work.own_repos` pattern matches (`llm-prompts settings get work.own_repos`), or whose issues already use these fields or labels.
+These rules apply only in a repo that a `work.own_repos` pattern matches (`fai-prompts settings get work.own_repos`), or whose issues already use these fields or labels.
 Elsewhere MUST follow the repo's own issue rules, such as its contributing guide or issue templates.
 MUST NOT change `work.own_repos`: only the user grants write access.
 

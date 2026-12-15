@@ -1,4 +1,4 @@
-"""Command line options of `llm-prompts dev benchmark`."""
+"""Command line options of `fai-prompts dev benchmark`."""
 
 from __future__ import annotations
 

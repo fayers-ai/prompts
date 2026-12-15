@@ -4,7 +4,7 @@ See the [org contributing guide](https://github.com/fayers-ai/.github/blob/main/
 
 ## Review labels
 
-Each PR needs a `review:*` label, which `llm-prompts contribute ready --tier` sets. Each tier is described in the [ci README](https://github.com/fayers-ai/ci#blocked-prs). The owner approves a PR by commenting `approved`.
+Each PR needs a `review:*` label, which `fai-prompts contribute ready --tier` sets. Each tier is described in the [ci README](https://github.com/fayers-ai/ci#blocked-prs). The owner approves a PR by commenting `approved`.
 
 ## Prompt change checklist
 

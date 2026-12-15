@@ -9,7 +9,7 @@ const HOLD_MS = 100;
 type Fail = Error & { stdout: string; stderr: string; code: number };
 
 /**
- * Stands in for the `llm-prompts watch` and `gh` processes the link reads run, with the state a test sets as files in `dir`:
+ * Stands in for the `fai-prompts watch` and `gh` processes the link reads run, with the state a test sets as files in `dir`:
  * lines.jsonl (what a watch prints for its refs), rc, broken, flaky, missing, quiet, down, kinds and repo-names.
  * It logs each call to calls.log, streams.log and gh.log. `hold()` stops a read for HOLD_MS, or until the `release` it returns is called. `poke()` makes each running stream print the lines of its refs that changed.
  */

@@ -32,7 +32,7 @@ REAPPLY_INSTRUCTION = (
     " holds) or `git stash drop <stash>`, then the rest of the command. Where"
     " `git stash apply --index` reports conflicts in the index, rerun it without"
     " `--index`. Where it reports that a file already exists, move that file aside,"
-    " rerun it, then merge the moved file back in. Then rerun `llm-prompts update`."
+    " rerun it, then merge the moved file back in. Then rerun `fai-prompts update`."
     " Ask the user only where a resolution needs their judgment."
 )
 
@@ -50,16 +50,16 @@ def reinstall_failure_note(
 ) -> str:
     """Return the note for a failed auto-reinstall, naming the error or exit code and its output."""
     if isinstance(error, FileNotFoundError):
-        return "Failed to auto-reinstall prompt files: llm-prompts was not found"
+        return "Failed to auto-reinstall prompt files: fai-prompts was not found"
     if error is not None:
         return (
             "Failed to auto-reinstall prompt files:"
-            " llm-prompts update timed out after 30 seconds"
+            " fai-prompts update timed out after 30 seconds"
         )
     output = stderr.strip() or stdout.strip()
     if stderr.strip():
         return f"Failed to auto-reinstall prompt files:\n{output}"
-    note = f"Failed to auto-reinstall prompt files: llm-prompts update exited with {returncode}"
+    note = f"Failed to auto-reinstall prompt files: fai-prompts update exited with {returncode}"
     return f"{note}:\n{output}" if output else note
 
 
@@ -90,5 +90,5 @@ def full_update_note(paths: list[Path]) -> str:
     names = ", ".join(path.name for path in paths)
     return (
         f"Changed prompt files need a full update ({names})."
-        " Run `llm-prompts update` to apply them."
+        " Run `fai-prompts update` to apply them."
     )

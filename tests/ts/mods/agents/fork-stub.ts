@@ -11,7 +11,7 @@ export async function load(repo: string, files: Record<string, string> = {}, now
 	const sent: any[] = [];
 	const called: any[] = [];
 	const run = (argv: string[], { cwd }: { cwd: string }) =>
-		argv[0] === "llm-prompts" ? Promise.resolve({ exitCode: 0, stdout: branchTypes, stderr: "" }) : new Promise((resolve) => execFile(argv[0], argv.slice(1), { cwd }, (error, stdout, stderr) => resolve({ exitCode: error ? 1 : 0, stdout, stderr })));
+		argv[0] === "fai-prompts" ? Promise.resolve({ exitCode: 0, stdout: branchTypes, stderr: "" }) : new Promise((resolve) => execFile(argv[0], argv.slice(1), { cwd }, (error, stdout, stderr) => resolve({ exitCode: error ? 1 : 0, stdout, stderr })));
 	const $ = {
 		tool: { register: async () => {}, call: async (request: any) => (called.push(request), {}) },
 		command: { register: async () => {} },

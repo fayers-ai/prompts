@@ -288,7 +288,7 @@ export class Background {
 		return writer ? `\n${staffLine(writer, capacity!.queuedAsks?.() ?? [])}` : "";
 	}
 
-	/** One line per live fork whose turns passed a further multiple of `turnLimit` (0 for none), or that ran `intervalMs` (0 for none) since it started or was last noted, with its turns, last tool call and slowest finished steps. A queued fork, or one with an `llm-prompts watch` call still running, is skipped. Undefined when none. */
+	/** One line per live fork whose turns passed a further multiple of `turnLimit` (0 for none), or that ran `intervalMs` (0 for none) since it started or was last noted, with its turns, last tool call and slowest finished steps. A queued fork, or one with an `fai-prompts watch` call still running, is skipped. Undefined when none. */
 	checkIns(intervalMs: number, turnLimit: number, now = Date.now()): string | undefined {
 		const live = this.registry.live();
 		for (const id of this.checkedIn.keys()) if (!live.some((run) => run.id === id)) this.checkedIn.delete(id);

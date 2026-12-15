@@ -424,7 +424,7 @@ class _ScopedFake:
 
 
 def run_cli(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int | None:
-    """Run ``llm-prompts watch`` with ``argv``."""
+    """Run ``fai-prompts watch`` with ``argv``."""
     monkeypatch.setattr(sys, "argv", ["llm-prompts", "watch", *argv])
     return cli.main()
 
@@ -1340,5 +1340,10 @@ PI_FORK_DEFAULTS = {
     "afkTargetForks": 10,
     "cacheMissTokens": 20_000,
     "bytesPerToken": 2.5,
+    "compactTurns": 300,
+    "compactMinutes": 120,
+    "cacheCompactTokens": 150000,
+    "cacheCompactMinutes": 0,
+    "compactTokens": 300000,
 }
-"""The ``forks.json`` values of the ``[context]`` and ``[tuning]`` defaults, and the bytes-per-token ratio."""
+"""The ``forks.json`` values of the ``[context]`` and ``[tuning]`` defaults, the bytes-per-token ratio and the compaction limits."""

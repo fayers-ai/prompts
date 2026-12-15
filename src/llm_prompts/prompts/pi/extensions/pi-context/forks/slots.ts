@@ -1,5 +1,5 @@
 // Lets a capped number of forks run at once across a root session and its delegates, in order of priority and prompt cache deadline, and holds normal and low forks while the machine load is high.
-// Config: pi-context/forks.json in the pi agent directory, written by llm-prompts install: `maxLoadPerCore` from `max_load_per_core` under `[tuning]` in config.toml (the load per core over which only urgent jobs start, default 1.5)
+// Config: pi-context/forks.json in the pi agent directory, written by fai-prompts install: `maxLoadPerCore` from `max_load_per_core` under `[tuning]` in config.toml (the load per core over which only urgent jobs start, default 1.5)
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";

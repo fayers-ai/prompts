@@ -1,4 +1,4 @@
-"""Run ``llm-prompts update`` in the background at session start, when it is safe to."""
+"""Run ``fai-prompts update`` in the background at session start, when it is safe to."""
 
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ _CHECKOUT_LOCKS = get_data_dir() / "checkout-locks.json"
 LOCK_FD_ENV = "LLM_PROMPTS_UPDATE_LOCK_FD"
 UPSTREAM_ENV = "LLM_PROMPTS_UPDATE_UPSTREAM"
 UPDATED_EXCEPT = "Updated except: "
-UPDATE_RUNNING = "Another llm-prompts update is running. Rerun once it finishes."
-UPDATE_CHECKING = "An llm-prompts update check is running. Rerun in a few seconds."
+UPDATE_RUNNING = "Another fai-prompts update is running. Rerun once it finishes."
+UPDATE_CHECKING = "An fai-prompts update check is running. Rerun in a few seconds."
 _CHECK_MARKER = "check"
 _SUCCESS_REASON = "All tools installed successfully."
 LOCK_WAIT_SECONDS = 120
@@ -287,7 +287,7 @@ def _fingerprint() -> str:
 
 
 def run(hold: Sequence[str] = ()) -> None:
-    """Run ``llm-prompts update --auto`` once, logging its output and recording a failure.
+    """Run ``fai-prompts update --auto`` once, logging its output and recording a failure.
 
     Reports what stopped it when it does not run, and logs the exit status of a failed run.
     A run killed by a signal records the signal as the failure reason.

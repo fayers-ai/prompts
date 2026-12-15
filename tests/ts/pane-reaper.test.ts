@@ -45,7 +45,7 @@ function run(command: string, args: string[], cwd?: string): string {
 		if (world.gh === undefined) throw new Error("gh failed");
 		return world.gh;
 	}
-	if (command === "llm-prompts") {
+	if (command === "fai-prompts") {
 		if (world.sources === undefined) throw new Error("llm-prompts failed");
 		return world.sources;
 	}
@@ -106,7 +106,7 @@ const execFile = Object.assign(() => {}, {
 	[promisify.custom]: async (command: string, args: string[], options: { cwd?: string; maxBuffer?: number; env?: NodeJS.ProcessEnv }) => {
 		if (command === "git" && args[0] === "status") statusLocks.push(options.env?.GIT_OPTIONAL_LOCKS);
 		if (command === "git") gitCommands.push(args[0]);
-		if (command === "llm-prompts") sourceTriggers.push(options.env?.LLM_PROMPTS_TRIGGER);
+		if (command === "fai-prompts") sourceTriggers.push(options.env?.LLM_PROMPTS_TRIGGER);
 		const stdout = run(command, args, options.cwd);
 		if (stdout.length > (options.maxBuffer ?? NODE_DEFAULT_MAX_BUFFER)) throw new RangeError("stdout maxBuffer length exceeded");
 		return { stdout, stderr: "" };

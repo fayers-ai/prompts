@@ -40,8 +40,8 @@ class TestRemovedAgentsNotice:
         assert result is not None
         (user_note,) = result.user_notes
         note = user_note.user_text
-        assert "llm-prompts uninstall cline" in note
-        assert "llm-prompts uninstall copilot" in note
+        assert "fai-prompts uninstall cline" in note
+        assert "fai-prompts uninstall copilot" in note
         assert "uninstall pi" not in note
 
     def test_says_what_it_means_and_leaves_the_model_context_alone(self) -> None:
