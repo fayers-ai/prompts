@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -80,7 +80,7 @@ test("concurrent retention recovers a dead or uninitialized owner's lock without
 	try {
 		const lock = path.join(dir, "sessions", "pi-context", ".usage-lock");
 		fs.mkdirSync(lock, { recursive: true });
-		const deadPid = execFileSync(process.execPath, ["-p", "process.pid"], { encoding: "utf8" }).trim();
+		const deadPid = spawnSync(process.execPath, ["-e", ""]).pid;
 		fs.writeFileSync(path.join(lock, `${deadPid}-00000000-0000-0000-0000-000000000000`), "");
 		const sources = ["first", "second"].map((name) => {
 			const file = path.join(dir, `${name}.jsonl`);
