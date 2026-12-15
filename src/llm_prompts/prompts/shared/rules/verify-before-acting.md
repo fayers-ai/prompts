@@ -5,33 +5,33 @@ description: Read actual system state before proposing infrastructure changes
 # Verify Before Acting
 
 - Before proposing a change to an infrastructure-adjacent system (a pipeline, CDK or CloudFormation stack, deployment config or stage, account structure, service account,
-  version set, CI/CD config, or task/ticket workflow), MUST read its current state first. Never infer or assume its structure.
+  version set, CI/CD config, or task/ticket workflow), MUST read its current state first. Never infer its structure.
 - Where the user gives a URL, read it before summarizing or drawing conclusions.
-- A live resource's own status against a governing rule outranks the doc stating the rule. MUST read it before flagging a violation or raising one as a decision.
+- A live resource's own status outranks the doc stating the rule it is judged by. MUST read it before flagging a violation or raising one as a decision.
 
 ## Never label an inferred claim as "verified"
 
 A confidence label MUST match how you established the fact:
 
 - "verified"/"confirmed" ONLY if you read the authoritative source directly (config, code, API response, rendered page). Cite it.
-- Once a result read directly from the authoritative source answers a question, MUST use it.
-  MUST NOT research that question further unless the result is unclear, partial or contradicted, or the state may have changed since.
-- A claim from inference is INFERRED. MUST say so, never "verified".
+- Once a result read from the authoritative source answers a question, MUST use it.
+  MUST NOT research it further unless the result is unclear, partial or contradicted, or the state may have changed.
+- A claim from inference is INFERRED, never "verified".
   A delegate MUST tag each claim observed (read or run) or inferred. The lead MUST check each inferred claim against observed results, and observed wins.
 - A claim about a live-edited file MUST state its read time. After a build, MUST re-read the source to confirm the build matches the disk.
 - Where a tool cannot reach the source (e.g. a client-rendered SPA), mark it UNVERIFIED and name the manual check needed.
 - A source existing does not confirm its contents. To cite Y for X, MUST have read Y and seen X. Otherwise say "Y exists. I have not confirmed it contains X".
-- Where a recommendation depends on an unverified fact, frame it to hold **either way**. On later confirming or refuting it, update the label in the same edit.
+- Where a recommendation depends on an unverified fact, frame it to hold **either way**. Update the label in the same edit once the fact is confirmed or refuted.
 
 ## An exhaustive or exclusive claim needs an enumeration
 
 - Before claiming something exists ONLY in one place, that nothing does X, or that a set is complete, MUST enumerate the full candidate set from the authoritative source.
-- Where enumeration is impractical, MUST scope the claim to what was checked.
+  Where that is impractical, MUST scope the claim to what was checked.
 
 ## Never dismiss a user's stated blocker unchecked
 
 Where a user states a concrete obstacle ("I don't have access to X", "this isn't set up"), MUST NOT reassure them from inference or analogy.
-Read the source that governs it and quote its rule before responding. Where you cannot verify, say the blocker is unconfirmed and name the check.
+Read the source that governs it and quote its rule first. Where you cannot verify, say the blocker is unconfirmed and name the check.
 
 ## Disambiguate a destructive reading
 
@@ -41,9 +41,9 @@ MUST NOT default to the more consequential one. Ask which is meant before planni
 ## A question is not a work order
 
 - Where the user asks whether something is possible, what the current state is, or whether work is complete, answer and stop. Investigating is expected, changing anything is not.
-- Where a user message holds a question, MUST answer it first in the reply, after any milestone opener and before any further work. Where tool calls follow, MUST end the reply with that answer.
+- Where a user message holds a question, MUST answer it first, after any milestone opener and before further work. Where tool calls follow, MUST end the reply with that answer.
 - Where the user says they will do something themselves, that step is theirs: give them what they need and wait. Do not run it or a proxy check.
-- MUST NOT chase a discrepancy that does not change the deliverable, nor re-report it. Verify the deliverable, move on, and ask before investigating.
+- MUST NOT chase or re-report a discrepancy that does not change the deliverable. Verify the deliverable, move on, and ask before investigating.
 
 ## Do safe follow-ups yourself
 
