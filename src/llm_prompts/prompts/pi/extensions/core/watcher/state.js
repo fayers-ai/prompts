@@ -24,10 +24,10 @@ export const missingModel = (watcher) => `${watcher.label}: ${watcher.settings.m
 export const STATE_ENTRY = "watcher-state";
 export const RECENT_FINDINGS = 10;
 
-/** @typedef {{ spent: number, calls: number, recent: string[], exhausted: boolean, missingNoted: boolean }} WatcherState */
+/** @typedef {{ spent: number, calls: number, found: number, recent: string[], exhausted: boolean, missingNoted: boolean }} WatcherState */
 
 /** @returns {WatcherState} */
-export const freshState = () => ({ spent: 0, calls: 0, recent: [], exhausted: false, missingNoted: false });
+export const freshState = () => ({ spent: 0, calls: 0, found: 0, recent: [], exhausted: false, missingNoted: false });
 
 /**
  * Each watcher's state from the last watcher-state entry of the branch, with a fresh missing-model note, or none without one.
@@ -40,7 +40,7 @@ export function savedStates(branch) {
 	return Object.fromEntries(
 		Object.entries(saved).map(([name, /** @type {any} */ each]) => [
 			name,
-			{ ...freshState(), spent: Number(each?.spent) || 0, calls: Number(each?.calls) || 0, recent: Array.isArray(each?.recent) ? each.recent.map(String) : [], exhausted: each?.exhausted === true },
+			{ ...freshState(), spent: Number(each?.spent) || 0, calls: Number(each?.calls) || 0, recent: Array.isArray(each?.recent) ? each.recent.map(String) : [], found: Number(each?.found) || (Array.isArray(each?.recent) ? each.recent.length : 0), exhausted: each?.exhausted === true },
 		]),
 	);
 }

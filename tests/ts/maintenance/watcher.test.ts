@@ -61,6 +61,13 @@ describe("maintenance watcher", () => {
 		assert.equal(await note(), undefined);
 	});
 
+	test("counts every finding in the watchers widget, not only the recent ones", async () => {
+		const { ext, turn } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
+		for (let i = 0; i < 12; i++) await turn(`why is this broken again ${i}`);
+		const widget = (ext.ctx as any).widgets.filter(([key]: [string]) => key === "watchers").at(-1)[1] as string[];
+		assert.match(widget.join("\n"), /maintenance 1[2-9]\b/);
+	});
+
 	test("makes one call per lead user turn and notes the findings over the threshold", async () => {
 		const { calls, turn, note } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
 		await turn("why is this broken again");
