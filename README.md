@@ -379,7 +379,7 @@
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |      100 |        0 |    100% |           |
 | tests/comments/test\_prefix.py                                           |       58 |        0 |    100% |           |
-| tests/conftest.py                                                        |      598 |       26 |     96% |201, 416-417, 420, 423, 426, 437, 493, 576-587, 592-594, 612-613, 627, 696-700, 822, 1059, 1099, 1109, 1297, 1324 |
+| tests/conftest.py                                                        |      600 |       26 |     96% |201, 416-417, 420, 423, 426, 446, 502, 585-596, 601-603, 621-622, 636, 705-709, 831, 1068, 1108, 1118, 1306, 1333 |
 | tests/contribute/rest/test\_rest\_reads.py                               |       10 |        0 |    100% |           |
 | tests/contribute/rest/test\_threads\_recheck.py                          |       23 |        0 |    100% |           |
 | tests/contribute/sync/test\_sync\_failures.py                            |       35 |        0 |    100% |           |
@@ -581,17 +581,17 @@
 | tests/update/test\_plugin\_load.py                                       |       13 |        0 |    100% |           |
 | tests/update/test\_update\_notice.py                                     |      168 |        1 |     99% |       260 |
 | tests/watch/sources/pr/test\_threads.py                                  |       38 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_issue.py                               |       84 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_pr.py                                  |      465 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_pr\_checks\_label.py                   |       45 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_pr\_dequeued.py                        |       34 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_issue.py                               |       85 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_pr.py                                  |      466 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_pr\_checks\_label.py                   |       46 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_pr\_dequeued.py                        |       36 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_required.py                        |       48 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_stuck.py                           |       41 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_triage.py                              |      155 |        1 |     99% |       103 |
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61939** | **1345** | **98%** |           |
+| **TOTAL**                                                                | **61946** | **1345** | **98%** |           |
 
 
 ## Setup coverage badge
