@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { describe, test } from "vitest";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { startReason } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/start-reason.ts";
-import { CONTINUE_MESSAGE, paneAgentName, restartScript, systemdArgv } from "../../src/llm_prompts/prompts/pi/extensions/restart.ts";
+import { CONTINUE_MESSAGE, hcRestartScript, paneAgentName, restartScript, systemdArgv } from "../../src/llm_prompts/prompts/pi/extensions/restart.ts";
 
 const bin = tempDir("restart-test");
-for (const name of ["herdr", "systemd-run"]) {
+for (const name of ["herdr", "hc", "systemd-run"]) {
 	writeFileSync(join(bin, name), "#!/bin/sh\n");
 	chmodSync(join(bin, name), 0o755);
 }
@@ -110,11 +110,21 @@ describe("/restart", () => {
 		assert.match(ctx.notices[0][0], /pi '--session' '\/s\.jsonl'/);
 	});
 
-	test("in a herdr-core terminal it tells the user how to resume by hand and does not quit", async () => {
+	test("in a herdr-core terminal it keeps the terminal, starts the helper and quits", async () => {
 		process.env.HC_TERMINAL_ID = "t3";
-		const { ctx, quit } = await run({});
-		assert.equal(quit, 0);
-		assert.match(ctx.notices[0][0], /^In a herdr-core terminal, pi cannot restart itself\. Quit pi, then run: pi /);
+		process.env.PATH = `${bin}:${process.env.PATH}`;
+		const calls: string[][] = [];
+		const { quit } = await run({ spawnSync: (cmd: string, args: string[]) => (calls.push([cmd, ...args]), { status: 0 }) });
+		assert.equal(quit, 1);
+		assert.deepEqual(calls[0].slice(1), ["keep", "t3"]);
+		assert.match(calls[1].at(-1)!, /hc' send 't3' /);
+	});
+
+	test("hcRestartScript sends the resume command and releases the terminal", () => {
+		const script = hcRestartScript({ pid: 42, log: "/t/r.log", terminal: "t3", args: ["--session", "/s.jsonl"], hc: "/bin/hc" });
+		assert.match(script, /kill -0 42/);
+		assert.ok(script.includes("'/bin/hc' send 't3' "));
+		assert.ok(script.includes("keep 't3' --off"));
 	});
 
 	test("the resume command keeps the agent dir, session dir and restriction flags pi started with", async () => {
