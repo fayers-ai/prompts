@@ -41,7 +41,7 @@ CHANGED = "CHANGED"
 
 
 def merge_base(root: Path) -> str:
-    """The merge base of HEAD and the branch upstream, else origin's default branch.
+    """The merge base of HEAD and origin's default branch, else the branch upstream.
 
     Returns:
         The commit, or ``HEAD`` when neither resolves.
@@ -54,7 +54,7 @@ def merge_base(root: Path) -> str:
         ).stdout.strip()
 
     default = git("config", "init.defaultBranch")
-    for ref in ("@{upstream}", f"origin/{default}", "origin/HEAD"):
+    for ref in (f"origin/{default}", "origin/HEAD", "@{upstream}"):
         base = git("merge-base", "HEAD", ref)
         if base:
             return base
