@@ -167,7 +167,10 @@ const namedAsks = (asks: Ask[], input: AskUserInput): string[] => {
 	return asks.flatMap((ask) => (words.has(ask.id) ? [ask.id] : []));
 };
 
-type PrState = { state: string; isDraft: boolean; comments: unknown[]; reviews: unknown[] };
+type PrState = { state: string; isDraft: boolean; comments: unknown[]; reviews: { author?: { login?: string } }[] };
+
+/** Reviews by a person, not a bot such as Copilot. The user often authors the PR through the same account. */
+const humanReviews = (state: PrState) => state.reviews.filter((review) => review.author?.login && !/\[bot\]$|^copilot/i.test(review.author.login)).length;
 const execFileAsync = promisify(execFile);
 
 async function readPr(pr: string): Promise<PrState | undefined> {
@@ -202,7 +205,7 @@ async function assertThreadsResolved(pr: string): Promise<void> {
 	if (urls.length) throw new Error(`unresolved review threads: ${urls.join(", ")}. Address them before asking the user to review`);
 }
 
-/** Resolves the open asks whose PR merged, closed or went back to draft after being seen ready, and flags those whose PR got new comments or reviews since the last read. */
+/** Resolves the open asks whose PR merged, closed or went back to draft after being seen ready, and a review ask once a person reviews the PR, and flags those whose PR got new comments or reviews since the last read. */
 async function checkPrs(pi: Pick<ExtensionAPI, "appendEntry">, ctx: AskContext, seen: Map<string, number>, wasReady: Set<string>, flagged: Set<string>): Promise<string[]> {
 	const notes: string[] = [];
 	for (const ask of openAsks(branchEntries(ctx))) {
@@ -219,7 +222,16 @@ async function checkPrs(pi: Pick<ExtensionAPI, "appendEntry">, ctx: AskContext, 
 		const before = seen.get(ask.id);
 		if (before !== undefined && count > before) notes.push(`[asks] ${ask.id}: PR ${ask.pr} has new comments or reviews, check the ask still stands`);
 		seen.set(ask.id, count);
-		if (ask.review) continue;
+		if (ask.review) {
+			const humans = humanReviews(state);
+			const seenHumans = seen.get(`${ask.id} humans`);
+			seen.set(`${ask.id} humans`, humans);
+			if (seenHumans !== undefined && humans > seenHumans) {
+				resolveAsk(pi, ctx, ask.id);
+				notes.push(`[asks] resolved ${ask.id}: PR ${ask.pr} was reviewed`);
+			}
+			continue;
+		}
 		const fresh = (await unresolvedThreads(ask.pr).catch(() => [])).filter((url) => !flagged.has(`${ask.id} ${url}`));
 		for (const url of fresh) flagged.add(`${ask.id} ${url}`);
 		if (fresh.length) notes.push(`[asks] ${ask.id}: PR ${ask.pr} has unresolved review threads: ${fresh.join(", ")}. Address them, the ask cannot stand until then`);

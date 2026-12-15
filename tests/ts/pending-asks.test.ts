@@ -421,4 +421,22 @@ describe("asks tied to a PR", () => {
 			gh.restore();
 		}
 	});
+
+	test("a review ask is resolved once the user reviews the PR, not on a bot review", async () => {
+		const gh = await withGh({ ...open });
+		try {
+			const { ext, ctx } = await load();
+			await ext.callTool("asks", { action: "add", text: "review?", options, pr: "acme/app#7", review: true }, ctx);
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			gh.set({ ...open, reviews: [{ author: { login: "copilot-pull-request-reviewer" } }] });
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			assert.deepEqual(openIds(ext), ["a1"]);
+			gh.set({ ...open, reviews: [{ author: { login: "copilot-pull-request-reviewer" } }, { author: { login: "me" } }] });
+			const result = await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			assert.match(result.message.content, /resolved a1: PR acme\/app#7 was reviewed/);
+			assert.deepEqual(openIds(ext), []);
+		} finally {
+			gh.restore();
+		}
+	});
 });
