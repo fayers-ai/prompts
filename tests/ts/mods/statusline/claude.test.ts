@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { test } from "node:test";
+import { test } from "vitest";
 
 const script = new URL("../../../../src/llm_prompts/prompts/claude-code/statusline.js", import.meta.url).pathname;
 const run = (input: unknown) => spawnSync("node", [script], { input: JSON.stringify(input), encoding: "utf8" }).stdout.trim();

@@ -3,11 +3,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { loadMod } from "../../mod-helpers.ts";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "fai-ledger-"));
-after(() => fs.rmSync(home, { recursive: true }));
+afterAll(() => fs.rmSync(home, { recursive: true }));
 const ledgerFile = path.join(home, ".claude", "usage-ledger.jsonl");
 fs.mkdirSync(path.dirname(ledgerFile));
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import test from "node:test";
+import { test } from "vitest";
 import { lockStub, markStubQueued, stubQueued, unlockStub } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cache/stub-lock.ts";
 import { tempDir } from "./helpers.ts";
 

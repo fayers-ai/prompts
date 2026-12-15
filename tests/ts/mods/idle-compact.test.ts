@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "../mod-helpers.ts";
 
 /** A fake mods API whose clock and prompt cache the test moves, recording each timer and compaction. */

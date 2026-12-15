@@ -1,6 +1,6 @@
 import "./helpers.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { LiveView } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/live-view.ts";
 import { Registry } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";

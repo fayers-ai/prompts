@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { startReason } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/start-reason.ts";
 import { CONTINUE_MESSAGE, paneAgentName, restartScript, systemdArgv } from "../../src/llm_prompts/prompts/pi/extensions/restart.ts";

@@ -2,7 +2,8 @@
 
 Prints one test path per line, or ``ALL``. ``has py|ts`` prints yes or no
 for the static checks. pytest-testmon covers changed Python files.
-This map covers what it cannot see: prompt, data and template files, and TS imports.
+This map covers what it cannot see: prompt and data files and templates.
+For ``ts`` it prints ``ALL`` or ``CHANGED``. Then ``vitest --changed`` picks the tests.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ RUN_EVERYTHING = (
     "tests/support/",
     "tests/slot/",
     "tests/ts/clean-env.ts",
+    "vitest.config.ts",
     "tests/ts/temp-root.mjs",
     "tests/ts/run-with-timeout.mjs",
     "src/llm_prompts/config/",
@@ -35,10 +37,7 @@ RUN_EVERYTHING = (
 PROMPTS = "src/llm_prompts/prompts/"
 PROMPT_CHECKS = re.compile(r"tests/(size|lint)/|test_(prompt_|size_)")
 GENERIC_STEMS = {"SKILL", "README", "index", "main"}
-IMPORT = re.compile(
-    r"""(?:from|import)\s*\(?\s*['"](\.[^'"]*)['"]|import\(\s*['"](\.[^'"]*)['"]"""
-)
-SUFFIXES = ("", ".ts", ".js", ".mjs", "/index.ts", "/index.js")
+CHANGED = "CHANGED"
 
 
 def changed_files(root: Path) -> list[str]:
@@ -71,49 +70,6 @@ def python_tests(root: Path) -> list[Path]:
         The sorted paths.
     """
     return sorted((root / "tests").rglob("test_*.py"))
-
-
-def ts_tests(root: Path) -> list[Path]:
-    """All TS test files.
-
-    Returns:
-        The sorted paths.
-    """
-    return sorted((root / "tests" / "ts").rglob("*.test.ts"))
-
-
-def _imports(path: Path) -> set[Path]:
-    found = set()
-    for match in IMPORT.finditer(path.read_text(encoding="utf-8", errors="ignore")):
-        base = path.parent / (match.group(1) or match.group(2))
-        for suffix in SUFFIXES:
-            candidate = Path(str(base) + suffix).resolve()
-            if candidate.is_file():
-                found.add(candidate)
-                break
-    return found
-
-
-def affected_ts(root: Path, changed: list[str]) -> list[str]:
-    """TS tests whose import closure holds a changed file.
-
-    Returns:
-        The test paths, relative to the repo root.
-    """
-    changed_paths = {(root / name).resolve() for name in changed}
-    selected = []
-    for test in ts_tests(root):
-        seen: set[Path] = set()
-        todo = [test.resolve()]
-        while todo:
-            current = todo.pop()
-            if current in seen:
-                continue
-            seen.add(current)
-            todo.extend(_imports(current))
-        if seen & changed_paths:
-            selected.append(str(test.relative_to(root)))
-    return selected
 
 
 def _prompt_readers(root: Path, path: Path) -> set[str]:
@@ -189,12 +145,12 @@ def select(root: Path, kind: str, changed: list[str]) -> list[str]:
     """The tests to run for ``kind`` (python or ts), or ``[ALL]``.
 
     Returns:
-        The test paths, or ``["ALL"]``.
+        The test paths, ``["ALL"]``, or for ts ``["CHANGED"]``.
     """
     if runs_everything(changed):
         return [ALL]
     if kind == "ts":
-        return affected_ts(root, changed)
+        return [CHANGED]
     return affected_python(root, changed)
 
 

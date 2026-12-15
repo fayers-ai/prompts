@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { waitForEntry } from "./helpers.ts";
 import { RpcChild } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/runner.ts";
 
@@ -43,12 +43,12 @@ async function runFork(agentDir: string, proxy: boolean) {
 	return { spawns: fs.readFileSync(spawnLog, "utf8").trim().split("\n").filter(Boolean).length, reply: reply?.data.text as string };
 }
 
-test("a fork with the MCP proxy reaches main's MCP server without starting its own", { skip: !process.env.PI_CONTEXT_INTEGRATION, timeout: 600_000 }, async (t) => {
+test("a fork with the MCP proxy reaches main's MCP server without starting its own", { skip: !process.env.PI_CONTEXT_INTEGRATION, timeout: 600_000 }, async () => {
 	const agentDir = process.env.PI_CONTEXT_AGENT_DIR;
 	assert.ok(agentDir && path.resolve(agentDir) !== path.join(os.homedir(), ".pi", "agent"), "PI_CONTEXT_AGENT_DIR must name a scratch agent directory");
 	const own = await runFork(agentDir, false);
 	const proxied = await runFork(agentDir, true);
-	for (const [label, run] of [["own MCP", own], ["proxy", proxied]] as const) t.diagnostic(`${label}: spawns ${run.spawns}, result ${JSON.stringify(run.reply)}`);
+	for (const [label, run] of [["own MCP", own], ["proxy", proxied]] as const) console.info(`${label}: spawns ${run.spawns}, result ${JSON.stringify(run.reply)}`);
 	assert.equal(own.spawns, 2);
 	assert.equal(proxied.spawns, 1);
 	assert.match(proxied.reply, /pong/);

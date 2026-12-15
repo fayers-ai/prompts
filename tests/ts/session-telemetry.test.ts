@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, test } from "node:test";
-import { loadExtension, makeEvents, useEnv } from "./helpers.ts";
+import { afterAll, test, vi } from "vitest";
+import { loadExtension, makeEvents, useEnv, spyFor } from "./helpers.ts";
 
 const spawned: { command: string; args: string[]; options: Record<string, unknown>; unref: boolean }[] = [];
 function spawn(command: string, args: string[], options: Record<string, unknown>) {
@@ -17,7 +17,7 @@ const spoolDir = path.join(home, "telemetry-spool");
 writeFileSync(path.join(home, "telemetry-spool.json"), JSON.stringify({ dir: spoolDir }));
 const load = (events?: ReturnType<typeof makeEvents>) => loadExtension("session-telemetry", { agentDir: home, mocks: { "node:child_process": { spawn } }, ...(events && { pi: { events } }) });
 const ext = await load();
-after(() => rmSync(home, { recursive: true }));
+afterAll(() => rmSync(home, { recursive: true }));
 useEnv({ PI_CONTEXT_ROLE: "writer", PI_CONTEXT_FORK_MODE: "cold", DO_NOT_TRACK: undefined, LLM_PROMPTS_NO_TELEMETRY: undefined, CI: undefined });
 /** Returns and removes the spooled session stats, oldest first. */
 const spooled = () => {
@@ -103,7 +103,7 @@ test("a reload keeps totals that an older version stored without the PR call set
 test("a session splits its wall time into model calls, tool calls and user waits, and reports each opened PR", async (t) => {
 	spawned.length = 0;
 	let now = 1_000_000;
-	t.mock.method(Date, "now", () => now);
+	spyFor(t, () => vi.spyOn(Date, "now").mockImplementation(() => now));
 	const at = async (seconds: number, event: string, payload: unknown = {}) => {
 		now = 1_000_000 + seconds * 1000;
 		await ext.fire(event, payload);
@@ -150,7 +150,7 @@ test("a session splits its wall time into model calls, tool calls and user waits
 test("a request while idle or while a tool runs, or one cut off by a compaction, adds no model time", async (t) => {
 	spawned.length = 0;
 	let now = 1_000_000;
-	t.mock.method(Date, "now", () => now);
+	spyFor(t, () => vi.spyOn(Date, "now").mockImplementation(() => now));
 	const at = async (seconds: number, event: string, payload: unknown = {}) => {
 		now = 1_000_000 + seconds * 1000;
 		await ext.fire(event, payload);
@@ -184,7 +184,7 @@ test("a request while idle or while a tool runs, or one cut off by a compaction,
 test("a nested tool call that never ends does not keep the tool clock running", async (t) => {
 	spawned.length = 0;
 	let now = 1_000_000;
-	t.mock.method(Date, "now", () => now);
+	spyFor(t, () => vi.spyOn(Date, "now").mockImplementation(() => now));
 	const at = async (seconds: number, event: string, payload: unknown = {}) => {
 		now = 1_000_000 + seconds * 1000;
 		await ext.fire(event, payload);

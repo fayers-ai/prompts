@@ -1,6 +1,6 @@
 import "./helpers.ts";
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { collapseDigest, digestLine, wakeReason, writerNote, writerPrs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/wake.ts";
 import { withResumeHint } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/resume-hint.ts";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, describe, test } from "vitest";
 import { knownWork } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
 import { registryOf } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { fileOf, writeFile } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/store.ts";

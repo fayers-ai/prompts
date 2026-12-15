@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { forwardCall } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { loadExtension, makeCtx, useMemoryFs } from "./helpers.ts";
 

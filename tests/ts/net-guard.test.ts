@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { loadExtension } from "./helpers.ts";
 
 const work = fs.realpathSync(fs.mkdtempSync(join(os.tmpdir(), "net-guard-")));
@@ -12,7 +12,7 @@ fs.mkdirSync(join(agentDir, "extensions"), { recursive: true });
 const configFile = join(agentDir, "net-guard.json");
 fs.writeFileSync(configFile, "{}");
 const ext = await loadExtension("net-guard", { agentDir });
-after(() => fs.rmSync(work, { recursive: true }));
+afterAll(() => fs.rmSync(work, { recursive: true }));
 
 async function blockedCall(mode: string) {
 	const plugin = `probe-${mode}`;

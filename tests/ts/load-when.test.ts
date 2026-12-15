@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { loadExtension, useEnv } from "./helpers.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "load-when-"));
@@ -16,7 +16,7 @@ mkdirSync(project);
 writeFileSync(join(dir, "conditional-rules.json"), JSON.stringify(conditions));
 for (const name of "abcdefg") writeFileSync(join(dir, "rules", `${name}.md`), name.toUpperCase());
 useEnv(() => ({ LOAD_WHEN_SET: "1", LOAD_WHEN_UNSET: undefined, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_HEADLESS: undefined, HOME: project, PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}` }));
-after(() => rmSync(dir, { recursive: true }));
+afterAll(() => rmSync(dir, { recursive: true }));
 
 async function start(rules = "AGENTS.md", agentDir = dir) {
 	const sent: string[] = [];

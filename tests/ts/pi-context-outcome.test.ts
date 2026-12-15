@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { parseOutcome, projectResult } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/outcome.ts";
 
 test("a coded reply is reduced to its OUTCOME line and the start of its body", () => {

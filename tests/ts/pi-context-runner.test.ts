@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, describe, test, vi } from "vitest";
 import { RpcChild } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/runner.ts";
 
 const STUB = join(import.meta.dirname, "fixtures/rpc-stub.mjs");
@@ -142,21 +142,22 @@ describe("RpcChild shutdown", { timeout: 10_000 }, () => {
 	test("close terminates a child that ignores the closed input after the grace period", async (t) => {
 		const child = start({ env: { ...process.env, STUB_IGNORE_EOF: "1" } });
 		await child.prompt("hello");
-		t.mock.timers.enable({ apis: ["setTimeout"] });
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		t.onTestFinished(() => void vi.useRealTimers());
 		process.kill(child.pid!, "SIGSTOP");
 		child.close(50);
-		t.mock.timers.tick(50);
+		vi.advanceTimersByTime(50);
 		await unscheduled(child);
 		assert.equal((await child.exited).signal, "SIGTERM");
 	});
 
 	test("close gives a terminated child the second grace period even when the parent stalls past both", async (t) => {
 		const child = start({ env: { ...process.env, STUB_IGNORE_EOF: "1" } });
-		t.mock.timers.enable({ apis: ["setTimeout"] });
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		t.onTestFinished(() => void vi.useRealTimers());
 		process.kill(child.pid!, "SIGSTOP");
 		child.close(50);
-		t.mock.timers.setTime(150);
-		t.mock.timers.tick(0);
+		vi.advanceTimersToNextTimer();
 		await unscheduled(child);
 		assert.equal((await child.exited).signal, "SIGTERM");
 	});

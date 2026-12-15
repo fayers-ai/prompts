@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { forksAgentDir, useEnv } from "../../helpers.ts";
 import { TRIM_STEER, rebaseTrim, watchContext } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/steer/context-trim.ts";
 import { TRIM_STEP_TOKENS } from "../config/settings-defaults.ts";

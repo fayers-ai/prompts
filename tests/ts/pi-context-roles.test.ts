@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, beforeEach, describe, test } from "node:test";
+import { afterAll, beforeEach, describe, test } from "vitest";
 import { forksAgentDir, loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { guardSession } from "./pi-context/guard/session.ts";
 import waitUntilHook from "../../src/llm_prompts/prompts/pi/extensions/codemode-wait-until.ts";
@@ -346,7 +346,7 @@ describe("rewriteForWorktree", () => {
 
 describe("child mode", () => {
 	const dir = tempDir("pi-context-roles");
-	after(() => fs.rmSync(dir, { recursive: true }));
+	afterAll(() => fs.rmSync(dir, { recursive: true }));
 	const handshake = (data: unknown) => {
 		const file = path.join(dir, `h${fs.readdirSync(dir).length}.json`);
 		fs.writeFileSync(file, typeof data === "string" ? data : JSON.stringify(data));
@@ -486,7 +486,7 @@ describe("orchestrate mode", () => {
 
 	describe("reads", () => {
 		const dir = tempDir("pi-context-orchestrate");
-		after(() => fs.rmSync(dir, { recursive: true }));
+		afterAll(() => fs.rmSync(dir, { recursive: true }));
 		const agent = path.join(dir, "agent");
 		const repo = path.join(dir, "repo");
 		for (const file of ["agent/AGENTS.md", "agent/notes.md", "agent/rules/a.md", "agent/skills/tdd/SKILL.md", "agent/skills/tdd/tests.md", "agent/skills/tdd/run.sh", "repo/HANDOFF.md", "repo/README.md", "repo/SKILL.md", "repo/docs/a.md"]) {
@@ -650,7 +650,7 @@ describe("inline-work guard", () => {
 
 	test("does not block reads of the agent dir's rules and skills or the loaded skill files", async () => {
 		const dir = tempDir("pi-context-inline");
-		after(() => fs.rmSync(dir, { recursive: true }));
+		afterAll(() => fs.rmSync(dir, { recursive: true }));
 		const agent = path.join(dir, "agent");
 		for (const file of ["agent/AGENTS.md", "agent/rules/a.md", "agent/skills/tdd/SKILL.md", "repo/README.md"]) {
 			fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });

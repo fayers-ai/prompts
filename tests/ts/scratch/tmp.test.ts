@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { removeScratchTmp, useScratchTmp } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/tmp/scratch.ts";
 
 test("a child that inherits its parent's scratch TMPDIR makes a sibling dir, not a nested one", () => {

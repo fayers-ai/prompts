@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { memoryUrl, shortlist } from "../../../src/llm_prompts/prompts/pi/extensions/core/readers/index.js";
 
 test("memoryUrl prefers the env URL, then the memory server of mcp.json, then the default port", () => {

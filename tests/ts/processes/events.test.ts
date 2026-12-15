@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadExtension } from "../helpers.ts";
 
 const event = (customType: string, content = '<process_event process_id="p1">') => ({ role: "custom", customType, content, display: customType === "pi-processes:notification", timestamp: 1 });

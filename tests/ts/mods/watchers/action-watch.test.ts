@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "../../mod-helpers.ts";
 
 const GUARD = { name: "guard", label: "Guard watcher", flags: { risky: "a command that deletes data." }, model: "haiku", before: ["bash"] };

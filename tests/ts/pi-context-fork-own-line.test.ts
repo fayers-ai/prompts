@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { worktreeLine } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts";
 import type { Worktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 

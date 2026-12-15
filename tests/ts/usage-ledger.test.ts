@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { eventually, loadExtension, useEnv } from "./helpers.ts";
 
 const work = fs.realpathSync(fs.mkdtempSync(join(os.tmpdir(), "usage-ledger-")));
 const ledgerFile = join(work, "usage-ledger.jsonl");
 const ext = await loadExtension("usage-ledger", { agentDir: work });
-after(() => fs.rmSync(work, { recursive: true }));
+afterAll(() => fs.rmSync(work, { recursive: true }));
 useEnv({ PI_CONTEXT_ROLE: undefined });
 
 const lines = () => (fs.existsSync(ledgerFile) ? fs.readFileSync(ledgerFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { ROLES, decide } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 
 test("a writer may not run git stash except list and show", () => {

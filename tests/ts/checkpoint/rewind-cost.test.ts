@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { BYTES_PER_TOKEN } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/tokens.ts";
 import { forksAgentDir, loadExtension, useEnv } from "../helpers.ts";
 

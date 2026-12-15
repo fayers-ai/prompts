@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { fit, measure, MIN_SAMPLES, runMeasure, sampleOf, storeMeasured, warmCutoff, measuredCalls } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/measure/measured.ts";
 import { startCosts } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/price.ts";
 import { tableFile } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/table.ts";

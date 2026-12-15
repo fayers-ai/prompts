@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { integrationModel, waitForEntry } from "./helpers.ts";
 import { RpcChild } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/runner.ts";
 
@@ -13,7 +13,7 @@ const FORK_TASK = "Reply with the line `OUTCOME done ref:x` and then the word ok
 const entriesOf = (dir: string) => fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".jsonl")).flatMap((file) => fs.readFileSync(path.join(dir, file), "utf8").trim().split("\n").map((line) => JSON.parse(line)));
 const requestTokens = (usage: Record<string, number>) => usage.input + usage.cacheRead + usage.cacheWrite;
 
-test("a fork's first request reads the parent's cached prefix", { skip: !process.env.PI_CONTEXT_INTEGRATION, timeout: 300_000 }, async (t) => {
+test("a fork's first request reads the parent's cached prefix", { skip: !process.env.PI_CONTEXT_INTEGRATION, timeout: 300_000 }, async () => {
 	const agentDir = process.env.PI_CONTEXT_AGENT_DIR;
 	assert.ok(agentDir && path.resolve(agentDir) !== path.join(os.homedir(), ".pi", "agent"), "PI_CONTEXT_AGENT_DIR must name a scratch agent directory");
 	const work = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-fork-it-"));
@@ -43,8 +43,8 @@ test("a fork's first request reads the parent's cached prefix", { skip: !process
 	const first = own.find((entry) => entry.message?.role === "assistant")?.message.usage;
 	assert.ok(first, "the fork's session holds its first reply");
 	const ratio = first.cacheRead / requestTokens(first);
-	t.diagnostic(`parent requests: ${JSON.stringify(parent)}`);
-	t.diagnostic(`fork first request: ${JSON.stringify(first)} cache read ratio ${ratio.toFixed(4)}`);
-	t.diagnostic(`entries added by the fork: ${own.map((entry) => `${entry.type}:${entry.customType ?? entry.message?.role ?? ""}`).join(" ")}`);
+	console.info(`parent requests: ${JSON.stringify(parent)}`);
+	console.info(`fork first request: ${JSON.stringify(first)} cache read ratio ${ratio.toFixed(4)}`);
+	console.info(`entries added by the fork: ${own.map((entry) => `${entry.type}:${entry.customType ?? entry.message?.role ?? ""}`).join(" ")}`);
 	assert.ok(ratio >= MIN_RATIO, `first request cache read ratio ${ratio}`);
 });

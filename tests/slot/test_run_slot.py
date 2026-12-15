@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _HEAVY = re.compile(
-    r"uv run (mypy|pytest)|pnpm type-check|node --test --test-concurrency|\{\{just_executable\}\} _full"
+    r"uv run (mypy|pytest)|pnpm type-check|vitest run --maxWorkers|\{\{just_executable\}\} _full"
 )
 _UNDER_SLOT = re.compile(r"(\w+=\S*\s+)*\{\{slot\}\} .*")
 

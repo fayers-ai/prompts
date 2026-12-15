@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "../mod-helpers.ts";
 
 /** Asks one session of the mod, whose drawing surface `surface` returns at each offer, whether each tool is offered. */

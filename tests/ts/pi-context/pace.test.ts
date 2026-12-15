@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { forksAgentDir, loadExtension, makeEvents, useEnv } from "../helpers.ts";
 import { newPaceState, paceNote, trackRate, type PaceSample } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/pace/note.ts";
 

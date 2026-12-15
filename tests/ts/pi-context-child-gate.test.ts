@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, describe, test } from "vitest";
 import { forksAgentDir, tempDir, useEnv } from "./helpers.ts";
 import { gateUngatedChild } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/child-gate.ts";
 import { Slots, SLOT_POLL } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";

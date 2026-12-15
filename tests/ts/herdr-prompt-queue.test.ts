@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, mock, test } from "node:test";
+import { afterEach, beforeEach, test, vi } from "vitest";
 import { type LoadedExtension, loadExtension, useEnv } from "./helpers.ts";
 import { HERDR_ENTER_DELAY_MS, QUIET_MS } from "../../src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts";
 
@@ -7,7 +7,7 @@ const PASTE = /^\x1b\[200~([\s\S]*)\x1b\[201~$/;
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 const flush = () => new Promise((done) => setImmediate(done));
 /** Sends a paste, then Enter after the delay `herdr agent prompt` uses. Returns whether the Enter was consumed. */
-const herdrPrompt = (text: string) => (key(paste(text)), mock.timers.tick(HERDR_ENTER_DELAY_MS), key("\r"));
+const herdrPrompt = (text: string) => (key(paste(text)), vi.advanceTimersByTime(HERDR_ENTER_DELAY_MS), key("\r"));
 
 let inputs: Set<(data: string) => { consume?: boolean } | undefined>;
 let editor: string;
@@ -57,7 +57,7 @@ const queueWhileIdle = async () => {
 
 useEnv({ HERDR_ENV: "1", HC_TERMINAL_ID: undefined });
 beforeEach(() => {
-	mock.timers.enable({ apis: ["Date", "setTimeout"] });
+	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
 	inputs = new Set();
 	editor = "draft";
 	cursor = undefined;
@@ -65,7 +65,7 @@ beforeEach(() => {
 	dialogFocused = false;
 	idle = false;
 });
-afterEach(() => mock.timers.reset());
+afterEach(() => vi.useRealTimers());
 
 test("a paste then Enter while streaming is queued as a follow-up and the draft is restored", async () => {
 	await start();
@@ -92,11 +92,11 @@ test("while idle the prompt waits for the next agent run and follows it", async 
 
 test("while idle the prompt is sent once the user pauses typing and the draft stays", async () => {
 	await queueWhileIdle();
-	mock.timers.tick(QUIET_MS - 1);
+	vi.advanceTimersByTime(QUIET_MS - 1);
 	key("x");
-	mock.timers.tick(QUIET_MS - 1);
+	vi.advanceTimersByTime(QUIET_MS - 1);
 	assert.deepEqual(ext.pi.sent, []);
-	mock.timers.tick(1);
+	vi.advanceTimersByTime(1);
 	assert.deepEqual(ext.pi.sent, [["from herdr", { deliverAs: "followUp" }]]);
 	assert.equal(editor, "draft");
 });
@@ -104,10 +104,10 @@ test("while idle the prompt is sent once the user pauses typing and the draft st
 test("a prompt still queued when the agent settles is sent after a quiet period", async () => {
 	await queueWhileIdle();
 	idle = false;
-	mock.timers.tick(QUIET_MS);
+	vi.advanceTimersByTime(QUIET_MS);
 	idle = true;
 	await ext.fire("agent_settled", { aborted: false });
-	mock.timers.tick(QUIET_MS);
+	vi.advanceTimersByTime(QUIET_MS);
 	assert.deepEqual(ext.pi.sent, [["from herdr", { deliverAs: "followUp" }]]);
 });
 
@@ -116,18 +116,18 @@ test("a prompt queued during idle compaction is sent after a quiet period once c
 	await start();
 	await ext.fire("session_before_compact", { reason: "threshold" });
 	herdrPrompt("from herdr");
-	mock.timers.tick(QUIET_MS);
+	vi.advanceTimersByTime(QUIET_MS);
 	assert.deepEqual(ext.pi.sent, []);
 	await ext.fire("session_compact", { reason: "threshold" });
 	await flush();
-	mock.timers.tick(QUIET_MS);
+	vi.advanceTimersByTime(QUIET_MS);
 	assert.deepEqual(ext.pi.sent, [["from herdr", { deliverAs: "followUp" }]]);
 });
 
 test("shutdown before the quiet period ends sends nothing later", async () => {
 	await queueWhileIdle();
 	await ext.fire("session_shutdown");
-	mock.timers.tick(QUIET_MS);
+	vi.advanceTimersByTime(QUIET_MS);
 	assert.equal(editor, "draft\nfrom herdr");
 	assert.deepEqual(ext.pi.sent, []);
 });
@@ -144,7 +144,7 @@ test("a paste followed by another key stays in the editor", async () => {
 test("an Enter after the window passes through", async () => {
 	await start();
 	key(paste("mine"));
-	mock.timers.tick(HERDR_ENTER_DELAY_MS + 201);
+	vi.advanceTimersByTime(HERDR_ENTER_DELAY_MS + 201);
 	assert.equal(key("\r"), false);
 	assert.equal(editor, "draftmine");
 	assert.deepEqual(ext.pi.sent, []);
@@ -187,7 +187,7 @@ test("in a herdr-core terminal an hc send, whose Enter comes 200ms after the pas
 	await start();
 	const message = '<hc from="t1 lead" reach="hc send t1 when done or stuck">from hc</hc>';
 	key(paste(message));
-	mock.timers.tick(200);
+	vi.advanceTimersByTime(200);
 	assert.equal(key("\r"), true);
 	assert.deepEqual(ext.pi.sent, [[message, { deliverAs: "followUp" }]]);
 	assert.equal(editor, "draft");

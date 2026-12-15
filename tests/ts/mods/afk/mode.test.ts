@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "../../mod-helpers.ts";
 
 /** One drawn session of the AFK and tool-hiding hooks, recording the messages it appends and drawing its status line. */

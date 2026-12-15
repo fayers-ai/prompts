@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { INHERITED_STEER, watchInherited } from "../../../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/steer/inherited-compact.ts";
 
 function fakeChild(inherited: number, writes: boolean) {

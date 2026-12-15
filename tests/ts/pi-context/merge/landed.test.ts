@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { createWorktree, pruneLanded } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 import { commit, git, newRepo, scratch } from "../../merge-helpers.ts";
 

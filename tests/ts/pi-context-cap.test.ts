@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import os from "node:os";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { CPU_QUOTA_SHARE, FORK_CPU_WEIGHT, forkCapper, MEMORY_MAX_SHARE, stopUnit, type SystemctlLauncher } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/cap.ts";
 
 const COMMAND = ["pi", "--mode", "rpc"];

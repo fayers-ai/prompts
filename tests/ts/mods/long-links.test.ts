@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "../mod-helpers.ts";
 
 test("a reply's long link draws as its label and the file the mod wrote the URL to", async () => {

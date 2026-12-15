@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { after, before, beforeEach, describe, test } from "node:test";
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 import { tempDir } from "./helpers.ts";
 import { git, newRepo } from "./merge-helpers.ts";
 import { childGuard, COLD_CARD, ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
@@ -157,12 +157,12 @@ describe("fork tool", () => {
 
 		test("a changed rules file, ancestor AGENTS.md or SYSTEM.md makes the next first cold worker publish a new stub", async () => {
 			const root = fs.realpathSync(tempDir("pi-context-prompt"));
-			after(() => fs.rmSync(root, { recursive: true }));
+			afterAll(() => fs.rmSync(root, { recursive: true }));
 			const cwd = path.join(root, "a", "b");
 			fs.mkdirSync(path.join(cwd, ".pi"), { recursive: true });
 			const rules = path.join(agentDir, "AGENTS.delegate.md");
 			fs.writeFileSync(path.join(agentDir, "AGENTS.md"), "main rules");
-			after(() => [rules, path.join(agentDir, "AGENTS.md")].forEach((file) => fs.rmSync(file)));
+			afterAll(() => [rules, path.join(agentDir, "AGENTS.md")].forEach((file) => fs.rmSync(file)));
 			const stubs = () => fs.existsSync(path.join(agentDir, "pi-context", "stubs")) ? fs.readdirSync(path.join(agentDir, "pi-context", "stubs")).filter((entry) => !entry.endsWith(".lock")).length : 0;
 			const changes = [() => undefined, () => fs.writeFileSync(rules, "a new rule"), () => fs.writeFileSync(path.join(root, "AGENTS.md"), "ancestor rule"), () => fs.writeFileSync(path.join(cwd, ".pi", "SYSTEM.md"), "system prompt")];
 			for (const [at, change] of changes.entries()) {
@@ -180,7 +180,7 @@ describe("fork tool", () => {
 			role.skills = ["demo"];
 			const skill = path.join(agentDir, "skills", "demo");
 			fs.mkdirSync(skill, { recursive: true });
-			after(() => fs.rmSync(skill, { recursive: true }));
+			afterAll(() => fs.rmSync(skill, { recursive: true }));
 			try {
 				for (const description of ["first", "second"]) {
 					fs.writeFileSync(path.join(skill, "SKILL.md"), `---\nname: demo\ndescription: ${description}\n---\nBody`);
@@ -227,8 +227,8 @@ describe("fork tool", () => {
 			const direct = (name: string) => ({ name, description: name, parameters: {}, exposure: "direct" });
 			const main = { activeTools: ["read", "codemode"], allTools: [...MAIN_TOOLS, direct("edit"), direct("write"), { name: "mcp__memory__create_entities", description: "c", parameters: {}, exposure: "codemode" }] };
 			const writerRules = path.join(agentDir, "AGENTS.writer.md");
-			before(() => fs.writeFileSync(writerRules, "WRITER ONLY RULES"));
-			after(() => fs.rmSync(writerRules));
+			beforeAll(() => fs.writeFileSync(writerRules, "WRITER ONLY RULES"));
+			afterAll(() => fs.rmSync(writerRules));
 			const scratch = () => fs.realpathSync(tempDir("pi-context-roles"));
 			const declared = ({ bridge }: any) => [bridge.activeTools, bridge.tools.map(({ name }: any) => name)];
 

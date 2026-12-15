@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mock, test } from "node:test";
+import { test, vi } from "vitest";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCall, type FauxResponseStep } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, type ExtensionFactory, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -89,8 +89,8 @@ function idleStart(responses: FauxResponseStep[], extensions: ExtensionFactory[]
 	process.env.CONTEXT_FOLD_PENDING_TOKENS = "1000000";
 	let skew = 0;
 	const now = Date.now;
-	mock.method(Date, "now", () => now() + skew);
-	return start([...TWO_BIG_CALLS, ...responses], extensions).then((started) => ({ ...started, expireCache: () => void (skew += CACHE_EXPIRY_MS), finish: () => (mock.restoreAll(), started.finish()) }));
+	vi.spyOn(Date, "now").mockImplementation(() => now() + skew);
+	return start([...TWO_BIG_CALLS, ...responses], extensions).then((started) => ({ ...started, expireCache: () => void (skew += CACHE_EXPIRY_MS), finish: () => (vi.restoreAllMocks(), started.finish()) }));
 }
 
 test("a rejected idle fold is not saved and folding stops", async () => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { after, afterEach, beforeEach } from "node:test";
+import { afterAll, afterEach, beforeEach } from "vitest";
 import { eventually, noopLlmPrompts, tempDir, useEnv } from "./helpers.ts";
 import { isLive, registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
@@ -13,7 +13,7 @@ export const assistantCalling = (id: string, ...calls: string[]) => ({ type: "me
 export const result = (id: string, call: string) => ({ type: "message", id, message: { role: "toolResult", toolCallId: call } });
 export const STUB = path.join(import.meta.dirname, "fixtures/fork-stub.mjs");
 export const agentDir = fs.realpathSync(tempDir("pi-context-fork"));
-after(() => fs.rmSync(agentDir, { recursive: true }));
+afterAll(() => fs.rmSync(agentDir, { recursive: true }));
 const noopBin = noopLlmPrompts(agentDir);
 useEnv({ PATH: `${noopBin}${path.delimiter}${process.env.PATH}`, PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_STATE_DIR: undefined, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined, STUB_STOP_WAIT_MS: "0", STUB_LOG_WAIT_MS: "20" });
 export const state = { settings: {} as object, mainContext: 1000, leadModel: "mod" };

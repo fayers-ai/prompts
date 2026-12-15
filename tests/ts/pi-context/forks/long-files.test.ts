@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { tempDir, useEnv } from "../../helpers.ts";
 import { longFilesNote } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/long-files.ts";
 

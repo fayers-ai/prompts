@@ -2,7 +2,7 @@
 import "./clean-env.ts";
 import fs from "node:fs";
 import os from "node:os";
-import { after, afterEach, before, beforeEach, mock } from "node:test";
+import { afterAll, afterEach, beforeAll, beforeEach, vi, type TestContext } from "vitest";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
@@ -204,15 +204,16 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 }
 
 let loads = 0;
-const active = new Map<string, { restore(): void }>();
+const active = new Set<string>();
 
 /** Loads src/llm_prompts/prompts/pi/extensions/<name>.ts and runs its default export against a fake pi. */
 export async function loadExtension(name: string, options: LoadOptions = {}): Promise<LoadedExtension> {
 	if (options.agentDir) process.env.PI_CODING_AGENT_DIR = options.agentDir;
 	for (const [specifier, exports] of Object.entries(options.mocks ?? {})) {
-		active.get(specifier)?.restore();
-		const { default: realDefault, ...real } = await import(specifier);
-		active.set(specifier, mock.module(specifier, { exports: { ...real, ...exports, default: { ...realDefault, ...exports } } }));
+		if (active.delete(specifier)) vi.doUnmock(specifier);
+		const { default: realDefault, ...real } = await vi.importActual<Record<string, any>>(specifier);
+		vi.doMock(specifier, () => ({ ...real, ...exports, default: { ...realDefault, ...exports } }));
+		active.add(specifier);
 	}
 	const module = await import(`${pathToFileURL(join(EXTENSIONS_DIR, `${name}.ts`))}?load=${loads++}`);
 	const pi = makePi(options.pi ?? {}, { ...options.flags });
@@ -248,7 +249,7 @@ export function renderWidget(content: unknown, width = 80): string[] | undefined
 
 /** Restores the mocked modules; call from an `after` hook. */
 export function restoreMocks(): void {
-	for (const context of active.values()) context.restore();
+	for (const specifier of active) vi.doUnmock(specifier);
 	active.clear();
 }
 
@@ -290,7 +291,7 @@ const MEMORY_ROOT = "/mem";
 /** Serves the paths under MemoryFs.root from memory for the tests in this file, starting each test empty. */
 export function useMemoryFs(): MemoryFs {
 	const entries = new Map<string, Entry>();
-	const mocks: { mock: { restore(): void } }[] = [];
+	const mocks: { mockRestore(): void }[] = [];
 	const missing = (file: string) => Object.assign(new Error(`ENOENT: no such file or directory, '${file}'`), { code: "ENOENT" });
 	const file = (path: string) => {
 		const entry = entries.get(path);
@@ -343,15 +344,15 @@ export function useMemoryFs(): MemoryFs {
 	};
 	const intercept = (target: any, name: string, fake: (...args: any[]) => unknown) => {
 		const real = target[name].bind(target);
-		mocks.push(mock.method(target, name, (path: unknown, ...args: unknown[]) => (typeof path === "string" && path.startsWith(`${MEMORY_ROOT}/`) ? fake(path, ...args) : real(path, ...args))));
+		mocks.push(vi.spyOn(target, name).mockImplementation((path: unknown, ...args: unknown[]) => (typeof path === "string" && path.startsWith(`${MEMORY_ROOT}/`) ? fake(path, ...args) : real(path, ...args))));
 	};
 
-	before(() => {
+	beforeAll(() => {
 		for (const [name, fake] of Object.entries(fakes)) intercept(fs, name, fake);
 		for (const [name, fake] of Object.entries(promiseFakes)) intercept(fs.promises, name, fake);
 	});
 	beforeEach(() => entries.clear());
-	after(() => mocks.forEach((context) => context.mock.restore()));
+	afterAll(() => mocks.forEach((context) => context.mockRestore()));
 
 	return {
 		root: MEMORY_ROOT,
@@ -413,4 +414,11 @@ export async function waitForEntry(read: () => any[], match: (entry: any) => boo
 		if (Date.now() > deadline) throw new Error("timed out waiting for the fork's completion message");
 		await new Promise((resolve) => setTimeout(resolve, 20));
 	}
+}
+
+/** Creates a spy and restores it when the test ends. */
+export function spyFor<T extends { mockRestore(): void }>(t: TestContext, create: () => T): T {
+	const spy = create();
+	t.onTestFinished(() => spy.mockRestore());
+	return spy;
 }

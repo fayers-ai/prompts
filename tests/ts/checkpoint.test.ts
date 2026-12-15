@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { renderFold } from "../../src/llm_prompts/prompts/pi/extensions/checkpoint.ts";
 import { BYTES_PER_TOKEN } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/tokens.ts";

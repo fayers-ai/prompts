@@ -1,6 +1,6 @@
 import "../helpers.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { Background } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
 import { ASKS_CHARS_SHOWN, capDigest, DIGEST_CHARS_SHOWN, DIGEST_ENTRIES_SHOWN } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/wake.ts";
 import { Registry, type Run } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";

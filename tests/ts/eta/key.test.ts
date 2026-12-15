@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { etaKeyOf, etaText, staffEta, startEta } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/key.ts";
 import type { EtaTable } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/table.ts";
 

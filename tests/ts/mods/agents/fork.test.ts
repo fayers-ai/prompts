@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { pathToFileURL } from "node:url";
 import { commit, newRepo, subjects } from "../../merge-helpers.ts";
 import { load } from "./fork-stub.ts";

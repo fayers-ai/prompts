@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { isPiSessionVar, sweepStaleTempRoots } from "./clean-env.ts";
 
 test("clean-env drops the pi session vars and keeps the test opt-in vars", () => {

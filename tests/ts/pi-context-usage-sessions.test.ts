@@ -3,9 +3,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { KEPT_MAX_AGE_MS, migrateUsageSessions, pruneKept, retainSession } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/usage-sessions.ts";
-import { useEnv } from "./helpers.ts";
+import { useEnv, spyFor } from "./helpers.ts";
 
 useEnv({ PI_CODING_AGENT_SESSION_DIR: undefined, PI_CONTEXT_STATE_DIR: undefined });
 
@@ -98,7 +98,7 @@ test("concurrent retention recovers a dead or uninitialized owner's lock without
 
 test("each retention attempt waits for the usage lock on its own deadline", async (t) => {
 	process.env.PI_CONTEXT_LOCK_WAIT_MS = "300";
-	t.after(() => void delete process.env.PI_CONTEXT_LOCK_WAIT_MS);
+	t.onTestFinished(() => void delete process.env.PI_CONTEXT_LOCK_WAIT_MS);
 	const dir = root();
 	try {
 		const lock = path.join(dir, "sessions", "pi-context", ".usage-lock");
@@ -128,12 +128,12 @@ test("migration keeps a transcript that a resumed fork replaced after migration 
 		const file = path.join(kept, "reader-12345678.jsonl");
 		fs.writeFileSync(file, original);
 		const link = fs.linkSync;
-		t.mock.method(fs, "linkSync", (...args: any[]) => {
+		spyFor(t, () => vi.spyOn(fs, "linkSync").mockImplementation((...args: any[]) => {
 			Reflect.apply(link, fs, args);
 			if (fs.readFileSync(file, "utf8") !== original) return;
 			fs.writeFileSync(`${file}.tmp`, resumed);
 			fs.renameSync(`${file}.tmp`, file);
-		});
+		}));
 		assert.equal((await migrateUsageSessions(dir, true)).changes.length, 0);
 		assert.equal(fs.readFileSync(file, "utf8"), resumed);
 	} finally { fs.rmSync(dir, { recursive: true }); }
@@ -151,11 +151,11 @@ test("migration skips a transcript that another process projected while it index
 		fs.writeFileSync(file, jsonl([header("fork"), inherited, prompt, message("own", "prompt")]));
 		const projected = jsonl([{ ...header("fork"), piContextUsage: { version: 1, sourceHash: "0".repeat(64) } }, inherited]);
 		const stream = fs.createReadStream;
-		t.mock.method(fs, "createReadStream", (...args: any[]) => {
+		spyFor(t, () => vi.spyOn(fs, "createReadStream").mockImplementation((...args: any[]) => {
 			fs.writeFileSync(`${file}.tmp`, projected);
 			fs.renameSync(`${file}.tmp`, file);
 			return Reflect.apply(stream, fs, args);
-		});
+		}));
 		assert.equal((await migrateUsageSessions(dir, true)).changes.length, 0);
 		assert.equal(fs.readFileSync(file, "utf8"), projected);
 	} finally { fs.rmSync(dir, { recursive: true }); }
@@ -176,17 +176,17 @@ test("migration skips a transcript replaced during either planning read", async 
 			fs.writeFileSync(file, original);
 			const read = fs.promises.readFile;
 			let reads = 0;
-			const mock = t.mock.method(fs.promises, "readFile", async (...args: any[]) => {
+			const mock = spyFor(t, () => vi.spyOn(fs.promises, "readFile").mockImplementation(async (...args: any[]) => {
 				const data = await Reflect.apply(read, fs.promises, args);
 				if (args[0] === file && ++reads === replacedRead) {
 					fs.writeFileSync(`${file}.tmp`, resumed);
 					fs.renameSync(`${file}.tmp`, file);
 				}
 				return data;
-			});
+			}));
 			assert.equal((await migrateUsageSessions(dir, true)).changes.length, 0);
 			assert.equal(fs.readFileSync(file, "utf8"), resumed);
-			mock.mock.restore();
+			mock.mockRestore();
 		} finally { fs.rmSync(dir, { recursive: true }); }
 	}
 });

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, describe, test } from "node:test";
+import { afterAll, describe, test } from "vitest";
 import { type Event, type WorktreeProvider, WORKTREE_PROVIDER, land, restoreWorktree, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 import { commit, done, git, newRepo, originRepo, scratch, subjects, writer } from "./merge-helpers.ts";
 
@@ -351,7 +351,7 @@ describe("landing", () => {
 
 describe("worktree provider", () => {
 	const registered = globalThis as { [WORKTREE_PROVIDER]?: WorktreeProvider };
-	after(() => delete registered[WORKTREE_PROVIDER]);
+	afterAll(() => delete registered[WORKTREE_PROVIDER]);
 	const removed: string[] = [];
 	/** Clones the target into a git checkout nested in a bigger directory, or declines a target named in `declined`. */
 	const clones = (declined = ""): WorktreeProvider => ({

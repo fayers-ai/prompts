@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { tempDir, useEnv } from "../../helpers.ts";
 import { addAsks } from "../asks.ts";
 import { Background } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";

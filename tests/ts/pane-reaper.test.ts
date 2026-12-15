@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, beforeEach, describe, mock, test } from "node:test";
+import { afterAll, beforeEach, describe, test, vi } from "vitest";
 import { promisify } from "node:util";
 import { loadExtension, restoreMocks, useEnv, useMemoryFs } from "./helpers.ts";
 
@@ -161,7 +161,7 @@ beforeEach(() => {
 	gitCommands = [];
 	sourceTriggers = [];
 });
-after(restoreMocks);
+afterAll(restoreMocks);
 
 describe("sweepWorktrees", () => {
 	test("reports a merged clean worktree with a pane-less workspace as a candidate without opening or removing anything", async () => {
@@ -320,13 +320,13 @@ describe("sweepWorktrees confirms squash merges on GitHub only", () => {
 		world.remote = "https://github.com/owner/repo";
 		world.gh = "[]";
 		squashed();
-		const now = mock.method(Date, "now", () => NOW);
+		const now = vi.spyOn(Date, "now").mockImplementation(() => NOW);
 		const ext = await load();
 		await ext.module.sweepWorktrees();
-		now.mock.mockImplementation(() => NOW + HOUR_MS - 1);
+		now.mockImplementation(() => NOW + HOUR_MS - 1);
 		await ext.module.sweepWorktrees();
 		assert.equal(world.ghCalls.length, 1);
-		now.mock.mockImplementation(() => NOW + HOUR_MS);
+		now.mockImplementation(() => NOW + HOUR_MS);
 		await ext.module.sweepWorktrees();
 		assert.equal(world.ghCalls.length, 2);
 	});
@@ -374,14 +374,14 @@ describe("sweepWorktrees confirms squash merges on GitHub only", () => {
 		world.remote = "https://github.com/owner/repo";
 		world.gh = "[]";
 		const branch = addWorktree("open", { merged: false });
-		const now = mock.method(Date, "now", () => NOW);
+		const now = vi.spyOn(Date, "now").mockImplementation(() => NOW);
 		const ext = await load();
 		await ext.module.sweepWorktrees();
 		branch.landed = true;
-		now.mock.mockImplementation(() => NOW + HOUR_MS);
+		now.mockImplementation(() => NOW + HOUR_MS);
 		assert.deepEqual((await ext.module.sweepWorktrees()).candidates, []);
 		world.originTip = "bbb";
-		now.mock.mockImplementation(() => NOW + 2 * HOUR_MS);
+		now.mockImplementation(() => NOW + 2 * HOUR_MS);
 		assert.deepEqual((await ext.module.sweepWorktrees()).candidates.map((w: Json) => w.path), [branch.path]);
 	});
 
@@ -390,15 +390,15 @@ describe("sweepWorktrees confirms squash merges on GitHub only", () => {
 		world.gh = undefined;
 		addWorktree("a", { merged: false });
 		addWorktree("b", { merged: false });
-		const now = mock.method(Date, "now", () => NOW);
+		const now = vi.spyOn(Date, "now").mockImplementation(() => NOW);
 		const ext = await load();
 		await ext.module.sweepWorktrees();
 		assert.equal(world.ghCalls.length, 1);
 		world.gh = mergedFor("feat/a");
-		now.mock.mockImplementation(() => NOW + LISTING_MS - 1);
+		now.mockImplementation(() => NOW + LISTING_MS - 1);
 		assert.deepEqual((await ext.module.sweepWorktrees()).candidates, []);
 		assert.equal(world.ghCalls.length, 1);
-		now.mock.mockImplementation(() => NOW + LISTING_MS);
+		now.mockImplementation(() => NOW + LISTING_MS);
 		const result = await ext.module.sweepWorktrees();
 		assert.deepEqual(result.candidates.map((w: Json) => w.branch), ["feat/a"]);
 		assert.equal(world.ghCalls.length, 2);
@@ -408,15 +408,15 @@ describe("sweepWorktrees confirms squash merges on GitHub only", () => {
 		world.remote = "https://github.com/owner/repo";
 		world.gh = "[]";
 		addWorktree("a", { merged: false });
-		const now = mock.method(Date, "now", () => NOW);
+		const now = vi.spyOn(Date, "now").mockImplementation(() => NOW);
 		const ext = await load();
 		await ext.module.sweepWorktrees();
 		addWorktree("b", { merged: false });
-		now.mock.mockImplementation(() => NOW + LISTING_MS - 1);
+		now.mockImplementation(() => NOW + LISTING_MS - 1);
 		await ext.module.sweepWorktrees();
 		assert.equal(world.ghCalls.length, 1);
 		addWorktree("c", { merged: false });
-		now.mock.mockImplementation(() => NOW + LISTING_MS);
+		now.mockImplementation(() => NOW + LISTING_MS);
 		await ext.module.sweepWorktrees();
 		assert.equal(world.ghCalls.length, 2);
 	});
@@ -474,13 +474,13 @@ describe("sweepWorktrees confirms squash merges on GitHub only", () => {
 		world.gh = "[]";
 		world.mainSubjects = "200 feat: own work (#12)\n";
 		const branch = addWorktree("rebased", { merged: false, head: "head-rebased" });
-		const now = mock.method(Date, "now", () => NOW);
+		const now = vi.spyOn(Date, "now").mockImplementation(() => NOW);
 		const ext = await load();
 		assert.deepEqual((await ext.module.sweepWorktrees()).kept.map((w: Json) => w.reason), [SUBJECT_REASON]);
 		world.gh = mergedFor("feat/rebased");
-		now.mock.mockImplementation(() => NOW + HOUR_MS - 1);
+		now.mockImplementation(() => NOW + HOUR_MS - 1);
 		assert.deepEqual((await ext.module.sweepWorktrees()).kept.map((w: Json) => w.reason), [SUBJECT_REASON]);
-		now.mock.mockImplementation(() => NOW + HOUR_MS);
+		now.mockImplementation(() => NOW + HOUR_MS);
 		assert.deepEqual((await ext.module.sweepWorktrees()).candidates.map((w: Json) => w.path), [branch.path]);
 	});
 

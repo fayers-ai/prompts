@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, describe, test } from "vitest";
 import { forksAgentDir, tempDir, useEnv } from "./helpers.ts";
 import { SLOT_POLL, Slots } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/slots.ts";
 import { MAX_LOAD_PER_CORE } from "./pi-context/config/settings-defaults.ts";

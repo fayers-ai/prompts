@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadExtension, useEnv } from "../../helpers.ts";
 
 useEnv({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_HEADLESS: undefined });

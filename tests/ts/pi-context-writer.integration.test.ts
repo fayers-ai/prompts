@@ -5,14 +5,14 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { integrationModel, waitForEntry } from "./helpers.ts";
 import { RpcChild } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/runner.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
 const entriesOf = (dir: string) => fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".jsonl")).flatMap((file) => fs.readFileSync(path.join(dir, file), "utf8").trim().split("\n").map((line) => JSON.parse(line)));
 
-test("a writer fork resolves a rebase conflict and its commits land on the main checkout", { skip: !process.env.PI_CONTEXT_INTEGRATION, timeout: 600_000 }, async (t) => {
+test("a writer fork resolves a rebase conflict and its commits land on the main checkout", { skip: !process.env.PI_CONTEXT_INTEGRATION, timeout: 600_000 }, async () => {
 	const agentDir = process.env.PI_CONTEXT_AGENT_DIR;
 	assert.ok(agentDir && path.resolve(agentDir) !== path.join(os.homedir(), ".pi", "agent"), "PI_CONTEXT_AGENT_DIR must name a scratch agent directory");
 	const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-writer-it-")));
@@ -44,10 +44,10 @@ test("a writer fork resolves a rebase conflict and its commits land on the main 
 	const entries = entriesOf(path.join(work, "sessions"));
 	const forkResult = entries.find((entry) => entry.message?.toolName === "fork");
 	assert.ok(forkResult, "main called the fork tool");
-	t.diagnostic(`fork result: ${JSON.stringify(forkResult.message.content)}`);
+	console.info(`fork result: ${JSON.stringify(forkResult.message.content)}`);
 	const completion = entries.find((entry) => entry.customType === "pi-context-results");
-	t.diagnostic(`main assistant turns: ${entries.filter((entry) => entry.message?.role === "assistant").length}`);
-	t.diagnostic(`history: ${git(repo, "log", "--oneline", "main")}`);
+	console.info(`main assistant turns: ${entries.filter((entry) => entry.message?.role === "assistant").length}`);
+	console.info(`history: ${git(repo, "log", "--oneline", "main")}`);
 	assert.match(String(completion.content), /\[merge: landed [0-9a-f]+\]/);
 	assert.equal(git(repo, "rev-list", "--count", "main"), "3");
 	assert.equal(git(repo, "rev-list", "--merges", "--count", "main"), "0");

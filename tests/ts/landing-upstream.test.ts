@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { upstreamOf } from "../../src/llm_prompts/prompts/pi/extensions/core/landing.js";
 
 const runWith = (refs: Record<string, string>) => async (_cwd: string, args: string[]) => {

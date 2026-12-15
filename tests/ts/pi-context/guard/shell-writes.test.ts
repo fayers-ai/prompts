@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { ROLES, decide } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 
 const block = (command: string) => decide(ROLES.writer, "bash", { command }, "/wt", "/repo", "/agent")?.reason ?? "";

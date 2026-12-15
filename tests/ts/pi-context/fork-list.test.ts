@@ -1,6 +1,6 @@
 import "../helpers.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { registerForkList } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/list.ts";
 import { LiveView } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/live-view.ts";
 import { Registry, type Run } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
@@ -24,7 +24,8 @@ async function listed(runs: Run[], events: object[] = []) {
 }
 
 test("fork_list shows each running, queued and finished fork on one line", async (t) => {
-	t.mock.timers.enable({ apis: ["Date"], now: 10 * MINUTE });
+	vi.useFakeTimers({ toFake: ["Date"], now: 10 * MINUTE });
+	t.onTestFinished(() => void vi.useRealTimers());
 	const text = await listed(
 		[
 			{ id: "r1", name: "fixer", role: "writer", agent: "worker", model: "prov/claude-sonnet-5", state: "running", task: "t", work: "fix-x\nand more", startedAt: 8 * MINUTE + 55_000, turnsUsed: 4, lastRequestAt: MINUTE, worktree: "/w/fixer", branch: "fix-x" },
@@ -51,7 +52,8 @@ test("fork_list says so when there is no fork", async () => {
 });
 
 test("fork_list shows every live fork but only the latest finished ones, with a count of the rest", async (t) => {
-	t.mock.timers.enable({ apis: ["Date"], now: 100 * MINUTE });
+	vi.useFakeTimers({ toFake: ["Date"], now: 100 * MINUTE });
+	t.onTestFinished(() => void vi.useRealTimers());
 	const finished = Array.from({ length: 7 }, (_, index): Run => ({ id: `d${index}`, name: `old${index}`, role: "reader", state: "done", task: "t", startedAt: index * MINUTE, endedAt: (index + 1) * MINUTE }));
 	const lines = (await listed([{ id: "r1", name: "busy", role: "reader", state: "running", task: "t", startedAt: 99 * MINUTE }, ...finished])).split("\n");
 	assert.deepEqual(

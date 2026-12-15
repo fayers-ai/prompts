@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { tempDir } from "./helpers.ts";
 
 const SCRIPT = join(import.meta.dirname, "temp-root.mjs");

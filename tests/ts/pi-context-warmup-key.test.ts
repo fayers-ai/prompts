@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { coldKey, warmUp } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cache/warmup.ts";
 
 test("a cold worker with the same prompt prefix as one still on its first request waits for it, and one with another model does not", async () => {

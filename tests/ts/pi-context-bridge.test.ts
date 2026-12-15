@@ -3,23 +3,23 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { after, describe, mock, test } from "node:test";
+import { afterAll, describe, test, vi } from "vitest";
 import { loadExtension, useEnv } from "./helpers.ts";
 import { type BridgeConfig, makeSocketDir, connectBridge, describeMain, forwardedBridge, LEAD_PREFIX_MISS, serveBridge, trackPrefix, writeLeadPrefix } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 import { ROLES, withReadMcp } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { stubRole } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/stub.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-bridge-"));
-after(() => fs.rmSync(dir, { recursive: true }));
+afterAll(() => fs.rmSync(dir, { recursive: true }));
 
 const reply = (text: string) => ({ content: [{ type: "text", text }], details: { text }, isError: false });
 
 describe("bridge", () => {
 	test("the socket path stays under 104 bytes", async () => {
 		const long = path.join(dir, "x".repeat(300));
-		const tmp = mock.method(os, "tmpdir", () => long);
+		const tmp = vi.spyOn(os, "tmpdir").mockImplementation(() => long);
 		const socketDir = makeSocketDir();
-		tmp.mock.restore();
+		tmp.mockRestore();
 		assert.ok(Buffer.byteLength(path.join(socketDir, "b.sock")) < 104);
 		fs.rmSync(socketDir, { recursive: true });
 	});
@@ -86,10 +86,10 @@ describe("bridge", () => {
 	});
 
 	test("a server error after listening does not crash the process", async () => {
-		const created = mock.method(net, "createServer");
+		const created = vi.spyOn(net, "createServer");
 		const server = await serveBridge({ role: ROLES.reader, execute: async () => reply("x") });
-		const listening = created.mock.calls[0].result as net.Server;
-		created.mock.restore();
+		const listening = created.mock.results[0].value as net.Server;
+		created.mockRestore();
 		assert.doesNotThrow(() => listening.emit("error", new Error("EMFILE")));
 		await server.close();
 	});
@@ -97,7 +97,7 @@ describe("bridge", () => {
 
 describe("a cold worker continuing a copied session", () => {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-cold-copy-"));
-	after(() => fs.rmSync(scratch, { recursive: true }));
+	afterAll(() => fs.rmSync(scratch, { recursive: true }));
 	const handshake = path.join(scratch, "handshake.json");
 	useEnv(() => ({ PI_CONTEXT_CHILD: handshake, PI_CODING_AGENT_DIR: scratch }));
 	const request = async (payload: Record<string, unknown>) => {
@@ -124,7 +124,7 @@ describe("a cold worker continuing a copied session", () => {
 
 describe("a cold reader's rules", () => {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-reader-rules-"));
-	after(() => fs.rmSync(scratch, { recursive: true }));
+	afterAll(() => fs.rmSync(scratch, { recursive: true }));
 	const handshake = path.join(scratch, "handshake.json");
 	useEnv(() => ({ PI_CONTEXT_CHILD: handshake, PI_CODING_AGENT_DIR: scratch }));
 	const rulesOf = async (role: string) => {
@@ -151,7 +151,7 @@ describe("a cold reader's rules", () => {
 
 describe("a warm fork's first request", () => {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-lead-prefix-"));
-	after(() => fs.rmSync(scratch, { recursive: true }));
+	afterAll(() => fs.rmSync(scratch, { recursive: true }));
 	const handshake = path.join(scratch, "handshake.json");
 	useEnv(() => ({ PI_CONTEXT_CHILD: handshake }));
 	const lead = { system: [{ type: "text", text: "rules as main loaded them" }], tools: [{ name: "read", description: "Read a file" }, { name: "bash", description: "Run" }], messages: [1] };
@@ -312,7 +312,7 @@ describe("a warm fork's first request", () => {
 
 describe("a team's warm member", () => {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-team-prefix-"));
-	after(() => fs.rmSync(scratch, { recursive: true }));
+	afterAll(() => fs.rmSync(scratch, { recursive: true }));
 	const [team, member] = ["team", "member"].map((dir) => path.join(scratch, dir));
 	useEnv(() => ({ PI_CONTEXT_CHILD: path.join(team, "handshake.json"), PI_CONTEXT_ROLE: "team" }));
 
@@ -329,7 +329,7 @@ describe("a team's warm member", () => {
 
 describe("a cold worker's requests", () => {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-stub-prefix-"));
-	after(() => fs.rmSync(scratch, { recursive: true }));
+	afterAll(() => fs.rmSync(scratch, { recursive: true }));
 	const handshake = path.join(scratch, "handshake.json");
 	useEnv(() => ({ PI_CONTEXT_CHILD: handshake }));
 	const stub = { system: [{ type: "text", text: "prompt the stub signed its thinking with" }], tools: [{ name: "read", description: "Read a file" }], messages: [1] };
@@ -411,7 +411,7 @@ describe("describeMain", () => {
 
 describe("a delegate started with the bridge", () => {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-bridge-child-"));
-	after(() => fs.rmSync(scratch, { recursive: true }));
+	afterAll(() => fs.rmSync(scratch, { recursive: true }));
 	const handshake = path.join(scratch, "handshake.json");
 	useEnv(() => ({ PI_CONTEXT_CHILD: handshake }));
 
@@ -451,7 +451,7 @@ describe("a delegate started with the bridge", () => {
 
 describe("a delegate's MCP servers section", () => {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-section-"));
-	after(() => fs.rmSync(scratch, { recursive: true }));
+	afterAll(() => fs.rmSync(scratch, { recursive: true }));
 	const handshake = path.join(scratch, "handshake.json");
 	useEnv(() => ({ PI_CONTEXT_CHILD: handshake }));
 	const user = { role: "user", content: "hi" };

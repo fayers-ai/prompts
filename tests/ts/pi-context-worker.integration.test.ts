@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { type TestContext, test } from "vitest";
 import { waitForEntry } from "./helpers.ts";
 import { RpcChild } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/runner.ts";
 
@@ -31,7 +31,7 @@ const startPi = (agentDir: string, cwd: string, args: string[]) =>
 
 const makeWork = (t: TestContext) => {
 	const work = fs.mkdtempSync(path.join(os.tmpdir(), "pi-context-worker-it-"));
-	t.after(() => fs.rmSync(work, { recursive: true }));
+	t.onTestFinished(() => fs.rmSync(work, { recursive: true }));
 	return work;
 };
 
@@ -50,7 +50,7 @@ test("main runs a cold worker through the fork tool and gets its outcome back", 
 	const entries = sessionEntries();
 	const forkResult = entries.find((entry) => entry.message?.toolName === "fork");
 	assert.ok(forkResult, "main called the fork tool");
-	t.diagnostic(`fork result: ${JSON.stringify(forkResult.message.content)}`);
+	console.info(`fork result: ${JSON.stringify(forkResult.message.content)}`);
 	const completion = entries.find((entry) => entry.customType === "pi-context-results");
 	assert.match(String(completion.content), new RegExp(`^\\[fork ${forkResult.message.details.name} done\\]`));
 });

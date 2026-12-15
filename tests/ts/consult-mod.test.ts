@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { loadMod } from "./mod-helpers.ts";
 
 async function load(complete: (request: any) => Promise<any> = async () => ({ isAnswered: true, text: "Use the index." })) {

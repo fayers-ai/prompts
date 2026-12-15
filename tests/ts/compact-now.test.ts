@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { CONTINUE_MESSAGE as CD_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/cd.ts";
 import { COMPACT_FAILED, continueMessage } from "../../src/llm_prompts/prompts/pi/extensions/compact-now.ts";
 import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/reload-now.ts";

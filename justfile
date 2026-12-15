@@ -119,18 +119,18 @@ test-affected: _uv
     [ -n "$mapped" ] || exit 0
     TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings -p no:testmon -n auto --dist worksteal $mapped
 
-# Run the TS tests whose imports reach a changed file.
+# Run the TS tests that vitest finds affected by a change since the upstream branch.
 test-ts-affected: _pnpm _uv
     #!/usr/bin/env bash
     set -eu
     chosen="$(python3 tests/affect/affected.py ts)"
     min=1
-    if [ "$chosen" = ALL ]; then min=2; chosen='tests/ts/*.test.ts tests/ts/*/*.test.ts tests/ts/*/*/*.test.ts tests/ts/*/*/*/*.test.ts'; fi
-    [ -n "$chosen" ] || exit 0
-    MIN_ACTIVE_RUNS=$min NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --test-timeout={{ts_test_case_timeout_ms}} --test-reporter=./tests/ts/run/quiet-reporter.mjs --import ./tests/ts/clean-env.ts $chosen
+    select=(--changed "$(git merge-base HEAD @{upstream} 2>/dev/null || echo HEAD)" --passWithNoTests)
+    if [ "$chosen" = ALL ]; then min=2; select=(); fi
+    TS_TEST_CASE_TIMEOUT_MS={{ts_test_case_timeout_ms}} MIN_ACTIVE_RUNS=$min NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node_modules/.bin/vitest run --maxWorkers={share} "${select[@]}"
 
-test-ts min_runs='1' files='tests/ts/*.test.ts tests/ts/*/*.test.ts tests/ts/*/*/*.test.ts tests/ts/*/*/*/*.test.ts': _pnpm _uv
-    MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --test-timeout={{ts_test_case_timeout_ms}} --test-reporter=./tests/ts/run/quiet-reporter.mjs --import ./tests/ts/clean-env.ts {{files}}
+test-ts min_runs='1' *filters='': _pnpm _uv
+    TS_TEST_CASE_TIMEOUT_MS={{ts_test_case_timeout_ms}} MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node_modules/.bin/vitest run --maxWorkers={share} {{filters}}
 
 test-scripts:
     {{low}} node tests/ts/temp-root.mjs node --test --test-reporter=./tests/ts/run/quiet-reporter.mjs .github/scripts/*.test.js

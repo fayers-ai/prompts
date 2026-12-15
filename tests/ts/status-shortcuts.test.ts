@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { WRITER_ETA_KEY, writeTable } from "./eta/table-file.ts";
 

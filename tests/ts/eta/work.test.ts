@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, test } from "vitest";
 import { tempDir, useEnv } from "../helpers.ts";
 import { WRITER_ETA_KEY, writeTable } from "./table-file.ts";
 import { load } from "../work/helpers.ts";

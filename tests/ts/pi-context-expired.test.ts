@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { after, afterEach, test } from "node:test";
+import { afterAll, afterEach, test } from "vitest";
 import { tempDir, useEnv } from "./helpers.ts";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { Background } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/background.ts";
@@ -9,7 +9,7 @@ import { registerFork } from "../../src/llm_prompts/prompts/pi/extensions/pi-con
 
 const STUB = path.join(import.meta.dirname, "fixtures/fork-stub.mjs");
 const agentDir = fs.realpathSync(tempDir("pi-context-expired"));
-after(() => fs.rmSync(agentDir, { recursive: true }));
+afterAll(() => fs.rmSync(agentDir, { recursive: true }));
 useEnv({ PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_SLOTS_DIR: undefined, PI_CACHE_RETENTION: undefined });
 const forksFile = path.join(agentDir, "pi-context", "forks.json");
 afterEach(() => fs.rmSync(forksFile, { force: true }));
