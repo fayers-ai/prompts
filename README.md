@@ -166,7 +166,7 @@
 | src/llm\_prompts/github/pr.py                                            |      189 |        9 |     95% |110-126, 153, 394-395 |
 | src/llm\_prompts/github/pr\_title.py                                     |       16 |        2 |     88% |     32-33 |
 | src/llm\_prompts/github/read\_cache.py                                   |       26 |        2 |     92% |     51-52 |
-| src/llm\_prompts/github/ready\_wait.py                                   |       67 |        7 |     90% |122-123, 137-141 |
+| src/llm\_prompts/github/ready\_wait.py                                   |       75 |        2 |     97% |   123-124 |
 | src/llm\_prompts/github/review/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/review/brief.py                                  |       17 |        0 |    100% |           |
 | src/llm\_prompts/github/review/context.py                                |       24 |        2 |     92% |     28-29 |
@@ -244,7 +244,9 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |26, 45, 51, 79 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2494 |      111 |     96% |252, 332, 627, 759, 773, 777-778, 1075-1076, 1198, 1365-1367, 1419, 1422-1424, 1439, 1467, 1702, 1711-1713, 1787, 1799, 1811, 2096, 2111-2112, 2240, 2483-2484, 2552-2554, 2596, 2980-2987, 2993, 3089, 3146, 3465-3467, 3551, 3554, 3710-3725, 3735-3739, 3758-3765, 3818, 3915, 3928, 3943, 3955, 4107-4108, 4110-4111, 4163, 4167, 4305, 4575, 4627-4628, 4825, 4854, 5012, 5016-5023, 5071, 5076, 5261, 5416, 5479, 5488, 5508-5509, 5615-5617, 5743, 5830, 5832, 6280, 6284, 6300 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2377 |      110 |     95% |265, 345, 627, 759, 773, 777-778, 1075-1076, 1198, 1365-1367, 1419, 1422-1424, 1439, 1467, 1702, 1711-1713, 1755, 1767, 1779, 2064, 2079-2080, 2183-2184, 2258-2260, 2302, 2686-2693, 2699, 2795, 2852, 3171-3173, 3257, 3260, 3416-3431, 3441-3445, 3464-3471, 3524, 3621, 3634, 3649, 3661, 3813-3814, 3816-3817, 3869, 3873, 4011, 4281, 4333-4334, 4531, 4560, 4718, 4722-4729, 4777, 4782, 4967, 5122, 5185, 5194, 5214-5215, 5321-5323, 5449, 5536, 5538, 5986, 5990, 6006 |
+| src/llm\_prompts/install/agent/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
+| src/llm\_prompts/install/agent/variants.py                               |      128 |        1 |     99% |       177 |
 | src/llm\_prompts/install/claude\_statusline.py                           |       51 |        0 |    100% |           |
 | src/llm\_prompts/install/dirs.py                                         |       10 |        0 |    100% |           |
 | src/llm\_prompts/install/nested\_defaults.py                             |       10 |        1 |     90% |        18 |
@@ -336,8 +338,8 @@
 | src/llm\_prompts/watch/sources/pr/suites.py                              |       14 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/rest.py                                   |       98 |        5 |     95% |31-32, 71-72, 94 |
 | src/llm\_prompts/watcher\_sources.py                                     |       17 |        0 |    100% |           |
-| tests/affect/affected.py                                                 |       95 |       16 |     83% |50-59, 111, 155, 207-213, 217 |
-| tests/affect/test\_affected.py                                           |       35 |        0 |    100% |           |
+| tests/affect/affected.py                                                 |       67 |       15 |     78% |49-58, 111, 163-169, 173 |
+| tests/affect/test\_affected.py                                           |       32 |        0 |    100% |           |
 | tests/benchmark/\_\_init\_\_.py                                          |        0 |        0 |    100% |           |
 | tests/benchmark/conftest.py                                              |      193 |        0 |    100% |           |
 | tests/benchmark/runner/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
@@ -377,6 +379,7 @@
 | tests/comments/test\_prefix.py                                           |       58 |        0 |    100% |           |
 | tests/conftest.py                                                        |      598 |       26 |     96% |201, 416-417, 420, 423, 426, 437, 493, 576-587, 592-594, 612-613, 627, 696-700, 822, 1059, 1099, 1109, 1297, 1324 |
 | tests/contribute/rest/test\_rest\_reads.py                               |       10 |        0 |    100% |           |
+| tests/contribute/rest/test\_threads\_recheck.py                          |       23 |        0 |    100% |           |
 | tests/contribute/sync/test\_sync\_failures.py                            |       35 |        0 |    100% |           |
 | tests/contribute/test\_any\_repo.py                                      |      241 |        0 |    100% |           |
 | tests/contribute/test\_check\_tip\_receipt.py                            |       36 |        0 |    100% |           |
@@ -585,7 +588,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61756** | **1291** | **98%** |           |
+| **TOTAL**                                                                | **61767** | **1285** | **98%** |           |
 
 
 ## Setup coverage badge
