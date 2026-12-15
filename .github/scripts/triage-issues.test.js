@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildBatches, listRepos, main, triage, MAX_REQUESTS } = require('./triage-issues.js');
+const { buildBatches, plannedMerges, listRepos, main, triage, MAX_REQUESTS } = require('./triage-issues.js');
 
 const issues = [1, 2, 3].map((number) => ({ number, title: `Issue ${number}`, body: 'text', labels: [] }));
 const echo = (_model, prompt) => [...prompt.matchAll(/^(?:- )?#(\d+) /gm)].map((m) => `- #${m[1]} ok`).join('\n');
@@ -64,7 +64,7 @@ function fakeTools(t, ghCases, piOutput) {
   return log;
 }
 
-const repoEnv = () => ({ ...process.env, GITHUB_REPOSITORY: 'org/a', TRIAGE_MODEL: 'm' });
+const repoEnv = () => ({ ...process.env, GITHUB_REPOSITORY: 'org/a', TRIAGE_MODEL: 'm', TRIAGE_MERGE: 'false' });
 
 test('a failed pin fails the run and keeps the summary issue for the next run to pin', (t) => {
   const log = fakeTools(t, `  *--search*) echo '[{"number":9,"title":"Daily issue triage summary"}]' ;;
@@ -75,7 +75,7 @@ test('a failed pin fails the run and keeps the summary issue for the next run to
   const calls = fs.readFileSync(log, 'utf8');
   assert.match(calls, /^issue edit 9 /m);
   assert.match(calls, /^issue pin 9$/m);
-  assert.doesNotMatch(calls, /close/);
+  assert.doesNotMatch(calls, /^issue close/m);
 });
 
 test('repos are listed from the org at run time, without archived repos or repos without issues', (t) => {
@@ -113,16 +113,78 @@ test('same issue number in two repos counts as two issues, each listed once', ()
   }
 });
 
-test('the summary issue itself is left out, and a repo that fails to list is skipped and named', (t) => {
+test('the summary issue itself is left out, and a repo that fails to list aborts the run', (t) => {
   const log = fakeTools(t, `  *--search*) echo '[{"number":9,"title":"Daily issue triage summary"}]' ;;
   api*) printf 'org/a\\norg/b\\n' ;;
   *"-R org/a"*) echo '[{"number":9,"title":"Daily issue triage summary","body":"","labels":[]},{"number":2,"title":"t","body":"","labels":[]}]' ;;
   *"-R org/b"*) exit 1 ;;`, '- org/a#2 t: ok');
+  assert.throws(() => main(repoEnv()));
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /issue (create|edit|pin)/);
+});
+
+test('no open issues rewrites the existing summary with an explicit empty result', (t) => {
+  const log = fakeTools(t, `  *--search*) echo '[{"number":9,"title":"Daily issue triage summary"}]' ;;
+  api*) echo org/a ;;
+  *--limit*) echo '[]' ;;`, '');
   main(repoEnv());
   const calls = fs.readFileSync(log, 'utf8');
-  const edit = calls.slice(calls.indexOf('issue edit 9'));
-  assert.match(edit, /1 open issues in 1 repos/);
-  assert.match(edit, /Skipped repos: org\/b/);
+  assert.match(calls, /^issue edit 9 --body No open issues/m);
+});
+
+test('a summary issue created in this run is closed when pinning fails', (t) => {
+  const log = fakeTools(t, `  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  *--limit*) echo '[{"number":1,"title":"a","body":"","labels":[]}]' ;;
+  *create*) echo https://github.com/org/a/issues/7 ;;
+  *pin*) exit 1 ;;`, '- org/a#1 a: ok');
+  assert.throws(() => main(repoEnv()), /issue pin/);
+  assert.match(fs.readFileSync(log, 'utf8'), /^issue close https:\/\/github.com\/org\/a\/issues\/7$/m);
+});
+
+test('issues with a linked PR or an In Progress status are marked in the prompt', () => {
+  const pr = { repository: { name: 'a', owner: { login: 'org' } }, number: 4 };
+  const marked = [
+    { repo: 'org/a', number: 1, title: 'x', body: '', labels: [], closedByPullRequestsReferences: [pr] },
+    { repo: 'org/a', number: 2, title: 'y', body: '', labels: [], projectItems: [{ status: { name: 'In Progress' } }] },
+    { repo: 'org/a', number: 3, title: 'z', body: '', labels: [] },
+  ];
+  const text = buildBatches(marked)[0].map((i) => i.text).join('\n');
+  assert.match(text, /org\/a#1 x \[in progress: PR org\/a#4\]/);
+  assert.match(text, /org\/a#2 y \[in progress: In Progress\]/);
+  assert.doesNotMatch(text, /org\/a#3 z \[in progress/);
+});
+
+test('only groups of two or more issues that nobody works on are merged', () => {
+  const mk = (number, extra = {}) => ({ repo: 'org/a', number, title: `t${number}`, body: '', labels: [], ...extra });
+  const issues = [mk(1), mk(2), mk(3), mk(4, { projectItems: [{ status: { name: 'In review' } }] }), mk(5), mk(6)];
+  const summary = '## Hooks\n- org/a#1 a\n- org/a#2 b\n## Mixed\n- org/a#3 c\n- org/a#4 d\n## Single\n- org/a#5 e\n## In progress\n- org/a#6 f';
+  const merges = plannedMerges(summary, issues);
+  assert.deepEqual(merges.map((g) => [g.title, g.issues.map((i) => i.number)]), [['Hooks', [1, 2]]]);
+});
+
+test('a merge creates one combined issue and closes the originals; a dry run only plans it', (t) => {
+  const cases = `  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  *--limit*) echo '[{"number":1,"title":"a","body":"","labels":[]},{"number":2,"title":"b","body":"","labels":[]}]' ;;
+  *create*) echo https://github.com/org/a/issues/8 ;;`;
+  const out = '## Hooks\n- org/a#1 a: x\n- org/a#2 b: y';
+  const dryLog = fakeTools(t, cases, out);
+  t.mock.method(console, 'log', () => {});
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true', TRIAGE_DRY_RUN: 'true' });
+  assert.doesNotMatch(fs.readFileSync(dryLog, 'utf8'), /issue (create|close)/);
+  const log = fakeTools(t, cases, out);
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  const calls = fs.readFileSync(log, 'utf8');
+  assert.match(calls, /^issue create -R org\/a --title Merged: Hooks --body \[LLM\]/m);
+  assert.match(calls, /^issue close 1 -R org\/a .*Merged into https:\/\/github.com\/org\/a\/issues\/8$/m);
+  assert.match(calls, /^issue close 2 -R org\/a /m);
+  assert.match(calls, /## Merged/);
+});
+
+test('the workflow does not fall back to github.token and fails on an empty app token', () => {
+  const yml = fs.readFileSync(path.join(__dirname, '..', 'workflows', 'issue-triage.yml'), 'utf8');
+  assert.doesNotMatch(yml, /github\.token/);
+  assert.match(yml, /-z "\$APP_TOKEN"/);
 });
 
 test('input too large for the budget fails before any request', () => {
