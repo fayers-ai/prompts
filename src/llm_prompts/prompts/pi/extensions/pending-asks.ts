@@ -1,4 +1,4 @@
-// Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule in a headless session. At the pending-ask cap (asks.max_pending, afk.max_pending_asks while AFK) an add is refused.
+// Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule in a headless session. At the pending-ask cap (asks.max_pending, afk.max_pending_asks while AFK) an add is refused, except an add with a PR.
 // Commands: /answer [<id> [<text>]] (with no id, or ctrl+shift+a, steps through every open ask and sends the answers as one message)
 // Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
 import { execFile } from "node:child_process";
@@ -139,7 +139,7 @@ const askToolEvent = async (ctx: AskContext, params: AskEvent) => {
 	const events = askEvents(branchEntries(ctx));
 	if (params.action === "add") {
 		const cap = maxPendingAsks(undefined, ctx.sessionManager.getSessionId?.());
-		if (openAskEvents(events).length >= cap) throw new Error(`${cap} asks already wait on the user, the most at once. Hold this ask until the user answers one, or decide it yourself and say so in your next message.`);
+		if (!params.pr && openAskEvents(events).length >= cap) throw new Error(`${cap} asks already wait on the user, the most at once. Hold this ask until the user answers one. Else keep the choice parked and put it in your notification and final reply.`);
 	}
 	const result = askEvent(events, params);
 	if (params.action === "add" && result.event?.pr) await assertThreadsResolved(result.event.pr);
