@@ -274,3 +274,34 @@ def test_a_new_local_review_status_reruns_the_prs_latest_pr_event_run(
         ),
         call("POST", "/repos/octo/widgets/actions/runs/1/rerun"),
     ]
+
+
+def test_a_forbidden_status_post_or_empty_sha_blocks_a_pi_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PI_CODING_AGENT", "true")
+    forbidden = subprocess.CalledProcessError(1, ["POST"], stderr="HTTP 403: no")
+    with (
+        patch("llm_prompts.github.ready_wait.subprocess.run") as run,
+        patch.object(ready_wait, "reviewed", return_value=True),
+        patch("llm_prompts.github.api.request", side_effect=forbidden),
+    ):
+        run.return_value.stdout = "abc123\n"
+        assert ready_wait.post_local_review(tmp_path, "octo", "widgets", 7)
+        run.return_value.stdout = ""
+        assert ready_wait.post_local_review(tmp_path, "octo", "widgets", 7)
+
+
+def test_a_blocked_local_review_leaves_the_pr_unlabelled_and_draft(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from llm_prompts.github.contribute.label import labelled
+
+    with (
+        patch("llm_prompts.github.api.base_repo", return_value=("o", "r")),
+        patch.object(labelled, "post_local_review", return_value=["no review"]),
+        patch.object(labelled, "_run_with_retries") as run,
+    ):
+        assert labelled.mark_ready_labelled(tmp_path, 7, "agent", True) is False
+    run.assert_not_called()
+    assert "#7: not marked ready, left as it was (no review)" in capsys.readouterr().err

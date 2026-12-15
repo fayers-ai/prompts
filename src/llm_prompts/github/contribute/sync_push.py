@@ -13,6 +13,7 @@ from .body import (
     _wanted_title,
 )
 from .commands import _git_network, first_stderr_line
+from .label.labelled import mark_ready_labelled, pr_review_tier
 from .listing import _overlap_block
 from .prs import (
     _open_pr,
@@ -20,7 +21,6 @@ from .prs import (
     pr_states,
 )
 from .sync_copy import _SyncCopy
-from .update import mark_ready_labelled, pr_review_tier
 
 
 class _SyncPush(_SyncCopy):
@@ -142,15 +142,16 @@ class _SyncPush(_SyncCopy):
         number = entry.pr
         if action == "push" and pr and number and not pr.is_draft:
             if self.opens_ready(entry):
-                mark_ready_labelled(self.repo, number, "agent", True)
-                self.say(entry, f"pushed, PR #{number} ready for review again")
+                if mark_ready_labelled(self.repo, number, "agent", True):
+                    self.say(entry, f"pushed, PR #{number} ready for review again")
             elif (tier := pr_review_tier(self.repo, number)) and (
                 guards_active() and reviewed(self.repo, entry.branch)
             ):
-                mark_ready_labelled(self.repo, number, tier, True)
-                self.say(
-                    entry, f"pushed, PR #{number} ready for review again (tier {tier})"
-                )
+                if mark_ready_labelled(self.repo, number, tier, True):
+                    self.say(
+                        entry,
+                        f"pushed, PR #{number} ready for review again (tier {tier})",
+                    )
             else:
                 self.say(
                     entry,
