@@ -327,7 +327,7 @@ def _add_contribute_parser(
     update_parser.add_argument(
         "--include-auto-merge",
         action="store_true",
-        help="Also update PRs with auto-merge on, which are otherwise left to the rebase queue.",
+        help="Also update PRs with auto-merge on, which are otherwise left to the merge queue.",
     )
 
     ready_parser = contribute_sub.add_parser(

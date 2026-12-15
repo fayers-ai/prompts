@@ -120,6 +120,43 @@ def _emptied_branch(toplevel: Path, remote: str, refspec: str) -> str | None:
     return f"MUST NOT git push {refspec}: {source} holds no commits beyond {default}, so the push would drop {remote}/{branch}'s commits and close its PR. If this reset is intentional, run the exact same command again to proceed."
 
 
+def _rebase_only_block(toplevel: Path, remote: str, refspec: str) -> str | None:
+    """Return a message where the refspec force-pushes a branch whose patch against the remote default branch equals the one the remote branch holds, so only a rebase separates them, and the remote branch merges into the default branch cleanly, else None.
+
+    shortcut: reads the remote from its remote-tracking refs, so a URL remote, a remote without `<remote>/HEAD` or `origin/HEAD`, a branch not fetched yet and an `--all` or `--mirror` push go unchecked.
+    """
+    from llm_prompts.git.conflict.base import base_conflict
+    from llm_prompts.github.contribute.tips import _diff_of
+
+    target = _push_target(toplevel, refspec)
+    default = _git_out(
+        toplevel, "rev-parse", "--abbrev-ref", f"{remote}/HEAD"
+    ) or _git_out(toplevel, "rev-parse", "--abbrev-ref", "origin/HEAD")
+    if not target or not default or target[1] == default.partition("/")[2]:
+        return None
+    source, branch = target
+    remote_ref = f"refs/remotes/{remote}/{branch}"
+    heads = [
+        _git_out(toplevel, "rev-parse", "--verify", "-q", r)
+        for r in (source, remote_ref)
+    ]
+    if not all(heads) or heads[0] == heads[1]:
+        return None
+    patches = []
+    for head in heads:
+        floor = _git_out(toplevel, "merge-base", default, head or "")
+        if not floor:
+            return None
+        patches.append(_diff_of(toplevel, head or "", floor).patch_id)
+    if (
+        not patches[0]
+        or patches[0] != patches[1]
+        or base_conflict(toplevel, default, heads[1] or "")
+    ):
+        return None
+    return f"MUST NOT git push {refspec}: only a rebase onto {default} separates {source} from {remote}/{branch}, which holds the same patch. A push resets the PR's approval, auto-merge and merge queue entry. Rebase only to fix a merge conflict."
+
+
 _FOLD_PREFIXES = ("fixup!", "squash!", "amend!")
 
 
@@ -175,6 +212,12 @@ def _push_block(repo: tuple[Path, Path], words: list[str], command: str) -> str 
     )
     if fold:
         return fold
+    rebased = next(
+        (b for spec in refspecs if (b := _rebase_only_block(repo[0], remote, spec))),
+        None,
+    )
+    if rebased:
+        return rebased
     emptied = next(
         (
             block

@@ -161,7 +161,7 @@ def run_update(
 ) -> int:
     """Rebase the open PRs that are behind main, or behind the PR they build on, onto it, or print the commands when not applying.
 
-    PRs with auto-merge on are left to the rebase queue unless named in ``numbers`` or ``include_auto_merge`` is set.
+    PRs with auto-merge on are left to the merge queue unless named in ``numbers`` or ``include_auto_merge`` is set.
     """
     base = base_ref(repo)
     remote = base.split("/", 1)[0]
@@ -183,8 +183,8 @@ def run_update(
     elif not include_auto_merge:
         for open_pr in [open_pr for open_pr in behind if open_pr.auto_merge]:
             print(
-                f"#{open_pr.pr.number}: skipped, auto-merge is on so the rebase queue "
-                "updates it (pass --include-auto-merge to update it)"
+                f"#{open_pr.pr.number}: skipped, auto-merge is on so the merge queue "
+                "handles it (pass --include-auto-merge to update it)"
             )
         if behind and not wanted & {open_pr.pr.number for open_pr in behind}:
             print("nothing to update")

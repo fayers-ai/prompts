@@ -2506,6 +2506,24 @@ def test_a_rewritten_commit_is_force_pushed_to_its_draft_pr_with_a_fresh_title(
     assert project.main_subjects() == ["fix: a"]
 
 
+def test_a_branch_that_only_a_rebase_changed_is_not_force_pushed(
+    project: Project, pushed: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    remote = git(project.origin, "rev-parse", _remote("feat/a"))
+    _land_upstream(project, "up.txt", pull=False)
+    git(pushed, "fetch", "-q", "origin")
+    git(pushed, "rebase", "-q", "origin/main")
+    assert git(pushed, "rev-parse", "HEAD") != remote
+    capsys.readouterr()
+
+    assert project.run(apply=True) == 0
+
+    assert git(project.origin, "rev-parse", _remote("feat/a")) == remote
+    assert (
+        "feat/a: left alone, only a rebase onto origin/main separates it from the remote branch"
+    ) in capsys.readouterr().out
+
+
 def test_an_open_pr_with_an_empty_why_is_filled_from_the_record_or_left_alone_and_named(
     project: Project, pushed: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -2816,9 +2834,45 @@ def test_an_approved_pr_that_conflicts_with_origin_main_is_not_pushed(
     assert f"feat/a: {'not pushed, ' if to_push else ''}{warning}" in out
 
 
-def test_a_branch_behind_origin_main_is_rebased_onto_it_before_the_push(
+def _keep_up_to_date() -> None:
+    setup.config_path().write_text(
+        "[contribute]\nkeep_up_to_date = true\n", encoding="utf-8"
+    )
+
+
+def test_an_open_pr_only_behind_origin_main_gets_new_commits_without_a_rebase(
+    project: Project, pushed: Path
+) -> None:
+    tip = project.commit(pushed, "b.txt", "b\n", "fix: b")
+    _land_upstream(project, "up.txt", pull=False)
+
+    assert project.run(apply=True) == 0
+
+    assert git(project.origin, "rev-parse", _remote("feat/a")) == tip
+    assert git(project.origin, "rev-parse", f"{tip}~~") != git(
+        project.origin, "rev-parse", "main"
+    )
+
+
+def test_a_new_branch_only_behind_origin_main_is_pushed_without_a_rebase(
     project: Project,
 ) -> None:
+    path = _ready_worktree(project)
+    _land_upstream(project, "up.txt")
+
+    assert project.run(apply=True) == 0
+
+    tip = git(path, "rev-parse", "HEAD")
+    assert git(project.origin, "rev-parse", _remote("feat/a")) == tip
+    assert git(project.origin, "rev-parse", f"{tip}~") != git(
+        project.origin, "rev-parse", "main"
+    )
+
+
+def test_a_branch_behind_origin_main_is_rebased_onto_it_before_the_push_when_kept_up_to_date(
+    project: Project,
+) -> None:
+    _keep_up_to_date()
     path = _ready_worktree(project)
     _land_upstream(project, "up.txt")
 
@@ -2858,6 +2912,7 @@ def test_a_behind_branch_with_uncommitted_edits_is_rebased_and_keeps_them(
     project.add_commit(path, "a.txt", "a\n", "feat: a")
     project.run(branch="feat/a")
     project.run(ready="feat/a")
+    _keep_up_to_date()
     _land_upstream(project, "up.txt")
     (path / "a.txt").write_text("edited\n", encoding="utf-8")
 

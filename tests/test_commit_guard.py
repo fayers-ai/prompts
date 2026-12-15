@@ -1088,6 +1088,70 @@ class TestCommitGuard:
         subprocess.run([*git, "commit", "-q", "--amend", "-m", "work"], check=True)
         assert hook("PreShell", command="git push --force-with-lease origin pr") is None
 
+    def test_force_push_of_a_branch_only_a_rebase_changed_is_blocked(
+        self, hook: RunHook, repo: Path
+    ) -> None:
+        (repo / "justfile").unlink()
+        git = _with_remote(repo)
+        subprocess.run([*git, "checkout", "-q", "pr"], check=True)
+        (repo / "a.txt").write_text("two", encoding="utf-8")
+        subprocess.run([*git, "commit", "-qam", "work"], check=True)
+        subprocess.run(
+            [*git, "update-ref", "refs/remotes/origin/pr", "HEAD"], check=True
+        )
+        subprocess.run([*git, "checkout", "-q", "main"], check=True)
+        (repo / "b.txt").write_text("up", encoding="utf-8")
+        subprocess.run([*git, "add", "b.txt"], check=True)
+        subprocess.run([*git, "commit", "-qm", "upstream"], check=True)
+        subprocess.run(
+            [*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True
+        )
+        subprocess.run([*git, "checkout", "-q", "pr"], check=True)
+        subprocess.run([*git, "rebase", "-q", "main"], check=True)
+        _reviewed(repo)
+        command = "git push --force-with-lease origin pr"
+        blocked = hook("PreShell", command=command)
+        assert blocked is not None and "only a rebase" in (blocked.block or "")
+
+        (repo / "a.txt").write_text("three", encoding="utf-8")
+        subprocess.run([*git, "commit", "-qam", "fix"], check=True)
+        _reviewed(repo)
+        assert hook("PreShell", command=command) is None
+
+    def test_force_push_of_a_rebase_that_fixed_a_conflict_is_allowed(
+        self, hook: RunHook, repo: Path
+    ) -> None:
+        (repo / "justfile").unlink()
+        git = _with_remote(repo)
+        subprocess.run([*git, "checkout", "-q", "main"], check=True)
+        (repo / "c.txt").write_text("1\n2\n3\n", encoding="utf-8")
+        subprocess.run([*git, "add", "c.txt"], check=True)
+        subprocess.run([*git, "commit", "-qm", "lines"], check=True)
+        subprocess.run([*git, "checkout", "-q", "-B", "pr"], check=True)
+        (repo / "c.txt").write_text("1\nX\n3\n", encoding="utf-8")
+        subprocess.run([*git, "commit", "-qam", "work"], check=True)
+        subprocess.run(
+            [*git, "update-ref", "refs/remotes/origin/pr", "HEAD"], check=True
+        )
+        subprocess.run([*git, "checkout", "-q", "main"], check=True)
+        (repo / "c.txt").write_text("U\n2\n3\n", encoding="utf-8")
+        subprocess.run([*git, "commit", "-qam", "upstream"], check=True)
+        subprocess.run(
+            [*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True
+        )
+        subprocess.run([*git, "checkout", "-q", "pr"], check=True)
+        rebase = subprocess.run(
+            [*git, "rebase", "-q", "main"], capture_output=True, check=False
+        )
+        assert rebase.returncode != 0
+        (repo / "c.txt").write_text("U\nX\n3\n", encoding="utf-8")
+        subprocess.run([*git, "add", "c.txt"], check=True)
+        subprocess.run(
+            [*git, "-c", "core.editor=true", "rebase", "--continue"], check=True
+        )
+        _reviewed(repo)
+        assert hook("PreShell", command="git push --force-with-lease origin pr") is None
+
     def test_a_pr_push_needs_both_review_receipts_for_its_diff(
         self, hook: RunHook, repo: Path
     ) -> None:

@@ -45,7 +45,6 @@ Rules, skills, workflows and agents live under `src/llm_prompts/prompts/`.
 
 ## Pull requests
 
-- A PR that changes a path in `up-to-date-paths` of `.github/workflows/project-automation.yml` must be up to date with `main`. The rebase queue merges those PRs one at a time, and only with auto-merge on.
 - `contribute` uses `gh`, else `GH_TOKEN`, `GITHUB_TOKEN` or git's github.com credential. Without push access, fork first: rename `origin` to `upstream` and add your fork as `origin`.
 
 ## Benchmark scenarios
