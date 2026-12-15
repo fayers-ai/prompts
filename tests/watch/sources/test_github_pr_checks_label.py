@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from conftest import watch_timeout
 import pytest
 from support.contribute_patch import set_contribute
 from test_github_pr import FakeGithub
@@ -55,8 +56,11 @@ def test_merge_blocked_stops_once_ci_passes_while_blocked_stays_true(
     github.pr(PASSED, labels=("blocked:checks",))
 
     stops = [
-        watch([GithubPrSource("o/r", 7, None)], [until], interval=0, timeout=0.05)
-        for until in ("blocked", "merge_blocked")
+        watch([GithubPrSource("o/r", 7, None)], [until], interval=0, timeout=timeout)
+        for until, timeout in (
+            ("blocked", watch_timeout(expect_timeout=False)),
+            ("merge_blocked", watch_timeout(expect_timeout=True)),
+        )
     ]
 
     assert stops == [0, 124]
