@@ -1,9 +1,9 @@
 // Shared by the pi extension and the Claude Code mod: the compact_now texts and the long-session note. Keep it free of pi and Claude Code imports.
 
 export const COMPACT_DESCRIPTION =
-	"Compact this session's context once the turn ends. `instructions` is the summary that replaces the old context. It follows the context-window rule for summaries: goals, then open tasks, asks and decisions, naming each in-progress memory `task/` entity with the project of its last memory read or write, with each PR, issue, CI or merge state timed or left out, and each action it names marked done with its time, or pending.";
+	"Compact this session's context once the turn ends. `instructions` is the summary that replaces the old context. It follows the context-window rule for summaries: goals, then open tasks, asks and decisions, naming each memory entity it names (an in-progress `task/`, or any other entity a later step writes) with the project of its last memory read or write, with each PR, issue, CI or merge state timed or left out, and each action it names marked done with its time, or pending.";
 export const INSTRUCTIONS_DESCRIPTION =
-	"Summary the compacted context is replaced by: goals, then open tasks, asks and decisions, naming each in-progress memory `task/` entity with the project of its last memory read or write, with each PR, issue, CI or merge state timed or left out, and each action it names marked done with its time, or pending.";
+	"Summary the compacted context is replaced by: goals, then open tasks, asks and decisions, naming each memory entity it names (an in-progress `task/`, or any other entity a later step writes) with the project of its last memory read or write, with each PR, issue, CI or merge state timed or left out, and each action it names marked done with its time, or pending.";
 export const QUEUED_MESSAGE = "Compaction is queued and runs when this turn ends. End the turn now with no reply text.";
 export const CONTINUE_PREFIX =
 	"Compaction finished. Before acting, re-read each in-progress memory `task/` entity the summary names, in the memory project the summary names for it. Then continue the task from the summary. If nothing is open, ";

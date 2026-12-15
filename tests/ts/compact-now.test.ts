@@ -50,7 +50,7 @@ describe("compact_now", () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
 		assert.match(continueText(ext), /re-read each in-progress memory `task\/` entity the summary names, in the memory project the summary names for it\./);
-		assert.match(ext.tools.compact_now.parameters.properties.instructions.description, /each in-progress memory `task\/` entity with the project of its last memory read or write/);
+		assert.match(ext.tools.compact_now.parameters.properties.instructions.description, /each memory entity it names \(an in-progress `task\/`, or any other entity a later step writes\) with the project of its last memory read or write/);
 	});
 
 	test("tells a delegate to reply to its lead in its required format instead of an emoji", async () => {
