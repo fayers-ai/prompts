@@ -81,6 +81,7 @@ def _run_in_process(
         setattr(home, name, _real_dir(home, name))
     saved_env = dict(os.environ)
     saved_handlers = logging.root.handlers[:]
+    saved_level = logging.root.level
     saved_pids = server._served_agent_pid[:]  # ruff: ignore[private-member-access]
     saved_protocol = protocol._active_protocol  # ruff: ignore[private-member-access]
     os.environ.clear()
@@ -104,6 +105,7 @@ def _run_in_process(
         for handler in logging.root.handlers:
             handler.close()
         logging.root.handlers[:] = saved_handlers
+        logging.root.setLevel(saved_level)
         server._served_agent_pid[:] = saved_pids  # ruff: ignore[private-member-access]
         protocol._active_protocol = saved_protocol  # ruff: ignore[private-member-access]
         os.environ.clear()
