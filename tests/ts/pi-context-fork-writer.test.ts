@@ -449,6 +449,22 @@ describe("fork tool", () => {
 				assert.deepEqual(removed, [path.join(root, "wsearly")]);
 			});
 
+			test("a fork_resume that fails before its child starts keeps the worktree it did not create", async () => {
+				const root = fs.realpathSync(tempDir("pi-context-ws"));
+				const out = fs.realpathSync(tempDir("pi-context-ws-out"));
+				afterAll(() => [root, out].forEach((dir) => fs.rmSync(dir, { recursive: true })));
+				registered[WORKSPACE_PROVIDER] = claiming(root, out);
+				const main = { activeTools: ["read", "codemode"], allTools: [{ name: "read" }, { name: "codemode" }] as never };
+				const { tools, ctx } = await start({ task: "STUB_REPORT", role: "writer", name: "wskeep", target: root }, repo, main);
+				const run = () => registryOf().all().find((candidate) => candidate.name === "wskeep")!;
+				await eventually(() => !isLive(run()));
+				removed.length = 0;
+				main.allTools = undefined as never;
+				await tools.fork_resume.execute("r", { name: "wskeep", task: "hi" }, undefined, undefined, ctx);
+				await eventually(() => run().state === "failed");
+				assert.deepEqual(removed, []);
+			});
+
 			test("fork_resume continues a writer in the provider worktree it started in", async () => {
 				const root = fs.realpathSync(tempDir("pi-context-ws"));
 				const out = fs.realpathSync(tempDir("pi-context-ws-out"));

@@ -11,6 +11,7 @@ import { readBridgeConfig, registerChildBridge, trackPrefix, useCacheKey, useLea
 import { gateUngatedChild } from "./forks/child-gate.ts";
 import { maxLive, maxReaders, registerFork, sweepFinished, worktreesRoot } from "./fork.ts";
 import { pruneLanded } from "./merge.ts";
+import { registerWorkspaceProvider } from "./git/workspace.ts";
 import { registerForkList } from "./forks/list.ts";
 import { usePrefixCacheKey } from "./forks/cache/prefix-key.ts";
 import { LiveView, registerLiveView } from "./live-view.ts";
@@ -76,6 +77,7 @@ export default function (pi: ExtensionAPI) {
 			pruneLanded(worktreesRoot()).catch(() => undefined);
 		});
 	}
+	registerWorkspaceProvider();
 	const forks = registerFork(pi, undefined, background);
 	registerForkList(pi, background.view);
 	if (!handshake) registerForkPicker(pi, forks.steer, undefined, background.view);

@@ -159,6 +159,24 @@ SETTINGS = (
         "Where a pi fork writer that gets a branch but no base starts: pushed (the push remote's tip of the current branch, else of the default branch) or local (the local current branch).",
     ),
     Setting(
+        "forks",
+        "workspace_marker",
+        "",
+        "File name at the root of a multi-package workspace, where each package is its own git checkout. A pi writer fork that targets such a root gets a worktree made by workspace_create. Empty turns it off.",
+    ),
+    Setting(
+        "forks",
+        "workspace_create",
+        "",
+        "Shell command that makes a worktree of the workspace for a pi writer fork. It runs in the workspace root. {root} is the root, {path} the new worktree path (<root>/worktrees/fork-<name>) and {name} the fork name.",
+    ),
+    Setting(
+        "forks",
+        "workspace_remove",
+        "",
+        "Shell command that removes that worktree, with {root} and {path}. Empty leaves the worktree in place.",
+    ),
+    Setting(
         "asks",
         "max_pending",
         10,
