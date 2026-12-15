@@ -27,17 +27,17 @@ def skill(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return path
 
 
-def read(
+def read_result(
     path: Path, offset: int | None = None, limit: int | None = None, task: str = "t"
-) -> bool:
-    """Report whether the guard blocks a pi read of the file."""
+) -> HookResult | None:
+    """Return the guard's result for a pi read of the file."""
     parameters: dict[str, object] = {"path": path.name}
     if limit is not None:
         start = offset or 1
         parameters |= {"start_line": start, "end_line": start + limit - 1}
     elif offset is not None:
         parameters["start_line"] = offset
-    result = FullReadGuard().on_hook(
+    return FullReadGuard().on_hook(
         "PreToolUse",
         logger=LOGGER,
         task_id=task,
@@ -45,6 +45,13 @@ def read(
         parameters=parameters,
         workspace_roots=[str(path.parent)],
     )
+
+
+def read(
+    path: Path, offset: int | None = None, limit: int | None = None, task: str = "t"
+) -> bool:
+    """Report whether the guard blocks a pi read of the file."""
+    result = read_result(path, offset, limit, task)
     return result is not None and bool(result.block)
 
 
@@ -79,10 +86,11 @@ def test_a_skill_or_rule_file_must_be_read_in_full(skill: Path, tmp_path: Path) 
     part.parent.mkdir()
     part.write_text("a\nb\nc\n")
 
-    assert read(skill, offset=10, limit=20)
-    assert read(skill, offset=50)
-    assert read(rule, limit=1)
-    assert read(part, limit=1)
+    for guarded_file in (skill, rule, part):
+        result = read_result(guarded_file, limit=1, task=guarded_file.name)
+        assert result is not None
+        assert not result.block
+        assert guarded_file.read_text() in "".join(result.notes)
     assert not read(other, limit=1)
     assert not read(doc, limit=1)
     assert not read(skill, limit=100)
@@ -91,7 +99,9 @@ def test_a_skill_or_rule_file_must_be_read_in_full(skill: Path, tmp_path: Path) 
     )
     assert not read(skill.parent / "missing.md", limit=1, task="u")
     FullReadGuard().on_hook("PreCompact", logger=LOGGER, task_id="t")
-    assert read(skill, offset=40, limit=5), "compaction drops what the session read"
+    result = read_result(skill, offset=40, limit=5)
+    assert result is not None, "compaction drops what the session read"
+    assert not result.block
 
 
 def test_a_file_over_the_read_cap_may_be_read_in_contiguous_chunks(skill: Path) -> None:
@@ -184,16 +194,20 @@ def test_rule_dirs_are_guarded_only_under_agent_dirs(
     for path in (opencode, pi_workflow, clone, other):
         path.parent.mkdir(parents=True)
         path.write_text("a\nb\n")
-    assert read(opencode, limit=1), "opencode installs rules in its config dir"
-    assert read(pi_workflow, limit=1), "pi installs workflows in its prompts dir"
-    assert not read(clone, limit=1)
-    assert not read(other, limit=1)
+    assert read_result(opencode, limit=1) is not None, (
+        "opencode installs rules in its config dir"
+    )
+    assert read_result(pi_workflow, limit=1) is not None, (
+        "pi installs workflows in its prompts dir"
+    )
+    assert read_result(clone, limit=1) is None
+    assert read_result(other, limit=1) is None
 
 
 def test_the_read_record_lives_in_a_private_data_dir(
     skill: Path, tmp_path: Path
 ) -> None:
-    assert read(skill, limit=1)
+    assert read_result(skill, limit=1) is not None
     assert (tmp_path / "cline-hooks-data" / "full-reads.json").exists()
 
 

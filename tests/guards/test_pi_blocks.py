@@ -141,13 +141,12 @@ def skill(tmp_path: Path) -> Path:
     return path
 
 
-def test_full_read_guard_blocks_a_partial_read_of_a_skill(
+def test_full_read_guard_gives_the_whole_skill_on_a_partial_read(
     skill: Path, tmp_path: Path
 ) -> None:
-    assert_blocked(
-        pi_call("read", {"path": str(skill), "offset": 10, "limit": 5}, tmp_path),
-        "in full",
-    )
+    run = pi_call("read", {"path": str(skill), "offset": 10, "limit": 5}, tmp_path)
+    assert run.returncode == 0, run
+    assert "line 100" in run.stdout
 
 
 def test_full_read_guard_runs_a_shell_filter_of_a_skill_with_its_text(
