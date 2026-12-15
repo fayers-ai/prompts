@@ -337,7 +337,7 @@ describe("work", () => {
 			report(prLine("o/r#12", { ci: "pass" }));
 			await work({ action: "add", key: "a", text: "fix a" });
 			await work({ action: "link", key: "a", ref: "o/r#12", kind: "pr" });
-			await assert.rejects(work({ action: "done", key: "a" }), /a links open PR o\/r#12: `work wait a on pr`/);
+			await assert.rejects(work({ action: "done", key: "a" }), /a links open PR o\/r#12: call work with action=wait, key=a, on=pr/);
 			await work({ action: "unlink", key: "a", ref: "o/r#12" });
 			assert.match(await work({ action: "done", key: "a" }), /^done a\./);
 		});

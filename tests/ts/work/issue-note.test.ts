@@ -70,6 +70,15 @@ describe("work issue note", () => {
 		assert.match(await result("fork", { name: "f", task: "t", work: "a" }), NOTE);
 	});
 
+	test("work add resolves the issue-ref repo from target, and its refusal names target", async () => {
+		const { strictWork } = await setup();
+		const target = fs.mkdtempSync(path.join(os.tmpdir(), "target-"));
+		execFileSync("git", ["init", "-q"], { cwd: target });
+		execFileSync("git", ["remote", "add", "origin", "git@github.com:acme/private.git"], { cwd: target });
+		await strictWork({ action: "add", key: "a", text: "fix a", type: "fix", target });
+		await assert.rejects(strictWork({ action: "add", key: "b", text: "fix b", type: "fix" }), /pass `target` as the repo checkout/);
+	});
+
 	test("a fork with a target checkout uses the target's origin, not the cwd's", async () => {
 		const { work, result } = await setup();
 		const target = fs.mkdtempSync(path.join(os.tmpdir(), "target-"));

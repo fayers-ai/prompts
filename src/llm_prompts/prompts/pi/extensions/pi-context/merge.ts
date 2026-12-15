@@ -86,7 +86,9 @@ async function refuseHeld(repo: string, branch: string, root?: string): Promise<
 	for (const fields of (await gitOut(repo, "worktree", "list", "--porcelain", "-z")).split("\0\0").map((entry) => entry.split("\0"))) {
 		const dir = fields[0].slice("worktree ".length);
 		if (!fields.includes(`branch ${ref}`) && !(fields.includes("detached") && (await pausedBranch(dir)) === ref)) continue;
-		if (root && fields.includes(`branch ${ref}`) && (await removeKept(repo, dir, root))) continue;
+		const kept = root && fields.includes(`branch ${ref}`) && !path.relative(fs.realpathSync(root), dir).startsWith("..");
+		if (kept && (await removeKept(repo, dir, root))) continue;
+		if (kept && (await git(dir, "status", "--porcelain")).out !== "") throw new Error(`the local branch ${branch} is checked out in ${dir}, a kept fork worktree with uncommitted changes: commit or discard them there and then remove the worktree, or pass target=${dir} to continue from its committed branch, or pick a new branch name`);
 		throw new Error(`the local branch ${branch} is checked out in ${dir}: remove that worktree, or pick a new branch name`);
 	}
 }
