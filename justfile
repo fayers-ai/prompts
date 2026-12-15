@@ -1,6 +1,7 @@
 ts_test_heap_mb := "4096"
 export LLM_PROMPTS_DEV_RUN := "1"
 ts_test_timeout_seconds := "900"
+ts_test_case_timeout_ms := "60000"
 slot := "python3 tests/slot/run_slot.py"
 low := `command -v nice > /dev/null && echo "nice -n 10"`
 # Half the host's cores, at least 4.
@@ -123,10 +124,10 @@ test-ts-affected: _pnpm _uv
     min=1
     if [ "$chosen" = ALL ]; then min=2; chosen='tests/ts/*.test.ts tests/ts/*/*.test.ts tests/ts/*/*/*.test.ts tests/ts/*/*/*/*.test.ts'; fi
     [ -n "$chosen" ] || exit 0
-    MIN_ACTIVE_RUNS=$min NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --import ./tests/ts/clean-env.ts $chosen
+    MIN_ACTIVE_RUNS=$min NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --test-timeout={{ts_test_case_timeout_ms}} --import ./tests/ts/clean-env.ts $chosen
 
 test-ts min_runs='1' files='tests/ts/*.test.ts tests/ts/*/*.test.ts tests/ts/*/*/*.test.ts tests/ts/*/*/*/*.test.ts': _pnpm _uv
-    MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --import ./tests/ts/clean-env.ts {{files}}
+    MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --test-timeout={{ts_test_case_timeout_ms}} --import ./tests/ts/clean-env.ts {{files}}
 
 test-scripts:
     {{low}} node tests/ts/temp-root.mjs node --test .github/scripts/*.test.js
