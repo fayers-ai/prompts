@@ -211,6 +211,20 @@ SETTINGS = (
         rendered=False,
     ),
     Setting(
+        "work",
+        "comment_prefix",
+        "",
+        "Text the shell guard adds to the start of each comment or review body that a `gh` call writes in a repo matching `comment_prefix_repos`, such as `[bot] `. Include any space you want after it. A body with no way to rewrite it, from a file or stdin, is blocked until it starts with the prefix. Empty turns the check off.",
+        rendered=False,
+    ),
+    Setting(
+        "work",
+        "comment_prefix_repos",
+        (),
+        "Patterns for the repos where `comment_prefix` applies, in the form of `own_repos` patterns. Empty turns the check off.",
+        rendered=False,
+    ),
+    Setting(
         "mcp",
         "full_schema_servers",
         (),

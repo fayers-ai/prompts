@@ -13,6 +13,7 @@ from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.search_scope import effective_cwd
 
 from ..size.prompt_lint import lint_text
+from .comments.prefix import comment_prefix
 from .commit_guard import _parse
 from .gate import GatePlugin, guards_active
 from .shell.nodes import HEREDOC_BODY
@@ -178,7 +179,7 @@ class ArtifactText(GatePlugin):
             )
         found = failures(command, root)
         if not found:
-            return None
+            return comment_prefix(command, root)
         return HookResult(
             block="Blocked: this text breaks the wording rules.\n"
             + "\n".join(
