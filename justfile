@@ -7,9 +7,19 @@ low := `command -v nice > /dev/null && echo "nice -n 10"`
 test_cores := `n="$(getconf _NPROCESSORS_ONLN)"; echo $(( n / 2 > 4 ? n / 2 : 4 ))`
 
 @_default:
+    {{slot}} {{just_executable()}} _affected
+
+# Run everything, as CI does.
+@all:
     {{slot}} {{just_executable()}} _full
 
 _full: lint _local
+
+# Lint, the static checks and only the tests the change can affect.
+_affected: lint _affected-checks
+
+[parallel]
+_affected-checks: _static-affected test-affected test-ts-affected
 
 [parallel]
 ci: ci-checks test-cov
@@ -21,7 +31,29 @@ ci-checks: lint-check _checks
 _local: _checks test
 
 [parallel]
-_checks: type-check type-check-ts (test-ts '2') test-scripts check validate-mods dead-code duplicates ts-duplicates ascii-code file-length ts-lint
+_checks: _static (test-ts '2')
+
+[parallel]
+_static: type-check type-check-ts test-scripts _static-core duplicates ts-duplicates ts-lint
+
+[parallel]
+_static-affected: test-scripts _static-core ts-lint _static-py-affected _static-ts-affected
+
+_static-core: check validate-mods dead-code ascii-code file-length
+
+# Run mypy and pylint duplicate-code only when a Python file changed.
+_static-py-affected:
+    #!/usr/bin/env bash
+    set -eu
+    [ "$(python3 tests/affect/affected.py has py)" = yes ] || exit 0
+    {{just_executable()}} type-check duplicates
+
+# Run tsc and jscpd only when a TS or JS file changed.
+_static-ts-affected:
+    #!/usr/bin/env bash
+    set -eu
+    [ "$(python3 tests/affect/affected.py has ts)" = yes ] || exit 0
+    {{just_executable()}} type-check-ts ts-duplicates
 
 @_uv:
     uv -V 2> /dev/null || { echo 'Please install uv: https://docs.astral.sh/uv/getting-started/installation/'; exit 1;}
@@ -73,8 +105,28 @@ test: _uv
 test-cov shard='': _uv
     TEST_SHARD={{shard}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --nf -n auto --dist worksteal --cov=. --cov-report=xml
 
-test-ts min_runs='1': _pnpm _uv
-    MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --import ./tests/ts/clean-env.ts tests/ts/*.test.ts tests/ts/*/*.test.ts tests/ts/*/*/*.test.ts tests/ts/*/*/*/*.test.ts
+# Run the Python tests testmon and tests/affect/affected.py select, or all of them when a shared file changed.
+test-affected: _uv
+    #!/usr/bin/env bash
+    set -eu
+    mapped="$(uv run python tests/affect/affected.py python)"
+    if [ "$mapped" = ALL ]; then {{just_executable()}} test; exit; fi
+    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --testmon -n auto --dist worksteal
+    [ -n "$mapped" ] || exit 0
+    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q -p no:testmon -n auto --dist worksteal $mapped
+
+# Run the TS tests whose imports reach a changed file.
+test-ts-affected: _pnpm _uv
+    #!/usr/bin/env bash
+    set -eu
+    chosen="$(python3 tests/affect/affected.py ts)"
+    min=1
+    if [ "$chosen" = ALL ]; then min=2; chosen='tests/ts/*.test.ts tests/ts/*/*.test.ts tests/ts/*/*/*.test.ts tests/ts/*/*/*/*.test.ts'; fi
+    [ -n "$chosen" ] || exit 0
+    MIN_ACTIVE_RUNS=$min NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --import ./tests/ts/clean-env.ts $chosen
+
+test-ts min_runs='1' files='tests/ts/*.test.ts tests/ts/*/*.test.ts tests/ts/*/*/*.test.ts tests/ts/*/*/*/*.test.ts': _pnpm _uv
+    MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node --test --test-concurrency={share} --experimental-test-module-mocks --import ./tests/ts/clean-env.ts {{files}}
 
 test-scripts:
     {{low}} node tests/ts/temp-root.mjs node --test .github/scripts/*.test.js
