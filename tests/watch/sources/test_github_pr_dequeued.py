@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import UserDict
 
-from conftest import FakeSubprocess, run_cli
+from conftest import FakeSubprocess, run_cli, watch_timeout
 import pytest
 from test_github_pr import FakeGithub
 
@@ -64,9 +64,10 @@ def test_gh_pr_reports_dequeued_for_a_removal_after_the_watch_started(
     github.bodies["repos/o/r/pulls/7"].update(pull)  # type: ignore[attr-defined]
     github.bodies["repos/o/r/issues/7/events?per_page=100"] = events
 
-    argv = ("7", "--repo", "o/r", "--until", "dequeued", "--json", "--timeout", "0.05")
-
     expected = 0 if dequeued else 1 if merged else 124
+    timeout = str(watch_timeout(expect_timeout=expected == 124))
+    argv = ("7", "--repo", "o/r", "--until", "dequeued", "--json", "--timeout", timeout)
+
     assert run_cli(monkeypatch, "gh-pr", *argv) == expected
 
 
@@ -79,6 +80,7 @@ def test_gh_pr_since_reports_a_removal_after_that_time(
         {**REMOVED, "created_at": "2000-06-01T00:00:00Z"},
     ]
 
-    argv = ("7", "--repo", "o/r", "--until", "dequeued", "--timeout", "0.05")
+    timeout = str(watch_timeout(expect_timeout=False))
+    argv = ("7", "--repo", "o/r", "--until", "dequeued", "--timeout", timeout)
 
     assert run_cli(monkeypatch, "gh-pr", *argv, "--since", "2000-02-01T00:00:00Z") == 0

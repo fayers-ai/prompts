@@ -426,6 +426,15 @@ class _ScopedFake:
         return getattr(self._fake, name)
 
 
+def watch_timeout(*, expect_timeout: bool) -> float:
+    """Return a watch timeout that never fires before a poll that should match.
+
+    A run that must time out is short. A run that must match gets a long bound
+    that only stops a hang, so the result does not depend on how fast the host is.
+    """
+    return 0.05 if expect_timeout else 60.0
+
+
 def run_cli(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int | None:
     """Run ``fai-prompts watch`` with ``argv``."""
     monkeypatch.setattr(sys, "argv", ["llm-prompts", "watch", *argv])

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import FakeSubprocess, run_cli
+from conftest import FakeSubprocess, run_cli, watch_timeout
 
 from support.contribute_patch import set_contribute
 from llm_prompts.github import contribute
@@ -800,7 +800,12 @@ def test_gh_pr_stops_while_the_pr_has_a_matching_label(
     ]
 
     assert (
-        watch([GithubPrSource("o/r", 7, None)], [until], interval=0, timeout=0.05)
+        watch(
+            [GithubPrSource("o/r", 7, None)],
+            [until],
+            interval=0,
+            timeout=watch_timeout(expect_timeout=code == 124),
+        )
         == code
     )
 
@@ -813,7 +818,12 @@ def test_gh_pr_conflicts_stops_only_once_github_reports_a_conflict(
     github.bodies["repos/o/r/pulls/7"]["mergeable"] = mergeable  # type: ignore[index]
 
     assert (
-        watch([GithubPrSource("o/r", 7, None)], ["conflicts"], interval=0, timeout=0.05)
+        watch(
+            [GithubPrSource("o/r", 7, None)],
+            ["conflicts"],
+            interval=0,
+            timeout=watch_timeout(expect_timeout=code == 124),
+        )
         == code
     )
 
@@ -1242,7 +1252,8 @@ def test_gh_pr_reports_branch_draft_auto_merge_ready_and_stalled(
         {"draft": draft, "auto_merge": {"merge_method": "squash"} if auto else None}
     )
 
-    argv = ("7", "--repo", "o/r", "--until", "stalled", "--json", "--timeout", "0.05")
+    timeout = str(watch_timeout(expect_timeout=stalled != "true"))
+    argv = ("7", "--repo", "o/r", "--until", "stalled", "--json", "--timeout", timeout)
 
     assert run_cli(monkeypatch, "gh-pr", *argv) == (0 if stalled == "true" else 124)
     fields = json.loads(capsys.readouterr().out.splitlines()[-1])["fields"]
@@ -1292,7 +1303,10 @@ def test_gh_pr_ci_is_approval_while_a_suite_waits_for_a_maintainer(
     suite(github, conclusion)
 
     assert watch(
-        [GithubPrSource("o/r", 7, None)], ["approval"], interval=0, timeout=0.05
+        [GithubPrSource("o/r", 7, None)],
+        ["approval"],
+        interval=0,
+        timeout=watch_timeout(expect_timeout=not matched),
     ) == (0 if matched else 124)
 
 
@@ -1342,7 +1356,10 @@ def test_gh_pr_until_ci_stops_on_approval(github: FakeGithub, conclusion: str) -
     suite(github, conclusion)
 
     assert watch(
-        [GithubPrSource("o/r", 7, None)], ["ci"], interval=0, timeout=0.05
+        [GithubPrSource("o/r", 7, None)],
+        ["ci"],
+        interval=0,
+        timeout=watch_timeout(expect_timeout=conclusion != "action_required"),
     ) == (0 if conclusion == "action_required" else 124)
 
 

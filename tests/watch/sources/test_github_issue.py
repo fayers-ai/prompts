@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 import pytest
-from conftest import FakeSubprocess, run_cli
+from conftest import FakeSubprocess, run_cli, watch_timeout
 from test_github_pr import HUMAN, FakeGithub
 
 from llm_prompts.watch.core.runner import watch
@@ -112,8 +112,11 @@ def test_gh_issue_stops_on_its_conditions(
 ) -> None:
     issue(github, state="closed", labels=[{"name": "bug"}, {"name": "wontfix"}])
 
+    timeout = watch_timeout(expect_timeout=False)
+
     assert (
-        watch([GithubIssueSource("o/r", 5)], [until], interval=0, timeout=0.05) == code
+        watch([GithubIssueSource("o/r", 5)], [until], interval=0, timeout=timeout)
+        == code
     )
 
 
