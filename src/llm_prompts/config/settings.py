@@ -74,6 +74,13 @@ SETTINGS = (
         True,
         "In pi, refuse contribute ready while no clean pr-review covers the PR head.",
     ),
+    Setting(
+        "contribute",
+        "keep_up_to_date",
+        False,
+        "Make contribute sync rebase each open PR onto its base, even where the PR only lags the base. Off by default: sync rebases a PR only when it conflicts with its base.",
+        per_project=True,
+    ),
     *starmap(Setting, TOTAL_SETTINGS),
     Setting("benchmark", "jobs", DEFAULT_JOBS, "Benchmark cells to run in parallel."),
     Setting(
@@ -504,6 +511,7 @@ SECTIONS = {
     "Memory": ("memory",),
     "Reviews and work": (
         "reviews",
+        "contribute",
         "forks",
         "work",
         "asks",

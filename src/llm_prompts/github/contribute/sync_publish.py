@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from ...config.settings import configured
+from ...git.conflict.base import base_conflict
 from ...git.worktrees import Link, WorktreeEntry
 from ..branch_move import move_branch
 from ..state.pull_requests import (
@@ -33,6 +35,7 @@ from .prs import (
     _review_limit_block,
 )
 from .sync_push import _SyncPush
+from .tips import _diff_of
 from .update import edit_pr
 
 
@@ -65,18 +68,25 @@ class _SyncPublish(_SyncPush):
         name = self.remote_name(entry)
         if self._publish_blocked(entry, relation, pr, name):
             return
-        if (action := self._action(entry, relation, name)) is None:
+        if (action := self._action(entry, tip, relation, name)) is None:
             return
         approved = pr is not None and pr.approved
-        behind = (
-            bool(action) and not approved and not _contains(self.repo, self.base, tip)
-        )
+        behind = bool(action) and not approved and self._needs_rebase(tip)
         if not self.apply:
             if action:
                 rebase = f"rebase onto {self.base} and " if behind else ""
                 self.say(entry, f"would {rebase}{action}")
             return
         self._publish_applied(entry, tip, pr, name, action, relation, behind)
+
+    def _needs_rebase(self, tip: str) -> bool:
+        """Whether ``tip`` must move onto the base: it conflicts with it, or the repo asks for up-to-date branches and it lags."""
+        if _contains(self.repo, self.base, tip):
+            return False
+        return bool(
+            configured("contribute.keep_up_to_date", self.repo)
+            or base_conflict(self.repo, self.base, tip)
+        )
 
     def _publish_applied(
         self,
@@ -118,8 +128,34 @@ class _SyncPublish(_SyncPush):
                 entry, self._push_failure(error, entry, number, tip, remote, name)
             )
 
-    def _action(self, entry: WorktreeEntry, relation: str, name: str) -> str | None:
+    def _rebase_only(self, tip: str, name: str) -> bool:
+        """Return whether ``tip`` and the remote branch ``name`` carry the same patch on their own merge bases with the base."""
+        head = self.remote_heads[name]
+        try:
+            patches = [
+                _diff_of(
+                    self.repo, sha, _git("merge-base", self.base, sha, repo=self.repo)
+                ).patch_id
+                for sha in (tip, head)
+            ]
+        except (subprocess.CalledProcessError, KeyError):
+            return False
+        return patches[0] == patches[1]
+
+    def _action(
+        self, entry: WorktreeEntry, tip: str, relation: str, name: str
+    ) -> str | None:
         """Return what publishing ``entry`` pushes, or None after failing it for want of a review."""
+        if (
+            relation == "force"
+            and entry.pr is not None
+            and self._rebase_only(tip, name)
+        ):
+            self.say(
+                entry,
+                f"left alone, only a rebase onto {self.base} separates it from the remote branch",
+            )
+            return None
         kind = "PR ready for review" if self.opens_ready(entry) else "draft PR"
         if entry.pr is None and name not in self.remote_heads:
             action = f"push and open a {kind}"

@@ -65,7 +65,6 @@ After the move:
 - Every job tests against the workspace at the PR commit, not against another repo's `main`.
 - `tested-tree` keys its skip on the package directory and the lock, so an unchanged package skips.
 - The size report and coverage run per package.
-- `project-automation.yml` keeps its `up-to-date-paths` list, with each path under its package directory.
 - The upgrade smoke test in fayers-ai/ci takes the package, not the repo, as its input.
 
 ## Releases after the move

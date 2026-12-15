@@ -687,7 +687,7 @@ class TestRunUpdate:
         updates = contribute_remote.fake.matching("gh", "pr", "update-branch")
         assert [argv[3] for argv in updates] == ["4"]
         assert (
-            "#3: skipped, auto-merge is on so the rebase queue updates it "
+            "#3: skipped, auto-merge is on so the merge queue handles it "
             "(pass --include-auto-merge to update it)" in out
         )
         assert status == 0
@@ -704,7 +704,7 @@ class TestRunUpdate:
         status, out = self._run(contribute_remote, tmp_path, capsys, False)
 
         assert out == (
-            "#3: skipped, auto-merge is on so the rebase queue updates it "
+            "#3: skipped, auto-merge is on so the merge queue handles it "
             "(pass --include-auto-merge to update it)\n"
             "nothing to update\n"
         )
