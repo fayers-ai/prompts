@@ -259,23 +259,12 @@ def _run_contribute(args: argparse.Namespace, run: telemetry.Run) -> int:
     )
 
 
-def _run_eta_build(args: argparse.Namespace) -> None:
-    """Rebuild the ETA table, and send the finished row's telemetry when one is given."""
-    from .eta.table import write_table
-
-    print(write_table())
-    if args.finished:
-        import json
-
-        from .eta.telemetry import send_task_finished
-
-        send_task_finished(json.loads(args.finished), args.fork_mode)
-
-
 def _run_eta(args: argparse.Namespace) -> None:
     """Run the ``eta`` subcommand."""
     if args.eta_command == "build":
-        _run_eta_build(args)
+        from .eta.table import write_table
+
+        print(write_table())
     else:
         from .eta.report import build_report
 

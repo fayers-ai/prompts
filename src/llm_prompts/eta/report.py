@@ -8,11 +8,18 @@ from operator import itemgetter
 from statistics import median
 from typing import Any
 
-from llm_prompts.eta.telemetry import _ESTIMATE_ERRORS, _estimate_error
-
 from .table import read_actuals
 
+_ESTIMATE_ERRORS = ((0.5, "<0.5"), (0.8, "0.5-0.8"), (1.25, "0.8-1.25"), (2, "1.25-2"))
 _BUCKETS = (*(name for _, name in _ESTIMATE_ERRORS), ">2")
+
+
+def _estimate_error(minutes: float, estimate: float | None) -> str:
+    """Return the range that a task's minutes fall in, as a share of its estimate."""
+    if not estimate:
+        return "none"
+    share = minutes / estimate
+    return next((name for limit, name in _ESTIMATE_ERRORS if share < limit), ">2")
 
 
 def _week(ts: int) -> str:

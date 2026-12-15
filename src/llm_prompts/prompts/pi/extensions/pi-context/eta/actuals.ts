@@ -1,4 +1,4 @@
-// Appends one row per finished fork to the task ETA actuals file and rebuilds the table with `fai-prompts eta build`, which also sends the row's `task_finished` telemetry event, and backfills rows from the accounting sessions: `node eta/actuals.ts --backfill [--agent-dir <path>]` prints the rows added.
+// Appends one row per finished fork to the task ETA actuals file and rebuilds the table with `fai-prompts eta build` and backfills rows from the accounting sessions: `node eta/actuals.ts --backfill [--agent-dir <path>]` prints the rows added.
 // Env: XDG_STATE_HOME (holds `llm-prompts/eta/actuals.jsonl`, default `~/.local/state`), PI_CODING_AGENT_SESSION_DIR (the accounting sessions the backfill reads)
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -33,14 +33,8 @@ const append = (rows: Actual[]) => {
 
 const noUsage = (): Usage => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 
-/** The fork mode of a run as the delegate was started: `from` joined a finished fork's session, a model means cold, else warm. */
-const forkModeOf = (run: Run): string => (run.from ? "from" : run.model ? "cold" : "warm");
-
-/** The `fai-prompts eta build` arguments that also send the `task_finished` event of a row. */
-export const finishedArgs = (row: Actual, run: Run): string[] => ["--finished", JSON.stringify(row), "--fork-mode", forkModeOf(run)];
-
 /** Rebuilds `eta/table.json` in the background. A failure leaves the old table. */
-const rebuildTable = (args: string[]) => spawn("fai-prompts", ["eta", "build", ...args], { detached: true, stdio: "ignore" }).on("error", () => undefined).unref();
+const rebuildTable = () => spawn("fai-prompts", ["eta", "build"], { detached: true, stdio: "ignore" }).on("error", () => undefined).unref();
 
 /** Appends the row of an ended run and rebuilds the table. Failing to write loses the row only. */
 export function recordActual(run: Run, usage: Usage = noUsage()): void {
@@ -48,7 +42,7 @@ export function recordActual(run: Run, usage: Usage = noUsage()): void {
 		const ts = run.endedAt ?? Date.now();
 		const row: Actual = { ts, run: run.id, key: run.eta?.key ?? { type: run.agent ?? run.role, typeSource: "role", role: run.role, agent: run.agent ?? null, model: run.model ?? null }, outcome: run.outcome ?? run.state, turns: run.turnsUsed ?? 0, tokens: usage, wallMs: ts - run.startedAt, estimate: run.eta?.minutes ?? null };
 		append([row]);
-		rebuildTable(finishedArgs(row, run));
+		rebuildTable();
 	} catch { /* the ETA data is optional */ }
 }
 

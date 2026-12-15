@@ -341,11 +341,6 @@ def test_another_exception_sends_its_type_with_a_fixed_message() -> None:
     assert (item["type"], item["value"]) == ("ValueError", "<message withheld>")
 
 
-@pytest.mark.parametrize(("count", "bucket"), [(0, "0"), (7, "1-9"), (42, "10-99")])
-def test_bucket_names_the_power_of_ten_range(count: int, bucket: str) -> None:
-    assert telemetry_core.bucket(count) == bucket
-
-
 def test_overlay_versions_names_only_overlays_whose_source_is_recorded_public(
     isolated_config_dir: Path,
 ) -> None:
