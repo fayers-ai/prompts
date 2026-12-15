@@ -24,6 +24,7 @@ const HINTS = [
 	{ error: /^Error: Target entity .* not found/, code: /\btools\.mcp__memory__create_entities\b/, hint: "Hint: a relation target does not exist: search_nodes for the feature/ name, or create it in the same call" },
 	{ error: /^Error: Entity type .* requires at least one relation/, code: /\btools\.mcp__memory__create_entities\b/, hint: "Hint: pass relations inline on each entity in create_entities - a later create_relations cannot fix it" },
 	{ error: /^Error: Entity .* already exists in project/, code: /\btools\.mcp__memory__create_entities\b/, hint: "Hint: one existing name fails the whole batch: search_nodes first, then add_observations to existing entities and create only the new ones" },
+	{ error: /^Error: Validation failed for tool "mcp__memory__create_entities"/, detail: /\bprovenance: unknown field/, hint: "Hint: provenance is a field of each entity in create_entities, not of the call: put it inside each object in entities" },
 	{ error: /^Error: .*\bnot found\b/i, code: /\btools\.mcp__/, hint: "Hint: take each name or ID from a search or list result, or the server's list or tools command - never guess it" },
 	{ error: /MCP request timed out/, hint: "Hint: MCP call timed out: retry it inside this script (loop with a short backoff), not in a new turn" },
 ];
@@ -59,10 +60,14 @@ export function prependToScript(code: string, snippet: string): string {
 	return code.slice(0, insertAt) + snippet + code.slice(insertAt);
 }
 
-function firstErrorLine(content: Block[]): string | undefined {
+function errorLines(content: Block[]): string[] {
 	const lines = content.flatMap((block) => (block.type === "text" ? (block.text ?? "").split("\n") : []));
 	const marker = lines.lastIndexOf(ERROR_MARKER);
-	return marker < 0 ? undefined : lines.slice(marker + 1).find((line) => line.trim() !== "")?.trim();
+	return marker < 0 ? [] : lines.slice(marker + 1);
+}
+
+function firstErrorLine(content: Block[]): string | undefined {
+	return errorLines(content).find((line) => line.trim() !== "")?.trim();
 }
 
 function words(name: string): Set<string> {
@@ -96,14 +101,14 @@ function missingToolHint(error: string, code: unknown, tools: ToolInfo[]): strin
 	return [`Hint: tools.${missing} does not exist.${didYouMean} Available${scope ? ` ${scope}*` : ""}: ${available.join(", ") || "none"}. Use api("<server>") to list a server's tools.`];
 }
 
-function hintsFor(error: string, code: unknown, tools: ToolInfo[]): string[] {
+function hintsFor(error: string, code: unknown, tools: ToolInfo[], detail: string): string[] {
 	const name = /Validation failed for tool "([^"]+)"/.exec(error)?.[1];
 	const { properties = {}, required = [] } = tools.find((tool) => tool.name === name)?.parameters ?? {};
 	const args = Object.entries(properties).map(([arg, schema]) => [arg, typeName(schema)].filter(Boolean).join(": "));
 	const argsHint = args.length > 0 ? [`Hint: ${name!.replace(/^mcp__.+?__/, "")} args: ${args.join(", ")}${required.length > 0 ? ` (required: ${required.join(", ")})` : ""}`] : [];
-	const hints = HINTS.flatMap(({ error: pattern, code: codePattern, hint }) => {
+	const hints = HINTS.flatMap(({ error: pattern, code: codePattern, detail: detailPattern, hint }) => {
 		const found = typeof code === "string" ? codePattern?.exec(code) : undefined;
-		return pattern.test(error) && (!codePattern || found) ? [hint.replace("$1", found?.[1] ?? "")] : [];
+		return pattern.test(error) && (!codePattern || found) && (!detailPattern || detailPattern.test(detail)) ? [hint.replace("$1", found?.[1] ?? "")] : [];
 	});
 	return [...argsHint, ...new Set(hints), ...missingToolHint(error, code, tools)];
 }
@@ -119,7 +124,7 @@ export default function (pi: ExtensionAPI) {
 		const [title, ...headerRest] = (header?.text ?? "").split("\n");
 		const error = event.isError ? firstErrorLine(event.content as Block[]) : undefined;
 		const printed = !event.isError && title === "Script completed" && rest.some((block) => block.text?.includes(OBJECT_PRINTED));
-		const lines = error && title === FAILED_HEADER ? [`${title}: ${error}`, ...hintsFor(error, event.input.code, pi.getAllTools() as ToolInfo[])] : printed ? [title, `Hint: a value printed as ${OBJECT_PRINTED}: read its fields or JSON.stringify it`] : undefined;
+		const lines = error && title === FAILED_HEADER ? [`${title}: ${error}`, ...hintsFor(error, event.input.code, pi.getAllTools() as ToolInfo[], errorLines(event.content as Block[]).join("\n"))] : printed ? [title, `Hint: a value printed as ${OBJECT_PRINTED}: read its fields or JSON.stringify it`] : undefined;
 		if (header?.type !== "text" || !lines) return;
 		return { content: [{ ...header, text: [...lines, ...headerRest].join("\n") }, ...rest] as typeof event.content };
 	});
