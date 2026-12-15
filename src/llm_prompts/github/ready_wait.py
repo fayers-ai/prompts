@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 GIT = shutil.which("git") or "git"
+GH = shutil.which("gh") or "gh"
 LOCAL_REVIEW = {
     "state": "success",
     "context": "local-review",
@@ -137,7 +138,34 @@ def thread_blockers(slug: str, number: int) -> list[str]:
         threads = unresolved_threads(slug, number)
     except WatchError as error:
         return [f"unreadable review threads ({error})"]
+    if not threads:
+        _request_threads_recheck(slug)
     return [f"unresolved review threads: {', '.join(threads)}"] * bool(threads)
+
+
+def _request_threads_recheck(slug: str) -> None:
+    """Ask the CI automation to repair ``slug``'s ``blocked:threads`` labels.
+
+    GitHub runs no workflow when a thread is resolved.
+
+    Best effort: a failure only prints a note.
+    """
+    try:
+        subprocess.run(
+            [
+                GH,
+                "api",
+                f"repos/{slug}/dispatches",
+                "-f",
+                "event_type=threads-recheck",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"threads-recheck dispatch for {slug} failed ({error})", file=sys.stderr)
 
 
 def not_ready(number: int, blocked: list[str], ci: str, failing: str = "") -> str:
