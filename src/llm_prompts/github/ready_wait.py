@@ -68,8 +68,9 @@ def post_local_review(
         CalledProcessError: The status post failed other than with HTTP 403.
     """
     sha = _fetch_head(repo, owner, name, number, head)
+    strict = bool(guards_active() and configured("reviews.require_local_review"))
     if not reviewed(repo, sha or "refs/pull/unfetched"):
-        if guards_active() and configured("reviews.require_local_review"):
+        if strict:
             return [review_block("readying the PR", gate_label(repo))]
         print(
             f"#{number}: no clean pr-review covers head {sha[:7] or 'unfetched'},"
@@ -78,7 +79,7 @@ def post_local_review(
         )
         return []
     if not sha:
-        return []
+        return ["its head could not be fetched, so no local-review status"] * strict
     try:
         with_retries(
             partial(
@@ -96,7 +97,7 @@ def post_local_review(
             " A review:agent PR then needs a human.",
             file=sys.stderr,
         )
-        return []
+        return [f"the local-review status post failed ({stderr_text(error)})"] * strict
     _rerun_pr_event(owner, name, number, sha)
     return []
 

@@ -77,6 +77,10 @@ from .entries import (
     _remove_worktree as _remove_worktree,
     _with_ref as _with_ref,
 )
+from .label.labelled import (
+    mark_ready_labelled as mark_ready_labelled,
+    pr_review_tier as pr_review_tier,
+)
 from .landed import (
     _held_once as _held_once,
     _known_landed_tips as _known_landed_tips,
@@ -220,7 +224,6 @@ from .update import (
     _print_warning as _print_warning,
     behind_prs as behind_prs,
     edit_pr as edit_pr,
-    mark_ready_labelled as mark_ready_labelled,
     run_ready as run_ready,
     run_update as run_update,
     update_pr_branch as update_pr_branch,

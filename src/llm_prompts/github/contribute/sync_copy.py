@@ -20,12 +20,13 @@ from .commands import (
     first_stderr_line,
 )
 from .copies import _held_copies, _main_changes
+from .label.labelled import mark_ready_labelled
 from .landed import fetch_base, stale_main_warning
 from .prs import pr_states
 from .record import _repo_key
 from .sync_cleanup import _SyncCleanup
 from .tips import AmbiguousCopy, Tip, _is_commit, _main_rows, _squash_landed, _tips
-from .update import _print_warning, mark_ready_labelled
+from .update import _print_warning
 
 
 class _SyncCopy(_SyncCleanup):

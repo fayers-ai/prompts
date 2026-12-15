@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-import json
 from pathlib import Path
 import shlex
 import subprocess
@@ -87,47 +86,6 @@ def edit_pr(repo: Path, number: int, title: str, body: str) -> None:
         )
     else:
         with_retries(partial(github_api.edit_pr, repo, number, title, body))
-
-
-def mark_ready_labelled(repo: Path, number: int, tier: str, is_draft: bool) -> None:
-    """Post PR ``number``'s ``local-review`` status and add its ``review:<tier>`` label, then mark it ready if it is a draft, so both are on it when it becomes ready."""
-    post_local_review(repo, *github_api.base_repo(repo), number)
-    label = f"{REVIEW_LABEL_PREFIX}{tier}"
-    if _gh_installed():
-        _run_with_retries(["gh", "pr", "edit", str(number), "--add-label", label], repo)
-        if is_draft:
-            _run_with_retries(["gh", "pr", "ready", str(number)], repo)
-    else:
-        with_retries(partial(github_api.add_label, repo, number, label))
-        if is_draft:
-            with_retries(partial(github_api.mark_ready, repo, number))
-
-
-def pr_review_tier(repo: Path, number: int) -> str | None:
-    """Return the tier in PR ``number``'s ``review:<tier>`` label, or None where it has none."""
-    if _gh_installed():
-        names = json.loads(
-            _run_with_retries(
-                ["gh", "pr", "view", str(number), "--json", "labels"], repo
-            )
-        )["labels"]
-        labels = [label["name"] for label in names]
-    else:
-        view = with_retries(
-            partial(
-                github_api.pr_view,
-                repo,
-                number,
-                ["labels(first: 50) { nodes { name } }"],
-            )
-        )
-        labels = [label["name"] for label in view["labels"]["nodes"]]
-    tiers = [
-        label.removeprefix(REVIEW_LABEL_PREFIX)
-        for label in labels
-        if label.startswith(REVIEW_LABEL_PREFIX)
-    ]
-    return tiers[0] if tiers else None
 
 
 def update_pr_branch(repo: Path, number: int) -> None:
