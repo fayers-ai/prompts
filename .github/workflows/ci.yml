@@ -162,6 +162,19 @@ jobs:
       repo: llm-prompts
       macos-test: test test-ts
 
+  uat-pi:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: fayers-ai/ci/.github/actions/setup@main
+      - run: just uat-pi
+
   name-check:
     permissions:
       contents: read

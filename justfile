@@ -155,6 +155,10 @@ validate-mods:
         {{quiet}} claude plugin validate --strict "$scratch/$(basename "$plugin")" || exit 1
     done
 
+# Install llm-prompts for pi into a temporary home, launch pi against a stub model, and check the rules, skills and extensions load. It needs the network for npm and spends no model tokens.
+uat-pi: _pnpm _uv
+    {{quiet}} uv run python tests/uat/pi_core.py
+
 # Seed state for the upgrade smoke test. Setup of the latest release already seeds all of it.
 upgrade-seed:
     @echo 'upgrade-seed: the latest release setup holds all the state upgrade-smoke checks.'
