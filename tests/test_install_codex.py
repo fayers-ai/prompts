@@ -509,7 +509,7 @@ class TestCodexHooks:
         try_install_hooks_codex()
 
         assert fake_subprocess.commands == [
-            [str(user_bin / "cline-hook"), "install", "codex"]
+            [str(user_bin / "fai-hooks"), "install", "codex"]
         ]
 
     def test_nothing_runs_without_a_user_wide_binary(

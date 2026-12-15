@@ -105,15 +105,15 @@ def _install(
     listed_models: str = "",
     wrapper: str | None = None,
 ) -> str | None:
-    """Run `install` into a fake home with overlays and manifest redirected, `cline-hook install pi` exiting with `hooks_exit`, `pi --list-models` printing `listed_models` and `pool` found at the given path."""
+    """Run `install` into a fake home with overlays and manifest redirected, `fai-hooks install pi` exiting with `hooks_exit`, `pi --list-models` printing `listed_models` and `pool` found at the given path."""
 
     def which(command: str, path: str | None = None) -> str | None:
         if command == "herdr":
             return "/usr/bin/herdr" if herdr else None
         if command == "pi":
             return pi
-        if command == "cline-hook":
-            return "/usr/bin/cline-hook"
+        if command == "fai-hooks":
+            return "/usr/bin/fai-hooks"
         if command == "pool":
             return wrapper
         return _REAL_WHICH(command, path=path)
@@ -3506,7 +3506,7 @@ class TestPiHooksInstallFailure:
         assert "pi" in json.loads(manifest.read_text("utf-8"))["agents"]
         assert not (home / ".pi/agent/agents/a.md").exists()
         err = capsys.readouterr().err
-        assert "`cline-hook install pi` failed" in err
+        assert "`fai-hooks install pi` failed" in err
         assert "Agents not regenerated" in err
 
 

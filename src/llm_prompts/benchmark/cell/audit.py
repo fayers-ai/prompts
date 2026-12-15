@@ -48,7 +48,7 @@ CELL_PATH = re.compile(
     rf"|{re.escape(paths.CELL_MOUNT_NAME)}".encode()
 )
 GUARD_PYTHON = sys.executable
-HOOK_BINARY = re.compile(rb"(?<![\w.~-])/[^\s\"'`]*/cline-hook(?![\w-])")
+HOOK_BINARY = re.compile(rb"(?<![\w.~-])/[^\s\"'`]*/(?:fai-hooks|cline-hook)(?![\w-])")
 
 
 @dataclass(frozen=True)

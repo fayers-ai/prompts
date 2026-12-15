@@ -385,7 +385,7 @@ def template(venv_dir: Path, agent: Agent, template_dir: Path) -> Path:
         ],
         env,
     )
-    _run(name, [str(bin_dir / "cline-hook"), "install", name], env)
+    _run(name, [str(bin_dir / "fai-hooks"), "install", name], env)
     try:
         AGENTS[agent].point_memory(template_dir, PLACEHOLDER_MEMORY_URL)
     except (ValueError, TypeError) as error:

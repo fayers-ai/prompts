@@ -144,7 +144,7 @@ class TestShippedConfig:
         tools: list[dict[str, Any]] = tomllib.loads(setup._default_config())["tools"]
         scripts = {
             "llm-prompts": '[project.scripts]\nllm-prompts = "x:main"\n',
-            "cline-hooks": '[project.scripts]\ncline-hook = "x:main"\n',
+            "cline-hooks": '[project.scripts]\nfai-hooks = "x:main"\n',
             "mcp-memory": '[project]\nname = "mcp-memory"\n',
         }
         for name, pyproject in scripts.items():
@@ -156,7 +156,7 @@ class TestShippedConfig:
 
         assert env.name == "llm-prompts"
         assert env.members == ["cline-hooks", "mcp-memory"]
-        assert env.scripts == ["llm-prompts", "cline-hook"]
+        assert env.scripts == ["llm-prompts", "fai-hooks"]
         assert env.install_cmd[
             env.install_cmd.index("--with-executables-from") + 1
         ] == ("cline-hooks")

@@ -3438,9 +3438,9 @@ def try_install_hooks(agent_config_path: str) -> None:
         agent_config_path: Path to the agent JSON file to patch.
     """
 
-    binary = user_binary("cline-hook")
+    binary = user_binary("fai-hooks")
     if not binary:
-        log("debug", "cline-hook not found on PATH, skipping hook injection.")
+        log("debug", "fai-hooks not found on PATH, skipping hook injection.")
         return
     _run_tool([binary, "install", "kiro", agent_config_path])
 
@@ -3448,11 +3448,11 @@ def try_install_hooks(agent_config_path: str) -> None:
 def try_install_hooks_claude_code() -> None:
     """Patch Claude Code settings with cline-hooks entries if available."""
 
-    binary = user_binary("cline-hook")
+    binary = user_binary("fai-hooks")
     if not binary:
         log(
             "debug",
-            "cline-hook not found on PATH, skipping Claude Code hook injection.",
+            "fai-hooks not found on PATH, skipping Claude Code hook injection.",
         )
         return
     _run_tool([binary, "install", "claude-code"])
@@ -3461,11 +3461,11 @@ def try_install_hooks_claude_code() -> None:
 def try_install_hooks_antigravity() -> None:
     """Patch Antigravity hooks.json with cline-hooks entries if available."""
 
-    binary = user_binary("cline-hook")
+    binary = user_binary("fai-hooks")
     if not binary:
         log(
             "debug",
-            "cline-hook not found on PATH, skipping Antigravity hook injection.",
+            "fai-hooks not found on PATH, skipping Antigravity hook injection.",
         )
         return
     _run_tool([binary, "install", "antigravity"])
@@ -3474,9 +3474,9 @@ def try_install_hooks_antigravity() -> None:
 def try_install_hooks_opencode() -> None:
     """Write the cline-hooks opencode plugin if available."""
 
-    binary = user_binary("cline-hook")
+    binary = user_binary("fai-hooks")
     if not binary:
-        log("debug", "cline-hook not found on PATH, skipping opencode hook injection.")
+        log("debug", "fai-hooks not found on PATH, skipping opencode hook injection.")
         return
     _run_tool([binary, "install", "opencode"])
 
@@ -4696,15 +4696,15 @@ def try_install_hooks_pi() -> bool:
     Returns:
         Whether the bridge install ran and failed.
     """
-    binary = user_binary("cline-hook")
+    binary = user_binary("fai-hooks")
     if not binary:
         log(
             "debug",
-            "cline-hook not found in the user-wide install, skipping Pi hook injection.",
+            "fai-hooks not found in the user-wide install, skipping Pi hook injection.",
         )
         return False
     if _run_tool([binary, "install", "pi"], env=_pi_env()):
-        log("error", "[pi] `cline-hook install pi` failed.")
+        log("error", "[pi] `fai-hooks install pi` failed.")
         return True
     return False
 
@@ -5002,6 +5002,11 @@ _HOOK_AGENTS = ("claude-code", "antigravity", "opencode", "pi")
 _MEMORY_TEARDOWN_OPTIONS = ("--agent", "--keep-service")
 
 
+def _hooks_tool() -> str:
+    """Return the hooks command a teardown runs: `fai-hooks`, or the old `cline-hook` of an older install."""
+    return "fai-hooks" if user_binary("fai-hooks") else "cline-hook"
+
+
 def _run_teardown(
     tool: str,
     subcommand: list[str],
@@ -5122,14 +5127,14 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
             _remove_cline_symlinks()
         if name in _HOOK_AGENTS:
             _run_teardown(
-                "cline-hook",
+                _hooks_tool(),
                 ["uninstall", name],
                 env=_pi_env() if name == "pi" else None,
             )
         agent_config = entry.get("agent_config")
         if agent_config:
             _unpatch_kiro_agent_config(agent_config)
-            _run_teardown("cline-hook", ["uninstall", "kiro"], [agent_config])
+            _run_teardown(_hooks_tool(), ["uninstall", "kiro"], [agent_config])
         if name == "claude-code":
             unclean = _remove_claude_permissions(entry.get("claude_permissions"))
             settings_link = user_home() / ".claude" / "settings.json"
