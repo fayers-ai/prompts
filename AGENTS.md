@@ -10,6 +10,7 @@ Rules shared by every repo, such as commits, PRs and Copilot review, are in [.gi
 - Python tests come from pytest-testmon plus `tests/affect/affected.py`, which maps prompt, data and template files to their tests. `vitest --changed` picks the TS tests. A change to a shared test helper, `pyproject.toml`, the `justfile` or config runs every test. The first run in a checkout builds the testmon database and runs all the tests.
 - `just all` runs everything, as CI does. Run `just` before every push.
 - A bare `just` and the heavy recipes, such as `just test`, wait for a free run slot, so runs from several sessions queue. `LLM_PROMPTS_RUN_SLOTS` sets the slot count, one per 8 cores by default.
+- `just uat-pi` is the pi user acceptance flow. It installs llm-prompts for pi into a temporary home and launches pi against a stub model server, so it spends no model tokens. It checks that the installed rules, skills and extensions reach the model request. CI runs it as the `uat-pi` job. A new user-visible pi feature SHOULD add its check to `tests/uat/pi_core.py`.
 - A code fix for a user-facing problem MUST add a test that fails without the fix. Wording changes in `src/llm_prompts/prompts/` need no test.
 
 ## Prompt sources
