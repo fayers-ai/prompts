@@ -216,6 +216,11 @@ describe("RpcChild scope", { timeout: 10_000 }, () => {
 		assert.match(result.error ?? "", /child exited \(code null, signal SIGKILL\).*memory cap \(MemoryMax=1000\)/);
 	});
 
+	test("names the memory cap when a capped child exits 143 after its scope was stopped", async () => {
+		const child = start({ command: [process.execPath, "-e", "process.exit(143)"], limits: {}, cap: (command) => ({ command: [...command, "MemoryMax=1000"], release: async () => undefined }) });
+		assert.match((await child.prompt("hi")).error ?? "", /child exited \(code 143\).*memory cap \(MemoryMax=1000\)/);
+	});
+
 	test("leaves a SIGKILL of an uncapped child as it was", async () => {
 		const child = start({ command: selfKill });
 		assert.equal((await child.prompt("hi")).error, "child exited (code null, signal SIGKILL)");

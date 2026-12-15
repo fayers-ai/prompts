@@ -59,7 +59,7 @@ export function forkCapper(probe: () => boolean = systemdScopeWorks, log: (line:
 		const unit = `pi-fork-${randomUUID()}`;
 		let stopping: Promise<void> | undefined;
 		return {
-			command: ["systemd-run", "--user", "--scope", "--quiet", `--unit=${unit}`, "-p", `MemoryMax=${memoryMax}`, "-p", `CPUQuota=${cpuQuota}`, "-p", `CPUWeight=${FORK_CPU_WEIGHT}`, ...command],
+			command: ["systemd-run", "--user", "--scope", "--quiet", `--unit=${unit}`, "-p", `MemoryMax=${memoryMax}`, "-p", "OOMPolicy=continue", "-p", `CPUQuota=${cpuQuota}`, "-p", `CPUWeight=${FORK_CPU_WEIGHT}`, ...command],
 			release: () => (stopping ??= stopUnit(unit, launch, log)),
 		};
 	};

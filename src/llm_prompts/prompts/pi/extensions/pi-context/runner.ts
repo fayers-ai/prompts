@@ -271,7 +271,7 @@ export class RpcChild {
 	private endReason(): string {
 		const { code, signal, reason } = this.ended ?? {};
 		let how = reason ?? `child exited (code ${code}${signal ? `, signal ${signal}` : ""})`;
-		if (!reason && signal === "SIGKILL" && this.memoryCap) how += `, most likely killed for going over its scope's memory cap (${this.memoryCap})`;
+		if (!reason && (signal === "SIGKILL" || signal === "SIGTERM" || code === 143) && this.memoryCap) how += `, most likely killed for going over its scope's memory cap (${this.memoryCap})`;
 		return this.stderrTail ? `${how}: ${this.stderrTail.trim()}` : how;
 	}
 
