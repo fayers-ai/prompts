@@ -1062,6 +1062,20 @@ class TestCommitGuard:
         )
         assert hook("PreShell", command="git push origin origin/main:pr") is None
 
+    def test_push_of_a_fixup_commit_is_blocked_until_it_is_folded(
+        self, hook: RunHook, repo: Path
+    ) -> None:
+        (repo / "justfile").unlink()
+        git = _with_remote(repo)
+        subprocess.run([*git, "checkout", "-q", "pr"], check=True)
+        (repo / "a.txt").write_text("two", encoding="utf-8")
+        subprocess.run([*git, "commit", "-qam", "fixup! work"], check=True)
+        _reviewed(repo)
+        blocked = hook("PreShell", command="git push --force-with-lease origin pr")
+        assert blocked is not None and "fixup! work" in (blocked.block or "")
+        subprocess.run([*git, "commit", "-q", "--amend", "-m", "work"], check=True)
+        assert hook("PreShell", command="git push --force-with-lease origin pr") is None
+
     def test_a_pr_push_needs_both_review_receipts_for_its_diff(
         self, hook: RunHook, repo: Path
     ) -> None:

@@ -120,6 +120,26 @@ def _emptied_branch(toplevel: Path, remote: str, refspec: str) -> str | None:
     return f"MUST NOT git push {refspec}: {source} holds no commits beyond {default}, so the push would drop {remote}/{branch}'s commits and close its PR. If this reset is intentional, run the exact same command again to proceed."
 
 
+_FOLD_PREFIXES = ("fixup!", "squash!", "amend!")
+
+
+def _fold_commit_block(toplevel: Path, remote: str, refspec: str) -> str | None:
+    """Return a message where the refspec sends a `fixup!`, `squash!` or `amend!` commit that the remote lacks, else None.
+
+    shortcut: reads the remote from its remote-tracking refs, so a URL remote and an `--all` or `--mirror` push go unchecked.
+    """
+    target = _push_target(toplevel, refspec)
+    if not target:
+        return None
+    subjects = _git_out(
+        toplevel, "log", "--format=%s", target[0], "--not", f"--remotes={remote}"
+    )
+    folds = [s for s in (subjects or "").splitlines() if s.startswith(_FOLD_PREFIXES)]
+    if not folds:
+        return None
+    return f"MUST NOT git push {refspec}: it sends `{folds[0]}`. Fold it into its commit with `git -c sequence.editor=: rebase -i --autosquash <base>`, then push with `--force-with-lease`."
+
+
 def _blocked_once(store: str, toplevel: Path, command: str) -> bool:
     """Report whether to block the command in the repo: True the first time, False when it runs again right after its block."""
     retries = ReceiptStore(home.state_dir(store))
@@ -149,6 +169,12 @@ def _push_block(repo: tuple[Path, Path], words: list[str], command: str) -> str 
     )
     if missing:
         return f"MUST NOT git push {missing} to {remote}: {missing} is not a ref in this repo, so the refspec cannot be pushed. Check the remote name and the ref."
+    fold = next(
+        (b for spec in refspecs if (b := _fold_commit_block(repo[0], remote, spec))),
+        None,
+    )
+    if fold:
+        return fold
     emptied = next(
         (
             block
