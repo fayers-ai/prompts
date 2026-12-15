@@ -137,12 +137,14 @@
 | src/llm\_prompts/github/any\_repo.py                                     |      179 |       18 |     90% |149, 180-181, 184, 187, 202-203, 213-214, 223-225, 273-274, 381-382, 394-401 |
 | src/llm\_prompts/github/api.py                                           |      151 |        4 |     97% |323-324, 331-335 |
 | src/llm\_prompts/github/branch\_move.py                                  |       14 |        1 |     93% |        33 |
-| src/llm\_prompts/github/contribute/\_\_init\_\_.py                       |       20 |        0 |    100% |           |
+| src/llm\_prompts/github/contribute/\_\_init\_\_.py                       |       21 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/adr.py                                |        7 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/body.py                               |      196 |        7 |     96% |198-199, 201, 222, 249-250, 265 |
 | src/llm\_prompts/github/contribute/commands.py                           |      145 |        4 |     97% |65, 212-213, 286 |
 | src/llm\_prompts/github/contribute/copies.py                             |       91 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/entries.py                            |       29 |        8 |     72% |     22-44 |
+| src/llm\_prompts/github/contribute/label/\_\_init\_\_.py                 |        0 |        0 |    100% |           |
+| src/llm\_prompts/github/contribute/label/labelled.py                     |       31 |        5 |     84% |35-37, 51-59 |
 | src/llm\_prompts/github/contribute/landed.py                             |      122 |        2 |     98% |   276-277 |
 | src/llm\_prompts/github/contribute/listing.py                            |       77 |        1 |     99% |        50 |
 | src/llm\_prompts/github/contribute/models.py                             |       70 |        0 |    100% |           |
@@ -156,15 +158,15 @@
 | src/llm\_prompts/github/contribute/sync.py                               |       92 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/sync\_base.py                         |      150 |        6 |     96% |193, 209-210, 214-215, 233 |
 | src/llm\_prompts/github/contribute/sync\_cleanup.py                      |      149 |        3 |     98% |45-46, 133 |
-| src/llm\_prompts/github/contribute/sync\_copy.py                         |      152 |       10 |     93% |96-101, 105, 146-152 |
+| src/llm\_prompts/github/contribute/sync\_copy.py                         |      153 |       10 |     93% |97-102, 106, 147-153 |
 | src/llm\_prompts/github/contribute/sync\_publish.py                      |      155 |        4 |     97% |99, 151-152, 219 |
 | src/llm\_prompts/github/contribute/sync\_push.py                         |       65 |        2 |     97% |   43, 126 |
 | src/llm\_prompts/github/contribute/tips.py                               |      127 |        5 |     96% |89, 152, 198-199, 212 |
-| src/llm\_prompts/github/contribute/update.py                             |      216 |        7 |     97% |101-103, 116-124, 313-314 |
+| src/llm\_prompts/github/contribute/update.py                             |      197 |        2 |     99% |   271-272 |
 | src/llm\_prompts/github/pr.py                                            |      189 |        9 |     95% |110-126, 153, 394-395 |
 | src/llm\_prompts/github/pr\_title.py                                     |       16 |        2 |     88% |     32-33 |
 | src/llm\_prompts/github/read\_cache.py                                   |       26 |        2 |     92% |     51-52 |
-| src/llm\_prompts/github/ready\_wait.py                                   |       66 |        7 |     89% |121-122, 136-140 |
+| src/llm\_prompts/github/ready\_wait.py                                   |       67 |        7 |     90% |122-123, 137-141 |
 | src/llm\_prompts/github/review/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/review/brief.py                                  |       17 |        0 |    100% |           |
 | src/llm\_prompts/github/review/context.py                                |       24 |        2 |     92% |     28-29 |
@@ -383,7 +385,7 @@
 | tests/contribute/test\_merge\_queue.py                                   |       33 |        0 |    100% |           |
 | tests/contribute/test\_ready\_adr.py                                     |       46 |        0 |    100% |           |
 | tests/contribute/test\_ready\_base.py                                    |       21 |        0 |    100% |           |
-| tests/contribute/test\_ready\_wait.py                                    |      116 |        0 |    100% |           |
+| tests/contribute/test\_ready\_wait.py                                    |      130 |        0 |    100% |           |
 | tests/contribute/test\_unready.py                                        |       40 |        0 |    100% |           |
 | tests/contribute/test\_update\_stacked.py                                |       35 |        0 |    100% |           |
 | tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       106 |
@@ -583,7 +585,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61727** | **1291** | **98%** |           |
+| **TOTAL**                                                                | **61756** | **1291** | **98%** |           |
 
 
 ## Setup coverage badge
