@@ -16,6 +16,7 @@ A reply to an earlier user message, not the latest, MUST open with a one-line `>
 A reply to an earlier user message, not the latest, MUST open with `> #uN` alone on its own line, the id its text ends with.
 MUST NOT quote the user's words. MUST NOT write a user message id anywhere else in a reply.
 {% endif %}
+MUST answer each earlier message in its own reply that opens this way, never in one reply with the latest message.
 Pending asks and milestone reports still carry their required content in full. Drop this cap for the rest of the session if the user wants more detail.
 
 # Pending asks
