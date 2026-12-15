@@ -6,3 +6,4 @@ coverage.xml
 htmlcov/
 node_modules/
 .deps/
+.testmondata*

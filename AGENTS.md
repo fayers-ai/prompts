@@ -6,8 +6,9 @@ Rules shared by every repo, such as commits, PRs and Copilot review, are in [.gi
 ## Build and test
 
 - `uv sync` installs the dev environment, with cline-hooks from GitHub (`[tool.uv.sources]` in `pyproject.toml`).
-- `just` runs the lint, type checks and tests that the `justfile` lists. It needs just 1.47.1 or newer.
-- Run `just` before every push. CI runs the same checks on every push and PR.
+- `just` runs the lint, the static checks and only the tests a change can affect. It needs just 1.47.1 or newer.
+- Python tests come from pytest-testmon plus `tests/affect/affected.py`, which maps prompt, data and template files to their tests, and TS tests from their import closure. A change to a shared test helper, `pyproject.toml`, the `justfile` or config runs every test. The first run in a checkout builds the testmon database and runs all the tests.
+- `just all` runs everything, as CI does. Run `just` before every push.
 - A bare `just` and the heavy recipes, such as `just test`, wait for a free run slot, so runs from several sessions queue. `LLM_PROMPTS_RUN_SLOTS` sets the slot count, one per 16 cores by default.
 - A code fix for a user-facing problem MUST add a test that fails without the fix. Wording changes in `src/llm_prompts/prompts/` need no test.
 

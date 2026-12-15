@@ -45,7 +45,7 @@ def test_heavy_recipes_run_their_heavy_command_under_the_slot() -> None:
             if match := _HEAVY.search(text):
                 assert _UNDER_SLOT.fullmatch(text[: match.start()]), (name, text)
                 checked += 1
-    assert checked == 6
+    assert checked == 9
 
 
 def test_a_slot_dir_that_cannot_be_made_runs_without_a_slot(tmp_path: Path) -> None:
