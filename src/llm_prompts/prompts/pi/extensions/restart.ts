@@ -1,4 +1,4 @@
-// Adds /restart and the restart tool, which quit pi and start it again on the same session in the same Herdr pane. Without Herdr, it prints the `pi` command that resumes the session.
+// Adds /restart and the restart tool, which quit pi and start it again on the same session in the same Herdr pane. In herdr-core it keeps the terminal and types the resume command into its shell. Elsewhere it prints the `pi` command that resumes the session.
 // Commands: /restart
 // Env: HERDR_ENV, HERDR_PANE_ID, HERDR_BIN_PATH (set by Herdr), HC_TERMINAL_ID (set by herdr-core), PI_CONTEXT_CHILD (set in a delegate, which cannot restart)
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -41,6 +41,25 @@ export function restartScript({ pid, log, pane, name, args, herdr }: RestartPlan
 		`until out=$(${bin} agent start ${quote(name)} --kind pi --pane ${quote(pane)} -- ${args.map(quote).join(" ")} 2>&1); do ` +
 		`echo "$out"; case "$out" in *agent_pane_busy*) break;; esac; n=$((n+1)); [ $n -ge ${START_ATTEMPTS} ] && exit 1; sleep 1; done; ` +
 		`${bin} agent prompt ${quote(pane)} ${quote(CONTINUE_MESSAGE)}`
+	);
+}
+
+export interface HcRestartPlan {
+	pid: number;
+	log: string;
+	terminal: string;
+	args: string[];
+	hc: string;
+}
+
+// herdr-core variant. The terminal is kept, so it gets a shell when pi quits. The script waits for pi to exit, then types the
+// resume command into that shell, retrying until the terminal accepts it.
+export function hcRestartScript({ pid, log, terminal, args, hc }: HcRestartPlan): string {
+	const bin = quote(hc);
+	const line = `pi ${[...args, CONTINUE_MESSAGE].map(quote).join(" ")}`;
+	return (
+		`exec >>${quote(log)} 2>&1; w=0; while kill -0 ${pid} 2>/dev/null; do w=$((w+1)); [ $w -ge ${EXIT_WAIT_TICKS} ] && exit 1; sleep 0.2; done; sleep 1; n=0; ` +
+		`until ${bin} send ${quote(terminal)} ${quote(line)}; do n=$((n+1)); [ $n -ge ${START_ATTEMPTS} ] && exit 1; sleep 1; done; ${bin} keep ${quote(terminal)} --off`
 	);
 }
 
@@ -111,6 +130,28 @@ function blocker(ctx: ExtensionContext): string | undefined {
 	return undefined;
 }
 
+// Starts the restart helper for this pane or terminal. Returns whether it started.
+function startRestart(ctx: ExtensionContext): boolean {
+	const args = resumeArgs(ctx);
+	const herdr = process.env.HERDR_BIN_PATH || onPath("herdr");
+	const pane = process.env.HERDR_PANE_ID;
+	const manual = `Quit pi, then run: pi ${args.map(quote).join(" ")}`;
+	const terminal = process.env.HC_TERMINAL_ID;
+	const hc = onPath("hc");
+	const hcMode = process.env.HERDR_ENV !== "1" && !!terminal && !!hc;
+	const fail = (text: string, level: "info" | "error") => {
+		ctx.ui.notify(text, level);
+		return false;
+	};
+	if (!hcMode && (process.env.HERDR_ENV !== "1" || !herdr || !pane)) return fail(`Not in a Herdr pane or herdr-core terminal, so pi cannot restart itself. ${manual}`, "info");
+	if (hcMode && spawnSync(hc!, ["keep", terminal!], { stdio: "ignore", timeout: 10_000 }).status !== 0) return fail(`Could not keep the herdr-core terminal alive across the restart. ${manual}`, "error");
+	const log = path.join(fs.mkdtempSync(path.join(tempRoot(process.env), "pi-restart-")), "restart.log");
+	const script = hcMode
+		? hcRestartScript({ pid: process.pid, log, terminal: terminal!, args, hc: hc! })
+		: restartScript({ pid: process.pid, log, pane: pane!, name: agentName(herdr!, pane!), args, herdr: herdr! });
+	return launch(script) || fail(`Could not start the restart helper. ${manual}`, "error");
+}
+
 export default function (pi: ExtensionAPI) {
 	let requested = false, warnedForks = "";
 
@@ -125,7 +166,7 @@ export default function (pi: ExtensionAPI) {
 		name: "restart",
 		label: "Restart pi",
 		description:
-			"Quit pi after this turn and start it again on this session in the same Herdr pane, to load a new pi version or extensions that /reload cannot. Call it alone, as your last action.",
+			"Quit pi after this turn and start it again on this session in the same Herdr pane or herdr-core terminal, to load a new pi version or extensions that /reload cannot. Call it alone, as your last action.",
 		promptSnippet: "Restart pi on this session after this turn",
 		parameters: Type.Object({}),
 		async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
@@ -143,7 +184,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("restart", {
-		description: "Quit pi and start it again on this session in the same Herdr pane",
+		description: "Quit pi and start it again on this session in the same Herdr pane or herdr-core terminal",
 		handler: async (_args, ctx) => {
 			if (!ctx.isIdle()) {
 				requested = true;
@@ -154,20 +195,7 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify(blocked, "error");
 				return;
 			}
-			const args = resumeArgs(ctx);
-			const herdr = process.env.HERDR_BIN_PATH || onPath("herdr");
-			const pane = process.env.HERDR_PANE_ID;
-			const manual = `Quit pi, then run: pi ${args.map(quote).join(" ")}`;
-			if (process.env.HERDR_ENV !== "1" || !herdr || !pane) {
-				const where = process.env.HC_TERMINAL_ID ? "In a herdr-core terminal," : "Not in a Herdr pane, so";
-				ctx.ui.notify(`${where} pi cannot restart itself. ${manual}`, "info");
-				return;
-			}
-			const log = path.join(fs.mkdtempSync(path.join(tempRoot(process.env), "pi-restart-")), "restart.log");
-			if (!launch(restartScript({ pid: process.pid, log, pane, name: agentName(herdr, pane), args, herdr }))) {
-				ctx.ui.notify(`Could not start the restart helper. ${manual}`, "error");
-				return;
-			}
+			if (!startRestart(ctx)) return;
 			markRestart(ctx.sessionManager.getSessionFile?.());
 			ctx.shutdown();
 		},
