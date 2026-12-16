@@ -5,7 +5,7 @@ import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolRenderers
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { MouseRegion, Text, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { Container, MouseRegion, Text, truncateToWidth, type Component } from "@earendil-works/pi-tui";
 import { formatTokens } from "../core/status.js";
 import { usageTokens } from "../pi-context/tokens.ts";
 import { installedSetting } from "../pi-context/installed.ts";
@@ -60,7 +60,12 @@ function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: st
 			// pi draws its default call line when renderCall throws.
 			if (!base?.renderCall) throw new Error("no call renderer");
 			const call = base.renderCall(args, theme, context);
-			return summary ? { render: (width: number) => [...summary.render(width), ...call.render(width)], invalidate: () => call.invalidate?.() } : call;
+			if (!summary) return call;
+			// A container routes a click on the summary line to the summary, which toggles the whole run.
+			const row = new Container();
+			row.addChild(summary);
+			row.addChild(call);
+			return row;
 		},
 		renderResult(result, options, theme, context) {
 			if (track(context) || (!options.expanded && !isOpen(context.toolCallId) && !context.isError)) return empty();
