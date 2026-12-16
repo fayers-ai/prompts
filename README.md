@@ -119,7 +119,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
 | src/llm\_prompts/git/main\_sync.py                                       |      539 |       13 |     98% |252, 310-311, 323, 471-472, 557, 699-700, 877, 926-927, 1084 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -370,7 +370,7 @@
 | tests/affect/affected.py                                                 |       79 |       13 |     84% |61, 131, 183-192, 196 |
 | tests/affect/test\_affected.py                                           |       70 |        0 |    100% |           |
 | tests/benchmark/\_\_init\_\_.py                                          |        0 |        0 |    100% |           |
-| tests/benchmark/conftest.py                                              |      193 |        0 |    100% |           |
+| tests/benchmark/conftest.py                                              |      196 |        0 |    100% |           |
 | tests/benchmark/runner/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
 | tests/benchmark/runner/test\_cache\_gate.py                              |       48 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_agents.py                                   |       72 |        0 |    100% |           |
@@ -398,7 +398,7 @@
 | tests/benchmark/test\_bench\_runner\_events.py                           |      116 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_sandbox\_policy.py                          |       79 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_scenarios.py                                |      161 |        0 |    100% |           |
-| tests/benchmark/test\_bench\_scheduler.py                                |      363 |        0 |    100% |           |
+| tests/benchmark/test\_bench\_scheduler.py                                |      368 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_tool\_dirs.py                               |       37 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_types.py                                    |       21 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_user.py                                     |      265 |        2 |     99% |   158-159 |
@@ -643,7 +643,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65407** | **1590** | **98%** |           |
+| **TOTAL**                                                                | **65415** | **1592** | **98%** |           |
 
 
 ## Setup coverage badge
