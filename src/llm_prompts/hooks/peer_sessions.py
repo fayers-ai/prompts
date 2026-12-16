@@ -10,9 +10,10 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from cline_hooks.core.plugin import HookResult, HooksPlugin, hookimpl
+from cline_hooks.core.plugin import HookResult, hookimpl
 from fai_core.definitions.notifiers.herdr import Herdr
 
+from llm_prompts.guards.gate import UpdateSafePlugin
 from llm_prompts.guards.session.startup_blocks import StartupBlock
 
 if TYPE_CHECKING:
@@ -155,7 +156,7 @@ def _section(label: str, header: str, rows: list[str] | None) -> str:
     return f"{label}:\n" + ("\n".join([header, *rows]) if rows else "none")
 
 
-class PeerSessionsBlock(HooksPlugin):
+class PeerSessionsBlock(UpdateSafePlugin):
     """Injects the other agent sessions running in Herdr or the Herdr app."""
 
     @hookimpl

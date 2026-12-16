@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from ..tools.auto_update_result import UpdateEndWatch
-from cline_hooks.core.plugin import HookResult, HooksPlugin, UserFacingNote
+from cline_hooks.core.plugin import HookResult, UserFacingNote
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool
 from cline_hooks.proc.limits import lift_cpu_limit
@@ -24,6 +24,7 @@ from cline_hooks.proc.limits import lift_cpu_limit
 from ..common.python_argv import python_argv
 from ..eta.actuals import record_stop
 from ..guards.commit_guard import creates_pr
+from ..guards.gate import UpdateSafePlugin
 from ..render.manifest import read_manifest
 from ..tools.setup import _CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
 from .gates.skill_owner import skill_owner_block
@@ -559,7 +560,7 @@ def _send_session_end(state_key: str, root: str) -> None:
         logger.warning("Failed to send the session end event")
 
 
-class AutoReinstallPlugin(UpdateNoticeMixin, HooksPlugin):
+class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
     """Auto-runs ``fai-prompts update`` when an installed prompt file is edited."""
 
     def __init__(self) -> None:

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from cline_hooks.core.plugin import HookResult, HooksPlugin, UserFacingNote
+from cline_hooks.core.plugin import HookResult, UserFacingNote
 
+from ..guards.gate import UpdateSafePlugin
 from ..render.manifest import read_manifest
 from .remedies import user_channel
 
 
-class RemovedAgentsNotice(HooksPlugin):
+class RemovedAgentsNotice(UpdateSafePlugin):
     """Reports removed agents that llm-prompts still manages."""
 
     def on_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
