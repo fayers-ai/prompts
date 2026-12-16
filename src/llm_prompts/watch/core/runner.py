@@ -23,8 +23,11 @@ def _timeout_text(fields: Fields) -> str:
     return "\n".join([f"timeout ({inline})", *blocks])
 
 
-def _describe(condition: Condition, current: Fields) -> str:
+def _describe(condition: Condition, current: Fields, baseline: Fields) -> str:
     value = current[condition.field]
+    if condition.value is None and "," in value + baseline[condition.field]:
+        old = set(baseline[condition.field].split(","))
+        value = ",".join(i for i in value.split(",") if i not in old)
     if "\n" in value:
         return f"{condition.label}\n{value}"
     detail = f"{condition.field}={value}"
@@ -108,11 +111,16 @@ def _report_all(
     ended: list[Condition],
     current: Fields,
     as_json: bool,
+    baseline: Fields,
 ) -> None:
     shown = {c.field for c in fresh}
     for condition in fresh + [t for t in ended[:1] if t.field not in shown]:
         _report(
-            source, condition.label, _describe(condition, current), current, as_json
+            source,
+            condition.label,
+            _describe(condition, current, baseline),
+            current,
+            as_json,
         )
 
 
@@ -176,7 +184,9 @@ def _poll_until_done(
                 follow,
                 reported.get(index, set()),
             )
-            _report_all(sources[index], fresh, ended, current, as_json)
+            _report_all(
+                sources[index], fresh, ended, current, as_json, baselines[index]
+            )
             if ended or (fresh and not follow):
                 waiting.remove(index)
             else:
