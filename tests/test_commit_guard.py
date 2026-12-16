@@ -444,6 +444,18 @@ class TestCommitGuard:
         ran(hook, "just")
         assert tested() is None
 
+    @pytest.mark.parametrize(
+        ("line", "reason"),
+        [("just | tail", "piped"), ("just; echo rc=$?", "chained")],
+    )
+    def test_the_push_block_names_the_uncounted_test_call(
+        self, tested: Tested, hook: RunHook, line: str, reason: str
+    ) -> None:
+        ran(hook, line)
+        blocked = tested()
+        assert blocked is not None and blocked.block is not None
+        assert f"`{line}` did not count: it was {reason}" in blocked.block
+
     def test_a_test_run_after_a_quoted_heredoc_counts(
         self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:

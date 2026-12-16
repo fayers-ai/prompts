@@ -67,6 +67,7 @@ from .commit.staging import (
     _stage,
     _staged_by_commit,
 )
+from .commit.gates.uncounted import note_uncounted, uncounted_text
 from .commit.worktree import (  # ruff: ignore[unused-import]
     _MARKS_CHARS,
     _add_mark,
@@ -197,6 +198,10 @@ class CommitGuard(GatePlugin):
                     _run_key(toplevel, directory, words),
                 )
                 return None
+        repo = _repo(_root(workspace_roots))
+        gate = repo and _test_gate(repo[0])
+        if repo and gate and gate.command:
+            note_uncounted(repo[0], line, gate.command, _UNCHAINED)
         return None
 
     def _mark(self, command: str, workspace_roots: list[str]) -> None:
@@ -399,6 +404,7 @@ class CommitGuard(GatePlugin):
                     if receipts.fresh_all(repo[0], fingerprints, _START_UNSEEN)
                     else ""
                 )
+                unparsed = unparsed or uncounted_text(receipts, repo[0], fingerprints)
                 return HookResult(
                     block=f"Blocked `{shlex.join([cmd.name, *cmd.words])}`: MUST run the tests with {gate.label}{gate.scope} and see them pass on the current files before {submits}. Run it alone in its own shell call, then run {submits} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A run that is not the exact command must show its passing output in the tool result or in a file with a literal path, as a path with a shell variable set in the same command, such as `$log`, is not read. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir`, `touch` or `<name>=$(mktemp)` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
                 )
