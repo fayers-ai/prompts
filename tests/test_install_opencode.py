@@ -104,7 +104,7 @@ class TestOpencodeToolInstalls:
         try_install_hooks_opencode()
 
         assert fake_subprocess.commands == [
-            [str(user_bin / "cline-hook"), "install", "opencode"]
+            [str(user_bin / "fai-hooks"), "install", "opencode"]
         ]
 
     def test_nothing_runs_without_a_user_wide_binary(

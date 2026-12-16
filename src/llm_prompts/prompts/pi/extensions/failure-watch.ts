@@ -2,7 +2,7 @@
 // A failure whose identical call (same tool and input, or for a codemode script its failed nested call) later succeeds is dropped, as a one-off fault such as an MCP timeout or a confirm-then-retry guard.
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
-// Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `cline-hook retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `cline-hook retro-count --reset`, first.
+// Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `fai-hooks retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `fai-hooks retro-count --reset`, first.
 // Runs the watchers of the registry in core/watcher/: the built-in maintenance watcher (maintenance mode only), frustration watcher and memory watcher (any lead session), the built-in distill watcher, and each custom one from `[[watcher.custom]]` in config.toml. A tool watcher (one with tools and an after watcher) runs as a `pi -p` child with only its MCP tools on each turn its after watcher flagged, and that watcher's findings are held and sent with its findings, or alone when it finds nothing. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model (or per watcher with `isolate`) with its cost split evenly between the watchers it serves, adding the text of each context source a watcher names, and asking an unparsable shared reply again for each watcher alone, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and sends them at once as a saved session message, which wakes an idle lead for a maintenance finding and waits for the next turn for a memory candidate. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals. Shows each enabled watcher with its state, findings and spend in the `watchers` widget, on its own line.
 // In maintenance mode, a session outside maintenanceDir still runs the maintenance watchers, but appends their findings to pi-context/maintenance-queue.jsonl in the agent dir and sends itself nothing. A maintaining session gets a short note when the queue grows, and the maintenance_queue tool (hidden elsewhere) lists the queue by kind and resolves findings by id.
 // Log: maintenance-watcher.log in the agent dir (one JSON line per unparsable watcher reply: time, kind, raw reply capped at 4000 characters)
@@ -38,10 +38,10 @@ const QUEUE_PARAMETERS = Type.Object({
 	ids: Type.Optional(Type.Array(Type.String(), { description: "The ids to resolve" })),
 });
 
-/** The session count since the last retrospective, from `cline-hook retro-count --get`, or Infinity when it cannot be read. */
+/** The session count since the last retrospective, from `fai-hooks retro-count --get`, or Infinity when it cannot be read. */
 async function sessionsSinceRetrospective(pi: ExtensionAPI): Promise<number> {
 	try {
-		const result = await pi.exec("cline-hook", ["retro-count", "--get"]);
+		const result = await pi.exec("fai-hooks", ["retro-count", "--get"]);
 		const count = Number.parseInt(result.stdout, 10);
 		return result.code === 0 && Number.isFinite(count) ? count : Number.POSITIVE_INFINITY;
 	} catch {
@@ -78,7 +78,7 @@ function watchRetrospective(pi: ExtensionAPI) {
 		if (event.isError) return undefined;
 		const input = event.input as Record<string, unknown> | undefined;
 		if (event.toolName === "read" && path.resolve(ctx.cwd, expandHome(String(input?.path ?? "").replace(/^@/, ""))) === retrospectiveSkill()) retrospectiveDue = false;
-		if (event.toolName === "bash" && /\bcline-hook retro-count --reset\b/.test(String(input?.command ?? ""))) retrospectiveDue = false;
+		if (event.toolName === "bash" && /\b(?:fai-hooks|cline-hook) retro-count --reset\b/.test(String(input?.command ?? ""))) retrospectiveDue = false;
 		if (event.toolName !== "work" || input?.action !== "done") return undefined;
 		retrospectiveDue = true;
 		if (!(await remindRetrospective(ctx.cwd))) return undefined;

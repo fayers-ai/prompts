@@ -9,9 +9,9 @@ def try_install_hooks_codex() -> None:
     """Patch Codex hooks.json with cline-hooks entries if available."""
     from .install import _run_tool, user_binary
 
-    binary = user_binary("cline-hook")
+    binary = user_binary("fai-hooks")
     if not binary:
-        log("debug", "cline-hook not found on PATH, skipping Codex hook injection.")
+        log("debug", "fai-hooks not found on PATH, skipping Codex hook injection.")
         return
     _run_tool([binary, "install", "codex"])
 

@@ -929,7 +929,7 @@ _REAL_RUN_TEARDOWN = install._run_teardown
 
 @pytest.fixture(autouse=True)
 def no_companion_teardown(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep `uninstall` from running the real `cline-hook` and `mcp-memory` teardown commands."""
+    """Keep `uninstall` from running the real `fai-hooks` and `mcp-memory` teardown commands."""
     monkeypatch.setattr(install, "_run_teardown", lambda *args, **kwargs: None)
 
 
@@ -1014,7 +1014,7 @@ def venv_and_user_bins(
     (venv_bin.parent / "pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8")
     for directory in (venv_bin, user_bin):
         directory.mkdir(parents=True, exist_ok=True)
-        for tool in ("cline-hook", "mcp-memory"):
+        for tool in ("fai-hooks", "mcp-memory"):
             (directory / tool).write_text("#!/bin/sh\n", encoding="utf-8")
             (directory / tool).chmod(0o755)
     monkeypatch.setenv("PATH", f"{venv_bin}{os.pathsep}{user_bin}")

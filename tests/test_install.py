@@ -1301,7 +1301,7 @@ class TestUserWideBinaries:
         try_install_hooks_claude_code()
 
         assert fake_subprocess.commands == [
-            [str(user_bin / "cline-hook"), "install", "claude-code"]
+            [str(user_bin / "fai-hooks"), "install", "claude-code"]
         ]
 
     def test_memory_setup_runs_the_user_wide_binary_not_the_venv_one(
@@ -1342,11 +1342,11 @@ class TestUserWideBinaries:
         venv_bin, user_bin = venv_and_user_bins
         monkeypatch.setitem(sys.modules, "cline_hooks.core.user_install", None)
 
-        assert user_binary("cline-hook") == str(user_bin / "cline-hook")
+        assert user_binary("fai-hooks") == str(user_bin / "fai-hooks")
 
         monkeypatch.setenv("PATH", str(venv_bin))
 
-        assert user_binary("cline-hook") is None
+        assert user_binary("fai-hooks") is None
 
     def test_pi_hooks_run_the_user_wide_binary(
         self,
@@ -1359,7 +1359,7 @@ class TestUserWideBinaries:
 
         assert not failed
         assert fake_subprocess.commands == [
-            [str(user_bin / "cline-hook"), "install", "pi"]
+            [str(user_bin / "fai-hooks"), "install", "pi"]
         ]
 
     def test_pi_hooks_are_skipped_when_only_a_venv_has_the_binary(
