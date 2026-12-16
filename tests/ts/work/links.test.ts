@@ -412,6 +412,14 @@ describe("work link fixing PR wake", () => {
 	});
 });
 
+describe("work link fixing PR claimed by another ask", () => {
+	test("a PR another ask links gives no fixing PR wake", () => {
+		const read = new Map([["issue acme/widgets#3", { state: "open", events: ["open", "pr acme/widgets#9"], readAt: "2026-01-01T00:00:00Z" }]]);
+		assert.deepEqual(applyStates([{ ref: "acme/widgets#3", kind: "issue", events: ["open"] }], read, [], [], ["pr acme/widgets#9"]).woke, []);
+		assert.deepEqual(applyStates([{ ref: "acme/widgets#3", kind: "issue", events: ["open"] }], read, [], [], []).woke, ["acme/widgets#3 has fixing PR acme/widgets#9"]);
+	});
+});
+
 describe("work link approval wake", () => {
 	const read = (events: string[]) => new Map([["pr acme/widgets#5", { state: "approval", events, readAt: "2026-01-01T00:00:00Z" }]]);
 

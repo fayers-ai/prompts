@@ -235,7 +235,11 @@ export default function (pi: ExtensionAPI) {
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 		const rows = readFile(file).rows;
 		const pinned = openAsks(branchOf(ctx.sessionManager) as never).flatMap((ask) => (ask.pr ? [ask.pr] : []));
-		const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states, tracked, pinnedFor(row.links ?? [], pinned)) }));
+		const claimedBy = (row: WorkRow) => rows.filter((other) => other !== row).flatMap((other) => (other.links ?? []).filter((link) => link.kind === "pr").map((link) => `pr ${link.ref}`.toLowerCase()));
+		const applied = rows.map((row) => {
+			const { woke, urgent, ...rest } = applyStates(row.links ?? [], states, tracked, pinnedFor(row.links ?? [], pinned), claimedBy(row));
+			return { key: row.key, ...rest, ...(row.status === "done" ? { woke: [], urgent: false } : { woke, urgent }) };
+		});
 		const changed = applied.some((row) => row.changed);
 		const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${linkMarkdown(link)}`)) : [];
 		const woke = [...applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)), ...missed].join(", ");
