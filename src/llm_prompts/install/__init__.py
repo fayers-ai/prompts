@@ -84,7 +84,6 @@ from llm_prompts.render.template import (
     skill_render_variables,
     env_set,
     frontmatter_list,
-    load_vars,
     normalize_whitespace,
     parse_frontmatter,
     render_skill_part,
@@ -120,6 +119,7 @@ from .pi.extensions import (
     _split_npm_source as _split_npm_source,
     pi_provider_extensions as pi_provider_extensions,
 )
+from .skill.layers import _builtin_skill_vars, _skill_layers, _skill_part_files
 from .pi_shadow import nearest_pi_version, repoint_shadowing_pi
 from .permissions import (
     _claude_default_permissions as _claude_default_permissions,
@@ -1808,40 +1808,6 @@ def _link_layered_dir(
     return changed
 
 
-def _skill_layers(
-    candidate_dirs: Sequence[Path], name: str, gate: Callable[[Path], bool]
-) -> list[Path]:
-    """List the directories that make up one skill, lowest priority first.
-
-    Args:
-        candidate_dirs: Skill parent directories in priority order (first wins).
-        name: Skill directory name.
-        gate: Predicate a layer holding a ``SKILL.md`` must satisfy.
-    """
-    return [
-        layer
-        for candidate in reversed(candidate_dirs)
-        if (layer := candidate / name).is_dir()
-        and (not (layer / "SKILL.md").is_file() or gate(layer))
-    ]
-
-
-def _skill_part_files(layers: Sequence[Path]) -> list[Path]:
-    """List the part files a skill installs, a later layer overriding an earlier one.
-
-    Args:
-        layers: Skill's source directories, lowest priority first.
-    """
-    return list(
-        {
-            part.relative_to(layer): part
-            for layer in layers
-            for part in sorted(layer.rglob("*.md"))
-            if part.relative_to(layer).as_posix() != "SKILL.md" and part.is_file()
-        }.values()
-    )
-
-
 def _materialize_skill_dir(
     layers: Sequence[Path],
     dest: Path,
@@ -1902,20 +1868,6 @@ def _materialize_override_skill(
     """
     patched = _apply_frontmatter_overrides(_read_text(source / "SKILL.md"), overrides)
     _materialize_skill_dir([source], dest, patched, "plugin skill", managed)
-
-
-def _builtin_skill_vars(vars_path: Path) -> dict[str, str]:
-    """Load a target agent's variables JSON for built-in skill substitution.
-
-    Args:
-        vars_path: Variables JSON path.
-
-    Returns:
-        Parsed variables mapping, empty if the file is missing.
-    """
-    if not vars_path.exists():
-        return {}
-    return load_vars(vars_path)
 
 
 def _materialize_builtin_skill(

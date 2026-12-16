@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING
 
 from llm_prompts.install import (
     _agent_source_dirs,
-    _builtin_skill_vars,
     _expanded_definition,
     _pi_agent_dialect,
     _pi_definitions,
     _PiRuleBundle,
 )
+from llm_prompts.install.skill.layers import _builtin_skill_vars
 
 from .guard import Artifact, _agent_for, _declared_allowances, _own_vars_path
 from .limits import (

@@ -23,7 +23,6 @@ from ..install import (
     _agent_source_dirs,
     _agent_sources,
     _append_included_rules,
-    _builtin_skill_vars,
     _collect_content_srcs,
     _expand_agent_variants,
     _linked_content,
@@ -33,10 +32,9 @@ from ..install import (
     _rendered_content,
     _resolve_skill_dirs,
     _RuleSources,
-    _skill_layers,
-    _skill_part_files,
     content_subdirs,
 )
+from ..install.skill.layers import _builtin_skill_vars, _skill_layers, _skill_part_files
 from ..render.template import (
     MEASURED_SKILL_DIR,
     _read_text,

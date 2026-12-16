@@ -29,11 +29,11 @@ from jinja2 import TemplateError
 
 from .. import frontends
 from ..git.main_sync import UPSTREAM, run_git
+from ..install.skill.layers import _builtin_skill_vars, _skill_layers, _skill_part_files
 from ..install import (
     AGENT_CLASSES,
     _Agent,
     _agent_source_dirs,
-    _builtin_skill_vars,
     _collect_content_srcs,
     _discover_overlay_paths,
     _expand_agent_variants,
@@ -41,8 +41,6 @@ from ..install import (
     _passes_gate,
     _rendered_content,
     _resolve_skill_dirs,
-    _skill_layers,
-    _skill_part_files,
     _targets_agent,
     assume_commands,
     content_subdirs,
