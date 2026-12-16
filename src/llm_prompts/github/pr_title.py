@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from typing import TYPE_CHECKING
@@ -9,7 +10,29 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
+_SCOPE = re.compile(r"^[a-z]+\(([^()\s]+)\)!?:")
 _CONVENTIONAL = re.compile(r"^[a-z]+(\([^()\s]+\))?!?: \S")
+
+
+def _scope_problem(repo: Path, title: str) -> str:
+    """Name the canonical scope where ``title`` uses an alias the repo retired.
+
+    ``<repo>/.github/commit-scopes.json`` maps each retired scope to its canonical one:
+    ``{"aliases": {"design": "adr"}}``.
+
+    Returns:
+        The problem, or "" where the scope is not retired.
+    """
+    match = _SCOPE.match(title)
+    try:
+        aliases = json.loads(
+            (repo / ".github" / "commit-scopes.json").read_text(encoding="utf-8")
+        )["aliases"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    if not match or not isinstance(aliases, dict) or match[1] not in aliases:
+        return ""
+    return f"PR title scope `{match[1]}` is retired. Use `{aliases[match[1]]}`."
 
 
 def title_problem(repo: Path, title: str) -> str:
@@ -17,6 +40,8 @@ def title_problem(repo: Path, title: str) -> str:
 
     Return "" where it holds or most of ``repo``'s last 20 commits do not use it.
     """
+    if problem := _scope_problem(repo, title):
+        return problem
     if _CONVENTIONAL.match(title):
         return ""
     try:

@@ -1,0 +1,8 @@
+{
+  "aliases": {
+    "design": "adr",
+    "watchers": "watcher",
+    "claude-code": "claude",
+    "claude-mods": "claude"
+  }
+}
