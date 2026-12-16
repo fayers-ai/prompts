@@ -119,7 +119,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
 | src/llm\_prompts/git/main\_sync.py                                       |      539 |       13 |     98% |252, 310-311, 323, 471-472, 557, 699-700, 877, 926-927, 1084 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -189,10 +189,11 @@
 | src/llm\_prompts/guards/commit/gate\_run.py                              |      119 |        1 |     99% |       224 |
 | src/llm\_prompts/guards/commit/gates/\_\_init\_\_.py                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/gates/run.py                              |      110 |        2 |     98% |   161-162 |
+| src/llm\_prompts/guards/commit/gates/uncounted.py                        |       18 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/pushing.py                                |      108 |        1 |     99% |       149 |
 | src/llm\_prompts/guards/commit/staging.py                                |      108 |       13 |     88% |94, 101, 125, 175, 195, 203, 207, 234, 238, 243, 248, 250, 255 |
 | src/llm\_prompts/guards/commit/worktree.py                               |       38 |        0 |    100% |           |
-| src/llm\_prompts/guards/commit\_guard.py                                 |      175 |        5 |     97% |221, 236, 329, 381, 386 |
+| src/llm\_prompts/guards/commit\_guard.py                                 |      181 |        5 |     97% |226, 241, 334, 386, 391 |
 | src/llm\_prompts/guards/delegation/\_\_init\_\_.py                       |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/delegation/bash\_timeout.py                      |       17 |        0 |    100% |           |
 | src/llm\_prompts/guards/delegation/delegate\_peer\_guard.py              |       27 |        2 |     93% |     31-32 |
@@ -534,7 +535,7 @@
 | tests/test\_cli.py                                                       |     1328 |        1 |     99% |      1527 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
-| tests/test\_commit\_guard.py                                             |      915 |        7 |     99% |675-676, 690, 1534-1535, 1546-1547 |
+| tests/test\_commit\_guard.py                                             |      921 |        7 |     99% |687-688, 702, 1546-1547, 1558-1559 |
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       60 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |      100 |        0 |    100% |           |
@@ -643,7 +644,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65415** | **1592** | **98%** |           |
+| **TOTAL**                                                                | **65445** | **1590** | **98%** |           |
 
 
 ## Setup coverage badge
