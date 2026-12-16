@@ -47,16 +47,26 @@ def _has_ruff_config(repo: Path) -> bool:
     return pyproject.is_file() and "[tool.ruff" in pyproject.read_text(encoding="utf-8")
 
 
+def _ruff_command(repo: Path) -> list[str]:
+    """Return the command that runs the repo's pinned ruff through uv, else the PATH ruff, else empty."""
+    lock = repo / "uv.lock"
+    uv = shutil.which("uv")
+    if uv and lock.is_file() and 'name = "ruff"' in lock.read_text(encoding="utf-8"):
+        return [uv, "run", "--frozen", "ruff"]
+    ruff = shutil.which("ruff")
+    return [ruff] if ruff else []
+
+
 def _ruff(
     repo: Path,
-    ruff: str,
+    ruff: list[str],
     options: tuple[str, ...],
     *args: str,
     stdin: str | None = None,
 ) -> list[str]:
     ran = subprocess.run(
         [
-            ruff,
+            *ruff,
             "check",
             "--output-format=concise",
             "--no-fix",
@@ -106,7 +116,7 @@ def ruff_findings(
     Empty when the repo is not opted in, has no ruff config, ruff is missing or nothing changed.
     """
     repo, files = changed_files(cwd, (".py",), only, base)
-    ruff = shutil.which("ruff")
+    ruff = _ruff_command(repo)
     if not files or not ruff or not _has_ruff_config(repo):
         return []
     groups: dict[tuple[str, ...], list[str]] = {}
