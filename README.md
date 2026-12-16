@@ -57,7 +57,7 @@
 | src/llm\_prompts/commands/helpers.py                                     |       29 |        5 |     83% |     49-58 |
 | src/llm\_prompts/commands/install\_cmd.py                                |       57 |       11 |     81% |77-83, 95-97, 108-114 |
 | src/llm\_prompts/commands/installed.py                                   |       44 |        2 |     95% |     69-70 |
-| src/llm\_prompts/commands/local\_copy.py                                 |      101 |        2 |     98% |   53, 213 |
+| src/llm\_prompts/commands/local\_copy.py                                 |      141 |        5 |     96% |56, 129, 134, 137, 279 |
 | src/llm\_prompts/commands/local\_pull.py                                 |      119 |        7 |     94% |113, 116, 155, 181, 187, 228, 236 |
 | src/llm\_prompts/commands/parser.py                                      |      108 |        0 |    100% |           |
 | src/llm\_prompts/commands/parser\_watch.py                               |       16 |        0 |    100% |           |
@@ -189,7 +189,7 @@
 | src/llm\_prompts/guards/commit/gate\_run.py                              |      119 |        1 |     99% |       224 |
 | src/llm\_prompts/guards/commit/gates/\_\_init\_\_.py                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/gates/run.py                              |      110 |        2 |     98% |   161-162 |
-| src/llm\_prompts/guards/commit/gates/uncounted.py                        |       18 |        0 |    100% |           |
+| src/llm\_prompts/guards/commit/gates/uncounted.py                        |       21 |        0 |    100% |           |
 | src/llm\_prompts/guards/commit/pushing.py                                |      108 |        1 |     99% |       149 |
 | src/llm\_prompts/guards/commit/staging.py                                |      108 |       13 |     88% |94, 101, 125, 175, 195, 203, 207, 234, 238, 243, 248, 250, 255 |
 | src/llm\_prompts/guards/commit/worktree.py                               |       38 |        0 |    100% |           |
@@ -241,7 +241,8 @@
 | src/llm\_prompts/guards/session/session\_context.py                      |       21 |        0 |    100% |           |
 | src/llm\_prompts/guards/session/startup\_blocks.py                       |       72 |        1 |     99% |       129 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/shell/external\_repo.py                          |      190 |        6 |     97% |103, 138, 174, 347, 421-422 |
+| src/llm\_prompts/guards/shell/external\_repo.py                          |      197 |        6 |     97% |105, 140, 176, 364, 441-442 |
+| src/llm\_prompts/guards/shell/function\_calls.py                         |       29 |        2 |     93% |    51, 80 |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/rules/\_\_init\_\_.py                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/rules/bare\_print.py                       |        5 |        1 |     80% |        20 |
@@ -537,14 +538,14 @@
 | tests/test\_cli.py                                                       |     1328 |        1 |     99% |      1527 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
-| tests/test\_commit\_guard.py                                             |      921 |        7 |     99% |687-688, 702, 1546-1547, 1558-1559 |
+| tests/test\_commit\_guard.py                                             |      928 |        7 |     99% |705-706, 720, 1564-1565, 1576-1577 |
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       60 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |      100 |        0 |    100% |           |
 | tests/test\_conftest.py                                                  |      136 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      574 |        0 |    100% |           |
 | tests/test\_contribute\_open\_queue.py                                   |       68 |        0 |    100% |           |
-| tests/test\_contribute\_worktrees.py                                     |     3216 |        3 |     99% |     94-96 |
+| tests/test\_contribute\_worktrees.py                                     |     3234 |        3 |     99% |     94-96 |
 | tests/test\_e2e\_git.py                                                  |      474 |        0 |    100% |           |
 | tests/test\_ev\_gate.py                                                  |      390 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
@@ -611,7 +612,7 @@
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      675 |        0 |    100% |           |
 | tests/test\_shared\_tool\_paths.py                                       |       66 |        0 |    100% |           |
-| tests/test\_shell\_rules.py                                              |      274 |        0 |    100% |           |
+| tests/test\_shell\_rules.py                                              |      298 |        1 |     99% |       531 |
 | tests/test\_size\_guard.py                                               |      171 |        0 |    100% |           |
 | tests/test\_size\_report.py                                              |      257 |        0 |    100% |           |
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
@@ -646,7 +647,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65579** | **1592** | **98%** |           |
+| **TOTAL**                                                                | **65707** | **1598** | **98%** |           |
 
 
 ## Setup coverage badge
