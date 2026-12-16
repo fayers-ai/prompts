@@ -17,6 +17,7 @@ import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/
 import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { applyStates, pinnedFor, checkLink, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
+import { watchedPrs } from "./pi-context/work/watch/watched.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
@@ -171,6 +172,7 @@ export default function (pi: ExtensionAPI) {
 	useIssueNotes(pi, sessionWork);
 	useOpenLinks(pi, (ctx) => detach(refreshLinks)(ctx, { force: true }));
 	expanded = registerWorkCollapse(pi, refresh);
+	const dropWatched = watchedPrs(pi);
 	let offered = false, dropped = new Set<string>(); // dropped: the ask keys dropped this session
 	/** The sorted stale ask keys last told per call site, so each tells the lead only when its stale set changes. */
 	const told = { turn: "", reply: "" };
@@ -238,7 +240,7 @@ export default function (pi: ExtensionAPI) {
 		const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states, tracked, pinnedFor(row.links ?? [], pinned)) }));
 		const changed = applied.some((row) => row.changed);
 		const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${linkMarkdown(link)}`)) : [];
-		const woke = [...applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)), ...missed].join(", ");
+		const woke = [...dropWatched(applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`))), ...missed].join(", ");
 		const waited = waitAsks(rows);
 		const landed = landAsks(rows, ctx);
 		const next = waited.length && !landed ? nextLine(rows, ctx) : "";
