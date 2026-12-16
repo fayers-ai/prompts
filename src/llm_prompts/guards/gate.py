@@ -50,7 +50,7 @@ def _update_running() -> bool:
 def _skip_mid_update(
     on_hook: Callable[..., HookResult | None],
 ) -> Callable[..., HookResult | None]:
-    """Wrap ``on_hook`` so an ImportError while an update runs skips the guard."""
+    """Wrap ``on_hook`` so an ImportError while an update runs skips the plugin."""
 
     @functools.wraps(on_hook)
     def guarded(
@@ -66,6 +66,7 @@ def _skip_mid_update(
                 notes=[f"{name} skipped {hook_name}: an update is running."]
             )
 
+    guarded.skips_mid_update = True  # type: ignore[attr-defined]
     return guarded
 
 
@@ -101,15 +102,19 @@ class ShellGuard(HooksPlugin):
             cls.on_hook = _note_nothing_ran(on_hook)  # type: ignore[method-assign]
 
 
-class GatePlugin(ShellGuard):
+class UpdateSafePlugin(HooksPlugin):
+    """A plugin that an ImportError while an update reinstalls the package skips."""
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        if not getattr(cls.on_hook, "skips_mid_update", False):
+            cls.on_hook = _skip_mid_update(cls.on_hook)  # type: ignore[method-assign]
+
+
+class GatePlugin(ShellGuard, UpdateSafePlugin):
     """A guard plugin whose pre-tool exception blocks the call, not skips the guard.
 
     An ImportError while an update reinstalls the package skips the guard instead.
     """
 
     fails_closed = True
-
-    def __init_subclass__(cls, **kwargs: object) -> None:
-        super().__init_subclass__(**kwargs)
-        if (on_hook := cls.__dict__.get("on_hook")) is not None:
-            cls.on_hook = _skip_mid_update(on_hook)  # type: ignore[method-assign]
