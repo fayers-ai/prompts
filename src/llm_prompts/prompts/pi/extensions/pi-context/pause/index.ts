@@ -1,5 +1,5 @@
 // Pauses the whole session in one step: stops every live fork (fork_resume continues each one) and every background process, and holds each note that would start a turn or nudge main until a resume delivers it.
-// Commands: /pause (stop all forks and processes and hold notes), /resume (deliver the held notes)
+// Commands: /pause (stop all forks and processes and hold notes), /unpause (deliver the held notes)
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { Background } from "../background.ts";
@@ -24,7 +24,7 @@ export function sendOrHold(pi: Sender, message: Message, options?: Options) {
 
 /** Throws while paused, so no fork starts. */
 export function assertNotPaused() {
-	if (state().paused) throw new Error("the session is paused: no fork starts until /resume");
+	if (state().paused) throw new Error("the session is paused: no fork starts until /unpause");
 }
 
 type Listed = { id: string; name: string; status: string };
@@ -67,7 +67,7 @@ export function resume(pi: Sender): number {
 const pausedText = ({ forks, processes, already }: Awaited<ReturnType<typeof pause>>) =>
 	`${already ? "already paused. " : "paused. "}stopped ${forks.length} fork(s)${forks.length ? ` (${forks.join(", ")}: fork_resume continues each)` : ""} and ${processes.length} process(es)${processes.length ? ` (${processes.join(", ")})` : ""}. Notes are held and no fork starts until resume.`;
 
-/** Registers the pause tool and the /pause and /resume commands. */
+/** Registers the pause tool and the /pause and /unpause commands. */
 export function registerPause(pi: ExtensionAPI, background: Background) {
 	const doPause = async () => pausedText(await pause(background, pi.events));
 	const doResume = () => `resumed. delivered ${resume(pi)} held note(s).`;
@@ -82,6 +82,6 @@ export function registerPause(pi: ExtensionAPI, background: Background) {
 		},
 	});
 	const notify = (ctx: ExtensionCommandContext, text: string) => ctx.ui.notify(text, "info");
-	pi.registerCommand("pause", { description: "Stop every fork and background process and hold wake-ups until /resume", handler: async (_args, ctx) => notify(ctx, await doPause()) });
-	pi.registerCommand("resume", { description: "End a pause and deliver the held notes", handler: async (_args, ctx) => notify(ctx, doResume()) });
+	pi.registerCommand("pause", { description: "Stop every fork and background process and hold wake-ups until /unpause", handler: async (_args, ctx) => notify(ctx, await doPause()) });
+	pi.registerCommand("unpause", { description: "End a pause and deliver the held notes", handler: async (_args, ctx) => notify(ctx, doResume()) });
 }
