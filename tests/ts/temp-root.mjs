@@ -20,7 +20,9 @@ for (const name of SHARED_CACHES) {
 
 const child = spawn(command, args, { stdio: "inherit", env: { ...process.env, TMPDIR: dir, NODE_COMPILE_CACHE: path.join(dir, "node-compile-cache") } });
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
+const WORKER_ROOT = /^llm-prompts-tests-\d+-/;
 const finish = (code) => {
+	for (const name of fs.readdirSync(dir)) if (WORKER_ROOT.test(name)) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
 	const leaked = fs.readdirSync(dir).filter((name) => !SHARED_CACHES.includes(name));
 	fs.rmSync(dir, { recursive: true, force: true });
 	if (leaked.length) console.error(`temp-root: the run left these entries in its temp dir: ${leaked.sort().join(", ")}`);
