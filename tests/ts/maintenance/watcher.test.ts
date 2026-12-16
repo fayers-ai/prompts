@@ -64,6 +64,7 @@ describe("maintenance watcher", () => {
 	test("counts every finding in the watchers widget, not only the recent ones", async () => {
 		const { ext, turn } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
 		for (let i = 0; i < 12; i++) await turn(`why is this broken again ${i}`);
+		await ext.pi.shortcuts["ctrl+shift+e"].handler(ext.ctx);
 		const widget = (ext.ctx as any).widgets.filter(([key]: [string]) => key === "watchers").at(-1)[1];
 		assert.match(renderWidget(widget)!.join("\n"), /maintenance +1[2-9] found/);
 	});
