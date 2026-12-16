@@ -696,3 +696,28 @@ class TestExternalRepoWrites:
     ) -> None:
         result = corrected("gh issue comment 3 -b hi", remotes[2])
         assert result and result.block
+
+
+@pytest.mark.usefixtures("guards_on")
+@pytest.mark.parametrize(
+    ("command", "blocked"),
+    [
+        (
+            "S=~/s/pr-review/filter_findings.py; uv run --script $S --scope >/dev/null; echo '[]' | uv run --script $S",
+            True,
+        ),
+        (
+            "python3 filter_findings.py --scope && python3 filter_findings.py <<< '[]'",
+            True,
+        ),
+        ("python3 filter_findings.py --scope | head -400", True),
+        ("python3 filter_findings.py --scope 2>&1 | tail -30", True),
+        ("python3 filter_findings.py --scope > scope.txt", True),
+        ("python3 filter_findings.py --scope", False),
+        ("python3 filter_findings.py --scope 2>&1", False),
+        ("echo '[]' | python3 filter_findings.py", False),
+    ],
+)
+def test_blocks_hidden_scope_output(command: str, *, blocked: bool) -> None:
+    result = corrected(command)
+    assert bool(result and result.block) is blocked

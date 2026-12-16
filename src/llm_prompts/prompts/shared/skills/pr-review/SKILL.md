@@ -9,6 +9,7 @@ description: "Review pending changes against the repo's review instructions, and
 
 - MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope`, and review all of its output: uncommitted changes, unpushed commits, the complete diff against the PR base and the default branch,
   and untracked paths.
+- MUST NOT redirect or truncate the `--scope` output, such as with `>/dev/null` or `| head`.
 - MUST read the contents of each untracked path.
 - MUST also review the PR title and body where given.
 - MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry. They count as evidence.

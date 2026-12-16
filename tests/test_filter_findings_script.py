@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import os
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import patch
@@ -143,6 +145,30 @@ def test_scope_writes_a_scope_receipt(
 ) -> None:
     _run(mod, capsys, "", "--scope")
     assert fake_subprocess.matching("fai-prompts", "review-receipt", "scope")
+
+
+class _ClosedPipe(io.StringIO):
+    def write(self, text: str) -> int:
+        raise BrokenPipeError
+
+
+@pytest.mark.parametrize("closed_pipe", [False, True], ids=["devnull", "closed-pipe"])
+def test_scope_output_nobody_reads_writes_no_receipt(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+    *,
+    closed_pipe: bool,
+) -> None:
+    with (
+        Path(os.devnull).open("w", encoding="utf-8") as devnull,
+        patch("sys.argv", ["filter_findings.py", "--scope"]),
+        patch("sys.stdout", _ClosedPipe() if closed_pipe else devnull),
+    ):
+        code = mod.main()
+    assert code == 1
+    assert not fake_subprocess.matching("fai-prompts", "review-receipt", "scope")
+    assert "--scope" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
