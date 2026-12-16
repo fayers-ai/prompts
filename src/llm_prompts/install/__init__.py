@@ -120,6 +120,13 @@ from .pi.extensions import (
     _split_npm_source as _split_npm_source,
     pi_provider_extensions as pi_provider_extensions,
 )
+from .pi.extension_sync import (
+    _SHARED_CORE_DIR,
+    _install_pi_extensions,
+    _pi_extension_settings as _pi_extension_settings,
+    _pi_extension_sources,
+    _sync_pi_extensions,
+)
 from .pi_shadow import nearest_pi_version, repoint_shadowing_pi
 from .permissions import (
     _claude_default_permissions as _claude_default_permissions,
@@ -3483,76 +3490,6 @@ def _pi_defaults(fragments: list[Path]) -> dict[str, Any]:
     return defaults
 
 
-_SHARED_CORE_DIR = "core"
-
-
-def _pi_extension_sources(source_dirs: Iterable[Path]) -> dict[str, Path]:
-    """Map each pi extension name to its source in the ``pi/extensions`` directories; a later directory wins."""
-    sources: dict[str, Path] = {}
-    for source_dir in source_dirs:
-        if source_dir.is_dir():
-            sources.update(
-                {
-                    path.name: path
-                    for path in sorted(source_dir.glob("*.ts"))
-                    + sorted(path.parent for path in source_dir.glob("*/index.ts"))
-                    + [
-                        path
-                        for path in [source_dir / _SHARED_CORE_DIR]
-                        if path.is_dir()
-                    ]
-                }
-            )
-    return sources
-
-
-def _install_pi_extensions(
-    source_dirs: list[Path], dest_dir: Path, previous_files: Collection[str]
-) -> list[str]:
-    """Copy every pi extension from the source directories into ``dest_dir``.
-
-    An extension is a ``*.ts`` file or a subdirectory holding an ``index.ts``, copied whole.
-    The ``core`` subdirectory of shared modules is copied too.
-    A destination file that exists but was not installed by llm-prompts is left alone.
-    A file installed last time and no longer a source is removed.
-
-    Args:
-        source_dirs: Candidate ``pi/extensions`` directories, core first, then overlays.
-        dest_dir: pi's extensions directory.
-        previous_files: File paths fai-prompts installed for pi last time.
-
-    Returns:
-        Installed file paths; a later source wins on a filename collision.
-    """
-    sources = _pi_extension_sources(source_dirs)
-    if sources:
-        dest_dir.mkdir(parents=True, exist_ok=True)
-    installed: list[str] = []
-    for name, path in sources.items():
-        dest = dest_dir / name
-        if dest.exists() and str(dest) not in previous_files:
-            log(
-                "warn",
-                f"[pi] Skipped extension {name}: {dest} is not managed by llm-prompts.",
-            )
-            continue
-        if path.is_dir():
-            if dest.exists():
-                shutil.rmtree(dest)
-            copy_core(path, dest, source_dirs if name == _SHARED_CORE_DIR else ())
-        else:
-            _write_text(dest, _read_text(path))
-        installed.append(str(dest))
-    for stale in set(previous_files) - set(installed):
-        stale_path = Path(stale)
-        if stale_path.parent == dest_dir:
-            if stale_path.is_dir():
-                shutil.rmtree(stale_path)
-            else:
-                stale_path.unlink(missing_ok=True)
-    return installed
-
-
 _CLAUDE_MODS_MIN_VERSION = (2, 1, 287)
 _CLAUDE_MODS_TYPES_DIR = (".claude-plugin", "types")
 
@@ -4324,60 +4261,6 @@ def _sync_pi_skills(wanted: list[str], previous: list[str]) -> None:
     log("success", f"[pi] Updated skills in {settings_path}.")
 
 
-def _pi_extension_settings(fragments: list[Path]) -> list[str]:
-    """Collect the ``extensions`` setting entries declared by every ``pi/settings.json`` fragment.
-
-    A fragment whose ``extensions`` value is not a list declares none.
-    """
-    entries: list[str] = []
-    for fragment in fragments:
-        if fragment.is_file():
-            declared = json.loads(_read_text(fragment)).get("extensions", [])
-            if isinstance(declared, list):
-                entries += declared
-    return list(dict.fromkeys(entries))
-
-
-def _sync_pi_extensions(
-    wanted: list[str], owned: list[str], offered: list[str]
-) -> tuple[list[str], list[str]]:
-    """Offer each managed entry in ``wanted`` to pi's ``extensions`` setting once.
-
-    An entry is added only at the first install that declares it, so a user who
-    deletes it keeps it deleted. Entries the user added themselves are left alone.
-    An owned entry llm-prompts no longer declares is removed, and the key goes once
-    it is empty. A non-list ``extensions`` value is left as it is.
-
-    Args:
-        wanted: Extension entries llm-prompts now declares.
-        owned: Entries llm-prompts added at earlier installs and still manages.
-        offered: Entries offered at earlier installs.
-
-    Returns:
-        The entries llm-prompts now manages, and the entries offered so far.
-    """
-    settings_path = _pi_agent_dir() / "settings.json"
-    settings: dict[str, Any] = (
-        json.loads(_read_text(settings_path)) if settings_path.exists() else {}
-    )
-    current = settings.get("extensions", [])
-    if not isinstance(current, list):
-        return owned, offered
-    stale = set(owned) - set(wanted)
-    extensions = [entry for entry in current if entry not in stale]
-    added = [e for e in wanted if e not in extensions and e not in offered]
-    kept = [e for e in owned if e in extensions]
-    extensions += added
-    if extensions != current:
-        if extensions:
-            settings["extensions"] = extensions
-        else:
-            del settings["extensions"]
-        _write_text(settings_path, json.dumps(settings, indent=2) + "\n")
-        log("success", f"[pi] Updated extensions in {settings_path}.")
-    return kept + added, list(wanted)
-
-
 _PI_PERMISSION_ACTIONS = (("allow", "allow"), ("ask", "ask"), ("deny", "deny"))
 
 
@@ -5066,7 +4949,12 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
                 )
             _sync_pi_packages({}, entry.get("packages", []))
             _sync_pi_skills([], entry.get("skills", []))
-            _sync_pi_extensions([], entry.get("pi_extensions", []), [])
+            _sync_pi_extensions(
+                _pi_agent_dir() / "settings.json",
+                [],
+                entry.get("pi_extensions", []),
+                [],
+            )
             _sync_pi_mcp_permissions({}, entry.get("mcp_permissions", []))
         delete_agent(
             name, claude_permissions=unclean if name == "claude-code" else None
@@ -5569,6 +5457,7 @@ def main(
                 pi_seeded_keys.get(seed_name, []),
             )
             pi_extensions, pi_offered_extensions = _sync_pi_extensions(
+                _pi_agent_dir() / "settings.json",
                 _pi_extension_settings(pi_fragments),
                 pi_extensions or [],
                 pi_offered_extensions or pi_extensions or [],
