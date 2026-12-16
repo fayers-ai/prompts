@@ -54,6 +54,9 @@ llm-prompts-agent-worktree = "llm_prompts.guards.worktree.agent_worktree:AgentWo
 llm-prompts-checkout-lock = "llm_prompts.guards.worktree.checkout_lock:CheckoutLockPlugin"
 llm-prompts-fork-guard = "llm_prompts.guards.worktree.fork_guard:ForkGuardPlugin"
 llm-prompts-fixup-guard = "llm_prompts.guards.worktree.fixup_guard:FixupGuardPlugin"
+llm-prompts-skill-guard = "llm_prompts.guards.tools.skill_guard:SkillGuardPlugin"
+llm-prompts-tool-guards = "llm_prompts.guards.tools.tool_guards:ToolGuardsPlugin"
+llm-prompts-tool-usage = "llm_prompts.guards.tools.tool_usage:ToolUsagePlugin"
 
 [tool.ruff]
 extend = ".venv/.fayers-configs/ruff/pyproject.toml"
