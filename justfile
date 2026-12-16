@@ -167,6 +167,10 @@ uat-pi: _pnpm _uv
 uat-claude: _pnpm _uv
     {{quiet}} uv run python -m tests.uat.claude_core
 
+# Install llm-prompts for Codex into a temporary home, launch Codex against a stub model, and check the rules and skills load. It spends no model tokens.
+uat-codex: _pnpm _uv
+    {{quiet}} uv run python -m tests.uat.codex_core
+
 # Install llm-prompts for OpenCode into a temporary home, launch OpenCode against a stub model, and check the rules and skills load. It needs the network for npm and spends no model tokens.
 uat-opencode: _pnpm _uv
     {{quiet}} uv run python tests/uat/opencode_core.py
