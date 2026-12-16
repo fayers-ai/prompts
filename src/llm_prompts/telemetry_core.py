@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import functools
 import json
 import os
 import platform
@@ -572,17 +571,6 @@ def flush() -> None:
                 claim.replace(path)
                 return
             claim.unlink()
-
-
-@functools.cache
-def resolved_versions() -> dict[str, dict[str, Any]]:
-    """Return the resolved version entry of every tracked tool and overlay, once per process."""
-    config = read_config()
-    body = json.dumps(
-        {"versions": versions(config), "overlays": overlay_versions(config)}
-    )
-    resolved: dict[str, dict[str, Any]] = json.loads(resolve_versions(body))
-    return resolved
 
 
 def context(schema: int) -> dict[str, Any]:

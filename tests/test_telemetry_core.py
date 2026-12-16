@@ -280,29 +280,6 @@ def test_active_install_id_needs_telemetry_on_and_a_fresh_record(
     assert telemetry_core.active_install_id() == expected
 
 
-def test_resolved_versions_name_every_tracked_tool_once_without_paths(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    config = {"tools": [{"name": "mcp-memory", "source": str(tmp_path)}]}
-    git = MagicMock(side_effect=subprocess.SubprocessError)
-    monkeypatch.setattr("llm_prompts.telemetry_core.read_config", lambda: config)
-    monkeypatch.setattr("llm_prompts.telemetry_core.run", git)
-    monkeypatch.setattr(
-        "llm_prompts.cli._get_installed_version", lambda _: (None, None, False)
-    )
-    telemetry_core.resolved_versions.cache_clear()
-
-    first = telemetry_core.resolved_versions()
-    calls = git.call_count
-    telemetry_core.resolved_versions()
-    telemetry_core.resolved_versions.cache_clear()
-
-    assert set(first) == {"versions", "overlays"}
-    assert set(first["versions"]) == set(telemetry_core.TRACKED)
-    assert str(tmp_path) not in json.dumps(first)
-    assert git.call_count == calls
-
-
 def test_our_exception_without_a_message_sends_its_type_name() -> None:
     own = type("OwnError", (Exception,), {"__module__": "llm_prompts.synthetic"})
 
