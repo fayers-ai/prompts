@@ -163,6 +163,7 @@ def main() -> int:
         )
         failures = _check(ran, requests, agent)
         failures.extend(_check_result_cap(env, home, requests, script))
+        failures.extend(_check_tools(env, home, requests, script))
     server.shutdown()
     for failure in failures:
         print(f"uat-pi: {failure}", file=sys.stderr)
@@ -206,6 +207,55 @@ def _check(
     return failures
 
 
+def _run_script(
+    env: dict[str, str],
+    home: Path,
+    requests: list[dict[str, Any]],
+    script: list[dict[str, Any]],
+    calls: list[tuple[str, dict[str, Any]]],
+) -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]]]:
+    """Run pi with a stub that asks for each tool call in turn, then replies.
+
+    Returns:
+        The pi run and the requests it sent to the stub.
+    """
+    script.extend(
+        {
+            "tool_calls": [
+                {
+                    "index": 0,
+                    "id": f"call_uat{n}",
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(args)},
+                }
+            ]
+        }
+        for n, (name, args) in enumerate(calls)
+    )
+    seen = len(requests)
+    ran = subprocess.run(
+        [str(PI_BIN), "--model", "uat/stub", "-p", "run it"],
+        env=env,
+        cwd=home,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    script.clear()
+    return ran, requests[seen:]
+
+
+def _tool_text(request: dict[str, Any]) -> str:
+    """Join the tool messages of a request.
+
+    Returns:
+        The tool results the request carries.
+    """
+    return json.dumps([m for m in request["messages"] if m["role"] == "tool"])
+
+
 def _check_result_cap(
     env: dict[str, str],
     home: Path,
@@ -220,32 +270,48 @@ def _check_result_cap(
         One message per failed check.
     """
     command = f"python3 -c \"print('x' * {BIG_RESULT})\""
-    call = {
-        "index": 0,
-        "id": "call_uat",
-        "type": "function",
-        "function": {"name": "bash", "arguments": json.dumps({"command": command})},
-    }
-    script.append({"tool_calls": [call]})
-    seen = len(requests)
-    ran = subprocess.run(
-        [str(PI_BIN), "--model", "uat/stub", "-p", "run it"],
-        env=env,
-        cwd=home,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=300,
-        check=False,
+    ran, sent = _run_script(
+        env, home, requests, script, [("bash", {"command": command})]
     )
-    script.clear()
-    if len(requests) < seen + 2:
+    if len(sent) < 2:
         return [f"result-cap: pi did not return the tool result.\n{ran.stderr}"]
-    results = [m for m in requests[seen + 1]["messages"] if m["role"] == "tool"]
-    text = json.dumps(results)
+    text = _tool_text(sent[1])
     if "[capped:" not in text or str(BIG_RESULT // 2 * "x") in text:
         return ["result-cap: the oversized tool result was not capped."]
     return []
+
+
+def _check_tools(
+    env: dict[str, str],
+    home: Path,
+    requests: list[dict[str, Any]],
+    script: list[dict[str, Any]],
+) -> list[str]:
+    """Check that the checkpoint and work tools run and return their results.
+
+    The stub marks a checkpoint, adds a work item, lists the items, then replies.
+
+    Returns:
+        One message per failed check.
+    """
+    calls = [
+        ("checkpoint", {"action": "mark", "name": "uat-mark"}),
+        (
+            "work",
+            {"action": "add", "key": "uat-ask", "text": "uat ask", "type": "chore"},
+        ),
+        ("work", {"action": "list"}),
+    ]
+    ran, sent = _run_script(env, home, requests, script, calls)
+    if len(sent) < len(calls) + 1:
+        return [f"tools: pi did not return every tool result.\n{ran.stderr}"]
+    text = _tool_text(sent[-1])
+    expected = {"checkpoint": 'checkpoint \\"uat-mark\\" marked', "work": "uat-ask"}
+    return [
+        f"{name}: the tool result is missing {want!r}."
+        for name, want in expected.items()
+        if want not in text
+    ]
 
 
 if __name__ == "__main__":
