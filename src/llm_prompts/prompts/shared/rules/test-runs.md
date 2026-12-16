@@ -18,6 +18,7 @@ description: When and how to run and add tests
 - For a change that adds or moves UI, MUST render and view the page before claiming done. MUST resolve a plan-flagged layout risk in the design, not defer it.
 - MUST add tests only for a new goal or a reported bug, per the testing rules. A refactor MUST rely on existing tests, or add one if none covers it.
   MUST decline a reviewer's test request that conflicts with these rules and say why.
+  Where Copilot made the request, MUST also update the repo's Copilot review instructions, or file an issue for that, per the `pr-review` skill.
 - MUST NOT write a tautological test, as the testing rules define it.
 - When delegating test-writing, MUST say the motivating real-world case stays out of the suite.
 - MUST NOT predict a runnable tool's output (linter, type checker, tests, --help) - run it and read it.

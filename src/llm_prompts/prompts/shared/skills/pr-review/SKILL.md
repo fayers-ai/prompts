@@ -58,6 +58,9 @@ JSON
 
 - MUST pipe `[]` only after reviewing all the `--scope` output. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again.
 - MUST NOT pipe `[]` to hide findings. After findings on a diff, the filter refuses `[]` until the diff changes. To decline one, pipe it again with a `"declined"` reason.
+- MUST, on declining a Copilot finding, also change the repo's Copilot review instructions so it stops raising that class.
+  They live under `.github/instructions/` or in `.github/copilot-instructions.md`, in the repo or its shared CI repo.
+  Where you cannot change them, MUST file an issue for the change.
 - MUST NOT report style the repo's formatter or linter already enforces.
 - MUST NOT report a finding without evidence in the diff, a new file, PR text, a file read under Scope, or a linked issue.
 - MUST NOT report a finding that contradicts the PR's stated intent.
