@@ -2,12 +2,15 @@
 
 import argparse
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
 from typing import Any
 
 KEEP_MAX = 3
 FINDINGS_REFUSED = 2
+UNREAD_SCOPE = "The --scope output was thrown away or cut short, so no scope receipt was stored. Run --scope again with its whole output shown, and review it."
 SCALE = "Severity 1-5: 1 breaks behaviour or security, 2 bug or rule violation, 3 should fix, 4 minor, 5 nitpick."
 
 
@@ -69,6 +72,15 @@ def write_receipt(receipt: str) -> int:
     return result.returncode
 
 
+def stdout_is_read() -> bool:
+    try:
+        return not os.path.samestat(
+            os.fstat(sys.stdout.fileno()), Path(os.devnull).stat()
+        )
+    except (OSError, ValueError):
+        return True
+
+
 def scope() -> str:
     base = pr_base()
     sections = {"Uncommitted changes": git("diff", "HEAD")}
@@ -96,7 +108,15 @@ def main() -> int:
             command = " ".join(error.cmd)
             print(f"{command} failed: {error.stderr.strip()}", file=sys.stderr)
             return 1
-        print(report, end="")
+        try:
+            print(report, end="", flush=True)
+        except BrokenPipeError:
+            read = False
+        else:
+            read = stdout_is_read()
+        if not read:
+            print(UNREAD_SCOPE, file=sys.stderr)
+            return 1
         write_receipt("scope")
         return 0
     try:
