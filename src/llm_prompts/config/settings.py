@@ -256,6 +256,13 @@ SETTINGS = (
         rendered=False,
     ),
     Setting(
+        "work",
+        "eyes_reaction",
+        False,
+        "Whether `watch gh-pr` adds an eyes reaction to each PR comment and review it reports, in a repo matching `comment_prefix_repos`, once per item. Off turns it off.",
+        rendered=False,
+    ),
+    Setting(
         "mcp",
         "full_schema_servers",
         (),

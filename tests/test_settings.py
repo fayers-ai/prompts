@@ -87,6 +87,7 @@ def test_check_prints_values_with_defaults(
         "work.own_repos_guard = true (default)\n"
         "work.comment_prefix =  (default)\n"
         "work.comment_prefix_repos = [] (default)\n"
+        "work.eyes_reaction = false (default)\n"
         "mcp.full_schema_servers = [] (default)\n"
         "scope.managed = [] (default)\n"
         "afk.limit_factor = 1.0 (default)\n"
