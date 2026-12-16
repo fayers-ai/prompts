@@ -446,7 +446,7 @@ class TestCommitGuard:
 
     @pytest.mark.parametrize(
         ("line", "reason"),
-        [("just | tail", "piped"), ("just; echo rc=$?", "chained")],
+        [("just | tail", "piped"), ("just; echo rc=$?", "not redirected to a file")],
     )
     def test_the_push_block_names_the_uncounted_test_call(
         self, tested: Tested, hook: RunHook, line: str, reason: str
@@ -455,6 +455,24 @@ class TestCommitGuard:
         blocked = tested()
         assert blocked is not None and blocked.block is not None
         assert f"`{line}` did not count: it was {reason}" in blocked.block
+
+    @pytest.mark.parametrize(
+        ("line", "reason"),
+        [
+            ("just | tail", "piped"),
+            ("just lint-check", "not a test recipe"),
+            ("just test; echo rc=$?", "not redirected to a file"),
+            ("just test; ls", "chained with other steps"),
+        ],
+    )
+    def test_the_push_block_names_the_cause_behind_a_cd_prefix(
+        self, tested: Tested, hook: RunHook, repo: Path, line: str, reason: str
+    ) -> None:
+        full = f"cd {repo} && {line}"
+        ran(hook, full)
+        blocked = tested()
+        assert blocked is not None and blocked.block is not None
+        assert f"`{full}` did not count: it was {reason}" in blocked.block
 
     def test_a_test_run_after_a_quoted_heredoc_counts(
         self, tested: Tested, hook: RunHook, repo: Path
