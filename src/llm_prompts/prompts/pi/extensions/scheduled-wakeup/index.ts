@@ -1,6 +1,7 @@
 // Lets a main session schedule its own wakeup: after a delay the saved prompt arrives as a follow-up message and starts a turn. Wakeups are saved in the session, so a resumed session restores them and an overdue one fires once on restore.
 // Commands: /wakeups [cancel <id>] (lists the pending wakeups, or cancels one)
 // Env: PI_CONTEXT_CHILD (a delegate, which gets no wakeup tool)
+import { sendOrHold } from "../pi-context/pause/index.ts";
 import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -68,7 +69,7 @@ export default function (pi: ExtensionAPI) {
 	const fire = (id: string) => {
 		const wakeup = live.get(id);
 		if (!wakeup || !settle(id)) return;
-		pi.sendMessage({ customType: ENTRY_TYPE, content: wakeup.prompt, display: true }, { deliverAs: "followUp", triggerTurn: true });
+		sendOrHold(pi, { customType: ENTRY_TYPE, content: wakeup.prompt, display: true }, { deliverAs: "followUp", triggerTurn: true });
 	};
 	const arm = (wakeup: Wakeup) => {
 		live.set(wakeup.id, wakeup);

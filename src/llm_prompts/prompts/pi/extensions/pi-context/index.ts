@@ -4,6 +4,7 @@
 // Config: llmPrompts.inlineGuard in pi settings ({tokens, commands, mcp}: the top-level session's context growth allowed inline since the last fork, ask_user or checkpoint rewind, default 25000 tokens, the shell command prefixes and MCP tool globs it does not count, default git push, gh pr, fai-prompts contribute and mcp__memory__*)
 // Env: TMPDIR (set to a new `pi-tmp-*` directory per session and fork, removed when it ends), PI_CONTEXT_GATED (set in a delegated session whose parent took its fork slot, else the session takes one itself), PI_CONTEXT_CHILD (path of the handshake JSON `{role, worktree?, bridge?}`; set only in a delegated session), PI_CONTEXT_ROLE (`team` in a coordinator, the only delegate that forks), PI_CONTEXT_STATE_DIR (the root of runtime state such as fork run dirs, worktrees and AFK files, in place of `pi-context` in the pi agent directory)
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import { registerPause } from "./pause/index.ts";
 import { registerAfkState } from "./afk-state.ts";
 import { registerAutoApprove } from "./permission/auto-approve.ts";
 import { afkOn, Background, registerBackgroundHooks, renderResults, RESULTS_TYPE } from "./background.ts";
@@ -67,6 +68,7 @@ export default function (pi: ExtensionAPI) {
 		let session: ExtensionContext | undefined;
 		const afk = registerAfkState(pi, getAgentDir(), (ctx, prompts) => afkOn([...branchOf(ctx.sessionManager), ...prompts.map((content) => ({ type: "message", message: { role: "user", content } }) as SessionEntry)]), registerAutoApprove(pi, () => registryOf().live().map((run) => run.id)));
 		background.capacity = { limit: (pool) => (pool === "reader" ? maxReaders() : maxLive()), workNote: () => (session ? workNote(session) : ""), afk: () => afk(), workFull: () => (session ? workFull(session) : false), target: () => installedSetting("afkTargetForks"), loadClosed: () => loadPerCore() > installedSetting("maxLoadPerCore"), queuedAsks: () => (session ? keysOf(sessionWork(session), "queued") : []), workWakes: () => (session ? workWakes(session) : false), resumedAsk: (next, run) => session && resumedAsk(session, next, run) };
+		registerPause(pi, background);
 		registerOrchestrator(pi);
 		registerInlineGuard(pi);
 		pi.on("session_start", (_event, ctx) => {

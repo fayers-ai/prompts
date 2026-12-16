@@ -1,0 +1,49 @@
+import "../../helpers.ts";
+import assert from "node:assert/strict";
+import { beforeEach, describe, test } from "vitest";
+import { registerPause } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/pause/index.ts";
+import { registryOf } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
+import { sendNote } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/wake.ts";
+import { resetForks, start } from "../../fork-harness.ts";
+
+describe("pause", () => {
+	beforeEach(resetForks);
+
+	test("stops every fork and process in one call, holds wake-ups, and a resume delivers them", async () => {
+		const { tools, ctx, background } = await start({ task: "STUB_HANG", name: "hung-a", model: "prov/cheap" });
+		const sent: unknown[][] = [];
+		const handlers: Record<string, (payload: any) => void> = {};
+		const killed: string[] = [];
+		const commands: Record<string, any> = {};
+		const pi = {
+			sendMessage: (...args: unknown[]) => sent.push(args),
+			registerTool: (tool: any) => (commands[tool.name] = tool),
+			registerCommand: () => undefined,
+			events: {
+				emit: (channel: string, payload: any) => {
+					if (channel === "processes:request:list") payload.reply([{ id: "p1", name: "server", status: "running" }, { id: "p2", name: "done", status: "success" }]);
+					if (channel === "processes:command:kill") {
+						killed.push(payload.id);
+						payload.reply({ ok: true });
+					};
+				},
+				on: (channel: string, handler: any) => (handlers[channel] = handler),
+			},
+		} as any;
+		registerPause(pi, background);
+		const text = (await commands.pause.execute("p", {})).content[0].text;
+		assert.match(text, /stopped 1 fork\(s\)/);
+		assert.deepEqual(killed, ["p1"]);
+		assert.equal(registryOf().live().length, 0);
+		assert.equal(registryOf().all().filter((run) => run.state === "cancelled").length, 1);
+
+		sendNote(pi, { customType: "work-links", content: "note", display: false }, true);
+		assert.equal(sent.length, 0);
+		await assert.rejects(tools.fork.execute("c3", { task: "STUB_REPORT", name: "late", model: "prov/cheap" }, undefined, undefined, ctx), /paused/);
+
+		assert.match((await commands.pause.execute("r", { resume: true })).content[0].text, /delivered 1 held note/);
+		assert.equal(sent.length, 1);
+		assert.deepEqual((sent[0][1] as { triggerTurn: boolean }).triggerTurn, true);
+		await tools.fork.execute("c4", { task: "STUB_REPORT", name: "after", model: "prov/cheap" }, undefined, undefined, ctx);
+	});
+});
