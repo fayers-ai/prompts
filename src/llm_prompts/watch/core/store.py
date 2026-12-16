@@ -16,6 +16,9 @@ from ...home import live_dir
 from .source import Fields, Stateful
 
 
+REPORTED = "_reported"
+
+
 class Persisted:
     """Wraps a stateful source, loading its state from disk and saving it after each poll."""
 
@@ -26,12 +29,15 @@ class Persisted:
         digest = hashlib.sha256(source.state_key.encode()).hexdigest()[:16]
         self._file = live_dir("cache", "watch") / f"{source.name}-{label}-{digest}.json"
         self._saved = ""
+        self._reported: dict[str, list[str]] = {}
         try:
             saved = self._file.read_text(encoding="utf-8")
             state = json.loads(saved)
             if not isinstance(state, dict):
                 raise TypeError("stored state is not an object")
+            reported = state.pop(REPORTED, {})
             source.load_state(state)
+            self._reported = reported if isinstance(reported, dict) else {}
             self._file.chmod(0o600)
             self._saved = saved
         except (OSError, ValueError, TypeError):
@@ -59,10 +65,25 @@ class Persisted:
     def poll(self) -> Fields:
         """Poll the source, then save its state if it changed."""
         fields: Fields = self._source.poll()
-        state = json.dumps(self._source.dump_state(), sort_keys=True)
+        self._write()
+        return fields
+
+    def reported(self, key: str) -> set[str]:
+        """Return the events already reported for the watch arguments in key."""
+        return set(self._reported.get(key, []))
+
+    def remember(self, key: str, events: set[str]) -> None:
+        """Store the events reported for the watch arguments in key."""
+        if events != self.reported(key):
+            self._reported[key] = sorted(events)
+            self._write()
+
+    def _write(self) -> None:
+        state = json.dumps(
+            {**self._source.dump_state(), REPORTED: self._reported}, sort_keys=True
+        )
         if state != self._saved:
             self._save(state)
-        return fields
 
     def _save(self, state: str) -> None:
         temporary: Path | None = None

@@ -1493,3 +1493,21 @@ def test_gh_pr_adds_no_reaction_by_default(
     ]
     GithubPrSource("o/r", 7, None).poll()
     assert _react_calls(github, fake_subprocess) == []
+
+
+def test_gh_pr_follow_does_not_report_a_merge_again_after_a_restart(
+    github: FakeGithub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github.pr()
+    github.bodies["repos/o/r/pulls/7"] = {
+        "state": "closed",
+        "merged": True,
+        "head": {"sha": "abc123", "ref": "feature"},
+        "labels": [],
+    }
+    watch([GithubPrSource("o/r", 7, None)], ["ci"], interval=0, timeout=5, follow=True)
+    capsys.readouterr()
+
+    watch([GithubPrSource("o/r", 7, None)], ["ci"], interval=0, timeout=5, follow=True)
+
+    assert capsys.readouterr().out == ""

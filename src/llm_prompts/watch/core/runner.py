@@ -105,6 +105,22 @@ def _check_fields(conditions: list[Condition], current: Fields) -> None:
             )
 
 
+def _unreported(
+    source: Source, untils: list[str], ended: list[Condition]
+) -> list[Condition]:
+    """Return the terminal states not reported by an earlier run with the same arguments.
+
+    The state hit now is remembered, so a restarted watch stays quiet about it.
+    """
+    if not ended or not isinstance(source, Persisted):
+        return ended
+    key = json.dumps(untils)
+    done = source.reported(key)
+    labels = {t.label for t in ended}
+    source.remember(key, done | labels)
+    return [t for t in ended if t.label not in done]
+
+
 def _report_all(
     source: Source,
     fresh: list[Condition],
@@ -185,7 +201,12 @@ def _poll_until_done(
                 reported.get(index, set()),
             )
             _report_all(
-                sources[index], fresh, ended, current, as_json, baselines[index]
+                sources[index],
+                fresh,
+                _unreported(sources[index], untils, ended) if follow else ended,
+                current,
+                as_json,
+                baselines[index],
             )
             if ended or (fresh and not follow):
                 waiting.remove(index)
