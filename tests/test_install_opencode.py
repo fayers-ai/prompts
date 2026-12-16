@@ -84,7 +84,7 @@ class TestOpencodeToolInstalls:
     ) -> None:
         _, user_bin = venv_and_user_bins
 
-        binary = str(user_bin / "mcp-memory")
+        binary = str(user_bin / "fai-memory")
 
         with patch("llm_prompts.install._memory_service_exists", return_value=False):
             try_install_memory_opencode()

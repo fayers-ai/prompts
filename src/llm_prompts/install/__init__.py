@@ -268,6 +268,16 @@ def user_binary(name: str) -> str | None:
     return str(binary) if binary else None
 
 
+def memory_tool() -> str:
+    """Return the memory command to run: `fai-memory`, or the old `mcp-memory` of an older install."""
+    return "fai-memory" if user_binary("fai-memory") else "mcp-memory"
+
+
+def memory_binary() -> str | None:
+    """Find the memory tool of the user-wide install, whichever name it has."""
+    return user_binary(memory_tool())
+
+
 def _frontend_env() -> dict[str, str]:
     """Return the environment that overrides frontend directories."""
     return {} if is_rooted() else dict(os.environ)
@@ -4744,7 +4754,7 @@ def _install_memory(agent: str, label: str, kiro_agent_config: str = "") -> None
     """
     from llm_prompts.render.manifest import record_memory
 
-    binary = user_binary("mcp-memory")
+    binary = memory_binary()
     if not binary:
         log("debug", f"mcp-memory not found on PATH, skipping {label} MCP setup.")
         return
@@ -5082,7 +5092,7 @@ def _teardown_memory(remaining: "Mapping[str, AgentManifest]") -> None:
         *(word for config in configs for word in ("--kiro-agent-config", config)),
         *([] if remove_service else ["--keep-service"]),
     ]
-    if _run_teardown("mcp-memory", ["teardown"], args, needs=_MEMORY_TEARDOWN_OPTIONS):
+    if _run_teardown(memory_tool(), ["teardown"], args, needs=_MEMORY_TEARDOWN_OPTIONS):
         write_memory_record(
             {
                 "agents": sorted(kept_agents),

@@ -90,9 +90,9 @@ def _service_unloaded() -> bool:
 
 def restart_memory_service() -> None:
     """Restart the mcp-memory background service if installed and loaded."""
-    from ..install import user_binary
+    from ..install import memory_binary, memory_tool
 
-    if (binary := user_binary("mcp-memory")) and not _service_unloaded():
+    if (binary := memory_binary()) and not _service_unloaded():
         try:
             result = subprocess.run(
                 [binary, "restart"],
@@ -117,7 +117,7 @@ def restart_memory_service() -> None:
         log(
             "warn",
             f"Could not restart the mcp-memory service ({problem})."
-            " Run `mcp-memory restart` yourself.",
+            f" Run `{memory_tool()} restart` yourself.",
         )
 
 

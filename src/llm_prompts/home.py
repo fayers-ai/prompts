@@ -147,7 +147,7 @@ def leftovers_report() -> str:
             if len(databases) == 1
             else "then move the one to keep to mcp-memory's current path and keep the others:",
             *(
-                f"  mcp-memory utils migrate-db --source {shlex.quote(tilde(db))}"
+                f"  fai-memory utils migrate-db --source {shlex.quote(tilde(db))}"
                 for db in databases
             ),
         ]

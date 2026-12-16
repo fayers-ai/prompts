@@ -1014,7 +1014,7 @@ def venv_and_user_bins(
     (venv_bin.parent / "pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8")
     for directory in (venv_bin, user_bin):
         directory.mkdir(parents=True, exist_ok=True)
-        for tool in ("fai-hooks", "mcp-memory"):
+        for tool in ("fai-hooks", "fai-memory", "mcp-memory"):
             (directory / tool).write_text("#!/bin/sh\n", encoding="utf-8")
             (directory / tool).chmod(0o755)
     monkeypatch.setenv("PATH", f"{venv_bin}{os.pathsep}{user_bin}")

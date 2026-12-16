@@ -14,8 +14,8 @@ DENIED: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\blaunchctl\b"), "launchctl is blocked in the benchmark."),
     (re.compile(r"\bsystemctl\b"), "systemctl is blocked in the benchmark."),
     (
-        re.compile(r"\b(?:pkill|killall|kill)\b.*mcp-memory"),
-        "Killing mcp-memory is blocked in the benchmark.",
+        re.compile(r"\b(?:pkill|killall|kill)\b.*(?:fai|mcp)-memory"),
+        "Killing the memory server is blocked in the benchmark.",
     ),
     (
         re.compile(
@@ -24,8 +24,8 @@ DENIED: tuple[tuple[re.Pattern[str], str], ...] = (
         "git push is blocked in the benchmark.",
     ),
     (
-        re.compile(r"\bmcp-memory\s+(?:restart|setup-service|stop|start)\b"),
-        "mcp-memory restart, setup-service, stop and start are blocked in the benchmark.",
+        re.compile(r"\b(?:fai|mcp)-memory\s+(?:restart|setup-service|stop|start)\b"),
+        "Memory server restart, setup-service, stop and start are blocked in the benchmark.",
     ),
     (
         re.compile(
