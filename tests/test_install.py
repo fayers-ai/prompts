@@ -1780,6 +1780,22 @@ class TestMainRunsSizeGuard:
             install_main(["claude-code"], size_baseline=baseline)
         return home, mock_log
 
+    def test_unchanged_sources_skip_the_size_check(self, tmp_path: Path) -> None:
+        home = tmp_path / "home"
+        home.mkdir()
+        with (
+            patch("llm_prompts.install.Path.home", return_value=home),
+            patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
+            patch(
+                "llm_prompts.size.guard.check",
+                return_value=CheckResult(True, [], [], ""),
+            ) as mock_check,
+        ):
+            for _ in range(2):
+                install_main([next(iter(AGENT_CLASSES))])
+
+        mock_check.assert_called_once()
+
     def test_violation_in_updated_file_warns_and_installs(self, tmp_path: Path) -> None:
         from llm_prompts.size.guard import snapshot_sources
 
