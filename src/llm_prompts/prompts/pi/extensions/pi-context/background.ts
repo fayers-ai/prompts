@@ -90,6 +90,8 @@ export class Background {
 	private delivered = new Map<string, string>();
 	/** The idle nudge main last got since a fork last started or the user last wrote. */
 	private nudged: string | undefined;
+	/** The work note of the last digest footer, which the next footer leaves out while it is unchanged. A session start or compaction clears it. */
+	digestWork = "";
 	/** Whether main's session has no UI, where AFK adds no idle or staffing nudge. */
 	headless = false;
 	/** Whether the session is shutting down, where a finished run starts no turn. */
@@ -228,7 +230,7 @@ export class Background {
 		return cancelled && { ...cancelled, dropped };
 	}
 
-	/** The digest lines of the runs that finished since main last received them and the running and queued fork counts, as a results message, or undefined. A line stays unread until the run that received it settles. The forks and a short footer for the collapsed view are in `details`. */
+	/** The digest lines of the runs that finished since main last received them and the running and queued fork counts, with the work note only when it changed since the last digest, as a results message, or undefined. A line stays unread until the run that received it settles. The forks and a short footer for the collapsed view are in `details`. */
 	digestMessage(): { customType: string; content: string; display: boolean; details: DigestDetails } | undefined {
 		const unread = this.unreadRuns();
 		if (!unread.length) return undefined;
@@ -239,7 +241,9 @@ export class Background {
 		const queued = live.filter((run) => run.queued).length;
 		const running = live.length - queued;
 		const started = live.filter((run) => !run.queued);
-		const footer = `${running} fork${running === 1 ? "" : "s"} still running${queued ? `, ${queued} queued` : ""}.${this.slotsNote(started)}${this.workNote()}${this.staffNote(started)}`;
+		const work = this.workNote();
+		const footer = `${running} fork${running === 1 ? "" : "s"} still running${queued ? `, ${queued} queued` : ""}.${this.slotsNote(started)}${work === this.digestWork ? "" : work}${this.staffNote(started)}`;
+		this.digestWork = work;
 		return { customType: RESULTS_TYPE, content: [...lines, footer].join("\n"), display: unread.some(showsUser), details: { forks: unread.map(digestFork), footer: `${running} running${queued ? ` \u00b7 ${queued} queued` : ""}` } };
 	}
 
@@ -426,6 +430,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 		stopSaving?.();
 		const entries = entriesOf(ctx.sessionManager);
 		background.restoreNudged(entries);
+		background.digestWork = "";
 		const latest = savedRuns(entries, RUN_TYPE, runSaves);
 		const runs = [...latest.values()].filter((run) => !isWaiter(run));
 		const recent = new Set(runs.slice(-RECENT_RUNS_KEPT).map((run) => run.id));
@@ -442,6 +447,7 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 		stopSaving = registry.onChange(save);
 	});
 
+	pi.on("session_compact", () => void (background.digestWork = ""));
 	pi.on("session_shutdown", async ({ reason }) => {
 		for (const run of registry.live()) registry.update(run.id, { endedBy: reason });
 		stopSaving?.();
