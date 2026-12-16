@@ -16,7 +16,7 @@
 | src/llm\_prompts/benchmark/cell/audit.py                                 |      102 |        2 |     98% |     80-81 |
 | src/llm\_prompts/benchmark/cell/env.py                                   |       34 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/cell/home\_dirs.py                            |       81 |        6 |     93% |60-63, 95, 105 |
-| src/llm\_prompts/benchmark/cell/memory.py                                |      123 |        3 |     98% |   151-153 |
+| src/llm\_prompts/benchmark/cell/memory.py                                |      124 |        3 |     98% |   152-154 |
 | src/llm\_prompts/benchmark/cell/prepare.py                               |      119 |        4 |     97% |     82-85 |
 | src/llm\_prompts/benchmark/cell/shared.py                                |       94 |        5 |     95% |64-65, 128-130 |
 | src/llm\_prompts/benchmark/cell/variants.py                              |      276 |       14 |     95% |62-63, 181, 207-208, 237, 391-392, 436, 473-476, 478 |
@@ -273,7 +273,7 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |27, 46, 52, 80 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2379 |      109 |     95% |265, 627, 759, 773, 777-778, 1075-1076, 1198, 1365-1367, 1419, 1422-1424, 1439, 1467, 1702, 1711-1713, 1755, 1767, 1779, 2064, 2079-2080, 2183-2184, 2258-2260, 2302, 2686-2693, 2699, 2795, 2852, 3171-3173, 3257, 3260, 3416-3431, 3441-3445, 3464-3471, 3524, 3621, 3634, 3649, 3661, 3813-3814, 3816-3817, 3869, 3873, 4011, 4281, 4333-4334, 4531, 4560, 4718, 4722-4729, 4777, 4782, 4967, 5127, 5190, 5199, 5219-5220, 5326-5328, 5454, 5541, 5543, 5991, 5995, 6011 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2383 |      109 |     95% |265, 637, 769, 783, 787-788, 1085-1086, 1208, 1375-1377, 1429, 1432-1434, 1449, 1477, 1712, 1721-1723, 1765, 1777, 1789, 2074, 2089-2090, 2193-2194, 2268-2270, 2312, 2696-2703, 2709, 2805, 2862, 3181-3183, 3267, 3270, 3426-3441, 3451-3455, 3474-3481, 3534, 3631, 3644, 3659, 3671, 3823-3824, 3826-3827, 3879, 3883, 4021, 4291, 4343-4344, 4541, 4570, 4728, 4732-4739, 4787, 4792, 4977, 5137, 5200, 5209, 5229-5230, 5336-5338, 5464, 5551, 5553, 6001, 6005, 6021 |
 | src/llm\_prompts/install/agent/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/agent/variants.py                               |      128 |        1 |     99% |       177 |
 | src/llm\_prompts/install/claude\_statusline.py                           |       51 |        0 |    100% |           |
@@ -531,7 +531,7 @@
 | tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |      117 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1323 |        1 |     99% |      1527 |
+| tests/test\_cli.py                                                       |     1328 |        1 |     99% |      1527 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      915 |        7 |     99% |675-676, 690, 1534-1535, 1546-1547 |
@@ -643,7 +643,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65397** | **1590** | **98%** |           |
+| **TOTAL**                                                                | **65407** | **1590** | **98%** |           |
 
 
 ## Setup coverage badge
