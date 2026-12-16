@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">176 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">176<span class="text"> run</span></button>
+            <span class="text">180 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">180<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_5d5e0fd9e5f327b4_test_watch_cli_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 18:51 +0000
+            created at 2026-12-16 19:07 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -474,6 +474,15 @@
     <p class="run run2"><span class="n"><a id="t392" href="#t392">392</a></span><span class="t">        <span class="nam">watch</span><span class="op">(</span><span class="op">[</span><span class="op">]</span><span class="op">,</span> <span class="op">[</span><span class="str">&quot;state=done&quot;</span><span class="op">]</span><span class="op">,</span> <span class="nam">interval</span><span class="op">=</span><span class="num">0</span><span class="op">,</span> <span class="nam">timeout</span><span class="op">=</span><span class="num">50</span><span class="op">,</span> <span class="nam">follow</span><span class="op">=</span><span class="key">True</span><span class="op">,</span> <span class="nam">discover</span><span class="op">=</span><span class="nam">listed</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t393" href="#t393">393</a></span><span class="t">        <span class="op">==</span> <span class="num">1</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t394" href="#t394">394</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t395" href="#t395">395</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t396" href="#t396">396</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t397" href="#t397">397</a></span><span class="t"><span class="key">def</span> <span class="nam">test_watch_reports_only_the_new_items_of_a_changed_list_field</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t398" href="#t398">398</a></span><span class="t">    <span class="nam">capsys</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">CaptureFixture</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t399" href="#t399">399</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t400" href="#t400">400</a></span><span class="t">    <span class="nam">source</span> <span class="op">=</span> <span class="nam">StubSource</span><span class="op">(</span><span class="str">&quot;a&quot;</span><span class="op">,</span> <span class="str">&quot;r1,r2&quot;</span><span class="op">,</span> <span class="str">&quot;r1,r2,i3&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t401" href="#t401">401</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t402" href="#t402">402</a></span><span class="t">    <span class="key">assert</span> <span class="nam">watch</span><span class="op">(</span><span class="op">[</span><span class="nam">source</span><span class="op">]</span><span class="op">,</span> <span class="op">[</span><span class="str">&quot;changed:state&quot;</span><span class="op">]</span><span class="op">,</span> <span class="nam">interval</span><span class="op">=</span><span class="num">0</span><span class="op">,</span> <span class="nam">timeout</span><span class="op">=</span><span class="num">5</span><span class="op">)</span> <span class="op">==</span> <span class="num">0</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t403" href="#t403">403</a></span><span class="t">    <span class="key">assert</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">out</span> <span class="op">==</span> <span class="str">&quot;a: changed:state (state=i3)\n&quot;</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -483,7 +492,7 @@
             <a class="nav" href="z_5d5e0fd9e5f327b4_test_watch_cli_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 18:51 +0000
+            created at 2026-12-16 19:07 +0000
         </p>
     </div>
 </footer>
