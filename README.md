@@ -119,7 +119,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
 | src/llm\_prompts/git/main\_sync.py                                       |      539 |       13 |     98% |252, 310-311, 323, 471-472, 557, 699-700, 877, 926-927, 1084 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -354,9 +354,9 @@
 | src/llm\_prompts/watch/core/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/core/condition.py                                 |       50 |        3 |     94% | 61, 88-89 |
 | src/llm\_prompts/watch/core/registry.py                                  |       14 |        0 |    100% |           |
-| src/llm\_prompts/watch/core/runner.py                                    |      126 |        1 |     99% |       103 |
+| src/llm\_prompts/watch/core/runner.py                                    |      134 |        1 |     99% |       103 |
 | src/llm\_prompts/watch/core/source.py                                    |       29 |        0 |    100% |           |
-| src/llm\_prompts/watch/core/store.py                                     |       61 |        1 |     98% |        43 |
+| src/llm\_prompts/watch/core/store.py                                     |       73 |        1 |     99% |        49 |
 | src/llm\_prompts/watch/sources/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/command.py                                |       36 |        1 |     97% |        55 |
 | src/llm\_prompts/watch/sources/dequeues.py                               |       10 |        0 |    100% |           |
@@ -641,7 +641,7 @@
 | tests/update/test\_update\_notice.py                                     |      168 |        1 |     99% |       260 |
 | tests/watch/sources/pr/test\_threads.py                                  |       38 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_issue.py                               |       86 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_pr.py                                  |      489 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_pr.py                                  |      496 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_checks\_label.py                   |       46 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_dequeued.py                        |       36 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_required.py                        |       48 |        0 |    100% |           |
@@ -650,7 +650,7 @@
 | tests/watch/test\_runner.py                                              |      180 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65885** | **1601** | **98%** |           |
+| **TOTAL**                                                                | **65912** | **1599** | **98%** |           |
 
 
 ## Setup coverage badge

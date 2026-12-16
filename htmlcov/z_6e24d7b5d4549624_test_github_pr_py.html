@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">489 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">489<span class="text"> run</span></button>
+            <span class="text">496 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">496<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_6e24d7b5d4549624_test_github_pr_checks_label_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 20:39 +0000
+            created at 2026-12-16 20:44 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -1575,6 +1575,24 @@
     <p class="run run2"><span class="n"><a id="t1493" href="#t1493">1493</a></span><span class="t">    <span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1494" href="#t1494">1494</a></span><span class="t">    <span class="nam">GithubPrSource</span><span class="op">(</span><span class="str">&quot;o/r&quot;</span><span class="op">,</span> <span class="num">7</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span><span class="op">.</span><span class="nam">poll</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1495" href="#t1495">1495</a></span><span class="t">    <span class="key">assert</span> <span class="nam">_react_calls</span><span class="op">(</span><span class="nam">github</span><span class="op">,</span> <span class="nam">fake_subprocess</span><span class="op">)</span> <span class="op">==</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1496" href="#t1496">1496</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1497" href="#t1497">1497</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1498" href="#t1498">1498</a></span><span class="t"><span class="key">def</span> <span class="nam">test_gh_pr_follow_does_not_report_a_merge_again_after_a_restart</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1499" href="#t1499">1499</a></span><span class="t">    <span class="nam">github</span><span class="op">:</span> <span class="nam">FakeGithub</span><span class="op">,</span> <span class="nam">capsys</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">CaptureFixture</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1500" href="#t1500">1500</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1501" href="#t1501">1501</a></span><span class="t">    <span class="nam">github</span><span class="op">.</span><span class="nam">pr</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1502" href="#t1502">1502</a></span><span class="t">    <span class="nam">github</span><span class="op">.</span><span class="nam">bodies</span><span class="op">[</span><span class="str">&quot;repos/o/r/pulls/7&quot;</span><span class="op">]</span> <span class="op">=</span> <span class="op">{</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1503" href="#t1503">1503</a></span><span class="t">        <span class="str">&quot;state&quot;</span><span class="op">:</span> <span class="str">&quot;closed&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1504" href="#t1504">1504</a></span><span class="t">        <span class="str">&quot;merged&quot;</span><span class="op">:</span> <span class="key">True</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1505" href="#t1505">1505</a></span><span class="t">        <span class="str">&quot;head&quot;</span><span class="op">:</span> <span class="op">{</span><span class="str">&quot;sha&quot;</span><span class="op">:</span> <span class="str">&quot;abc123&quot;</span><span class="op">,</span> <span class="str">&quot;ref&quot;</span><span class="op">:</span> <span class="str">&quot;feature&quot;</span><span class="op">}</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1506" href="#t1506">1506</a></span><span class="t">        <span class="str">&quot;labels&quot;</span><span class="op">:</span> <span class="op">[</span><span class="op">]</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1507" href="#t1507">1507</a></span><span class="t">    <span class="op">}</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1508" href="#t1508">1508</a></span><span class="t">    <span class="nam">watch</span><span class="op">(</span><span class="op">[</span><span class="nam">GithubPrSource</span><span class="op">(</span><span class="str">&quot;o/r&quot;</span><span class="op">,</span> <span class="num">7</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span><span class="op">]</span><span class="op">,</span> <span class="op">[</span><span class="str">&quot;ci&quot;</span><span class="op">]</span><span class="op">,</span> <span class="nam">interval</span><span class="op">=</span><span class="num">0</span><span class="op">,</span> <span class="nam">timeout</span><span class="op">=</span><span class="num">5</span><span class="op">,</span> <span class="nam">follow</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1509" href="#t1509">1509</a></span><span class="t">    <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1510" href="#t1510">1510</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1511" href="#t1511">1511</a></span><span class="t">    <span class="nam">watch</span><span class="op">(</span><span class="op">[</span><span class="nam">GithubPrSource</span><span class="op">(</span><span class="str">&quot;o/r&quot;</span><span class="op">,</span> <span class="num">7</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span><span class="op">]</span><span class="op">,</span> <span class="op">[</span><span class="str">&quot;ci&quot;</span><span class="op">]</span><span class="op">,</span> <span class="nam">interval</span><span class="op">=</span><span class="num">0</span><span class="op">,</span> <span class="nam">timeout</span><span class="op">=</span><span class="num">5</span><span class="op">,</span> <span class="nam">follow</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1512" href="#t1512">1512</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1513" href="#t1513">1513</a></span><span class="t">    <span class="key">assert</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">out</span> <span class="op">==</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -1584,7 +1602,7 @@
             <a class="nav" href="z_6e24d7b5d4549624_test_github_pr_checks_label_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 20:39 +0000
+            created at 2026-12-16 20:44 +0000
         </p>
     </div>
 </footer>
