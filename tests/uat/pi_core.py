@@ -21,6 +21,7 @@ from typing import Any
 REPLY = "UAT-OK"
 # Tools that the installed llm-prompts extensions register.
 EXTENSION_TOOLS = ("checkpoint", "compact_now", "consult", "fork", "transcript", "work")
+BIG_RESULT = 50000
 REPO = Path(__file__).resolve().parents[2]
 # The frontend name comes from the file name (pi_core.py), not a literal.
 TARGET = Path(__file__).stem.removesuffix("_core")
@@ -28,8 +29,13 @@ PI_BIN = REPO / "node_modules" / ".bin" / TARGET
 INSTALL = "from llm_prompts.cli import main; raise SystemExit(main())"
 
 
-def _stub_server(requests: list[dict[str, Any]]) -> ThreadingHTTPServer:
-    """Start a stub model server that answers every request with ``REPLY``.
+def _stub_server(
+    requests: list[dict[str, Any]], script: list[dict[str, Any]]
+) -> ThreadingHTTPServer:
+    """Start a stub model server that answers each request with a delta.
+
+    A request takes the next delta from ``script``. Once it is empty, the reply is
+    the text ``REPLY``.
 
     Returns:
         The running server. Each request body is appended to ``requests``.
@@ -49,7 +55,9 @@ def _stub_server(requests: list[dict[str, Any]]) -> ThreadingHTTPServer:
                 "created": 1,
                 "model": "uat",
             }
-            delta = {"role": "assistant", "content": REPLY}
+            delta = script.pop(0) if script else {"content": REPLY}
+            delta = {"role": "assistant", **delta}
+            finish = "tool_calls" if "tool_calls" in delta else "stop"
             usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
             for body in (
                 {
@@ -58,7 +66,7 @@ def _stub_server(requests: list[dict[str, Any]]) -> ThreadingHTTPServer:
                 },
                 {
                     **chunk,
-                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": finish}],
                     "usage": usage,
                 },
             ):
@@ -98,7 +106,8 @@ def main() -> int:
         print(f"uat-pi: {PI_BIN} is missing. Run pnpm install.", file=sys.stderr)
         return 1
     requests: list[dict[str, Any]] = []
-    server = _stub_server(requests)
+    script: list[dict[str, Any]] = []
+    server = _stub_server(requests, script)
     with tempfile.TemporaryDirectory(prefix="uat-pi-") as tmp:
         home = Path(tmp)
         env = {
@@ -153,6 +162,7 @@ def main() -> int:
             check=False,
         )
         failures = _check(ran, requests, agent)
+        failures.extend(_check_result_cap(env, home, requests, script))
     server.shutdown()
     for failure in failures:
         print(f"uat-pi: {failure}", file=sys.stderr)
@@ -194,6 +204,48 @@ def _check(
         if name not in tools
     )
     return failures
+
+
+def _check_result_cap(
+    env: dict[str, str],
+    home: Path,
+    requests: list[dict[str, Any]],
+    script: list[dict[str, Any]],
+) -> list[str]:
+    """Check that pi caps an oversized tool result before the model sees it.
+
+    The stub asks for a bash call that prints far more than the cap, then replies.
+
+    Returns:
+        One message per failed check.
+    """
+    command = f"python3 -c \"print('x' * {BIG_RESULT})\""
+    call = {
+        "index": 0,
+        "id": "call_uat",
+        "type": "function",
+        "function": {"name": "bash", "arguments": json.dumps({"command": command})},
+    }
+    script.append({"tool_calls": [call]})
+    seen = len(requests)
+    ran = subprocess.run(
+        [str(PI_BIN), "--model", "uat/stub", "-p", "run it"],
+        env=env,
+        cwd=home,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    script.clear()
+    if len(requests) < seen + 2:
+        return [f"result-cap: pi did not return the tool result.\n{ran.stderr}"]
+    results = [m for m in requests[seen + 1]["messages"] if m["role"] == "tool"]
+    text = json.dumps(results)
+    if "[capped:" not in text or str(BIG_RESULT // 2 * "x") in text:
+        return ["result-cap: the oversized tool result was not capped."]
+    return []
 
 
 if __name__ == "__main__":
