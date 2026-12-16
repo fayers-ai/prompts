@@ -18,7 +18,13 @@ from ...watch.sources.github_pr import GithubPrSource
 from ...watch.sources.pr.blockers import merge_blockers
 from .. import api as github_api
 from ..pr_title import title_problem
-from ..ready_wait import not_ready, note_pending, post_local_review, thread_blockers
+from ..ready_wait import (
+    not_ready,
+    note_pending,
+    post_local_review,
+    post_review_tier,
+    thread_blockers,
+)
 from ..state.foreign import foreign_pr_report
 from .adr import ADR_DIR, touches_adr
 from .body import (
@@ -305,7 +311,7 @@ def _ready_problem(
 
 
 def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> int:
-    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, its base is the default branch, it has no unresolved review thread where the base branch rules require them resolved, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
+    """Mark PR ``number`` of ``slug`` (``owner/name``), else of ``repo``'s base repository, ready with squash auto-merge or in the merge queue, then printing which of those or merged it reads back, setting its ``review-tier`` status and ``review:<tier>`` label first (taking it out of the merge queue when that changes its tier), only if GitHub reports no merge conflict, it has no other ``blocked*`` label than ``blocked:dependencies`` or a possibly stale ``blocked:conflicts``, its CI has not failed, its base is the default branch, it has no unresolved review thread where the base branch rules require them resolved, and in a pi session a clean pr-review covers its head, whose ``local-review`` status it posts."""
     owner, name = slug.split("/", 1) if slug else github_api.base_repo(repo)
     try:
         fields = GithubPrSource(f"{owner}/{name}", number, None).poll()
@@ -358,6 +364,7 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
                 f"The {repos.CI_REPO} pr-automation action creates the review:* labels on its first PR run)"
             )
             return 1
+        post_review_tier(owner, name, number, fields.get("head", ""), tier)
         github_api.dequeue_before_relabel(
             repo,
             owner,

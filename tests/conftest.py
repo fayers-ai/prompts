@@ -770,6 +770,21 @@ def stub_ready_body_check(
 
 
 @pytest.fixture(autouse=True)
+def stub_review_tier_post(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Post no `review-tier` status in `ready`, but record it as `status review-tier:<tier>` in a test's `fake_subprocess.verbs`."""
+
+    def post(_owner: str, _name: str, _number: int, _sha: str, tier: str) -> None:
+        if "fake_subprocess" in request.fixturenames:
+            request.getfixturevalue("fake_subprocess").commands.append(
+                ["status", f"review-tier:{tier}"]
+            )
+
+    set_contribute(monkeypatch, "post_review_tier", post)
+
+
+@pytest.fixture(autouse=True)
 def stub_ready_adr_check(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:

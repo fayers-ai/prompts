@@ -456,7 +456,8 @@ class TestRunReady:
             == 0
         )
 
-        assert fake_subprocess.verbs[-4:-1] == [
+        assert fake_subprocess.verbs[-5:-1] == [
+            f"status review-tier:{tier}",
             f"gh pr edit 7 --repo octo/widgets --add-label review:{tier} --remove-label {removed}",
             "gh pr ready 7 --repo octo/widgets",
             "gh pr merge 7 --repo octo/widgets --auto --squash",

@@ -27,6 +27,7 @@ LOCAL_REVIEW = {
     "context": "local-review",
     "description": "A clean pr-review covers this head's diff",
 }
+REVIEW_TIER_CONTEXT = "review-tier"
 
 
 def _fetch(repo: Path, url: str, ref: str) -> str:
@@ -101,6 +102,27 @@ def post_local_review(
         return [f"the local-review status post failed ({stderr_text(error)})"] * strict
     _rerun_pr_event(owner, name, number, sha)
     return []
+
+
+def post_review_tier(owner: str, name: str, number: int, sha: str, tier: str) -> None:
+    """Post ``review-tier``, described as ``tier``, on PR ``number``'s head ``sha``.
+
+    Raises:
+        CalledProcessError: The status post failed, so the PR must not be readied.
+    """
+    with_retries(
+        partial(
+            github_api.request,
+            "POST",
+            f"/repos/{owner}/{name}/statuses/{sha}",
+            {
+                "state": "success",
+                "context": REVIEW_TIER_CONTEXT,
+                "description": tier,
+            },
+        )
+    )
+    _rerun_pr_event(owner, name, number, sha)
 
 
 def _rerun_pr_event(owner: str, name: str, number: int, sha: str) -> None:
