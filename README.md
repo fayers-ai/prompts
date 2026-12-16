@@ -249,7 +249,7 @@
 | src/llm\_prompts/guards/shell/rules/command\_rules.py                    |       13 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/rules/inline\_json.py                      |      115 |        5 |     96% |61, 134, 179-180, 205 |
 | src/llm\_prompts/guards/shell/shell\_guards.py                           |      101 |        7 |     93% |83, 98-99, 137-138, 144-145 |
-| src/llm\_prompts/guards/shell\_rules.py                                  |      163 |        6 |     96% |134, 190, 200-201, 222-223 |
+| src/llm\_prompts/guards/shell\_rules.py                                  |      168 |        6 |     96% |142, 198, 208-209, 239-240 |
 | src/llm\_prompts/guards/tools/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/tools/skill\_guard.py                            |       89 |       12 |     87% |114, 119-120, 204-216, 247 |
 | src/llm\_prompts/guards/tools/tool\_guards.py                            |      102 |       44 |     57% |57-58, 86-89, 104-109, 136-157, 174, 186, 191-197, 206-207, 223, 244-260, 282 |
@@ -310,7 +310,7 @@
 | src/llm\_prompts/prompts/shared/skills/git-usage/check\_repos.py         |       67 |       12 |     82% |44-45, 47, 66, 76-78, 98-99, 127-128, 162 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/inspect\_range.py       |       57 |        3 |     95% |62-63, 109 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/rewrite\_range.py       |       90 |        3 |     97% |64, 67, 204 |
-| src/llm\_prompts/prompts/shared/skills/pr-review/filter\_findings.py     |       85 |        3 |     96% |50-51, 128 |
+| src/llm\_prompts/prompts/shared/skills/pr-review/filter\_findings.py     |      100 |        3 |     97% |53-54, 148 |
 | src/llm\_prompts/prompts/shared/skills/retrospective/extract\_signals.py |      386 |       27 |     93% |64, 155, 166, 174, 178, 180, 189, 288-289, 297, 299, 361-370, 379-380, 470, 501, 512, 515, 524, 612, 630-631, 749, 769-770, 845 |
 | src/llm\_prompts/prompts/shared/skills/session-start/checklist.py        |       74 |        2 |     97% |   79, 148 |
 | src/llm\_prompts/prompts/shared/skills/tidy-code/check\_reduction.py     |       42 |        1 |     98% |       100 |
@@ -548,7 +548,7 @@
 | tests/test\_e2e\_git.py                                                  |      474 |        0 |    100% |           |
 | tests/test\_ev\_gate.py                                                  |      390 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
-| tests/test\_filter\_findings\_script.py                                  |      109 |        0 |    100% |           |
+| tests/test\_filter\_findings\_script.py                                  |      121 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
 | tests/test\_fork\_limits.py                                              |      141 |        0 |    100% |           |
 | tests/test\_frontends.py                                                 |       29 |        0 |    100% |           |
@@ -611,7 +611,7 @@
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      675 |        0 |    100% |           |
 | tests/test\_shared\_tool\_paths.py                                       |       66 |        0 |    100% |           |
-| tests/test\_shell\_rules.py                                              |      269 |        0 |    100% |           |
+| tests/test\_shell\_rules.py                                              |      274 |        0 |    100% |           |
 | tests/test\_size\_guard.py                                               |      171 |        0 |    100% |           |
 | tests/test\_size\_report.py                                              |      257 |        0 |    100% |           |
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
@@ -646,7 +646,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65452** | **1592** | **98%** |           |
+| **TOTAL**                                                                | **65489** | **1592** | **98%** |           |
 
 
 ## Setup coverage badge

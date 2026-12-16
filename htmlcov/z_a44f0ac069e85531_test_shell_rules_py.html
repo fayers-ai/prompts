@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">269 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">269<span class="text"> run</span></button>
+            <span class="text">274 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">274<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_size_guard_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 13:35 +0000
+            created at 2026-12-16 13:46 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -778,6 +778,31 @@
     <p class="run run2"><span class="n"><a id="t696" href="#t696">696</a></span><span class="t">    <span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t697" href="#t697">697</a></span><span class="t">        <span class="nam">result</span> <span class="op">=</span> <span class="nam">corrected</span><span class="op">(</span><span class="str">&quot;gh issue comment 3 -b hi&quot;</span><span class="op">,</span> <span class="nam">remotes</span><span class="op">[</span><span class="num">2</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t698" href="#t698">698</a></span><span class="t">        <span class="key">assert</span> <span class="nam">result</span> <span class="key">and</span> <span class="nam">result</span><span class="op">.</span><span class="nam">block</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t699" href="#t699">699</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t700" href="#t700">700</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t701" href="#t701">701</a></span><span class="t"><span class="op">@</span><span class="nam">pytest</span><span class="op">.</span><span class="nam">mark</span><span class="op">.</span><span class="nam">usefixtures</span><span class="op">(</span><span class="str">&quot;guards_on&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t702" href="#t702">702</a></span><span class="t"><span class="op">@</span><span class="nam">pytest</span><span class="op">.</span><span class="nam">mark</span><span class="op">.</span><span class="nam">parametrize</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t703" href="#t703">703</a></span><span class="t">    <span class="op">(</span><span class="str">&quot;command&quot;</span><span class="op">,</span> <span class="str">&quot;blocked&quot;</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t704" href="#t704">704</a></span><span class="t">    <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t705" href="#t705">705</a></span><span class="t">        <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t706" href="#t706">706</a></span><span class="t">            <span class="str">&quot;S=~/s/pr-review/filter_findings.py; uv run --script $S --scope &gt;/dev/null; echo &#x27;[]&#x27; | uv run --script $S&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t707" href="#t707">707</a></span><span class="t">            <span class="key">True</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t708" href="#t708">708</a></span><span class="t">        <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t709" href="#t709">709</a></span><span class="t">        <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t710" href="#t710">710</a></span><span class="t">            <span class="str">&quot;python3 filter_findings.py --scope &amp;&amp; python3 filter_findings.py &lt;&lt;&lt; &#x27;[]&#x27;&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t711" href="#t711">711</a></span><span class="t">            <span class="key">True</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t712" href="#t712">712</a></span><span class="t">        <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t713" href="#t713">713</a></span><span class="t">        <span class="op">(</span><span class="str">&quot;python3 filter_findings.py --scope | head -400&quot;</span><span class="op">,</span> <span class="key">True</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t714" href="#t714">714</a></span><span class="t">        <span class="op">(</span><span class="str">&quot;python3 filter_findings.py --scope 2&gt;&amp;1 | tail -30&quot;</span><span class="op">,</span> <span class="key">True</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t715" href="#t715">715</a></span><span class="t">        <span class="op">(</span><span class="str">&quot;python3 filter_findings.py --scope &gt; scope.txt&quot;</span><span class="op">,</span> <span class="key">True</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t716" href="#t716">716</a></span><span class="t">        <span class="op">(</span><span class="str">&quot;python3 filter_findings.py --scope&quot;</span><span class="op">,</span> <span class="key">False</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t717" href="#t717">717</a></span><span class="t">        <span class="op">(</span><span class="str">&quot;python3 filter_findings.py --scope 2&gt;&amp;1&quot;</span><span class="op">,</span> <span class="key">False</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t718" href="#t718">718</a></span><span class="t">        <span class="op">(</span><span class="str">&quot;echo &#x27;[]&#x27; | python3 filter_findings.py&quot;</span><span class="op">,</span> <span class="key">False</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t719" href="#t719">719</a></span><span class="t">    <span class="op">]</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t720" href="#t720">720</a></span><span class="t"><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t721" href="#t721">721</a></span><span class="t"><span class="key">def</span> <span class="nam">test_blocks_hidden_scope_output</span><span class="op">(</span><span class="nam">command</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="op">*</span><span class="op">,</span> <span class="nam">blocked</span><span class="op">:</span> <span class="nam">bool</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t722" href="#t722">722</a></span><span class="t">    <span class="nam">result</span> <span class="op">=</span> <span class="nam">corrected</span><span class="op">(</span><span class="nam">command</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t723" href="#t723">723</a></span><span class="t">    <span class="key">assert</span> <span class="nam">bool</span><span class="op">(</span><span class="nam">result</span> <span class="key">and</span> <span class="nam">result</span><span class="op">.</span><span class="nam">block</span><span class="op">)</span> <span class="key">is</span> <span class="nam">blocked</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -787,7 +812,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_size_guard_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 13:35 +0000
+            created at 2026-12-16 13:46 +0000
         </p>
     </div>
 </footer>
