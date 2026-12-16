@@ -326,3 +326,18 @@ def test_a_failed_move_of_the_old_memory_database_is_reported(
     assert fake_subprocess.commands == [
         ["/bin/fai-memory", "utils", "migrate-db", "--source", "old.db"]
     ]
+
+
+def test_moving_the_old_layout_does_not_scan_a_folder_whose_target_exists(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = tool_paths.root() / "llm-prompts" / "state" / "benchmark" / "run" / "a.json"
+    new = tool_paths.tool_dir("llm-prompts", "state") / "benchmark"
+    _write(old)
+    new.mkdir(parents=True)
+    scan = MagicMock(return_value=set())
+    monkeypatch.setattr("llm_prompts.home._databases", scan)
+
+    home_module.move_old_layout()
+
+    scan.assert_not_called()
