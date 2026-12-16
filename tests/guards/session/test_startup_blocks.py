@@ -32,12 +32,10 @@ from llm_prompts.guards.session.startup_blocks import (
     block_text,
     budget,
     fallback_note,
-    split_skill,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from support.hooks.plugin_fixtures import _Mocker as MockerFixture
 
@@ -336,22 +334,3 @@ class TestClaudeCodeBudget:
         )
 
         assert budget() == 10_000 - RESERVE_CHARS
-
-
-class TestSplitSkill:
-    def test_returns_the_frontmatter_lines_and_the_body(self, tmp_path: Path) -> None:
-        path = tmp_path / "SKILL.md"
-        path.write_text(
-            "---\nname: demo\nmetadata:\n  inject_at_start: true\n---\n\n# Demo\n\nBody text.\n"
-        )
-
-        assert split_skill(path) == (
-            ["name: demo", "metadata:", "  inject_at_start: true"],
-            "# Demo\n\nBody text.",
-        )
-
-    def test_a_file_without_frontmatter_is_all_body(self, tmp_path: Path) -> None:
-        path = tmp_path / "SKILL.md"
-        path.write_text("# Demo\n")
-
-        assert split_skill(path) == ([], "# Demo")

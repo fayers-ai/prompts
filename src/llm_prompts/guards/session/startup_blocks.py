@@ -16,7 +16,6 @@ from cline_hooks.state.track.skills import record_skill
 
 if TYPE_CHECKING:
     import logging
-    from pathlib import Path
 
 RESERVE_CHARS = 3_000
 NOTE_SEPARATOR = "\n\n"
@@ -32,23 +31,6 @@ def budget() -> int | None:
     if spec is None or spec.max_context_chars is None:
         return None
     return spec.max_context_chars - RESERVE_CHARS
-
-
-def split_skill(path: Path) -> tuple[list[str], str]:
-    """Split a SKILL.md into its frontmatter lines and its body.
-
-    Args:
-        path: The SKILL.md file.
-
-    Returns:
-        The lines between the opening and closing `---` and the text after them; no lines without frontmatter.
-    """
-    text = path.read_text(encoding="utf-8")
-    lines = text.splitlines()
-    if not lines or lines[0] != "---" or "---" not in lines[1:]:
-        return [], text.strip("\n")
-    end = lines.index("---", 1)
-    return lines[1:end], "\n".join(lines[end + 1 :]).strip("\n")
 
 
 def block_header(title: str) -> str:
