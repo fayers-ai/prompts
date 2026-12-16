@@ -33,9 +33,10 @@ _EXCEPTION_CONTEXT = (
     *("command", "run_id", "flags", "agents", "outcome", "duration_s"),
     *("os", "python", "schema"),
 )
+_GITHUB_REQUEST = "llm_prompts.github.api.request"
 _SERVICES = {
     "llm_prompts.render.mcp._post": "mcp",
-    "llm_prompts.github.api.request": "github",
+    _GITHUB_REQUEST: _GITHUB_REQUEST.split(".")[1],
 }
 _NOTICE = (
     "llm-prompts sends anonymous usage telemetry after each command. "
