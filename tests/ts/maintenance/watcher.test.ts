@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "vitest";
 import { childReplyReader, FORK_TURN_EVENT, maxCallCost, registerSource, toolWatcherPrompt, watcherPrompt, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
-import { loadExtension, makeEvents, tempDir, useEnv } from "../helpers.ts";
+import { loadExtension, makeEvents, renderWidget, tempDir, useEnv } from "../helpers.ts";
 import { queueFindings, queuedFindings } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/queue/index.js";
 
 const REPLY = "Now reply with only the JSON object and no other text.";
@@ -64,8 +64,8 @@ describe("maintenance watcher", () => {
 	test("counts every finding in the watchers widget, not only the recent ones", async () => {
 		const { ext, turn } = await load({ maintenanceWatcher: true, watcherModel: "cheap/small" });
 		for (let i = 0; i < 12; i++) await turn(`why is this broken again ${i}`);
-		const widget = (ext.ctx as any).widgets.filter(([key]: [string]) => key === "watchers").at(-1)[1] as string[];
-		assert.match(widget.join("\n"), /maintenance 1[2-9]\b/);
+		const widget = (ext.ctx as any).widgets.filter(([key]: [string]) => key === "watchers").at(-1)[1];
+		assert.match(renderWidget(widget)!.join("\n"), /maintenance +1[2-9] found/);
 	});
 
 	test("makes one call per lead user turn and notes the findings over the threshold", async () => {
