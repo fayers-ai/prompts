@@ -1425,3 +1425,68 @@ def test_gh_pr_ci_keeps_a_failure_from_another_app_with_the_same_name(
     )
 
     assert GithubPrSource("o/r", 7, None).poll()["ci"] == "fail"
+
+
+def _react_calls(github: FakeGithub, fake_subprocess: FakeSubprocess) -> list[str]:
+    return [
+        argv[4]
+        for argv, _ in fake_subprocess.calls
+        if argv[:4] == ["gh", "api", "-X", "POST"]
+    ]
+
+
+def test_gh_pr_reacts_eyes_once_to_each_comment_and_review_when_enabled(
+    github: FakeGithub,
+    fake_subprocess: FakeSubprocess,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "llm_prompts.config.settings.read_config",
+        lambda: {"work": {"eyes_reaction": True, "comment_prefix_repos": ["o/*"]}},
+    )
+    fake_subprocess.on_match(
+        lambda argv: argv[:4] == ["gh", "api", "-X", "POST"],
+        side_effect=lambda argv, _kw: subprocess.CompletedProcess(argv, 0, "{}", ""),
+    )
+    github.pr()
+    pull: dict[str, Any] = github.bodies["repos/o/r/pulls/7"]  # type: ignore[assignment]
+    pull["comments"], pull["review_comments"] = 1, 1
+    github.bodies["repos/o/r/issues/7/comments?per_page=100"] = [
+        {"id": 1, "user": HUMAN, "body": "why?"}
+    ]
+    github.bodies["repos/o/r/pulls/7/comments?per_page=100"] = [
+        {"id": 2, "user": HUMAN, "body": "nit"}
+    ]
+    github.bodies["repos/o/r/pulls/7/reviews?per_page=100"] = [
+        {
+            "id": 3,
+            "node_id": "RV3",
+            "user": HUMAN,
+            "state": "COMMENTED",
+            "body": "see inline",
+        }
+    ]
+    source = GithubPrSource("o/r", 7, None)
+    source.poll()
+    source.poll()
+    assert sorted(_react_calls(github, fake_subprocess)) == [
+        "graphql",
+        "repos/o/r/issues/comments/1/reactions",
+        "repos/o/r/pulls/comments/2/reactions",
+    ]
+    assert any(
+        "id=RV3" in argv for argv, _ in fake_subprocess.calls if "graphql" in argv
+    )
+
+
+def test_gh_pr_adds_no_reaction_by_default(
+    github: FakeGithub, fake_subprocess: FakeSubprocess
+) -> None:
+    github.pr()
+    pull: dict[str, Any] = github.bodies["repos/o/r/pulls/7"]  # type: ignore[assignment]
+    pull["comments"] = 1
+    github.bodies["repos/o/r/issues/7/comments?per_page=100"] = [
+        {"id": 1, "user": HUMAN, "body": "why?"}
+    ]
+    GithubPrSource("o/r", 7, None).poll()
+    assert _react_calls(github, fake_subprocess) == []

@@ -24,6 +24,7 @@ from .pr.reviews import (
     review_required,
     thread_resolution_required,
 )
+from .pr.reactions import react
 from .pr.jobs import ADVISORY_JOBS, advisory_job, ignored_statuses, workflow_run_id
 from .pr.runs import current_runs, latest_by_name
 from .pr.suites import copilot_review, required_checks, settle_ci
@@ -177,6 +178,7 @@ class GithubPrSource(CachedRest):
     ) -> None:
         """Watch pull request number in repo, reporting ``ci=pending`` until head is the PR's head, and dequeues after since."""
         super().__init__()
+        self._reacted: set[str] = set()
         self._repo, self._number, self._head, self._dequeues = (
             repo,
             number,
@@ -495,6 +497,7 @@ class GithubPrSource(CachedRest):
             )
             and queue_events[-1]["event"] == "added_to_merge_queue"
         )
+        react(self._repo, self._reacted, comments, reviews)
         return {
             "state": pull["state"].upper(),
             "merged": str(
