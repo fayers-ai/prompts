@@ -33,6 +33,17 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(tree.path, "log", "-1", "--format=%s"), "unpushed");
 	});
 
+	test("a worktree restored after its remote branch was deleted starts from its saved start commit", async () => {
+		const repo = originRepo("restore-deleted");
+		git(repo, "push", "-q", "origin", "HEAD:feature/gone");
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-restore-deleted", { branch: "feature/gone" });
+		assert.equal(tree.base, "origin/feature/gone");
+		assert.equal((await land({ tree, first: { type: "fork-blocked", reason: "needs input" } })).removed, true);
+		git(repo, "push", "-q", "origin", "--delete", "feature/gone");
+		await restoreWorktree(tree);
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), tree.start);
+	});
+
 	test("a worktree restored on a new branch pushes with a plain git push", async () => {
 		const repo = originRepo("restore-new");
 		const tree = await own(repo, "own-restore-new");
