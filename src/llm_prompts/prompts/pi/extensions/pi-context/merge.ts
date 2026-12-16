@@ -234,7 +234,7 @@ const steps = makeLanding({ git: (cwd, args, signal) => run("git", args, cwd, si
 export const { gitOut, mainSnapshot, refusal, dropIfClean, dropIfLanded } = steps;
 const { hasLocal, existing, unmerged, landNow } = steps;
 
-/** Makes the git worktree again on its branch, or on a new branch from its base, when it is gone. */
+/** Makes the git worktree again on its branch, or on a new branch from its base, when it is gone. A base that no longer resolves gives way to the saved start commit, then to the default branch tip. */
 export async function restoreWorktree(tree: Worktree, root?: string): Promise<void> {
 	if (fs.existsSync(tree.path)) return;
 	if (tree.provided) throw new Error(`the worktree ${tree.path} is gone`);
@@ -248,7 +248,11 @@ export async function restoreWorktree(tree: Worktree, root?: string): Promise<vo
 		await refuseHeld(tree.repo, tree.branch, root);
 		await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
 	}
-	else await addBranchWorktree(tree.repo, tree.path, tree.branch, fromRemote ? remote : tree.base, Boolean(tree.own), root);
+	else {
+		const exists = async (ref: string) => (await git(tree.repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`)).code === 0;
+		const from = fromRemote ? remote : (await exists(tree.base)) ? tree.base : tree.start && (await exists(tree.start)) ? tree.start : await upstream(tree.repo);
+		await addBranchWorktree(tree.repo, tree.path, tree.branch, from, Boolean(tree.own), root);
+	}
 	if (fromRemote && pushedRef) await gitOut(tree.repo, "config", `branch.${tree.branch}.merge`, `refs/heads/${pushedRef.slice(PUSH_REMOTE.length + 1)}`);
 }
 
