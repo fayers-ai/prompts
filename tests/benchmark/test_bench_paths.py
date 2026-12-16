@@ -1,4 +1,6 @@
+import os
 from pathlib import Path
+import time
 
 import pytest
 
@@ -31,3 +33,35 @@ def test_create_run_dir_raises_when_the_runs_path_is_a_broken_link(
 
     with pytest.raises(FileExistsError):
         paths.create_run_dir()
+
+
+def test_prune_runs_removes_only_old_runs_and_keeps_the_current_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(paths, "runs_dir", lambda: tmp_path / "runs")
+    old, fresh, current = (tmp_path / "runs" / n for n in ("old", "fresh", "current"))
+    for run in (old, fresh, current):
+        run.mkdir(parents=True)
+    aged = time.time() - (paths.RUN_KEEP_DAYS + 1) * 86400
+    os.utime(old, (aged, aged))
+    os.utime(current, (aged, aged))
+
+    paths.prune_runs(keep=current)
+
+    assert [p.name for p in sorted((tmp_path / "runs").iterdir())] == [
+        "current",
+        "fresh",
+    ]
+
+
+def test_disk_usage_sums_run_and_variant_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(paths, "runs_dir", lambda: tmp_path / "runs")
+    monkeypatch.setattr(paths, "variants_dir", lambda: tmp_path / "variants")
+    (tmp_path / "runs" / "a").mkdir(parents=True)
+    (tmp_path / "runs" / "a" / "f").write_bytes(b"xx")
+    (tmp_path / "variants").mkdir()
+    (tmp_path / "variants" / "g").write_bytes(b"yyy")
+
+    assert paths.disk_usage() == 5

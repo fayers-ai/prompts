@@ -512,6 +512,12 @@ def _run(options: RunOptions) -> int:
             run_dir = paths.create_run_dir()
             rows = _execute(options, chosen, run_dir)
         variants.prune(chosen.built)
+        paths.prune_runs(keep=run_dir)
+        print(
+            f"Benchmark folders use {paths.disk_usage() / 1e9:.1f} GB."
+            f" Old runs are removed after {paths.RUN_KEEP_DAYS} days."
+            f" To clear all: rm -r {paths.runs_dir()} {paths.variants_dir()}"
+        )
         report = _build_report(
             options, chosen.built, chosen.scenarios, rows, run_dir.name
         )

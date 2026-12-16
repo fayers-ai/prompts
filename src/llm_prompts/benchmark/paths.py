@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import secrets
+import shutil
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -17,6 +19,7 @@ WORK_DIR_NAME = "llm-prompts-benchmark-cells"
 MOUNT_TABLE = Path("/proc/self/mounts")
 RAM_FILESYSTEMS = ("tmpfs", "ramfs")
 RUN_ID_ATTEMPTS = 10
+RUN_KEEP_DAYS = 30
 
 
 def live_home() -> Path:
@@ -75,6 +78,32 @@ def create_run_dir() -> Path:
         return path
     raise FileExistsError(
         f"no free run id in {runs_dir()} after {RUN_ID_ATTEMPTS} tries"
+    )
+
+
+def prune_runs(keep: Path | None = None, max_age_days: int = RUN_KEEP_DAYS) -> None:
+    """Delete run folders not modified for ``max_age_days`` days, never the ``keep`` folder."""
+    root = runs_dir()
+    if not root.is_dir():
+        return
+    cutoff = time.time() - max_age_days * 86400
+    for directory in root.iterdir():
+        if (
+            directory.is_dir()
+            and not directory.is_symlink()
+            and directory != keep
+            and directory.stat().st_mtime < cutoff
+        ):
+            shutil.rmtree(directory, ignore_errors=True)
+
+
+def disk_usage() -> int:
+    """Return the bytes the benchmark run and variant folders use."""
+    return sum(
+        f.stat().st_size
+        for root in (runs_dir(), variants_dir())
+        for f in root.rglob("*")
+        if f.is_file() and not f.is_symlink()
     )
 
 
