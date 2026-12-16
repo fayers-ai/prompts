@@ -82,6 +82,7 @@ function target(entries: readonly Entry[], end: number, first: string): number {
 	if (chosen !== undefined) {
 		const id = /^\s*#u(\d+)\b/.exec(chosen)?.[1];
 		if (id) return lastIndex(entries, (entry) => idOf(entry) === id, end);
+		if (/^\s*#u?\d*\s*$/.test(chosen)) return -1;
 		const needle = normal(chosen).replace(/\.\.\.$/, "").trimEnd().toLowerCase();
 		return needle ? lastIndex(entries, (entry) => role(entry) === "user" && normal(text(entry.message?.content)).toLowerCase().includes(needle), end) : -1;
 	}

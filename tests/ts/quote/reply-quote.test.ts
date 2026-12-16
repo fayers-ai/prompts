@@ -273,3 +273,18 @@ describe("reply-quote", () => {
 		assert.equal(render("More.", { messageId: "a3" }), "More.");
 	});
 });
+
+describe("reply-quote streaming", () => {
+	test("a half-written message id marker does not quote the latest user message", async () => {
+		const branch = [user("u1", "fix the build\n\n[#u1]"), assistant("a1", "Fixed."), user("u2", "now the docs\n\n[#u2]")];
+		const { ext, ctx, render } = await setup(branch);
+		await ext.fire("message_start", { message: { role: "assistant" } }, ctx);
+		for (const partial of ["> #", "> #u"]) {
+			await ext.fire("message_update", { message: assistant("a9", partial).message }, ctx);
+			assert.doesNotMatch(render(partial, { isStreaming: true }), /now the docs/);
+		}
+		const done = "> #u1\n\nAlso fixed.";
+		await ext.fire("message_update", { message: assistant("a9", done).message }, ctx);
+		assert.equal(render(done, { isStreaming: true }), "> fix the build\n\nAlso fixed.");
+	});
+});
