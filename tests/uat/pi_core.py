@@ -19,6 +19,15 @@ import threading
 from typing import Any
 
 REPLY = "UAT-OK"
+EXPERT_REPLY = "UAT-EXPERT-ANSWER"
+# Tool calls the stub model makes in turn, one per tool result already in the request.
+TOOL_SCRIPT = (
+    (
+        "consult",
+        {"question": "Is the UAT stub reachable?", "evidence": ["UAT-EVIDENCE"]},
+    ),
+    ("transcript", {"pattern": EXPERT_REPLY}),
+)
 # Tools that the installed llm-prompts extensions register.
 EXTENSION_TOOLS = ("checkpoint", "compact_now", "consult", "fork", "transcript", "work")
 REPO = Path(__file__).resolve().parents[2]
@@ -29,7 +38,10 @@ INSTALL = "from llm_prompts.cli import main; raise SystemExit(main())"
 
 
 def _stub_server(requests: list[dict[str, Any]]) -> ThreadingHTTPServer:
-    """Start a stub model server that answers every request with ``REPLY``.
+    """Start a stub model server.
+
+    A request with tools makes the next scripted tool call from ``TOOL_SCRIPT``,
+    then answers ``REPLY``. A request without tools gets ``EXPERT_REPLY``.
 
     Returns:
         The running server. Each request body is appended to ``requests``.
@@ -37,9 +49,20 @@ def _stub_server(requests: list[dict[str, Any]]) -> ThreadingHTTPServer:
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
-            requests.append(
-                json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            )
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append(request)
+            step = sum(m["role"] == "tool" for m in request["messages"])
+            call = None
+            if request.get("tools") and step < len(TOOL_SCRIPT):
+                name, arguments = TOOL_SCRIPT[step]
+                call = [
+                    {
+                        "index": 0,
+                        "id": f"uat-call-{step}",
+                        "type": "function",
+                        "function": {"name": name, "arguments": json.dumps(arguments)},
+                    }
+                ]
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -49,7 +72,11 @@ def _stub_server(requests: list[dict[str, Any]]) -> ThreadingHTTPServer:
                 "created": 1,
                 "model": "uat",
             }
-            delta = {"role": "assistant", "content": REPLY}
+            text = REPLY if request.get("tools") else EXPERT_REPLY
+            delta: dict[str, Any] = {"role": "assistant", "content": text}
+            if call:
+                delta = {"role": "assistant", "tool_calls": call}
+            finish = "tool_calls" if call else "stop"
             usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
             for body in (
                 {
@@ -58,7 +85,7 @@ def _stub_server(requests: list[dict[str, Any]]) -> ThreadingHTTPServer:
                 },
                 {
                     **chunk,
-                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": finish}],
                     "usage": usage,
                 },
             ):
@@ -193,6 +220,14 @@ def _check(
         for name in EXTENSION_TOOLS
         if name not in tools
     )
+    results = [
+        str(m["content"]) for m in requests[-1]["messages"] if m["role"] == "tool"
+    ]
+    results += [""] * len(TOOL_SCRIPT)
+    if EXPERT_REPLY not in results[0]:
+        failures.append("the consult tool result did not reach the model.")
+    if EXPERT_REPLY not in results[1]:
+        failures.append("the transcript tool result did not reach the model.")
     return failures
 
 
