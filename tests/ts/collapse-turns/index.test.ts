@@ -184,3 +184,33 @@ test("session start tells pi-compact-tools to leave thinking to this extension, 
 		custom_tools: { auto_compact: false },
 	});
 });
+
+test("the base renderer never receives a component collapse-turns created", async () => {
+	const { ext, ui, ctx } = await load();
+	const seen: unknown[] = [];
+	const own = new Set<unknown>();
+	const make = (line: string, c: any) => (seen.push(c.lastComponent), own.add({ render: () => [line] }), [...own].pop());
+	const base = {
+		renderCall: (_a: unknown, _t: unknown, c: any) => make("bash ls", c),
+		renderResult: (_r: unknown, _o: unknown, _t: unknown, c: any) => make("full output", c),
+	};
+	const renderers = ext.pi.toolRenderers[0]("bash", () => base);
+	let last: any;
+	const draw = () => {
+		const context = { toolCallId: "1", isError: false, isPartial: false, expanded: ui.expanded, invalidate: () => {}, lastComponent: last };
+		renderers.renderCall({}, theme, context);
+		last = renderers.renderResult({ content: [{ type: "text", text: "full output" }] }, { expanded: ui.expanded }, theme, context);
+		return last.render(80);
+	};
+	await ext.fire("session_start", {}, ctx);
+	await ext.fire("agent_start", {}, ctx);
+	await end(ext, ctx, ...messages);
+	assert.deepEqual(draw(), []);
+	ui.expanded = true;
+	assert.deepEqual(draw(), ["full output"]);
+	ui.expanded = false;
+	assert.deepEqual(draw(), []);
+	ui.expanded = true;
+	draw();
+	assert.ok(seen.every((component) => component === undefined || own.has(component)));
+});
