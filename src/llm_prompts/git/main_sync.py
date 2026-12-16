@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Literal, NamedTuple
 
 from ..tools.setup import GIT_TIMEOUT, release_version
-from .channel.age import min_age_days, tags_aged
 from . import graceful
 from .sync import object_cache, repo_state
 from .network import run_with_retries
@@ -34,6 +33,7 @@ _RESOLVE_STEPS = "resolve the files there, git add them, then rerun"
 _RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoUpdate=true")
 UPSTREAM = "refs/llm-prompts/upstream"
 _PINNED_REF = "refs/llm-prompts/pinned"
+_LTS_REF = "refs/tags/lts"
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 CONFLICT_BRANCH_PREFIX = "llm-prompts/conflict-"
 KEPT_STASH = "llm-prompts: edits from before a sync"
@@ -156,13 +156,21 @@ def _failed(repo: Path, detail: str) -> SyncResult:
     return SyncResult("failed", detail=detail + _recovery(repo))
 
 
-def latest_release_tag(repo: Path, min_age_days: int = 0) -> str | None:
-    """Return the newest stable ``vX.Y.Z`` tag of ``repo`` made at least ``min_age_days`` ago, or ``None`` without one."""
-    args = ("--format=%(refname:short) %(creatordate:unix)",) if min_age_days else ()
-    listing = run_git(repo, "tag", "--list", "v*", *args).stdout.splitlines()
-    tags = tags_aged(listing, min_age_days) if min_age_days else listing
-    releases = {version: tag for tag in tags if (version := release_version(tag))}
+def latest_release_tag(repo: Path) -> str | None:
+    """Return the newest stable ``vX.Y.Z`` tag of ``repo``, or ``None`` without one."""
+    listing = run_git(repo, "tag", "--list", "v*").stdout.splitlines()
+    releases = {version: tag for tag in listing if (version := release_version(tag))}
     return releases[max(releases)] if releases else None
+
+
+def _lts_channel() -> bool:
+    from llm_prompts.common.exit_reason import ExitReason
+    from llm_prompts.config.settings import configured
+
+    try:
+        return configured("update.channel") == "lts"
+    except ExitReason:
+        return False
 
 
 def _resolves(repo: Path, ref: str) -> bool:
@@ -170,7 +178,7 @@ def _resolves(repo: Path, ref: str) -> bool:
 
 
 def point_upstream(repo: Path, ref: str = "") -> bool:
-    """Point ``UPSTREAM`` at what local main follows: ``ref`` (a remote branch, a tag or a commit), else the latest release tag (on the ``lts`` update channel, the latest one a week old), else the upstream branch.
+    """Point ``UPSTREAM`` at what local main follows: ``ref`` (a remote branch, a tag or a commit), else the ``lts`` tag on the ``lts`` update channel, else the latest release tag, else the upstream branch.
 
     Returns:
         Whether ``UPSTREAM`` now points at a ref.
@@ -187,7 +195,11 @@ def point_upstream(repo: Path, ref: str = "") -> bool:
                 or run_git(repo, "update-ref", target, f"{ref}^{{commit}}").returncode
             ):
                 return False
-    elif tag := latest_release_tag(repo, min_age_days()):
+    elif _lts_channel():
+        target = _LTS_REF
+        if not _resolves(repo, target):
+            return False
+    elif tag := latest_release_tag(repo):
         target = f"refs/tags/{tag}"
     else:
         target = run_git(
