@@ -31,3 +31,10 @@ test("the command's own exit code wins over a leak", () => {
 	assert.equal(result.status, 3);
 	assert.deepEqual(result.left, []);
 });
+
+test("a worker temp root left behind is removed without failing the run, while another leftover still fails it", () => {
+	const result = run(`const fs = require("fs"); const t = require("os").tmpdir(); fs.mkdirSync(t + "/llm-prompts-tests-1-abc"); fs.writeFileSync(t + "/leaky", "")`);
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /left these entries in its temp dir: leaky$/m);
+	assert.deepEqual(result.left, []);
+});
