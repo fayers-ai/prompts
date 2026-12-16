@@ -117,7 +117,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
 | src/llm\_prompts/git/main\_sync.py                                       |      548 |       13 |     98% |264, 322-323, 335, 483-484, 569, 711-712, 889, 938-939, 1096 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -155,10 +155,10 @@
 | src/llm\_prompts/github/contribute/sync.py                               |       92 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/sync\_base.py                         |      150 |        6 |     96% |193, 209-210, 214-215, 233 |
 | src/llm\_prompts/github/contribute/sync\_cleanup.py                      |      149 |        3 |     98% |45-46, 133 |
-| src/llm\_prompts/github/contribute/sync\_copy.py                         |      153 |       10 |     93% |97-102, 106, 147-153 |
+| src/llm\_prompts/github/contribute/sync\_copy.py                         |      157 |       10 |     94% |105-110, 114, 155-161 |
 | src/llm\_prompts/github/contribute/sync\_publish.py                      |      172 |        6 |     97% |109, 141-142, 187-188, 255 |
 | src/llm\_prompts/github/contribute/sync\_push.py                         |       65 |        2 |     97% |   43, 126 |
-| src/llm\_prompts/github/contribute/tips.py                               |      127 |        5 |     96% |89, 152, 198-199, 212 |
+| src/llm\_prompts/github/contribute/tips.py                               |      130 |        7 |     95% |89, 152, 166-175, 208-209, 222 |
 | src/llm\_prompts/github/contribute/update.py                             |      198 |        2 |     99% |   277-278 |
 | src/llm\_prompts/github/pr.py                                            |      189 |        9 |     95% |110-126, 153, 394-395 |
 | src/llm\_prompts/github/pr\_title.py                                     |       16 |        2 |     88% |     32-33 |
@@ -547,7 +547,7 @@
 | tests/test\_conftest.py                                                  |      136 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      574 |        0 |    100% |           |
 | tests/test\_contribute\_open\_queue.py                                   |       68 |        0 |    100% |           |
-| tests/test\_contribute\_worktrees.py                                     |     3234 |        3 |     99% |     94-96 |
+| tests/test\_contribute\_worktrees.py                                     |     3258 |        4 |     99% |94-96, 3450 |
 | tests/test\_e2e\_git.py                                                  |      474 |        0 |    100% |           |
 | tests/test\_ev\_gate.py                                                  |      390 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
@@ -649,7 +649,7 @@
 | tests/watch/test\_runner.py                                              |      180 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65912** | **1597** | **98%** |           |
+| **TOTAL**                                                                | **65943** | **1602** | **98%** |           |
 
 
 ## Setup coverage badge
