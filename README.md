@@ -119,7 +119,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
 | src/llm\_prompts/git/main\_sync.py                                       |      539 |       13 |     98% |252, 310-311, 323, 471-472, 557, 699-700, 877, 926-927, 1084 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -207,7 +207,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       32 |     72% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262, 264, 266 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -411,7 +411,7 @@
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |      100 |        0 |    100% |           |
 | tests/comments/test\_prefix.py                                           |       58 |        0 |    100% |           |
-| tests/conftest.py                                                        |      606 |       26 |     96% |201, 416-417, 420, 423, 426, 446, 502, 585-596, 601-603, 621-622, 636, 705-709, 846, 1083, 1123, 1133, 1321, 1348 |
+| tests/conftest.py                                                        |      609 |       26 |     96% |201, 416-417, 420, 423, 426, 446, 502, 585-596, 601-603, 621-622, 636, 705-709, 852, 1089, 1129, 1139, 1327, 1354 |
 | tests/contribute/rest/test\_rest\_reads.py                               |       10 |        0 |    100% |           |
 | tests/contribute/rest/test\_threads\_recheck.py                          |       23 |        0 |    100% |           |
 | tests/contribute/sync/test\_sync\_failures.py                            |       35 |        0 |    100% |           |
@@ -526,6 +526,7 @@
 | tests/support/skill\_commands.py                                         |        5 |        0 |    100% |           |
 | tests/support/temp\_root.py                                              |       43 |        7 |     84% |24-25, 36-37, 50-52 |
 | tests/support/test\_fake\_just.py                                        |       14 |        0 |    100% |           |
+| tests/telemetry/test\_protocol\_isolation.py                             |        9 |        0 |    100% |           |
 | tests/telemetry/test\_release.py                                         |       16 |        0 |    100% |           |
 | tests/test\_afk.py                                                       |       23 |        0 |    100% |           |
 | tests/test\_agent\_levels.py                                             |       16 |        0 |    100% |           |
@@ -648,7 +649,7 @@
 | tests/watch/test\_runner.py                                              |      180 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65815** | **1599** | **98%** |           |
+| **TOTAL**                                                                | **65827** | **1599** | **98%** |           |
 
 
 ## Setup coverage badge
