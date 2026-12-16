@@ -1459,3 +1459,16 @@ def test_title_problem_needs_a_conventional_log(tmp_path: Path) -> None:
         git("commit", "-q", "--allow-empty", "-m", subject)
 
     assert title_problem(tmp_path, "Add a") == ""
+
+
+def test_title_problem_names_the_canonical_scope(tmp_path: Path) -> None:
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github" / "commit-scopes.json").write_text(
+        '{"aliases": {"design": "adr"}}'
+    )
+
+    problem = title_problem(tmp_path, "docs(design): add a")
+
+    assert "`adr`" in problem
+    assert title_problem(tmp_path, "docs(adr): add a") == ""
+    assert title_problem(tmp_path / "none", "docs(design): add a") == ""
