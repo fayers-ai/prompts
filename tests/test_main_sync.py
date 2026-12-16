@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import subprocess
-import time
 from pathlib import Path
 from typing import Any
 
@@ -48,35 +47,31 @@ def test_latest_release_tag_is_none_without_a_stable_tag(
     assert latest_release_tag(REPO) is None
 
 
-def _tags_aged(fake: FakeSubprocess, ages: dict[str, int]) -> None:
-    """Make git list release tags, each created the given number of days ago."""
-    now = int(time.time())
-    fake.on(
-        "tag",
-        "--list",
-        "v*",
-        stdout="".join(f"{t} {now - d * 86400}\n" for t, d in ages.items()),
-    )
+def _lts_channel(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("llm_prompts.config.settings.configured", lambda name: "lts")
 
 
-def test_latest_release_tag_can_skip_releases_newer_than_a_minimum_age(
-    fake_subprocess: FakeSubprocess,
-) -> None:
-    _tags_aged(fake_subprocess, {"v1.0.0": 20, "v1.1.0": 8, "v1.2.0": 1})
-    assert latest_release_tag(REPO, min_age_days=7) == "v1.1.0"
-    assert latest_release_tag(REPO, min_age_days=30) is None
-
-
-def test_the_lts_channel_points_upstream_at_a_release_a_week_old(
+def test_the_lts_channel_points_upstream_at_the_lts_tag(
     fake_subprocess: FakeSubprocess, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _tags_aged(fake_subprocess, {"v1.1.0": 8, "v1.2.0": 1})
-    monkeypatch.setattr("llm_prompts.config.settings.configured", lambda name: "lts")
+    _lts_channel(monkeypatch)
+    fake_subprocess.on("rev-parse", "--verify", "--quiet", "refs/tags/lts")
     assert point_upstream(REPO)
     assert any(
-        "symbolic-ref" in argv and "refs/tags/v1.1.0" in argv
+        "symbolic-ref" in argv and "refs/tags/lts" in argv
         for argv, _ in fake_subprocess.calls
     )
+
+
+def test_the_lts_channel_without_an_lts_tag_keeps_the_checkout(
+    fake_subprocess: FakeSubprocess, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _lts_channel(monkeypatch)
+    fake_subprocess.on(
+        "rev-parse", "--verify", "--quiet", "refs/tags/lts", returncode=1
+    )
+    assert not point_upstream(REPO)
+    assert fake_subprocess.matching("symbolic-ref") == []
 
 
 def _in_progress(repo: Path, fake: FakeSubprocess, marker: str) -> None:

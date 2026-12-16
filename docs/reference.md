@@ -97,7 +97,7 @@ auto = false
 
 ### Update channel
 
-Updates follow the newest release by default. Set `channel = "lts"` under `[update]` to follow the newest release at least 7 days old instead. A source with its own `ref` ignores the channel.
+Updates follow the newest release by default. Set `channel = "lts"` under `[update]` to follow the rolling `lts` tag instead. Without that tag the checkout stays as it is. A source with its own `ref` ignores the channel.
 
 ```toml
 [update]

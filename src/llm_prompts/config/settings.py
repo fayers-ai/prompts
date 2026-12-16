@@ -58,7 +58,7 @@ SETTINGS = (
         "update",
         "channel",
         "latest",
-        "Release to follow: latest (the newest) or lts (the newest at least 7 days old).",
+        "Release to follow: latest (the newest) or lts (the rolling lts tag).",
     ),
     Setting("telemetry", "enabled", True, "Send anonymous usage events."),
     Setting(
