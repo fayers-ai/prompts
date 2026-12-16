@@ -145,6 +145,16 @@ describe("Background", () => {
 		assert.equal(background.digestMessage()?.content, "[fork a done] ref rc\n1 fork still running. [slots: 4 writer, 3 reader free] [work: 1/3 | queued: c]");
 	});
 
+	test("a digest footer leaves out a work note unchanged since the last digest", () => {
+		let work = "[work: 1/3 | queued: c]";
+		background.capacity = { limit: () => 4, workNote: () => work };
+		const footer = (name: string) => (registry.get(name) ?? registry.start(run(name)), finishHeld(ctx(), name, done(), "OUTCOME done ref:rc"), background.digestMessage()?.content.split("\n").at(-1));
+		assert.match(footer("w1") ?? "", /\[work: 1\/3/);
+		assert.doesNotMatch(footer("w2") ?? "", /\[work:/);
+		work = "[work: 2/3]";
+		assert.match(footer("w3") ?? "", /\[work: 2\/3\]$/);
+	});
+
 	test("cancel aborts the run, and a later finish of it is ignored", () => {
 		const signal = background.track("a");
 		assert.equal(background.cancel("a")?.state, "cancelled");
@@ -284,6 +294,16 @@ describe("hooks", () => {
 		registry.start(run("c"));
 		finishHeld(ctx(), "c", done(), "OUTCOME done ref:rc");
 		assert.match(handlers.before_agent_start({}, ctx())?.message.content, /^\[fork c done\] ref rc\n\d forks? still running\. \[slots: 4 writer, \d reader free\]$/);
+	});
+
+	test("a digest footer after a compaction or session start repeats the unchanged work note", () => {
+		background.capacity = { limit: () => 4, workNote: () => "[work: 1/3]" };
+		const footer = (name: string) => (registry.get(name) ?? registry.start(run(name)), finishHeld(ctx(), name, done(), "OUTCOME done ref:rc"), background.digestMessage()?.content.split("\n").at(-1));
+		footer("w1");
+		handlers.session_compact({}, ctx());
+		assert.match(footer("w2") ?? "", /\[work: 1\/3\]$/);
+		handlers.session_start({ reason: "reload" }, session());
+		assert.match(footer("w3") ?? "", /\[work: 1\/3\]$/);
 	});
 
 	test("the next run starts with the digest of results that did not wake main, once", () => {
