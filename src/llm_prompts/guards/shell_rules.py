@@ -59,6 +59,14 @@ _STASH_MESSAGE = (
     "MUST save changes with `git diff > <file>.patch` and `git apply <file>.patch`, or a temp commit."
 )
 _STASH_READS = {"list", "show", "create"}
+_SCOPE_AND_CLEAN_MESSAGE = (
+    "MUST NOT pipe the `filter_findings.py --scope` output, send it to /dev/null, nor pipe `[]` into it in the same shell call. "
+    "Run `--scope` alone, or redirect it to a file, review its whole output, then pipe the findings or `[]`."
+)
+_EMPTY_FINDINGS = re.compile(r"\[\s*\]")
+_SCOPE_OUTPUT_SENT = re.compile(
+    r"--scope(?:(?!;|&&|\n).)*?(?:(?<!\|)\|(?!\|)|(?<!2)>\s*/dev/null)"
+)
 
 
 def _sets_errexit_option(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
@@ -202,6 +210,15 @@ def _parses_json_inline(command: str) -> bool:
     return any(_JSON_CALL.search(_inline_script(c.name, c.words)) for c in commands)
 
 
+def _hides_scope(command: str) -> bool:
+    """Report a shell line that pipes the `filter_findings.py --scope` output, sends it to /dev/null, or also feeds the script `[]`."""
+    return bool(
+        "filter_findings" in command
+        and "--scope" in command
+        and (_EMPTY_FINDINGS.search(command) or _SCOPE_OUTPUT_SENT.search(command))
+    )
+
+
 def _stashes(cmd: ParsedCommand) -> bool:
     """Report a `git stash` that changes the stash list."""
     words = cmd.words[subcommand_at(cmd.words) :]
@@ -262,18 +279,20 @@ def _writes_literal_tmp(command: str) -> bool:
 
 
 class ShellRules(GatePlugin):
-    """Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts and `git stash` in a linked worktree, and drops `-e` from `set`."""
+    """Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts, `git stash` in a linked worktree and a pr-review scope run whose output is piped, redirected or followed by a clean report, and drops `-e` from `set`."""
 
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
-        """Block inline JSON scripts and `git stash` in a linked worktree, else return the shell line without `-e` in its `set` calls, where the guards are active."""
+        """Block inline JSON scripts, `git stash` in a linked worktree and a pr-review scope run whose output is piped, redirected or followed by a clean report, else return the shell line without `-e` in its `set` calls, where the guards are active."""
         if hook_name != PluginScope.PRE_SHELL or not guards_active():
             return None
         command = cast("str", kwargs.get("command") or "")
         if block := (
             _INLINE_JSON_MESSAGE
             if _parses_json_inline(command)
+            else _SCOPE_AND_CLEAN_MESSAGE
+            if _hides_scope(command)
             else external_repo_block(
                 command, (cast("list[str]", kwargs.get("workspace_roots") or [""]))[0]
             )
