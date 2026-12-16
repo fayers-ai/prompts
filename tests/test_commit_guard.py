@@ -1124,6 +1124,8 @@ class TestCommitGuard:
         command = "git push --force-with-lease origin pr"
         blocked = hook("PreShell", command=command)
         assert blocked is not None and "only a rebase" in (blocked.block or "")
+        assert "same batch" in (blocked.block or "")
+        assert "push alone" in (blocked.block or "")
 
         (repo / "a.txt").write_text("three", encoding="utf-8")
         subprocess.run([*git, "commit", "-qam", "fix"], check=True)
