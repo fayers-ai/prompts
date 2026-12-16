@@ -22,13 +22,13 @@
 | src/llm\_prompts/benchmark/cell/variants.py                              |      276 |       14 |     95% |62-63, 181, 207-208, 237, 391-392, 436, 473-476, 478 |
 | src/llm\_prompts/benchmark/cli/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/cli/arguments.py                              |       27 |        0 |    100% |           |
-| src/llm\_prompts/benchmark/command.py                                    |      248 |        1 |     99% |        90 |
+| src/llm\_prompts/benchmark/command.py                                    |      250 |        1 |     99% |        90 |
 | src/llm\_prompts/benchmark/fail\_fast.py                                 |       54 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/guard/\_\_init\_\_.py                         |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/guard/claude.py                               |       26 |        1 |     96% |        66 |
 | src/llm\_prompts/benchmark/guard/user.py                                 |       56 |        1 |     98% |       108 |
 | src/llm\_prompts/benchmark/live\_view.py                                 |      114 |        1 |     99% |       176 |
-| src/llm\_prompts/benchmark/paths.py                                      |       62 |        2 |     97% |    29, 84 |
+| src/llm\_prompts/benchmark/paths.py                                      |       75 |        3 |     96% |32, 88, 113 |
 | src/llm\_prompts/benchmark/report/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/report/compare.py                             |      406 |        3 |     99% |147, 382, 803 |
 | src/llm\_prompts/benchmark/report/fork\_cost.py                          |       71 |        1 |     99% |       123 |
@@ -119,7 +119,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
 | src/llm\_prompts/git/main\_sync.py                                       |      539 |       13 |     98% |252, 310-311, 323, 471-472, 557, 699-700, 877, 926-927, 1084 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -207,7 +207,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       32 |     72% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262, 264, 266 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -395,7 +395,7 @@
 | tests/benchmark/test\_bench\_memory\_entry.py                            |       43 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_memory\_metrics.py                          |       31 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_memory\_server.py                           |       87 |        1 |     99% |        86 |
-| tests/benchmark/test\_bench\_paths.py                                    |       19 |        0 |    100% |           |
+| tests/benchmark/test\_bench\_paths.py                                    |       39 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_process.py                                  |      250 |        0 |    100% |           |
 | tests/benchmark/test\_bench\_real\_sandbox.py                            |       61 |       37 |     39% |40, 72, 75-76, 79, 82, 87-94, 100-114, 120-138 |
 | tests/benchmark/test\_bench\_repo\_checks.py                             |      112 |        0 |    100% |           |
@@ -648,7 +648,7 @@
 | tests/watch/test\_runner.py                                              |      180 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65780** | **1598** | **98%** |           |
+| **TOTAL**                                                                | **65815** | **1599** | **98%** |           |
 
 
 ## Setup coverage badge

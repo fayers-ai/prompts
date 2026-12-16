@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">248 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">247<span class="text"> run</span></button>
+            <span class="text">250 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">249<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">1<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_79ae42da48a02a6d_fail_fast_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 19:19 +0000
+            created at 2026-12-16 19:27 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -594,22 +594,28 @@
     <p class="run"><span class="n"><a id="t512" href="#t512">512</a></span><span class="t">            <span class="nam">run_dir</span> <span class="op">=</span> <span class="nam">paths</span><span class="op">.</span><span class="nam">create_run_dir</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t513" href="#t513">513</a></span><span class="t">            <span class="nam">rows</span> <span class="op">=</span> <span class="nam">_execute</span><span class="op">(</span><span class="nam">options</span><span class="op">,</span> <span class="nam">chosen</span><span class="op">,</span> <span class="nam">run_dir</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t514" href="#t514">514</a></span><span class="t">        <span class="nam">variants</span><span class="op">.</span><span class="nam">prune</span><span class="op">(</span><span class="nam">chosen</span><span class="op">.</span><span class="nam">built</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t515" href="#t515">515</a></span><span class="t">        <span class="nam">report</span> <span class="op">=</span> <span class="nam">_build_report</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t516" href="#t516">516</a></span><span class="t">            <span class="nam">options</span><span class="op">,</span> <span class="nam">chosen</span><span class="op">.</span><span class="nam">built</span><span class="op">,</span> <span class="nam">chosen</span><span class="op">.</span><span class="nam">scenarios</span><span class="op">,</span> <span class="nam">rows</span><span class="op">,</span> <span class="nam">run_dir</span><span class="op">.</span><span class="nam">name</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t517" href="#t517">517</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t518" href="#t518">518</a></span><span class="t">        <span class="nam">_publish</span><span class="op">(</span><span class="nam">report</span><span class="op">,</span> <span class="nam">rows</span><span class="op">,</span> <span class="nam">run_dir</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t519" href="#t519">519</a></span><span class="t">        <span class="key">return</span> <span class="nam">EXIT_CODES</span><span class="op">[</span><span class="nam">report</span><span class="op">.</span><span class="nam">verdict</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t520" href="#t520">520</a></span><span class="t">    <span class="key">except</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t521" href="#t521">521</a></span><span class="t">        <span class="nam">SandboxMissing</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t522" href="#t522">522</a></span><span class="t">        <span class="nam">JudgeMissing</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t523" href="#t523">523</a></span><span class="t">        <span class="nam">ScenarioError</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t524" href="#t524">524</a></span><span class="t">        <span class="nam">VariantBuildError</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t525" href="#t525">525</a></span><span class="t">        <span class="nam">IsolationBreach</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t526" href="#t526">526</a></span><span class="t">        <span class="nam">memory</span><span class="op">.</span><span class="nam">MemoryStartError</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t527" href="#t527">527</a></span><span class="t">        <span class="nam">subprocess</span><span class="op">.</span><span class="nam">CalledProcessError</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t528" href="#t528">528</a></span><span class="t">    <span class="op">)</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t529" href="#t529">529</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span><span class="nam">exc</span><span class="op">,</span> <span class="nam">file</span><span class="op">=</span><span class="nam">sys</span><span class="op">.</span><span class="nam">stderr</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t530" href="#t530">530</a></span><span class="t">        <span class="key">return</span> <span class="nam">EXIT_STOPPED</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t515" href="#t515">515</a></span><span class="t">        <span class="nam">paths</span><span class="op">.</span><span class="nam">prune_runs</span><span class="op">(</span><span class="nam">keep</span><span class="op">=</span><span class="nam">run_dir</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t516" href="#t516">516</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t517" href="#t517">517</a></span><span class="t">            <span class="fst">f&quot;</span><span class="fst">Benchmark folders use </span><span class="op">{</span><span class="nam">paths</span><span class="op">.</span><span class="nam">disk_usage</span><span class="op">(</span><span class="op">)</span> <span class="op">/</span> <span class="num">1e9</span><span class="op">:</span><span class="fst">.1f</span><span class="op">}</span><span class="fst"> GB.</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t518" href="#t518">518</a></span><span class="t">            <span class="fst">f&quot;</span><span class="fst"> Old runs are removed after </span><span class="op">{</span><span class="nam">paths</span><span class="op">.</span><span class="nam">RUN_KEEP_DAYS</span><span class="op">}</span><span class="fst"> days.</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t519" href="#t519">519</a></span><span class="t">            <span class="fst">f&quot;</span><span class="fst"> To clear all: rm -r </span><span class="op">{</span><span class="nam">paths</span><span class="op">.</span><span class="nam">runs_dir</span><span class="op">(</span><span class="op">)</span><span class="op">}</span><span class="fst"> </span><span class="op">{</span><span class="nam">paths</span><span class="op">.</span><span class="nam">variants_dir</span><span class="op">(</span><span class="op">)</span><span class="op">}</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t520" href="#t520">520</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t521" href="#t521">521</a></span><span class="t">        <span class="nam">report</span> <span class="op">=</span> <span class="nam">_build_report</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t522" href="#t522">522</a></span><span class="t">            <span class="nam">options</span><span class="op">,</span> <span class="nam">chosen</span><span class="op">.</span><span class="nam">built</span><span class="op">,</span> <span class="nam">chosen</span><span class="op">.</span><span class="nam">scenarios</span><span class="op">,</span> <span class="nam">rows</span><span class="op">,</span> <span class="nam">run_dir</span><span class="op">.</span><span class="nam">name</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t523" href="#t523">523</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t524" href="#t524">524</a></span><span class="t">        <span class="nam">_publish</span><span class="op">(</span><span class="nam">report</span><span class="op">,</span> <span class="nam">rows</span><span class="op">,</span> <span class="nam">run_dir</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t525" href="#t525">525</a></span><span class="t">        <span class="key">return</span> <span class="nam">EXIT_CODES</span><span class="op">[</span><span class="nam">report</span><span class="op">.</span><span class="nam">verdict</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t526" href="#t526">526</a></span><span class="t">    <span class="key">except</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t527" href="#t527">527</a></span><span class="t">        <span class="nam">SandboxMissing</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t528" href="#t528">528</a></span><span class="t">        <span class="nam">JudgeMissing</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t529" href="#t529">529</a></span><span class="t">        <span class="nam">ScenarioError</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t530" href="#t530">530</a></span><span class="t">        <span class="nam">VariantBuildError</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t531" href="#t531">531</a></span><span class="t">        <span class="nam">IsolationBreach</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t532" href="#t532">532</a></span><span class="t">        <span class="nam">memory</span><span class="op">.</span><span class="nam">MemoryStartError</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t533" href="#t533">533</a></span><span class="t">        <span class="nam">subprocess</span><span class="op">.</span><span class="nam">CalledProcessError</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t534" href="#t534">534</a></span><span class="t">    <span class="op">)</span> <span class="key">as</span> <span class="nam">exc</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t535" href="#t535">535</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span><span class="nam">exc</span><span class="op">,</span> <span class="nam">file</span><span class="op">=</span><span class="nam">sys</span><span class="op">.</span><span class="nam">stderr</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t536" href="#t536">536</a></span><span class="t">        <span class="key">return</span> <span class="nam">EXIT_STOPPED</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -619,7 +625,7 @@
             <a class="nav" href="z_79ae42da48a02a6d_fail_fast_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 19:19 +0000
+            created at 2026-12-16 19:27 +0000
         </p>
     </div>
 </footer>
