@@ -59,7 +59,9 @@ from llm_prompts.hooks.update.notice import settle_changes
 from llm_prompts.pi import models as pi_models
 from llm_prompts.pi.fork_limits import claude_watchers_json, migrated_fork_limits_json
 from llm_prompts.pi.limits.measured import keep_measured
-from llm_prompts.pi.permission_seed import fix_permission_config
+from llm_prompts.pi.permission_seed import (
+    fix_permission_config as fix_permission_config,
+)
 from llm_prompts.render import agent_levels, skill_owner
 from llm_prompts.render.mcp import (
     CLAUDE_NAMING,
@@ -126,6 +128,13 @@ from .pi.mcp import (
     _pi_mcp_wrapper,
     _read_mcp_servers as _read_mcp_servers,
     _wrapped_stdio_server as _wrapped_stdio_server,
+)
+from .pi.permissions import (
+    _claude_mcp_permissions,
+    _dump_json_like as _dump_json_like,
+    _fix_pi_permission_config,
+    _pi_permission_config,
+    _sync_pi_mcp_permissions,
 )
 from .pi_shadow import nearest_pi_version, repoint_shadowing_pi
 from .permissions import (
@@ -3758,15 +3767,6 @@ def _add_seed_keys(dest: Path, seed: dict[str, Any], offered: Container[str]) ->
     return True
 
 
-def _dump_json_like(value: Any, original: str) -> str:
-    """Return ``value`` as JSON with the indent and final newline of ``original``."""
-    indent = re.search(r"^[ \t]+(?=\S)", original, re.MULTILINE)
-    dumped = json.dumps(
-        value, indent=indent.group() if indent else None, ensure_ascii=False
-    )
-    return dumped + ("\n" if original.endswith("\n") else "")
-
-
 def _seed_pi_files(
     dirs: list[Path], offered_before: Mapping[str, list[str]]
 ) -> dict[str, list[str]]:
@@ -4385,106 +4385,6 @@ def _sync_pi_extensions(
     return kept + added, list(wanted)
 
 
-_PI_PERMISSION_ACTIONS = (("allow", "allow"), ("ask", "ask"), ("deny", "deny"))
-
-
-def _claude_mcp_permissions() -> dict[str, str] | None:
-    """Translate Claude's MCP permission rules into pi's ``mcp`` permission rules.
-
-    Only rules for servers in pi's ``mcp.json`` are used. A server with Claude
-    rules but no server-wide allow defaults to ``ask``, ahead of its tool rules.
-
-    Returns:
-        Ordered pi rules (last match wins), or None when Claude's settings are unparseable.
-    """
-    settings_path = user_home() / ".claude" / "settings.json"
-    if not settings_path.exists():
-        return {}
-    try:
-        permissions = json.loads(_read_text(settings_path)).get("permissions", {})
-    except json.JSONDecodeError:
-        log("warn", "[pi] Could not parse Claude settings, skipping MCP permissions.")
-        return None
-    pi_servers = sorted(
-        _read_mcp_servers(_pi_agent_dir() / "mcp.json", "mcp.json"),
-        key=len,
-        reverse=True,
-    )
-    server_rules: dict[str, str] = {}
-    tool_rules: dict[str, str] = {}
-    for claude_list, action in _PI_PERMISSION_ACTIONS:
-        for rule in permissions.get(claude_list, []):
-            server = next(
-                (s for s in pi_servers if rule.startswith(f"mcp__{s}__")), None
-            )
-            if server is None:
-                continue
-            tool = rule.removeprefix(f"mcp__{server}__")
-            if tool == "*":
-                server_rules[server] = action
-            else:
-                tool_rules[f"{server}:{tool}"] = action
-    touched = {key.split(":", 1)[0] for key in tool_rules} | set(server_rules)
-    defaults = {s: "ask" for s in sorted(touched) if s not in server_rules}
-    return {**defaults, **server_rules, **tool_rules}
-
-
-def _pi_permission_config() -> Path:
-    """Return the pi-permission-system config path."""
-    return _pi_agent_dir() / "extensions" / "pi-permission-system" / "config.json"
-
-
-def _fix_pi_permission_config(seed: dict[str, Any], offered: list[str]) -> list[str]:
-    """Apply ``fix_permission_config`` to the user's pi-permission-system config.
-
-    Args:
-        seed: The shipped pi-permission-system config.
-        offered: Dotted seed keys offered at earlier installs for this file.
-
-    Returns:
-        ``offered`` with each offer recorded.
-    """
-    config_path = _pi_permission_config()
-    try:
-        text = _read_text(config_path)
-        config = json.loads(text)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return offered
-    if not isinstance(config, dict):
-        return offered
-    changed, offered = fix_permission_config(config, seed, offered)
-    if changed:
-        write_text_atomic(config_path, _dump_json_like(config, text))
-    return offered
-
-
-def _sync_pi_mcp_permissions(wanted: dict[str, str], previous: list[str]) -> None:
-    """Make pi's ``mcp`` permission rules include exactly the managed ``wanted`` rules.
-
-    Rules the user added themselves are left alone.
-
-    Args:
-        wanted: Rules llm-prompts now declares, in match order.
-        previous: Rule keys llm-prompts managed at the last install.
-    """
-    config_path = _pi_permission_config()
-    config: dict[str, Any] = (
-        json.loads(_read_text(config_path)) if config_path.exists() else {}
-    )
-    current: dict[str, str] = config.get("permission", {}).get("mcp", {})
-    kept = {k: v for k, v in current.items() if k not in previous and k not in wanted}
-    rules = {**kept, **wanted}
-    if rules == current and list(rules) == list(current):
-        return
-    permission = config.setdefault("permission", {})
-    if rules:
-        permission["mcp"] = rules
-    else:
-        permission.pop("mcp", None)
-    write_text_atomic(config_path, json.dumps(config, indent=2) + "\n")
-    log("success", f"[pi] Updated MCP permissions in {config_path}.")
-
-
 def _sync_pi_mcp_servers(wrapper: list[str]) -> None:
     """Add the MCP servers from Claude's user config and enabled plugins that pi's lacks.
 
@@ -4999,7 +4899,9 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
             _sync_pi_packages({}, entry.get("packages", []))
             _sync_pi_skills([], entry.get("skills", []))
             _sync_pi_extensions([], entry.get("pi_extensions", []), [])
-            _sync_pi_mcp_permissions({}, entry.get("mcp_permissions", []))
+            _sync_pi_mcp_permissions(
+                _pi_agent_dir(), {}, entry.get("mcp_permissions", [])
+            )
         delete_agent(
             name, claude_permissions=unclean if name == "claude-code" else None
         )
@@ -5490,13 +5392,18 @@ def main(
             pi_seeded_keys = _seed_pi_files(
                 [root_dir, *overlay_dirs], pi_seeded_keys or {}
             )
-            seed_name = _pi_permission_config().relative_to(_pi_agent_dir()).as_posix()
+            seed_name = (
+                _pi_permission_config(_pi_agent_dir())
+                .relative_to(_pi_agent_dir())
+                .as_posix()
+            )
             seed_paths = [
                 path
                 for d in [root_dir, *overlay_dirs]
                 if (path := d / "pi" / "seed" / seed_name).exists()
             ]
             pi_seeded_keys[seed_name] = _fix_pi_permission_config(
+                _pi_agent_dir(),
                 json.loads(merged_seed_text(seed_paths)) if seed_paths else {},
                 pi_seeded_keys.get(seed_name, []),
             )
@@ -5694,12 +5601,15 @@ def main(
                 pi_skills, previous_manifest.get("pi", {}).get("skills", [])
             )
             previous_rules = previous_manifest.get("pi", {}).get("mcp_permissions", [])
-            claude_rules = _claude_mcp_permissions()
+            claude_rules = _claude_mcp_permissions(
+                user_home(),
+                lambda: _read_mcp_servers(_pi_agent_dir() / "mcp.json", "mcp.json"),
+            )
             if claude_rules is None:
                 pi_mcp_rules = previous_rules
             else:
                 pi_mcp_rules = list(claude_rules)
-                _sync_pi_mcp_permissions(claude_rules, previous_rules)
+                _sync_pi_mcp_permissions(_pi_agent_dir(), claude_rules, previous_rules)
     claimed = {
         *(path for files in installed_files.values() for path in files),
         *(
