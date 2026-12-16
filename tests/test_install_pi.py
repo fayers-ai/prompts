@@ -3121,6 +3121,8 @@ class TestPiRoleLifecycle:
         skipped = overlay / "shared" / "rules" / "zz_core.md"
         violation = Violation(RULE_BYTES, "pi", "zz_core.md", 9, 1, skipped)
 
+        for stamp in home.rglob("size-check-passed"):
+            stamp.unlink()
         with patch(
             "llm_prompts.size.guard.check",
             return_value=CheckResult(False, [], [violation], ""),

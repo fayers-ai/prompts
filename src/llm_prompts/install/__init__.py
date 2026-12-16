@@ -47,7 +47,14 @@ from llm_prompts.install.claude_statusline import (
     install_claude_statusline,
     remove_claude_statusline,
 )
-from llm_prompts.home import account_home, is_rooted, set_root, tilde, user_home
+from llm_prompts.home import (
+    account_home,
+    is_rooted,
+    set_root,
+    state_dir,
+    tilde,
+    user_home,
+)
 from llm_prompts.hooks.update.notice import settle_changes
 from llm_prompts.pi import models as pi_models
 from llm_prompts.pi.fork_limits import claude_watchers_json, migrated_fork_limits_json
@@ -5250,11 +5257,13 @@ def main(
     from llm_prompts.render.manifest import read_manifest
     from llm_prompts.size.guard import check as run_size_check
     from llm_prompts.size.guard import (
+        CheckResult,
         check_source,
         format_report,
         largest_contributors,
         parked_state_lines,
         resolve_skip_set,
+        snapshot_sources,
         split_by_change,
     )
 
@@ -5286,7 +5295,26 @@ def main(
             else _AllExcept(frozenset({only.resolve()})),
         )
     else:
-        size_result = run_size_check([root_dir, *overlay_dirs])
+        size_roots = [root_dir, *overlay_dirs]
+        size_stamp = state_dir("size-check-passed")
+        size_files = snapshot_sources(size_roots)
+        size_digest = json.dumps(
+            [
+                str(user_home()),
+                *sorted((str(path), digest) for path, digest in size_files.items()),
+            ]
+        )
+        if size_stamp.is_file() and size_stamp.read_text() == size_digest:
+            size_result = CheckResult(
+                passed=True, artifacts=[], violations=[], report=""
+            )
+        else:
+            size_result = run_size_check(size_roots)
+            if not size_result.violations and not size_result.declaration_errors:
+                size_stamp.parent.mkdir(parents=True, exist_ok=True)
+                size_stamp.write_text(size_digest)
+            else:
+                size_stamp.unlink(missing_ok=True)
         if size_result.declaration_errors:
             for line in format_report([], size_result.declaration_errors).splitlines():
                 log("error", line)
