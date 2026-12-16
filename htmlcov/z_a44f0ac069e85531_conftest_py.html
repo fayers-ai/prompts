@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">609 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">583<span class="text"> run</span></button>
+            <span class="text">614 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">588<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">26<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_92b718826fc9047a_test_rest_reads_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 19:59 +0000
+            created at 2026-12-16 20:16 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -1462,6 +1462,15 @@
     <p class="run run2"><span class="n"><a id="t1380" href="#t1380">1380</a></span><span class="t">    <span class="str">&quot;compactTokens&quot;</span><span class="op">:</span> <span class="num">300000</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1381" href="#t1381">1381</a></span><span class="t"><span class="op">}</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1382" href="#t1382">1382</a></span><span class="t"><span class="str">&quot;&quot;&quot;The ``forks.json`` values of the ``[context]`` and ``[tuning]`` defaults, the bytes-per-token ratio and the compaction limits.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1383" href="#t1383">1383</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1384" href="#t1384">1384</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1385" href="#t1385">1385</a></span><span class="t"><span class="op">@</span><span class="nam">pytest</span><span class="op">.</span><span class="nam">fixture</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1386" href="#t1386">1386</a></span><span class="t"><span class="key">def</span> <span class="nam">agent_comment_prefix</span><span class="op">(</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1387" href="#t1387">1387</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Set `work.comment_prefix` to `[LLM]`, which the watch tests&#x27; agent notes use.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1388" href="#t1388">1388</a></span><span class="t">    <span class="key">from</span> <span class="nam">llm_prompts</span><span class="op">.</span><span class="nam">tools</span><span class="op">.</span><span class="nam">setup</span> <span class="key">import</span> <span class="nam">config_path</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1389" href="#t1389">1389</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1390" href="#t1390">1390</a></span><span class="t">    <span class="nam">config_path</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">parent</span><span class="op">.</span><span class="nam">mkdir</span><span class="op">(</span><span class="nam">parents</span><span class="op">=</span><span class="key">True</span><span class="op">,</span> <span class="nam">exist_ok</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1391" href="#t1391">1391</a></span><span class="t">    <span class="nam">config_path</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="str">&#x27;[work]\ncomment_prefix = &quot;[LLM]&quot;\n&#x27;</span><span class="op">,</span> <span class="nam">encoding</span><span class="op">=</span><span class="str">&quot;utf-8&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -1471,7 +1480,7 @@
             <a class="nav" href="z_92b718826fc9047a_test_rest_reads_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 19:59 +0000
+            created at 2026-12-16 20:16 +0000
         </p>
     </div>
 </footer>

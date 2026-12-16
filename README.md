@@ -362,7 +362,7 @@
 | src/llm\_prompts/watch/sources/dequeues.py                               |       10 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/github\_issue.py                          |       91 |        3 |     97% |36, 140, 142 |
 | src/llm\_prompts/watch/sources/github\_pr.py                             |      170 |        3 |     98% |106, 222, 224 |
-| src/llm\_prompts/watch/sources/github\_triage.py                         |      150 |        8 |     95% |161, 195, 251-252, 321, 354-355, 357 |
+| src/llm\_prompts/watch/sources/github\_triage.py                         |      151 |        8 |     95% |162, 196, 252-253, 322, 355-356, 358 |
 | src/llm\_prompts/watch/sources/pr/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/blockers.py                            |       14 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/jobs.py                                |       20 |        1 |     95% |        51 |
@@ -411,7 +411,7 @@
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |      100 |        0 |    100% |           |
 | tests/comments/test\_prefix.py                                           |       58 |        0 |    100% |           |
-| tests/conftest.py                                                        |      609 |       26 |     96% |201, 416-417, 420, 423, 426, 446, 502, 585-596, 601-603, 621-622, 636, 705-709, 852, 1089, 1129, 1139, 1327, 1354 |
+| tests/conftest.py                                                        |      614 |       26 |     96% |201, 416-417, 420, 423, 426, 446, 502, 585-596, 601-603, 621-622, 636, 705-709, 852, 1089, 1129, 1139, 1327, 1354 |
 | tests/contribute/rest/test\_rest\_reads.py                               |       10 |        0 |    100% |           |
 | tests/contribute/rest/test\_threads\_recheck.py                          |       23 |        0 |    100% |           |
 | tests/contribute/sync/test\_sync\_failures.py                            |       35 |        0 |    100% |           |
@@ -501,6 +501,7 @@
 | tests/plugins/test\_command\_skills.py                                   |       65 |        0 |    100% |           |
 | tests/plugins/test\_peer\_sessions.py                                    |       74 |        0 |    100% |           |
 | tests/settings/test\_afk\_ask\_limit\_migration.py                       |       44 |        0 |    100% |           |
+| tests/settings/test\_comment\_prefix.py                                  |       30 |        0 |    100% |           |
 | tests/settings/test\_lists.py                                            |       25 |        0 |    100% |           |
 | tests/settings/test\_nested\_tables.py                                   |       32 |        0 |    100% |           |
 | tests/settings/test\_sections.py                                         |       45 |        0 |    100% |           |
@@ -540,7 +541,7 @@
 | tests/test\_cli.py                                                       |     1328 |        1 |     99% |      1527 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
-| tests/test\_commit\_guard.py                                             |      928 |        7 |     99% |705-706, 720, 1564-1565, 1576-1577 |
+| tests/test\_commit\_guard.py                                             |      930 |        7 |     99% |705-706, 720, 1566-1567, 1578-1579 |
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       60 |        0 |    100% |           |
 | tests/test\_config\_edit.py                                              |      100 |        0 |    100% |           |
@@ -639,7 +640,7 @@
 | tests/update/test\_plugin\_load.py                                       |       13 |        0 |    100% |           |
 | tests/update/test\_update\_notice.py                                     |      168 |        1 |     99% |       260 |
 | tests/watch/sources/pr/test\_threads.py                                  |       38 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_issue.py                               |       85 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_issue.py                               |       86 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr.py                                  |      489 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_checks\_label.py                   |       46 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_dequeued.py                        |       36 |        0 |    100% |           |
@@ -649,7 +650,7 @@
 | tests/watch/test\_runner.py                                              |      180 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65827** | **1599** | **98%** |           |
+| **TOTAL**                                                                | **65866** | **1599** | **98%** |           |
 
 
 ## Setup coverage badge
