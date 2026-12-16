@@ -11,7 +11,7 @@ const replyParameters = Type.Object({
 	notify: Type.Optional(Type.Boolean({ description: "Wake the lead even when the outcome is done" })),
 	verdict: Type.Optional(Type.Union([Type.Literal("CLEAN"), Type.Literal("FINDINGS")], { description: "A review's verdict" })),
 	findings: Type.Optional(Type.Array(Type.Object({ severity: Type.String(), location: Type.String({ description: "file:line" }), text: Type.String() }), { description: "Each finding, one per item. The lead sees them whole" })),
-	asks: Type.Optional(Type.Array(Type.String(), { description: "Questions only the user can answer" })),
+	asks: Type.Optional(Type.Array(Type.Union([Type.String(), Type.Object({ text: Type.String(), audience: Type.Union([Type.Literal("user"), Type.Literal("lead")], { description: "user: only the user can answer, such as tier-human PR approval, a secret or a production step. It is pinned for the user. lead: the lead can settle it, and it is never pinned" }) })]), { description: "Questions. A plain string is a user ask. Settle a reversible local choice yourself, and send a lead ask only where the lead must decide" })),
 	denied: Type.Optional(Type.Array(Type.String(), { description: "The verbatim reason of each permission denial" })),
 	text: Type.Optional(Type.String({ description: `A short summary. The lead sees only its first ${MAX_BODY_CHARS} characters, so put the verdict and findings in their own fields, not here` })),
 });
@@ -26,7 +26,7 @@ export const replyText = ({ outcome, ref, notify, verdict, findings = [], asks =
 		`OUTCOME ${outcome}${notify ? " notify" : ""} ref:${ref}`,
 		verdict && `Verdict: ${verdict}`,
 		...findings.map(({ severity, location, text }) => `- ${severity} ${location}: ${oneLine(text)}`),
-		...asks.map((ask) => `ASK: ${oneLine(ask)}`),
+		...asks.map((ask) => (typeof ask === "string" || ask.audience === "user" ? `ASK: ${oneLine(typeof ask === "string" ? ask : ask.text)}` : `LEAD-ASK: ${oneLine(ask.text)}`)),
 		...denied.map((reason) => `DENIED: "${oneLine(reason)}"`),
 		text,
 	].filter(Boolean).join("\n");
