@@ -264,8 +264,8 @@ def move_old_layout() -> dict[str, list[str]]:
                 target = new / entry.name
                 if (
                     entry.name in TOOLS
-                    or _holds_database(entry, databases)
                     or os.path.lexists(target)
+                    or _holds_database(entry, databases)
                 ):
                     continue
                 try:
