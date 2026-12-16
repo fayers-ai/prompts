@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 import re
 import shutil
@@ -13,6 +14,7 @@ from cline_hooks.handlers.search_scope import effective_cwd
 from llm_prompts.config.settings import configured, configured_list
 from llm_prompts.config.values.repos import is_own
 from llm_prompts.github.read_cache import cached_read
+from llm_prompts.guards.shell.function_calls import call_variants, functions
 
 _WRITES = {
     "create",
@@ -257,6 +259,15 @@ def _node_repo(node_id: str) -> str | None:
 _Assignment = tuple[int, str, str | None, str | None]
 
 
+def _known_value(known: dict[str, str], match: re.Match[str]) -> str:
+    """Return the plain value of the variable the match names, else the match.
+
+    Returns:
+        The value or the matched text.
+    """
+    return known.get(match[1] or match[2]) or match[0]
+
+
 def _assignments(trees: list[object]) -> list[_Assignment]:
     """Return the shell variable assignments later commands in the list see.
 
@@ -276,7 +287,13 @@ def _assignments(trees: list[object]) -> list[_Assignment]:
             for part in parts:
                 name, _, value = part.word.partition("=")  # type: ignore[attr-defined]
                 plain = not re.search(r"[$`]", value)
-                lookup = _NODE_LOOKUP.fullmatch(value)
+                known = {n: v for _p, n, v, _r in found if v is not None}
+                lookup = _NODE_LOOKUP.fullmatch(
+                    _VARIABLE.sub(
+                        partial(_known_value, known),
+                        value,
+                    )
+                )
                 found.append(
                     (
                         part.pos[1],  # type: ignore[attr-defined]
@@ -379,6 +396,9 @@ def _graphql_block(
         for pos, name, _value, repo in assignments
         if pos <= name_end and repo and name in referenced
     ]
+    looked_up = {
+        name for pos, name, _v, repo in assignments if repo and pos <= name_end
+    }
     if node_ids is None or None in repos or not any(repos):
         names = [
             f"`${name}`"
@@ -388,7 +408,7 @@ def _graphql_block(
                 if "{" not in value
                 for match in _VARIABLE.findall(value)
                 for name in match
-                if name
+                if name and name not in looked_up
             )
         ]
         names += [
@@ -422,12 +442,17 @@ def external_repo_block(command: str, root: str = "") -> str | None:
         return None
     assignments = _assignments(trees)
     loops = _loops(trees)
+    defined = functions(trees)
     for index, cmd in enumerate(commands):
         words = _expand(cmd.words, assignments, cmd.name_end)
         if cmd.name != "gh" or not _writes(words):
             continue
         if "graphql" in _command(words):
-            for variant in _loop_variants(words, loops, cmd.name_end):
+            for variant in (
+                v
+                for looped in _loop_variants(words, loops, cmd.name_end)
+                for v in call_variants(looped, defined, commands, cmd.name_end)
+            ):
                 if block := _graphql_block(variant, assignments, cmd.name_end):
                     return block
             continue
