@@ -42,7 +42,7 @@ Rules:
 - The workflow never moves the tag to a release older than the current `lts`.
 - If a regression is found on the current `lts`, the workflow opens or updates the tracking issue. A maintainer then either moves the tag back by hand to the last good release, or ships a fix that the next run promotes. Automatic rollback stays an open question.
 - Fail closed. A gate that cannot run never counts as passed. The tag stays where it is. The workflow opens or updates one tracking issue that names the gate and the error.
-- The workflow pushes the tag with the existing bot app secrets `APP_CLIENT_ID` and `APP_PRIVATE_KEY`, as `release-dispatch.yml` does. It needs `contents: write`. It also needs `issues: write`, or the app's equivalent, for the tracking issue.
+- The workflow pushes the tag with the existing bot app secrets `APP_CLIENT_ID` and `APP_PRIVATE_KEY`. It needs `contents: write`. It also needs `issues: write`, or the app's equivalent, for the tracking issue.
 - On `lts`, `point_upstream()` follows `refs/tags/lts`. An explicit `ref` still wins.
 - The fetch paths already run `git fetch --tags --force` (`update_messages.py`, `fetch_auth.py`). A moved `lts` tag updates with no fetch change. The client change is in `point_upstream()`, which must target `refs/tags/lts` on `lts`.
 - With no `lts` tag, the client keeps its current checkout. It does not fall back to the branch tip.

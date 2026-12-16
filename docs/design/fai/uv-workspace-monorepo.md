@@ -69,7 +69,7 @@ After the move:
 
 ## Releases after the move
 
-Today `release-please-config.json` has one package `"."` with `include-component-in-tag: false`. Tags are `vX.Y.Z`. `release-dispatch.yml` sends a dispatch to fayers-ai/ci, and its `releases.yml` runs release-please over the repos in its `repos.json`.
+Today `release-please-config.json` has one package `"."` with `include-component-in-tag: false`. Tags are `vX.Y.Z`. `releases.yml` in fayers-ai/ci runs release-please daily over the repos in its `repos.json`, with no dispatch.
 
 After the move:
 
