@@ -163,12 +163,51 @@ def main() -> int:
         )
         failures = _check(ran, requests, agent)
         failures.extend(_check_result_cap(env, home, requests, script))
+        failures.extend(_check_load_when(requests, agent, env, home))
     server.shutdown()
     for failure in failures:
         print(f"uat-pi: {failure}", file=sys.stderr)
     if not failures:
         print("uat-pi: the installed rules, skills and extensions loaded in pi.")
     return 1 if failures else 0
+
+
+def _check_load_when(
+    requests: list[dict[str, Any]], agent: Path, env: dict[str, str], home: Path
+) -> list[str]:
+    """Check that a rule with an ``env:`` load_when reaches the request only when set.
+
+    Returns:
+        One message per failed check.
+    """
+    marker = "UAT-LOAD-WHEN-MARKER"
+    (agent / "rules" / "uat-load-when.md").write_text(marker, encoding="utf-8")
+    conditional = agent / "conditional-rules.json"
+    rules = json.loads(conditional.read_text(encoding="utf-8"))
+    rules["env:UAT_LOAD_WHEN"] = ["uat-load-when.md"]
+    conditional.write_text(json.dumps(rules), encoding="utf-8")
+    failures = []
+    for extra, expected in (({}, False), ({"UAT_LOAD_WHEN": "1"}, True)):
+        before = len(requests)
+        subprocess.run(
+            [str(PI_BIN), "--model", "uat/stub", "-p", "hello"],
+            env={**env, **extra},
+            cwd=home,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+        if len(requests) == before:
+            failures.append("pi sent no request for the load_when check.")
+        elif (marker in requests[before]["messages"][0]["content"]) != expected:
+            state = "set" if expected else "unset"
+            failures.append(
+                f"the load_when rule is {'missing' if expected else 'present'}"
+                f" with its env var {state}."
+            )
+    return failures
 
 
 def _check(
