@@ -632,7 +632,7 @@
 | tests/update/test\_herdsman\_cleanup.py                                  |       19 |        0 |    100% |           |
 | tests/update/test\_last\_good.py                                         |      218 |        0 |    100% |           |
 | tests/update/test\_lock\_wait.py                                         |       52 |        0 |    100% |           |
-| tests/update/test\_old\_layout.py                                        |      157 |        2 |     99% |  157, 161 |
+| tests/update/test\_old\_layout.py                                        |      166 |        2 |     99% |  157, 161 |
 | tests/update/test\_plugin\_load.py                                       |       13 |        0 |    100% |           |
 | tests/update/test\_update\_notice.py                                     |      168 |        1 |     99% |       260 |
 | tests/watch/sources/pr/test\_threads.py                                  |       38 |        0 |    100% |           |
@@ -646,7 +646,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65522** | **1592** | **98%** |           |
+| **TOTAL**                                                                | **65531** | **1592** | **98%** |           |
 
 
 ## Setup coverage badge

@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">157 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">155<span class="text"> run</span></button>
+            <span class="text">166 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">164<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">2<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_26048fdcee74b2c6_test_plugin_load_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 14:25 +0000
+            created at 2026-12-16 14:50 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -408,6 +408,21 @@
     <p class="run"><span class="n"><a id="t326" href="#t326">326</a></span><span class="t">    <span class="key">assert</span> <span class="nam">fake_subprocess</span><span class="op">.</span><span class="nam">commands</span> <span class="op">==</span> <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t327" href="#t327">327</a></span><span class="t">        <span class="op">[</span><span class="str">&quot;/bin/fai-memory&quot;</span><span class="op">,</span> <span class="str">&quot;utils&quot;</span><span class="op">,</span> <span class="str">&quot;migrate-db&quot;</span><span class="op">,</span> <span class="str">&quot;--source&quot;</span><span class="op">,</span> <span class="str">&quot;old.db&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t328" href="#t328">328</a></span><span class="t">    <span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t329" href="#t329">329</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t330" href="#t330">330</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t331" href="#t331">331</a></span><span class="t"><span class="key">def</span> <span class="nam">test_moving_the_old_layout_does_not_scan_a_folder_whose_target_exists</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t332" href="#t332">332</a></span><span class="t">    <span class="nam">isolated_home</span><span class="op">:</span> <span class="nam">Path</span><span class="op">,</span> <span class="nam">monkeypatch</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">MonkeyPatch</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t333" href="#t333">333</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t334" href="#t334">334</a></span><span class="t">    <span class="nam">old</span> <span class="op">=</span> <span class="nam">tool_paths</span><span class="op">.</span><span class="nam">root</span><span class="op">(</span><span class="op">)</span> <span class="op">/</span> <span class="str">&quot;llm-prompts&quot;</span> <span class="op">/</span> <span class="str">&quot;state&quot;</span> <span class="op">/</span> <span class="str">&quot;benchmark&quot;</span> <span class="op">/</span> <span class="str">&quot;run&quot;</span> <span class="op">/</span> <span class="str">&quot;a.json&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t335" href="#t335">335</a></span><span class="t">    <span class="nam">new</span> <span class="op">=</span> <span class="nam">tool_paths</span><span class="op">.</span><span class="nam">tool_dir</span><span class="op">(</span><span class="str">&quot;llm-prompts&quot;</span><span class="op">,</span> <span class="str">&quot;state&quot;</span><span class="op">)</span> <span class="op">/</span> <span class="str">&quot;benchmark&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t336" href="#t336">336</a></span><span class="t">    <span class="nam">_write</span><span class="op">(</span><span class="nam">old</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t337" href="#t337">337</a></span><span class="t">    <span class="nam">new</span><span class="op">.</span><span class="nam">mkdir</span><span class="op">(</span><span class="nam">parents</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t338" href="#t338">338</a></span><span class="t">    <span class="nam">scan</span> <span class="op">=</span> <span class="nam">MagicMock</span><span class="op">(</span><span class="nam">return_value</span><span class="op">=</span><span class="nam">set</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t339" href="#t339">339</a></span><span class="t">    <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setattr</span><span class="op">(</span><span class="str">&quot;llm_prompts.home._databases&quot;</span><span class="op">,</span> <span class="nam">scan</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t340" href="#t340">340</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t341" href="#t341">341</a></span><span class="t">    <span class="nam">home_module</span><span class="op">.</span><span class="nam">move_old_layout</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t342" href="#t342">342</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t343" href="#t343">343</a></span><span class="t">    <span class="nam">scan</span><span class="op">.</span><span class="nam">assert_not_called</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -417,7 +432,7 @@
             <a class="nav" href="z_26048fdcee74b2c6_test_plugin_load_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 14:25 +0000
+            created at 2026-12-16 14:50 +0000
         </p>
     </div>
 </footer>
