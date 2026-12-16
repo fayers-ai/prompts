@@ -40,6 +40,9 @@ const empty = () => new Text("", 0, 0);
 
 function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: string) => boolean, isOpen: (id: string) => boolean, onTrack: (context: ToolRenderContext) => void, summaryOf: (id: string, theme: Theme) => Component | undefined): ToolRenderers {
 	let row: { id: string; isError: boolean } | undefined;
+	// The base renderer reuses its last component, so it only gets back one it made.
+	const made: { call?: Component; result?: Component } = {};
+	const asBase = (context: ToolRenderContext, kind: "call" | "result"): ToolRenderContext => ({ ...context, lastComponent: made[kind] });
 	const hidden = () => !!row && !row.isError && isHidden(row.id);
 	const track = (context: ToolRenderContext) => {
 		const first = !row;
@@ -59,7 +62,8 @@ function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: st
 			if (hide) return summary ?? empty();
 			// pi draws its default call line when renderCall throws.
 			if (!base?.renderCall) throw new Error("no call renderer");
-			const call = base.renderCall(args, theme, context);
+			const call = base.renderCall(args, theme, asBase(context, "call"));
+			made.call = call;
 			if (!summary) return call;
 			// A container routes a click on the summary line to the summary, which toggles the whole run.
 			const row = new Container();
@@ -69,7 +73,9 @@ function collapsibleRenderers(base: ToolRenderers | undefined, isHidden: (id: st
 		},
 		renderResult(result, options, theme, context) {
 			if (track(context) || (!options.expanded && !isOpen(context.toolCallId) && !context.isError)) return empty();
-			return base?.renderResult?.(result, options, theme, context) ?? new Text(theme.fg("toolOutput", textOf(result.content as Block[])), 0, 0);
+			const drawn = base?.renderResult?.(result, options, theme, asBase(context, "result"));
+			made.result = drawn;
+			return drawn ?? new Text(theme.fg("toolOutput", textOf(result.content as Block[])), 0, 0);
 		},
 	};
 }
