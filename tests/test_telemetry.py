@@ -1047,7 +1047,11 @@ def _error(cause: BaseException | None = None, *, hide: bool = False) -> ValueEr
     ("failure", "listed", "service"),
     [
         (lambda *_, **__: mcp._post("http://x", "x", {}, {}), 1, "mcp"),
-        (lambda *_, **__: github_api.request("GET", "/x"), 2, "github"),
+        (
+            lambda *_, **__: github_api.request("GET", "/x"),
+            2,
+            github_api.__name__.split(".")[1],
+        ),
         (lambda *_, **__: mcp.pi_tool_name(None), 1, None),  # type: ignore[arg-type]
         (_error(_error(_error(_error(_error(_error()))))), 4, None),
         (_error(_error()), 2, None),

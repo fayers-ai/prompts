@@ -21,7 +21,7 @@ MAX_LISTED = 10
 def _merge_base(toplevel: Path, upstream: str) -> str:
     """Return the merge-base of HEAD and ``upstream``, else of the branch upstream or origin's default branch, "" where none resolves."""
     default = run_git(toplevel, "config", "init.defaultBranch").stdout.strip()
-    upstream_ref = "@{upstream}"  # ruff: ignore[missing-f-string-syntax]
+    upstream_ref = "@{upstream}"  # ruff: ignore[possibly-missing-f-string-prefix]
     for ref in (upstream, upstream_ref, f"origin/{default}"):
         base = run_git(toplevel, "merge-base", "HEAD", ref).stdout.strip()
         if base:
