@@ -9,11 +9,10 @@ roles: lead, reasoner, worker, surveyor, reviewer
 
 - Before `find`/`grep`/`ls` to locate a file, MUST check whether the context (a skill, a prior tool result, a known path pattern)
   or config (e.g. a build tool's output/cache/source directory) names or implies its directory, and search there first.
-  MUST NOT scan from `/` or another too-broad root when a narrower known start exists, nor widen the search before that place is checked.
+  MUST NOT scan from `/` or another too-broad root when a narrower start exists, nor widen the search before that is checked.
 - MUST write the simplest command that does the job. MUST NOT pass a flag that only repeats a default.
 - MUST NOT prepend command batches with `set -e`.
-- MUST NOT pipe a command with side effects (upload, submit, publish, push) into `| head`, `| tail` or `| grep`.
-  Redirect it to a `mktemp` path and read that file.
+- MUST NOT pipe a command with side effects (upload, submit, publish, push) into `| head`, `| tail` or `| grep`. Redirect it to a `mktemp` path and read that file.
 - MUST NOT filter a build or test runner's output with `| tail`, `| head` or `| grep`, nor redirect it to a log and filter that log in the same call.
   A hook runs such a call and adds a note naming the log. MUST then read the whole log where the filtered lines miss the cause.
   MUST run the runner bare and read its summary. If the output is too large, MAY redirect it
@@ -22,7 +21,7 @@ roles: lead, reasoner, worker, surveyor, reviewer
 - MUST NOT pass `-f` to `rm` - use `rm -r`.
 - MUST NOT kill processes by port (e.g. `kill $(lsof -ti:PORT)`) - MUST kill by specific PID.
 - MUST NOT delete a Docker volume (e.g. `docker compose down -v`) to reset state or clean test data.
-  MUST delete only the specific test records, or first confirm the volume is disposable (e.g. created fresh this session).
+  MUST delete only the test records, or first confirm the volume is disposable.
 - MUST NOT run a fixed `sleep` or poll in a loop{% if AGENT == "pi" %}, except a short-backoff retry loop of an MCP call inside one codemode
   script{% else %}, except the one background delegate timer `delegation.md` requires{% endif %}.{% if AGENT == "claude-code" and
   env_set("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE") %} MAY run a short-backoff retry loop of an MCP call inside one `REPL` script.{% endif +%}
