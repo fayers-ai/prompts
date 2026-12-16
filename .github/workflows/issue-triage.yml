@@ -56,7 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          TRIAGE_MODEL: meta-llama/llama-3.3-70b-instruct:free
+          TRIAGE_MODEL: google/gemma-4-31b-it:free
           TRIAGE_DRY_RUN: ${{ inputs.dry_run }}
           TRIAGE_FALLBACK_MODEL: openrouter/free
         run: pnpm exec node .github/scripts/triage-issues.js
