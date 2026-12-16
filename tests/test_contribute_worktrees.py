@@ -726,6 +726,34 @@ def test_update_says_when_main_has_no_copy_code_to_add_the_recorded_copies_next_
     assert "no copy-into-main code" not in capsys.readouterr().out
 
 
+def test_update_copies_each_source_at_once_and_prints_its_lines_in_config_order(
+    project: Project,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    other = project.add_tool("other")
+    configure_sources(project)
+    project.ready_worktree("feat/a", "feat: a")
+    project.worktree("feat/b", "feat: b", repo=other)
+    project.run("other", branch="feat/b")
+    project.run("other", ready="feat/b")
+    capsys.readouterr()
+    both_copying = threading.Barrier(2, timeout=10)
+    copy_recorded = contribute.copy_recorded
+
+    def copy_together(*args: Any) -> Any:
+        both_copying.wait()
+        return copy_recorded(*args)
+
+    monkeypatch.setattr(contribute, "copy_recorded", copy_together)
+
+    cli._pull_local_sources()
+
+    out = capsys.readouterr().out
+    assert project.main_subjects() == ["feat: a"]
+    assert out.index("[tool] feat/a") < out.index("[other] feat/b")
+
+
 def test_list_stops_on_a_held_lock(
     project: Project, capsys: pytest.CaptureFixture[str]
 ) -> None:

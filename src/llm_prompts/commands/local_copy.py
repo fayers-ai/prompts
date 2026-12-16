@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import io
 import subprocess
-from typing import TYPE_CHECKING, Any
+import sys
+import threading
+from typing import TYPE_CHECKING, Any, NamedTuple, TextIO
 
 from llm_prompts.common.exit_reason import Reason, error_kind
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
-    from pathlib import Path
-
     from llm_prompts.git.worktrees import WorktreeEntry
+    from pathlib import Path
+    from collections.abc import Callable, Collection
+
 
 from llm_prompts import cli
 
@@ -114,13 +117,81 @@ def _copy_recorded_into(
     return moved, failed, others + updated
 
 
+class _ThreadOutput:
+    """Write to ``stream``, or to the calling thread's buffer while it has one."""
+
+    def __init__(self, stream: TextIO) -> None:
+        self.stream = stream
+        self.local = threading.local()
+
+    def write(self, text: str) -> int:
+        if (buffer := getattr(self.local, "buffer", None)) is None:
+            return self.stream.write(text)
+        buffer.write(text)
+        return len(text)
+
+    def flush(self) -> None:
+        self.stream.flush()
+
+    def isatty(self) -> bool:
+        return self.stream.isatty()
+
+    def captured[T](self, step: Callable[[], T]) -> tuple[T, str]:
+        """Run ``step`` and return its result with what it printed on this thread."""
+        self.local.buffer = io.StringIO()
+        try:
+            return step(), self.local.buffer.getvalue()
+        finally:
+            del self.local.buffer
+
+
+class _SourceSteps(NamedTuple):
+    pull: _PullOutcome
+    moved: bool = False
+    copy_failed: Reason | None = None
+    entries: list[WorktreeEntry] | None = None
+
+
+def _source_steps(
+    tool: dict[str, Any],
+    recorded: dict[str, Path],
+    local: dict[str, Path],
+    entries: list[WorktreeEntry],
+) -> _SourceSteps:
+    """Pull one source, copy its ready worktrees into its main, then warn about its unrecorded branches."""
+    from llm_prompts.github.contribute import first_stderr_line, unrecorded_warning
+
+    name, test = str(tool.get("name", "")), str(tool.get("test", ""))
+    outcome = cli._pull_one_local_source(
+        name, str(tool.get("source", "")), test, str(tool.get("ref", ""))
+    )
+    if outcome.failed:
+        return _SourceSteps(outcome)
+    steps = _SourceSteps(outcome)
+    if name in recorded:
+        moved, copy_failed, entries = _copy_recorded_into(
+            name, recorded[name], entries, test
+        )
+        steps = _SourceSteps(outcome, moved, copy_failed, entries)
+    if name in local:
+        try:
+            warning = unrecorded_warning(local[name], entries)
+        except subprocess.CalledProcessError as error:
+            warning = f"unrecorded branches not checked ({first_stderr_line(error)})"
+        if warning is not None:
+            print(f"[{name}] {warning}")
+    return steps
+
+
 def _pull_and_copy(
     tools: list[dict[str, Any]],
     entries: list[WorktreeEntry],
     failed: dict[str, Reason],
     kinds: dict[str, str],
 ) -> tuple[set[str], list[WorktreeEntry]]:
-    """Pull every local source, then copy ready worktrees into each main that pulled cleanly.
+    """Pull every local source, then copy ready worktrees into each main that pulled cleanly, one thread per source.
+
+    Each source's lines print together, in config order.
 
     Args:
         tools: The configured tool sources.
@@ -133,7 +204,7 @@ def _pull_and_copy(
     """
     from functools import partial
 
-    from llm_prompts.github.contribute import first_stderr_line, unrecorded_warning
+    from llm_prompts.github.contribute import _repo_key
     from llm_prompts.pi.cleanup.herdsman import remove_stale_herdsman_dirs
     from llm_prompts.tools.setup import _run_parallel_ordered
 
@@ -143,46 +214,41 @@ def _pull_and_copy(
         if (blocker := _copy_blocker(repo)) is not None:
             print(f"[{name}] {blocker}")
             failed[name] = "copy_blocked"
-    tools = [tool for tool in tools if tool.get("name") not in failed]
-    tests = {str(tool.get("name", "")): str(tool.get("test", "")) for tool in tools}
-    pulls: list[Callable[[], _PullOutcome]] = [
-        partial(
-            cli._pull_one_local_source,
-            str(tool.get("name", "")),
-            str(tool.get("source", "")),
-            str(tool.get("test", "")),
-            str(tool.get("ref", "")),
+    output = _ThreadOutput(sys.stdout)
+    sys.stdout = output
+    try:
+        results = _run_parallel_ordered(
+            [
+                partial(
+                    output.captured,
+                    partial(_source_steps, tool, recorded, local, entries),
+                )
+                for tool in tools
+                if tool.get("name") not in failed
+            ]
         )
-        for tool in tools
-    ]
+    finally:
+        sys.stdout = output.stream
     changed: set[str] = set()
-    for outcome in _run_parallel_ordered(pulls):
+    for steps, printed in results:
+        outcome = steps.pull
         for line in outcome.messages:
             print(line)
-        if outcome.changed:
+        print(printed, end="")
+        if outcome.changed or steps.moved:
             changed.add(outcome.name)
         if outcome.failed:
             failed[outcome.name] = outcome.failed
             kinds[outcome.name] = error_kind(
                 outcome.failed, "\n".join(outcome.messages)
             )
-        elif outcome.name in recorded:
-            moved, copy_failed, entries = _copy_recorded_into(
-                outcome.name, recorded[outcome.name], entries, tests[outcome.name]
-            )
-            if copy_failed:
-                failed[outcome.name] = copy_failed
-            if moved:
-                changed.add(outcome.name)
-        if not outcome.failed and outcome.name in local:
-            try:
-                warning = unrecorded_warning(local[outcome.name], entries)
-            except subprocess.CalledProcessError as error:
-                warning = (
-                    f"unrecorded branches not checked ({first_stderr_line(error)})"
-                )
-            if warning is not None:
-                print(f"[{outcome.name}] {warning}")
+        if steps.copy_failed:
+            failed[outcome.name] = steps.copy_failed
+        if steps.entries is not None:
+            key = _repo_key(recorded[outcome.name])
+            entries = [e for e in entries if e.repo != key] + [
+                e for e in steps.entries if e.repo == key
+            ]
     return changed, entries
 
 
