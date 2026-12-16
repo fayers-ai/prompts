@@ -116,12 +116,17 @@ function lastUser(entries: Projected[]): number {
 	return user;
 }
 
-/** The index of the entry a rewind target keeps last, or undefined for an unknown target: `user` keeps the last user message with work after it and `turn` the one before it, or the last one where none is earlier. User messages from extensions count too, as session entries do not record who sent them. */
+/** The index of the entry a rewind target keeps last, or undefined for an unknown target: `user` keeps the last user message with work after it (else the compaction summary, else the first visible entry) and `turn` the one before it, or the last one where none is earlier. User messages from extensions count too, as session entries do not record who sent them. */
 function start(entries: Projected[], target: string): number | undefined {
 	const callId = resolve(entries, target);
 	if (callId) return boundary(entries, callId);
 	if (!RESERVED_NAMES.includes(target)) return;
-	const user = lastUser(entries);
+	let user = lastUser(entries);
+	if (user < 0 && target === "user") {
+		const visible = (entry: Projected) => entry.messages.length > 0;
+		user = entries.findIndex((entry) => visible(entry) && entry.sourceEntry.type === "compaction");
+		if (user < 0) user = entries.findIndex(visible);
+	}
 	const index = target === "user" || user < 0 ? user : lastVisible(entries, ["user"], user - 1);
 	return index < 0 ? (user < 0 ? undefined : user) : index;
 }
@@ -260,7 +265,7 @@ export default function (pi: ExtensionAPI) {
 		label: "Checkpoint",
 		executionMode: "sequential",
 		description:
-			"mark: remember this point and return its id (call alone, optional name). rewind (call alone): fold everything after `target` (a mark, default the latest, a tool call: `-N` for the Nth call back, `<tool>#<n>` for the nth call of that tool back, `call:<id>` for an exact call, or a built-in: `user` for the last user message, `turn` for the previous exchange, `fork:<name>` for the start of a fork) into `summary` (mode summary) or the raw tool results (mode raw). User messages and the text of replies already sent stay. Later marks and earlier folds inside that region are removed too. The summary must cover the marks and replaces earlier folds in the region, so it must keep their outcomes. The transcript tool still shows them. A raw fold keeps earlier folds' text. Rewinds in place on the same branch, unlike /tree. A rewind that costs more in cache writes than it saves fails unless `force` is true.",
+			"mark: remember this point and return its id (call alone, optional name). rewind (call alone): fold everything after `target` (a mark, default the latest, a tool call: `-N` for the Nth call back, `<tool>#<n>` for the nth call of that tool back, `call:<id>` for an exact call, or a built-in: `user` for the last user message (else the compaction summary or first entry), `turn` for the previous exchange, `fork:<name>` for the start of a fork) into `summary` (mode summary) or the raw tool results (mode raw). User messages and the text of replies already sent stay. Later marks and earlier folds inside that region are removed too. The summary must cover the marks and replaces earlier folds in the region, so it must keep their outcomes. The transcript tool still shows them. A raw fold keeps earlier folds' text. Rewinds in place on the same branch, unlike /tree. A rewind that costs more in cache writes than it saves fails unless `force` is true.",
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("mark"), Type.Literal("rewind")]),
 			name: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_.-]{1,40}$" })),

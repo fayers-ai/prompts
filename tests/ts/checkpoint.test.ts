@@ -342,8 +342,18 @@ describe("rewinding to a built-in target", () => {
 			/unknown checkpoint "fork:w9"\. Target a mark \(none yet\), `user` for the last user message, `turn` for the previous exchange, `fork:<name>` for the start of a fork \(fork:w1, fork:w2, fork:fork-ab12cd\), -N/,
 		);
 		const noUser = await load([call("a1", ["c1", "read", {}]), result("r1", "c1", "read", "x")]);
-		await assert.rejects(rewind(noUser.ext, noUser.ctx, "user"), /unknown checkpoint "user" \(no user message\)\. Target a mark \(none yet\), -N/);
-		await assert.rejects(rewind(noUser.ext, noUser.ctx, "turn"), /unknown checkpoint "turn" \(no user message\)\. Target a mark \(none yet\), -N/);
+		assert.equal((await rewind(noUser.ext, noUser.ctx, "user")).details.target, "user", "user falls back to the first visible entry");
+		const empty = await load([]);
+		await assert.rejects(rewind(empty.ext, empty.ctx, "user"), /unknown checkpoint "user" \(no user message\)\. Target a mark \(none yet\), -N/);
+		await assert.rejects(rewind(noUser.ext, noUser.ctx, "turn"), /unknown checkpoint "turn" \(no user message\)\. Target a mark \(none yet\), `user` for the last user message, -N/);
+	});
+
+	test("user with no visible user message falls back to the compaction summary, else the first visible entry", async () => {
+		const compaction = { id: "k0", type: "compaction", message: { role: "compactionSummary", content: "sum" } };
+		const entries = [entry("a0", { role: "assistant", content: [{ type: "text", text: "old" }] }), compaction, call("a1", ["c1", "read", {}]), result("r1", "c1", "read", "x"), call("a2", ["c2", "checkpoint", { action: "rewind" }])];
+		const { ext, ctx } = await load(entries);
+		const out = await ext.callTool("checkpoint", { action: "rewind", target: "user", summary: "S" }, ctx);
+		assert.equal(out.details.target, "user");
 	});
 
 	test("mark rejects the reserved names user and turn", async () => {
