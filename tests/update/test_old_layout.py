@@ -114,11 +114,11 @@ def test_the_old_memory_database_is_moved_by_migrate_db(
         "llm_prompts.benchmark.cell.audit.live_memory", lambda: (default, 1)
     )
 
-    with patch("shutil.which", return_value="/bin/mcp-memory"):
+    with patch("shutil.which", return_value="/bin/fai-memory"):
         assert cli._auto_migrate_memory_db(home_module.old_memory_source()) == {}
 
     assert fake_subprocess.commands == [
-        ["/bin/mcp-memory", "utils", "migrate-db", "--source", str(database)]
+        ["/bin/fai-memory", "utils", "migrate-db", "--source", str(database)]
     ]
 
 
@@ -274,7 +274,7 @@ def test_update_leaves_a_service_that_reads_another_homes_database(
 
     assert _update_memory(monkeypatch) is None
 
-    assert not [c for c in fake_subprocess.commands if c[0] == "/bin/mcp-memory"]
+    assert not [c for c in fake_subprocess.commands if c[0] == "/bin/fai-memory"]
     assert str(foreign) in capsys.readouterr().err
 
 
@@ -299,7 +299,7 @@ def test_update_leaves_a_service_that_sets_its_environment_elsewhere(
 
     assert _update_memory(monkeypatch) is None
 
-    assert not [c for c in fake_subprocess.commands if c[0] == "/bin/mcp-memory"]
+    assert not [c for c in fake_subprocess.commands if c[0] == "/bin/fai-memory"]
 
 
 def test_update_exits_partial_when_the_memory_database_move_fails(
@@ -307,7 +307,7 @@ def test_update_exits_partial_when_the_memory_database_move_fails(
     fake_subprocess: FakeSubprocess,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fake_subprocess.on("/bin/mcp-memory", "utils", "migrate-db", returncode=1)
+    fake_subprocess.on("/bin/fai-memory", "utils", "migrate-db", returncode=1)
 
     assert _update_memory(monkeypatch) == cli.PARTIAL_UPDATE_EXIT
 
@@ -316,13 +316,13 @@ def test_update_exits_partial_when_the_memory_database_move_fails(
 def test_a_failed_move_of_the_old_memory_database_is_reported(
     isolated_home: Path, fake_subprocess: FakeSubprocess, returncode: int
 ) -> None:
-    fake_subprocess.on("/bin/mcp-memory", "utils", "migrate-db", returncode=returncode)
+    fake_subprocess.on("/bin/fai-memory", "utils", "migrate-db", returncode=returncode)
 
-    with patch("shutil.which", return_value="/bin/mcp-memory"):
+    with patch("shutil.which", return_value="/bin/fai-memory"):
         assert cli._auto_migrate_memory_db(["--source", "old.db"]) == {
             "mcp-memory": ["memory_move_failed", "memory_move_failed"]
         }
 
     assert fake_subprocess.commands == [
-        ["/bin/mcp-memory", "utils", "migrate-db", "--source", "old.db"]
+        ["/bin/fai-memory", "utils", "migrate-db", "--source", "old.db"]
     ]

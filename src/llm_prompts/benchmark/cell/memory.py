@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -169,7 +170,10 @@ def start(
     spawn_env = {**env, **handle.env()}
     with (home / "memory.log").open("wb") as log:
         process = subprocess.Popen(
-            ["mcp-memory"], env=spawn_env, stdout=log, stderr=subprocess.STDOUT
+            [(shutil.which("fai-memory") and "fai-memory") or "mcp-memory"],
+            env=spawn_env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
     try:
         _wait_until_listening(port, process)

@@ -8,7 +8,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any
 
-from llm_prompts.install import user_binary
+from llm_prompts.install import memory_binary
 from llm_prompts.tools.setup import (
     _CHANGELOG_PREFIX,
     _UPDATE_INSTRUCTION,
@@ -180,7 +180,7 @@ def _auto_migrate_memory_db(source: Sequence[str] = ()) -> dict[str, list[str]]:
     Returns:
         The held entry of mcp-memory where moving the database failed, else none.
     """
-    if binary := user_binary("mcp-memory"):
+    if binary := memory_binary():
         result = subprocess.run(
             [binary, "utils", "migrate-db", *source],
             check=False,
@@ -266,7 +266,7 @@ def _standalone_tool_envs() -> set[str]:
 
 def _flush_memory_telemetry() -> None:
     """Ask the running mcp-memory server to send its pending usage telemetry."""
-    if binary := shutil.which("mcp-memory"):
+    if binary := shutil.which("fai-memory") or shutil.which("mcp-memory"):
         try:
             result = subprocess.run(
                 [binary, "utils", "telemetry-flush"],

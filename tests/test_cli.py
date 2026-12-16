@@ -1718,7 +1718,7 @@ class TestRestartMemoryService:
         with patch("shutil.which", return_value="/usr/local/bin/mcp-memory"):
             restart_memory_service()
 
-        assert "mcp-memory restart" in capsys.readouterr().err
+        assert "fai-memory restart" in capsys.readouterr().err
 
     def test_an_unconfirmed_timed_out_restart_omits_the_manual_command(
         self,
@@ -1736,7 +1736,7 @@ class TestRestartMemoryService:
 
         err = capsys.readouterr().err
         assert "Could not confirm" in err
-        assert "mcp-memory restart" not in err
+        assert "fai-memory restart" not in err
 
     def test_prints_nothing_itself(
         self, fake_subprocess: FakeSubprocess, capsys: pytest.CaptureFixture[str]
@@ -1752,6 +1752,18 @@ class TestRestartMemoryService:
         venv_and_user_bins: tuple[Path, Path],
     ) -> None:
         _, user_bin = venv_and_user_bins
+
+        restart_memory_service()
+
+        assert fake_subprocess.commands == [[str(user_bin / "fai-memory"), "restart"]]
+
+    def test_an_install_without_fai_memory_restarts_via_mcp_memory(
+        self,
+        fake_subprocess: FakeSubprocess,
+        venv_and_user_bins: tuple[Path, Path],
+    ) -> None:
+        _, user_bin = venv_and_user_bins
+        (user_bin / "fai-memory").unlink()
 
         restart_memory_service()
 
@@ -1846,7 +1858,7 @@ class TestRestartMemoryService:
             server.shutdown()
 
         assert answered.is_set()
-        assert "mcp-memory restart" not in capsys.readouterr().err
+        assert "fai-memory restart" not in capsys.readouterr().err
 
     @pytest.mark.parametrize(
         "url",

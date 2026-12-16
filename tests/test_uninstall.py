@@ -223,7 +223,7 @@ def companion_tools(
     fake_subprocess: FakeSubprocess, real_teardown: None
 ) -> Iterator[FakeSubprocess]:
     """Route the `fai-hooks` and `mcp-memory` calls to fake_subprocess, with a scoped memory teardown."""
-    fake_subprocess.on("mcp-memory", "teardown", "--help", stdout=_TEARDOWN_HELP)
+    fake_subprocess.on("fai-memory", "teardown", "--help", stdout=_TEARDOWN_HELP)
     with patch("llm_prompts.install.user_binary", side_effect=lambda name: name):
         yield fake_subprocess
 
@@ -265,7 +265,7 @@ class TestUninstallCompanionTools:
             f"fai-hooks uninstall kiro {configs[0]}",
             f"fai-hooks uninstall kiro {configs[1]}",
             (
-                "mcp-memory teardown --agent claude-code --agent kiro"
+                "fai-memory teardown --agent claude-code --agent kiro"
                 f" --kiro-agent-config {configs[0]} --kiro-agent-config {configs[1]}"
             ),
         ]
@@ -278,7 +278,7 @@ class TestUninstallCompanionTools:
         uninstall(None)
 
         assert _teardown_calls(companion_tools)[-1] == (
-            "mcp-memory teardown --agent claude-code --keep-service"
+            "fai-memory teardown --agent claude-code --keep-service"
         )
 
     def test_keeps_the_service_while_a_memory_agent_stays_installed(
@@ -290,7 +290,7 @@ class TestUninstallCompanionTools:
 
         assert _teardown_calls(companion_tools) == [
             "fai-hooks uninstall claude-code",
-            "mcp-memory teardown --agent claude-code --keep-service",
+            "fai-memory teardown --agent claude-code --keep-service",
         ]
 
     def test_runs_the_pi_hook_teardown_against_the_pi_agent_dir(
@@ -311,7 +311,7 @@ class TestUninstallCompanionTools:
         self, companion_tools: FakeSubprocess
     ) -> None:
         companion_tools.on(
-            "mcp-memory",
+            "fai-memory",
             "teardown",
             "--help",
             stdout=["--kiro-agent-config --agents --keep-services", _TEARDOWN_HELP],
@@ -324,13 +324,13 @@ class TestUninstallCompanionTools:
 
         mock_log.assert_any_call(
             "warn",
-            "mcp-memory teardown lacks --agent, --keep-service, skipped it. Update"
-            " mcp-memory, then run `mcp-memory teardown --agent claude-code"
+            "fai-memory teardown lacks --agent, --keep-service, skipped it. Update"
+            " fai-memory, then run `fai-memory teardown --agent claude-code"
             " --keep-service`.",
         )
         assert _teardown_calls(companion_tools) == [
             "fai-hooks uninstall claude-code",
-            "mcp-memory teardown --agent claude-code --keep-service",
+            "fai-memory teardown --agent claude-code --keep-service",
         ]
 
     def test_reports_a_failing_teardown(self, companion_tools: FakeSubprocess) -> None:
@@ -349,7 +349,7 @@ class TestUninstallCompanionTools:
         self, companion_tools: FakeSubprocess
     ) -> None:
         companion_tools.on("fai-hooks", returncode=2)
-        companion_tools.on("mcp-memory", "teardown", "--help", returncode=2)
+        companion_tools.on("fai-memory", "teardown", "--help", returncode=2)
         _install_memory(False, "claude-code")
 
         with patch("llm_prompts.install.log") as mock_log:
@@ -358,8 +358,8 @@ class TestUninstallCompanionTools:
         assert _teardown_calls(companion_tools) == []
         mock_log.assert_any_call(
             "warn",
-            "mcp-memory has no `teardown` command, skipped it. Update mcp-memory,"
-            " then run `mcp-memory teardown --agent claude-code`.",
+            "fai-memory has no `teardown` command, skipped it. Update fai-memory,"
+            " then run `fai-memory teardown --agent claude-code`.",
         )
 
     def test_skips_missing_tools(
