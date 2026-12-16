@@ -203,6 +203,12 @@
 | src/llm\_prompts/guards/gate.py                                          |       58 |        2 |     97% |     45-46 |
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
+| src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262, 264 |
+| src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
+| src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
+| src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
+| src/llm\_prompts/guards/nudges/turns.py                                  |       32 |        4 |     88% | 68-71, 83 |
 | src/llm\_prompts/guards/options.py                                       |       37 |        3 |     92% |34, 37, 41 |
 | src/llm\_prompts/guards/pr/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/pr/contribute.py                                 |       85 |        0 |    100% |           |
@@ -230,6 +236,10 @@
 | src/llm\_prompts/guards/shell/external\_repo.py                          |      190 |        6 |     97% |103, 138, 174, 347, 421-422 |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell\_rules.py                                  |      163 |        7 |     96% |134, 190, 200-201, 222-223, 300 |
+| src/llm\_prompts/guards/tools/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/tools/skill\_guard.py                            |       89 |       12 |     87% |114, 119-120, 204-216, 247 |
+| src/llm\_prompts/guards/tools/tool\_guards.py                            |      102 |       44 |     57% |57-58, 86-89, 104-109, 136-157, 174, 186, 191-197, 206-207, 223, 244-260, 282 |
+| src/llm\_prompts/guards/tools/tool\_usage.py                             |       75 |        2 |     97% |    49, 63 |
 | src/llm\_prompts/guards/worktree/\_\_init\_\_.py                         |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/worktree/agent\_worktree.py                      |       33 |        1 |     97% |        29 |
 | src/llm\_prompts/guards/worktree/checkout\_lock.py                       |      130 |        8 |     94% |87-88, 161, 173, 176, 195-196, 201 |
@@ -419,6 +429,12 @@
 | tests/guards/e2e/test\_skill\_gates.py                                   |       46 |        0 |    100% |           |
 | tests/guards/edits/test\_pi\_edit\_gates.py                              |       41 |        0 |    100% |           |
 | tests/guards/names/test\_publish.py                                      |       88 |        1 |     99% |        24 |
+| tests/guards/nudges/nudge\_support.py                                    |       43 |       13 |     70% |37, 40-43, 48-52, 55-56, 79, 98, 107 |
+| tests/guards/nudges/test\_nudge\_plugins\_ship.py                        |        9 |        0 |    100% |           |
+| tests/guards/nudges/test\_persistence\_note.py                           |       12 |        0 |    100% |           |
+| tests/guards/nudges/test\_plugins\_quiet\_delegates.py                   |       68 |        0 |    100% |           |
+| tests/guards/nudges/test\_plugins\_unasked\_question.py                  |       63 |        0 |    100% |           |
+| tests/guards/nudges/test\_turns.py                                       |       59 |        1 |     98% |        23 |
 | tests/guards/primary/test\_message.py                                    |       24 |        0 |    100% |           |
 | tests/guards/primary/test\_reset.py                                      |       51 |        0 |    100% |           |
 | tests/guards/test\_draft\_pr.py                                          |       29 |        0 |    100% |           |
@@ -429,6 +445,9 @@
 | tests/guards/test\_push\_order.py                                        |       64 |        0 |    100% |           |
 | tests/guards/test\_receipts.py                                           |       32 |        0 |    100% |           |
 | tests/guards/test\_skip.py                                               |       33 |        0 |    100% |           |
+| tests/guards/tools/test\_moved\_plugins\_ship.py                         |       10 |        0 |    100% |           |
+| tests/guards/tools/test\_skill\_guard.py                                 |      184 |        0 |    100% |           |
+| tests/guards/tools/test\_tool\_usage.py                                  |       78 |        0 |    100% |           |
 | tests/guards/undraft/test\_push.py                                       |       32 |        0 |    100% |           |
 | tests/guards/worktree/test\_agent\_worktree.py                           |       55 |        0 |    100% |           |
 | tests/guards/worktree/test\_checkout\_lock.py                            |      120 |        0 |    100% |           |
@@ -599,7 +618,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **62569** | **1363** | **98%** |           |
+| **TOTAL**                                                                | **63640** | **1521** | **98%** |           |
 
 
 ## Setup coverage badge
