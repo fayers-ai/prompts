@@ -1380,3 +1380,12 @@ PI_FORK_DEFAULTS = {
     "compactTokens": 300000,
 }
 """The ``forks.json`` values of the ``[context]`` and ``[tuning]`` defaults, the bytes-per-token ratio and the compaction limits."""
+
+
+@pytest.fixture
+def agent_comment_prefix() -> None:
+    """Set `work.comment_prefix` to `[LLM]`, which the watch tests' agent notes use."""
+    from llm_prompts.tools.setup import config_path
+
+    config_path().parent.mkdir(parents=True, exist_ok=True)
+    config_path().write_text('[work]\ncomment_prefix = "[LLM]"\n', encoding="utf-8")

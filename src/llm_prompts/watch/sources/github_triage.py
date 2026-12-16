@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from http import HTTPStatus
 from typing import Any, ClassVar, Self
 
+from ...config.settings import configured
 from ...git.network import run_with_retries
 from ..core.source import Fields, WatchError
 from .rest import conditional_get
@@ -35,7 +36,6 @@ query($owner: String!, $name: String!) {
 """
 THREAD_COMMENTS = "reviewThreads(first: 50) { nodes { comments(first: 1) { nodes { author { login } body } } } }"
 MAX_AGE = 900.0
-LLM_PREFIX = "[LLM]"
 ADDRESSED = "\u2705 addressed:"
 TO_REVIEW = "\U0001f440 to review:"
 DECISIVE_STATES = {"APPROVED", "CHANGES_REQUESTED"}
@@ -45,7 +45,8 @@ ISSUES_PATH = "repos/{repo}/issues?state=open&per_page=100"
 
 
 def is_llm(item: dict[str, Any]) -> bool:
-    return bool(item["body"].startswith(LLM_PREFIX))
+    prefix = str(configured("work.comment_prefix")).strip()
+    return bool(prefix) and item["body"].startswith(prefix)
 
 
 def is_expected(comment: dict[str, Any], owner: str, approval: str | None) -> bool:
@@ -63,7 +64,7 @@ def is_expected(comment: dict[str, Any], owner: str, approval: str | None) -> bo
 
 
 def _is_human(review: dict[str, Any]) -> bool:
-    """A review counts when it has a non-[LLM] body or is an approval or change request."""
+    """A review counts when it has a body without the comment prefix or is an approval or change request."""
     body = review["body"].strip()
     return (bool(body) and not is_llm(review)) or review["state"] in DECISIVE_STATES
 

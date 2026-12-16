@@ -5,7 +5,8 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 - MUST open every PR as a draft until review is clean. MUST run `ready --undo` on an existing ready PR when work on it starts.
   MUST NOT request reviewers unasked.
 - MUST NOT rewrite an approved PR's commits. New work MUST get its own commit and PR.
-- MUST get different-model review and fix notes until re-review has none, reply to and resolve each addressed thread (start each reply with `[LLM]`, in its thread),
+- MUST get different-model review and fix notes until re-review has none, reply to and resolve each addressed thread in its thread
+  {{ ("(start each reply with `" ~ setting("work.comment_prefix") | trim ~ "`)") if setting("work.comment_prefix") }},
   then MUST run `contribute ready --tool NAME N --tier TIER` without waiting for CI. It sets squash auto-merge and `review:<tier>`.
   It refuses failed CI, `blocked*` labels but `blocked:dependencies`, and open threads the repo requires resolved. MUST NOT use `--admin`.
   What each tier needs: <{{ ci_url() }}#blocked-prs>.
