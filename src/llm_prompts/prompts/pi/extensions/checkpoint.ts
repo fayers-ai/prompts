@@ -32,6 +32,38 @@ const STARTED_FORK = /(?:^|[\s"'[,])(?:started|queued|waiting) (?:fork|cold work
 const FOLD_HEADER = /^\[checkpoint (?:summary|raw) to "[^"]*"\]/;
 const FOLD_TYPE = "checkpoint-fold";
 
+const FAST_EDITS = Symbol.for("llm-prompts.fast-context-edits");
+const BRANCH_IDS = Symbol.for("llm-prompts.context-edit-branch-ids");
+type EditManager = { leafId?: string | null; byId?: Map<string, { id: string; parentId?: string | null }>; getBranch(fromId?: string): unknown[]; appendContextEdit(targetId: string, replacement: unknown): string; [BRANCH_IDS]?: { leaf: string; ids: Set<string> } };
+
+/** Makes appendContextEdit check its target against a branch id set that grows from the last leaf, so a rewind's edits cost time by edit count, not edit count times branch length. Pi core walks the whole branch on each edit. */
+function fastContextEdits(manager: object): void {
+	const proto = Object.getPrototypeOf(manager) as Partial<EditManager> & { [FAST_EDITS]?: true };
+	const { appendContextEdit: original, getBranch } = proto;
+	if (proto === Object.prototype || proto[FAST_EDITS] || typeof original !== "function" || typeof getBranch !== "function") return;
+	proto[FAST_EDITS] = true;
+	proto.appendContextEdit = function (this: EditManager, targetId: string, replacement: unknown) {
+		if (!(this.byId instanceof Map) || !this.leafId || Object.hasOwn(this, "getBranch")) return original.call(this, targetId, replacement);
+		const cached = this[BRANCH_IDS];
+		const added: string[] = [];
+		let current = this.byId.get(this.leafId);
+		while (current && current.id !== cached?.leaf) {
+			added.push(current.id);
+			current = current.parentId ? this.byId.get(current.parentId) : undefined;
+		}
+		const ids = current && cached ? cached.ids : new Set<string>();
+		for (const id of added) ids.add(id);
+		this[BRANCH_IDS] = { leaf: this.leafId, ids };
+		const target = this.byId.get(targetId);
+		this.getBranch = (fromId?: string) => (fromId === undefined ? (target && ids.has(targetId) ? [target] : []) : getBranch.call(this, fromId));
+		try {
+			return original.call(this, targetId, replacement);
+		} finally {
+			delete (this as Partial<EditManager>).getBranch;
+		}
+	};
+}
+
 const text = (content: Message["content"]): string =>
 	typeof content === "string" ? content : (content ?? []).map((block) => block.text ?? "").join("\n");
 
@@ -322,6 +354,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("turn_end", (event, ctx) => {
+		fastContextEdits(ctx.sessionManager);
 		const results = event.toolResults as unknown as Message[];
 		const index = results.findIndex((result) => isCheckpointResult(result, "rewind") && !result.isError);
 		if (index < 0) return;
