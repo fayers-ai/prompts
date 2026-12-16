@@ -146,12 +146,27 @@ def test_linux_sandbox_shows_every_cell_at_the_same_path(
     assert first.env["HOME"] == second.env["HOME"] == str(paths.cell_mount() / "home")
 
 
+def _wait_if_late(
+    fake_agent: FakeAgent, name: str, later_started: threading.Barrier
+) -> None:
+    """Hold a turn that started after the first three until both of them have started."""
+    starts = [cell for kind, cell in fake_agent.events if kind == "start"]
+    if starts.index(f"a-claude-{name}-0") >= 3:
+        later_started.wait()
+
+
 def test_first_turns_start_one_at_a_time_until_the_sequential_limit(
     go: Go, fake_agent: FakeAgent
 ) -> None:
     names = ("a", "b", "c", "d", "e")
+    later_started = threading.Barrier(2, timeout=30)
     for name in names:
-        fake_agent.script(name, trace=trace(), reply_delay=0.1)
+        fake_agent.script(
+            name,
+            trace=trace(),
+            reply_delay=0.1,
+            before_reply=partial(_wait_if_late, fake_agent, name, later_started),
+        )
 
     scheduler.run(go.cells(*names), len(names), DEFAULT_MODELS, go.run_dir, False)
 

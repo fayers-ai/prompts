@@ -168,6 +168,7 @@ class _Script:
     earlier: tuple[Trace, ...] = ()
     raises: BaseException | None = None
     reply_delay: float = 0.0
+    before_reply: Callable[[], None] | None = None
     files: Mapping[str, str] = field(default_factory=dict)
     replies: bool = True
     reply_usage: Tokens = field(default_factory=Tokens)
@@ -217,6 +218,8 @@ class FakeAgent:
         if on_tool:
             on_tool("Bash")
         time.sleep(script.reply_delay)
+        if script.before_reply:
+            script.before_reply()
         if on_reply and script.replies:
             self.events.append(("reply", prepared.cell.id))
             on_reply(script.reply_usage)
