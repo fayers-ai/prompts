@@ -21,6 +21,8 @@ ISSUE = "repos/o/r/issues/5"
 COMMENTS = f"{ISSUE}/comments?per_page=100"
 TIMELINE = f"{ISSUE}/timeline?per_page=100"
 
+pytestmark = pytest.mark.usefixtures("agent_comment_prefix")
+
 
 @pytest.fixture
 def github(fake_subprocess: FakeSubprocess) -> FakeGithub:

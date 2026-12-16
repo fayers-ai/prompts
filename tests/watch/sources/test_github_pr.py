@@ -21,7 +21,10 @@ from llm_prompts.watch.sources.github_pr import GithubPrDiscovery, GithubPrSourc
 from llm_prompts.watch.sources.rest import now
 
 
-pytestmark = [pytest.mark.usefixtures("no_open_threads"), pytest.mark.platform_specific]
+pytestmark = [
+    pytest.mark.usefixtures("no_open_threads", "agent_comment_prefix"),
+    pytest.mark.platform_specific,
+]
 
 
 @pytest.fixture

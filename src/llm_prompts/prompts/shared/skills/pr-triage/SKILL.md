@@ -9,6 +9,8 @@ description: List open pull requests that are ready and have no unresolved revie
 - MUST NOT reword, reorder or filter the output.
 - The command excludes draft PRs and PRs with an unresolved review thread.
 - MUST answer a review comment in its thread, per the review-replies rule.
-- The command ignores reviews and comments starting with `[LLM]`.
+{% if setting("work.comment_prefix") %}
+- The command ignores reviews and comments starting with `{{ setting("work.comment_prefix") | trim }}`.
+{% endif %}
 - `✅ addressed:` - you authored a review or thread and every thread is resolved.
 - `👀 to review:` - you have not reviewed it.
