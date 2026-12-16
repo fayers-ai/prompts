@@ -58,12 +58,16 @@ test("tool rows fold into one summary above them when the next message appears, 
 	assert.equal(think(), "");
 	first.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
 	assert.equal(think(), "pondering");
-	const open = lines(rowOf(ext, ui, "1"));
+	const openRow = rowOf(ext, ui, "1");
+	const open = lines(openRow);
 	assert.match(open[0], /^\u25be 2 tools/);
 	assert.deepEqual(open.slice(1, 2), ["  bash, read"]);
 	assert.equal(open[2], "bash ls");
-	first.handleMouse({ type: "click", button: "left", x: 0, y: 0 });
+	const click = (y: number) => openRow.handleMouse?.({ type: "click", button: "left", x: 0, y, width: 80, height: open.length });
+	assert.equal(click(2), undefined);
+	assert.ok(click(0));
 	assert.equal(think(), "");
+	assert.deepEqual(lines(rowOf(ext, ui, "2")), []);
 });
 
 test("a user message also folds the rows before it, and the leftover run folds when the agent settles", async () => {
