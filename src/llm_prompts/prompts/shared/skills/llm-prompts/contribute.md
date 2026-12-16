@@ -2,7 +2,7 @@
 
 Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUEST_TEMPLATE.md`, never another repo's.
 
-- MUST open every PR as a draft until review is clean, and make a ready PR a draft before pushing to it (`sync --apply` does, else `ready --undo`).
+- MUST open every PR as a draft until review is clean. MUST run `ready --undo` on an existing ready PR when work on it starts.
   MUST NOT request reviewers unasked.
 - MUST NOT rewrite an approved PR's commits. New work MUST get its own commit and PR.
 - MUST get different-model review and fix notes until re-review has none, reply to and resolve each addressed thread (start each reply with `[LLM]`),
