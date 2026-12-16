@@ -198,8 +198,8 @@ importers:
         specifier: ^1.8.0
         version: 1.10.0
       '@gotgenes/pi-permission-system':
-        specifier: 51.1.1
-        version: 51.1.1(@earendil-works/pi-coding-agent@1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.1)(zod@4.6.7))(@earendil-works/pi-tui@1.10.0)
+        specifier: 52.1.0
+        version: 52.1.0(@earendil-works/pi-coding-agent@1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.1)(zod@4.6.7))(@earendil-works/pi-tui@1.10.0)
       '@types/node':
         specifier: ^26.0.0
         version: 26.6.12
@@ -423,8 +423,8 @@ packages:
       '@modelcontextprotocol/sdk':
         optional: true
 
-  '@gotgenes/pi-permission-system@51.1.1':
-    resolution: {integrity: sha512-EKim34KtOuFRWYRHPSKgAJsp+ZJa+0ETyLJaIbeZAnG5uNPhVEK0B+LXmxPSqalpUAlWVY+VBc6SyGL5pobY1w==}
+  '@gotgenes/pi-permission-system@52.1.0':
+    resolution: {integrity: sha512-CEdRTs+hud7+dbvfsS/bLp4zih95L4Neg0oHB5za28XZM5CpMgt/QLqh8yaxYdS9Q1+gGI42JKgFMJZFvstyuA==}
     engines: {node: '>=22'}
     peerDependencies:
       '@earendil-works/pi-coding-agent': '>=1.0.0'
@@ -1737,7 +1737,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@gotgenes/pi-permission-system@51.1.1(@earendil-works/pi-coding-agent@1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.1)(zod@4.6.7))(@earendil-works/pi-tui@1.10.0)':
+  '@gotgenes/pi-permission-system@52.1.0(@earendil-works/pi-coding-agent@1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.1)(zod@4.6.7))(@earendil-works/pi-tui@1.10.0)':
     dependencies:
       '@earendil-works/pi-coding-agent': 1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-tui': 1.10.0
