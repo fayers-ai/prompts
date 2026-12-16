@@ -25,7 +25,14 @@ from .landed import fetch_base, stale_main_warning
 from .prs import pr_states
 from .record import _repo_key
 from .sync_cleanup import _SyncCleanup
-from .tips import AmbiguousCopy, Tip, _is_commit, _main_rows, _squash_landed, _tips
+from .tips import (
+    AmbiguousCopy,
+    Tip,
+    _is_commit,
+    _main_rows,
+    _squash_landed_numbers,
+    _tips,
+)
 from .update import _print_warning
 
 
@@ -73,14 +80,15 @@ class _SyncCopy(_SyncCleanup):
 
     def landed_copies(self) -> list[str]:
         """Return the identity of each copy whose PR merged and whose squash is on the base main follows."""
-        return [
-            entry.copied
+        merged = [
+            entry
             for entry in filter(self.chosen, self.entries)
-            if entry.copied
-            and entry.pr is not None
-            and self.merged(entry)
-            and _squash_landed(self.repo, self.main_base, entry.pr)
+            if entry.copied and entry.pr is not None and self.merged(entry)
         ]
+        if not merged:
+            return []
+        landed = _squash_landed_numbers(self.repo, self.main_base)
+        return [entry.copied for entry in merged if entry.pr in landed and entry.copied]
 
     def copy_only(self) -> tuple[int, list[WorktreeEntry]]:
         """Copy the recorded worktrees, or only the ready ones when ``ready_only``, into main without touching a remote, a PR or a worktree."""
