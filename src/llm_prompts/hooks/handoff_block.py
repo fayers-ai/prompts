@@ -5,7 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from cline_hooks.core.plugin import HooksPlugin, hookimpl
-from cline_hooks.plugins.startup_blocks import StartupBlock
+
+from llm_prompts.guards.session.startup_blocks import StartupBlock
 
 _HANDOFF_FILE = "HANDOFF.md"
 

@@ -10,7 +10,8 @@ import sys
 
 from cline_hooks.core.plugin import HooksPlugin, hookimpl
 from cline_hooks.core.protocol import get_protocol
-from cline_hooks.plugins.startup_blocks import StartupBlock
+
+from llm_prompts.guards.session.startup_blocks import StartupBlock
 
 from ..render.manifest import read_manifest
 

@@ -3,15 +3,17 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from cline_hooks.core.protocol import get_protocol, set_protocol
+from cline_hooks.core.protocol import set_protocol
 from cline_hooks.core.vocabulary import CanonicalTool
 from cline_hooks.frontends.claude_code import ClaudeCodeProtocol
 from cline_hooks.frontends.codex import CodexProtocol
 from cline_hooks.frontends.kiro import KiroProtocol
 from cline_hooks.frontends.opencode import OpencodeProtocol
 from cline_hooks.frontends.pi import PiProtocol
-from nudge_support import StubTranscript
 import pytest
+from support.hooks.plugin_fixtures import (  # ruff: ignore[unused-import]
+    stub_transcript,
+)
 
 from llm_prompts.guards.nudges.nudges import NudgesPlugin
 
@@ -19,37 +21,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from cline_hooks.core.protocol import Protocol
+    from support.hooks.plugin_fixtures import (
+        StubTranscript,
+    )
 
     StubTranscriptT = Callable[..., StubTranscript]
 
 _LOGGER = logging.getLogger("test")
-
-
-@pytest.fixture
-def stub_transcript(monkeypatch: pytest.MonkeyPatch) -> Callable[..., StubTranscript]:
-    """Swap the active protocol's transcript reader for a scripted stub.
-
-    Returns:
-        A callable that installs the stub.
-    """
-
-    def install(
-        *,
-        tokens: int | None = None,
-        text: str = "",
-        subagent_tokens: int | None = None,
-        subagent_report_text: str = "",
-    ) -> StubTranscript:
-        stub = StubTranscript(
-            tokens=tokens,
-            text=text,
-            subagent_tokens=subagent_tokens,
-            subagent_report_text=subagent_report_text,
-        )
-        monkeypatch.setattr(type(get_protocol()), "transcript", stub)
-        return stub
-
-    return install
 
 
 _QUESTION = "I found two options. **Which one should I use?**\n"
