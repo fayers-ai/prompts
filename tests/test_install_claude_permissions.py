@@ -367,7 +367,7 @@ class TestInstallAndUninstall:
             )
             before = settings.read_text("utf-8")
             with patch(
-                "llm_prompts.install.write_text_atomic",
+                "llm_prompts.install.remove.teardown.write_text_atomic",
                 side_effect=OSError("ro"),
             ):
                 uninstall(["claude-code"])

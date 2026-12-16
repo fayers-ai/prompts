@@ -224,7 +224,9 @@ def companion_tools(
 ) -> Iterator[FakeSubprocess]:
     """Route the `fai-hooks` and `mcp-memory` calls to fake_subprocess, with a scoped memory teardown."""
     fake_subprocess.on("fai-memory", "teardown", "--help", stdout=_TEARDOWN_HELP)
-    with patch("llm_prompts.install.user_binary", side_effect=lambda name: name):
+    with patch(
+        "llm_prompts.install.remove.teardown.user_binary", side_effect=lambda name: name
+    ):
         yield fake_subprocess
 
 
@@ -318,7 +320,7 @@ class TestUninstallCompanionTools:
         )
         _install_memory(True, "claude-code")
 
-        with patch("llm_prompts.install.log") as mock_log:
+        with patch("llm_prompts.install.remove.teardown.log") as mock_log:
             uninstall(None)
         uninstall(None)
 
@@ -338,7 +340,7 @@ class TestUninstallCompanionTools:
         companion_tools.on("fai-hooks", "uninstall", "claude-code", "--help")
         write_manifest("claude-code", [])
 
-        with patch("llm_prompts.install.log") as mock_log:
+        with patch("llm_prompts.install.remove.teardown.log") as mock_log:
             uninstall(None)
 
         mock_log.assert_any_call(
@@ -352,7 +354,7 @@ class TestUninstallCompanionTools:
         companion_tools.on("fai-memory", "teardown", "--help", returncode=2)
         _install_memory(False, "claude-code")
 
-        with patch("llm_prompts.install.log") as mock_log:
+        with patch("llm_prompts.install.remove.teardown.log") as mock_log:
             uninstall(None)
 
         assert _teardown_calls(companion_tools) == []
@@ -367,7 +369,9 @@ class TestUninstallCompanionTools:
     ) -> None:
         write_manifest("claude-code", [])
 
-        with patch("llm_prompts.install.user_binary", return_value=None):
+        with patch(
+            "llm_prompts.install.remove.teardown.user_binary", return_value=None
+        ):
             uninstall(None)
 
         assert fake_subprocess.commands == []
