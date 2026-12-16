@@ -325,6 +325,9 @@ const wakeText = (event: string, ref: string) => {
 	return WAKE_TEXT[name]?.(detail.join(" "), ref);
 };
 
+/** `pinned` widened to every link of `links` where an open ask pins any of them, so one pinned ask covers all PRs of its work. */
+export const pinnedFor = (links: Link[], pinned: string[]): string[] => (links.some((link) => pinned.includes(link.ref)) ? [...pinned, ...links.map((link) => link.ref)] : pinned);
+
 /** The wake lines a read of `link` gives now (a `pr` event for a PR in `own`, the ask's links, gives none), whether any is urgent, and the fresh `user-approval` events held back to the next read. */
 const wakesOf = (link: Link, read: Read, pinned: string[], own: Link[]) => {
 	const fresh = link.events ? read.events.filter((event) => !link.events?.includes(event)) : [];

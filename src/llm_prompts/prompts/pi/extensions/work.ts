@@ -16,7 +16,7 @@ import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
-import { applyStates, checkLink, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
+import { applyStates, pinnedFor, checkLink, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
@@ -235,7 +235,7 @@ export default function (pi: ExtensionAPI) {
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 		const rows = readFile(file).rows;
 		const pinned = openAsks(branchOf(ctx.sessionManager) as never).flatMap((ask) => (ask.pr ? [ask.pr] : []));
-		const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states, tracked, pinned) }));
+		const applied = rows.map((row) => ({ key: row.key, ...applyStates(row.links ?? [], states, tracked, pinnedFor(row.links ?? [], pinned)) }));
 		const changed = applied.some((row) => row.changed);
 		const missed = force ? rows.flatMap(({ key, links = [] }) => links.filter((link) => !link.events && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)).map((link) => `${key}: could not read ${linkMarkdown(link)}`)) : [];
 		const woke = [...applied.flatMap(({ key, woke }) => woke.map((line) => `${key}: ${line}`)), ...missed].join(", ");

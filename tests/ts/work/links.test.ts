@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "vitest";
-import { applyStates, type Link, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
+import { applyStates, pinnedFor, type Link, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { forksAgentDir, tempDir, useEnv, waitForEntry } from "../helpers.ts";
 import { load, storedFile } from "./helpers.ts";
 
@@ -438,6 +438,14 @@ describe("work link approval wake", () => {
 		const { woke, urgent } = applyStates([link], read(["open", "user-approval abc1234"]), [], pinned);
 		assert.deepEqual(woke, []);
 		assert.equal(urgent, false);
+	});
+});
+
+describe("pinnedFor", () => {
+	test("one pinned PR covers every PR of the same work, and none of other work", () => {
+		const links: Link[] = [{ ref: "acme/widgets#5", kind: "pr" }, { ref: "acme/widgets#6", kind: "pr" }];
+		assert.ok(pinnedFor(links, ["acme/widgets#5"]).includes("acme/widgets#6"));
+		assert.deepEqual(pinnedFor(links, ["acme/widgets#9"]), ["acme/widgets#9"]);
 	});
 });
 
