@@ -761,6 +761,12 @@ def contribute_remote(fake_subprocess: FakeSubprocess) -> ContributeRemote:
 
 
 @pytest.fixture(autouse=True)
+def no_active_protocol(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start each test with no active hook protocol, so one an earlier test set cannot leak in."""
+    monkeypatch.setattr("cline_hooks.core.protocol._active_protocol", None)
+
+
+@pytest.fixture(autouse=True)
 def stub_ready_body_check(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
