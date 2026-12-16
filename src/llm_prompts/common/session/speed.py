@@ -15,13 +15,6 @@ _CLAUDE_TOOLS = (
 )
 _TOOLS = (*_SESSION_TOOLS, *_CLAUDE_TOOLS)
 _TOKEN_KINDS = ("input", "output", "cache_write")
-_FORK_TOOLS = ("fork", "fork_resume", "fork_steer", "fork_cancel")
-_SHELL_BINARIES = (
-    *("git", "gh", "uv", "just", "pnpm", "npm", "node", "python", "pytest", "ruff"),
-    *("fai-prompts", "llm-prompts", "rg", "grep", "find", "ls", "cat", "jq"),
-    *("sleep", "docker"),
-    *("make", "cargo", "go", "curl", "mkdir", "rm", "cp", "mv", "cd", "echo", "sed"),
-)
 _OTHER = "other"
 _MAX_WAIT_MS = 30 * 24 * 3600 * 1000
 _MAX_TOKENS = 10**12
@@ -69,18 +62,3 @@ def usage_properties(counts: dict[str, Any]) -> dict[str, Any]:
             if isinstance(tokens.get(kind), int) and _bounded(tokens[kind], _MAX_TOKENS)
         }
     return properties
-
-
-def speed_properties(stats: dict[str, Any]) -> dict[str, Any]:
-    """Return a session's token totals and seconds waited per tool and program."""
-    tool_ms: dict[str, float] = stats.get("toolMs") or {}
-    return {
-        "input_tokens": int(stats.get("inputTokens", 0)),
-        "output_tokens": int(stats.get("outputTokens", 0)),
-        "cache_write_tokens": int(stats.get("cacheWriteTokens", 0)),
-        "tool_wait_s": _wait_seconds(tool_ms, _TOOLS),
-        "shell_wait_s": _wait_seconds(stats.get("shellMs") or {}, _SHELL_BINARIES),
-        "fork_wait_s": round(
-            sum(ms for name, ms in tool_ms.items() if name in _FORK_TOOLS) / 1000, 2
-        ),
-    }
