@@ -6,7 +6,7 @@ import { test } from "vitest";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import { createAgentSession, createCodemodeExtension, DefaultResourceLoader, type ExtensionAPI, type ExtensionFactory, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import hideTools from "../../src/llm_prompts/prompts/pi/extensions/hide-tools.ts";
+import hideTools from "../../src/llm_prompts/prompts/pi/extensions/llm-prompts/hide-tools.ts";
 import { type BridgeConfig, readBridgeConfig, registerChildBridge, serveBridge } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts";
 import { ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { useEnv } from "./helpers.ts";

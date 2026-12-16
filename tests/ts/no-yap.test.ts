@@ -3,7 +3,7 @@ import { test } from "vitest";
 import { loadExtension } from "./helpers.ts";
 
 async function load() {
-	const ext = await loadExtension("no-yap");
+	const ext = await loadExtension("llm-prompts/no-yap");
 	const sent: object[] = [];
 	const branch = () => [...ext.pi.appended.map(([customType, data]) => ({ type: "custom", customType, data })), ...sent];
 	const ctx = ext.makeCtx({ sessionManager: { getBranch: branch } as any });
