@@ -119,7 +119,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
 | src/llm\_prompts/git/main\_sync.py                                       |      539 |       13 |     98% |252, 310-311, 323, 471-472, 557, 699-700, 877, 926-927, 1084 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -230,6 +230,11 @@
 | src/llm\_prompts/guards/shell/external\_repo.py                          |      190 |        6 |     97% |103, 138, 174, 347, 421-422 |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell\_rules.py                                  |      163 |        7 |     96% |134, 190, 200-201, 222-223, 300 |
+| src/llm\_prompts/guards/worktree/\_\_init\_\_.py                         |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/worktree/agent\_worktree.py                      |       33 |        1 |     97% |        29 |
+| src/llm\_prompts/guards/worktree/checkout\_lock.py                       |      130 |        8 |     94% |87-88, 161, 173, 176, 195-196, 201 |
+| src/llm\_prompts/guards/worktree/fixup\_guard.py                         |       58 |        3 |     95% | 59, 88-89 |
+| src/llm\_prompts/guards/worktree/fork\_guard.py                          |       41 |        2 |     95% |    44, 77 |
 | src/llm\_prompts/home.py                                                 |      168 |        9 |     95% |52, 188, 206, 221, 227, 324-325, 353, 373 |
 | src/llm\_prompts/hooks/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/gates/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
@@ -245,7 +250,7 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |26, 45, 51, 79 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2377 |      109 |     95% |265, 627, 759, 773, 777-778, 1075-1076, 1198, 1365-1367, 1419, 1422-1424, 1439, 1467, 1702, 1711-1713, 1755, 1767, 1779, 2064, 2079-2080, 2183-2184, 2258-2260, 2302, 2686-2693, 2699, 2795, 2852, 3171-3173, 3257, 3260, 3416-3431, 3441-3445, 3464-3471, 3524, 3621, 3634, 3649, 3661, 3813-3814, 3816-3817, 3869, 3873, 4011, 4281, 4333-4334, 4531, 4560, 4718, 4722-4729, 4777, 4782, 4967, 5122, 5185, 5194, 5214-5215, 5321-5323, 5449, 5536, 5538, 5986, 5990, 6006 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2379 |      109 |     95% |265, 627, 759, 773, 777-778, 1075-1076, 1198, 1365-1367, 1419, 1422-1424, 1439, 1467, 1702, 1711-1713, 1755, 1767, 1779, 2064, 2079-2080, 2183-2184, 2258-2260, 2302, 2686-2693, 2699, 2795, 2852, 3171-3173, 3257, 3260, 3416-3431, 3441-3445, 3464-3471, 3524, 3621, 3634, 3649, 3661, 3813-3814, 3816-3817, 3869, 3873, 4011, 4281, 4333-4334, 4531, 4560, 4718, 4722-4729, 4777, 4782, 4967, 5127, 5190, 5199, 5219-5220, 5326-5328, 5454, 5541, 5543, 5991, 5995, 6011 |
 | src/llm\_prompts/install/agent/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/agent/variants.py                               |      128 |        1 |     99% |       177 |
 | src/llm\_prompts/install/claude\_statusline.py                           |       51 |        0 |    100% |           |
@@ -339,8 +344,8 @@
 | src/llm\_prompts/watch/sources/pr/suites.py                              |       14 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/rest.py                                   |       98 |        5 |     95% |31-32, 71-72, 94 |
 | src/llm\_prompts/watcher\_sources.py                                     |       17 |        0 |    100% |           |
-| tests/affect/affected.py                                                 |       67 |       15 |     78% |49-58, 111, 163-169, 173 |
-| tests/affect/test\_affected.py                                           |       32 |        0 |    100% |           |
+| tests/affect/affected.py                                                 |       79 |       13 |     84% |61, 131, 183-192, 196 |
+| tests/affect/test\_affected.py                                           |       70 |        0 |    100% |           |
 | tests/benchmark/\_\_init\_\_.py                                          |        0 |        0 |    100% |           |
 | tests/benchmark/conftest.py                                              |      193 |        0 |    100% |           |
 | tests/benchmark/runner/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
@@ -425,6 +430,11 @@
 | tests/guards/test\_receipts.py                                           |       32 |        0 |    100% |           |
 | tests/guards/test\_skip.py                                               |       33 |        0 |    100% |           |
 | tests/guards/undraft/test\_push.py                                       |       32 |        0 |    100% |           |
+| tests/guards/worktree/test\_agent\_worktree.py                           |       55 |        0 |    100% |           |
+| tests/guards/worktree/test\_checkout\_lock.py                            |      120 |        0 |    100% |           |
+| tests/guards/worktree/test\_fixup\_guard.py                              |       80 |        0 |    100% |           |
+| tests/guards/worktree/test\_fork\_guard.py                               |       30 |        0 |    100% |           |
+| tests/guards/worktree/test\_worktree\_plugins\_ship.py                   |       11 |        0 |    100% |           |
 | tests/handoff/test\_install\_hc.py                                       |       48 |        0 |    100% |           |
 | tests/install/claude/test\_bad\_input.py                                 |       27 |        0 |    100% |           |
 | tests/install/overlay/test\_overlay\_find.py                             |        9 |        0 |    100% |           |
@@ -589,7 +599,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **61959** | **1353** | **98%** |           |
+| **TOTAL**                                                                | **62569** | **1363** | **98%** |           |
 
 
 ## Setup coverage badge

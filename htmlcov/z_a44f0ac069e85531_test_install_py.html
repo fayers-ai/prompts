@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_install_agents_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 23:46 +0000
+            created at 2026-12-16 00:36 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -1383,7 +1383,7 @@
     <p class="run"><span class="n"><a id="t1301" href="#t1301">1301</a></span><span class="t">        <span class="nam">try_install_hooks_claude_code</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1302" href="#t1302">1302</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1303" href="#t1303">1303</a></span><span class="t">        <span class="key">assert</span> <span class="nam">fake_subprocess</span><span class="op">.</span><span class="nam">commands</span> <span class="op">==</span> <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1304" href="#t1304">1304</a></span><span class="t">            <span class="op">[</span><span class="nam">str</span><span class="op">(</span><span class="nam">user_bin</span> <span class="op">/</span> <span class="str">&quot;cline-hook&quot;</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;install&quot;</span><span class="op">,</span> <span class="str">&quot;claude-code&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1304" href="#t1304">1304</a></span><span class="t">            <span class="op">[</span><span class="nam">str</span><span class="op">(</span><span class="nam">user_bin</span> <span class="op">/</span> <span class="str">&quot;fai-hooks&quot;</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;install&quot;</span><span class="op">,</span> <span class="str">&quot;claude-code&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1305" href="#t1305">1305</a></span><span class="t">        <span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1306" href="#t1306">1306</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1307" href="#t1307">1307</a></span><span class="t">    <span class="key">def</span> <span class="nam">test_memory_setup_runs_the_user_wide_binary_not_the_venv_one</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -1424,11 +1424,11 @@
     <p class="run"><span class="n"><a id="t1342" href="#t1342">1342</a></span><span class="t">        <span class="nam">venv_bin</span><span class="op">,</span> <span class="nam">user_bin</span> <span class="op">=</span> <span class="nam">venv_and_user_bins</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1343" href="#t1343">1343</a></span><span class="t">        <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setitem</span><span class="op">(</span><span class="nam">sys</span><span class="op">.</span><span class="nam">modules</span><span class="op">,</span> <span class="str">&quot;cline_hooks.core.user_install&quot;</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1344" href="#t1344">1344</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1345" href="#t1345">1345</a></span><span class="t">        <span class="key">assert</span> <span class="nam">user_binary</span><span class="op">(</span><span class="str">&quot;cline-hook&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="nam">str</span><span class="op">(</span><span class="nam">user_bin</span> <span class="op">/</span> <span class="str">&quot;cline-hook&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1345" href="#t1345">1345</a></span><span class="t">        <span class="key">assert</span> <span class="nam">user_binary</span><span class="op">(</span><span class="str">&quot;fai-hooks&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="nam">str</span><span class="op">(</span><span class="nam">user_bin</span> <span class="op">/</span> <span class="str">&quot;fai-hooks&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1346" href="#t1346">1346</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1347" href="#t1347">1347</a></span><span class="t">        <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setenv</span><span class="op">(</span><span class="str">&quot;PATH&quot;</span><span class="op">,</span> <span class="nam">str</span><span class="op">(</span><span class="nam">venv_bin</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1348" href="#t1348">1348</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1349" href="#t1349">1349</a></span><span class="t">        <span class="key">assert</span> <span class="nam">user_binary</span><span class="op">(</span><span class="str">&quot;cline-hook&quot;</span><span class="op">)</span> <span class="key">is</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1349" href="#t1349">1349</a></span><span class="t">        <span class="key">assert</span> <span class="nam">user_binary</span><span class="op">(</span><span class="str">&quot;fai-hooks&quot;</span><span class="op">)</span> <span class="key">is</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1350" href="#t1350">1350</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1351" href="#t1351">1351</a></span><span class="t">    <span class="key">def</span> <span class="nam">test_pi_hooks_run_the_user_wide_binary</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1352" href="#t1352">1352</a></span><span class="t">        <span class="nam">self</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -1441,7 +1441,7 @@
     <p class="pln"><span class="n"><a id="t1359" href="#t1359">1359</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1360" href="#t1360">1360</a></span><span class="t">        <span class="key">assert</span> <span class="key">not</span> <span class="nam">failed</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1361" href="#t1361">1361</a></span><span class="t">        <span class="key">assert</span> <span class="nam">fake_subprocess</span><span class="op">.</span><span class="nam">commands</span> <span class="op">==</span> <span class="op">[</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1362" href="#t1362">1362</a></span><span class="t">            <span class="op">[</span><span class="nam">str</span><span class="op">(</span><span class="nam">user_bin</span> <span class="op">/</span> <span class="str">&quot;cline-hook&quot;</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;install&quot;</span><span class="op">,</span> <span class="str">&quot;pi&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1362" href="#t1362">1362</a></span><span class="t">            <span class="op">[</span><span class="nam">str</span><span class="op">(</span><span class="nam">user_bin</span> <span class="op">/</span> <span class="str">&quot;fai-hooks&quot;</span><span class="op">)</span><span class="op">,</span> <span class="str">&quot;install&quot;</span><span class="op">,</span> <span class="str">&quot;pi&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1363" href="#t1363">1363</a></span><span class="t">        <span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1364" href="#t1364">1364</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1365" href="#t1365">1365</a></span><span class="t">    <span class="key">def</span> <span class="nam">test_pi_hooks_are_skipped_when_only_a_venv_has_the_binary</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -4079,7 +4079,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_install_agents_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-15 23:46 +0000
+            created at 2026-12-16 00:36 +0000
         </p>
     </div>
 </footer>
