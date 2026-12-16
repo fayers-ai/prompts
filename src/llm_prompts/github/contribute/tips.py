@@ -175,6 +175,16 @@ def _squash_landed(repo: Path, base: str, number: int) -> bool:
     return any(squash_pr_number(subject) == number for subject in subjects)
 
 
+def _squash_landed_numbers(repo: Path, base: str) -> set[int]:
+    """Return the number of every PR whose squash-merge commit ``base`` holds."""
+    subjects = _git("log", "--no-show-signature", "--format=%s", base, repo=repo)
+    return {
+        number
+        for subject in subjects.splitlines()
+        if (number := squash_pr_number(subject)) is not None
+    }
+
+
 def _later_copies(
     repo: Path, base: str, tips: Sequence[Tip], taken: Collection[str]
 ) -> set[str]:

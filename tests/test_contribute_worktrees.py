@@ -3416,6 +3416,46 @@ def test_the_main_copy_of_a_merged_worktree_is_dropped_once_its_squash_landed(
     assert project.main_subjects() == []
 
 
+def test_landed_copies_reads_the_base_history_once_for_every_merged_worktree(
+    project: Project,
+) -> None:
+    from llm_prompts.github.contribute import tips
+
+    paths = {}
+    for name in ("a", "b"):
+        paths[name] = project.worktree(f"feat/{name}", f"feat: {name}")
+        project.run(branch=f"feat/{name}")
+    project.run(apply=True)
+    for number, name in ((7, "a"), (8, "b")):
+        project.add_pr(
+            number,
+            f"feat/{name}",
+            state="MERGED",
+            headRefOid=git(paths[name], "rev-parse", "HEAD"),
+        )
+    worktrees.save_entries(
+        project.record,
+        [e._replace(pr=7 if e.branch == "feat/a" else 8) for e in project.entries()],
+    )
+    other = project.root / "squasher"
+    subprocess.run(["git", "clone", "-q", str(project.origin), str(other)], check=True)
+    project.add_commit(other, "a.txt", "a\n", "feat: a (#7)")
+    project.add_commit(other, "b.txt", "b\n", "feat: b (#8)")
+    git(other, "push", "-q", "origin", "main")
+    greps: list[tuple[Any, ...]] = []
+    real = tips._git  # type: ignore[attr-defined]
+
+    def counting(*args: Any, **kwargs: Any) -> Any:
+        if args[:1] == ("log",) and any(a.startswith("--grep") for a in args):
+            greps.append(args)
+        return real(*args, **kwargs)
+
+    with patch.object(tips, "_git", counting, create=True):
+        assert project.run(apply=True) == 0
+
+    assert greps == []
+
+
 def test_the_main_copy_of_a_merged_worktree_stays_until_a_release_holds_its_squash(
     project: Project,
 ) -> None:
