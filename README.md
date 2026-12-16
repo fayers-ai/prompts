@@ -119,7 +119,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
 | src/llm\_prompts/git/main\_sync.py                                       |      539 |       13 |     98% |252, 310-311, 323, 471-472, 557, 699-700, 877, 926-927, 1084 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -275,7 +275,7 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |27, 46, 52, 80 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2347 |      105 |     96% |275, 647, 779, 793, 797-798, 1095-1096, 1218, 1385-1387, 1439, 1442-1444, 1459, 1487, 1722, 1731-1733, 1775, 1787, 1799, 2084, 2099-2100, 2203-2204, 2278-2280, 2322, 2722, 2779, 3098-3100, 3184, 3187, 3343-3358, 3368-3372, 3391-3398, 3446, 3543, 3556, 3571, 3583, 3735-3736, 3738-3739, 3791, 3795, 3920, 4190, 4242-4243, 4440, 4469, 4627, 4631-4638, 4686, 4691, 4876, 5036, 5099, 5108, 5128-5129, 5235-5237, 5363, 5450, 5452, 5900, 5904, 5920 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2357 |      105 |     96% |282, 654, 786, 800, 804-805, 1102-1103, 1225, 1392-1394, 1446, 1449-1451, 1466, 1494, 1729, 1738-1740, 1782, 1794, 1806, 2091, 2106-2107, 2210-2211, 2285-2287, 2329, 2729, 2786, 3105-3107, 3191, 3194, 3350-3365, 3375-3379, 3398-3405, 3453, 3550, 3563, 3578, 3590, 3742-3743, 3745-3746, 3798, 3802, 3927, 4197, 4249-4250, 4447, 4476, 4634, 4638-4645, 4693, 4698, 4883, 5043, 5106, 5115, 5135-5136, 5242-5244, 5391, 5478, 5480, 5928, 5932, 5948 |
 | src/llm\_prompts/install/agent/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/agent/variants.py                               |      128 |        1 |     99% |       177 |
 | src/llm\_prompts/install/claude\_statusline.py                           |       51 |        0 |    100% |           |
@@ -567,14 +567,14 @@
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
 | tests/test\_hooks.py                                                     |     1220 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       71 |        0 |    100% |           |
-| tests/test\_install.py                                                   |     1946 |        0 |    100% |           |
+| tests/test\_install.py                                                   |     1953 |        0 |    100% |           |
 | tests/test\_install\_agents.py                                           |      678 |        0 |    100% |           |
 | tests/test\_install\_antigravity.py                                      |       59 |        4 |     93% |     21-24 |
 | tests/test\_install\_claude.py                                           |      195 |        0 |    100% |           |
 | tests/test\_install\_claude\_permissions.py                              |      277 |        1 |     99% |       326 |
 | tests/test\_install\_codex.py                                            |      287 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       61 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     1980 |        1 |     99% |      2941 |
+| tests/test\_install\_pi.py                                               |     1982 |        1 |     99% |      2941 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       25 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       99 |        6 |     94% |28, 56, 97, 136, 166, 212 |
@@ -650,7 +650,7 @@
 | tests/watch/test\_runner.py                                              |      180 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65866** | **1599** | **98%** |           |
+| **TOTAL**                                                                | **65885** | **1601** | **98%** |           |
 
 
 ## Setup coverage badge
