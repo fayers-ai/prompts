@@ -538,6 +538,7 @@ class GithubPrSource(CachedRest):
             "dequeued": str(
                 self._dequeues(queue_events, lambda: self._get(pulls)[0]["merged"])
                 and not pull.get("draft")
+                and not queued
             ).lower(),
             "missing_checks": str(missing_checks).lower(),
             "unqueued": str(
