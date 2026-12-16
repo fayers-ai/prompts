@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
-from llm_prompts.cli import _changes_installed_versions
+from llm_prompts.cli import _changes_installed_versions, _lock_installs
+from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.hooks.reinstall import AutoReinstallPlugin
 from llm_prompts.tools import auto_update
 
@@ -42,6 +44,38 @@ def test_a_lock_gives_up_once_the_wait_ends(
         fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with auto_update.lock(wait=0.05) as held:
             assert not held
+
+
+_READY = argparse.Namespace(command="contribute", contribute_command="ready")
+
+
+def test_a_command_waits_for_a_running_update_to_finish(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(auto_update.LOCK_WAIT_ENV, "5")
+    holder = (state / "auto-update.lock").open("a")
+    fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    waited: list[float] = []
+
+    def release(seconds: float) -> None:
+        waited.append(seconds)
+        holder.close()
+
+    monkeypatch.setattr(auto_update, "_sleep", release)
+    with contextlib.ExitStack() as stack:
+        _lock_installs(_READY, stack)
+    assert waited
+
+
+def test_a_command_stops_when_an_update_outlasts_the_wait(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(auto_update.LOCK_WAIT_ENV, "0")
+    with (state / "auto-update.lock").open("a") as holder:
+        fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with contextlib.ExitStack() as stack, pytest.raises(ExitReason) as stopped:
+            _lock_installs(_READY, stack)
+    assert str(stopped.value) == auto_update.UPDATE_RUNNING
 
 
 def test_contribute_sync_apply_takes_the_update_lock() -> None:

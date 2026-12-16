@@ -306,16 +306,24 @@ def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
 def _lock_installs(
     args: argparse.Namespace, stack: contextlib.ExitStack[bool | None]
 ) -> None:
-    """Take the update lock where the command changes installed versions."""
-    if _changes_installed_versions(args):
-        from .tools.auto_update import (
-            busy_message,
-            lock,
-            lock_wait,
-        )
+    """Take the update lock, held for the run where the command changes installed versions.
 
-        if not stack.enter_context(lock(wait=lock_wait())):
+    Any other command waits for a running update to finish, so it does not import
+    modules the update is reinstalling. ``update --check`` takes its own lock and never waits.
+    """
+    if args.command == "update" and args.check:
+        return
+    from .tools.auto_update import (
+        busy_message,
+        lock,
+        lock_wait,
+    )
+
+    with contextlib.ExitStack() as wait_stack:
+        if not wait_stack.enter_context(lock(wait=lock_wait())):
             raise ExitReason("update_running", busy_message())
+        if _changes_installed_versions(args):
+            stack.enter_context(wait_stack.pop_all())
 
 
 def _run_command(
