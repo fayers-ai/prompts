@@ -8,7 +8,7 @@ const HEADLESS_ONLY = ["process", "asks", "ask_user"];
 async function startSession(tools: string[], mode: string, savedHidden?: string[], registered: string[] = tools) {
 	const branch = savedHidden === undefined ? [] : [{ type: "custom", customType: ENTRY_TYPE, data: { hidden: savedHidden } }];
 	const allTools = registered.map((name) => ({ name }));
-	const ext = await loadExtension("hide-tools", { pi: { activeTools: tools, allTools }, ctx: { mode, sessionManager: { getBranch: () => branch } as any } });
+	const ext = await loadExtension("llm-prompts/hide-tools", { pi: { activeTools: tools, allTools }, ctx: { mode, sessionManager: { getBranch: () => branch } as any } });
 	await ext.fire("session_start");
 	return { tools: ext.pi.activeTools, appended: ext.pi.appended };
 }
