@@ -4,7 +4,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from affected import ALL, changed_files, select, touches
+from affected import ALL, changed_files, merge_base, select, touches
 import pytest
 
 if TYPE_CHECKING:
@@ -91,3 +91,33 @@ def test_a_branch_without_an_upstream_counts_its_commits_since_the_default_branc
     git("add", ".")
     git("commit", "-m", "change")
     assert changed_files(tmp_path) == ["src/changed.py"]
+
+
+@pytest.mark.real_io
+def test_a_pushed_branch_is_compared_with_the_default_branch_not_its_own_upstream(
+    tmp_path: Path,
+) -> None:
+    def git(*args: str) -> str:
+        return subprocess.run(
+            [GIT, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    git("init", "-b", "main")
+    git("config", "init.defaultBranch", "main")
+    _write(tmp_path, "base.txt")
+    git("add", ".")
+    git("commit", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    git("update-ref", "refs/remotes/origin/main", base)
+    git("switch", "-c", "feature")
+    _write(tmp_path, "src/changed.ts")
+    git("add", ".")
+    git("commit", "-m", "change")
+    git("update-ref", "refs/remotes/origin/feature", "HEAD")
+    git("config", "branch.feature.remote", "origin")
+    git("config", "branch.feature.merge", "refs/heads/feature")
+    assert merge_base(tmp_path) == base
