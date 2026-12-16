@@ -392,3 +392,12 @@ def test_watch_follow_fails_after_repeated_consecutive_discovery_failures() -> N
         watch([], ["state=done"], interval=0, timeout=50, follow=True, discover=listed)
         == 1
     )
+
+
+def test_watch_reports_only_the_new_items_of_a_changed_list_field(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = StubSource("a", "r1,r2", "r1,r2,i3")
+
+    assert watch([source], ["changed:state"], interval=0, timeout=5) == 0
+    assert capsys.readouterr().out == "a: changed:state (state=i3)\n"
