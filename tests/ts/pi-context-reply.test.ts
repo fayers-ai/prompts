@@ -141,5 +141,9 @@ describe("replyText", () => {
 		};
 		assert.equal(replyText(reply), 'OUTCOME found-it notify ref:rc-1\nVerdict: FINDINGS\n- high a.ts:3: off by one\nASK: Which branch? main or dev\nDENIED: "no access"\nbody');
 		assert.equal(replyText({ outcome: "done", ref: "" }), "OUTCOME done ref:");
+		assert.equal(
+			replyText({ outcome: "done", ref: "", asks: [{ text: "Approve the PR?", audience: "user" }, { text: "Rename the helper?", audience: "lead" }] }),
+			"OUTCOME done ref:\nASK: Approve the PR?\nLEAD-ASK: Rename the helper?",
+		);
 	});
 });
