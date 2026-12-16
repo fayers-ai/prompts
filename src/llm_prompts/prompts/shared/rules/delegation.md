@@ -13,13 +13,13 @@ targets: claude-code, pi
   SHOULD `checkpoint rewind` it once acted on.{% endif +%}
 {% if AGENT == "pi" %}
 - SHOULD run mechanical or review work, writers included, as a cold worker (`fork` + its tier's `agent`, else `model`), judgment and side lookups as a warm fork.
-  A writer or team `fork` with no `agent`, `model` or `from` is refused, as it would run at your own model.
-  A writer or team `fork` on `reasoner`, `reviewer` or opus is refused without a short `reason`.
+  A writer or team `fork` with no `agent`, `model` or `from` is refused, as it would run at your model.
+  Such a `fork` on `reasoner`, `reviewer` or opus is refused without a short `reason`.
 {% else %}
 - SHOULD match {{TOOL_AGENT}}'s `model` to the work. Name one only for expected follow-up, e.g. a foreseeable-blocker stop (size/lint gate, permission denial, build slot).
 {% endif %}
 {% if AGENT == "pi" %}
-  - Cheapest fitting installed tier by job, escalating on evidence.
+  - Cheapest fitting installed tier, escalating on evidence.
   - Judgment (`opus`, `reasoner`/`reviewer`) - design, architecture, root causes, debugging, planning, synthesis.
   - Mechanical (`sonnet`, `worker`/`surveyor`) - decided parallel work: edit pattern, bounded search.
   - Lookup (`haiku`, `<agent>@haiku`) - exact change, known shell recipe, never real reasoning.
@@ -44,8 +44,8 @@ targets: claude-code, pi
 - Any delegate except a `team` MUST NOT fork.
 - A `team` forks readers and writers (landing in its worktree) and reports once. Given `branch`, it pushes and owns that change per the `lead` skill.
 - A `reader` (default) only reads. A `writer` works only in its worktree, landing on the current branch or its `branch`, one per branch.
-  A writer given `branch` MUST get `target`, the change's checkout, else the fork uses another. A writer on an existing checkout takes `target` alone.
-- SHOULD keep each writer task in one context, not relay it across contexts.
+  A writer given `branch` MUST get `target`, the change's checkout, else the fork uses another. On an existing checkout it takes `target` alone.
+- SHOULD keep each writer task in one context.
 - A cold worker starts with an empty session: its `task` MUST carry every binding constraint.
 {% else %}
 - MUST use only named tiers, passing the installed `<tier>-<model>-<effort>` name, never the bare tier - `reasoner` (Opus, holds `{{TOOL_AGENT}}`), `worker` (mechanical),
@@ -91,6 +91,6 @@ targets: claude-code, pi
 - MUST NOT idle-wait on a background agent/command, `sleep` or placeholder - completion wakes you. Work or end turn.{% if AGENT != "pi" %} Exception: while any delegate runs,
   MUST keep ONE background `sleep 300` armed per session. On firing, MUST `SendMessage` each delegate silent since arming for status, then re-arm.{% endif +%}
 {% if AGENT != "pi" %}
-- A mid-turn message is ignored: wait or re-verify. Once idle, `SendMessage` resumes a NAMED delegate - ask for a missing/truncated section, not re-derive.
+- A mid-turn message is ignored: wait or re-verify. Once idle, `SendMessage` resumes a NAMED delegate - ask for a missing section, not re-derive.
 - A resend returns a SUMMARY. Read its transcript `.jsonl` under `subagents/` - MUST NOT re-ask/re-run.
 {% endif %}
