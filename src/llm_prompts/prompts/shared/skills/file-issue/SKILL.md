@@ -18,6 +18,13 @@ description: File an issue in a repo's tracker, with or without the user's appro
 - To file on github.com: `gh issue create -R <owner/name> --title "<title>" --body-file -`,
   adding `--type Bug` for a bug or `--type Feature` otherwise if the owner has issue types (`gh api orgs/<owner>/issue-types`),
   else `--label bug` or `--label enhancement` only if the repo has it (`gh label list -R <owner/name>`).
-- On GitHub, MUST follow the `llm-prompts` skill's `issue-rules.md` part before filing (content, parent search) and after it (links, fields, status).
-- MUST report the issue URL.
+- On GitHub, MUST follow the `llm-prompts` skill's `issue-rules.md` part before filing (content, parent search).
+- After filing on GitHub, MUST do these steps in order, with the commands in `issue-rules.md`:
+  1. Set `Priority`.
+  2. Set `Effort`.
+  3. Set the status `Backlog`.
+  4. Link the parent as a sub-issue.
+
+  Pass each node id as a literal `-f` field, not a shell variable.
+- MUST report the issue URL and the Priority, Effort and status values set.
 - Filing MUST NOT push, open a PR, or comment on other issues.
