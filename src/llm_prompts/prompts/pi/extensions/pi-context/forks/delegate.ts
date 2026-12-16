@@ -8,6 +8,7 @@ import { COLD_CARD, declaredRole, readHandshake, readOnlyMcp, type Role, withRea
 import { cacheRetentionOf, type ForkMode, MEMBERS_FILE, registryOf, type Run, sessionFileOf } from "../registry.ts";
 import { installedSetting } from "../installed.ts";
 import { RpcChild, type Turn, type Usage } from "../runner.ts";
+import { fileOf } from "../work/store.ts";
 import { stateDir } from "../state/dir.ts";
 import { coldKey, resumeKey, warmUp } from "./cache/warmup.ts";
 import { coldArgs } from "./cold/skills.ts";
@@ -22,6 +23,12 @@ import { deltaLine, FORK_TURN_EVENT } from "../../core/watcher/index.js";
 function summaryCost(files: string): number | undefined {
 	try { const total = (JSON.parse(fs.readFileSync(path.join(files, SUMMARY_USAGE_FILE), "utf8")) as { cost?: { total?: unknown } }).cost?.total; return typeof total === "number" ? total : undefined; } catch { return undefined; }
 }
+
+/** The ask file and ask key of the work ask the run staffs, for a delegate of main, so the delegate can manage that one ask. */
+const workEnv = (runId: string, ctx: ExtensionToolContext): Record<string, string> => {
+	const key = process.env.PI_CONTEXT_CHILD ? undefined : registryOf().get(runId)?.work;
+	return key ? { PI_CONTEXT_WORK_KEY: key, PI_CONTEXT_WORK_FILE: fileOf(ctx.cwd, ctx.sessionManager.getSessionId()) } : {};
+};
 
 export const newRunId = () => randomUUID().slice(0, 8);
 
@@ -111,7 +118,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 			args: model
 				? coldArgs(role, { model, sessionDir, cardFile, skillsDir: path.join(agentDir, "skills"), session })
 				: ["--mode", "rpc", "--session", seed, "--model", warm.model, "--thinking", warm.thinking, ...(route ? ["--no-mcp"] : [])],
-			env: { ...process.env, PI_CONTEXT_CHILD: handshake, PI_CONTEXT_GATED: "1", PI_CONTEXT_ROLE: role.name, PI_CONTEXT_RUN_ID: runId, PI_CONTEXT_FORK_MODE: mode, PI_CONTEXT_WORKTREE: worktree, PI_SUBAGENT_PARENT_SESSION: permissionParent(ctx), PI_CONTEXT_MEMBERS_FILE: role.name === "team" ? path.join(files, MEMBERS_FILE) : "", PI_CONTEXT_SLOTS_DIR: sharedSlotsDir(), PI_CACHE_RETENTION: cacheRetentionOf(role.name) },
+			env: { ...process.env, PI_CONTEXT_CHILD: handshake, PI_CONTEXT_GATED: "1", PI_CONTEXT_ROLE: role.name, PI_CONTEXT_RUN_ID: runId, ...workEnv(runId, ctx), PI_CONTEXT_FORK_MODE: mode, PI_CONTEXT_WORKTREE: worktree, PI_SUBAGENT_PARENT_SESSION: permissionParent(ctx), PI_CONTEXT_MEMBERS_FILE: role.name === "team" ? path.join(files, MEMBERS_FILE) : "", PI_CONTEXT_SLOTS_DIR: sharedSlotsDir(), PI_CACHE_RETENTION: cacheRetentionOf(role.name) },
 			signal,
 			onUi: relayDialog(name, ctx),
 		});

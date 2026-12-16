@@ -1,11 +1,12 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `fai-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead (unless `pin_user_approval` under `[work]` in config.toml is off) to pin an ask for the user's approval once two reads in a row show it at the same head. A merge alone does not start the lead's turn.
 // Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. ownRepos in pi-context/forks.json (from `own_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in a repo that one of these patterns matches and has no linked issue is refused with the `work link` fix, `work add` without an issue ref refuses it the same way unless the type is research or chore, and the work note lists such asks. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
-// Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
+// Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks and only manages the ask PI_CONTEXT_WORK_KEY in the lead's ask file PI_CONTEXT_WORK_FILE), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
 // Keys: ctrl+shift+l expands or collapses the work list, collapsed by default to one line that names the asks waiting on approval and with failed CI.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import path from "node:path";
 import { Type } from "typebox";
 import { detach } from "./core/detached.js";
+import { registerForkWork } from "./pi-context/work/fork/tool.ts";
 import { openAsks } from "./pending-asks.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { maxWork } from "./pi-context/fork.ts";
@@ -159,7 +160,7 @@ function landAsks(rows: WorkRow[], ctx: Session): string {
 }
 
 export default function (pi: ExtensionAPI) {
-	if (process.env.PI_CONTEXT_CHILD) return;
+	if (process.env.PI_CONTEXT_CHILD) return registerForkWork(pi);
 	events = pi.events;
 	let calls: Promise<unknown> = Promise.resolve();
 	/** Runs `call` once every earlier work call has ended, so two calls never save over each other's rows. */
