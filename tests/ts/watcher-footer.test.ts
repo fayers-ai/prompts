@@ -3,31 +3,35 @@ import { describe, test } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { eventually, forksAgentDir, loadExtension } from "./helpers.ts";
+import { eventually, forksAgentDir, loadExtension, renderWidget } from "./helpers.ts";
+import { panel } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/panel.ts";
 // @ts-ignore js module
 import { toolFollowUp } from "../../src/llm_prompts/prompts/pi/extensions/core/watch/tool-watcher.js";
 // @ts-ignore js module
 import { watcherState, watcherStatus } from "../../src/llm_prompts/prompts/pi/extensions/core/watcher/state.js";
 // @ts-ignore js module
-import { watcherFooter } from "../../src/llm_prompts/prompts/pi/extensions/core/watcher/footer.js";
+import { watcherPanelRows } from "../../src/llm_prompts/prompts/pi/extensions/core/watcher/footer.js";
 
 const row = (name: string, over: object = {}) => ({ name, state: "on" as "on" | "off" | "spent" | "blocked" | "dry", running: false, spent: 0, found: 0, ...over });
 
-describe("watcherFooter", () => {
-	test("lists each enabled watcher with its state", () => {
-		const text = watcherFooter([row("memory", { running: true }), row("frustration", { spent: 0.0123, found: 2 }), row("work", { state: "dry" })]);
-		assert.equal(text, "watchers: memory running, frustration 2");
+describe("watcherPanelRows", () => {
+	test("gives one labelled row per watcher that needs attention", () => {
+		const rows = watcherPanelRows([row("memory", { running: true }), row("frustration", { spent: 0.0123, found: 2 }), row("work", { state: "dry" }), row("a", { state: "off" }), row("b", { state: "spent", spent: 1 }), row("c", { state: "blocked" })]);
+		assert.deepEqual(rows, [
+			{ label: "memory", text: "running" },
+			{ label: "frustration", text: "2 found \u00b7 $0.0123" },
+			{ label: "b", text: "spent \u00b7 $1.0000" },
+			{ label: "c", text: "blocked" },
+		]);
 	});
-	test("leaves out an off watcher and shows a spent or blocked one", () => {
-		const text = watcherFooter([row("a", { state: "off" }), row("b", { state: "spent", spent: 1 }), row("c", { state: "blocked" })]);
-		assert.equal(text, "watchers: b spent, c blocked");
+	test("is undefined when no watcher needs attention", () => {
+		assert.equal(watcherPanelRows([row("a"), row("b", { state: "dry" }), row("c", { state: "off" })]), undefined);
 	});
-	test("omits quiet watchers", () => assert.equal(watcherFooter([row("a"), row("b", { state: "dry" })]), undefined));
-	test("never truncates the text", () => {
-		const text = watcherFooter([row("maintenance", { found: 10 }), row("frustration", { found: 7 }), row("memory", { running: true })]);
-		assert.equal(text, "watchers: maintenance 10, frustration 7, memory running");
+	test("renders in the panel style of the Work and Pending asks widgets", () => {
+		const rows = watcherPanelRows([row("memory", { running: true }), row("frustration", { spent: 0.0123, found: 2 })])!;
+		const lines = renderWidget(panel(() => ({ title: "Watchers", meta: String(rows.length), rows })));
+		assert.deepEqual(lines, ["Watchers \u00b7 2", " memory       running", " frustration  2 found \u00b7 $0.0123"]);
 	});
-	test("is undefined when no watcher is enabled", () => assert.equal(watcherFooter([row("a", { state: "off" })]), undefined));
 });
 
 describe("watcherState", () => {
@@ -80,16 +84,16 @@ describe("watcher footer in the session", () => {
 		const reply = JSON.stringify({ fa: { quote: "hi", confidence: 1 } });
 		const streamSimple = () => ({ result: async () => { await gate; return { role: "assistant", content: [{ type: "text", text: reply }], stopReason: "stop", usage: { input: 1, output: 1, cost: { total: 0.25 } } }; } });
 		const ext = await loadExtension("failure-watch", { agentDir: forksAgentDir({ watchers: [{ name: "a", flags: { fa: "x" }, model: "m/1" }] }), pi: { appendUsage: () => {} }, ctx: { modelRegistry: { find: () => model, streamSimple } } as any });
-		const last = () => (ext.ctx.widgets.filter(([key]) => key === "watchers").at(-1)?.[1] as string[] | undefined)?.[0];
+		const last = () => renderWidget(ext.ctx.widgets.filter(([key]) => key === "watchers").at(-1)?.[1])?.join("\n");
 		await ext.fire("session_start", { reason: "startup" }, ext.ctx);
 		assert.equal(last(), undefined);
 		await ext.fire("message_end", { message: { role: "user", content: "hi" } }, ext.ctx);
 		await ext.fire("agent_before_settle", {}, ext.ctx);
 		
-		await eventually(() => /\ba running\b/.test(last() ?? ""));
+		await eventually(() => / a +running/.test(last() ?? ""));
 		release();
 		
-		await eventually(() => /^watchers: a 1$/.test(last() ?? ""));
+		await eventually(() => /Watchers \u00b7 1\n a +1 found \u00b7 \$0\.2500/.test(last() ?? ""));
 		
 	});
 	test("refreshes on turn_end, so a state change between calls shows", async () => {

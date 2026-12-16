@@ -3,7 +3,7 @@
 // A failure no later call of its turn acted on (a successful retry of the same command or target path, a memory write, or an owning call) is marked so, with a MUST to act on it, and stays in each note until then.
 // An owning call (a fork, fork_resume or fork_steer, or a `work` add, link or start) also marks each class its input names covered, so later failures of it need no action.
 // Also reminds the lead to run the retrospective skill only at a task end or a compaction, once `fai-hooks retro-count --get` reads 5 or more: on the `work done` result, and once at the settle after a compaction unless it reads the installed skill or a user message loads it with `/skill:retrospective`, or a bash call runs `fai-hooks retro-count --reset`, first.
-// Runs the watchers of the registry in core/watcher/: the built-in maintenance watcher (maintenance mode only), frustration watcher and memory watcher (any lead session), the built-in distill watcher, and each custom one from `[[watcher.custom]]` in config.toml. A tool watcher (one with tools and an after watcher) runs as a `pi -p` child with only its MCP tools on each turn its after watcher flagged, and that watcher's findings are held and sent with its findings, or alone when it finds nothing. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model (or per watcher with `isolate`) with its cost split evenly between the watchers it serves, adding the text of each context source a watcher names, and asking an unparsable shared reply again for each watcher alone, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and sends them at once as a saved session message, which wakes an idle lead for a maintenance finding and waits for the next turn for a memory candidate. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals. Shows each enabled watcher with its state, findings and spend in the `watchers` widget, on its own line.
+// Runs the watchers of the registry in core/watcher/: the built-in maintenance watcher (maintenance mode only), frustration watcher and memory watcher (any lead session), the built-in distill watcher, and each custom one from `[[watcher.custom]]` in config.toml. A tool watcher (one with tools and an after watcher) runs as a `pi -p` child with only its MCP tools on each turn its after watcher flagged, and that watcher's findings are held and sent with its findings, or alone when it finds nothing. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model (or per watcher with `isolate`) with its cost split evenly between the watchers it serves, adding the text of each context source a watcher names, and asking an unparsable shared reply again for each watcher alone, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and sends them at once as a saved session message, which wakes an idle lead for a maintenance finding and waits for the next turn for a memory candidate. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals. Shows each enabled watcher with its state, findings and spend in the `watchers` widget, as a Watchers panel.
 // In maintenance mode, a session outside maintenanceDir still runs the maintenance watchers, but appends their findings to pi-context/maintenance-queue.jsonl in the agent dir and sends itself nothing. A maintaining session gets a short note when the queue grows, and the maintenance_queue tool (hidden elsewhere) lists the queue by kind and resolves findings by id.
 // Log: maintenance-watcher.log in the agent dir (one JSON line per unparsable watcher reply: time, kind, raw reply capped at 4000 characters)
 // Commands: /watcher (each watcher's state, spend and recent findings)
@@ -22,7 +22,8 @@ import { failureWatch } from "./core/failures/index.js";
 import { toolFollowUp } from "./core/watch/tool-watcher.js";
 import { textOf } from "./core/value/index.js";
 import { Type } from "typebox";
-import { CAP_FAILURE, INVALID_JSON, JSON_AGAIN, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, watcherState, watcherFooter, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherMessage, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
+import { CAP_FAILURE, INVALID_JSON, JSON_AGAIN, MAX_OUTPUT_TOKENS, RECENT_FINDINGS, STATE_ENTRY, WATCHER_EVENT, FORK_TURN_EVENT, FORK_WATCHERS, type Finding, type Watcher, type WatcherState, askGrouped, budgetReached, freshState, groupKey, knownWork, skipsTurn, watcherStatus, watcherState, watcherPanelRows, sourceNotes, savedStates, deltaLine, findingLine, maxCallCost, missingModel, shareOf, watcherNote, watcherFindings, userTurns, watcherMessage, watcherPrompt, watcherRegistry } from "./core/watcher/index.js";
+import { PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { afkActive } from "./pi-context/afk-state.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { installedValue, maintenanceOn } from "./pi-context/installed.ts";
@@ -193,6 +194,12 @@ function watcherStates(pi: ExtensionAPI) {
 	return { state, stateOf };
 }
 
+/** Sets the Watchers panel from `shown`, or clears it when nothing needs attention. */
+function showWatchers(pi: ExtensionAPI, ctx: ExtensionContext, shown: { label: string; text: string }[] | undefined) {
+	ctx.ui?.setWidget("watchers", shown ? panel((theme) => ({ title: "Watchers", meta: String(shown.length), rows: shown.map((row) => ({ ...row, label: theme.fg("accent", row.label) })) })) : undefined);
+	pi.events.emit(PANEL_SET_EVENT, undefined);
+}
+
 /** Each watcher's spend and calls, pushing a one-time note to `notices` when its model is missing or its budget is spent. */
 function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 	const { state, stateOf } = watcherStates(pi);
@@ -244,10 +251,11 @@ function watcherBudgets(pi: ExtensionAPI, notices: string[]) {
 	};
 
 	const running = new Set<string>();
-	/** Shows each watcher that is on, with its state, spend and findings, on its own line. */
+	/** Shows each watcher that is on, with its state, spend and findings, as a Watchers panel. */
 	const refresh = (ctx: ExtensionContext) => {
 		const rows = registry().map((watcher) => { const { spent, found, exhausted } = stateOf(watcher.name); return { name: watcher.name, state: watcherState(watcher, exhausted, watching(ctx, watcher), modelProblem(ctx, watcher)), running: running.has(watcher.name), spent, found }; });
-		ctx.ui?.setWidget("watchers", watcherFooter(rows)?.split("\n"));
+		const shown = watcherPanelRows(rows);
+		showWatchers(pi, ctx, shown);
 	};
 	for (const event of ["session_start", "turn_end", "model_select"] as const) pi.on(event as "turn_end", (_event, ctx) => refresh(ctx));
 	return { stateOf, charge, callsFor, affordable, watching, watcherModel, running, refresh };
