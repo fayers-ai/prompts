@@ -13,6 +13,8 @@ metadata:
   Hard to undo means irreversible, production, spend, account risk, or a write outside the user's own repos per the `verify-before-acting` rule.
   A rule or skill edit shipped as a revertable PR in the user's own repos is easy to undo, so MUST make it alone.
   Such a step MUST wait for the answer.
+- A user focus, such as issues that affect users, is a priority order. MUST start the focus first, then the other open issues. MUST NOT skip one as out of focus.
+- A design choice issue is a lead decision. MUST decide it alone and record the decision in its PR. MUST NOT skip it.
 - MUST decide every other choice, approval and preference alone and act on it, such as closing a done issue or keeping a default.
 - MUST NOT park a PR for review or merge where the repo's rules already accept an approval on it, such as a bot's approving review or the user's approving comment.
   MUST read the PR's reviews and comments first, then take the next step itself, such as the repo's ready or merge command.
