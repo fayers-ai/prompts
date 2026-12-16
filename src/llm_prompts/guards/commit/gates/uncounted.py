@@ -15,6 +15,8 @@ _RUN = "\0uncounted run"
 
 _CALL = "\0uncounted call"
 
+_CD_PREFIX = re.compile(r"^\s*(?:cd\s+(?:'[^']*'|\"[^\"]*\"|[^\s;&|]+)\s*&&\s*)+")
+
 
 def note_uncounted(
     toplevel: Path, line: str, command: list[str], unchained: re.Pattern[str]
@@ -23,11 +25,17 @@ def note_uncounted(
     named = r"\s+".join(map(re.escape, command))
     if not re.search(rf"(?<![\w-]){named}(?![\w-])", line):
         return
+    rest = _CD_PREFIX.sub("", line)
+    after = re.split(rf"(?<![\w-]){named}(?![\w-])", rest, maxsplit=1)[1].strip()
     reason = (
         "piped"
         if "|" in line
+        else "not redirected to a file"
+        if re.search(r";\s*echo\b[^;&\n]*$", after) and not re.search(r">\s*\S", rest)
         else "chained with other steps"
-        if unchained.search(line) or "&&" in line
+        if unchained.search(rest) or "&&" in rest
+        else "not a test recipe"
+        if after and not after.startswith(("-", ";"))
         else "not the exact test command"
     )
     receipts = ReceiptStore()
