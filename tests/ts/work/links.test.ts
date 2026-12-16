@@ -356,6 +356,14 @@ describe("work link stale reasons", () => {
 		assert.equal(waiting(["open"]), undefined);
 	});
 
+	test("a merged PR does not flag an ask that has another open PR or waits", () => {
+		const merged = { ref: "acme/widgets#5", kind: "pr", events: ["merged"] };
+		const open = { ref: "acme/widgets#6", kind: "pr", events: ["open"] };
+		assert.equal(linkReason({ status: "doing", links: [merged, open] }, false), undefined);
+		assert.equal(linkReason({ status: "waiting", links: [merged] }, false), undefined);
+		assert.equal(linkReason({ status: "doing", links: [merged] }, false), "its PR merged");
+	});
+
 	test("a problem PR flags an ask in any state, and a green ready PR does not", () => {
 		const reason = (status: string, staffed: boolean, events: string[], state?: string) => linkReason({ status, links: [{ ref: "acme/widgets#5", kind: "pr", events, state }] }, staffed);
 		assert.match(reason("doing", true, ["open", "ci-failed"]) ?? "", /failed CI/);

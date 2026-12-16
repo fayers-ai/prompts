@@ -439,7 +439,7 @@ export function linkReason({ status, on, links = [], at = 0 }: { status: string;
 	if (status === "doing" && staffed) return undefined;
 	const lost = links.find((link) => (link.misses ?? 0) >= MISS_LIMIT);
 	if (lost) return `${lost.ref} could not be read ${MISS_LIMIT} times in a row: check it still exists`;
-	if (!waiting && own.some((link) => shows(link, "merged"))) return "its PR merged";
+	if (status !== "waiting" && own.some((link) => shows(link, "merged")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"))) return "its PR merged";
 	if (own.some((link) => shows(link, "closed"))) return "a PR closed unmerged";
 	if (links.some((link) => !own.includes(link) && shows(link, "closed")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"))) return "its issue closed";
 	return undefined;
