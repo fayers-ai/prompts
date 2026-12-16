@@ -196,6 +196,8 @@
 | src/llm\_prompts/guards/delegation/\_\_init\_\_.py                       |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/delegation/bash\_timeout.py                      |       17 |        0 |    100% |           |
 | src/llm\_prompts/guards/delegation/delegate\_peer\_guard.py              |       27 |        2 |     93% |     31-32 |
+| src/llm\_prompts/guards/delegation/delegation.py                         |       84 |       14 |     83% |138-144, 157, 161-162, 189, 212, 221, 230 |
+| src/llm\_prompts/guards/delegation/fork\_watch.py                        |       57 |        3 |     95% | 47-48, 57 |
 | src/llm\_prompts/guards/delegation/handback\_rescue.py                   |       22 |        0 |    100% |           |
 | src/llm\_prompts/guards/dupes/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/dupes/finder.py                                  |       80 |        2 |     98% |    50, 63 |
@@ -241,7 +243,7 @@
 | src/llm\_prompts/guards/shell/external\_repo.py                          |      190 |        6 |     97% |103, 138, 174, 347, 421-422 |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/shell\_guards.py                           |      101 |        7 |     93% |83, 98-99, 137-138, 144-145 |
-| src/llm\_prompts/guards/shell\_rules.py                                  |      163 |        7 |     96% |134, 190, 200-201, 222-223, 300 |
+| src/llm\_prompts/guards/shell\_rules.py                                  |      163 |        6 |     96% |134, 190, 200-201, 222-223 |
 | src/llm\_prompts/guards/tools/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/tools/skill\_guard.py                            |       89 |       12 |     87% |114, 119-120, 204-216, 247 |
 | src/llm\_prompts/guards/tools/tool\_guards.py                            |      102 |       44 |     57% |57-58, 86-89, 104-109, 136-157, 174, 186, 191-197, 206-207, 223, 244-260, 282 |
@@ -428,7 +430,10 @@
 | tests/guards/claude/test\_gate.py                                        |        7 |        0 |    100% |           |
 | tests/guards/delegation/test\_bash\_timeout.py                           |       28 |        0 |    100% |           |
 | tests/guards/delegation/test\_delegate\_peer\_guard.py                   |       24 |        0 |    100% |           |
-| tests/guards/delegation/test\_delegation\_plugins\_ship.py               |        9 |        0 |    100% |           |
+| tests/guards/delegation/test\_delegation.py                              |       90 |        0 |    100% |           |
+| tests/guards/delegation/test\_delegation\_plugins\_ship.py               |       11 |        0 |    100% |           |
+| tests/guards/delegation/test\_delegation\_tracker.py                     |       23 |        0 |    100% |           |
+| tests/guards/delegation/test\_fork\_watch.py                             |       36 |        0 |    100% |           |
 | tests/guards/delegation/test\_handback\_rescue.py                        |       59 |        2 |     97% |    33, 41 |
 | tests/guards/dupes/test\_quality\_duplicates.py                          |       66 |        0 |    100% |           |
 | tests/guards/e2e/test\_gates.py                                          |       94 |        0 |    100% |           |
@@ -502,7 +507,7 @@
 | tests/support/hooks/test\_agent\_call.py                                 |        9 |        0 |    100% |           |
 | tests/support/just\_stub.py                                              |       20 |        1 |     95% |        34 |
 | tests/support/run/\_\_init\_\_.py                                        |        0 |        0 |    100% |           |
-| tests/support/run/quiet.py                                               |        9 |        1 |     89% |        24 |
+| tests/support/run/quiet.py                                               |        9 |        0 |    100% |           |
 | tests/support/run/shard.py                                               |       15 |        1 |     93% |        18 |
 | tests/support/run/test\_quiet\_run.py                                    |       18 |        0 |    100% |           |
 | tests/support/run/test\_shard.py                                         |       25 |        0 |    100% |           |
@@ -631,7 +636,7 @@
 | tests/watch/test\_runner.py                                              |      176 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **64764** | **1537** | **98%** |           |
+| **TOTAL**                                                                | **65056** | **1552** | **98%** |           |
 
 
 ## Setup coverage badge
