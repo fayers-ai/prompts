@@ -513,6 +513,59 @@ class TestExternalRepoWrites:
         else:
             assert result and result.block and block in result.block
 
+    @pytest.mark.parametrize(
+        ("repo", "blocked"), [("mine/prompts", False), ("acme/other", True)]
+    )
+    def test_graphql_mutation_reads_a_lookup_path_with_a_variable(
+        self, monkeypatch: pytest.MonkeyPatch, repo: str, blocked: bool
+    ) -> None:
+        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: None)
+        query = "mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){clientMutationId}}"
+        result = corrected(
+            f"n=3637; id=$(gh api repos/{repo}/issues/$n --jq .node_id); "
+            "s=$(gh api graphql -f query='query{x}' --jq .y); "
+            f"gh api graphql -f query='{query}' -f i=$id -f s=$s"
+        )
+        assert bool(result and result.block) is blocked
+        if result and result.block and not blocked:
+            raise AssertionError(result.block)
+
+    def test_unresolved_lookup_message_skips_looked_up_variables(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: None)
+        result = corrected(
+            "n=1; id=$(gh api repos/mine/p/issues/$n --jq .node_id); "
+            "gh api graphql -f query='mutation($i:ID!,$r:ID!){a(input:{x:$i,y:$r}){z}}' -f i=$id -f r=I_kwDOabcdef12"
+        )
+        assert result and result.block
+        assert "`I_kwDOabcdef12`" in result.block
+        assert "`$id`" not in result.block
+
+    @pytest.mark.parametrize(
+        ("node", "blocked"),
+        [("I_kwDOabcdef12", False), ("I_kwDOzyxwvu98", True)],
+    )
+    def test_graphql_mutation_reads_positional_arguments_of_a_function(
+        self, monkeypatch: pytest.MonkeyPatch, node: str, blocked: bool
+    ) -> None:
+        repos = {"I_kwDOabcdef12": "mine/prompts", "I_kwDOzyxwvu98": "acme/other"}
+        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        result = corrected(
+            "close() { gh api graphql -f query='mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}' "
+            f'-f i="$1"; }}; close {node}'
+        )
+        assert bool(result and result.block) is blocked
+
+    def test_blocks_a_positional_argument_no_call_supplies(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: "mine/prompts")
+        result = corrected(
+            "gh api graphql -f query='mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}' -f i=\"$1\""
+        )
+        assert result and result.block
+
     def test_unresolved_graphql_target_names_the_remedy(self) -> None:
         result = corrected(
             "I=$(cat id); gh api graphql -f query='mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}' -f i=\"$I\""
