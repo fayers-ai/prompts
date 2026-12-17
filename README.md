@@ -208,7 +208,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       29 |     75% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262, 264 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -278,7 +278,7 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |27, 46, 52, 80 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2324 |      105 |     95% |289, 661, 793, 807, 811-812, 1109-1110, 1232, 1399-1401, 1453, 1456-1458, 1473, 1501, 1736, 1745-1747, 1789, 1801, 1813, 2098, 2113-2114, 2217-2218, 2292-2294, 2336, 2736, 2793, 3112-3114, 3198, 3201, 3357-3372, 3382-3386, 3405-3412, 3460, 3557, 3570, 3585, 3597, 3749-3750, 3752-3753, 3805, 3809, 3934, 4204, 4256-4257, 4454, 4483, 4566, 4570-4577, 4625, 4630, 4815, 4975, 5038, 5047, 5067-5068, 5174-5176, 5323, 5410, 5412, 5860, 5864, 5880 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2267 |      103 |     95% |298, 670, 802, 816, 820-821, 1118-1119, 1241, 1408-1410, 1462, 1465-1467, 1482, 1510, 1745, 1754-1756, 1798, 1810, 1822, 2107, 2122-2123, 2226-2227, 2301-2303, 2345, 2745, 2802, 3121-3123, 3207, 3210, 3366-3381, 3391-3395, 3414-3421, 3469, 3566, 3579, 3594, 3606, 3758-3759, 3761-3762, 3805, 3809, 3934, 4204, 4256-4257, 4466, 4470-4477, 4525, 4530, 4715, 4875, 4940, 4949, 4969-4970, 5076-5078, 5225, 5312, 5314, 5770, 5774, 5790 |
 | src/llm\_prompts/install/agent/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/agent/variants.py                               |      128 |        1 |     99% |       177 |
 | src/llm\_prompts/install/claude\_statusline.py                           |       51 |        0 |    100% |           |
@@ -289,6 +289,7 @@
 | src/llm\_prompts/install/pi/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/pi/extensions.py                                |       43 |        4 |     91% | 42-49, 62 |
 | src/llm\_prompts/install/pi/mcp.py                                       |       40 |        0 |    100% |           |
+| src/llm\_prompts/install/pi/permissions.py                               |       66 |        2 |     97% |  100, 132 |
 | src/llm\_prompts/install/pi\_shadow.py                                   |       29 |        5 |     83% |48, 50, 56-58 |
 | src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
@@ -657,7 +658,7 @@
 | tests/watch/test\_runner.py                                              |      180 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66322** | **1653** | **98%** |           |
+| **TOTAL**                                                                | **66331** | **1654** | **98%** |           |
 
 
 ## Setup coverage badge
