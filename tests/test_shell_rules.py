@@ -10,7 +10,8 @@ import pytest
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.handlers.commands import check_rules, extract_commands
 
-from llm_prompts.guards.shell import external_repo
+from llm_prompts.guards.shell import gh_calls
+from llm_prompts.guards.shell.external_repo import external_repo_block
 from llm_prompts.guards.shell_rules import _ERREXIT_NOTE, ShellRules
 
 ASK_TOOL = "ask_user"
@@ -356,7 +357,7 @@ class TestExternalRepoWrites:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            "llm_prompts.guards.shell.external_repo._checkout_repo", lambda _cwd: None
+            "llm_prompts.guards.shell.gh_calls.checkout_repo", lambda _cwd: None
         )
         result = corrected("gh issue create --title x")
         assert result and result.block
@@ -389,7 +390,7 @@ class TestExternalRepoWrites:
     def test_graphql_mutation_by_node_id_follows_its_repo(
         self, monkeypatch: pytest.MonkeyPatch, repo: str, blocked: bool
     ) -> None:
-        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: repo)
+        monkeypatch.setattr(gh_calls, "node_repo", lambda _id: repo)
         result = corrected(
             "gh api graphql -f query='mutation($i:ID!){setIssueStatus(input:{issueId:$i}){clientMutationId}}' -f i=I_kwDOabcdef12"
         )
@@ -409,7 +410,7 @@ class TestExternalRepoWrites:
         self, monkeypatch: pytest.MonkeyPatch, field: str, blocked: bool
     ) -> None:
         repos = {"I_kwDOabcdef12": "mine/prompts", "I_kwDOzyxwvu98": "acme/other"}
-        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        monkeypatch.setattr(gh_calls, "node_repo", repos.get)
         result = corrected(
             f"gh api graphql -f query='mutation($i:ID!){{closeIssue(input:{{issueId:$i}}){{clientMutationId}}}}' {field}"
         )
@@ -419,7 +420,7 @@ class TestExternalRepoWrites:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         repos = {"I_kwDOabcdef12": "mine/prompts", "I_kwDOzyxwvu98": "acme/other"}
-        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        monkeypatch.setattr(gh_calls, "node_repo", repos.get)
         result = corrected(
             "gh api graphql -f query='mutation($i:ID!){a:setIssueStatus(input:{issueId:$i}){clientMutationId} b:closeIssue(input:{issueId:\"I_kwDOzyxwvu98\"}){clientMutationId}}' -f i=I_kwDOabcdef12"
         )
@@ -436,7 +437,7 @@ class TestExternalRepoWrites:
     def test_graphql_mutation_skips_node_ids_without_a_repo(
         self, monkeypatch: pytest.MonkeyPatch, repos: dict[str, str], blocked: bool
     ) -> None:
-        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        monkeypatch.setattr(gh_calls, "node_repo", repos.get)
         result = corrected(
             "gh api graphql -f query='mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){issue{status{name}}}}' -f i=I_kwDOabcdef12 -f s=IS_kgACabcdef12"
         )
@@ -457,7 +458,7 @@ class TestExternalRepoWrites:
         self, monkeypatch: pytest.MonkeyPatch, command: str, blocked: bool
     ) -> None:
         monkeypatch.setattr(
-            external_repo, "_node_repo", {"I_kwDOabcdef12": "mine/prompts"}.get
+            gh_calls, "node_repo", {"I_kwDOabcdef12": "mine/prompts"}.get
         )
         query = "mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}"
         result = corrected(command.format(gh=f"gh api graphql -f query='{query}'"))
@@ -485,7 +486,7 @@ class TestExternalRepoWrites:
             "I_kwDOmine0002": "mine/prompts",
             "I_kwDOother001": "acme/other",
         }
-        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        monkeypatch.setattr(gh_calls, "node_repo", repos.get)
         query = "mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}"
         result = corrected(loop.format(gh=f"gh api graphql -f query='{query}'"))
         assert bool(result and result.block) is blocked
@@ -502,7 +503,7 @@ class TestExternalRepoWrites:
     def test_graphql_mutation_reads_a_node_id_from_a_rest_lookup(
         self, monkeypatch: pytest.MonkeyPatch, lookup: str, block: str | None
     ) -> None:
-        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: None)
+        monkeypatch.setattr(gh_calls, "node_repo", lambda _id: None)
         query = "mutation($i:ID!){setIssueStatus(input:{issueId:$i}){clientMutationId}}"
         result = corrected(
             f"id=$(gh api {lookup}); gh api graphql -f query='{query}' -f i=$id"
@@ -518,7 +519,7 @@ class TestExternalRepoWrites:
     def test_graphql_mutation_reads_a_lookup_path_with_a_variable(
         self, monkeypatch: pytest.MonkeyPatch, repo: str, blocked: bool
     ) -> None:
-        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: None)
+        monkeypatch.setattr(gh_calls, "node_repo", lambda _id: None)
         query = "mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){clientMutationId}}"
         result = corrected(
             f"n=3637; id=$(gh api repos/{repo}/issues/$n --jq .node_id); "
@@ -532,7 +533,7 @@ class TestExternalRepoWrites:
     def test_unresolved_lookup_message_skips_looked_up_variables(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: None)
+        monkeypatch.setattr(gh_calls, "node_repo", lambda _id: None)
         result = corrected(
             "n=1; id=$(gh api repos/mine/p/issues/$n --jq .node_id); "
             "gh api graphql -f query='mutation($i:ID!,$r:ID!){a(input:{x:$i,y:$r}){z}}' -f i=$id -f r=I_kwDOabcdef12"
@@ -549,7 +550,7 @@ class TestExternalRepoWrites:
         self, monkeypatch: pytest.MonkeyPatch, node: str, blocked: bool
     ) -> None:
         repos = {"I_kwDOabcdef12": "mine/prompts", "I_kwDOzyxwvu98": "acme/other"}
-        monkeypatch.setattr(external_repo, "_node_repo", repos.get)
+        monkeypatch.setattr(gh_calls, "node_repo", repos.get)
         result = corrected(
             "close() { gh api graphql -f query='mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}' "
             f'-f i="$1"; }}; close {node}'
@@ -559,7 +560,7 @@ class TestExternalRepoWrites:
     def test_blocks_a_positional_argument_no_call_supplies(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: "mine/prompts")
+        monkeypatch.setattr(gh_calls, "node_repo", lambda _id: "mine/prompts")
         result = corrected(
             "gh api graphql -f query='mutation($i:ID!){closeIssue(input:{issueId:$i}){clientMutationId}}' -f i=\"$1\""
         )
@@ -643,7 +644,7 @@ class TestExternalRepoWrites:
             "run",
             lambda *_a, **_k: subprocess.CompletedProcess([], 0, stdout),
         )
-        assert external_repo._node_repo("I_kwDOabcdef12") == repo
+        assert gh_calls.node_repo("I_kwDOabcdef12") == repo
 
     def test_node_repo_looks_a_node_up_once(
         self, monkeypatch: pytest.MonkeyPatch
@@ -655,8 +656,8 @@ class TestExternalRepoWrites:
             return subprocess.CompletedProcess([], 0, "mine/prompts\n")
 
         monkeypatch.setattr(subprocess, "run", run)
-        assert external_repo._node_repo("I_kwDOabcdef12") == "mine/prompts"
-        assert external_repo._node_repo("I_kwDOabcdef12") == "mine/prompts"
+        assert gh_calls.node_repo("I_kwDOabcdef12") == "mine/prompts"
+        assert gh_calls.node_repo("I_kwDOabcdef12") == "mine/prompts"
         assert len(calls) == 1
 
     def test_graphql_mutation_survives_one_failed_node_lookup(
@@ -672,7 +673,7 @@ class TestExternalRepoWrites:
 
         monkeypatch.setattr(subprocess, "run", run)
         assert (
-            external_repo.external_repo_block(
+            external_repo_block(
                 "gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}' -f id=PRRT_kwDOabcdef12"
             )
             is None
@@ -691,7 +692,7 @@ class TestExternalRepoWrites:
     def test_blocks_a_graphql_mutation_with_a_field_from_a_file(
         self, monkeypatch: pytest.MonkeyPatch, extra: str
     ) -> None:
-        monkeypatch.setattr(external_repo, "_node_repo", lambda _id: "mine/prompts")
+        monkeypatch.setattr(gh_calls, "node_repo", lambda _id: "mine/prompts")
         result = corrected(
             f"gh api graphql -f query='mutation($i:ID!){{closeIssue(input:{{issueId:$i}}){{clientMutationId}}}}' -f i=I_kwDOabcdef12 {extra}"
         )
