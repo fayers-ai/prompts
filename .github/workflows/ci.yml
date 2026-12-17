@@ -190,6 +190,19 @@ jobs:
       - uses: fayers-ai/ci/.github/actions/setup@main
       - run: just uat-opencode
 
+  uat-claude:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: fayers-ai/ci/.github/actions/setup@main
+      - run: just uat-claude
+
   name-check:
     permissions:
       contents: read

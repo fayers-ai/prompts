@@ -161,7 +161,11 @@ validate-mods:
 
 # Install llm-prompts for pi into a temporary home, launch pi against a stub model, and check the rules, skills and extensions load. It needs the network for npm and spends no model tokens.
 uat-pi: _pnpm _uv
-    {{quiet}} uv run python tests/uat/pi_core.py
+    {{quiet}} uv run python -m tests.uat.pi_core
+
+# Install llm-prompts for Claude Code into a temporary home, launch Claude Code against a stub model, and check the rules and skills load. It needs the network for npm and spends no model tokens.
+uat-claude: _pnpm _uv
+    {{quiet}} uv run python -m tests.uat.claude_core
 
 # Install llm-prompts for OpenCode into a temporary home, launch OpenCode against a stub model, and check the rules and skills load. It needs the network for npm and spends no model tokens.
 uat-opencode: _pnpm _uv
