@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
+from fai_core import InstallKind
 from jinja2 import TemplateError
 
 from llm_prompts import frontends, telemetry_core
@@ -5688,11 +5689,14 @@ def get_managed_dirs() -> list[Path]:
         Sorted list of managed directory paths.
     """
     dirs = _get_dirs()
+    loaded = frontends.load()
     managed: set[Path] = set()
     managed.add(_pi_rules_dir())
     for key, value in dirs.items():
+        # A frontend whose rules sit in its base directory shares it with user files.
+        rules_in_base = not loaded[key].install_subdirs.get(InstallKind.RULES, "x")
         for subdir, subdir_path in value.items():
-            if key in ("codex", "antigravity", "opencode", "pi") and subdir == "rules":
+            if rules_in_base and subdir == "rules":
                 continue
             managed.add(subdir_path)
     return sorted(managed)
