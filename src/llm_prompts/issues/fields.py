@@ -2,18 +2,29 @@
 
 from __future__ import annotations
 
+from collections import UserDict
 from dataclasses import dataclass, replace
+import sys
 from typing import Any
 
 from llm_prompts.github import api
 from llm_prompts.issues import score
+from llm_prompts.issues.remote.values import (
+    EFFORT_FIELD,
+    EFFORT_FLAGS_FIELD,
+    FLAGS_FIELD,
+    LINES_FIELD,
+    PRIORITY_FIELD,
+    SEEN_FIELD,
+    age_days,
+    base_of,
+    child_value,
+    days_to_deadline,
+    lines,
+    stored,
+    sub_efforts,
+)
 
-FLAGS_FIELD = "Priority flags"
-SEEN_FIELD = "Times seen"
-PRIORITY_FIELD = "Priority"
-LINES_FIELD = "Est lines"
-EFFORT_FLAGS_FIELD = "Effort flags"
-EFFORT_FIELD = "Effort"
 BAND_NAMES = tuple(name for name, _ in score.BANDS)
 EFFORT_NAMES = tuple(name for name, _ in score.EFFORT_BANDS)
 
@@ -25,6 +36,7 @@ query($o: String!) {
         __typename
         ... on IssueFieldMultiSelect { id name options { id name } }
         ... on IssueFieldNumber { id name }
+        ... on IssueFieldDate { id name }
         ... on IssueFieldSingleSelect { id name options { id name } }
       }
     }
@@ -33,30 +45,51 @@ query($o: String!) {
 """
 
 
-ISSUE_STATE = """
-query($o: String!, $r: String!, $n: Int!) {
-  repository(owner: $o, name: $r) {
-    issue(number: $n) {
-      id
-      author { __typename }
-      authorAssociation
-      issueDependenciesSummary { blocking }
-      closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount }
-      issueFieldValues(first: 20) { nodes { ...V } }
-      subIssues(first: 100) {
-        nodes { state issueFieldValues(first: 20) { nodes { ...V } } }
-      }
-    }
-  }
-}
+VALUE_FRAGMENT = """
 fragment V on IssueFieldValue {
   __typename
   ... on IssueFieldMultiSelectValue { field { ... on IssueFieldCommon { name } } options { name } }
   ... on IssueFieldNumberValue { field { ... on IssueFieldCommon { name } } value }
+  ... on IssueFieldDateValue { field { ... on IssueFieldCommon { name } } value }
   ... on IssueFieldSingleSelectValue { field { ... on IssueFieldCommon { name } } name }
 }
 """
-MEMBER_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
+
+ISSUE_FIELDS = """
+fragment I on Issue {
+  id
+  author { __typename }
+  createdAt
+  comments { totalCount }
+  reactions { totalCount }
+  issueFieldValues(first: 20) { nodes { ...V } }
+  blockedBy(first: 50) { nodes { state } }
+  blocking(first: 50) { nodes { state issueFieldValues(first: 20) { nodes { ...V } } } }
+  parent { state issueFieldValues(first: 20) { nodes { ...V } } }
+  subIssues(first: 100) {
+    nodes {
+      state
+      createdAt
+      comments { totalCount }
+      reactions { totalCount }
+      blockedBy(first: 50) { nodes { state } }
+      blocking(first: 50) { nodes { state issueFieldValues(first: 20) { nodes { ...V } } } }
+      issueFieldValues(first: 20) { nodes { ...V } }
+    }
+  }
+}
+"""
+ISSUE_STATE = (
+    """
+query($o: String!, $r: String!, $n: Int!) {
+  repository(owner: $o, name: $r) {
+    issue(number: $n) { ...I }
+  }
+}
+"""
+    + ISSUE_FIELDS
+    + VALUE_FRAGMENT
+)
 
 
 SET_FIELDS = """
@@ -89,15 +122,15 @@ class OrgFields:
     """The ids of the org fields the score reads and writes."""
 
     flags_id: str
-    flag_options: dict[str, str]
+    flag_options: Options
     seen_id: str
     priority_id: str
-    band_options: dict[str, str]
+    band_options: Options
     lines_id: str
     effort_flags_id: str
-    effort_flag_options: dict[str, str]
+    effort_flag_options: Options
     effort_id: str
-    effort_options: dict[str, str]
+    effort_options: Options
 
 
 def _find(
@@ -109,17 +142,24 @@ def _find(
     raise FieldError(f"{owner} has no issue field `{name}` ({kind.lower()}). {hint}")
 
 
-def _options(node: dict[str, Any], wanted: tuple[str, ...]) -> dict[str, str]:
-    options = {option["name"]: option["id"] for option in node["options"]}
-    missing = [name for name in wanted if name not in options]
-    unknown = [name for name in options if name not in wanted]
-    if missing or (unknown and node["name"] in {FLAGS_FIELD, EFFORT_FLAGS_FIELD}):
+class Options(UserDict[str, str]):
+    """The option ids of a select field. A name the field lacks raises FieldError."""
+
+    def __init__(self, field: str, ids: dict[str, str]) -> None:
+        super().__init__(ids)
+        self.field = field
+
+    def __missing__(self, name: str) -> str:
         raise FieldError(
-            f"Issue field `{node['name']}` lacks options {', '.join(missing) or 'none'}."
-            f" It has unknown options {', '.join(unknown) or 'none'}."
-            " score.py FLAG_NAMES, BANDS, EFFORT_FLAG_NAMES and EFFORT_BANDS must match."
+            f"Issue field `{self.field}` has no option `{name}`. Add it to the org field."
         )
-    return {name: options[name] for name in wanted}
+
+
+def _options(node: dict[str, Any], wanted: tuple[str, ...]) -> Options:
+    options = {option["name"]: option["id"] for option in node["options"]}
+    for name in sorted(set(options) - set(wanted)):
+        sys.stderr.write(f"Ignoring option `{name}` of `{node['name']}`.\n")
+    return Options(node["name"], {n: options[n] for n in wanted if n in options})
 
 
 def org_fields(owner: str) -> OrgFields:
@@ -180,21 +220,37 @@ class IssueState:
     facts: score.Facts
 
 
-def _stored(nodes: list[dict[str, Any]], name: str) -> dict[str, Any]:
-    return next((n for n in nodes if n.get("field", {}).get("name") == name), {})
-
-
-def _lines(node: dict[str, Any]) -> int | None:
-    return None if node.get("value") is None else int(node["value"])
-
-
-def _sub_efforts(subs: list[dict[str, Any]]) -> tuple[str, ...]:
-    """Return the Effort of each open sub-issue that has one."""
-    stored = (_stored(s["issueFieldValues"]["nodes"], EFFORT_FIELD) for s in subs)
-    return tuple(
-        str(node["name"])
-        for sub, node in zip(subs, stored, strict=True)
-        if sub["state"] == "OPEN" and node.get("name")
+def facts_of(issue: dict[str, Any]) -> score.Facts:
+    """Return the facts the score reads from an ``ISSUE_FIELDS`` issue node."""
+    nodes = issue["issueFieldValues"]["nodes"]
+    efforts = sub_efforts(issue["subIssues"]["nodes"])
+    open_subs = [s for s in issue["subIssues"]["nodes"] if s["state"] == "OPEN"]
+    parent = issue["parent"]
+    return score.Facts(
+        flags=frozenset(
+            o["name"] for o in stored(nodes, FLAGS_FIELD).get("options", [])
+        ),
+        times_seen=int(stored(nodes, SEEN_FIELD).get("value") or 1),
+        age_days=age_days(issue["createdAt"]),
+        comments=issue["comments"]["totalCount"],
+        reactions=issue["reactions"]["totalCount"],
+        blocked_bases=tuple(
+            base_of(n) for n in issue["blocking"]["nodes"] if n["state"] == "OPEN"
+        ),
+        blocked_by_open=any(n["state"] == "OPEN" for n in issue["blockedBy"]["nodes"]),
+        related_bases=tuple(
+            base_of(n)
+            for n in ([parent] if parent and parent["state"] == "OPEN" else [])
+            + open_subs
+        ),
+        child_values=tuple(child_value(n) for n in open_subs),
+        days_to_deadline=days_to_deadline(nodes),
+        effort=stored(nodes, EFFORT_FIELD).get("name"),
+        lines=lines(stored(nodes, LINES_FIELD)),
+        effort_flags=frozenset(
+            o["name"] for o in stored(nodes, EFFORT_FLAGS_FIELD).get("options", [])
+        ),
+        sub_efforts=efforts,
     )
 
 
@@ -203,35 +259,21 @@ def issue_state(repo: str, number: int) -> IssueState:
 
     Returns:
         The issue's node id, stored band and facts.
+
+    Raises:
+        ValueError: When a bot opened the issue.
     """
     owner, _, name = repo.partition("/")
     data = api.graphql(ISSUE_STATE, {"o": owner, "r": name, "n": number})
     issue = data["repository"]["issue"]
     nodes = issue["issueFieldValues"]["nodes"]
-    author = issue["author"]
-    external = (
-        author is not None
-        and author["__typename"] != "Bot"
-        and issue["authorAssociation"] not in MEMBER_ASSOCIATIONS
-    )
-    facts = score.Facts(
-        flags=frozenset(
-            o["name"] for o in _stored(nodes, FLAGS_FIELD).get("options", [])
-        ),
-        times_seen=int(_stored(nodes, SEEN_FIELD).get("value") or 1),
-        blocking_open=issue["issueDependenciesSummary"]["blocking"],
-        external=external,
-        open_pr=bool(issue["closedByPullRequestsReferences"]["totalCount"]),
-        lines=_lines(_stored(nodes, LINES_FIELD)),
-        effort_flags=frozenset(
-            o["name"] for o in _stored(nodes, EFFORT_FLAGS_FIELD).get("options", [])
-        ),
-        sub_efforts=_sub_efforts(issue["subIssues"]["nodes"]),
-    )
+    if issue["author"] is not None and issue["author"]["__typename"] == "Bot":
+        raise ValueError(f"#{number} was opened by a bot and gets no score.")
+    facts = facts_of(issue)
     return IssueState(
         issue["id"],
-        _stored(nodes, PRIORITY_FIELD).get("name"),
-        _stored(nodes, EFFORT_FIELD).get("name"),
+        stored(nodes, PRIORITY_FIELD).get("name"),
+        stored(nodes, EFFORT_FIELD).get("name"),
         facts,
     )
 
@@ -335,9 +377,10 @@ def rescore(
         facts = replace(facts, lines=given.lines)
     if given.flags is not None:
         facts = replace(facts, effort_flags=given.flags)
-    result = score.score(facts)
     has_inputs = facts.lines is not None or facts.effort_flags or facts.sub_efforts
     band = score.effort(facts) if has_inputs or given != EffortInputs() else None
+    facts = replace(facts, effort=band or facts.effort)
+    result = score.score(facts)
     values = _values(
         org, facts, result, state, facts.times_seen != state.facts.times_seen
     ) + _effort_values(org, facts, state, band)
@@ -382,8 +425,8 @@ def create_issue(repo: str, issue: NewIssue) -> tuple[str, score.Score]:
         lines=issue.lines,
         effort_flags=issue.effort_flags,
     )
-    result = score.score(facts)
     band = score.effort(facts)
+    result = score.score(replace(facts, effort=band))
     repository = api.graphql(REPO_IDS, {"o": owner, "r": name})["repository"]
     payload: dict[str, Any] = {
         "repositoryId": repository["id"],

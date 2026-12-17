@@ -71,15 +71,30 @@ def _add_issue_parser(
     _add_effort_arguments(create, required=True)
 
     rescore = issue_sub.add_parser(
-        "score", help="Score an issue and write its Priority and Effort bands."
+        "score", help="Score an issue, or every open issue of some repos."
     )
     rescore.add_argument(
         "-R",
         "--repo",
         type=repo_slug,
-        help="The repo of the issue. Defaults to the current checkout.",
+        action="append",
+        help="The repo of the issue. Repeat for several with --write."
+        " Defaults to the current checkout.",
     )
-    rescore.add_argument("number", type=int)
+    rescore.add_argument(
+        "number", type=int, nargs="?", help="Required unless --write is given."
+    )
+    rescore.add_argument(
+        "--write",
+        action="store_true",
+        help="Score every open issue a person filed, or only issue N,"
+        " and write the results.",
+    )
+    rescore.add_argument(
+        "--dates",
+        action="store_true",
+        help="With --write, also write Start date, Target date and Days taken.",
+    )
     _add_flag_arguments(rescore, required=False)
     _add_effort_arguments(rescore, required=False)
 

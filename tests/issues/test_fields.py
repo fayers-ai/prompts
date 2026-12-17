@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
 from llm_prompts.github import api
-from llm_prompts.issues import fields
-from llm_prompts.issues.score import EFFORT_FLAG_NAMES, FLAG_NAMES, Facts
+from llm_prompts.issues import fields, score
+from llm_prompts.issues.score import EFFORT_FLAG_NAMES, FLAG_NAMES
 
 
 def _options(*names: str) -> list[dict[str, str]]:
@@ -84,34 +85,46 @@ def test_missing_field_fails_naming_it(
         fields.org_fields("acme")
 
 
-def test_renamed_option_fails_naming_missing_and_unknown(
-    monkeypatch: pytest.MonkeyPatch,
+def test_extra_option_is_ignored_and_logged(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    renamed = tuple(
-        "Stops work" if name == "Stops sessions" else name for name in FLAG_NAMES
-    )
-    _serve(monkeypatch, _org_nodes(flags=renamed))
-    with pytest.raises(fields.FieldError) as raised:
-        fields.org_fields("acme")
-    assert "Stops sessions" in str(raised.value)
-    assert "Stops work" in str(raised.value)
+    _serve(monkeypatch, _org_nodes(flags=(*FLAG_NAMES, "Slows merge flow")))
+    found = fields.org_fields("acme")
+    assert "Slows merge flow" not in found.flag_options
+    assert "Slows merge flow" in capsys.readouterr().err
 
 
-def test_priority_field_without_a_band_option_fails(
+def test_missing_option_fails_only_when_a_write_needs_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _serve(monkeypatch, _org_nodes(bands=("Urgent", "High", "Medium")))
+    kept = tuple(name for name in FLAG_NAMES if name != "Stops sessions")
+    _serve(monkeypatch, _org_nodes(flags=kept, bands=("Urgent", "High", "Medium")))
+    found = fields.org_fields("acme")
+    assert found.flag_options["Harm"] == "opt-Harm"
+    with pytest.raises(fields.FieldError, match="Stops sessions"):
+        found.flag_options["Stops sessions"]
     with pytest.raises(fields.FieldError, match="Low"):
-        fields.org_fields("acme")
+        found.band_options["Low"]
+
+
+def _flags(*names: str) -> dict[str, Any]:
+    return {
+        "__typename": "IssueFieldMultiSelectValue",
+        "field": {"name": "Priority flags"},
+        "options": [{"name": name} for name in names],
+    }
 
 
 def _issue(monkeypatch: pytest.MonkeyPatch, **overrides: Any) -> None:
     issue = {
         "id": "I_1",
         "author": {"__typename": "User", "login": "alex"},
-        "authorAssociation": "MEMBER",
-        "issueDependenciesSummary": {"blocking": 0},
-        "closedByPullRequestsReferences": {"totalCount": 0},
+        "createdAt": "2020-01-01T00:00:00+00:00",
+        "comments": {"totalCount": 0},
+        "reactions": {"totalCount": 0},
+        "blockedBy": {"nodes": []},
+        "blocking": {"nodes": []},
+        "parent": None,
         "issueFieldValues": {"nodes": []},
         "subIssues": {"nodes": []},
         **overrides,
@@ -124,27 +137,13 @@ def _issue(monkeypatch: pytest.MonkeyPatch, **overrides: Any) -> None:
     monkeypatch.setattr(api, "graphql", graphql)
 
 
-@pytest.mark.parametrize(
-    ("author", "association", "external"),
-    [
-        ({"__typename": "User", "login": "stranger"}, "NONE", True),
-        ({"__typename": "User", "login": "contributor"}, "CONTRIBUTOR", True),
-        ({"__typename": "Bot", "login": "renovate"}, "NONE", False),
-        ({"__typename": "User", "login": "alex"}, "MEMBER", False),
-        (None, "NONE", False),
-    ],
-)
-def test_external_reporter_is_a_non_bot_outside_the_org(
-    monkeypatch: pytest.MonkeyPatch,
-    author: dict[str, Any] | None,
-    association: str,
-    external: bool,
-) -> None:
-    _issue(monkeypatch, author=author, authorAssociation=association)
-    assert fields.issue_state("acme/repo", 7).facts.external is external
+def test_bot_authored_issue_gets_no_score(monkeypatch: pytest.MonkeyPatch) -> None:
+    _issue(monkeypatch, author={"__typename": "Bot", "login": "renovate"})
+    with pytest.raises(ValueError, match="bot"):
+        fields.issue_state("acme/repo", 7)
 
 
-def test_issue_state_reads_stored_fields_blockers_and_open_pr(
+def test_issue_state_reads_stored_fields_activity_and_relations(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     values = [
@@ -167,16 +166,45 @@ def test_issue_state_reads_stored_fields_blockers_and_open_pr(
     ]
     _issue(
         monkeypatch,
-        issueDependenciesSummary={"blocking": 2},
-        closedByPullRequestsReferences={"totalCount": 1},
+        comments={"totalCount": 2},
+        reactions={"totalCount": 1},
+        blockedBy={"nodes": [{"state": "OPEN"}]},
+        blocking={
+            "nodes": [
+                {"state": "OPEN", "issueFieldValues": {"nodes": [_flags("Harm")]}}
+            ]
+        },
         issueFieldValues={"nodes": values},
     )
     state = fields.issue_state("acme/repo", 7)
     assert state.id == "I_1"
     assert state.band == "High"
-    assert state.facts == Facts(
-        flags=frozenset({"Costly"}), times_seen=3, blocking_open=2, open_pr=True
+    facts = state.facts
+    assert (facts.flags, facts.times_seen, facts.comments, facts.reactions) == (
+        frozenset({"Costly"}),
+        3,
+        2,
+        1,
     )
+    assert (facts.blocked_by_open, facts.blocked_bases) == (True, (100,))
+
+
+def test_sub_issue_value_is_its_full_score(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = datetime.now(UTC).isoformat()
+    child = {
+        "state": "OPEN",
+        "createdAt": now,
+        "comments": {"totalCount": 100},
+        "reactions": {"totalCount": 0},
+        "blockedBy": {"nodes": [{"state": "OPEN"}]},
+        "blocking": {"nodes": []},
+        "issueFieldValues": {"nodes": [_flags("Harm")]},
+    }
+    _issue(monkeypatch, subIssues={"nodes": [child]})
+    expected = score.score(
+        score.Facts(frozenset({"Harm"}), comments=100, blocked_by_open=True)
+    ).value
+    assert fields.issue_state("acme/repo", 7).facts.child_values == (expected,)
 
 
 class _Github:
@@ -201,12 +229,15 @@ class _Github:
                     "labels": {"nodes": [{"id": "L_a", "name": "idea"}]},
                 }
             }
-        state = {
+        state: dict[str, Any] = {
             "id": "I_1",
             "author": {"__typename": "User"},
-            "authorAssociation": "MEMBER",
-            "issueDependenciesSummary": {"blocking": 0},
-            "closedByPullRequestsReferences": {"totalCount": 0},
+            "createdAt": "2020-01-01T00:00:00+00:00",
+            "comments": {"totalCount": 0},
+            "reactions": {"totalCount": 0},
+            "blockedBy": {"nodes": []},
+            "blocking": {"nodes": []},
+            "parent": None,
             "issueFieldValues": {"nodes": self.issue.get("values", [])},
             "subIssues": {"nodes": self.issue.get("subs", [])},
         }
@@ -220,7 +251,7 @@ def test_rescore_writes_flags_and_band_in_one_mutation(
     result = fields.rescore(
         "acme/repo", 7, flags=frozenset({"Costly", "Every session"})
     )
-    assert (result.raw, result.band) == (75, "High")
+    assert (result.value, result.band) == (49.5, "High")
     assert len(github.mutations) == 1
     assert github.mutations[0][1]["v"] == [
         {
@@ -239,7 +270,15 @@ def _sub(state: str, effort: str | None) -> dict[str, Any]:
             "name": effort,
         }
     ]
-    return {"state": state, "issueFieldValues": {"nodes": values if effort else []}}
+    return {
+        "state": state,
+        "createdAt": datetime.now(UTC).isoformat(),
+        "comments": {"totalCount": 0},
+        "reactions": {"totalCount": 0},
+        "blockedBy": {"nodes": []},
+        "blocking": {"nodes": []},
+        "issueFieldValues": {"nodes": values if effort else []},
+    }
 
 
 def test_issue_state_reads_effort_inputs_and_open_sub_issue_efforts(
@@ -327,7 +366,7 @@ def test_rescore_writes_nothing_when_nothing_changed(
         {
             "__typename": "IssueFieldMultiSelectValue",
             "field": {"name": "Priority flags"},
-            "options": [{"name": "Costly"}],
+            "options": [{"name": "Costly"}, {"name": "Every session"}],
         },
         {
             "__typename": "IssueFieldSingleSelectValue",

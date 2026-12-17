@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -24,8 +25,15 @@ KINDS = (
         "Stops sessions", 90, "It stops a session or the user's work from continuing."
     ),
     Flag("Breaks feature", 70, "A feature fails or gives wrong results."),
-    Flag("Costly", 50, "It wastes the user's tokens, time or money."),
-    Flag("Slows merge flow", 30, "It slows a PR down on its way to merge."),
+    Flag("User impacting", 60, "The user sees it, but the work goes on."),
+    Flag("Costly", 50, "It wastes the user's money."),
+    Flag("Slow", 40, "It makes a run take longer."),
+    Flag("Slows development", 40, "It slows a PR down on its way to merge."),
+    Flag(
+        "Technical debt",
+        25,
+        "Use only when no other kind fits. The code works but is hard to change.",
+    ),
 )
 MODIFIERS = (
     Flag("Every session", 1.5, "It hits every session, not only some."),
@@ -36,12 +44,18 @@ MODIFIERS = (
         "The broken path is opt-in, part of one user's setup (a mod or overlay),"
         " or a rare path of a common tool. A feature only pi has is not rare.",
     ),
+    Flag("Unproven", 0.6, "No one has shown the problem happens."),
 )
 FLAG_NAMES = tuple(flag.name for flag in (*KINDS, *MODIFIERS))
-EXTRA_KIND = 10
-SEEN_STEP, SEEN_MAX = 0.1, 2.0
-BLOCK_STEP, BLOCK_MAX, EXTERNAL, OPEN_PR = 10, 30, 20, 20
-BANDS = (("Urgent", 0.8), ("High", 0.5), ("Medium", 0.25), ("Low", 0.0))
+DEBT = "Technical debt"
+SCALE = 100
+BANDS = (("Urgent", 55.1), ("High", 39.3), ("Medium", 22.1), ("Low", 0.0))
+ACTIVITY_PART = 1.0
+AGE_DAYS, COMMENTS_FULL, REACTIONS_FULL, SEEN_FULL = 30, 5, 5, 5
+BLOCK_STEP, BLOCK_MAX, PULL, BLOCKED_BY = 10, 30, 0.25, 0.7
+DEADLINE_BONUS, DEADLINE_DAYS = 30, 30
+EFFORT_FACTORS = {"Low": 1.0, "Medium": 0.9, "High": 0.6}
+UNSCORED_FACTOR = 0.9
 EFFORT_FLAGS = (
     Flag("Several areas", 1, "The change spans several parts of the code."),
     Flag("Design first", 1, "It needs a design decision before the code."),
@@ -67,9 +81,15 @@ class Facts:
 
     flags: frozenset[str]
     times_seen: int = 1
-    blocking_open: int = 0
-    external: bool = False
-    open_pr: bool = False
+    age_days: float = 0
+    comments: int = 0
+    reactions: int = 0
+    blocked_bases: tuple[float, ...] = ()
+    blocked_by_open: bool = False
+    related_bases: tuple[float, ...] = ()
+    child_values: tuple[float, ...] = ()
+    days_to_deadline: int | None = None
+    effort: str | None = None
     lines: int | None = None
     effort_flags: frozenset[str] = frozenset()
     sub_efforts: tuple[str, ...] = ()
@@ -77,21 +97,67 @@ class Facts:
 
 @dataclass(frozen=True)
 class Score:
-    """A raw score, its value capped at 1 after dividing by 100, and its band."""
+    """A raw score, its value from 0 to 100 and its band."""
 
     raw: float
-    normalised: float
+    value: float
     band: str
 
 
-def band(normalised: float) -> str:
-    """Return the band name for a normalised score."""
-    return next(name for name, floor in BANDS if normalised >= floor)
+def band(value: float) -> str:
+    """Return the band name for a value from 0 to 100."""
+    return next(name for name, floor in BANDS if value >= floor)
 
 
 def top_kind(flags: Iterable[str]) -> str | None:
     """Return the heaviest kind flag, or None where there is none."""
     return next((flag.name for flag in KINDS if flag.name in flags), None)
+
+
+def _check(flags: frozenset[str]) -> None:
+    unknown = flags - set(FLAG_NAMES)
+    if unknown:
+        raise ValueError(f"Unknown priority flags: {', '.join(sorted(unknown))}")
+    if {"Every session", "Rarely used"} <= flags:
+        raise ValueError("Give Every session or Rarely used, not both.")
+    if DEBT in flags and any(f.name in flags for f in KINDS if f.name != DEBT):
+        raise ValueError(f"{DEBT} is only for an issue that fits no other kind.")
+
+
+def base(flags: frozenset[str]) -> float:
+    """Return the top kind weight times the modifiers.
+
+    Raises:
+        ValueError: When a flag is unknown or Technical debt has another kind.
+    """
+    _check(flags)
+    kind = top_kind(flags)
+    if kind is None:
+        return 0
+    result = next(f.weight for f in KINDS if f.name == kind)
+    for flag in MODIFIERS:
+        if flag.name in flags:
+            result *= flag.weight
+    return result
+
+
+def activity(facts: Facts) -> float:
+    """Return the activity term, up to 5 parts of ``ACTIVITY_PART``."""
+    parts = (
+        facts.age_days / AGE_DAYS,
+        facts.comments / COMMENTS_FULL,
+        facts.reactions / REACTIONS_FULL,
+        (facts.times_seen - 1) / (SEEN_FULL - 1),
+        1 if facts.effort == "Low" else 0,
+    )
+    return ACTIVITY_PART * sum(min(1.0, max(0.0, part)) for part in parts)
+
+
+def deadline_bonus(days_to_deadline: int | None) -> float:
+    """Return the Deadline term: full on the day, none ``DEADLINE_DAYS`` before."""
+    if days_to_deadline is None:
+        return 0
+    return DEADLINE_BONUS * min(1.0, max(0.0, 1 - days_to_deadline / DEADLINE_DAYS))
 
 
 def score(facts: Facts) -> Score:
@@ -100,25 +166,40 @@ def score(facts: Facts) -> Score:
     Raises:
         ValueError: When a flag is not one of ``FLAG_NAMES``.
     """
-    unknown = facts.flags - set(FLAG_NAMES)
-    if unknown:
-        raise ValueError(f"Unknown priority flags: {', '.join(sorted(unknown))}")
-    kinds = sorted(
-        (flag.weight for flag in KINDS if flag.name in facts.flags), reverse=True
+    own = base(facts.flags)
+    if not facts.flags and facts.child_values:
+        value = round(max(facts.child_values), 1)
+        return Score(-SCALE * math.log1p(-value / SCALE), value, band(value))
+    raw = own + activity(facts)
+    raw += deadline_bonus(facts.days_to_deadline)
+    raw += min(BLOCK_MAX, BLOCK_STEP * len(facts.blocked_bases))
+    raw += PULL * max(0, max(facts.blocked_bases, default=0) - own)
+    raw += PULL * max(0, max(facts.related_bases, default=0) - own)
+    if facts.blocked_by_open:
+        raw *= BLOCKED_BY
+    raw *= EFFORT_FACTORS.get(facts.effort or "", UNSCORED_FACTOR)
+    value = round(SCALE * (1 - math.exp(-raw / SCALE)), 1)
+    return Score(raw, value, band(value))
+
+
+def rank_key(
+    value: float, effort_band: str | None, age_days: float, number: int
+) -> tuple[float, int, float, int]:
+    """Return the sort key that puts the first issue to work on first."""
+    names = [name for name, _ in reversed(EFFORT_BANDS)]
+    unscored = names.index("Medium")
+    return (
+        -value,
+        names.index(effort_band) if effort_band in names else unscored,
+        -age_days,
+        number,
     )
-    raw = kinds[0] + EXTRA_KIND * (len(kinds) - 1) if kinds else 0
-    for flag in MODIFIERS:
-        if flag.name in facts.flags:
-            raw *= flag.weight
-    raw *= min(SEEN_MAX, 1 + SEEN_STEP * (max(facts.times_seen, 1) - 1))
-    raw += min(BLOCK_MAX, BLOCK_STEP * facts.blocking_open)
-    raw += EXTERNAL * facts.external + OPEN_PR * facts.open_pr
-    normalised = min(1.0, raw / 100)
-    return Score(raw, normalised, band(normalised))
 
 
-def effort(facts: Facts) -> str:
-    """Return the Effort band: the highest open sub-issue band, else the size points.
+def effort_points(facts: Facts) -> int:
+    """Return the points behind the Effort band.
+
+    That is the highest open sub-issue band floor, else the size points.
 
     Raises:
         ValueError: When a flag is unknown or Est lines is missing without Open design.
@@ -127,13 +208,19 @@ def effort(facts: Facts) -> str:
     if unknown:
         raise ValueError(f"Unknown effort flags: {', '.join(sorted(unknown))}")
     if facts.sub_efforts:
-        names = [name for name, _ in EFFORT_BANDS]
-        return min(facts.sub_efforts, key=names.index)
+        floors = dict(EFFORT_BANDS)
+        return max(floors[band] for band in facts.sub_efforts)
     if facts.lines is None and OPEN_DESIGN not in facts.effort_flags:
         raise ValueError(f'Give --lines unless the effort flag "{OPEN_DESIGN}" is set.')
-    points = sum(f.weight for f in EFFORT_FLAGS if f.name in facts.effort_flags)
+    points = int(sum(f.weight for f in EFFORT_FLAGS if f.name in facts.effort_flags))
     if facts.lines is not None:
         points += next((p for cap, p in LINE_STEPS if facts.lines <= cap), LINES_OVER)
+    return points
+
+
+def effort(facts: Facts) -> str:
+    """Return the Effort band of ``effort_points``."""
+    points = effort_points(facts)
     return next(name for name, floor in EFFORT_BANDS if points >= floor)
 
 
@@ -147,11 +234,37 @@ def rules_table() -> str:
     rows += [f"| {f.name} | Score x{f.weight:g}. {f.definition} |" for f in MODIFIERS]
     bands = ", ".join(f"{name} from {floor:g}" for name, floor in BANDS[:-1])
     notes = [
-        f"The base is the top kind plus {EXTRA_KIND} per extra kind.",
-        f"Each sighting after the first adds {SEEN_STEP:g}, up to x{SEEN_MAX:g}.",
-        f"Blocking an open issue adds {BLOCK_STEP}, up to {BLOCK_MAX}.",
-        f"An external reporter adds {EXTERNAL}. An open linked PR adds {OPEN_PR}.",
-        f"The score over 100, capped at 1, picks the band: {bands}, else Low.",
+        (
+            "The base is the top kind times the modifiers. Give Every session"
+            " or Rarely used, not both."
+        ),
+        (
+            f"The activity term adds up to {5 * ACTIVITY_PART:g}: {ACTIVITY_PART:g}"
+            f" each for age (full at {AGE_DAYS} days),"
+            f" comments (full at {COMMENTS_FULL}),"
+            f" reactions (full at {REACTIONS_FULL}),"
+            f" Times seen (full at {SEEN_FULL}) and a Low Effort."
+        ),
+        f"Deadline adds up to {DEADLINE_BONUS} over {DEADLINE_DAYS} days.",
+        (
+            f"Blocking an open issue adds {BLOCK_STEP}, up to {BLOCK_MAX}."
+            f" It also adds {PULL:.0%} of the gap to the highest base it blocks."
+        ),
+        (
+            f"A parent and its sub-issues each add {PULL:.0%} of the gap to the"
+            " other's base. A parent with no flags takes the highest score of its"
+            " open sub-issues."
+        ),
+        f"An issue blocked by an open issue scores x{BLOCKED_BY:g}.",
+        "Effort scales the score: "
+        + ", ".join(f"{k} x{v:g}" for k, v in EFFORT_FACTORS.items())
+        + f", no Effort x{UNSCORED_FACTOR:g}.",
+        (
+            f"The score is {SCALE} x (1 - e^(-raw/{SCALE})), from 0 to {SCALE}."
+            f" It picks the band: {bands}, else Low."
+        ),
+        "Ties go to the lower Effort, then the older issue, then the lower number.",
+        "Bot-opened issues get no score.",
     ]
     effort_rows = ["| Effort flag | Effect |", "| --- | --- |"]
     effort_rows += [

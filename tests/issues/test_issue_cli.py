@@ -11,6 +11,7 @@ import pytest
 
 from llm_prompts.cli import main
 from llm_prompts.issues import fields
+from llm_prompts.issues.remote import batch
 from llm_prompts.issues.score import Facts, Score, score
 
 if TYPE_CHECKING:
@@ -35,7 +36,9 @@ def created(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
 
     def create_issue(repo: str, issue: fields.NewIssue) -> tuple[str, Score]:
         calls.append((repo, issue))
-        return "https://github.com/acme/app/issues/7", score(Facts(issue.flags))
+        return "https://github.com/acme/app/issues/7", score(
+            Facts(issue.flags, effort="Medium")
+        )
 
     monkeypatch.setattr(fields, "create_issue", create_issue)
     return calls
@@ -59,7 +62,7 @@ def test_issue_create_prints_the_score_then_the_url(
     )
     assert code in (0, None)
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "raw=75.0 normalised=0.75 band=High"
+    assert lines[0] == "score=49.1 band=High"
     assert lines[-1] == "https://github.com/acme/app/issues/7"
     assert created == [
         (
@@ -139,13 +142,13 @@ def test_issue_score_passes_given_flags_and_prints_the_score(
 
     def rescore(*args: Any) -> Score:
         seen.append(args)
-        return score(Facts(frozenset({"Costly"})))
+        return score(Facts(frozenset({"Costly"}), effort="Medium"))
 
     monkeypatch.setattr(fields, "rescore", rescore)
     code = _run(monkeypatch, "score", "-R", "acme/app", "9", *options)
     assert code in (0, None)
     assert seen == [("acme/app", 9, *expected, fields.EffortInputs(*effort))]
-    assert capsys.readouterr().out == "#9 raw=50.0 normalised=0.5 band=High\n"
+    assert capsys.readouterr().out == "#9 score=36.2 band=Medium\n"
 
 
 def test_issue_score_reports_a_field_error_and_exits_one(
@@ -158,3 +161,20 @@ def test_issue_score_reports_a_field_error_and_exits_one(
     code = _run(monkeypatch, "score", "-R", "acme/app", "9")
     assert code == 1
     assert capsys.readouterr().err == "issue: acme has no issue field `Times seen`\n"
+
+
+def test_issue_score_write_runs_the_batch_over_every_repo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[Any, ...]] = []
+
+    def run(*args: Any, **kwargs: Any) -> list[str]:
+        seen.append((args, kwargs))
+        return []
+
+    monkeypatch.setattr(batch, "run", run)
+    code = _run(
+        monkeypatch, "score", "--repo", "a/b", "--repo", "c/d", "--write", "--dates"
+    )
+    assert code in (0, None)
+    assert seen[0][0][:3] == (["a/b", "c/d"], True, True)

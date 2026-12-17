@@ -2,96 +2,156 @@
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
-from llm_prompts.issues.score import Facts, band, effort, score, top_kind
+from llm_prompts.issues.score import (
+    Facts,
+    band,
+    effort,
+    effort_points,
+    rank_key,
+    score,
+    top_kind,
+)
 
 
-def test_no_flags_scores_zero_and_low() -> None:
-    result = score(Facts(flags=frozenset()))
-    assert (result.raw, result.band) == (0, "Low")
+def _value(*flags: str, **facts: object) -> float:
+    return score(Facts(flags=frozenset(flags), effort="Low", **facts)).value  # type: ignore[arg-type]
+
+
+def test_no_flags_scores_low() -> None:
+    assert score(Facts(flags=frozenset())).band == "Low"
 
 
 @pytest.mark.parametrize(
-    ("kind", "raw", "band"),
+    ("kind", "weight"),
     [
-        ("Harm", 100, "Urgent"),
-        ("Stops sessions", 90, "Urgent"),
-        ("Breaks feature", 70, "High"),
-        ("Costly", 50, "High"),
-        ("Slows merge flow", 30, "Medium"),
+        ("Harm", 100),
+        ("Stops sessions", 90),
+        ("Breaks feature", 70),
+        ("User impacting", 60),
+        ("Costly", 50),
+        ("Slow", 40),
+        ("Slows development", 40),
+        ("Technical debt", 25),
     ],
 )
-def test_each_kind_alone_gives_its_weight_and_band(
-    kind: str, raw: float, band: str
-) -> None:
-    result = score(Facts(flags=frozenset({kind})))
-    assert (result.raw, result.band) == (raw, band)
+def test_each_kind_alone_gives_its_weight(kind: str, weight: float) -> None:
+    result = score(Facts(flags=frozenset({kind}), effort="Low"))
+    assert result.raw == weight + 1
+    assert result.value == round(100 * (1 - math.exp(-(weight + 1) / 100)), 1)
 
 
-def test_extra_kinds_add_ten_each() -> None:
-    kinds = frozenset({"Harm", "Costly", "Slows merge flow"})
-    assert score(Facts(flags=kinds)).raw == 120
+def test_only_the_top_kind_counts() -> None:
+    assert score(Facts(frozenset({"Harm", "Costly"}), effort="Low")).raw == 101
 
 
-def test_every_session_and_no_workaround_multiply_by_one_and_a_half_each() -> None:
-    both = frozenset({"Costly", "Every session", "No workaround"})
-    assert score(Facts(flags=both)).raw == 112.5
+def test_technical_debt_rejects_another_kind() -> None:
+    with pytest.raises(ValueError, match="Technical debt"):
+        score(Facts(flags=frozenset({"Technical debt", "Slow"})))
 
 
-def test_rarely_used_halves_the_base_before_the_bonuses() -> None:
-    facts = Facts(flags=frozenset({"Costly", "Rarely used"}), open_pr=True)
-    assert score(facts).raw == 45
-
-
-def test_times_seen_adds_a_tenth_per_sighting_after_the_first() -> None:
-    facts = Facts(flags=frozenset({"Costly"}), times_seen=4)
-    assert score(facts).raw == pytest.approx(65)
-
-
-@pytest.mark.parametrize(("seen", "raw"), [(11, 100), (50, 100), (0, 50), (-3, 50)])
-def test_times_seen_multiplier_stays_between_one_and_two(seen: int, raw: float) -> None:
-    facts = Facts(flags=frozenset({"Costly"}), times_seen=seen)
-    assert score(facts).raw == raw
+def test_every_session_and_rarely_used_exclude_each_other() -> None:
+    with pytest.raises(ValueError, match="not both"):
+        score(Facts(flags=frozenset({"Costly", "Every session", "Rarely used"})))
 
 
 @pytest.mark.parametrize(
-    ("extra", "bonus"),
+    ("flags", "raw"),
     [
-        ({"blocking_open": 2}, 20),
-        ({"blocking_open": 7}, 30),
-        ({"external": True}, 20),
-        ({"open_pr": True}, 20),
+        (("Costly", "Every session"), 75),
+        (("Costly", "Rarely used"), 25),
+        (("Costly", "No workaround"), 75),
+        (("Costly", "Unproven"), 30),
+        (("Costly", "Every session", "No workaround", "Unproven"), 67.5),
     ],
 )
-def test_live_bonuses_add_after_the_multipliers(
-    extra: dict[str, object], bonus: float
-) -> None:
-    flags = frozenset({"Costly", "Every session"})
-    facts = Facts(flags=flags, times_seen=11, **extra)  # type: ignore[arg-type]
-    assert score(facts).raw == 150 + bonus
+def test_modifiers_multiply_the_kind(flags: tuple[str, ...], raw: float) -> None:
+    assert score(Facts(flags=frozenset(flags), effort="Low")).raw == pytest.approx(
+        raw + 1
+    )
 
 
-def test_normalised_caps_at_one_while_raw_keeps_order() -> None:
-    low = score(Facts(flags=frozenset({"Harm"}), external=True))
-    high = score(Facts(flags=frozenset({"Harm", "Costly"}), external=True))
-    assert (low.normalised, high.normalised) == (1.0, 1.0)
-    assert high.raw > low.raw
+def test_activity_adds_up_to_five() -> None:
+    facts = Facts(
+        flags=frozenset({"Costly"}),
+        times_seen=99,
+        age_days=999,
+        comments=99,
+        reactions=99,
+        effort="Low",
+    )
+    assert score(facts).raw == 55
+
+
+def test_activity_parts_fill_in_steps() -> None:
+    facts = Facts(flags=frozenset({"Costly"}), age_days=15, comments=1, effort="Medium")
+    assert score(facts).raw == pytest.approx((50 + 0.5 + 0.2) * 0.9)
 
 
 @pytest.mark.parametrize(
-    ("normalised", "name"),
+    ("effort_band", "factor"),
+    [("Low", 1), ("Medium", 0.9), ("High", 0.6), (None, 0.9)],
+)
+def test_effort_factor(effort_band: str | None, factor: float) -> None:
+    facts = Facts(flags=frozenset({"Costly"}), effort=effort_band)
+    expected = (50 + (effort_band == "Low")) * factor
+    assert score(facts).raw == pytest.approx(expected)
+
+
+def test_blocking_adds_ten_each_up_to_thirty_and_a_quarter_of_the_gap() -> None:
+    facts = Facts(frozenset({"Costly"}), blocked_bases=(100, 20), effort="Medium")
+    assert score(facts).raw == pytest.approx((50 + 20 + 12.5) * 0.9)
+    many = Facts(frozenset({"Harm"}), blocked_bases=(1,) * 5, effort="Medium")
+    assert score(many).raw == pytest.approx(130 * 0.9)
+
+
+def test_blocked_by_an_open_issue_scores_seventy_percent() -> None:
+    plain = Facts(frozenset({"Costly"}), effort="Medium")
+    blocked = Facts(frozenset({"Costly"}), blocked_by_open=True, effort="Medium")
+    assert score(blocked).raw == pytest.approx(score(plain).raw * 0.7)
+
+
+def test_parent_and_child_pull_a_quarter_of_the_gap() -> None:
+    facts = Facts(frozenset({"Costly"}), related_bases=(90, 10), effort="Medium")
+    assert score(facts).raw == pytest.approx((50 + 10) * 0.9)
+
+
+def test_unflagged_parent_takes_its_highest_child_score() -> None:
+    result = score(Facts(frozenset(), child_values=(12.3, 40.1)))
+    assert (result.value, result.band) == (40.1, "High")
+
+
+def test_value_has_one_decimal() -> None:
+    assert _value("Costly") == 40.0
+
+
+@pytest.mark.parametrize(
+    ("value", "name"),
     [
-        (0.8, "Urgent"),
-        (0.79, "High"),
-        (0.5, "High"),
-        (0.49, "Medium"),
-        (0.25, "Medium"),
-        (0.24, "Low"),
+        (55.1, "Urgent"),
+        (55.0, "High"),
+        (39.3, "High"),
+        (39.2, "Medium"),
+        (22.1, "Medium"),
+        (22.0, "Low"),
     ],
 )
-def test_band_boundaries(normalised: float, name: str) -> None:
-    assert band(normalised) == name
+def test_band_boundaries(value: float, name: str) -> None:
+    assert band(value) == name
+
+
+def test_rank_key_orders_by_value_then_effort_then_age_then_number() -> None:
+    keys = [
+        rank_key(40, "High", 5, 1),
+        rank_key(40, "Low", 5, 3),
+        rank_key(40, "Low", 9, 4),
+        rank_key(40, "Low", 9, 2),
+        rank_key(50, "High", 1, 9),
+    ]
+    assert sorted(range(5), key=keys.__getitem__) == [4, 3, 2, 1, 0]
 
 
 def test_unknown_flag_raises() -> None:
@@ -142,3 +202,18 @@ def test_effort_rejects_an_unknown_flag() -> None:
 
 def test_parent_effort_is_the_highest_open_sub_issue_effort() -> None:
     assert _effort(None, subs=("Low", "High", "Medium")) == "High"
+
+
+@pytest.mark.parametrize(
+    ("days", "bonus"),
+    [(None, 0), (31, 0), (30, 0), (15, 15), (0, 30), (-5, 30)],
+)
+def test_deadline_bonus_scales_up_to_the_day(days: int | None, bonus: float) -> None:
+    facts = Facts(flags=frozenset({"Costly"}), effort="Low", days_to_deadline=days)
+    assert score(facts).raw == 51 + bonus
+
+
+def test_effort_points_is_the_number_behind_the_band() -> None:
+    facts = Facts(frozenset(), lines=40, effort_flags=frozenset())
+    assert effort_points(facts) >= 0
+    assert effort(facts) in ("Low", "Medium", "High")
