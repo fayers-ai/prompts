@@ -66,7 +66,7 @@
 | src/llm\_prompts/commands/targets.py                                     |       83 |        1 |     99% |       133 |
 | src/llm\_prompts/commands/update\_cmd.py                                 |       95 |        0 |    100% |           |
 | src/llm\_prompts/commands/update\_flow.py                                |      124 |        8 |     94% |196, 233-235, 248-251 |
-| src/llm\_prompts/commands/update\_messages.py                            |       94 |        1 |     99% |        37 |
+| src/llm\_prompts/commands/update\_messages.py                            |      104 |        2 |     98% |   38, 160 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/cli/parser.py                                    |       13 |        0 |    100% |           |
@@ -116,10 +116,12 @@
 | src/llm\_prompts/git/conflict/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
+| src/llm\_prompts/git/fetch/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
+| src/llm\_prompts/git/fetch/lock.py                                       |       53 |        2 |     96% |    34, 59 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
 | src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
 | src/llm\_prompts/git/main\_sync.py                                       |      548 |       13 |     98% |264, 322-323, 335, 483-484, 569, 711-712, 889, 938-939, 1096 |
-| src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
+| src/llm\_prompts/git/network.py                                          |       72 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/rebuild.py                                   |      185 |       12 |     94% |51, 65-66, 84, 101, 114, 118, 205, 304, 337, 376, 430 |
 | src/llm\_prompts/git/replay/resolution.py                                |       45 |        1 |     98% |       107 |
@@ -211,7 +213,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       32 |     72% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262, 264, 266 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -660,6 +662,7 @@
 | tests/test\_worker\_share.py                                             |      140 |        0 |    100% |           |
 | tests/test\_worktrees.py                                                 |      102 |        0 |    100% |           |
 | tests/tools/test\_repos.py                                               |        4 |        0 |    100% |           |
+| tests/update/fetch/test\_fetch\_lock.py                                  |       52 |        0 |    100% |           |
 | tests/update/test\_auto\_update\_record.py                               |       28 |        0 |    100% |           |
 | tests/update/test\_fetch\_auth.py                                        |       50 |        0 |    100% |           |
 | tests/update/test\_herdsman\_cleanup.py                                  |       19 |        0 |    100% |           |
@@ -679,7 +682,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66926** | **1664** | **98%** |           |
+| **TOTAL**                                                                | **67061** | **1665** | **98%** |           |
 
 
 ## Setup coverage badge
