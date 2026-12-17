@@ -19,13 +19,14 @@ from support.git_repo import git, tagged_remote
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.git import main_sync
 from llm_prompts.tools import clones, repos, setup
+from llm_prompts.tools.clone import installed_edits
 
 pytestmark = pytest.mark.usefixtures("real_clone_migration")
 
 
 @pytest.fixture(autouse=True)
 def _package_names_are_tool_names(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(clones, "package_name", lambda tool: str(tool["name"]))
+    monkeypatch.setattr(installed_edits, "package_name", lambda tool: str(tool["name"]))
 
 
 @pytest.fixture
