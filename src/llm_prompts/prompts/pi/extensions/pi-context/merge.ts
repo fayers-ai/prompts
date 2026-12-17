@@ -298,23 +298,50 @@ async function processDirs(): Promise<string[] | undefined> {
 /** The real path of each entry in each directory under `root`. */
 const nestedDirs = (root: string) => fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).flatMap((entry) => fs.readdirSync(path.join(root, entry.name)).map((name) => fs.realpathSync(path.join(root, entry.name, name))));
 
-/** Removes each git worktree in a repository directory under `root` that `dropIfLanded` finds landed, with its branch, unless a process works inside it, and returns their paths. Fetches each repository once, and skips it when the fetch fails. */
-export async function pruneLanded(root: string): Promise<string[]> {
+/** How long after session start the first landed-worktree prune waits, and the idle gap between two worktrees. */
+export const PRUNE_DELAY_MS = 60_000;
+export const PRUNE_GAP_MS = 250;
+
+/** Removes each git worktree in a repository directory under `root` that `dropIfLanded` finds landed, with its branch, unless a process works inside it, and returns their paths. Only the repository of `only` when given. Checks one worktree at a time with `gapMs` of idle time between them. Fetches each repository once, and skips it when the fetch fails. */
+export async function pruneLanded(root: string, only?: string, gapMs = PRUNE_GAP_MS): Promise<string[]> {
 	const busy = await processDirs();
 	if (!busy || !fs.existsSync(root)) return [];
 	const inside = (dir: string) => busy.some((cwd) => cwd === dir || cwd.startsWith(`${dir}${path.sep}`));
 	const fetched = new Map<string, boolean>();
 	const removed: string[] = [];
+	const own = only === undefined ? undefined : await git(only, "rev-parse", "--path-format=absolute", "--git-common-dir");
+	if (own?.code) return [];
+	const mine = own?.out.trim();
+	/** Whether `dir` is a checkout of another repository, judged from its `.git` entry without running git. */
+	const foreign = (dir: string) => {
+		if (mine === undefined) return false;
+		try {
+			const entry = path.join(dir, ".git");
+			return fs.statSync(entry).isDirectory() ? entry !== mine : !/^gitdir: (.*)$/m.exec(fs.readFileSync(entry, "utf8"))?.[1].startsWith(`${mine}${path.sep}`);
+		} catch { return true; }
+	};
 	for (const dir of nestedDirs(root)) {
+		if (foreign(dir)) continue;
+		await new Promise((resolve) => setTimeout(resolve, gapMs));
 		if (inside(dir) || (await git(dir, "rev-parse", "--show-toplevel")).out.trim() !== dir) continue;
 		const [common, branch] = [await git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir"), await git(dir, "symbolic-ref", "-q", "--short", "HEAD")];
-		if (common.code || branch.code) continue;
+		if (common.code || branch.code || (mine !== undefined && common.out.trim() !== mine)) continue;
 		const repo = path.dirname(common.out.trim());
 		if (!fetched.has(repo)) fetched.set(repo, (await git(repo, "fetch", "-q", "--prune", PUSH_REMOTE)).code === 0);
 		if (fetched.get(repo) && (await dropIfLanded({ repo, path: dir, branch: branch.out.trim() }))) removed.push(dir);
 	}
 	return removed;
 }
+
+/** Starts `pruneLanded` for the repository of `cwd` once `PRUNE_DELAY_MS` has passed, without keeping the process alive. */
+export function prunePassively(root: string, cwd: string): void {
+	setTimeout(() => {
+		if (pruning) return;
+		pruning = pruneLanded(root, cwd).catch(() => undefined).then(() => { pruning = undefined; });
+	}, PRUNE_DELAY_MS).unref();
+}
+
+let pruning: Promise<void> | undefined;
 
 const queues = new Map<string, Promise<unknown>>();
 

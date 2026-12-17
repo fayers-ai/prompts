@@ -223,11 +223,12 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return true;
 	}
 
-	/** A commit's subject without a squash merge's PR suffix, its commit time and the files it changes. @param {string} checkout @param {string} sha */
-	const commitOf = async (checkout, sha) => {
-		const [time, subject] = (await gitOut(checkout, "log", "-1", "--format=%ct %s", sha)).split(/ (.*)/s);
-		return { subject: subject.replace(SQUASH_SUFFIX, ""), time: Number(time), files: await filesOf(checkout, sha) };
-	};
+	/** Each commit that `git log` prints for `args`, with its raw subject, commit time and changed files, from one git call. @param {string} checkout @param {string[]} args */
+	const commitsOf = async (checkout, args) => (await gitOut(checkout, "log", "--no-renames", "--name-only", "--format=%x00%ct %s", ...args)).split("\0").filter(Boolean).map((chunk) => {
+		const [head, ...files] = chunk.split("\n");
+		const [time, subject] = head.split(/ (.*)/s);
+		return { raw: subject ?? "", subject: (subject ?? "").replace(SQUASH_SUFFIX, ""), time: Number(time), files: files.filter(Boolean) };
+	});
 
 	/** Whether HEAD has own commits and the upstream holds each one: by patch-id, or as a later squash merge with its subject and every file it changes, or one squash merge with the first or last own subject, made after every own commit, with every file they change. Reads the refs as they are, without a fetch. @param {string} checkout */
 	async function landedOnUpstream(checkout) {
@@ -235,11 +236,11 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if ((await gitOut(checkout, "rev-list", "--count", `${up}..HEAD`)) === "0") return false;
 		const cherry = await git(checkout, "cherry", up, "HEAD");
 		if (cherry.code) return false;
-		const own = await Promise.all(cherry.out.split("\n").filter((line) => line.startsWith("+ ")).map((line) => commitOf(checkout, line.slice(2))));
-		if (!own.length) return true;
+		const shas = cherry.out.split("\n").filter((line) => line.startsWith("+ ")).map((line) => line.slice(2));
+		if (!shas.length) return true;
+		const own = await commitsOf(checkout, ["--no-walk=unsorted", ...shas]);
 		const floor = await gitOut(checkout, "merge-base", up, "HEAD");
-		const merged = (await gitOut(checkout, "log", "--format=%H %s", `${floor}..${up}`)).split("\n").filter((row) => SQUASH_SUFFIX.test(row));
-		const squashes = await Promise.all(merged.map((row) => commitOf(checkout, row.split(" ")[0])));
+		const squashes = (await commitsOf(checkout, [`${floor}..${up}`])).filter((commit) => SQUASH_SUFFIX.test(commit.raw));
 		const holds = (/** @type {{ files: string[], time: number }} */ squash, /** @type {typeof own} */ commits) => commits.every(({ time, files }) => squash.time >= time && files.every((file) => squash.files.includes(file)));
 		const ends = new Set([own[0].subject, own[own.length - 1].subject]);
 		return own.every((commit) => squashes.some((squash) => squash.subject === commit.subject && holds(squash, [commit]))) || squashes.some((squash) => ends.has(squash.subject) && holds(squash, own));
@@ -348,5 +349,5 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return { state: "landed", sha: await gitOut(tree.repo, "rev-parse", "HEAD"), note: await cleanup(tree) };
 	}
 
-	return { gitOut, mainSnapshot, checkoutOf, hasLocal, existing, unmerged, refusal, dropIfClean, dropIfLanded, landNow };
+	return { gitOut, mainSnapshot, checkoutOf, hasLocal, existing, unmerged, refusal, dropIfClean, landedOnUpstream, dropIfLanded, landNow };
 }
