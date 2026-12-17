@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from llm_prompts.github.any_repo import repo_slug
-from llm_prompts.issues.score import FLAG_NAMES
+from llm_prompts.issues.score import EFFORT_FLAG_NAMES, FLAG_NAMES
 
 if TYPE_CHECKING:
     import argparse
@@ -29,6 +29,25 @@ def _add_flag_arguments(parser: argparse.ArgumentParser, required: bool) -> None
     )
 
 
+def _add_effort_arguments(parser: argparse.ArgumentParser, required: bool) -> None:
+    group = parser.add_mutually_exclusive_group(required=required)
+    group.add_argument(
+        "--effort-flag",
+        action="append",
+        choices=EFFORT_FLAG_NAMES,
+        help="An effort flag. Repeat for several.",
+    )
+    group.add_argument(
+        "--no-effort-flags", action="store_true", help="The issue has no effort flag."
+    )
+    parser.add_argument(
+        "--lines",
+        type=int,
+        help="Est lines: the expected changed lines over all PRs."
+        ' Required unless the effort flag "Open design" is set.',
+    )
+
+
 def _add_issue_parser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
@@ -39,7 +58,7 @@ def _add_issue_parser(
     issue_sub = issue_parser.add_subparsers(dest="issue_command", required=True)
 
     create = issue_sub.add_parser(
-        "create", help="Create an issue with its priority flags and band."
+        "create", help="Create an issue with its priority and effort inputs."
     )
     create.add_argument("-R", "--repo", type=repo_slug, required=True)
     create.add_argument("--title", required=True)
@@ -49,9 +68,10 @@ def _add_issue_parser(
     create.add_argument("--type", help="The issue type, such as Bug.")
     create.add_argument("--label", action="append", default=[])
     _add_flag_arguments(create, required=True)
+    _add_effort_arguments(create, required=True)
 
     rescore = issue_sub.add_parser(
-        "score", help="Score an issue and write its Priority band."
+        "score", help="Score an issue and write its Priority and Effort bands."
     )
     rescore.add_argument(
         "-R",
@@ -61,6 +81,7 @@ def _add_issue_parser(
     )
     rescore.add_argument("number", type=int)
     _add_flag_arguments(rescore, required=False)
+    _add_effort_arguments(rescore, required=False)
 
     report = issue_sub.add_parser(
         "report", help="Send an anonymous sighting of a problem in a tool repo."

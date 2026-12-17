@@ -18,7 +18,8 @@ _MESSAGE = (
     "MUST NOT create an issue in {repo} with raw `gh`: "
     "its owner is listed in `issues.priority_score`. "
     "MUST use `fai-prompts issue create -R {repo} --title T --body-file FILE "
-    "(--flag NAME... | --no-flags)`."
+    "(--flag NAME... | --no-flags) (--effort-flag NAME... | --no-effort-flags) "
+    "[--lines N]`."
 )
 
 

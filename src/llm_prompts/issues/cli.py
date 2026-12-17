@@ -27,6 +27,12 @@ def _flags(args: argparse.Namespace) -> frozenset[str] | None:
     return frozenset(args.flag) if args.flag else None
 
 
+def _effort_flags(args: argparse.Namespace) -> frozenset[str] | None:
+    if args.no_effort_flags:
+        return frozenset()
+    return frozenset(args.effort_flag) if args.effort_flag else None
+
+
 def _summary(result: score.Score) -> str:
     return f"raw={result.raw} normalised={result.normalised} band={result.band}"
 
@@ -38,13 +44,22 @@ def _create(args: argparse.Namespace) -> None:
     flags = _flags(args) or frozenset()
     if flags and not flags & KINDS:
         raise ValueError(f"Give at least one kind flag: {', '.join(sorted(KINDS))}.")
+    efforts = _effort_flags(args) or frozenset()
+    score.effort(score.Facts(frozenset(), lines=args.lines, effort_flags=efforts))
     body = (
         sys.stdin.read()
         if args.body_file == "-"
         else Path(args.body_file).read_text(encoding="utf-8")
     )
     issue = fields.NewIssue(
-        args.title, body, args.type, args.label, flags, args.times_seen
+        args.title,
+        body,
+        args.type,
+        args.label,
+        flags,
+        args.times_seen,
+        args.lines,
+        efforts,
     )
     url, result = fields.create_issue(args.repo, issue)
     print(_summary(result))
@@ -53,7 +68,13 @@ def _create(args: argparse.Namespace) -> None:
 
 def _score(args: argparse.Namespace) -> None:
     repo = args.repo or "/".join(api.base_repo(Path.cwd()))
-    result = fields.rescore(repo, args.number, _flags(args), args.times_seen)
+    result = fields.rescore(
+        repo,
+        args.number,
+        _flags(args),
+        args.times_seen,
+        fields.EffortInputs(args.lines, _effort_flags(args)),
+    )
     print(f"#{args.number} {_summary(result)}")
 
 

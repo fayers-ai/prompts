@@ -242,9 +242,19 @@ Each sighting after the first adds 0.1, up to x2.
 Blocking an open issue adds 10, up to 30.
 An external reporter adds 20. An open linked PR adds 20.
 The score over 100, capped at 1, picks the band: Urgent from 0.8, High from 0.5, Medium from 0.25, else Low.
+
+| Effort flag | Effect |
+| --- | --- |
+| Several areas | Adds 1. The change spans several parts of the code. |
+| Design first | Adds 1. It needs a design decision before the code. |
+| Open design | Adds 3. The design is still open, so the size is unknown. |
+| Agent only | Adds 0. No step needs the user: no open choice, no review only the user may give (review:human or review:other-human), no secret, no UI or login step, and no device or account the agent lacks. |
+
+Est lines is the expected changed lines over all PRs. Up to 100 adds 0, up to 400 adds 1, over 400 adds 3. Est lines is required unless Open design is set.
+The points pick the Effort: 0 is Low, 1 to 2 is Medium, 3 or more is High. A parent issue takes the highest Effort of its open sub-issues.
 <!-- priority-rules:end -->
 
-`fai-prompts issue create -R OWNER/NAME --title T --body-file FILE|- (--flag NAME... | --no-flags)` files an issue with its flags and band. It prints the score, then the issue URL on the last line. `fai-prompts issue score [-R OWNER/NAME] N` re-reads the issue and writes its `Priority` band. `--flag` or `--no-flags` replaces the stored flags, and `--times-seen N` raises `Times seen`. Both commands need no `fai-prompts setup` and work with telemetry off. `fai-prompts issue report -R OWNER/NAME --component C --flag KIND...` sends an anonymous `issue_sighting` event for a tool repo and sends nothing with telemetry off. A shell guard blocks raw `gh issue create` for the listed owners.
+`fai-prompts issue create -R OWNER/NAME --title T --body-file FILE|- (--flag NAME... | --no-flags) (--effort-flag NAME... | --no-effort-flags) [--lines N]` files an issue with its flags, `Priority` band and `Effort` band. It prints the score, then the issue URL on the last line. `fai-prompts issue score [-R OWNER/NAME] N` re-reads the issue and writes its `Priority` and `Effort` bands. `--flag` or `--no-flags` replaces the stored flags, `--effort-flag`, `--no-effort-flags` or `--lines` replaces the stored Effort inputs (`Effort flags`, `Est lines`), and `--times-seen N` raises `Times seen`. Both commands need no `fai-prompts setup` and work with telemetry off. `fai-prompts issue report -R OWNER/NAME --component C --flag KIND...` sends an anonymous `issue_sighting` event for a tool repo and sends nothing with telemetry off. A shell guard blocks raw `gh issue create` for the listed owners.
 
 ### MCP tool list
 

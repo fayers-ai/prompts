@@ -41,6 +41,9 @@ def created(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
     return calls
 
 
+EFFORT = ["--lines", "10", "--no-effort-flags"]
+
+
 @pytest.mark.usefixtures("owners")
 def test_issue_create_prints_the_score_then_the_url(
     monkeypatch: pytest.MonkeyPatch,
@@ -52,6 +55,7 @@ def test_issue_create_prints_the_score_then_the_url(
         monkeypatch,
         *("create", "-R", "acme/app", "--title", "T", "--body-file", "-"),
         *("--flag", "Costly", "--flag", "Every session", "--label", "bug"),
+        *("--lines", "250", "--effort-flag", "Agent only"),
     )
     assert code in (0, None)
     lines = capsys.readouterr().out.splitlines()
@@ -61,7 +65,14 @@ def test_issue_create_prints_the_score_then_the_url(
         (
             "acme/app",
             fields.NewIssue(
-                "T", "Body", None, ["bug"], frozenset({"Costly", "Every session"}), None
+                "T",
+                "Body",
+                None,
+                ["bug"],
+                frozenset({"Costly", "Every session"}),
+                None,
+                250,
+                frozenset({"Agent only"}),
             ),
         )
     ]
@@ -71,8 +82,9 @@ def test_issue_create_prints_the_score_then_the_url(
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
-        (["-R", "other/app", "--no-flags"], "issues.priority_score"),
-        (["-R", "acme/app", "--flag", "Every session"], "kind flag"),
+        (["-R", "other/app", "--no-flags", *EFFORT], "issues.priority_score"),
+        (["-R", "acme/app", "--flag", "Every session", *EFFORT], "kind flag"),
+        (["-R", "acme/app", "--no-flags", "--no-effort-flags"], "--lines"),
     ],
 )
 def test_issue_create_rejects_bad_input_before_any_write(
@@ -99,11 +111,21 @@ def test_issue_create_needs_flags_or_no_flags(
 
 
 @pytest.mark.parametrize(
-    ("options", "expected"),
+    ("options", "expected", "effort"),
     [
-        (["--flag", "Harm", "--times-seen", "3"], (frozenset({"Harm"}), 3)),
-        (["--no-flags"], (frozenset(), None)),
-        ([], (None, None)),
+        (
+            ["--flag", "Harm", "--times-seen", "3"],
+            (frozenset({"Harm"}), 3),
+            (None, None),
+        ),
+        (["--no-flags"], (frozenset(), None), (None, None)),
+        ([], (None, None), (None, None)),
+        (
+            ["--lines", "9", "--effort-flag", "Design first"],
+            (None, None),
+            (9, frozenset({"Design first"})),
+        ),
+        (["--no-effort-flags"], (None, None), (None, frozenset())),
     ],
 )
 def test_issue_score_passes_given_flags_and_prints_the_score(
@@ -111,6 +133,7 @@ def test_issue_score_passes_given_flags_and_prints_the_score(
     capsys: pytest.CaptureFixture[str],
     options: list[str],
     expected: tuple[frozenset[str] | None, int | None],
+    effort: tuple[int | None, frozenset[str] | None],
 ) -> None:
     seen: list[tuple[Any, ...]] = []
 
@@ -121,7 +144,7 @@ def test_issue_score_passes_given_flags_and_prints_the_score(
     monkeypatch.setattr(fields, "rescore", rescore)
     code = _run(monkeypatch, "score", "-R", "acme/app", "9", *options)
     assert code in (0, None)
-    assert seen == [("acme/app", 9, *expected)]
+    assert seen == [("acme/app", 9, *expected, fields.EffortInputs(*effort))]
     assert capsys.readouterr().out == "#9 raw=50.0 normalised=0.5 band=High\n"
 
 
