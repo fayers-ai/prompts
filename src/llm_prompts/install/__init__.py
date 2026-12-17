@@ -1123,7 +1123,7 @@ REMOVED_AGENTS = ("cline", "copilot")
 # Only frontends with their own install behaviour are listed. Every other
 # frontend core defines, such as kiro, installs through the plain ``_Agent``.
 _AGENT_BEHAVIOURS: dict[str, type[_Agent]] = {
-    "claude-code": _ClaudeAgent,
+    _CLAUDE_FRONTEND: _ClaudeAgent,
     "codex": _CodexAgent,
     "antigravity": _AntigravityAgent,
     "opencode": _OpencodeAgent,
@@ -2922,7 +2922,7 @@ def _agent_source_dirs(
     for root in (*overlay_dirs, root_dir):
         if target == "pi":
             dirs.append(root / "pi" / "agents")
-        if target == "claude-code" or (target == "pi" and root == root_dir):
+        if target == _CLAUDE_FRONTEND or (target == "pi" and root == root_dir):
             dirs.append(root / "claude-code" / "agents")
         dirs.append(root / "shared" / "agents")
     return dirs
@@ -3096,7 +3096,7 @@ def _install_agents(
     skip_set: Container[Path] = frozenset(),
     previous_manifest: "dict[str, AgentManifest] | None" = None,
     rules: "_RuleSources | None" = None,
-    agent_name: str = "claude-code",
+    agent_name: str = _CLAUDE_FRONTEND,
     dialect: _AgentDialect = _CLAUDE_AGENT_DIALECT,
     variables: dict[str, str] | None = None,
     bundle: "_PiRuleBundle | None" = None,
@@ -3406,7 +3406,7 @@ def try_install_hooks_claude_code() -> None:
             "fai-hooks not found on PATH, skipping Claude Code hook injection.",
         )
         return
-    _run_tool([binary, "install", "claude-code"])
+    _run_tool([binary, "install", _CLAUDE_FRONTEND])
 
 
 def try_install_hooks_antigravity() -> None:
@@ -4419,7 +4419,7 @@ def try_install_memory(agent_config_path: str) -> None:
 
 def try_install_memory_claude_code() -> None:
     """Add mcp-memory to Claude Code if available."""
-    _install_memory("claude-code", "Claude Code")
+    _install_memory(_CLAUDE_FRONTEND, "Claude Code")
 
 
 def try_install_memory_codex() -> None:
@@ -4635,7 +4635,7 @@ def _remove_claude_permissions(
     return failed
 
 
-_HOOK_AGENTS = ("claude-code", "antigravity", "opencode", "pi")
+_HOOK_AGENTS = (_CLAUDE_FRONTEND, "antigravity", "opencode", "pi")
 _MEMORY_TEARDOWN_OPTIONS = ("--agent", "--keep-service")
 
 
@@ -4772,7 +4772,7 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
         if agent_config:
             _unpatch_kiro_agent_config(agent_config)
             _run_teardown(_hooks_tool(), ["uninstall", "kiro"], [agent_config])
-        if name == "claude-code":
+        if name == _CLAUDE_FRONTEND:
             unclean = _remove_claude_permissions(entry.get("claude_permissions"))
             settings_link = _claude_home() / "settings.json"
             if not {str(settings_link), str(settings_link.resolve())} & set(unclean):
@@ -4792,9 +4792,9 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
                 _pi_agent_dir(), {}, entry.get("mcp_permissions", [])
             )
         delete_agent(
-            name, claude_permissions=unclean if name == "claude-code" else None
+            name, claude_permissions=unclean if name == _CLAUDE_FRONTEND else None
         )
-        if name == "claude-code" and unclean:
+        if name == _CLAUDE_FRONTEND and unclean:
             log("warn", "[claude-code] Fix the settings file, then uninstall again.")
         log("success", f"[{name}] Uninstalled.")
     _teardown_memory(read_manifest())
@@ -5082,7 +5082,7 @@ def main(
     for name in frozen_agents & set(targets):
         installed_files[name] = list(previous_manifest.get(name, {}).get("files", []))
     active_targets = [name for name in targets if name not in frozen_agents]
-    if "claude-code" in active_targets:
+    if _CLAUDE_FRONTEND in active_targets:
         try_set_claude_code_env()
     failed_tools: set[str] = set()
     isolated = partial(
@@ -5145,7 +5145,7 @@ def main(
                 plugin_skill_pairs, skills_dir, skill_agent, managed
             )
         managed |= plugin_managed
-        if skill_agent == "claude-code":
+        if skill_agent == _CLAUDE_FRONTEND:
             if only is None:
                 install_claude_statusline(root_dir / skill_agent / "statusline.js")
             managed |= _install_claude_mods(
@@ -5154,7 +5154,7 @@ def main(
                     *(d / "claude-code" / "mods" for d in overlay_dirs),
                 ],
                 skills_dir,
-                set(previous_manifest.get("claude-code", {}).get("files", [])),
+                set(previous_manifest.get(_CLAUDE_FRONTEND, {}).get("files", [])),
                 root_dir / "pi" / "extensions" / _SHARED_CORE_DIR,
                 managed,
             )
@@ -5304,7 +5304,7 @@ def main(
 
     if "pi" in frozen_agents & set(targets):
         _write_pi_fork_limits(dirs["pi"]["agents"])
-    for agents_target in ("claude-code", "pi"):
+    for agents_target in (_CLAUDE_FRONTEND, "pi"):
         if agents_target not in active_targets:
             continue
         with isolated(agents_target):
@@ -5466,11 +5466,11 @@ def main(
     pi_rule_roles: dict[str, list[str]] | None = previous_manifest.get("pi", {}).get(
         "pi_rule_roles"
     )
-    claude_permissions = previous_manifest.get("claude-code", {}).get(
+    claude_permissions = previous_manifest.get(_CLAUDE_FRONTEND, {}).get(
         "claude_permissions"
     )
-    if "claude-code" in active_targets:
-        with isolated("claude-code"):
+    if _CLAUDE_FRONTEND in active_targets:
+        with isolated(_CLAUDE_FRONTEND):
             claude_permissions = _seed_claude_permissions(
                 [root_dir, *overlay_dirs], claude_permissions
             )
@@ -5534,7 +5534,7 @@ def main(
                 pi_extensions=pi_extensions if name == "pi" else None,
                 pi_offered_extensions=pi_offered_extensions if name == "pi" else None,
                 claude_permissions=claude_permissions
-                if name == "claude-code"
+                if name == _CLAUDE_FRONTEND
                 else None,
             )
 
