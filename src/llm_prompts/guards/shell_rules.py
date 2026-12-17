@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import re
-from pathlib import Path
 from typing import Any, cast
 
 from cline_hooks.core.plugin import HookResult, hookimpl
@@ -16,8 +14,7 @@ from .shell.external_repo import external_repo_block
 from .gate import GatePlugin, guards_active
 from .git_directory import git_directory, is_linked_worktree, subcommand_at
 
-_PI_VARS = Path(__file__).parents[1] / "prompts" / "pi" / "vars.json"
-_ASK_TOOL = json.loads(_PI_VARS.read_text(encoding="utf-8"))["TOOL_ASK_QUESTION"]
+_ASK_TOOL = "ask_user"
 
 _PORT_MESSAGE = (
     "MUST NOT kill processes by port. "
