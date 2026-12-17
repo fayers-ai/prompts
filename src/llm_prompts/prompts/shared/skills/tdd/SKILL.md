@@ -59,7 +59,7 @@ Before writing any code:
 
 Ask: "What should the public interface look like?"
 
-**You can't test everything.** Test each goal once, through its critical path, not every edge case.
+**You can't test everything.** Test each goal once, through its critical path.
 
 ### 2. Tracer Bullet
 
@@ -85,10 +85,12 @@ git apply "$p"                     # restore the fix
 
 ### 3. Goal test
 
+- For a REPORTED bug, MUST first reproduce the symptom in a harness matching how code runs. Where you cannot, say so and keep investigating. MUST NOT ship a speculative fix.
 - The tracer-bullet test is the goal test. Write only enough code to pass it, then refactor.
-- MUST NOT add tests for internal helpers, layers or steps the goal test already runs.
+- MUST NOT test helpers or steps the goal test already runs.
 - MUST add another test only for another user-facing goal or a reported bug.
-- No tests that re-cover a tested path, or for a rename/move - only fix the tests it breaks
+- No tests that re-cover a tested path, or for a rename/move - only fix the tests it breaks.
+- A refactor MUST rely on existing tests, or add one if none covers it.
 
 ### 4. Refactor
 
