@@ -50,7 +50,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      250 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |      183 |        7 |     96% |265-267, 279, 374-376, 380 |
+| src/llm\_prompts/cli.py                                                  |      185 |        7 |     96% |272-274, 286, 380-382, 386 |
 | src/llm\_prompts/codex\_hooks.py                                         |       14 |        0 |    100% |           |
 | src/llm\_prompts/commands/\_\_init\_\_.py                                |        0 |        0 |    100% |           |
 | src/llm\_prompts/commands/constants.py                                   |       18 |        0 |    100% |           |
@@ -59,7 +59,7 @@
 | src/llm\_prompts/commands/installed.py                                   |       44 |        2 |     95% |     69-70 |
 | src/llm\_prompts/commands/local\_copy.py                                 |      141 |        5 |     96% |56, 128, 133, 136, 278 |
 | src/llm\_prompts/commands/local\_pull.py                                 |      119 |        7 |     94% |113, 116, 155, 181, 187, 228, 236 |
-| src/llm\_prompts/commands/parser.py                                      |      108 |        0 |    100% |           |
+| src/llm\_prompts/commands/parser.py                                      |      110 |        0 |    100% |           |
 | src/llm\_prompts/commands/parser\_watch.py                               |       16 |        0 |    100% |           |
 | src/llm\_prompts/commands/setup\_cmd.py                                  |       18 |        2 |     89% |    20, 32 |
 | src/llm\_prompts/commands/sources.py                                     |      139 |       19 |     86% |66-67, 93-94, 101-114, 236, 238 |
@@ -103,7 +103,7 @@
 | src/llm\_prompts/config/migrate/afk\_ask\_limit.py                       |       59 |        3 |     95% |24, 104-105 |
 | src/llm\_prompts/config/migrate\_own\_repos.py                           |       24 |        2 |     92% |     45-46 |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      114 |        1 |     99% |       622 |
+| src/llm\_prompts/config/settings.py                                      |      115 |        1 |     99% |       625 |
 | src/llm\_prompts/config/settings\_app.py                                 |      539 |       32 |     94% |75, 105, 137-140, 150-151, 467-469, 548, 606, 610, 645, 680, 717, 724-725, 737, 746, 749, 763, 787-791, 795, 798, 821, 831-832 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -121,7 +121,7 @@
 | src/llm\_prompts/git/fetch/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch/lock.py                                       |       53 |        2 |     96% |    34, 59 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
 | src/llm\_prompts/git/main\_sync.py                                       |      548 |       13 |     98% |264, 322-323, 335, 483-484, 569, 711-712, 889, 938-939, 1096 |
 | src/llm\_prompts/git/network.py                                          |       72 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -214,7 +214,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       32 |     72% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262, 264, 266 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -262,7 +262,7 @@
 | src/llm\_prompts/guards/shell/rules/command\_rules.py                    |       13 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/rules/inline\_json.py                      |      115 |        5 |     96% |61, 134, 179-180, 205 |
 | src/llm\_prompts/guards/shell/shell\_guards.py                           |      101 |        7 |     93% |83, 98-99, 137-138, 144-145 |
-| src/llm\_prompts/guards/shell\_rules.py                                  |      165 |        6 |     96% |139, 195, 205-206, 236-237 |
+| src/llm\_prompts/guards/shell\_rules.py                                  |      166 |        6 |     96% |140, 196, 206-207, 237-238 |
 | src/llm\_prompts/guards/tools/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/tools/research.py                                |       67 |       30 |     55% |101-132, 176, 181, 188 |
 | src/llm\_prompts/guards/tools/skill\_guard.py                            |       89 |       12 |     87% |114, 119-120, 204-216, 247 |
@@ -306,6 +306,13 @@
 | src/llm\_prompts/install/pi\_shadow.py                                   |       29 |        5 |     83% |48, 50, 56-58 |
 | src/llm\_prompts/install/when/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/when/conditions.py                              |       13 |        0 |    100% |           |
+| src/llm\_prompts/issues/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
+| src/llm\_prompts/issues/cli.py                                           |       61 |        0 |    100% |           |
+| src/llm\_prompts/issues/fields.py                                        |      106 |        2 |     98% |  200, 244 |
+| src/llm\_prompts/issues/guard.py                                         |       36 |        2 |     94% |     55-56 |
+| src/llm\_prompts/issues/parser.py                                        |       27 |        0 |    100% |           |
+| src/llm\_prompts/issues/score.py                                         |       55 |        0 |    100% |           |
+| src/llm\_prompts/issues/settings.py                                      |        2 |        0 |    100% |           |
 | src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       36 |        7 |     81% |21, 29-30, 41-42, 44-45 |
@@ -528,6 +535,12 @@
 | tests/install/test\_permission\_seed.py                                  |       13 |        0 |    100% |           |
 | tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
 | tests/install/when/test\_load\_when\_any.py                              |       26 |        0 |    100% |           |
+| tests/issues/test\_fields.py                                             |       95 |        0 |    100% |           |
+| tests/issues/test\_issue\_cli.py                                         |       61 |        0 |    100% |           |
+| tests/issues/test\_raw\_issue\_guard.py                                  |       21 |        0 |    100% |           |
+| tests/issues/test\_rules\_copies.py                                      |       12 |        0 |    100% |           |
+| tests/issues/test\_score.py                                              |       45 |        0 |    100% |           |
+| tests/issues/test\_sighting.py                                           |       24 |        0 |    100% |           |
 | tests/lint/test\_code\_rules\_marked.py                                  |       15 |        0 |    100% |           |
 | tests/lint/test\_template\_lint.py                                       |       36 |        0 |    100% |           |
 | tests/lint/test\_tests\_assert.py                                        |       22 |        0 |    100% |           |
@@ -685,7 +698,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **67154** | **1667** | **98%** |           |
+| **TOTAL**                                                                | **67705** | **1667** | **98%** |           |
 
 
 ## Setup coverage badge
