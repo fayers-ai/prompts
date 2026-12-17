@@ -5,7 +5,7 @@
 // A fold keeps fork results and wake notes in place.
 // Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
 // Config: config.toml [context] nudge_tokens (tokens of context growth per nudge, default 25000)
-// Config: config.toml [context] ceiling_tokens (context tokens at which a main session is told once to rewind, then compact, default 160000)
+// Config: config.toml [context] ceiling_tokens (context tokens at which a main session is told once to rewind or compact, default 160000. A main session still past it at the end of a later turn that did not call compact_now compacts itself, then continues)
 // Config: config.toml [context] pace_minutes (minutes left before the context limit at which a main session gets a pace note, default [15, 5]. The limit is the lower of ceiling_tokens and the window minus compaction.reserveTokens)
 // A pace note also reports a 50% or larger change of the session tree's token rate, at most once per 10 minutes. Its numbers come from context-total's "llm-prompts:pace" event, and the ceiling reminder replaces it in the same result.
 // Env: PI_CONTEXT_CHECKPOINT_NUDGE (off stops the reminders in delegates, which PI_CONTEXT_CHILD marks), PI_CACHE_RETENTION (long prices cache writes at the one hour rate), AWS_BEDROCK_FORCE_CACHE (1 gives Bedrock models with no Claude name cache points)
@@ -14,6 +14,7 @@ import type { ExtensionAPI, ExtensionContext, MessageRenderer } from "@earendil-
 import { Box, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { newPaceState, PACE_EVENT, paceNote, type PaceSample } from "./pi-context/pace/note.ts";
+import { compactAndContinue } from "./compact-now.ts";
 import { installedSetting } from "./pi-context/installed.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
@@ -229,6 +230,7 @@ const usd = (cost: number) => `$${cost.toFixed(2)}`;
 function nudge(pi: ExtensionAPI) {
 	let limits = readLimits();
 	let ceilingNudged = false;
+	let ceilingWarned: "this turn" | "earlier" | undefined;
 	let pace: PaceSample | undefined;
 	const paceState = newPaceState();
 	pi.events.on(PACE_EVENT, (sample) => void (pace = sample as PaceSample));
@@ -264,7 +266,8 @@ function nudge(pi: ExtensionAPI) {
 		if (contextTokens < ceiling) ceilingNudged = false;
 		else if (!ceilingNudged && !rewindNudge && !process.env.PI_CONTEXT_CHILD) {
 			ceilingNudged = ceilingLine = true;
-			lines.push("[checkpoint] The context is past its ceiling. checkpoint rewind finished detours, then compact_now at the next task boundary.");
+			ceilingWarned = "this turn";
+			lines.push("[checkpoint] The context is past its ceiling. checkpoint rewind finished detours, or compact_now. If it is still past the ceiling after the next turn, the session compacts itself.");
 		}
 		if (pace && !ceilingLine && !process.env.PI_CONTEXT_CHILD) {
 			const reserve = (pi.getSettings() as { compaction?: { reserveTokens?: number } }).compaction?.reserveTokens ?? DEFAULT_RESERVE_TOKENS;
@@ -273,6 +276,15 @@ function nudge(pi: ExtensionAPI) {
 			if (note) lines.push(note);
 		}
 		if (lines.length) return { content: [...event.content, ...lines.map((text) => ({ type: "text" as const, text }))], structuredContent: event.structuredContent };
+	});
+	pi.on("turn_end", (event, ctx) => {
+		const warned = ceilingWarned;
+		if (warned === "this turn") ceilingWarned = "earlier";
+		if (warned !== "earlier" || event.toolResults.some((result) => result.toolName === "compact_now")) return;
+		ceilingWarned = undefined;
+		if ((ctx.getContextUsage?.()?.tokens ?? 0) < limits.ceiling) return;
+		ceilingNudged = false;
+		compactAndContinue(pi, ctx);
 	});
 }
 
