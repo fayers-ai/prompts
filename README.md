@@ -429,7 +429,7 @@
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |      100 |        0 |    100% |           |
 | tests/comments/test\_prefix.py                                           |       58 |        0 |    100% |           |
-| tests/conftest.py                                                        |      615 |       26 |     96% |202, 417-418, 421, 424, 427, 447, 503, 586-597, 602-604, 622-623, 637, 706-710, 853, 1090, 1130, 1140, 1326, 1353 |
+| tests/conftest.py                                                        |      615 |       26 |     96% |202, 417-418, 421, 424, 427, 447, 503, 586-597, 602-604, 622-623, 637, 706-710, 853, 1090, 1130, 1140, 1325, 1352 |
 | tests/contribute/rest/test\_rest\_reads.py                               |       10 |        0 |    100% |           |
 | tests/contribute/rest/test\_threads\_recheck.py                          |       23 |        0 |    100% |           |
 | tests/contribute/sync/test\_sync\_failures.py                            |       35 |        0 |    100% |           |
