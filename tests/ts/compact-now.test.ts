@@ -255,6 +255,27 @@ describe("compact_now", () => {
 		assert.deepEqual(compacts, []);
 	});
 
+	test("drops a queued compaction once another compaction starts", async () => {
+		const compacts: unknown[] = [];
+		const branch = [user, said("")];
+		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: unknown) => compacts.push(options) } });
+		await ext.callTool("compact_now", { instructions: "queued" });
+		await beforeCompact(ext, branch, "x");
+		await ext.fire("session_compact", {});
+		await ext.fire("agent_end", { messages: [] });
+		assert.deepEqual(compacts, []);
+	});
+
+	test("starts no second compaction while one runs", async () => {
+		const compacts: unknown[] = [];
+		const ext = await loadExtension("compact-now", { ctx: { compact: (options: unknown) => compacts.push(options) } });
+		for (const instructions of ["first", "second"]) {
+			await ext.callTool("compact_now", { instructions });
+			await ext.fire("turn_end", turnEnd);
+		}
+		assert.equal(compacts.length, 1);
+	});
+
 	test("lets a delegate compact without reply text, since it answers through reply", async () => {
 		process.env.PI_CONTEXT_CHILD = "1";
 		try {
