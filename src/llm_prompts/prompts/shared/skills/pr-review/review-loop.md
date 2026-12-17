@@ -29,7 +29,8 @@ Pass this to the reviewer with the content to review.
 
 - MUST return numbered findings, each with `file:line`, a severity (high, medium, low), a likelihood and a one-line fix.
 - A reviewer following `SKILL.md` MUST render `filter_findings.py`'s output: `[]` as `CLEAN`, each other item as one numbered finding.
-- With no findings, the report body MUST be only `CLEAN`, plus any `DEFERRED:` line.
+- With no findings, the report body MUST be only `CLEAN`, plus the `DOCS:` line and any `DEFERRED:` line.
+- A report MUST include one `DOCS:` line naming the design docs and decision records it checked, or `DOCS: none apply`.
 - A report MAY end with one `DEFERRED:` line listing deferred findings, after `CLEAN` or after the numbered findings.
 - A caller that needs its own reply format (e.g. an OUTCOME line) MUST wrap that body, not replace it.
 - Where that format has verdict and findings fields, MUST put the verdict and each finding there, and keep the free text to a short summary.
