@@ -1,4 +1,4 @@
-// Adds each rule listed in conditional-rules.json when its load_when condition (env:, tool:, cwd: or ui:none, a headless session) holds or a read, grep, find, edit or write call touches a file matching its paths.
+// Adds each rule listed in conditional-rules.json when its load_when condition (env:, tool:, cwd:, ui:none, a headless session, or any:<a>|<b> where one member holds) holds or a read, grep, find, edit or write call touches a file matching its paths.
 // Config: conditional-rules.json and rules/ in the pi agent directory, written by fai-prompts install
 // Env: PI_CONTEXT_CHILD (a pi-context handshake without `inherited` marks a cold delegate, which skips audience:main rules), PI_CONTEXT_HEADLESS (1 makes ui:none hold in a session with a UI)
 import fs from "node:fs";
@@ -98,10 +98,23 @@ export default function (pi: ExtensionAPI) {
 		active = contextFiles.some((file) => path.resolve(file.path) === path.join(getAgentDir(), "AGENTS.md"));
 		if (!active) return;
 		conditional ??= readConditional();
-		if (fixed?.cwd !== cwd) fixed = { cwd, names: [...heldNames(conditional, "env", (name) => Boolean(process.env[name])), ...heldNames(conditional, "tool", onPath), ...heldNames(conditional, "cwd", (dir) => !dir || inside(cwd, dir)), ...heldNames(conditional, "ui", (value) => value === "none" && isHeadless(ctx))] };
 		const tools = new Set(pi.getAllTools().map((tool) => tool.name));
+		const fixedHolds = (kind: string, value: string): boolean => {
+			if (kind === "env") return Boolean(process.env[value]);
+			if (kind === "tool") return onPath(value);
+			if (kind === "cwd") return !value || inside(cwd, value);
+			return kind === "ui" && value === "none" && isHeadless(ctx);
+		};
+		const holds = (condition: string): boolean => {
+			const [kind, ...rest] = condition.split(":");
+			const value = rest.join(":");
+			if (kind === "any") return value.split("|").some(holds);
+			return fixedHolds(kind, value) || (kind === "tool" && tools.has(value));
+		};
+		const known = conditional;
+		if (fixed?.cwd !== cwd) fixed = { cwd, names: ["env", "tool", "cwd", "ui"].flatMap((kind) => heldNames(known, kind, (value) => fixedHolds(kind, value))) };
 		const mainOnly = new Set(coldDelegate() ? (conditional[MAIN_ONLY_KEY] ?? []) : []);
-		const held = [...fixed.names, ...heldNames(conditional, "tool", (name) => tools.has(name))];
+		const held = [...fixed.names, ...heldNames(conditional, "tool", (name) => tools.has(name)), ...heldNames(conditional, "any", (value) => value.split("|").some(holds))];
 		const names = [...new Set(held)].filter((name) => !mainOnly.has(name)).sort();
 		if (loaded?.key !== names.join("\0")) loaded = { key: names.join("\0"), files: ruleFiles(names) };
 		const present = new Set(contextFiles.map((file) => path.resolve(file.path)));
