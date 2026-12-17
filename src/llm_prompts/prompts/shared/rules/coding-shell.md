@@ -40,6 +40,7 @@ roles: lead, reasoner, worker, surveyor, reviewer
 {% if has(FrontendCapability.ROLE_BUNDLES) %}
 - To run a long command (server, watcher, long build) in the background while you keep working, SHOULD use the `process` tool, not a blocking `bash`.
   A test or build run over a minute, except the full-suite gate, MUST go through `process` where other work remains.
+- A `process` regex pattern is a JavaScript RegExp with no flags, so MUST NOT start with `(?i)`. Use classes such as `[Ee]rror`.
 - A `process` watcher MUST set `on: "context"` on each `notify.logMatches` entry whose match needs no action (a server's ready line, a progress line),
   and `notify.onSuccess: "context"` where its exit needs none.
   A result that needs action, such as ci=fail, a review comment or a step a skill names, MUST wake with `turn`. A watch whose exit can mean either MUST keep `onSuccess` at `turn`.
