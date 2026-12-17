@@ -14,7 +14,7 @@ describe("cache miss notice", () => {
 		process.env.PI_CONTEXT_CHILD = "handshake.json";
 		for (const [mode, reported] of [["resume", true], ["warm", false]] as const) {
 			process.env.PI_CONTEXT_FORK_MODE = mode;
-			const ext = await loadExtension("cache-miss-notice");
+			const ext = await loadExtension("llm-prompts/cache-miss-notice");
 			ext.ctx.sessionManager.getBranch = () => branch as never;
 			await ext.fire("message_end", { message: assistant(1_000, 140_000, 60_000) });
 			assert.equal(Boolean(await ext.fire("tool_result", result)), reported, mode);
@@ -23,7 +23,7 @@ describe("cache miss notice", () => {
 
 	test("tells the model once, on the next tool result, about a miss after a thinking level change", async () => {
 		const branch: unknown[] = [{ type: "message", message: assistant(100_000, 40_000, 0) }, { type: "thinking_level_change", thinkingLevel: "high" }];
-		const ext = await loadExtension("cache-miss-notice");
+		const ext = await loadExtension("llm-prompts/cache-miss-notice");
 		ext.ctx.sessionManager.getBranch = () => branch as never;
 		await ext.fire("message_end", { message: assistant(1_000, 140_000, 60_000) });
 
@@ -43,7 +43,7 @@ describe("cache miss notice", () => {
 		] as const;
 		for (const [model, sections, expected] of cases) {
 			const branch: unknown[] = [{ type: "message", message: assistant(100_000, 40_000, 0) }, { type: "message", message: { role: "system", sections } }];
-			const ext = await loadExtension("cache-miss-notice");
+			const ext = await loadExtension("llm-prompts/cache-miss-notice");
 			ext.ctx.sessionManager.getBranch = () => branch as never;
 			(ext.ctx as { model?: unknown }).model = model;
 			await ext.fire("message_end", { message: assistant(1_000, 140_000, 1_000) });
@@ -54,7 +54,7 @@ describe("cache miss notice", () => {
 	});
 
 	test("names a provider thinking block drop on the missed request as the cause of a miss", async () => {
-		const ext = await loadExtension("cache-miss-notice");
+		const ext = await loadExtension("llm-prompts/cache-miss-notice");
 		ext.ctx.sessionManager.getBranch = () => [{ type: "message", message: assistant(100_000, 40_000, 0) }] as never;
 		const diagnostics = [{ type: "anthropic_input_transformations", details: { transformations: [{ type: "thinking_dropped" }] } }];
 		await ext.fire("message_end", { message: { ...assistant(1_000, 140_000, 60_000), diagnostics } });
@@ -67,7 +67,7 @@ describe("cache miss notice", () => {
 	] as const) {
 		test(`names a checkpoint rewind in the ${shape} shape as the cause of a miss`, async () => {
 			const branch: unknown[] = [{ type: "message", message: assistant(100_000, 40_000, 0) }, ...rewind];
-			const ext = await loadExtension("cache-miss-notice");
+			const ext = await loadExtension("llm-prompts/cache-miss-notice");
 			ext.ctx.sessionManager.getBranch = () => branch as never;
 			await ext.fire("message_end", { message: assistant(1_000, 140_000, 60_000) });
 			assert.match((await ext.fire("tool_result", result)).content[1].text, / after a checkpoint rewind\. /);
@@ -76,7 +76,7 @@ describe("cache miss notice", () => {
 
 	test("tells the model at the next run start about a miss on a turn with no tool call", async () => {
 		const branch: unknown[] = [{ type: "message", message: assistant(100_000, 40_000, 0) }, { type: "thinking_level_change", thinkingLevel: "high" }];
-		const ext = await loadExtension("cache-miss-notice");
+		const ext = await loadExtension("llm-prompts/cache-miss-notice");
 		ext.ctx.sessionManager.getBranch = () => branch as never;
 		await ext.fire("message_end", { message: assistant(1_000, 140_000, 60_000) });
 		await ext.fire("turn_end", {});
@@ -90,7 +90,7 @@ describe("cache miss notice", () => {
 		["names the fold when the previous request has no timestamp", undefined, 0, 93, "a context fold"],
 	] as const) {
 		test(name, async () => {
-			const ext = await loadExtension("cache-miss-notice");
+			const ext = await loadExtension("llm-prompts/cache-miss-notice");
 			const previous = { ...assistant(100_000, 40_000, 0), timestamp: previousTimestamp };
 			ext.ctx.sessionManager.getBranch = () => [{ type: "message", message: previous }, { type: "custom", customType: "context-fold" }] as never;
 			await ext.fire("before_provider_request", { payload: { system: "s", messages: [{ role: "user", content: text("a") }, { role: "user", content: text("b") }] } });
@@ -107,7 +107,7 @@ describe("cache miss notice", () => {
 		["ignores a cache marker that moved to the newest message", [{ role: "user", content: text("a") }, { role: "user", content: text("r") }, { role: "assistant", content: text("c", true) }], "cause unknown"],
 	] as const) {
 		test(`${name} as the cause of a miss`, async () => {
-			const ext = await loadExtension("cache-miss-notice");
+			const ext = await loadExtension("llm-prompts/cache-miss-notice");
 			ext.ctx.sessionManager.getBranch = () => [{ type: "message", message: assistant(100_000, 40_000, 0) }] as never;
 			await ext.fire("before_provider_request", { payload: { system: "s", messages: [{ role: "user", content: text("a") }, { role: "user", content: name.includes("tool arguments") ? [{ type: "tool_use", input: { cache_control: "x" } }] : name.includes("string") ? "r" : text("r", true) }] } });
 			await ext.fire("before_provider_request", { payload: { system: "s", messages: second } });

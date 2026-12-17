@@ -184,6 +184,7 @@ ignore = [
 "src/llm_prompts/github/sync/branch.py" = ["print", "docstring-missing-returns", "line-too-long", "too-many-statements-in-try-clause"]
 "tests/support/contribute_patch.py" = ["any-type"]
 "src/llm_prompts/github/any_repo.py" = ["line-too-long", "unsorted-imports", "relative-imports", "docstring-missing-exception", "any-type", "docstring-missing-returns", "private-member-access", "literal-membership", "print"]
+"src/llm_prompts/github/body/check.py" = ["line-too-long", "docstring-missing-returns", "private-member-access"]
 "src/llm_prompts/github/api.py" = ["unsorted-imports", "typing-only-standard-library-import", "hardcoded-password-string", "docstring-missing-exception", "start-process-with-partial-path", "any-type", "docstring-missing-returns", "suspicious-url-open-usage", "too-many-arguments", "too-many-positional-arguments", "line-too-long", "relative-imports", "print"]
 "src/llm_prompts/guards/worktree/agent_worktree.py" = ["line-too-long"]
 "src/llm_prompts/guards/worktree/checkout_lock.py" = ["line-too-long"]

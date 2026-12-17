@@ -49,11 +49,11 @@ from ..install import (
     memoized_overlay_paths,
     prompts_dir,
 )
+from ..render.placeholder.unreplaced import find_unreplaced_variables
 from ..render.template import (
     MEASURED_SKILL_DIR,
     skill_render_variables,
     _read_text,
-    find_unreplaced_variables,
     parse_frontmatter,
     render_skill_part,
     resolve_frontmatter,

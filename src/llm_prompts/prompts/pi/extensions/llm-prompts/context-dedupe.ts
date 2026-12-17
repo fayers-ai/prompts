@@ -1,10 +1,10 @@
 // Shows a repeated hook note, schema hint or 80+ char tool-result paragraph in full once, then as a receipt naming the entry that holds it, and drops an older checkpoint or inline-guard nudge that a newer copy followed in the same request. After a context-fold idle fold it reruns on the folded messages, so no receipt names a folded entry. Reports the chars it saves in each run through session telemetry.
 // Env: CONTEXT_DEDUPE (on to send the shortened context, dry to only count the chars it would save, off to do nothing; default dry), CONTEXT_DEDUPE_REFRESH_TOKENS (tokens after the last full copy at which a repeat is sent in full again; default 50000)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { receipt } from "./already-seen.ts";
-import { IDLE_FOLD_EVENT } from "./context-fold.ts";
-import { projectedOf } from "./pi-context/branch.ts";
-import { bytesPerToken, utf8Bytes } from "./pi-context/tokens.ts";
+import { receipt } from "../already-seen.ts";
+import { IDLE_FOLD_EVENT } from "../context-fold.ts";
+import { projectedOf } from "../pi-context/branch.ts";
+import { bytesPerToken, utf8Bytes } from "../pi-context/tokens.ts";
 
 export const SAVED_EVENT = "context-dedupe:saved";
 const DEFAULT_REFRESH_TOKENS = 50_000;

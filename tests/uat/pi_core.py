@@ -35,6 +35,12 @@ TARGET = Path(__file__).stem.removesuffix("_core")
 PI_BIN = REPO / "node_modules" / ".bin" / TARGET
 
 
+TODOS_STUB = (
+    'On a side request, a "btw" message, an idea you raised, a gap in delivered work '
+    "or a list being worked through"
+)
+
+
 def main() -> int:
     """Run the flow.
 
@@ -136,6 +142,8 @@ def _check(
     agents_md = (agent / "AGENTS.md").read_text(encoding="utf-8").strip()
     if agents_md not in system:
         failures.append("the installed AGENTS.md rules are not in the system prompt.")
+    if TODOS_STUB not in system:
+        failures.append("the TODOs rule stub is not in the system prompt.")
     listed = set(re.findall(r"<skill>\s*<name>([^<]+)</name>", system))
     failures.extend(
         f"the installed skill {name} is not listed."

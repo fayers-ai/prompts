@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, test } from "vitest";
 import { getCurrentSystemMessage } from "@earendil-works/pi-ai";
-import { noteReceipt } from "../../../src/llm_prompts/prompts/pi/extensions/context-dedupe.ts";
+import { noteReceipt } from "../../../src/llm_prompts/prompts/pi/extensions/llm-prompts/context-dedupe.ts";
 import { type LoadedExtension, loadExtension, restoreMocks, tempDir, useEnv } from "../helpers.ts";
 
 const EXTENSIONS_DIR = join(import.meta.dirname, "../../../src/llm_prompts/prompts/pi/extensions");
@@ -80,7 +80,7 @@ describe("context-dedupe with CONTEXT_DEDUPE=on", () => {
 	afterAll(restoreMocks);
 
 	test("sends the same receipt for a repeated note on every request", async () => {
-		const { ext, ctx } = await load("context-dedupe");
+		const { ext, ctx } = await load("llm-prompts/context-dedupe");
 		const expected = messages.map((item) => (item === messages.at(-1) ? { ...item, content: noteReceipt(branch[1].id) } : item));
 		for (let request = 1; request <= 2; request++) assert.deepEqual((await send("context-dedupe", ext, ctx)).messages, expected);
 	});
