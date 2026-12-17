@@ -52,9 +52,9 @@ class UpdateEndWatch:
     def __init__(self) -> None:
         self._since: float | None = None
 
-    def arm(self) -> None:
-        """Start waiting for an update that ends from now on."""
-        self._since = time.time()
+    def arm(self, since: float | None = None) -> None:
+        """Wait for an update that ends after ``since``, by default from now on."""
+        self._since = time.time() if since is None else since
 
     def result(self) -> HookResult | None:
         """Return the end note once the awaited update has ended, else None."""

@@ -5,11 +5,17 @@ from __future__ import annotations
 import threading
 from types import SimpleNamespace
 
+from cline_hooks.frontends.pi import PiProtocol
 import pytest
 
 from llm_prompts import install
-from llm_prompts.hooks.reinstall import AutoReinstallPlugin
+from llm_prompts.hooks.reinstall import AutoReinstallPlugin, _ReinstallDebouncer
 from llm_prompts.hooks.update import notice
+from llm_prompts.hooks.update.pending import PendingChecks
+
+_PI_SPEC = PiProtocol.frontend_spec
+assert _PI_SPEC is not None, "PiProtocol.frontend_spec must be set"
+_SESSION_FRONTEND = _PI_SPEC.name
 
 
 @pytest.fixture
@@ -55,7 +61,7 @@ def _start(plugin: AutoReinstallPlugin, **kwargs: str) -> None:
 def test_a_running_pi_session_gets_one_note_on_its_next_tool_call(
     plugin: AutoReinstallPlugin, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _frontend(monkeypatch, "pi")
+    _frontend(monkeypatch, _SESSION_FRONTEND)
     _start(plugin)
     _install(
         ("pi", "Updated", "rules", "git"),
@@ -92,6 +98,33 @@ def test_the_update_a_session_started_on_is_not_reported(
     _start(plugin)
 
     assert _tool_call(plugin) == []
+
+
+def _update_seen_by_session(monkeypatch: pytest.MonkeyPatch, change_name: str) -> None:
+    """Make the session's frontend the target of an install that updated one rule."""
+    _frontend(monkeypatch, _SESSION_FRONTEND)
+    _install((_SESSION_FRONTEND, "Updated", "rules", change_name))
+
+
+def test_a_new_session_after_an_auto_update_is_not_told_about_it(
+    plugin: AutoReinstallPlugin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ReinstallDebouncer().store_notice([], "fingerprint")
+    _update_seen_by_session(monkeypatch, "rule-0")
+    _start(plugin)
+
+    assert _tool_call(plugin) == []
+
+
+def test_an_update_installed_after_this_sessions_own_check_started_is_reported(
+    plugin: AutoReinstallPlugin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    PendingChecks().arm("t1", "fingerprint")
+    _update_seen_by_session(monkeypatch, "rule-0")
+    _start(plugin, source="resume")
+
+    [note] = _tool_call(plugin)
+    assert "rules (rule-0)" in note
 
 
 def test_an_update_that_left_this_frontend_alone_is_not_reported(
