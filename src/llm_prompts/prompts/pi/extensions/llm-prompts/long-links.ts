@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { join } from "node:path";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { shortenLongLinks } from "./core/links/long-links.js";
+import { shortenLongLinks } from "../core/links/long-links.js";
 
 const urlFiles = new Map<string, string>();
 

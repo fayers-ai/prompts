@@ -1201,7 +1201,7 @@ _KEPT_EXTENSIONS = {
         "codemode-wait-until.ts",
         "compact-now.ts",
         "core",
-        "long-links.ts",
+        "llm-prompts",
         "mcp-hints.ts",
         "mcp-url-env",
         "net-guard.ts",

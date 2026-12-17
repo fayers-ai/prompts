@@ -92,7 +92,7 @@
     },
     {
       "includes": [
-        "src/llm_prompts/prompts/pi/extensions/long-links.ts"
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/long-links.ts"
       ],
       "linter": { "rules": { "complexity": { "noUselessStringRaw": "off" } } }
     },
