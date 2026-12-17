@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { askPi, buildBatches, plannedMerges, listRepos, main, triage, MAX_REQUESTS, MAX_BATCH_ISSUES } = require('./triage-issues.js');
+const { askPi, piModelsConfig, buildBatches, plannedMerges, listRepos, main, triage, MAX_REQUESTS, MAX_BATCH_ISSUES } = require('./triage-issues.js');
 
 const issues = [1, 2, 3].map((number) => ({ number, title: `Issue ${number}`, body: 'text', labels: [] }));
 const echo = (_model, prompt) => [...prompt.matchAll(/^(?:- )?#(\d+) /gm)].map((m) => `- #${m[1]} ok`).join('\n');
@@ -229,4 +229,12 @@ test('askPi raises the output cap, turns thinking off and retries a 429 once', (
   const other = () => { throw new Error('boom'); };
   assert.throws(() => askPi('m', 'p', {}, { exec: other, sleep: () => sleeps.push(1) }), /boom/);
   assert.equal(sleeps.length, 1);
+});
+
+test('pi config tags OpenRouter requests with the run trace id and the model as span name', () => {
+  const config = piModelsConfig('a/b:free', { GITHUB_RUN_ID: '123' });
+  const [entry] = config.providers.openrouter.models;
+  assert.equal(entry.id, 'a/b:free');
+  assert.deepEqual(entry.samplingParams, { trace: { trace_id: '123', span_name: 'a/b:free' } });
+  assert.deepEqual(piModelsConfig('m', {}).providers.openrouter.models[0].samplingParams, { trace: { span_name: 'm' } });
 });

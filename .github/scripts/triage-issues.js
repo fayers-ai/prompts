@@ -118,6 +118,12 @@ function triage(issues, models, askModel) {
   throw new Error(`No model gave a full summary.\n${errors.join('\n')}`);
 }
 
+// OpenRouter Broadcast groups requests by the trace fields: one trace per run, one span per model.
+function piModelsConfig(model, env, extra = {}) {
+  const trace = { ...(env.GITHUB_RUN_ID && { trace_id: env.GITHUB_RUN_ID }), span_name: model };
+  return { providers: { openrouter: { ...extra, models: [{ id: model, api: 'openai-completions', maxTokens: MAX_OUTPUT_TOKENS, samplingParams: { trace } }] } } };
+}
+
 const RETRY_DELAY_MS = 20000;
 const MAX_OUTPUT_TOKENS = 16384;
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -129,7 +135,7 @@ function askPi(model, prompt, env = process.env, { exec = execFileSync, sleep = 
   // The built-in output limit of openrouter/free is 4096 tokens, too few for a summary.
   const override = { maxTokens: MAX_OUTPUT_TOKENS };
   fs.writeFileSync(path.join(agentDir, 'models.json'),
-    JSON.stringify({ providers: { openrouter: { modelOverrides: { [model]: override, 'openrouter/free': override } } } }));
+    JSON.stringify(piModelsConfig(model, env, { modelOverrides: { [model]: override, 'openrouter/free': override } })));
   const run = () => exec(
     'pi',
     ['--print', '--no-session', '--no-tools', '--no-extensions', '--no-skills', '--no-prompt-templates',
@@ -250,7 +256,7 @@ function main(env = process.env) {
   }
 }
 
-module.exports = { askPi, buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
+module.exports = { askPi, piModelsConfig, buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
 
 if (require.main === module) {
   try {
