@@ -11,8 +11,8 @@ from typing import Any
 
 from .. import home
 from ..common.exit_reason import Reason
-from ..git.main_sync import UPSTREAM
 from ..git.network import run_with_retries
+from .plugin.resolved_target import _record_resolved_target, _resolved_target
 from .setup import (
     GIT_TIMEOUT,
     _commit_subjects_between,
@@ -338,41 +338,6 @@ def plugin_source_messages(plugin: dict[str, Any], fetch: bool = True) -> list[s
     if subjects == []:
         return []
     return _format_update_message(name, subjects, local_sha[:8], remote_sha[:8])
-
-
-def _record_resolved_target(checkout: Path, sha: str | None) -> None:
-    """Record the commit the remote check resolved for a plugin checkout, or clear it when the ref resolved to nothing.
-
-    Raises:
-        subprocess.CalledProcessError: If the record cannot be written or cleared.
-    """
-    update = ["-d", UPSTREAM] if sha is None else [UPSTREAM, sha]
-    subprocess.run(
-        ["git", "-C", str(checkout), "update-ref", *update],
-        capture_output=True,
-        check=True,
-        timeout=GIT_TIMEOUT,
-    )
-
-
-def _resolved_target(checkout: Path) -> str | None:
-    """Return the commit the last remote check resolved for a plugin checkout, or ``None`` if it recorded none."""
-    result = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(checkout),
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            f"{UPSTREAM}^{{commit}}",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=GIT_TIMEOUT,
-    )
-    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def _installed_pathspecs(subset: list[str] | None) -> list[str]:
