@@ -211,7 +211,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       32 |     72% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262, 264, 266 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -338,12 +338,14 @@
 | src/llm\_prompts/render/manifest.py                                      |      130 |        2 |     98% |   88, 288 |
 | src/llm\_prompts/render/mcp.py                                           |       94 |        2 |     98% |   92, 165 |
 | src/llm\_prompts/render/overlay.py                                       |      132 |       11 |     92% |88, 126, 149, 157-163, 165, 169, 217, 220 |
+| src/llm\_prompts/render/placeholder/\_\_init\_\_.py                      |        0 |        0 |    100% |           |
+| src/llm\_prompts/render/placeholder/unreplaced.py                        |        4 |        0 |    100% |           |
 | src/llm\_prompts/render/shipped.py                                       |       33 |        2 |     94% |    20, 28 |
 | src/llm\_prompts/render/skill\_owner.py                                  |       52 |        0 |    100% |           |
-| src/llm\_prompts/render/template.py                                      |      213 |       14 |     93% |164, 573-574, 583-600, 612-616, 620 |
+| src/llm\_prompts/render/template.py                                      |      211 |       14 |     93% |164, 561-562, 571-588, 600-604, 608 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
 | src/llm\_prompts/size/collection.py                                      |      117 |        3 |     97% |286-287, 463 |
-| src/llm\_prompts/size/guard.py                                           |      483 |        5 |     99% |474-475, 703-705 |
+| src/llm\_prompts/size/guard.py                                           |      484 |        5 |     99% |474-475, 703-705 |
 | src/llm\_prompts/size/limits.py                                          |       71 |        1 |     99% |       163 |
 | src/llm\_prompts/size/prompt\_lint.py                                    |       92 |        0 |    100% |           |
 | src/llm\_prompts/size/report.py                                          |      208 |        2 |     99% |  209, 211 |
@@ -632,7 +634,7 @@
 | tests/test\_quality\_scope.py                                            |       88 |        0 |    100% |           |
 | tests/test\_quality\_tautology.py                                        |       30 |        0 |    100% |           |
 | tests/test\_removed\_agents\_notice.py                                   |       42 |        0 |    100% |           |
-| tests/test\_render\_template.py                                          |      218 |        0 |    100% |           |
+| tests/test\_render\_template.py                                          |      219 |        0 |    100% |           |
 | tests/test\_retrospective\_extract.py                                    |      251 |        0 |    100% |           |
 | tests/test\_review\_limit.py                                             |      140 |        0 |    100% |           |
 | tests/test\_rewrite\_range\_script.py                                    |       89 |        0 |    100% |           |
@@ -677,7 +679,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66909** | **1662** | **98%** |           |
+| **TOTAL**                                                                | **66913** | **1660** | **98%** |           |
 
 
 ## Setup coverage badge
