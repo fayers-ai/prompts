@@ -155,7 +155,7 @@
 | src/llm\_prompts/github/contribute/sync.py                               |       92 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/sync\_base.py                         |      150 |        6 |     96% |193, 209-210, 214-215, 233 |
 | src/llm\_prompts/github/contribute/sync\_cleanup.py                      |      149 |        3 |     98% |45-46, 133 |
-| src/llm\_prompts/github/contribute/sync\_copy.py                         |      157 |       10 |     94% |105-110, 114, 155-161 |
+| src/llm\_prompts/github/contribute/sync\_copy.py                         |      155 |       10 |     94% |105-110, 114, 151-157 |
 | src/llm\_prompts/github/contribute/sync\_publish.py                      |      172 |        6 |     97% |109, 141-142, 187-188, 255 |
 | src/llm\_prompts/github/contribute/sync\_push.py                         |       65 |        2 |     97% |   43, 126 |
 | src/llm\_prompts/github/contribute/tips.py                               |      130 |        7 |     95% |89, 152, 166-175, 208-209, 222 |
@@ -666,7 +666,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66855** | **1660** | **98%** |           |
+| **TOTAL**                                                                | **66853** | **1660** | **98%** |           |
 
 
 ## Setup coverage badge
