@@ -26,5 +26,26 @@ description: File an issue in a repo's tracker, with or without the user's appro
   4. Link the parent as a sub-issue.
 
   Pass each node id as a literal `-f` field, not a shell variable.
+- For an owner in the `issues.priority_score` setting, file with `fai-prompts issue create` and set the flags, not `gh issue create`. Then skip `Set Priority`. The rules:
+
+<!-- priority-rules:start -->
+| Flag | Effect |
+| --- | --- |
+| Harm | Kind, base 100. It can destroy the user's work or data, or leak a secret. |
+| Stops sessions | Kind, base 90. It stops a session or the user's work from continuing. |
+| Breaks feature | Kind, base 70. A feature fails or gives wrong results. |
+| Costly | Kind, base 50. It wastes the user's tokens, time or money. |
+| Slows merge flow | Kind, base 30. It slows a PR down on its way to merge. |
+| Every session | Score x1.5. It hits every session, not only some. |
+| No workaround | Score x1.5. The user has no way around it. |
+| Rarely used | Score x0.5. The broken path is opt-in, part of one user's setup (a mod or overlay), or a rare path of a common tool. A feature only pi has is not rare. |
+
+The base is the top kind plus 10 per extra kind.
+Each sighting after the first adds 0.1, up to x2.
+Blocking an open issue adds 10, up to 30.
+An external reporter adds 20. An open linked PR adds 20.
+The score over 100, capped at 1, picks the band: Urgent from 0.8, High from 0.5, Medium from 0.25, else Low.
+<!-- priority-rules:end -->
+
 - MUST report the issue URL and the Priority, Effort and status values set.
 - Filing MUST NOT push, open a PR, or comment on other issues.

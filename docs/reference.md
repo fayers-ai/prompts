@@ -212,6 +212,40 @@ comment_prefix = "[bot] "
 comment_prefix_repos = ["github.com/my-org/*"]
 ```
 
+### Issue priority score
+
+`issues.priority_score` lists the GitHub owners whose issues get a priority score. It defaults to empty, which turns the score off.
+
+```toml
+[issues]
+priority_score = ["my-org"]
+```
+
+The org needs a multi-select issue field `Priority flags` and a number field `Times seen`, next to the single-select field `Priority`. `Priority flags` takes the options in `llm_prompts/issues/score.py`, and `Priority` takes `Urgent`, `High`, `Medium` and `Low`. The commands fail with the missing field or option named.
+
+The ranking rules:
+
+<!-- priority-rules:start -->
+| Flag | Effect |
+| --- | --- |
+| Harm | Kind, base 100. It can destroy the user's work or data, or leak a secret. |
+| Stops sessions | Kind, base 90. It stops a session or the user's work from continuing. |
+| Breaks feature | Kind, base 70. A feature fails or gives wrong results. |
+| Costly | Kind, base 50. It wastes the user's tokens, time or money. |
+| Slows merge flow | Kind, base 30. It slows a PR down on its way to merge. |
+| Every session | Score x1.5. It hits every session, not only some. |
+| No workaround | Score x1.5. The user has no way around it. |
+| Rarely used | Score x0.5. The broken path is opt-in, part of one user's setup (a mod or overlay), or a rare path of a common tool. A feature only pi has is not rare. |
+
+The base is the top kind plus 10 per extra kind.
+Each sighting after the first adds 0.1, up to x2.
+Blocking an open issue adds 10, up to 30.
+An external reporter adds 20. An open linked PR adds 20.
+The score over 100, capped at 1, picks the band: Urgent from 0.8, High from 0.5, Medium from 0.25, else Low.
+<!-- priority-rules:end -->
+
+`fai-prompts issue create -R OWNER/NAME --title T --body-file FILE|- (--flag NAME... | --no-flags)` files an issue with its flags and band. It prints the score, then the issue URL on the last line. `fai-prompts issue score [-R OWNER/NAME] N` re-reads the issue and writes its `Priority` band. `--flag` or `--no-flags` replaces the stored flags, and `--times-seen N` raises `Times seen`. Both commands need no `fai-prompts setup` and work with telemetry off. `fai-prompts issue report -R OWNER/NAME --component C --flag KIND...` sends an anonymous `issue_sighting` event for a tool repo and sends nothing with telemetry off. A shell guard blocks raw `gh issue create` for the listed owners.
+
 ### MCP tool list
 
 In pi, the codemode MCP tool list shows each tool's required args, and its optional args where the entry stays short. For each server in `full_schema_servers`, it shows every arg with its full nested type and no caps. Each listed server makes the base context larger. The value is a list of server names, and a string of names split by commas or spaces also works. The default is empty:

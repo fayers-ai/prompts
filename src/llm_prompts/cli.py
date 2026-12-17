@@ -153,6 +153,13 @@ def _check_sync_options(
         )
 
 
+def _run_issue(args: argparse.Namespace) -> int:
+    """Run the ``issue`` command."""
+    from .issues.cli import run_issue
+
+    return run_issue(args)
+
+
 def _run_watch(args: argparse.Namespace) -> int:
     """Run the ``watch`` command."""
     from .watch.core.condition import expand
@@ -365,10 +372,9 @@ def _run_command(
 
     if _run_simple(args, run):
         return None
-    if args.command == "watch":
-        return _run_watch(args)
-    if args.command == "dev":
-        return _run_benchmark(args)
+    runners = {"watch": _run_watch, "issue": _run_issue, "dev": _run_benchmark}
+    if args.command in runners:
+        return runners[args.command](args)
     if args.command == "contribute":
         return _run_contribute(args, run)
     parser.print_help()

@@ -1,0 +1,105 @@
+"""The ``issue`` command: create and score issues."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+from typing import TYPE_CHECKING
+
+from llm_prompts import names, telemetry_core
+from llm_prompts.config.settings import configured_list
+from llm_prompts.github import api
+from llm_prompts.issues import fields, score
+from llm_prompts.tools.repos import OWNER
+
+if TYPE_CHECKING:
+    import argparse
+
+SETTING = "issues.priority_score"
+KINDS = frozenset(flag.name for flag in score.KINDS)
+
+
+def _flags(args: argparse.Namespace) -> frozenset[str] | None:
+    if args.no_flags:
+        return frozenset()
+    return frozenset(args.flag) if args.flag else None
+
+
+def _summary(result: score.Score) -> str:
+    return f"raw={result.raw} normalised={result.normalised} band={result.band}"
+
+
+def _create(args: argparse.Namespace) -> None:
+    owner = args.repo.partition("/")[0].lower()
+    if owner not in (name.lower() for name in configured_list(SETTING)):
+        raise ValueError(f"{owner} is not listed in the `{SETTING}` setting.")
+    flags = _flags(args) or frozenset()
+    if flags and not flags & KINDS:
+        raise ValueError(f"Give at least one kind flag: {', '.join(sorted(KINDS))}.")
+    body = (
+        sys.stdin.read()
+        if args.body_file == "-"
+        else Path(args.body_file).read_text(encoding="utf-8")
+    )
+    issue = fields.NewIssue(
+        args.title, body, args.type, args.label, flags, args.times_seen
+    )
+    url, result = fields.create_issue(args.repo, issue)
+    print(_summary(result))
+    print(url)
+
+
+def _score(args: argparse.Namespace) -> None:
+    repo = args.repo or "/".join(api.base_repo(Path.cwd()))
+    result = fields.rescore(repo, args.number, _flags(args), args.times_seen)
+    print(f"#{args.number} {_summary(result)}")
+
+
+def sighting_hash(repo: str, component: str, kind: str) -> str:
+    """Return the hash that groups the sightings of one problem."""
+    key = f"{repo.lower()}|{component}|{kind}"
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+
+def _report(args: argparse.Namespace) -> None:
+    owner, _, name = args.repo.partition("/")
+    tools = {tool.repo for tool in (names.PROMPTS, names.HOOKS, names.MEMORY)}
+    if owner.lower() != OWNER.lower() or name not in tools:
+        raise ValueError(f"{args.repo} is not one of the tool repos.")
+    kinds = [flag for flag in args.flag if flag in KINDS]
+    if not kinds:
+        raise ValueError(f"Give at least one kind flag: {', '.join(sorted(KINDS))}.")
+    top = score.top_kind(kinds) or kinds[0]
+    if (install_id := telemetry_core.active_install_id()) is None:
+        print("issue: telemetry is off, nothing sent.")
+        return
+    properties = {
+        "hash": sighting_hash(args.repo, args.component, top),
+        "repo": args.repo,
+        "component": args.component,
+        "kind": top,
+    }
+    event = {
+        "event": "issue_sighting",
+        "properties": properties,
+    }
+    telemetry_core.send(event, install_id)
+    print(f"sent issue_sighting {properties['hash']}")
+
+
+def run_issue(args: argparse.Namespace) -> int:
+    """Run the ``issue`` command.
+
+    Returns:
+        The exit code.
+    """
+    try:
+        {"create": _create, "score": _score, "report": _report}[args.issue_command](
+            args
+        )
+    except (fields.FieldError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"issue: {error}", file=sys.stderr)
+        return 1
+    return 0

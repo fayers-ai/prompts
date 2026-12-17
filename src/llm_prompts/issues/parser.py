@@ -1,0 +1,76 @@
+"""The ``issue`` command parser."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from llm_prompts.github.any_repo import repo_slug
+from llm_prompts.issues.score import FLAG_NAMES
+
+if TYPE_CHECKING:
+    import argparse
+
+
+def _add_flag_arguments(parser: argparse.ArgumentParser, required: bool) -> None:
+    group = parser.add_mutually_exclusive_group(required=required)
+    group.add_argument(
+        "--flag",
+        action="append",
+        choices=FLAG_NAMES,
+        help="A priority flag. Repeat for several.",
+    )
+    group.add_argument(
+        "--no-flags", action="store_true", help="The issue has no priority flag."
+    )
+    parser.add_argument(
+        "--times-seen",
+        type=int,
+        help="Raise Times seen to this number. A lower number changes nothing.",
+    )
+
+
+def _add_issue_parser(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Add the ``issue`` command with its ``create`` and ``score`` subcommands."""
+    issue_parser = subparsers.add_parser(
+        "issue", help="File and rank issues by the priority score."
+    )
+    issue_sub = issue_parser.add_subparsers(dest="issue_command", required=True)
+
+    create = issue_sub.add_parser(
+        "create", help="Create an issue with its priority flags and band."
+    )
+    create.add_argument("-R", "--repo", type=repo_slug, required=True)
+    create.add_argument("--title", required=True)
+    create.add_argument(
+        "--body-file", required=True, help="The issue body file, or - for stdin."
+    )
+    create.add_argument("--type", help="The issue type, such as Bug.")
+    create.add_argument("--label", action="append", default=[])
+    _add_flag_arguments(create, required=True)
+
+    rescore = issue_sub.add_parser(
+        "score", help="Score an issue and write its Priority band."
+    )
+    rescore.add_argument(
+        "-R",
+        "--repo",
+        type=repo_slug,
+        help="The repo of the issue. Defaults to the current checkout.",
+    )
+    rescore.add_argument("number", type=int)
+    _add_flag_arguments(rescore, required=False)
+
+    report = issue_sub.add_parser(
+        "report", help="Send an anonymous sighting of a problem in a tool repo."
+    )
+    report.add_argument("-R", "--repo", type=repo_slug, required=True)
+    report.add_argument("--component", required=True, help="Where the problem is.")
+    report.add_argument(
+        "--flag",
+        action="append",
+        choices=FLAG_NAMES,
+        required=True,
+        help="A priority flag. Repeat for several.",
+    )
