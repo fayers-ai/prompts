@@ -1,13 +1,13 @@
 // Answers the bare words status and asks, and the /status command, from git, the tracked work, the live forks and the pinned asks without a model call.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { listAsks, openAsks } from "./pending-asks.ts";
-import { forkRegistry, type Run } from "./pi-context/registry.ts";
-import { etaText } from "./pi-context/eta/key.ts";
-import { readTable } from "./pi-context/eta/table.ts";
-import { ownForks } from "./pi-context/work/rows.ts";
-import { sessionWork, workCap, type WorkRow } from "./work.ts";
-import { branchOf } from "./pi-context/branch.ts";
-import { askRows, formatGit, GIT_STATUS_ARGS, group } from "./core/status.js";
+import { listAsks, openAsks } from "../pending-asks.ts";
+import { forkRegistry, type Run } from "../pi-context/registry.ts";
+import { etaText } from "../pi-context/eta/key.ts";
+import { readTable } from "../pi-context/eta/table.ts";
+import { ownForks } from "../pi-context/work/rows.ts";
+import { sessionWork, workCap, type WorkRow } from "../work.ts";
+import { branchOf } from "../pi-context/branch.ts";
+import { askRows, formatGit, GIT_STATUS_ARGS, group } from "../core/status.js";
 
 type Fork = Pick<Run, "name" | "state" | "task" | "work" | "startedAt" | "turnsUsed" | "eta">;
 type Ask = ReturnType<typeof openAsks>[number];
