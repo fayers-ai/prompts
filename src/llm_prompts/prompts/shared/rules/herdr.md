@@ -14,7 +14,7 @@ load_when: tool:herdr
 - Herdr links a worktree only into a workspace of the same git repo - MUST check its `repo_key` in `herdr workspace list` first.
 - `agent start` returning `agent_not_ready` on a new path usually means a folder-trust prompt - MUST hand it to the user.
 - Every handoff MUST follow the `handoff` skill.
-{% if AGENT != "pi" %}
+{% if not has(FrontendCapability.ROLE_BUNDLES) %}
 
 ## Feature worktrees
 

@@ -2,7 +2,7 @@
 
 ## Efficient Tools
 - Where code (a script, hook or injected context) can do a step, MUST do it in code, deterministically, not with a model call
-{% if AGENT != "pi" %}
+{% if not has(FrontendCapability.ROLE_BUNDLES) %}
 - SHOULD use dedicated read/search/edit/write tools over shell commands for file operations. A dedicated tool returns only the relevant content.
 - MUST change a source, test or config file only with the edit or write tool, never `sed -i`, a heredoc or a `python3 -` script.
 - MUST NOT read or filter a file's contents via shell (`cat`, `grep`, `head`, `tail`) when a dedicated read/search tool is available.
@@ -11,7 +11,7 @@
   Except: MUST read a skill or workflow, and every file it links or names for the task, in full before following it - in bounded chunks where large,
   with any capped or truncated result fetched to its end. A search or partial read MUST NOT replace the full read
 - SHOULD use targeted, scoped queries over broad searches (compact memory searches excepted)
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 
 ## Checkpoint rewind
 - SHOULD NOT `checkpoint rewind` a small context, such as a one- or two-step task. SHOULD `checkpoint rewind` once the context is large,

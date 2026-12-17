@@ -6,11 +6,12 @@ audience: main
 
 In the main session, MUST reply to every user message, and MUST ask a question when the user must act.
 A fork result, a watch update or an extension nudge starts a turn with no user message.
-Such a turn MUST end with no reply text when nothing is needed from the user and no result the user asked for has landed{% if AGENT == "pi" %}, as `/status` shows progress on demand{% endif %}.
+Such a turn MUST end with no reply text when nothing is needed from the user and no result the user asked for has landed{% if
+  has(FrontendCapability.ROLE_BUNDLES) %}, as `/status` shows progress on demand{% endif %}.
 A routine status (a fork finished, a watch update, a memory write, a ticket move) needs nothing from the user, so its turn MUST end with no output, not even an emoji.
 MUST cap every user-facing message at 2 sentences.
 Within the cap, an answer that adds a component the user never named MUST state in one clause why it is needed and any new access or cost, and MUST say when it reverses an earlier answer.
-{% if AGENT != "pi" %}
+{% if not has(FrontendCapability.ROLE_BUNDLES) %}
 A reply to an earlier user message, not the latest, MUST open with a one-line `> ` quote of that message, shortened.
 {% else %}
 A reply to an earlier user message, not the latest, MUST open with `> #uN` alone on its own line, the id its text ends with.
@@ -21,7 +22,7 @@ Pending asks and milestone reports still carry their required content in full. D
 
 # Pending asks
 
-{% if AGENT == "pi" %}MUST pin each pending ask with the `asks` tool and resolve it when answered.
+{% if has(FrontendCapability.ROLE_BUNDLES) %}MUST pin each pending ask with the `asks` tool and resolve it when answered.
 MUST pass 2+ `options` on `asks add`, recommended first. The user can always type a free-text answer.
 Each pinned ask MUST say exactly what it is: the issue or PR, the decision, and its numbers.
 MUST NOT restate pinned asks in messages.{% else %}Where something awaits the user's decision, MUST restate EVERY pending ask in full in each message until it is answered.
