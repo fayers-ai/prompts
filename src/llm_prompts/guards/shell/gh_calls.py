@@ -47,6 +47,7 @@ _NODE_TTL = 86400
 _NODE_QUERY = (
     f"query($i:ID!){{node(id:$i){{__typename {_REPO_FIELDS}"
     f"...on Repository{{nameWithOwner}}...on ProjectV2{{{_OWNER_FIELDS}}}"
+    "...on Organization{login}"
     "...on PullRequestReviewThread{pullRequest{repository{nameWithOwner}}}"
     f"...on ProjectV2View{{project{{{_OWNER_FIELDS}}}}}"
     f"...on ProjectV2Item{{content{{{_REPO_FIELDS}}}project{{{_OWNER_FIELDS}}}}}"
@@ -55,7 +56,7 @@ _NODE_QUERY = (
 _NODE_REPO = (
     ".data.node | .repository.nameWithOwner // .nameWithOwner"
     " // .content.repository.nameWithOwner // .pullRequest.repository.nameWithOwner"
-    ' // ((.owner.login // .project.owner.login) | select(.) | "\\(.)/*")'
+    ' // ((.owner.login // .project.owner.login // .login) | select(.) | "\\(.)/*")'
     " // .__typename"
 )
 _MUTATION = re.compile(r"\bmutation\b")
@@ -186,7 +187,7 @@ def node_repo(node_id: str) -> str | None:
     """Look up the `owner/repo` of the node with the node ID.
 
     A project, project item without content or project field resolves to
-    `owner/*` for the account that owns the project.
+    `owner/*` for the account that owns the project, an organization to `org/*`.
 
     Returns:
         The repo, "" for a node with no repo (such as a status), or None
