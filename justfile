@@ -175,6 +175,10 @@ uat-codex: _pnpm _uv
 uat-opencode: _pnpm _uv
     {{quiet}} uv run python tests/uat/opencode_core.py
 
+# Install llm-prompts for Antigravity into a temporary home, launch the real agy CLI against a stub Gemini server, and check the rules and skills reach the request. It downloads the CLI and spends no model tokens.
+uat-antigravity: _uv
+    {{quiet}} uv run python tests/uat/antigravity_core.py
+
 # Seed state for the upgrade smoke test. Setup of the latest release already seeds all of it.
 upgrade-seed:
     @echo 'upgrade-seed: the latest release setup holds all the state upgrade-smoke checks.'
