@@ -20,7 +20,7 @@ writeFileSync(join(dir, "prompt-lint.json"), JSON.stringify(checks));
 afterAll(() => rmSync(dir, { recursive: true }));
 
 async function note(text: string, calls: string[] = []) {
-	const ext = await loadExtension("reply-lint", { agentDir: dir });
+	const ext = await loadExtension("llm-prompts/reply-lint", { agentDir: dir });
 	await ext.fire("before_agent_start", { systemPrompt: "base" });
 	for (const toolName of calls) await ext.fire("tool_call", { toolName, input: {} });
 	await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text }] } });
@@ -41,7 +41,7 @@ test("a reply with a semicolon or a banned word gives a note naming each check",
 });
 
 test("the note is given once", async () => {
-	const ext = await loadExtension("reply-lint", { agentDir: dir });
+	const ext = await loadExtension("llm-prompts/reply-lint", { agentDir: dir });
 	await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text: "a; b" }] } });
 	assert.ok(await ext.fire("before_agent_start", {}));
 	assert.equal(await ext.fire("before_agent_start", {}), undefined);
@@ -59,7 +59,7 @@ for (const text of [
 }
 
 test("a user message is not checked", async () => {
-	const ext = await loadExtension("reply-lint", { agentDir: dir });
+	const ext = await loadExtension("llm-prompts/reply-lint", { agentDir: dir });
 	await ext.fire("message_end", { message: { role: "user", content: [{ type: "text", text: "a; b" }] } });
 	assert.equal(await ext.fire("before_agent_start", {}), undefined);
 });
@@ -99,7 +99,7 @@ test("a reply that follows a fork_list call gives no fork note", async () => {
 });
 
 test("a fork_list call in an earlier turn does not cover a later reply", async () => {
-	const ext = await loadExtension("reply-lint", { agentDir: dir });
+	const ext = await loadExtension("llm-prompts/reply-lint", { agentDir: dir });
 	await ext.fire("tool_call", { toolName: "fork_list", input: {} });
 	await ext.fire("before_agent_start", {});
 	await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text: "The fork runs on opus." }] } });
@@ -107,3 +107,11 @@ test("a fork_list call in an earlier turn does not cover a later reply", async (
 });
 
 test("a reply that names no fork model or state gets no fork note", async () => assert.equal(await note("The fork finished the review."), undefined));
+
+test("the llm-prompts extension runs the reply-lint feature", async () => {
+	const ext = await loadExtension("llm-prompts/index", { agentDir: dir });
+	await ext.fire("before_agent_start", { systemPrompt: "base" });
+	await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text: "See https://example.com/page now." }] } });
+	const messages = (await ext.fire("before_agent_start", { systemPrompt: "base" }))?.message;
+	assert.equal(messages.customType, "reply-lint");
+});

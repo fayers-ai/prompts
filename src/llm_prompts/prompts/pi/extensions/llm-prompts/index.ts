@@ -4,9 +4,10 @@ import dimSources from "./dim-sources.ts";
 import herdrMouse from "./herdr-mouse.ts";
 import hideTools from "./hide-tools.ts";
 import noYap from "./no-yap.ts";
+import replyLint from "./reply-lint.ts";
 
 /** The features in load order: a feature's handlers run before those of the features after it. */
-const FEATURES: ((pi: ExtensionAPI) => void)[] = [dimSources, herdrMouse, hideTools, noYap];
+const FEATURES: ((pi: ExtensionAPI) => void)[] = [dimSources, herdrMouse, hideTools, noYap, replyLint];
 
 export default function (pi: ExtensionAPI) {
 	for (const feature of FEATURES) feature(pi);

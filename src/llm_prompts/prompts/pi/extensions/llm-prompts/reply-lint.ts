@@ -3,8 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { replyChecks, replyNote } from "./core/reply-lint.js";
-import { textOf } from "./core/value/index.js";
+import { replyChecks, replyNote } from "../core/reply-lint.js";
+import { textOf } from "../core/value/index.js";
 
 const ENTRY_TYPE = "reply-lint";
 
