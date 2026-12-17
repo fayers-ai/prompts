@@ -251,9 +251,9 @@
 | src/llm\_prompts/guards/session/session\_context.py                      |       21 |        0 |    100% |           |
 | src/llm\_prompts/guards/session/startup\_blocks.py                       |       65 |        1 |     98% |       111 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/shell/external\_repo.py                          |      104 |        3 |     97% |146, 225-226 |
+| src/llm\_prompts/guards/shell/external\_repo.py                          |      105 |        3 |     97% |146, 228-229 |
 | src/llm\_prompts/guards/shell/function\_calls.py                         |       29 |        2 |     93% |    51, 80 |
-| src/llm\_prompts/guards/shell/gh\_calls.py                               |      105 |        3 |     97% |75, 110, 146 |
+| src/llm\_prompts/guards/shell/gh\_calls.py                               |      105 |        3 |     97% |76, 111, 147 |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/reader\_args.py                            |       14 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/rules/\_\_init\_\_.py                      |        0 |        0 |    100% |           |
@@ -663,7 +663,7 @@
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      675 |        0 |    100% |           |
 | tests/test\_shared\_tool\_paths.py                                       |       66 |        0 |    100% |           |
-| tests/test\_shell\_rules.py                                              |      298 |        1 |     99% |       531 |
+| tests/test\_shell\_rules.py                                              |      310 |        1 |     99% |       531 |
 | tests/test\_size\_guard.py                                               |      171 |        0 |    100% |           |
 | tests/test\_size\_report.py                                              |      257 |        0 |    100% |           |
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
@@ -698,7 +698,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **67831** | **1669** | **98%** |           |
+| **TOTAL**                                                                | **67844** | **1669** | **98%** |           |
 
 
 ## Setup coverage badge
