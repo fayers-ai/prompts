@@ -15,7 +15,8 @@ import pytest
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 from jinja2 import TemplateSyntaxError
 
-from llm_prompts import install
+from fai_core import FrontendCapability
+from llm_prompts import frontends, install
 from llm_prompts.render.template import (
     _JINJA_ENV,
     _read_text,
@@ -79,6 +80,17 @@ class TestSubstituteVariables:
             patch.object(Path, "home", return_value=tmp_path),
         ):
             assert substitute_variables(template, {}) == expected
+
+    @pytest.mark.parametrize("agent", frontends.names())
+    def test_has_branches_on_the_rendering_frontends_capability(
+        self, agent: str
+    ) -> None:
+        template = "{% if has(FrontendCapability.ROLE_BUNDLES) %}\nyes\n{% endif %}\n"
+        expected = (
+            "yes\n" if frontends.get(agent).has(FrontendCapability.ROLE_BUNDLES) else ""
+        )
+
+        assert substitute_variables(template, {"AGENT": agent}) == expected
 
     def test_max_files_per_folder_reads_the_file_structure_limit(self) -> None:
         assert substitute_variables("{{ max_files_per_folder }}", {}) == str(
