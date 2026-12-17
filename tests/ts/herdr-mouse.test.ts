@@ -17,7 +17,7 @@ function mouseTracking(written: string[]) {
 }
 
 async function start(written: string[] = [], terminal = { write: (data: string) => void written.push(data) }, mode = "fullscreen") {
-	const ext = await loadExtension("herdr-mouse");
+	const ext = await loadExtension("llm-prompts/herdr-mouse");
 	const ctx = ext.makeCtx({ ui: { ...ext.ctx.ui, setWidget: (_key: string, content: unknown) => void (typeof content === "function" && content({ terminal, mode }, {})) } } as never);
 	await ext.fire("session_start", { reason: "startup" }, ctx);
 	return { written, terminal };

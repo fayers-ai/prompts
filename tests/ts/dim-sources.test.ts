@@ -3,7 +3,7 @@ import { describe, test } from "vitest";
 import { loadExtension } from "./helpers.ts";
 
 async function transform(markdown: string, isStreaming = false) {
-	const ext = await loadExtension("dim-sources");
+	const ext = await loadExtension("llm-prompts/dim-sources");
 	return ext.pi.markdownTransformer(markdown, { messageType: "assistant", isStreaming }) as string;
 }
 

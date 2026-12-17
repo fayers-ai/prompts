@@ -1,6 +1,6 @@
 // Hides the process and ask tools in non-interactive sessions. Turns back on core file tools a resumed main session lost.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { branchOf } from "./pi-context/branch.ts";
+import { branchOf } from "../pi-context/branch.ts";
 
 const HEADLESS_HIDDEN = ["process", "asks", "ask_user"];
 const ENTRY_TYPE = "hide-tools";

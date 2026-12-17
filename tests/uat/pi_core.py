@@ -22,6 +22,8 @@ REPLY = "UAT-OK"
 # Tools that the installed llm-prompts extensions register.
 EXTENSION_TOOLS = ("checkpoint", "compact_now", "consult", "fork", "transcript", "work")
 BIG_RESULT = 50000
+# A tool the llm-prompts extension's hide-tools feature hides with no UI.
+HEADLESS_HIDDEN_TOOL = "asks"
 REPO = Path(__file__).resolve().parents[2]
 # The frontend name comes from the file name (pi_core.py), not a literal.
 TARGET = Path(__file__).stem.removesuffix("_core")
@@ -242,6 +244,10 @@ def _check(
         for name in EXTENSION_TOOLS
         if name not in tools
     )
+    if HEADLESS_HIDDEN_TOOL in tools:
+        failures.append(
+            f"the extension tool {HEADLESS_HIDDEN_TOOL} is offered with no UI."
+        )
     return failures
 
 

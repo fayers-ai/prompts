@@ -1,7 +1,7 @@
 // Keeps the no-yap mode the user turns on with /skill:no-yap or "use no-yap", or off with "stop no-yap", across compaction by adding a hidden message with the state when it changes or after a compaction, so the system prompt stays cached.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { noYapState, noYapSwitch } from "./core/no-yap.js";
-import { branchOf } from "./pi-context/branch.ts";
+import { noYapState, noYapSwitch } from "../core/no-yap.js";
+import { branchOf } from "../pi-context/branch.ts";
 
 const ENTRY_TYPE = "no-yap";
 
