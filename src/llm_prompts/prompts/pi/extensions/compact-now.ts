@@ -102,6 +102,7 @@ export default function (pi: ExtensionAPI) {
 	let pendingScope: "inherited" | undefined;
 	let requested: { instructions: string; unanswered?: string; done: string[]; scope?: "inherited" } | undefined;
 	let deferred: string | undefined;
+	let compacting = false;
 	let callResultEntryId: string | undefined;
 	let shutDown = false;
 
@@ -163,18 +164,36 @@ export default function (pi: ExtensionAPI) {
 		};
 	});
 
+	/** Any compaction, ours or pi's own, replaces a queued one. */
+	pi.on("session_before_compact", () => {
+		compacting = true;
+		deferred = undefined;
+	});
+	pi.on("session_compact", () => {
+		compacting = false;
+	});
+	pi.on("session_compact_failed", () => {
+		compacting = false;
+	});
+
 	const startCompaction = (ctx: ExtensionContext, { instructions, unanswered, done, scope }: { instructions: string; unanswered?: string; done: string[]; scope?: "inherited" }) => {
+		deferred = undefined;
+		if (compacting) return;
+		compacting = true;
 		pendingSummary = instructions;
 		pendingScope = scope;
 		notify(ctx, "Compaction started");
 		ctx.compact({
 			customInstructions: instructions,
-			onComplete: () =>
+			onComplete: () => {
+				compacting = false;
 				whileLive(() => {
 					notify(ctx, "Compaction completed");
 					sendContinue(pi, continueMessage(unanswered, done));
-				}),
+				});
+			},
 			onError: (error) => {
+				compacting = false;
 				pendingSummary = undefined;
 				pendingScope = undefined;
 				whileLive(() => {
