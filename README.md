@@ -57,7 +57,7 @@
 | src/llm\_prompts/commands/helpers.py                                     |       29 |        5 |     83% |     49-58 |
 | src/llm\_prompts/commands/install\_cmd.py                                |       57 |       11 |     81% |77-83, 95-97, 108-114 |
 | src/llm\_prompts/commands/installed.py                                   |       44 |        2 |     95% |     69-70 |
-| src/llm\_prompts/commands/local\_copy.py                                 |      141 |        5 |     96% |56, 129, 134, 137, 279 |
+| src/llm\_prompts/commands/local\_copy.py                                 |      141 |        5 |     96% |56, 128, 133, 136, 278 |
 | src/llm\_prompts/commands/local\_pull.py                                 |      119 |        7 |     94% |113, 116, 155, 181, 187, 228, 236 |
 | src/llm\_prompts/commands/parser.py                                      |      108 |        0 |    100% |           |
 | src/llm\_prompts/commands/parser\_watch.py                               |       16 |        0 |    100% |           |
@@ -208,7 +208,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262, 264 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       29 |     75% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -566,7 +566,7 @@
 | tests/test\_conftest.py                                                  |      136 |        4 |     97% |187-189, 202 |
 | tests/test\_contribute.py                                                |      581 |        0 |    100% |           |
 | tests/test\_contribute\_open\_queue.py                                   |       68 |        0 |    100% |           |
-| tests/test\_contribute\_worktrees.py                                     |     3258 |        4 |     99% |94-96, 3450 |
+| tests/test\_contribute\_worktrees.py                                     |     3259 |        4 |     99% |94-96, 3452 |
 | tests/test\_e2e\_git.py                                                  |      474 |        0 |    100% |           |
 | tests/test\_ev\_gate.py                                                  |      390 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
@@ -667,7 +667,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66869** | **1660** | **98%** |           |
+| **TOTAL**                                                                | **66870** | **1659** | **98%** |           |
 
 
 ## Setup coverage badge
