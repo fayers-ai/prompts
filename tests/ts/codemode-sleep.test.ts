@@ -3,7 +3,7 @@ import { test, vi } from "vitest";
 
 vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 vi.doMock("typebox", () => ({ Type: new Proxy({}, { get: () => () => ({}) }) }));
-const { default: register } = await import("../../src/llm_prompts/prompts/pi/extensions/codemode-sleep.ts");
+const { default: register } = await import("../../src/llm_prompts/prompts/pi/extensions/llm-prompts/codemode-sleep.ts");
 
 let tool: any;
 register({ registerTool: (t: unknown) => (tool = t) } as any);

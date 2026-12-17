@@ -111,7 +111,7 @@
     {
       "includes": [
         "src/llm_prompts/prompts/pi/extensions/cache-miss-notice.ts",
-        "src/llm_prompts/prompts/pi/extensions/cd.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/cd.ts",
         "src/llm_prompts/prompts/pi/extensions/codemode-error-header.ts",
         "src/llm_prompts/prompts/pi/extensions/mcp-hints.ts",
         "src/llm_prompts/prompts/pi/extensions/pane-reaper.ts",
@@ -121,7 +121,7 @@
         "src/llm_prompts/prompts/pi/extensions/pi-context/forks/session.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/usage-sessions.ts",
         "src/llm_prompts/prompts/pi/extensions/prompt-cache-stabilizer.ts",
-        "src/llm_prompts/prompts/pi/extensions/restart.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/restart.ts",
         "src/llm_prompts/prompts/pi/extensions/work.ts"
       ],
       "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
@@ -148,7 +148,7 @@
         "src/llm_prompts/prompts/pi/extensions/pi-context/live-view.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts",
-        "src/llm_prompts/prompts/pi/extensions/reload-now.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/reload-now.ts",
         "src/llm_prompts/prompts/pi/extensions/session-telemetry.ts",
         "src/llm_prompts/prompts/pi/extensions/transcript.ts"
       ],
@@ -169,13 +169,13 @@
         "src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/runner.ts",
-        "src/llm_prompts/prompts/pi/extensions/reload-now.ts"
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/reload-now.ts"
       ],
       "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } }
     },
     {
       "includes": [
-        "src/llm_prompts/prompts/pi/extensions/codemode-wait-until.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/codemode-wait-until.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts"
       ],
       "linter": { "rules": { "suspicious": { "noTemplateCurlyInString": "off" } } }

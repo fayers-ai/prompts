@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeEach, describe, test } from "vitest";
 import { forksAgentDir, loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { guardSession } from "./pi-context/guard/session.ts";
-import waitUntilHook from "../../src/llm_prompts/prompts/pi/extensions/codemode-wait-until.ts";
+import waitUntilHook from "../../src/llm_prompts/prompts/pi/extensions/llm-prompts/codemode-wait-until.ts";
 import errorHeaderHook from "../../src/llm_prompts/prompts/pi/extensions/codemode-error-header.ts";
 import { registerTeamWait, resetTeamWait, teamWaitBlock } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/guard/team-wait.ts";
 import { ROLES, UPGRADE_HINT, checkReadMcp, decide, forwardCall, readOnlyMcp, rewriteForWorktree, withReadMcp } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";

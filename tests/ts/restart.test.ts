@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, test } from "vitest";
 import { loadExtension, tempDir, useEnv } from "./helpers.ts";
 import { startReason } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/start-reason.ts";
-import { CONTINUE_MESSAGE, hcRestartScript, paneAgentName, restartScript, systemdArgv } from "../../src/llm_prompts/prompts/pi/extensions/restart.ts";
+import { CONTINUE_MESSAGE, hcRestartScript, paneAgentName, restartScript, systemdArgv } from "../../src/llm_prompts/prompts/pi/extensions/llm-prompts/restart.ts";
 
 const bin = tempDir("restart-test");
 for (const name of ["herdr", "hc", "systemd-run"]) {
@@ -97,7 +97,7 @@ describe("/restart", () => {
 	};
 
 	async function run(childProcess: Record<string, unknown>) {
-		const ext = await loadExtension("restart", { mocks: { "node:child_process": childProcess } });
+		const ext = await loadExtension("llm-prompts/restart", { mocks: { "node:child_process": childProcess } });
 		let quit = 0;
 		const ctx = ext.makeCtx({ ...idle, shutdown: () => quit++ } as any);
 		await ext.runCommand("restart", "", ctx);
@@ -131,7 +131,7 @@ describe("/restart", () => {
 		const argv = process.argv;
 		process.argv = [argv[0], "pi", "-t", "read,bash", "--no-extensions", "--model", "m"];
 		try {
-			const ext = await loadExtension("restart", { agentDir: "/a" });
+			const ext = await loadExtension("llm-prompts/restart", { agentDir: "/a" });
 			const ctx = ext.makeCtx({ ...idle, sessionManager: { getSessionFile: () => "/s.jsonl", getCustomSessionDir: () => "/sd" } } as any);
 			await ext.runCommand("restart", "", ctx);
 			assert.match(ctx.notices[0][0], /pi '--agent-dir' '\/a' '--session-dir' '\/sd' '--session' '\/s\.jsonl' '-t' 'read,bash' '--no-extensions'$/);
@@ -156,7 +156,7 @@ describe("/restart", () => {
 	test("in Herdr it marks the session file, so the next start resumes lost forks at once and a later one holds them", async () => {
 		herdrEnv();
 		const file = join(tempDir("restart-marker-"), "s.jsonl");
-		const ext = await loadExtension("restart", { mocks: { "node:child_process": { execFileSync: () => JSON.stringify({ result: { agent: { name: null } } }), spawnSync: () => ({ status: 0 }) } } });
+		const ext = await loadExtension("llm-prompts/restart", { mocks: { "node:child_process": { execFileSync: () => JSON.stringify({ result: { agent: { name: null } } }), spawnSync: () => ({ status: 0 }) } } });
 		await ext.runCommand("restart", "", ext.makeCtx({ ...idle, shutdown: () => {}, sessionManager: { getSessionFile: () => file, getCustomSessionDir: () => "/sd" } } as any));
 		assert.equal(startReason("startup", file), "restart");
 		assert.equal(startReason("startup", join(tempDir("restart-other-"), "t.jsonl")), "held");
@@ -189,7 +189,7 @@ describe("/restart", () => {
 	});
 
 	test("a busy session restarts once the turn settles", async () => {
-		const ext = await loadExtension("restart");
+		const ext = await loadExtension("llm-prompts/restart");
 		await ext.runCommand("restart", "", ext.makeCtx({ isIdle: () => false } as any));
 		await ext.fire("agent_settled", { aborted: false });
 		assert.deepEqual(ext.pi.sent, [["/restart", { expandPromptTemplates: true }]]);
@@ -197,7 +197,7 @@ describe("/restart", () => {
 
 	test("a delegate cannot restart", async () => {
 		process.env.PI_CONTEXT_CHILD = "/tmp/handshake.json";
-		const ext = await loadExtension("restart");
+		const ext = await loadExtension("llm-prompts/restart");
 		await assert.rejects(ext.callTool("restart"), /delegate/);
 	});
 
@@ -205,7 +205,7 @@ describe("/restart", () => {
 		const key = Symbol.for("pi-context.registry");
 		(globalThis as any)[key] = { live: () => [{ name: "a" }, { name: "b" }] };
 		try {
-			const ext = await loadExtension("restart");
+			const ext = await loadExtension("llm-prompts/restart");
 			await assert.rejects(ext.callTool("restart"), /background forks a, b are still running.*resumes.*Call restart again/s);
 			assert.equal((await ext.callTool("restart")).terminate, true);
 		} finally {
@@ -225,7 +225,7 @@ describe("/restart", () => {
 	});
 
 	test("it refuses when the session is not saved", async () => {
-		const ext = await loadExtension("restart");
+		const ext = await loadExtension("llm-prompts/restart");
 		await assert.rejects(
 			ext.callTool("restart", {}, ext.makeCtx({ sessionManager: { getSessionFile: () => undefined } } as any)),
 			/not saved/,
@@ -233,7 +233,7 @@ describe("/restart", () => {
 	});
 
 	test("the tool restarts after the turn settles", async () => {
-		const ext = await loadExtension("restart");
+		const ext = await loadExtension("llm-prompts/restart");
 		const result = await ext.callTool("restart");
 		assert.equal(result.terminate, true);
 		await ext.fire("agent_settled", { aborted: false });

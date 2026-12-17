@@ -10,7 +10,7 @@ const root = memory.root;
 
 async function load() {
 	memory.write(join(root, "s.jsonl"), "{}");
-	return loadExtension("cd", {
+	return loadExtension("llm-prompts/cd", {
 		agentDir: join(root, "agent"),
 		mocks: { "@earendil-works/pi-coding-agent": { SessionManager: { forkFrom } } },
 		ctx: { cwd: root, sessionManager: { getSessionFile: () => join(root, "s.jsonl"), getCustomSessionDir: () => undefined } },

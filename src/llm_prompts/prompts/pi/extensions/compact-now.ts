@@ -5,14 +5,14 @@
 // Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead in its required format), PI_CONTEXT_FORK_MODE (scope inherited needs warm)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { CONTINUE_MESSAGE as CD_CONTINUE } from "./cd.ts";
+import { CONTINUE_MESSAGE as CD_CONTINUE } from "./llm-prompts/cd.ts";
 import { COMPACT_FAILED, CONTINUE_PREFIX, INSTRUCTIONS_DESCRIPTION, LONG_SESSION, noteText } from "./core/session/compact.js";
 import { firstOwnEntryId, isWarmFork, NOT_WARM } from "./pi-context/compact/inherited.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { CONTINUE_TYPE, sendContinue } from "./pi-context/continue.ts";
 import { installedValue } from "./pi-context/installed.ts";
-import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "./reload-now.ts";
-import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "./restart.ts";
+import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "./llm-prompts/reload-now.ts";
+import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "./llm-prompts/restart.ts";
 
 const PARAMETERS = Type.Object({
 	instructions: Type.String({

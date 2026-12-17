@@ -7,9 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import { CONFIG_DIR_NAME, type ExtensionAPI, type ExtensionContext, getAgentDir, parseArgs, type SessionManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { forkRegistry } from "./pi-context/registry.ts";
-import { markRestart } from "./pi-context/start-reason.ts";
-import { tempRoot } from "./pi-context/tmp/scratch.ts";
+import { forkRegistry } from "../pi-context/registry.ts";
+import { markRestart } from "../pi-context/start-reason.ts";
+import { tempRoot } from "../pi-context/tmp/scratch.ts";
 
 export const CONTINUE_MESSAGE = "Restart finished. Continue the task. If nothing is open, end the turn with no reply text.";
 const MANAGED_MESSAGE = "A delegate cannot restart pi. Report the change to your lead instead.";

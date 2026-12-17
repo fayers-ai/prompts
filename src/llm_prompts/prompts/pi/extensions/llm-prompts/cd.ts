@@ -6,8 +6,8 @@ import path from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { sendContinue } from "./pi-context/continue.ts";
-import { forkRegistry } from "./pi-context/registry.ts";
+import { sendContinue } from "../pi-context/continue.ts";
+import { forkRegistry } from "../pi-context/registry.ts";
 
 const PARAMETERS = Type.Object({
 	path: Type.String({ description: "Directory to move the session to. Relative paths resolve against the current directory." }),
