@@ -123,6 +123,13 @@ describe("reply-quote", () => {
 		for (const [text, source] of [["note", "extension"], ["task", "rpc"], ["/tpl x", "interactive"]]) assert.equal(await ext.fire("input", { text, source }, ctx), undefined);
 	});
 
+	test("a very long session branch still gets the next id", async () => {
+		const branch: unknown[] = Array.from({ length: 200_000 }, (_, i) => assistant(`a${i}`, "ok"));
+		branch.push(user("u1", "fix the build [#u1]"));
+		const { ext, ctx } = await setup(branch);
+		assert.deepEqual(await ext.fire("input", { text: "go", source: "interactive" }, ctx), { action: "transform", text: "go\n\n[#u2]" });
+	});
+
 	test("the user message display hides its id tag", async () => {
 		const { ext } = await setup([]);
 		const show = (markdown: string) => ext.pi.markdownTransformer(markdown, { messageType: "user", isStreaming: false }) as string;

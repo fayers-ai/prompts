@@ -160,7 +160,8 @@ function tagMessages(pi: ExtensionAPI) {
 	pi.on("input", (event, ctx) => {
 		if (event.source !== "interactive" || /^\/(?!skill:)/.test(event.text)) return;
 		const entries = (ctx.sessionManager ? branchOf(ctx.sessionManager) : []) as readonly Entry[];
-		lastId = Math.max(lastId, ...entries.map((entry) => Number(idOf(entry) ?? 0))) + 1;
+		for (const entry of entries) lastId = Math.max(lastId, Number(idOf(entry) ?? 0));
+		lastId += 1;
 		return { action: "transform", text: `${event.text}\n\n[#u${lastId}]` };
 	});
 }
