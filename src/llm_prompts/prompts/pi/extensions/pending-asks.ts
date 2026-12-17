@@ -167,10 +167,11 @@ const namedAsks = (asks: Ask[], input: AskUserInput): string[] => {
 	return asks.flatMap((ask) => (words.has(ask.id) ? [ask.id] : []));
 };
 
-type PrState = { state: string; isDraft: boolean; comments: unknown[]; reviews: { author?: { login?: string } }[] };
+type PrState = { state: string; isDraft: boolean; comments: unknown[]; reviews: { id?: string; author?: { login?: string } }[] };
 
-/** Reviews by a person, not a bot such as Copilot. The user often authors the PR through the same account. */
-const humanReviews = (state: PrState) => state.reviews.filter((review) => review.author?.login && !/\[bot\]$|^copilot/i.test(review.author.login)).length;
+/** Reviews by a person, not a bot such as Copilot. The user often authors the PR through the same account. Skips the ids in `agentReviews`. */
+const humanReviews = (state: PrState, agentReviews: Set<string> = new Set()) =>
+	state.reviews.filter((review) => review.author?.login && !/\[bot\]$|^copilot/i.test(review.author.login) && !(review.id && agentReviews.has(review.id))).length;
 const execFileAsync = promisify(execFile);
 
 async function readPr(pr: string): Promise<PrState | undefined> {
@@ -199,6 +200,30 @@ async function unresolvedThreads(pr: string): Promise<string[]> {
 	return nodes.filter((node) => !node.isResolved).map((node) => node.comments.nodes[0]?.url ?? "unknown");
 }
 
+const REVIEWS_QUERY = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviews(last: 100) { nodes { id body comments(first: 100) { nodes { body } } } } } } }";
+const LLM_PREFIX = "[LLM] ";
+
+/** The ids of the PR's reviews an agent wrote: a body starting with "[LLM] ", or an empty body with comments that all start with it. A thread reply is recorded as such a review. Empty where the reviews cannot be read. */
+async function agentReviewIds(pr: string): Promise<Set<string>> {
+	const [repo, number] = pr.split("#");
+	const [owner, name] = repo.split("/");
+	try {
+		const { stdout } = await execFileAsync("gh", ["api", "graphql", "-f", `query=${REVIEWS_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `number=${number}`], { timeout: PR_TIMEOUT_MS });
+		const nodes: { id: string; body?: string; comments?: { nodes: { body?: string }[] } }[] = JSON.parse(stdout).data.repository.pullRequest.reviews?.nodes ?? [];
+		return new Set(
+			nodes
+				.filter((node) => {
+					const body = (node.body ?? "").trim();
+					const comments = node.comments?.nodes ?? [];
+					return body.startsWith(LLM_PREFIX) || (!body && comments.length > 0 && comments.every((comment) => (comment.body ?? "").startsWith(LLM_PREFIX)));
+				})
+				.map((node) => node.id),
+		);
+	} catch {
+		return new Set();
+	}
+}
+
 /** Throws where the PR has an unresolved review thread, or its threads cannot be read. */
 async function assertThreadsResolved(pr: string): Promise<void> {
 	const urls = await unresolvedThreads(pr);
@@ -223,8 +248,9 @@ async function checkPrs(pi: Pick<ExtensionAPI, "appendEntry">, ctx: AskContext, 
 		if (before !== undefined && count > before) notes.push(`[asks] ${ask.id}: PR ${ask.pr} has new comments or reviews, check the ask still stands`);
 		seen.set(ask.id, count);
 		if (ask.review) {
-			const humans = humanReviews(state);
 			const seenHumans = seen.get(`${ask.id} humans`);
+			let humans = humanReviews(state);
+			if (humans > (seenHumans ?? 0)) humans = humanReviews(state, await agentReviewIds(ask.pr));
 			seen.set(`${ask.id} humans`, humans);
 			if (seenHumans !== undefined && humans > seenHumans) {
 				resolveAsk(pi, ctx, ask.id);
