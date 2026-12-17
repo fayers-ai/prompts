@@ -12,7 +12,7 @@ const path = require('node:path');
 const SUMMARY_TITLE = 'Daily issue triage summary';
 const BODY_LIMIT = 1200;
 const BATCH_LIMIT = 40000;
-// pi has no flag for the output limit, so a batch lists at most this many issues to keep the summary short enough.
+// A batch lists at most this many issues to keep the summary short enough for the output limit.
 const MAX_BATCH_ISSUES = 25;
 // Free OpenRouter models allow 20 requests per minute and 50 per day. One run, fallback included, stays within both.
 const MAX_REQUESTS = 20;
@@ -118,17 +118,32 @@ function triage(issues, models, askModel) {
   throw new Error(`No model gave a full summary.\n${errors.join('\n')}`);
 }
 
-function askPi(model, prompt, env = process.env) {
-  // Retries are off so one failed request cannot spend the daily limit several times.
+const RETRY_DELAY_MS = 20000;
+const MAX_OUTPUT_TOKENS = 16384;
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// Pi's own retries are off so one failed request cannot spend the daily limit several times. A 429 comes from a shared upstream pool, so askPi retries it once after a short delay.
+function askPi(model, prompt, env = process.env, { exec = execFileSync, sleep = sleepSync } = {}) {
   const agentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-triage-'));
   fs.writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify({ retry: { enabled: false } }));
+  // The built-in output limit of openrouter/free is 4096 tokens, too few for a summary.
+  const override = { maxTokens: MAX_OUTPUT_TOKENS };
+  fs.writeFileSync(path.join(agentDir, 'models.json'),
+    JSON.stringify({ providers: { openrouter: { modelOverrides: { [model]: override, 'openrouter/free': override } } } }));
+  const run = () => exec(
+    'pi',
+    ['--print', '--no-session', '--no-tools', '--no-extensions', '--no-skills', '--no-prompt-templates',
+      '--no-context-files', '--no-mcp', '--provider', 'openrouter', '--model', model, '--thinking', 'off', '--system-prompt', SYSTEM_PROMPT],
+    { input: prompt, encoding: 'utf8', env: { ...env, PI_CODING_AGENT_DIR: agentDir }, maxBuffer: 16 * 1024 * 1024 },
+  );
   try {
-    return execFileSync(
-      'pi',
-      ['--print', '--no-session', '--no-tools', '--no-extensions', '--no-skills', '--no-prompt-templates',
-        '--no-context-files', '--no-mcp', '--provider', 'openrouter', '--model', model, '--system-prompt', SYSTEM_PROMPT],
-      { input: prompt, encoding: 'utf8', env: { ...env, PI_CODING_AGENT_DIR: agentDir }, maxBuffer: 16 * 1024 * 1024 },
-    );
+    try {
+      return run();
+    } catch (error) {
+      if (!/\b429\b/.test(`${error.message} ${error.stdout || ''} ${error.stderr || ''}`)) throw error;
+      sleep(RETRY_DELAY_MS);
+      return run();
+    }
   } finally {
     fs.rmSync(agentDir, { recursive: true });
   }
@@ -235,7 +250,7 @@ function main(env = process.env) {
   }
 }
 
-module.exports = { buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
+module.exports = { askPi, buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
 
 if (require.main === module) {
   try {
