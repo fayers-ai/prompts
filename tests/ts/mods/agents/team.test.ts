@@ -20,12 +20,12 @@ test("a team's writers land in the team's worktree, and the team lands and repor
 	await finish("agent3", "It says hello.");
 	assert.deepEqual(subjects(team, "-1"), ["fix the thing"]);
 	assert.deepEqual(sent.map(({ to }) => to.agentId), ["agent1", "agent1"]);
-	assert.match(sent[0].text, /^fork fix landed .*\n\nFixed it\.$/s);
-	assert.equal(sent[1].text, "fork look done: It says hello.");
+	assert.match(sent[0].text, /^fork fix landed [^\n]*$/);
+	assert.equal(sent[1].text, "fork look done");
 	assert.deepEqual(appended, []);
 	await finish("agent1", "All fixed.");
 	assert.deepEqual(subjects(repo, "-1"), ["fix the thing"]);
-	assert.match(appended[0], /^fork crew landed .*\n\nAll fixed\.$/s);
+	assert.match(appended[0], /^fork crew landed [^\n]*$/);
 });
 
 test("a team that aborts while its members run stops them and reports to the lead", async () => {

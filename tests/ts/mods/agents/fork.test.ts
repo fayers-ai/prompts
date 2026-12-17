@@ -16,7 +16,7 @@ test("a writer fork works in its own worktree and its commits land on the main c
 	await finish("agent1", "Fixed it.");
 	assert.deepEqual(subjects(repo, "-1"), ["fix the thing"]);
 	assert.ok(!fs.existsSync(dir));
-	assert.match(appended[0], /^fork fix landed .*\n\nFixed it\.$/s);
+	assert.match(appended[0], /^fork fix landed [^\n]*$/);
 	assert.equal(path.basename(path.dirname(dir)), `${path.basename(repo)}-worktrees`);
 });
 
@@ -31,13 +31,13 @@ test("a resumed fork shows as live with its new task", async () => {
 	assert.deepEqual(forkTasks(), [{ name: "look", task: "Read more." }]);
 });
 
-test("a reader fork works in the repository, and its answer arrives as a note when its turn ends", async () => {
+test("a reader fork works in the repository, and its note leaves out the answer Claude Code sends itself", async () => {
 	const repo = newRepo();
 	const { spawned, appended, fork, finish } = await load(repo);
 	await fork({ name: "look", task: "Read it." });
 	assert.equal(spawned[0].cwd, repo);
 	await finish("agent1", "It says hello.");
-	assert.deepEqual(appended, ["fork look done: It says hello."]);
+	assert.deepEqual(appended, ["fork look done"]);
 });
 
 test("a resumed writer gets the new task and its worktree back, and its next commits land too", async () => {
