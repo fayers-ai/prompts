@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, ClassVar
 
@@ -401,3 +402,48 @@ def test_watch_reports_only_the_new_items_of_a_changed_list_field(
 
     assert watch([source], ["changed:state"], interval=0, timeout=5) == 0
     assert capsys.readouterr().out == "a: changed:state (state=i3)\n"
+
+
+def test_follow_revisits_each_source_within_the_interval_however_many_there_are(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Polls start together, so a poll round takes one poll's time, not the sum."""
+    import threading
+
+    count, took, interval = 4, 6.0, 10.0
+    clock = SimpleNamespace(now=0.0)
+    barrier = threading.Barrier(count, timeout=2)
+    starts: list[float] = []
+    serial: list[float] = []
+
+    class SlowSource(StubSource):
+        def __init__(self, label: str, first: bool) -> None:
+            super().__init__(label)
+            self.first = first
+
+        def poll(self) -> Fields:
+            start = clock.now
+            if self.first:
+                starts.append(start)
+            try:
+                barrier.wait()
+            except threading.BrokenBarrierError:
+                serial.append(start)
+                raise
+            clock.now = max(clock.now, start + took)
+            return {"state": "x"}
+
+    def sleep(seconds: float) -> None:
+        clock.now += seconds
+
+    monkeypatch.setattr(
+        runner, "time", SimpleNamespace(time=lambda: clock.now, sleep=sleep)
+    )
+    sources = [SlowSource(str(i), i == 0) for i in range(count)]
+
+    watch(sources, ["state=done"], interval=interval, timeout=100, follow=True)
+
+    gaps = [b - a for a, b in itertools.pairwise(starts)]
+    assert not serial
+    assert gaps
+    assert max(gaps) <= interval + 0.5

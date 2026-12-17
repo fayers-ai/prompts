@@ -393,6 +393,14 @@ describe("work link stale reasons", () => {
 		assert.ok((link.eventsAt ?? 0) > 1);
 	});
 
+	test("applyStates ignores a read older than the one the link holds", () => {
+		const link: Link = { ref: "acme/widgets#5", kind: "pr" };
+		const at = (state: string, readAt: string) => new Map([["pr acme/widgets#5", { state, events: [state], readAt }]]);
+		applyStates([link], at("open", "2026-01-01T00:00:02Z"));
+		applyStates([link], at("draft", "2026-01-01T00:00:01Z"));
+		assert.equal(link.state, "open");
+	});
+
 	test("review findings cleared to zero neither wake the lead nor flag a waiting ask stale", () => {
 		const link = { ref: "acme/widgets#5", kind: "pr", events: ["open", "findings 2"] };
 		const { woke, urgent } = applyStates([link], new Map([["pr acme/widgets#5", { state: "open", events: ["open", "findings 0"], readAt: "2026-01-01T00:00:00Z" }]]));
