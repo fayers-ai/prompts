@@ -164,6 +164,21 @@ jobs:
       repo: llm-prompts
       macos-test: test-macos test-ts
       macos-shards: 1
+      macos-paths: |
+        src/**
+        tests/**
+        install.sh
+        pyproject.toml
+        uv.lock
+        package.json
+        pnpm-lock.yaml
+        pnpm-workspace.yaml
+        tsconfig.json
+        vitest.config.ts
+        justfile
+        .node-version
+        .github/workflows/ci.yml
+        .github/actions/**
 
   uat-pi:
     if: github.event_name != 'push'
