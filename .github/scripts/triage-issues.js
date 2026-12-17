@@ -12,6 +12,8 @@ const path = require('node:path');
 const SUMMARY_TITLE = 'Daily issue triage summary';
 const BODY_LIMIT = 1200;
 const BATCH_LIMIT = 40000;
+// pi has no flag for the output limit, so a batch lists at most this many issues to keep the summary short enough.
+const MAX_BATCH_ISSUES = 25;
 // Free OpenRouter models allow 20 requests per minute and 50 per day. One run, fallback included, stays within both.
 const MAX_REQUESTS = 20;
 const ISSUE_LIMIT = 1000;
@@ -52,7 +54,7 @@ function buildBatches(issues) {
   let size = 0;
   for (const issue of issues) {
     const text = describe(issue);
-    if (current.length && size + text.length > BATCH_LIMIT) {
+    if (current.length && (size + text.length > BATCH_LIMIT || current.length >= MAX_BATCH_ISSUES)) {
       batches.push(current);
       current = [];
       size = 0;
@@ -233,7 +235,7 @@ function main(env = process.env) {
   }
 }
 
-module.exports = { buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS };
+module.exports = { buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
 
 if (require.main === module) {
   try {

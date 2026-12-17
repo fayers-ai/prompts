@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildBatches, plannedMerges, listRepos, main, triage, MAX_REQUESTS } = require('./triage-issues.js');
+const { buildBatches, plannedMerges, listRepos, main, triage, MAX_REQUESTS, MAX_BATCH_ISSUES } = require('./triage-issues.js');
 
 const issues = [1, 2, 3].map((number) => ({ number, title: `Issue ${number}`, body: 'text', labels: [] }));
 const echo = (_model, prompt) => [...prompt.matchAll(/^(?:- )?#(\d+) /gm)].map((m) => `- #${m[1]} ok`).join('\n');
@@ -205,4 +205,9 @@ test('a dry run prints the summary to the log and job summary and writes nothing
   assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /issue (create|edit|pin)/);
   assert.match(out.join('\n'), /- org\/a#1 a: ok/);
   assert.match(fs.readFileSync(summaryFile, 'utf8'), /- org\/a#1 a: ok/);
+});
+
+test('a batch never holds more issues than the model can list within its output limit', () => {
+  const many = Array.from({ length: 120 }, (_, i) => ({ number: i + 1, title: 't', body: 'x', labels: [] }));
+  for (const batch of buildBatches(many)) assert.ok(batch.length <= MAX_BATCH_ISSUES);
 });
