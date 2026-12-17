@@ -205,7 +205,7 @@
 | src/llm\_prompts/guards/edits/file\_structure.py                         |       40 |        5 |     88% |61, 66, 70-72 |
 | src/llm\_prompts/guards/edits/managed\_files.py                          |       53 |        7 |     87% |27-32, 47-48 |
 | src/llm\_prompts/guards/full\_read.py                                    |      201 |        6 |     97% |140-141, 224-225, 291, 347 |
-| src/llm\_prompts/guards/gate.py                                          |       60 |        2 |     97% |     45-46 |
+| src/llm\_prompts/guards/gate.py                                          |       62 |        2 |     97% |     50-51 |
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -338,7 +338,7 @@
 | src/llm\_prompts/render/overlay.py                                       |      132 |       11 |     92% |88, 126, 149, 157-163, 165, 169, 217, 220 |
 | src/llm\_prompts/render/shipped.py                                       |       33 |        2 |     94% |    20, 28 |
 | src/llm\_prompts/render/skill\_owner.py                                  |       52 |        0 |    100% |           |
-| src/llm\_prompts/render/template.py                                      |      209 |       14 |     93% |164, 557-558, 567-584, 596-600, 604 |
+| src/llm\_prompts/render/template.py                                      |      213 |       14 |     93% |164, 573-574, 583-600, 612-616, 620 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
 | src/llm\_prompts/size/collection.py                                      |      117 |        3 |     97% |286-287, 463 |
 | src/llm\_prompts/size/guard.py                                           |      483 |        5 |     99% |474-475, 703-705 |
@@ -351,7 +351,9 @@
 | src/llm\_prompts/tools/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/auto\_update.py                                   |      213 |        6 |     97% |47, 192-195, 367 |
 | src/llm\_prompts/tools/auto\_update\_result.py                           |       33 |        1 |     97% |        36 |
-| src/llm\_prompts/tools/clones.py                                         |      248 |       11 |     96% |75, 93-94, 167, 169, 200-201, 211, 316-318 |
+| src/llm\_prompts/tools/clone/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
+| src/llm\_prompts/tools/clone/installed\_edits.py                         |       28 |        3 |     89% | 33, 51-52 |
+| src/llm\_prompts/tools/clones.py                                         |      224 |        8 |     96% |123, 125, 156-157, 167, 272-274 |
 | src/llm\_prompts/tools/env/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/env/extras.py                                     |       28 |        0 |    100% |           |
 | src/llm\_prompts/tools/env/last\_good.py                                 |      111 |        6 |     95% |150-151, 189-190, 268-271 |
@@ -564,7 +566,7 @@
 | tests/test\_claude\_mods.py                                              |      117 |        0 |    100% |           |
 | tests/test\_cli.py                                                       |     1328 |        1 |     99% |      1527 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
-| tests/test\_clones.py                                                    |      542 |        0 |    100% |           |
+| tests/test\_clones.py                                                    |      543 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      930 |        7 |     99% |705-706, 720, 1566-1567, 1578-1579 |
 | tests/test\_commit\_guard\_case\_blind.py                                |       18 |        0 |    100% |           |
 | tests/test\_commit\_guard\_prefixes.py                                   |       60 |        0 |    100% |           |
@@ -673,7 +675,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66899** | **1662** | **98%** |           |
+| **TOTAL**                                                                | **66910** | **1662** | **98%** |           |
 
 
 ## Setup coverage badge
