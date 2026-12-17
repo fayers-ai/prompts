@@ -537,12 +537,47 @@ describe("context ceiling nudge", () => {
 	test("fires once at the crossing and again only after usage drops below and crosses again", async () => {
 		assert.deepEqual(await ceilingRun([100_000, 120_000, 130_000, 110_000, 125_000]), [false, true, false, false, true]);
 	});
+
+	async function ceilingTurns(turns: { tokens: number; tool?: string }[]) {
+		let tokens = 0;
+		const compacts: any[] = [];
+		const s = await session({ ceilingTokens: 120_000 }, { getContextUsage: () => ({ tokens }), compact: (options: any) => (compacts.push(options), options.onComplete()) });
+		const counts = [];
+		for (const turn of turns) {
+			tokens = turn.tokens;
+			await s.step(sized(0, turn.tool));
+			await s.ext.fire("turn_end", { toolResults: [{ toolName: turn.tool ?? "bash" }], toolResultEntryIds: [] }, s.ctx);
+			counts.push(compacts.length);
+		}
+		return { counts, sent: s.ext.pi.sentMessages.map((sent: any[]) => String(sent[0].content)) };
+	}
+
+	test("compacts at the end of the turn after the ceiling line, then continues with the user's unanswered message quoted", async () => {
+		const { counts, sent } = await ceilingTurns([{ tokens: 100_000 }, { tokens: 130_000 }, { tokens: 135_000 }]);
+		assert.deepEqual(counts, [0, 0, 1]);
+		assert.match(sent.at(-1) ?? "", /^Compaction finished\..*Reply to it: "go"$/);
+	});
+
+	test("does not compact when the context drops below the ceiling, or the turn called compact_now", async () => {
+		assert.deepEqual((await ceilingTurns([{ tokens: 130_000 }, { tokens: 110_000 }])).counts, [0, 0]);
+		assert.deepEqual((await ceilingTurns([{ tokens: 130_000 }, { tokens: 130_000, tool: "compact_now" }])).counts, [0, 0]);
+	});
 });
 
 describe("context ceiling nudge in a delegate", () => {
 	useEnv({ PI_CONTEXT_CHILD: "/handshake.json", PI_CONTEXT_CHECKPOINT_NUDGE: undefined });
 
 	test("never fires", async () => assert.deepEqual(await ceilingRun([130_000]), [false]));
+
+	test("never compacts", async () => {
+		const compacts: unknown[] = [];
+		const s = await session({ ceilingTokens: 120_000 }, { getContextUsage: () => ({ tokens: 130_000 }), compact: (options: unknown) => compacts.push(options) });
+		for (let turn = 0; turn < 2; turn++) {
+			await s.step(sized(0));
+			await s.ext.fire("turn_end", { toolResults: [{ toolName: "bash" }], toolResultEntryIds: [] }, s.ctx);
+		}
+		assert.equal(compacts.length, 0);
+	});
 });
 
 describe("checkpoint rewind nudge", () => {

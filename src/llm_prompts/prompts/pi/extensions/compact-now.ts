@@ -1,7 +1,8 @@
-// Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message, and then the continue message quotes it. The continue message also lists the last reload, restart and directory change the session finished.
+// Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message or the context is past ceiling_tokens, and then the continue message quotes it. The continue message also lists the last reload, restart and directory change the session finished.
 // A call refused for a missing reply is queued and runs when the run ends.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
 // Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
+// Config: config.toml [context] ceiling_tokens (context tokens past which compact_now needs no reply text, default 160000)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead in its required format), PI_CONTEXT_FORK_MODE (scope inherited needs warm)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -10,7 +11,7 @@ import { COMPACT_FAILED, CONTINUE_PREFIX, INSTRUCTIONS_DESCRIPTION, LONG_SESSION
 import { firstOwnEntryId, isWarmFork, NOT_WARM } from "./pi-context/compact/inherited.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { CONTINUE_TYPE, sendContinue } from "./pi-context/continue.ts";
-import { installedValue } from "./pi-context/installed.ts";
+import { installedSetting, installedValue } from "./pi-context/installed.ts";
 import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "./llm-prompts/reload-now.ts";
 import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "./llm-prompts/restart.ts";
 
@@ -86,6 +87,15 @@ const unansweredText = (entries: Entry[]) => {
 	}
 	return undefined;
 };
+
+/** Compacts with pi's own summary, then sends the continue message, which quotes the user's last message when it has no reply yet. */
+export function compactAndContinue(pi: Pick<ExtensionAPI, "sendMessage">, ctx: ExtensionContext) {
+	const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
+	ctx.compact({
+		onComplete: () => sendContinue(pi, continueMessage(unansweredText(branch)?.text, doneActions(branch))),
+		onError: (error) => sendContinue(pi, `${COMPACT_FAILED}${error.message}. Continue the task.`),
+	});
+}
 
 export default function (pi: ExtensionAPI) {
 	let pendingSummary: string | undefined;
@@ -208,7 +218,7 @@ export default function (pi: ExtensionAPI) {
 			const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 			const unanswered = process.env.PI_CONTEXT_CHILD ? undefined : unansweredText(branch);
 			deferred = undefined;
-			if (unanswered && !unanswered.noted) {
+			if (unanswered && !unanswered.noted && (ctx.getContextUsage?.()?.tokens ?? 0) < installedSetting("ceilingTokens")) {
 				deferred = params.instructions;
 				return { content: [{ type: "text", text: NO_REPLY }], details: {}, isError: true };
 			}

@@ -12,8 +12,8 @@ PI_SETTINGS = (
         "ceiling_tokens",
         160_000,
         (
-            "Context tokens at which a pi main session is told once to rewind,"
-            " then compact."
+            "Context tokens at which a pi main session is told once to rewind"
+            " or compact. Still past them a turn later, it compacts itself."
         ),
     ),
     (

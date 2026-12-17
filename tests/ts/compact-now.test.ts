@@ -7,7 +7,7 @@ import { CONTINUE_MESSAGE as CD_CONTINUE } from "../../src/llm_prompts/prompts/p
 import { COMPACT_FAILED, continueMessage } from "../../src/llm_prompts/prompts/pi/extensions/compact-now.ts";
 import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/llm-prompts/reload-now.ts";
 import { CONTINUE_MESSAGE as RESTART_CONTINUE } from "../../src/llm_prompts/prompts/pi/extensions/llm-prompts/restart.ts";
-import { loadExtension, tempDir, useEnv } from "./helpers.ts";
+import { forksAgentDir, loadExtension, tempDir, useEnv } from "./helpers.ts";
 
 const entry = (id: string, type = "message", role = "user") => ({ id, type, message: { role } });
 const turnEnd = { toolResults: [{ toolName: "compact_now" }], toolResultEntryIds: ["result"] };
@@ -202,6 +202,22 @@ describe("compact_now", () => {
 		await ext.fire("turn_end", turnEnd);
 		assert.match(continueText(ext), /The user's last message has no reply yet\. Reply to it: "why\?"$/);
 		assert.equal(await refused([{ type: "message", message: { role: "user", content: continueText(ext) } }, said("")]), true);
+	});
+
+	test("compacts past the context ceiling without reply text, and the continue message quotes the user's message", async () => {
+		const run = async (tokens: number) => {
+			const ext = await loadExtension("compact-now", {
+				agentDir: forksAgentDir({ ceilingTokens: 120_000 }),
+				ctx: { sessionManager: { getBranch: () => [user, said("")] }, getContextUsage: () => ({ tokens }), compact: (options: any) => options.onComplete() },
+			});
+			const result = await ext.callTool("compact_now", { instructions: "summary" });
+			await ext.fire("turn_end", turnEnd);
+			return { terminated: result.terminate === true, text: ext.pi.sentMessages[0] ? continueText(ext) : "" };
+		};
+		assert.equal((await run(110_000)).terminated, false);
+		const over = await run(120_000);
+		assert.equal(over.terminated, true);
+		assert.match(over.text, /The user's last message has no reply yet\. Reply to it: "why\?"$/);
 	});
 
 	test("treats the continue messages that extensions send as the user as non-user turn starts", async () => {
