@@ -353,10 +353,11 @@
 | src/llm\_prompts/tools/env/extras.py                                     |       28 |        0 |    100% |           |
 | src/llm\_prompts/tools/env/last\_good.py                                 |      111 |        6 |     95% |150-151, 189-190, 268-271 |
 | src/llm\_prompts/tools/env/plugin\_load.py                               |       16 |        1 |     94% |        30 |
+| src/llm\_prompts/tools/env/uv\_dir.py                                    |       21 |        0 |    100% |           |
 | src/llm\_prompts/tools/plugins.py                                        |      198 |       14 |     93% |48, 135-136, 140-141, 165-169, 185, 215, 244, 304, 314, 422, 478 |
 | src/llm\_prompts/tools/repos.py                                          |       22 |        0 |    100% |           |
 | src/llm\_prompts/tools/services.py                                       |       86 |        4 |     95% |67, 87-88, 162 |
-| src/llm\_prompts/tools/setup.py                                          |      479 |       19 |     96% |246, 249, 270-271, 320-321, 578-579, 726-727, 797-798, 1031-1034, 1083-1084, 1088 |
+| src/llm\_prompts/tools/setup.py                                          |      463 |       19 |     96% |249, 252, 273-274, 323-324, 581-582, 699-700, 770-771, 1004-1007, 1056-1057, 1061 |
 | src/llm\_prompts/tools/setup\_run.py                                     |       62 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/commands.py                                |       63 |        2 |     97% |     78-79 |
@@ -423,7 +424,7 @@
 | tests/benchmark/traces.py                                                |        3 |        0 |    100% |           |
 | tests/cli/test\_cli\_commands.py                                         |      100 |        0 |    100% |           |
 | tests/comments/test\_prefix.py                                           |       58 |        0 |    100% |           |
-| tests/conftest.py                                                        |      614 |       26 |     96% |201, 416-417, 420, 423, 426, 446, 502, 585-596, 601-603, 621-622, 636, 705-709, 852, 1089, 1129, 1139, 1327, 1354 |
+| tests/conftest.py                                                        |      615 |       26 |     96% |202, 417-418, 421, 424, 427, 447, 503, 586-597, 602-604, 622-623, 637, 706-710, 853, 1090, 1130, 1140, 1328, 1355 |
 | tests/contribute/rest/test\_rest\_reads.py                               |       10 |        0 |    100% |           |
 | tests/contribute/rest/test\_threads\_recheck.py                          |       23 |        0 |    100% |           |
 | tests/contribute/sync/test\_sync\_failures.py                            |       35 |        0 |    100% |           |
@@ -667,7 +668,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66870** | **1660** | **98%** |           |
+| **TOTAL**                                                                | **66876** | **1660** | **98%** |           |
 
 
 ## Setup coverage badge
