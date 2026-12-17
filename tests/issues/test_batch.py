@@ -1,0 +1,189 @@
+"""Tests for the batch scorer."""
+
+from __future__ import annotations
+
+from dataclasses import astuple, dataclass
+from datetime import date
+from typing import Any
+
+import pytest
+
+from llm_prompts.github import api
+from llm_prompts.issues import fields, score
+from llm_prompts.issues.remote import batch
+
+TODAY = date(2026, 1, 10)
+ORG_NODES = [
+    {"__typename": "IssueFieldNumber", "id": "f-ps", "name": "Priority score"},
+    {"__typename": "IssueFieldNumber", "id": "f-es", "name": "Effort score"},
+    {
+        "__typename": "IssueFieldSingleSelect",
+        "id": "f-p",
+        "name": "Priority",
+        "options": [{"id": f"p-{b}", "name": b} for b, _ in score.BANDS],
+    },
+    {
+        "__typename": "IssueFieldSingleSelect",
+        "id": "f-e",
+        "name": "Effort",
+        "options": [{"id": f"e-{b}", "name": b} for b, _ in score.EFFORT_BANDS],
+    },
+    {"__typename": "IssueFieldDate", "id": "f-start", "name": "Start date"},
+    {"__typename": "IssueFieldDate", "id": "f-target", "name": "Target date"},
+]
+
+
+def _values(**named: Any) -> list[dict[str, Any]]:
+    nodes: list[dict[str, Any]] = []
+    for key, value in named.items():
+        name = key.replace("_", " ")
+        field = {"field": {"name": name}}
+        if name == "Priority flags":
+            nodes.append(
+                {
+                    **field,
+                    "__typename": "IssueFieldMultiSelectValue",
+                    "options": [{"name": n} for n in value],
+                }
+            )
+        elif name in ("Est lines", "Start date"):
+            nodes.append(
+                {**field, "__typename": "IssueFieldNumberValue", "value": value}
+            )
+        else:
+            nodes.append(
+                {**field, "__typename": "IssueFieldSingleSelectValue", "name": value}
+            )
+    return nodes
+
+
+@dataclass
+class Extra:
+    """Optional parts of a built issue node."""
+
+    lines: int = 10
+    values: list[dict[str, Any]] | None = None
+    author: str = "User"
+    status: str | None = None
+    closed: str | None = None
+
+
+def _node(number: int, flags: list[str], extra: Extra | None = None) -> dict[str, Any]:
+    lines, values, author, status, closed = astuple(extra or Extra())
+    return {
+        "id": f"id{number}",
+        "number": number,
+        "author": {"__typename": author},
+        "createdAt": "2026-01-01T00:00:00Z",
+        "closedAt": closed,
+        "comments": {"totalCount": 0},
+        "reactions": {"totalCount": 0},
+        "labels": {"nodes": []},
+        "blockedBy": {"nodes": []},
+        "blocking": {"nodes": []},
+        "parent": None,
+        "subIssues": {"nodes": []},
+        "projectItems": {
+            "nodes": [
+                {
+                    "project": {"number": 1, "owner": {"login": "acme"}},
+                    "fieldValueByName": {"name": status},
+                }
+            ]
+        },
+        "issueFieldValues": {
+            "nodes": [
+                *_values(Priority_flags=flags, Est_lines=lines),
+                *(values or []),
+            ]
+        },
+    }
+
+
+@pytest.fixture
+def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
+    seen: dict[str, list[Any]] = {"writes": [], "requests": []}
+    issues: dict[str, list[dict[str, Any]]] = {"OPEN": [], "CLOSED": []}
+    seen["issues"] = issues  # type: ignore[assignment]
+
+    def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if query == fields.ORG_FIELDS:
+            return {"organization": {"issueFields": {"nodes": ORG_NODES}}}
+        if query == fields.SET_FIELDS:
+            seen["writes"].append((variables["i"], variables["v"]))
+            return {}
+        page = {"pageInfo": {"hasNextPage": False}, "nodes": issues[variables["state"]]}
+        return {"repository": {"labels": {"nodes": []}, "issues": page}}
+
+    monkeypatch.setattr(api, "graphql", graphql)
+    monkeypatch.setattr(api, "request", lambda *a: seen["requests"].append(a))
+    return seen
+
+
+def test_run_without_write_prints_ranked_lines_only(calls: dict[str, Any]) -> None:
+    calls["issues"]["OPEN"] += [_node(1, []), _node(2, ["Costly"], Extra(author="Bot"))]
+    lines = batch.run(["acme/app"], write=False, today=TODAY)
+    assert [line.split()[0] for line in lines] == ["acme/app#1"]
+    assert calls["writes"] == []
+    assert calls["requests"] == []
+
+
+def test_run_writes_scores_bands_and_the_needs_flags_label(
+    calls: dict[str, Any],
+) -> None:
+    calls["issues"]["OPEN"].append(_node(1, []))
+    batch.run(["acme/app"], write=True, today=TODAY)
+    [(issue_id, values)] = calls["writes"]
+    ids = {v["fieldId"]: v for v in values}
+    assert issue_id == "id1"
+    assert ids["f-es"]["numberValue"] == score.effort_points(
+        score.Facts(frozenset(), lines=10)
+    )
+    assert ids["f-e"]["singleSelectOptionId"] == "e-Low"
+    assert "f-ps" in ids
+    assert "f-p" in ids
+    assert [r[1] for r in calls["requests"]] == [
+        "/repos/acme/app/labels",
+        "/repos/acme/app/issues/1/labels",
+    ]
+
+
+def test_run_writes_only_changed_values(calls: dict[str, Any]) -> None:
+    item = batch._item("acme/app", _node(1, ["Costly"]))
+    stored = _values(Priority=item.result.band, Effort=item.facts.effort)
+    node = _node(1, ["Costly"], Extra(values=stored))
+    calls["issues"]["OPEN"].append(node)
+    batch.run(["acme/app"], write=True, today=TODAY)
+    [(_, values)] = calls["writes"]
+    assert {v["fieldId"] for v in values} == {"f-ps", "f-es"}
+
+
+def test_dates_plan_targets_from_rank_order_and_start_in_progress(
+    calls: dict[str, Any],
+) -> None:
+    calls["issues"]["OPEN"] += [
+        _node(1, ["Costly"]),
+        _node(2, [], Extra(status="In Progress")),
+    ]
+    batch.run(["acme/app"], write=True, dates=True, today=TODAY)
+    by_issue = {i: {v["fieldId"]: v for v in vs} for i, vs in calls["writes"]}
+    first, second = batch.rank(
+        [batch._item("acme/app", n) for n in calls["issues"]["OPEN"]]
+    )
+    assert by_issue[f"id{first.number}"]["f-target"]["dateValue"] == "2026-01-11"
+    assert by_issue[f"id{second.number}"]["f-target"]["dateValue"] == "2026-01-11"
+    assert by_issue["id2"]["f-start"]["dateValue"] == "2026-01-10"
+
+
+def test_missing_field_is_skipped_with_a_log_line(
+    calls: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls["issues"]["OPEN"].append(_node(1, ["Costly"]))
+    ORG_NODES.pop()
+    try:
+        batch.run(["acme/app"], write=True, dates=True, today=TODAY)
+    finally:
+        ORG_NODES.append(
+            {"__typename": "IssueFieldDate", "id": "f-target", "name": "Target date"}
+        )
+    assert "no issue field `Target date`" in capsys.readouterr().err

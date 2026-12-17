@@ -6,7 +6,15 @@ import math
 
 import pytest
 
-from llm_prompts.issues.score import Facts, band, effort, rank_key, score, top_kind
+from llm_prompts.issues.score import (
+    Facts,
+    band,
+    effort,
+    effort_points,
+    rank_key,
+    score,
+    top_kind,
+)
 
 
 def _value(*flags: str, **facts: object) -> float:
@@ -195,6 +203,7 @@ def test_effort_rejects_an_unknown_flag() -> None:
 def test_parent_effort_is_the_highest_open_sub_issue_effort() -> None:
     assert _effort(None, subs=("Low", "High", "Medium")) == "High"
 
+
 @pytest.mark.parametrize(
     ("days", "bonus"),
     [(None, 0), (31, 0), (30, 0), (15, 15), (0, 30), (-5, 30)],
@@ -202,3 +211,9 @@ def test_parent_effort_is_the_highest_open_sub_issue_effort() -> None:
 def test_deadline_bonus_scales_up_to_the_day(days: int | None, bonus: float) -> None:
     facts = Facts(flags=frozenset({"Costly"}), effort="Low", days_to_deadline=days)
     assert score(facts).raw == 51 + bonus
+
+
+def test_effort_points_is_the_number_behind_the_band() -> None:
+    facts = Facts(frozenset(), lines=40, effort_flags=frozenset())
+    assert effort_points(facts) >= 0
+    assert effort(facts) in ("Low", "Medium", "High")

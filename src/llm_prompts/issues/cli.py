@@ -12,6 +12,7 @@ from llm_prompts import names, telemetry_core
 from llm_prompts.config.settings import configured_list
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
+from llm_prompts.issues.remote import batch
 from llm_prompts.tools.repos import OWNER
 
 if TYPE_CHECKING:
@@ -66,8 +67,22 @@ def _create(args: argparse.Namespace) -> None:
     print(url)
 
 
+def _batch(args: argparse.Namespace) -> None:
+    if args.dates and not args.write:
+        raise ValueError("--dates needs --write.")
+    repos = args.repo or ["/".join(api.base_repo(Path.cwd()))]
+    print("\n".join(batch.run(repos, args.write, args.dates, args.number)))
+
+
 def _score(args: argparse.Namespace) -> None:
-    repo = args.repo or "/".join(api.base_repo(Path.cwd()))
+    if args.write or args.number is None:
+        if args.number is None and not args.write:
+            raise ValueError("Give an issue number, or --write for every open issue.")
+        _batch(args)
+        return
+    if args.repo and len(args.repo) > 1:
+        raise ValueError("Give one --repo to score one issue.")
+    repo = args.repo[0] if args.repo else "/".join(api.base_repo(Path.cwd()))
     result = fields.rescore(
         repo,
         args.number,

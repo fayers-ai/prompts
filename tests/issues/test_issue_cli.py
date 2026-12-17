@@ -11,6 +11,7 @@ import pytest
 
 from llm_prompts.cli import main
 from llm_prompts.issues import fields
+from llm_prompts.issues.remote import batch
 from llm_prompts.issues.score import Facts, Score, score
 
 if TYPE_CHECKING:
@@ -160,3 +161,20 @@ def test_issue_score_reports_a_field_error_and_exits_one(
     code = _run(monkeypatch, "score", "-R", "acme/app", "9")
     assert code == 1
     assert capsys.readouterr().err == "issue: acme has no issue field `Times seen`\n"
+
+
+def test_issue_score_write_runs_the_batch_over_every_repo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[Any, ...]] = []
+
+    def run(*args: Any, **kwargs: Any) -> list[str]:
+        seen.append((args, kwargs))
+        return []
+
+    monkeypatch.setattr(batch, "run", run)
+    code = _run(
+        monkeypatch, "score", "--repo", "a/b", "--repo", "c/d", "--write", "--dates"
+    )
+    assert code in (0, None)
+    assert seen[0][0][:3] == (["a/b", "c/d"], True, True)

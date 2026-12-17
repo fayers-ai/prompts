@@ -196,8 +196,10 @@ def rank_key(
     )
 
 
-def effort(facts: Facts) -> str:
-    """Return the Effort band: the highest open sub-issue band, else the size points.
+def effort_points(facts: Facts) -> int:
+    """Return the points behind the Effort band.
+
+    That is the highest open sub-issue band floor, else the size points.
 
     Raises:
         ValueError: When a flag is unknown or Est lines is missing without Open design.
@@ -206,13 +208,19 @@ def effort(facts: Facts) -> str:
     if unknown:
         raise ValueError(f"Unknown effort flags: {', '.join(sorted(unknown))}")
     if facts.sub_efforts:
-        names = [name for name, _ in EFFORT_BANDS]
-        return min(facts.sub_efforts, key=names.index)
+        floors = dict(EFFORT_BANDS)
+        return max(floors[band] for band in facts.sub_efforts)
     if facts.lines is None and OPEN_DESIGN not in facts.effort_flags:
         raise ValueError(f'Give --lines unless the effort flag "{OPEN_DESIGN}" is set.')
-    points = sum(f.weight for f in EFFORT_FLAGS if f.name in facts.effort_flags)
+    points = int(sum(f.weight for f in EFFORT_FLAGS if f.name in facts.effort_flags))
     if facts.lines is not None:
         points += next((p for cap, p in LINE_STEPS if facts.lines <= cap), LINES_OVER)
+    return points
+
+
+def effort(facts: Facts) -> str:
+    """Return the Effort band of ``effort_points``."""
+    points = effort_points(facts)
     return next(name for name, floor in EFFORT_BANDS if points >= floor)
 
 

@@ -36,6 +36,7 @@ query($o: String!) {
         __typename
         ... on IssueFieldMultiSelect { id name options { id name } }
         ... on IssueFieldNumber { id name }
+        ... on IssueFieldDate { id name }
         ... on IssueFieldSingleSelect { id name options { id name } }
       }
     }
@@ -44,40 +45,51 @@ query($o: String!) {
 """
 
 
-ISSUE_STATE = """
-query($o: String!, $r: String!, $n: Int!) {
-  repository(owner: $o, name: $r) {
-    issue(number: $n) {
-      id
-      author { __typename }
-      createdAt
-      comments { totalCount }
-      reactions { totalCount }
-      issueFieldValues(first: 20) { nodes { ...V } }
-      blockedBy(first: 50) { nodes { state } }
-      blocking(first: 50) { nodes { state issueFieldValues(first: 20) { nodes { ...V } } } }
-      parent { state issueFieldValues(first: 20) { nodes { ...V } } }
-      subIssues(first: 100) {
-        nodes {
-          state
-          createdAt
-          comments { totalCount }
-          reactions { totalCount }
-          blockedBy(first: 50) { nodes { state } }
-          blocking(first: 50) { nodes { state issueFieldValues(first: 20) { nodes { ...V } } } }
-          issueFieldValues(first: 20) { nodes { ...V } }
-        }
-      }
-    }
-  }
-}
+VALUE_FRAGMENT = """
 fragment V on IssueFieldValue {
   __typename
   ... on IssueFieldMultiSelectValue { field { ... on IssueFieldCommon { name } } options { name } }
   ... on IssueFieldNumberValue { field { ... on IssueFieldCommon { name } } value }
+  ... on IssueFieldDateValue { field { ... on IssueFieldCommon { name } } value }
   ... on IssueFieldSingleSelectValue { field { ... on IssueFieldCommon { name } } name }
 }
 """
+
+ISSUE_FIELDS = """
+fragment I on Issue {
+  id
+  author { __typename }
+  createdAt
+  comments { totalCount }
+  reactions { totalCount }
+  issueFieldValues(first: 20) { nodes { ...V } }
+  blockedBy(first: 50) { nodes { state } }
+  blocking(first: 50) { nodes { state issueFieldValues(first: 20) { nodes { ...V } } } }
+  parent { state issueFieldValues(first: 20) { nodes { ...V } } }
+  subIssues(first: 100) {
+    nodes {
+      state
+      createdAt
+      comments { totalCount }
+      reactions { totalCount }
+      blockedBy(first: 50) { nodes { state } }
+      blocking(first: 50) { nodes { state issueFieldValues(first: 20) { nodes { ...V } } } }
+      issueFieldValues(first: 20) { nodes { ...V } }
+    }
+  }
+}
+"""
+ISSUE_STATE = (
+    """
+query($o: String!, $r: String!, $n: Int!) {
+  repository(owner: $o, name: $r) {
+    issue(number: $n) { ...I }
+  }
+}
+"""
+    + ISSUE_FIELDS
+    + VALUE_FRAGMENT
+)
 
 
 SET_FIELDS = """
@@ -208,26 +220,13 @@ class IssueState:
     facts: score.Facts
 
 
-def issue_state(repo: str, number: int) -> IssueState:
-    """Read an issue's stored fields and the live facts its score uses.
-
-    Returns:
-        The issue's node id, stored band and facts.
-
-    Raises:
-        ValueError: When a bot opened the issue.
-    """
-    owner, _, name = repo.partition("/")
-    data = api.graphql(ISSUE_STATE, {"o": owner, "r": name, "n": number})
-    issue = data["repository"]["issue"]
+def facts_of(issue: dict[str, Any]) -> score.Facts:
+    """Return the facts the score reads from an ``ISSUE_FIELDS`` issue node."""
     nodes = issue["issueFieldValues"]["nodes"]
-    if issue["author"] is not None and issue["author"]["__typename"] == "Bot":
-        raise ValueError(f"#{number} was opened by a bot and gets no score.")
     efforts = sub_efforts(issue["subIssues"]["nodes"])
-    stored_effort = stored(nodes, EFFORT_FIELD).get("name")
     open_subs = [s for s in issue["subIssues"]["nodes"] if s["state"] == "OPEN"]
     parent = issue["parent"]
-    facts = score.Facts(
+    return score.Facts(
         flags=frozenset(
             o["name"] for o in stored(nodes, FLAGS_FIELD).get("options", [])
         ),
@@ -246,13 +245,31 @@ def issue_state(repo: str, number: int) -> IssueState:
         ),
         child_values=tuple(child_value(n) for n in open_subs),
         days_to_deadline=days_to_deadline(nodes),
-        effort=stored_effort,
+        effort=stored(nodes, EFFORT_FIELD).get("name"),
         lines=lines(stored(nodes, LINES_FIELD)),
         effort_flags=frozenset(
             o["name"] for o in stored(nodes, EFFORT_FLAGS_FIELD).get("options", [])
         ),
         sub_efforts=efforts,
     )
+
+
+def issue_state(repo: str, number: int) -> IssueState:
+    """Read an issue's stored fields and the live facts its score uses.
+
+    Returns:
+        The issue's node id, stored band and facts.
+
+    Raises:
+        ValueError: When a bot opened the issue.
+    """
+    owner, _, name = repo.partition("/")
+    data = api.graphql(ISSUE_STATE, {"o": owner, "r": name, "n": number})
+    issue = data["repository"]["issue"]
+    nodes = issue["issueFieldValues"]["nodes"]
+    if issue["author"] is not None and issue["author"]["__typename"] == "Bot":
+        raise ValueError(f"#{number} was opened by a bot and gets no score.")
+    facts = facts_of(issue)
     return IssueState(
         issue["id"],
         stored(nodes, PRIORITY_FIELD).get("name"),
