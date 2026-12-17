@@ -35,7 +35,7 @@ async function load(extensions = ["-extensions/herdr-agent-state.ts"], dir = age
 		if (!started) throw new Error("Extension runtime not initialized");
 		return { extensions };
 	};
-	const ext = await loadExtension("herdr-forks-working", { agentDir: dir, pi: { getSettings } as any });
+	const ext = await loadExtension("llm-prompts/herdr-forks-working", { agentDir: dir, pi: { getSettings } as any });
 	started = true;
 	const ctx = ext.makeCtx({ isIdle: () => idle } as any);
 	await ext.fire("session_start", {}, ctx);

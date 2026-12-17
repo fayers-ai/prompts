@@ -40,7 +40,7 @@ def gates(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gates:
     )
     monkeypatch.setattr(contribute, "base_ref", lambda checkout: "origin/main")
     monkeypatch.setattr(contribute, "fetch_base", lambda *a: None)
-    monkeypatch.setattr(any_repo, "_template", lambda *a: "")
+    monkeypatch.setattr(any_repo, "pr_template_or_empty", lambda *a: "")
     monkeypatch.setattr(
         any_repo, "body_report", lambda *a: type("R", (), {"problems": []})()
     )

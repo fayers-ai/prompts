@@ -1,6 +1,8 @@
 # Watch commands
 
 - To wait for an external event (PR or command output), MUST run `fai-prompts watch <source> <target> --until <alias|field=value|changed:field|label=glob>`.
+- Kinds and `--until` aliases: `cmd` ok, update. `gh-issue` closed, comments, update, labels. `gh-triage` update, issue.
+  `gh-pr` merged, ci, ci=failure, ready, approval, stuck, update, comments, conflicts, blocked, merge_blocked, stalled, missing_checks, unqueued, dequeued.
 - The root session runs it {% if AGENT == "pi" %}with `process start`{% elif AGENT == "claude-code" %}with Bash `run_in_background`{% else %}in the foreground with
   `timeout`{% endif %}{% if AGENT in ["pi", "claude-code"] %} and ends the turn{% endif %}. Exit codes: 0 matched, 124 timeout, 1 error.
   A terminal state (merged, closed, gone) with no match also ends a watch with exit 1.

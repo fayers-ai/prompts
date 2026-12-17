@@ -2,8 +2,8 @@
 // Env: HC_TERMINAL_ID (set in a herdr-core terminal)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { formatProgramStatus } from "@earendil-works/pi-tui";
-import { detach } from "./core/detached.js";
-import { registryOf } from "./pi-context/registry.ts";
+import { detach } from "../core/detached.js";
+import { registryOf } from "../pi-context/registry.ts";
 
 export default function (pi: ExtensionAPI) {
 	if (!process.env.HC_TERMINAL_ID) return;

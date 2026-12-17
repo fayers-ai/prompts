@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { detach } from "./core/detached.js";
-import { registryOf } from "./pi-context/registry.ts";
+import { detach } from "../core/detached.js";
+import { registryOf } from "../pi-context/registry.ts";
 
 const INTEGRATION = "extensions/herdr-agent-state.ts";
 const WRAPPED = new Set(["session_start", "agent_start", "agent_settled"]);

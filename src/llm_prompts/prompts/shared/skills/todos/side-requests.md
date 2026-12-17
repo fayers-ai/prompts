@@ -1,5 +1,22 @@
 # Side requests
 
+## Triggers
+
+- A side request is a user ask not directly related to the current task, or a speculative aside ("we should maybe X", "can we X?").
+  MUST NOT act on it at once. MUST track it in the same response that acknowledges it, then carry on with the current task.
+- A user message starting with "btw" is side work.
+  If it is a quick informational question (what, why, status) that does not change the current task, answer it inline.
+  A speculative "can we X?" or "maybe we should X" is not informational.
+  Otherwise MUST track it as its own side request, which may later feed back into the current work.
+- An idea YOU raised is a suggestion until the user says go - MUST NOT act on it, and MUST NOT create a tracking task for it either - this does not cover the steps of an approved plan.
+  Immediate tracking applies only to work the user asked for.
+- A gap found in delivered work - an unverified check, a known caveat, a bug outside scope - is not an idea.
+  Nor is a bug you find in a repo the user opted in, per the `file-issue` skill.
+  MUST track it in the same turn, per "Gaps in delivered work" below.
+- When working through a list in an existing file (a `TODO.md`, a plan checklist, a persisted task list), MUST mark each entry done as soon as you finish it, per "Tracking completion" below.
+
+## Tracking
+
 Default to memory-only TODOs (a `task/` entity, per the memory rules). Add to a TODO.md only where one already exists in the place you work - do not create one.
 
 When the user asks for something **not directly related** to the current task, do **not** act on it at once. Instead:
@@ -8,7 +25,7 @@ When the user asks for something **not directly related** to the current task, d
 3. **Add it as a TODO in memory.** Find its `feature/`, else create one. Then create a `planned` `task/` that `implements` it.
    Where the ask is work in a repo the user opted in, also file a tracking issue for it per the `file-issue` skill.
 4. **Add it to the end of the current {{TASK_PROGRESS}} checklist.**
-5. **Continue** the current task{% if AGENT == "pi" %}. Start the side request only in a free work slot, per the TODOs rule's "Work cap"{% else %} to completion before the side request{% endif %}.
+5. **Continue** the current task{% if AGENT == "pi" %}. Start the side request only in a free work slot, per the `work-cap.md` part{% else %} to completion before the side request{% endif %}.
 
 **Steps 1-2 are not a substitute for steps 3-4.** A promise in prose ("I'll get to that after") is not tracked and gets lost.
 Make the memory write and checklist entry in the same response that acknowledges the ask, before anything else for the current task - never defer them.

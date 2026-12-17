@@ -5,35 +5,5 @@ roles: lead
 
 # TODOs
 
-- A side request is a user ask not directly related to the current task, or a speculative aside ("we should maybe X", "can we X?").
-  MUST NOT act on it at once. MUST track it per the `todos` skill's `side-requests.md` part in the same response that acknowledges it, then carry on with the current task.
-- A user message starting with "btw" is side work.
-  If it is a quick informational question (what, why, status) that does not change the current task, answer it inline.
-  A speculative "can we X?" or "maybe we should X" is not informational.
-  Otherwise MUST track it as its own side request, which may later feed back into the current work.
-- An idea YOU raised is a suggestion until the user says go - MUST NOT act on it, and MUST NOT create a tracking task for it either - this does not cover the steps of an approved plan.
-  Immediate tracking applies only to work the user asked for.
-- A gap found in delivered work - an unverified check, a known caveat, a bug outside scope - is not an idea.
-  Nor is a bug you find in a repo the user opted in, per the `file-issue` skill.
-  MUST track it in the same turn, per the `side-requests.md` part's "Gaps in delivered work".
-- When working through a list in an existing file (a `TODO.md`, a plan checklist, a persisted task list), MUST mark each entry done as soon as you finish it, per the `side-requests.md` part.
-- On starting work on a GitHub issue that the `llm-prompts` skill's `issue-rules.md` part covers, MUST set its status to `In progress` with that part's `setIssueStatus` call,
-  unless it already is or the issue is closed.
-  Read it with `gh api repos/<owner>/<repo>/issues/<n> --jq .status.name`.
-
-{% if AGENT in ("pi", "claude-code") %}
-## Work cap
-
-{% if AGENT == "claude-code" %}
-- 2+ asks: MUST `TaskCreate` one entry each before starting.
-{% else %}
-- 2+ asks: MUST create one memory `task/` entity and `work add` one ask each before starting.
-  Where the repo tracks work with issues, file or find the issue first and pass it as `ref`, or add an investigation, sweep or retrospective with type research or chore.
-  For work in another repo, pass `target` as that repo's checkout.
-- MUST track each user ask with the `work` tool, except a one- or two-step ask you answer in one reply. It caps the asks doing at once in this session, with a higher cap while AFK.
-  A user ask with its own goal gets its own `work add`, never another ask's key.
-  A follow-up on a doing ask joins it. To close out a waiting ask (a review follow-up, wrap-up after a merge), `work start` it: it does not count toward the cap.
-- On finishing an ask, MUST `work done` or `work wait` it, per the `todos` skill's `work-cap.md` part.
-  For linking, queued asks, stale asks, free slots and adopting ended sessions' asks, MUST follow that part too.
-{% endif %}
-{% endif %}
+On a side request, a "btw" message, an idea you raised, a gap in delivered work or a list being worked through, MUST read the `todos` skill's `side-requests.md` part first.
+For the Work cap (2+ asks, or tracking each user ask), MUST read its `work-cap.md` part first.

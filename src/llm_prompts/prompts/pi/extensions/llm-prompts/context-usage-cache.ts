@@ -1,6 +1,6 @@
 // Caches ctx.getContextUsage per session, leaf, entry count, model and routed context window, so footers that read it on every render do not rebuild the session projection each time.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { branchOf } from "./pi-context/branch.ts";
+import { branchOf } from "../pi-context/branch.ts";
 
 type Usage = ReturnType<ExtensionContext["getContextUsage"]>;
 

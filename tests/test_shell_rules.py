@@ -11,10 +11,9 @@ from cline_hooks.core.plugin import HookResult
 from cline_hooks.handlers.commands import check_rules, extract_commands
 
 from llm_prompts.guards.shell import external_repo
-from llm_prompts.guards.shell_rules import _ERREXIT_NOTE, _PI_VARS, ShellRules
-from llm_prompts.render.template import load_vars
+from llm_prompts.guards.shell_rules import _ERREXIT_NOTE, ShellRules
 
-ASK_TOOL = load_vars(_PI_VARS)["TOOL_ASK_QUESTION"]
+ASK_TOOL = "ask_user"
 
 
 @pytest.fixture

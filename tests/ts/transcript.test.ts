@@ -19,7 +19,7 @@ const BRANCH = [
 ];
 
 async function load(entries: any[], view: Record<string, object[] | null>) {
-	const ext = await loadExtension("transcript");
+	const ext = await loadExtension("llm-prompts/transcript");
 	const sessionManager = {
 		getBranch: () => entries,
 		buildSessionProjection: () => ({

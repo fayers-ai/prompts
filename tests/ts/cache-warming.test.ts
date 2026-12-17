@@ -12,7 +12,7 @@ const HOUR = 60 * 60 * 1000;
 
 async function decide({ idleHours = 0, idle = true } = {}) {
 	vi.useFakeTimers({ toFake: ["Date"], now: 0 });
-	const ext = await loadExtension("cache-warming");
+	const ext = await loadExtension("llm-prompts/cache-warming");
 	const ctx = ext.makeCtx({ isIdle: () => idle });
 	await ext.fire("session_start", {}, ctx);
 	vi.setSystemTime(idleHours * HOUR);
@@ -39,7 +39,7 @@ describe("idle compaction before the cache expires", () => {
 	async function settle({ tokens = 200000, forks = {}, retention = "", minutes = 0 } = {}) {
 		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: 0 });
 		process.env.PI_CACHE_RETENTION = retention;
-		const ext = await loadExtension("cache-warming", { agentDir: forksAgentDir({ cacheCompactTokens: 150000, cacheCompactMinutes: minutes, ...forks }) });
+		const ext = await loadExtension("llm-prompts/cache-warming", { agentDir: forksAgentDir({ cacheCompactTokens: 150000, cacheCompactMinutes: minutes, ...forks }) });
 		const ctx = ext.makeCtx({ model: MODEL, isIdle: () => true, getContextUsage: () => ({ tokens }) });
 		await ext.fire("before_provider_request", { payload: {} }, ctx);
 		await ext.fire("agent_settled", {}, ctx);

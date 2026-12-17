@@ -40,7 +40,8 @@ Inside Herdr: `herdr agent prompt <id> "HANDOFF-ACK <id>"`.
 Inside herdr-core: `hc send <id> "HANDOFF-ACK <id>"`.
 {% endif %}
 For that shell reply without a shell tool,
-MUST instead make that one call a subagent spawn ({% if AGENT == "pi" %}`fork`{% else %}`Agent`{% endif %}) whose task is only to run that exact command. Other tools stay blocked until it succeeds.
+MUST instead make that one call a subagent spawn ({% if has(FrontendCapability.ROLE_BUNDLES) %}`fork`{% else %}
+  `Agent`{% endif %}) whose task is only to run that exact command. Other tools stay blocked until it succeeds.
 {% endif %}
 
 Only fall back to the `handoff` skill's write flow if the user's wording is
@@ -70,4 +71,4 @@ never present a handoff-recorded value as the current state.
 ## After finishing the handed-off work
 
 Run `session-end` as normal when the work concludes. If more multi-session
-work remains, {% if AGENT == "pi" %}compact with `handoff` and continue{% else %}use `handoff` to write a fresh doc for the next slice{% endif %}.
+work remains, {% if has(FrontendCapability.ROLE_BUNDLES) %}compact with `handoff` and continue{% else %}use `handoff` to write a fresh doc for the next slice{% endif %}.

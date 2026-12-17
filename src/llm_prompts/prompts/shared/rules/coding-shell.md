@@ -11,17 +11,19 @@ roles: lead, reasoner, worker, surveyor, reviewer
   or config (e.g. a build tool's output/cache/source directory) names or implies its directory, and search there first.
   MUST NOT scan from `/` or another too-broad root when a narrower start exists, nor widen the search before that is checked.
 - MUST write the simplest command that does the job. MUST NOT pass a flag that only repeats a default.
-- MUST NOT prepend command batches with `set -e`.
 - MUST NOT pipe a command with side effects (upload, submit, publish, push) into `| head`, `| tail` or `| grep`. Redirect it to a `mktemp` path and read that.
 - MUST NOT filter a build or test runner's output with `| tail`, `| head` or `| grep`, nor redirect it to a log and filter that log in the same call.
   A hook runs such a call and names the log. MUST then read the whole log where the filtered lines miss the cause.
   MUST run the runner bare and read its summary. If the output is too large, MAY redirect it
-  to a `mktemp` path{% if has(FrontendCapability.ROLE_BUNDLES) %} or under `$TMPDIR`{% endif %}, never a fixed `/tmp` path, in one call and read the file with the Read tool in the next.
+  to a `mktemp` path{% if has(FrontendCapability.ROLE_BUNDLES) %} or under `$TMPDIR`{% endif %}, never a fixed `/tmp` path, in one call
+  and read the file with the Read tool in the next.{% if not guards_active() +%}
+- MUST NOT prepend command batches with `set -e`.
 - MUST extract or filter JSON in ad hoc shell commands with `jq` (e.g. `jq -r '.version' package.json`), not inline `python -c` or `node -e`. Project tools that take JSON input are exempt.
 - MUST NOT pass `-f` to `rm` - use `rm -r`.
 - MUST NOT kill processes by port (e.g. `kill $(lsof -ti:PORT)`) - MUST kill by specific PID.
 - MUST NOT delete a Docker volume (e.g. `docker compose down -v`) to reset state or clean test data.
   MUST delete only the test records, or first confirm the volume is disposable.
+{% endif +%}
 - MUST NOT run a fixed `sleep` or poll in a loop{% if has(FrontendCapability.ROLE_BUNDLES) %}, except a short-backoff retry loop of an MCP call inside one codemode
   script{% else %}, except the one background delegate timer `delegation.md` requires{% endif %}.{% if AGENT == "claude-code" and
   env_set("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE") %} MAY run a short-backoff retry loop of an MCP call inside one `REPL` script.{% endif +%}
@@ -33,8 +35,6 @@ roles: lead, reasoner, worker, surveyor, reviewer
   Run long commands in the foreground with an explicit `timeout`.
 {% endif %}
 - To wait for an external event (PR, CI or command output), a lead MUST run `fai-prompts watch` per the `lead` skill's `watch.md`, read before the first watch, not a `sleep` poll.
-  Kinds and `--until` aliases: `cmd` ok, update. `gh-issue` closed, comments, update, labels. `gh-triage` update, issue.
-  `gh-pr` merged, ci, ci=failure, ready, approval, stuck, update, comments, conflicts, blocked, merge_blocked, stalled, missing_checks, unqueued, dequeued.
   MUST NOT use `gh pr checks --watch` or loop `gh pr view`/`gh pr list`.
 - A delegate MUST NOT wait on an external event (PR, CI, review, merge). It replies at once, handing the wait back to the lead with the PR and what it waits on.
 {% if has(FrontendCapability.ROLE_BUNDLES) %}

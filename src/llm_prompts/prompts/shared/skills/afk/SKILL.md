@@ -24,10 +24,13 @@ metadata:
 
 ## User input
 
-- To park a choice, MUST {% if AGENT == "pi" %}pin it once with the `asks` tool{% else %}ask once through the question tool{% endif %} and notify, then carry on with independent work.
-- {% if AGENT == "pi" %}MUST set the parked work's memory `task/` to `blocked` with the ask.{% else %}Where a task board exists, MUST mark the parked work's row blocked with the ask.{% endif +%}
-- Where the {% if AGENT == "pi" %}`asks`{% else %}question{% endif %} tool is unavailable or errors, MUST keep the choice parked and put the ask in the notification and the final reply.
-{% if AGENT == "pi" %}
+- To park a choice, MUST {% if has(FrontendCapability.ROLE_BUNDLES) %}pin it once with the `asks` tool{% else %}ask once through the question tool{% endif %} and notify,
+  then carry on with independent work.
+- {% if has(FrontendCapability.ROLE_BUNDLES) %}MUST set the parked work's memory `task/` to `blocked` with the ask.{% else %}Where a task board exists,
+  MUST mark the parked work's row blocked with the ask.{% endif +%}
+- Where the {% if has(FrontendCapability.ROLE_BUNDLES) %}`asks`{% else %}question{% endif %} tool is unavailable or errors,
+  MUST keep the choice parked and put the ask in the notification and the final reply.
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - MUST NOT ask the user a question outside the `asks` tool, even in plain text.
 {% else %}
 - Each later message MUST restate the pending ask until it is answered.
@@ -36,7 +39,7 @@ metadata:
 
 ## Work
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - While AFK, the fork and review limits scale by `limit_factor` under `[afk]` in llm-prompts' `config.toml` (default 1).
   The ask limit becomes `max_work` under `[afk]` (default 10).
   The pinned-ask limit becomes `max_pending_asks` under `[afk]` (default 5). An ask linked to a PR is exempt.
@@ -45,7 +48,7 @@ metadata:
 - MUST staff, review and merge changes per the `lead` skill, with one change or many. MUST apply its Watching section only once a change is pushed.
 - While fork slots are free, the lead MUST fill them with open work that needs no user decision and that no one else owns, one delegate per item, earliest target day first.
   MUST NOT answer a check-in with only an emoji while such an item is unstaffed.
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - Open work includes the planned or in-progress memory `task/` entities, the open issues or tickets, and other planned work that no fork owns.
   At a check-in with no work ask left to staff, MUST look for them in memory and in the tracker.
 {% endif %}
@@ -62,7 +65,8 @@ metadata:
 ## Handover
 
 - MUST keep following this skill across later user messages
-  until the user {% if AGENT == "pi" %}runs `/back` or presses ctrl+shift+y{% else %}says they are back{% endif %}. Answering a parked ask or sending a new request does not end it.
+  until the user {% if has(FrontendCapability.ROLE_BUNDLES) %}runs `/back` or presses ctrl+shift+y{% else %}says they are back{% endif %}.
+  Answering a parked ask or sending a new request does not end it.
 - When the user returns, MUST give a short summary of what happened while they were away. This holds even with no-yap on.
   It lists the READY links, choices decided alone, findings and actions only the user can take. MUST put long detail in a handover doc or memory.
 - When the user returns, MUST withdraw the ask of each parked rule or skill edit that needs no user input, then start the edit itself. MUST NOT list it as the user's work.

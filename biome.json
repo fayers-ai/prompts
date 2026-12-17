@@ -36,11 +36,11 @@
     {
       "includes": [
         "src/llm_prompts/prompts/pi/extensions/checkpoint.ts",
-        "src/llm_prompts/prompts/pi/extensions/consult.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/consult.ts",
         "src/llm_prompts/prompts/pi/extensions/context-fold.ts",
         "src/llm_prompts/prompts/pi/extensions/core/landing.js",
         "src/llm_prompts/prompts/pi/extensions/diff-preview.ts",
-        "src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/herdr-prompt-queue.ts",
         "src/llm_prompts/prompts/pi/extensions/pane-reaper.ts",
         "src/llm_prompts/prompts/pi/extensions/pending-asks.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/bridge.ts",
@@ -55,7 +55,7 @@
         "src/llm_prompts/prompts/pi/extensions/prompt-cache-stabilizer.ts",
         "src/llm_prompts/prompts/pi/extensions/result-cap.ts",
         "src/llm_prompts/prompts/pi/extensions/test-output-fold.ts",
-        "src/llm_prompts/prompts/pi/extensions/transcript.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/transcript.ts",
         "src/llm_prompts/prompts/pi/extensions/work.ts"
       ],
       "linter": { "rules": { "complexity": { "noExcessiveCognitiveComplexity": "off" } } }
@@ -68,9 +68,9 @@
         "src/llm_prompts/prompts/pi/extensions/context-total.ts",
         "src/llm_prompts/prompts/pi/extensions/core/landing.js",
         "src/llm_prompts/prompts/pi/extensions/diff-preview.ts",
-        "src/llm_prompts/prompts/pi/extensions/herdr-core-forks-working.ts",
-        "src/llm_prompts/prompts/pi/extensions/herdr-forks-working.ts",
-        "src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/herdr-core-forks-working.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/herdr-forks-working.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/herdr-prompt-queue.ts",
         "src/llm_prompts/prompts/pi/extensions/pane-reaper.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/background.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/fork.ts",
@@ -110,7 +110,7 @@
     },
     {
       "includes": [
-        "src/llm_prompts/prompts/pi/extensions/cache-miss-notice.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/cache-miss-notice.ts",
         "src/llm_prompts/prompts/pi/extensions/llm-prompts/cd.ts",
         "src/llm_prompts/prompts/pi/extensions/codemode-error-header.ts",
         "src/llm_prompts/prompts/pi/extensions/mcp-hints.ts",
@@ -135,7 +135,7 @@
     },
     {
       "includes": [
-        "src/llm_prompts/prompts/pi/extensions/cache-miss-notice.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/cache-miss-notice.ts",
         "src/llm_prompts/prompts/pi/extensions/checkpoint.ts",
         "src/llm_prompts/prompts/pi/extensions/context-fold.ts",
         "src/llm_prompts/prompts/pi/extensions/context-total.ts",
@@ -150,13 +150,13 @@
         "src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts",
         "src/llm_prompts/prompts/pi/extensions/llm-prompts/reload-now.ts",
         "src/llm_prompts/prompts/pi/extensions/session-telemetry.ts",
-        "src/llm_prompts/prompts/pi/extensions/transcript.ts"
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/transcript.ts"
       ],
       "linter": { "rules": { "suspicious": { "noAssignInExpressions": "off" } } }
     },
     {
       "includes": [
-        "src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/herdr-prompt-queue.ts",
         "src/llm_prompts/prompts/pi/extensions/permission-box.ts",
         "src/llm_prompts/prompts/pi/extensions/popup-defer.ts"
       ],
@@ -164,7 +164,7 @@
     },
     {
       "includes": [
-        "src/llm_prompts/prompts/pi/extensions/context-usage-cache.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/context-usage-cache.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/live-view.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts",
         "src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts",
