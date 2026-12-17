@@ -6,19 +6,20 @@ targets: claude-code, pi
 
 # Delegation
 
-- MUST delegate complex thought to {% if AGENT == "pi" %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
+- MUST delegate complex thought to {% if has(FrontendCapability.ROLE_BUNDLES) %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
 - Main MUST run work (research, builds, side lookups: API reads, diffs, memory, and code edits or fixes, however small)
   in background agents, except a known-target read its step needs or a small lookup.
-  A small lookup (under 5 independent reads{% if AGENT == "pi" %}, or one codemode script{% endif %}) MUST stay inline unless the user asks for a delegate.{% if AGENT == "pi" %}
+  A small lookup (under 5 independent reads{% if
+  has(FrontendCapability.ROLE_BUNDLES) %}, or one codemode script{% endif %}) MUST stay inline unless the user asks for a delegate.{% if has(FrontendCapability.ROLE_BUNDLES) %}
   SHOULD `checkpoint rewind` it once acted on.{% endif +%}
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - SHOULD run mechanical or review work, writers included, as a cold worker (`fork` + its tier's `agent`, else `model`), judgment and side lookups as a warm fork.
   A writer or team `fork` with no `agent`, `model` or `from` is refused, as it would run at your model.
   Such a `fork` on `reasoner`, `reviewer` or opus is refused without a short `reason`.
 {% else %}
 - SHOULD match {{TOOL_AGENT}}'s `model` to the work. Name one only for expected follow-up, e.g. a foreseeable-blocker stop (size/lint gate, permission denial, build slot).
 {% endif %}
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
   - Cheapest fitting installed tier, escalating on evidence.
   - Judgment (`opus`, `reasoner`/`reviewer`) - design, architecture, root causes, debugging, planning, synthesis.
   - Mechanical (`sonnet`, `worker`/`surveyor`) - decided parallel work: edit pattern, bounded search.
@@ -28,7 +29,7 @@ targets: claude-code, pi
   - **Sonnet** (`-mid`) - parallel mechanical work Opus decided: edit pattern, bounded search.
   - **Haiku** (`-low`) - a lookup, exact change, known shell recipe. Judgment, not file count, sets tier. Never real reasoning.
 {% endif %}
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - A known target (file, symbol, doc) is a trivial lookup: read it yourself. MUST NOT let it become "find out about X". Above the inline floor: one `fork` per unit.
 - MUST start, resume or steer 2+ forks in one codemode script and read their results in one.
 - A fork commits that dimension: MUST NOT resume reads on it or reread its report.
@@ -40,7 +41,7 @@ targets: claude-code, pi
 
 ## Who holds `{{TOOL_AGENT}}`
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - Any delegate except a `team` MUST NOT fork.
 - A `team` forks readers and writers (landing in its worktree) and reports once. Given `branch`, it pushes and owns that change per the `lead` skill.
 - A `reader` (default) only reads. A `writer` works only in its worktree, landing on the current branch or its `branch`, one per branch.
@@ -57,12 +58,12 @@ targets: claude-code, pi
 ## Parallelise by default
 
 - SHOULD parallelise decomposable work above the inline floor, design/research too, unless a step needs prior output.
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - Main MUST fork a new ask above the inline floor under the work cap in the batch ending its step, not after bookkeeping (memory writes, retries).
 {% endif %}
-- On open design questions, SHOULD send {% if AGENT == "pi" %}judgment{% else %}Opus{% endif %} delegates on a few angles and synthesize.
+- On open design questions, SHOULD send {% if has(FrontendCapability.ROLE_BUNDLES) %}judgment{% else %}Opus{% endif %} delegates on a few angles and synthesize.
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 ## Reuse a warm fork
 
 - SHOULD give a finished warm low-context fork its next judgment task via `fork_resume`.
@@ -72,13 +73,14 @@ targets: claude-code, pi
 {% endif %}
 ## Effort, not model tier
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - A warm fork runs at main's model and effort, a cold one at its `agent`/`model`'s, else pi's default. Mechanical/lookup SHOULD run `low`/`medium`.
 {% else %}
 - Unset, a delegate inherits the spawner's effort: a mechanical Sonnet/Haiku SHOULD run `low`/`medium`.
 {% endif %}
-- Within {% if AGENT == "pi" %}judgment{% else %}Opus{% endif %}: a quick or two-option call is `medium`. `high`/`xhigh` only for architecture, hard root cause, cross-source synthesis.
-{% if AGENT != "pi" %}
+- Within {% if
+  has(FrontendCapability.ROLE_BUNDLES) %}judgment{% else %}Opus{% endif %}: a quick or two-option call is `medium`. `high`/`xhigh` only for architecture, hard root cause, cross-source synthesis.
+{% if not has(FrontendCapability.ROLE_BUNDLES) %}
 - `{{TOOL_AGENT}}` has no `effort` param - a delegate runs at its `subagent_type`'s pin.{% if TOOL_WORKFLOW %}
   `{{TOOL_WORKFLOW}}`'s `agent()` takes `opts.effort`.{% endif %}
 {% endif %}
@@ -88,9 +90,10 @@ targets: claude-code, pi
 - A delegate stuck on ambiguity or needing a user preference SHOULD escalate.
 - MUST stop a review loop per `pr-review`'s `review-loop.md`.
 - A delegate whose work outgrows its estimate (steps/files/phases) MUST stop and escalate to its owner, noting more agents may help.
-- MUST NOT idle-wait on a background agent/command, `sleep` or placeholder - completion wakes you. Work or end turn.{% if AGENT != "pi" %} Exception: while any delegate runs,
+- MUST NOT idle-wait on a background agent/command, `sleep` or placeholder - completion wakes you. Work or end turn.{% if not
+  has(FrontendCapability.ROLE_BUNDLES) %} Exception: while any delegate runs,
   MUST keep ONE background `sleep 300` armed per session. On firing, MUST `SendMessage` each delegate silent since arming for status, then re-arm.{% endif +%}
-{% if AGENT != "pi" %}
+{% if not has(FrontendCapability.ROLE_BUNDLES) %}
 - A mid-turn message is ignored: wait or re-verify. Once idle, `SendMessage` resumes a NAMED delegate - ask for a missing section, not re-derive.
 - A resend returns a SUMMARY. Read its transcript `.jsonl` under `subagents/` - MUST NOT re-ask/re-run.
 {% endif %}

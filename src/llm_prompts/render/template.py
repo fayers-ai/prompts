@@ -16,13 +16,23 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
-from jinja2 import BaseLoader, Environment, FileSystemLoader, Template, Undefined
+from fai_core import FrontendCapability
+from jinja2 import (
+    BaseLoader,
+    Environment,
+    FileSystemLoader,
+    Template,
+    Undefined,
+    pass_context,
+)
 
+from .. import frontends
 from ..home import user_home
 from ..tools import repos
 from .shipped import shipped
 
 if TYPE_CHECKING:
+    from jinja2.runtime import Context
     from collections.abc import Callable, Sequence
 
 
@@ -296,7 +306,23 @@ def _setting(name: str) -> bool | int | float | str:
     return configured(name)
 
 
+@pass_context
+def _has(context: Context, capability: FrontendCapability) -> bool:
+    """Report whether the frontend being rendered for has ``capability``.
+
+    Args:
+        context: Render context, whose ``AGENT`` names the frontend.
+        capability: The capability to check.
+
+    Returns:
+        True when the frontend declares the capability.
+    """
+    return frontends.get(str(context["AGENT"])).has(capability)
+
+
 _JINJA_ENV.globals.update(
+    has=_has,
+    FrontendCapability=FrontendCapability,
     has_command=_has_command,
     setting=_setting,
     env_set=env_set,
