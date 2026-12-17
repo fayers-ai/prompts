@@ -204,12 +204,12 @@
 | src/llm\_prompts/guards/edits/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/edits/file\_structure.py                         |       40 |        5 |     88% |61, 66, 70-72 |
 | src/llm\_prompts/guards/edits/managed\_files.py                          |       53 |        7 |     87% |27-32, 47-48 |
-| src/llm\_prompts/guards/full\_read.py                                    |      212 |        6 |     97% |146-147, 230-231, 297, 381 |
+| src/llm\_prompts/guards/full\_read.py                                    |      201 |        6 |     97% |140-141, 224-225, 291, 347 |
 | src/llm\_prompts/guards/gate.py                                          |       60 |        2 |     97% |     45-46 |
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       32 |     72% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 249, 251-256, 262, 264, 266 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -248,6 +248,7 @@
 | src/llm\_prompts/guards/shell/external\_repo.py                          |      197 |        6 |     97% |105, 140, 176, 364, 441-442 |
 | src/llm\_prompts/guards/shell/function\_calls.py                         |       29 |        2 |     93% |    51, 80 |
 | src/llm\_prompts/guards/shell/nodes.py                                   |       36 |        0 |    100% |           |
+| src/llm\_prompts/guards/shell/reader\_args.py                            |       14 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/rules/\_\_init\_\_.py                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/rules/bare\_print.py                       |        5 |        1 |     80% |        20 |
 | src/llm\_prompts/guards/shell/rules/command\_checks.py                   |      108 |       31 |     71% |176-198, 203, 208-210, 219-227, 240 |
@@ -669,7 +670,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66884** | **1660** | **98%** |           |
+| **TOTAL**                                                                | **66887** | **1662** | **98%** |           |
 
 
 ## Setup coverage badge
