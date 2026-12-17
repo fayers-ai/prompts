@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: {% if AGENT == "pi" %}Compact the context into a summary and continue. Use on a `[session]` note or when the user says hand off.{% else %}Write a handoff doc for a fresh session to resume work. Use when ending mid-effort, context high, or user says hand off. Resuming uses `pickup`.{% endif +%}
+description: {% if has(FrontendCapability.ROLE_BUNDLES) %}Compact the context into a summary and continue. Use on a `[session]` note or when the user says hand off.{% else %}Write a handoff doc for a fresh session to resume work. Use when ending mid-effort, context high, or user says hand off. Resuming uses `pickup`.{% endif +%}
 ---
 
 # handoff
@@ -12,11 +12,11 @@ Then stop the work it hands over, unless the doc compacts the context or goes to
 
 ## Where it goes
 
-{% if AGENT != "pi" %}
+{% if not has(FrontendCapability.ROLE_BUNDLES) %}
 A live handoff continues the work in a fresh session.
 
 {% endif %}
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 Unless starting a new session, MUST pass the doc as the `compact_now` `instructions` and omit Step 0.
 MUST use `change_dir` for a cwd or worktree change only when the tool is available and permits the move.
 MUST NOT write `HANDOFF.md` or start a new session unless the user asks for one.
@@ -25,11 +25,11 @@ When starting a new session, {% if has_command("herdr") or has_command("hc") %}M
 {% endif %}
 {% if has_command("herdr") or has_command("hc") %}
 Inside Herdr (`test "${HERDR_ENV:-}" = 1`) or herdr-core (`test -n "${HC_TERMINAL_ID:-}"`),
-{% if AGENT == "pi" %}when starting a new session, {% endif %}MUST send the doc live per `{{SKILL_DIR}}/live.md` and omit Step 0,
-unless the user asks for a disk handoff or has opted out.{% if AGENT != "pi" %} Otherwise:{% endif %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}when starting a new session, {% endif %}MUST send the doc live per `{{SKILL_DIR}}/live.md` and omit Step 0,
+unless the user asks for a disk handoff or has opted out.{% if not has(FrontendCapability.ROLE_BUNDLES) %} Otherwise:{% endif %}
 
 {% endif %}
-{% if AGENT == "pi" %}Only for a disk handoff{% if has_command("herdr") or has_command("hc") %} or outside Herdr and herdr-core{% endif %}, write{% else %}Write{% endif %} to
+{% if has(FrontendCapability.ROLE_BUNDLES) %}Only for a disk handoff{% if has_command("herdr") or has_command("hc") %} or outside Herdr and herdr-core{% endif %}, write{% else %}Write{% endif %} to
 `HANDOFF.md` in the workspace root
 (or the directory the work lives in),
 unless the user names another location. One handoff doc at a time - overwrite a
@@ -70,7 +70,7 @@ Then include, in order:
 - Write for a resuming session with zero context that acts on your claims without re-checking.
   State a fact (a commit SHA, "tests pass") only if verified this session. Mark anything inferred or relayed "UNVERIFIED - re-check before relying on this".
 - MUST NOT commit or push uncommitted work unless the user asks. Capture the tree as-is and note what is uncommitted and where.
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - Before writing, MUST `fork_steer` each live background fork to reach a commit or checkpoint and report its state, and MUST read its result message before ending.
 - The doc and the reply MUST name every `fork` worktree not yet landed and what state it left.
 {% else %}
@@ -82,10 +82,10 @@ Then include, in order:
 - MUST NOT dump diffs or narrate play-by-play. Link the commit, summarise intent, use bullets.
 - Point to the plan file, if any.
 - MUST point the resuming session at the workspace's governing rules file (if any) and the effort's authoritative memory entity, not only the doc.
-- For multi-step work, MUST tell the resuming session to track steps {% if AGENT == "pi" %}as memory `task/` entities{% else %}with the harness task tools
+- For multi-step work, MUST tell the resuming session to track steps {% if has(FrontendCapability.ROLE_BUNDLES) %}as memory `task/` entities{% else %}with the harness task tools
   (TaskCreate/TaskUpdate/TaskList){% endif %} and update status as it goes.
 - For multi-phase work, MUST list EVERY remaining phase or slice with its status, scope and context or references (file:line, gate).
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - Unless the doc went to `compact_now`, after writing the doc, run `session-end` except its step 4 task review.
   If you came from `session-end`, do not run it again. Then tell the user where the doc lives.
 {% else %}
