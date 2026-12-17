@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from llm_prompts.install import memory_binary
 from llm_prompts.tools.setup import (
-    _CHANGELOG_PREFIX,
+    CHANGELOG_PREFIX,
     _UPDATE_INSTRUCTION,
     _uv_tools_dir,
 )
@@ -161,7 +161,7 @@ def _print_update_status() -> None:
     print("Checking for updates...", flush=True)
     try:
         messages = [
-            _shorten_for_user(m) if f"\n{_CHANGELOG_PREFIX}" in m else m
+            _shorten_for_user(m) if f"\n{CHANGELOG_PREFIX}" in m else m
             for m in cli._collect_update_messages()
             if m != _UPDATE_INSTRUCTION
         ]
