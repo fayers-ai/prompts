@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import base64
 import contextlib
-import csv
-import hashlib
 import os
 import re
 import shutil
@@ -22,13 +19,12 @@ from urllib.parse import urlparse, urlunparse
 from .. import home
 from ..common.exit_reason import ExitReason
 from . import repos
+from .clone.installed_edits import _installed_edits
 from .setup import (
     GIT_TIMEOUT,
-    _dist_infos,
     _extract_git_url,
     _normalize_origin,
     config_path,
-    package_name,
     release_version,
 )
 
@@ -53,46 +49,6 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def _warn(name: str, message: str) -> None:
     print(f"[{name}] {message}", file=sys.stderr)
-
-
-def _edited_files(dist_info: Path) -> list[str]:
-    """Return the files of an installed package that differ from the hashes in its RECORD."""
-    edited = []
-    for path, digest in (
-        row[:2]
-        for row in csv.reader(
-            (dist_info / "RECORD").read_text(encoding="utf-8").splitlines()
-        )
-        if len(row) >= 2
-    ):
-        algorithm, _, expected = digest.partition("=")
-        file = dist_info.parent / path
-        if (
-            algorithm != "sha256"
-            or path.startswith("..")
-            or "__pycache__" in file.parts
-        ):
-            continue
-        try:
-            actual = base64.urlsafe_b64encode(
-                hashlib.sha256(file.read_bytes()).digest()
-            )
-        except OSError:
-            edited.append(path)
-            continue
-        if actual.rstrip(b"=").decode() != expected:
-            edited.append(path)
-    return edited
-
-
-def _installed_edits(owner: dict[str, Any], tool: dict[str, Any]) -> list[str]:
-    """Return the files of the tool's copy in the shared env owned by ``owner`` that were edited after the install."""
-    for dist_info in _dist_infos(package_name(owner), package_name(tool)):
-        try:
-            return _edited_files(dist_info)
-        except (OSError, csv.Error, ValueError):
-            continue
-    return []
 
 
 def _same_origin(clone: Path, git_url: str) -> bool:
