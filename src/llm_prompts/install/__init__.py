@@ -34,6 +34,7 @@ from urllib.request import url2pathname
 
 from fai_core import InstallKind
 from fai_core.definitions.frontends.claude_code import ClaudeCode
+from fai_core.definitions.frontends.pi import Pi
 from jinja2 import TemplateError
 
 from llm_prompts import frontends, telemetry_core
@@ -331,7 +332,7 @@ def _pi_agent_dir() -> Path:
     Returns:
         The directory pi's frontend gives, under the home directory.
     """
-    return _get_base_dir("pi")
+    return _get_base_dir(_PI_FRONTEND)
 
 
 def _opencode_config_dir() -> Path:
@@ -411,6 +412,7 @@ def _skill_targets(dirs: dict[str, dict[str, Path]], targets: list[str]) -> list
 
 
 _CLAUDE_FRONTEND = ClaudeCode.name
+_PI_FRONTEND = Pi.name
 
 
 def _claude_home() -> Path:
@@ -1373,7 +1375,7 @@ def _parse_roles(content: str, label: str) -> frozenset[str]:
     declared = _frontmatter_values(content)
     _declared_condition(declared, label)
     declared["load_when"] = declared.get(
-        _override_key("pi", "load_when"), declared.get("load_when", [])
+        _override_key(_PI_FRONTEND, "load_when"), declared.get("load_when", [])
     )
     extra = frozenset(declared.get("audience", [])[:1])
     _, condition = _split_conditions(declared, deferred=True)
@@ -1563,7 +1565,9 @@ def _collect_content_srcs(
         if name in seen:
             return
         if not _passes_gate(
-            src, deferred=agent.name == "pi" and subdir == "rules", target=agent.name
+            src,
+            deferred=agent.name == _PI_FRONTEND and subdir == "rules",
+            target=agent.name,
         ):
             log("debug", f"Skipping {name}: requires gate not satisfied.")
             return
@@ -2199,7 +2203,7 @@ def _expand_agent_variants(
         target,
         _THINKING_OFF_VARIANT_MODELS.get(target, frozenset()),
     )
-    if target == "pi" and stem in _PI_SWITCHED_ROLES:
+    if target == _PI_FRONTEND and stem in _PI_SWITCHED_ROLES:
         efforts: dict[str, list[str]] = {}
         for spec in specs:
             efforts.setdefault(spec.model, []).append(
@@ -2254,7 +2258,7 @@ def _pi_role_variants(
             content,
             src.name,
             dialect.resolve_model,
-            "pi",
+            _PI_FRONTEND,
             frozenset(next(iter(_THINKING_OFF_VARIANT_MODELS.values()))),
         ):
             entry = models.setdefault(
@@ -2656,7 +2660,15 @@ def _pi_definitions(
         try:
             rendered = substitute_variables(source, variables)
             generated = _generated_agents(
-                src, rendered, name, dialect, variables, "pi", None, bundle, source
+                src,
+                rendered,
+                name,
+                dialect,
+                variables,
+                _PI_FRONTEND,
+                None,
+                bundle,
+                source,
             )
         except TemplateError:
             failed.append(src)
@@ -2920,9 +2932,9 @@ def _agent_source_dirs(
     """
     dirs: list[Path] = []
     for root in (*overlay_dirs, root_dir):
-        if target == "pi":
+        if target == _PI_FRONTEND:
             dirs.append(root / "pi" / "agents")
-        if target == _CLAUDE_FRONTEND or (target == "pi" and root == root_dir):
+        if target == _CLAUDE_FRONTEND or (target == _PI_FRONTEND and root == root_dir):
             dirs.append(root / "claude-code" / "agents")
         dirs.append(root / "shared" / "agents")
     return dirs
@@ -3352,7 +3364,7 @@ def _previous_pi_bundle_files(
     )
     return [
         f
-        for f in previous_manifest.get("pi", {}).get("files", [])
+        for f in previous_manifest.get(_PI_FRONTEND, {}).get("files", [])
         if Path(f).parent in (agents_dir, _pi_rules_dir())
         or Path(f) in (*agents_mds, agents_md.with_name(_CONDITIONAL_RULES_FILE))
     ]
@@ -4353,7 +4365,7 @@ def try_install_hooks_pi() -> bool:
             "fai-hooks not found in the user-wide install, skipping Pi hook injection.",
         )
         return False
-    if _run_tool([binary, "install", "pi"], env=_pi_env()):
+    if _run_tool([binary, "install", _PI_FRONTEND], env=_pi_env()):
         log("error", "[pi] `fai-hooks install pi` failed.")
         return True
     return False
@@ -4439,7 +4451,7 @@ def try_install_memory_opencode() -> None:
 
 def try_install_memory_pi() -> None:
     """Add mcp-memory to pi's MCP config if available."""
-    _install_memory("pi", "Pi")
+    _install_memory(_PI_FRONTEND, "Pi")
 
 
 def _carry_forward(
@@ -4635,7 +4647,7 @@ def _remove_claude_permissions(
     return failed
 
 
-_HOOK_AGENTS = (_CLAUDE_FRONTEND, "antigravity", "opencode", "pi")
+_HOOK_AGENTS = (_CLAUDE_FRONTEND, "antigravity", "opencode", _PI_FRONTEND)
 _MEMORY_TEARDOWN_OPTIONS = ("--agent", "--keep-service")
 
 
@@ -4766,7 +4778,7 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
             _run_teardown(
                 _hooks_tool(),
                 ["uninstall", name],
-                env=_pi_env() if name == "pi" else None,
+                env=_pi_env() if name == _PI_FRONTEND else None,
             )
         agent_config = entry.get("agent_config")
         if agent_config:
@@ -4778,7 +4790,7 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
             if not {str(settings_link), str(settings_link.resolve())} & set(unclean):
                 _disallow_update_claude_code()
                 remove_claude_statusline()
-        if name == "pi":
+        if name == _PI_FRONTEND:
             _remove_empty_dir(_pi_rules_dir())
             owned = set(entry.get("pi_installed_packages", []))
             for package in sorted(_remove_owned_pi_packages(owned, set())):
@@ -4892,11 +4904,11 @@ def _install_extension_only(
         log("error", f"[pi] Cannot reinstall {name} alone: {reason}")
         return "install_failed"
 
-    if "pi" not in targets:
+    if _PI_FRONTEND not in targets:
         return refuse("pi is not an installed agent.")
     dest = _pi_agent_dir() / "extensions" / name
     if dest.is_dir() != only.is_dir() or str(dest) not in previous_manifest.get(
-        "pi", {}
+        _PI_FRONTEND, {}
     ).get("files", []):
         return refuse(f"{dest} is not an extension installed by llm-prompts.")
     if not _running_overlays_resolve():
@@ -4919,7 +4931,7 @@ def _install_extension_only(
             f"{winner or 'no source'} is the source an install would use. "
             "The core checkout the installed tool was set up from is not consulted."
         )
-    with _target_scope("pi"):
+    with _target_scope(_PI_FRONTEND):
         if only.is_dir():
             shutil.rmtree(dest)
             shutil.copytree(only, dest)
@@ -5184,17 +5196,17 @@ def main(
                 ),
             )
         )
-        if _CODEX_REVIEW_SKILL in managed and skill_agent != "pi":
+        if _CODEX_REVIEW_SKILL in managed and skill_agent != _PI_FRONTEND:
             review_targets.append(skill_agent)
 
     pi_bundle: _PiRuleBundle | None = None
     pi_bundle_held = False
-    if "pi" in active_targets:
-        with isolated("pi"):
+    if _PI_FRONTEND in active_targets:
+        with isolated(_PI_FRONTEND):
             pi_bundle = _PiRuleBundle.build(
-                all_agents["pi"],
+                all_agents[_PI_FRONTEND],
                 overlay_dirs,
-                skip_by_agent.get("pi", frozenset()),
+                skip_by_agent.get(_PI_FRONTEND, frozenset()),
                 previous_manifest,
             )
             if pi_bundle.selector_errors:
@@ -5210,37 +5222,41 @@ def main(
             if not pi_bundle_held:
                 rule_files = _install_pi_rule_files(pi_bundle, _pi_rules_dir())
                 pi_bundle_held = len(rule_files) != len(pi_bundle.texts)
-                installed_files["pi"].extend(
+                installed_files[_PI_FRONTEND].extend(
                     str(_pi_rules_dir() / f) for f in rule_files
                 )
-    pi_agents_md = dirs["pi"]["rules"] / _PiAgent.AGENTS_MD
+    pi_agents_md = dirs[_PI_FRONTEND]["rules"] / _PiAgent.AGENTS_MD
     previous_pi_bundle = _previous_pi_bundle_files(
-        previous_manifest, dirs["pi"]["agents"], pi_agents_md
+        previous_manifest, dirs[_PI_FRONTEND]["agents"], pi_agents_md
     )
     if pi_bundle_held:
-        installed_files["pi"].extend(
+        installed_files[_PI_FRONTEND].extend(
             f for f in previous_pi_bundle if Path(f).parent == _pi_rules_dir()
         )
 
-    pi_packages: list[str] | None = previous_manifest.get("pi", {}).get("packages")
-    pi_installed_packages: list[str] | None = previous_manifest.get("pi", {}).get(
-        "pi_installed_packages"
+    pi_packages: list[str] | None = previous_manifest.get(_PI_FRONTEND, {}).get(
+        "packages"
     )
-    pi_seeded_keys = previous_manifest.get("pi", {}).get("pi_seeded_keys")
-    pi_extensions: list[str] | None = previous_manifest.get("pi", {}).get(
+    pi_installed_packages: list[str] | None = previous_manifest.get(
+        _PI_FRONTEND, {}
+    ).get("pi_installed_packages")
+    pi_seeded_keys = previous_manifest.get(_PI_FRONTEND, {}).get("pi_seeded_keys")
+    pi_extensions: list[str] | None = previous_manifest.get(_PI_FRONTEND, {}).get(
         "pi_extensions"
     )
-    pi_offered_extensions: list[str] | None = previous_manifest.get("pi", {}).get(
-        "pi_offered_extensions"
-    )
-    if "pi" in active_targets:
-        with isolated("pi"):
+    pi_offered_extensions: list[str] | None = previous_manifest.get(
+        _PI_FRONTEND, {}
+    ).get("pi_offered_extensions")
+    if _PI_FRONTEND in active_targets:
+        with isolated(_PI_FRONTEND):
             pi_fragments = [root_dir / "pi" / "settings.json"] + [
                 d / "pi" / "settings.json" for d in overlay_dirs
             ]
             pi_entries = _pi_packages(pi_fragments)
             pi_packages = list(pi_entries)
-            previous_packages = previous_manifest.get("pi", {}).get("packages", [])
+            previous_packages = previous_manifest.get(_PI_FRONTEND, {}).get(
+                "packages", []
+            )
             wanted_names = _npm_names(pi_packages)
             held_packages = (
                 []
@@ -5253,7 +5269,7 @@ def main(
             )
             wanted_names |= _npm_names(held_packages)
             previous_owned = set(
-                previous_manifest.get("pi", {}).get("pi_installed_packages", [])
+                previous_manifest.get(_PI_FRONTEND, {}).get("pi_installed_packages", [])
             )
             retained = _remove_owned_pi_packages(previous_owned, wanted_names)
             added = _sync_pi_packages(
@@ -5268,12 +5284,12 @@ def main(
             pi_installed_packages = sorted(
                 (previous_owned & wanted_names) | newly_owned | retained
             )
-            installed_files["pi"].extend(
+            installed_files[_PI_FRONTEND].extend(
                 _install_pi_extensions(
                     [root_dir / "pi" / "extensions"]
                     + [d / "pi" / "extensions" for d in overlay_dirs],
                     _pi_agent_dir() / "extensions",
-                    set(previous_manifest.get("pi", {}).get("files", [])),
+                    set(previous_manifest.get(_PI_FRONTEND, {}).get("files", [])),
                 )
             )
             if not is_rooted() and try_install_hooks_pi():
@@ -5302,13 +5318,13 @@ def main(
                 pi_offered_extensions or pi_extensions or [],
             )
 
-    if "pi" in frozen_agents & set(targets):
-        _write_pi_fork_limits(dirs["pi"]["agents"])
-    for agents_target in (_CLAUDE_FRONTEND, "pi"):
+    if _PI_FRONTEND in frozen_agents & set(targets):
+        _write_pi_fork_limits(dirs[_PI_FRONTEND]["agents"])
+    for agents_target in (_CLAUDE_FRONTEND, _PI_FRONTEND):
         if agents_target not in active_targets:
             continue
         with isolated(agents_target):
-            if agents_target == "pi":
+            if agents_target == _PI_FRONTEND:
                 _sync_pi_mcp_servers(
                     _pi_mcp_wrapper(
                         [
@@ -5320,22 +5336,26 @@ def main(
             agents_dest = dirs[agents_target]["agents"]
             agent_dirs = _agent_source_dirs(root_dir, overlay_dirs, agents_target)
             target_skip_set = skip_by_agent.get(agents_target, frozenset())
-            if agents_target == "pi":
+            if agents_target == _PI_FRONTEND:
                 tiers_path = agents_dest.parent / "pi-context" / "models.json"
                 if not pi_failed_sources:
                     _write_pi_fork_tiers(tiers_path, root_dir, overlay_dirs)
-                installed_files["pi"].append(str(tiers_path))
-                installed_files["pi"].append(str(_write_pi_fork_limits(agents_dest)))
-            if agents_target == "pi" and (pi_bundle_held or pi_failed_sources):
+                installed_files[_PI_FRONTEND].append(str(tiers_path))
+                installed_files[_PI_FRONTEND].append(
+                    str(_write_pi_fork_limits(agents_dest))
+                )
+            if agents_target == _PI_FRONTEND and (pi_bundle_held or pi_failed_sources):
                 if pi_failed_sources:
                     log(
                         "warn",
                         "[pi] Agents not regenerated: install failed for "
                         + ", ".join(pi_failed_sources),
                     )
-                    installed_files["pi"].extend(
+                    installed_files[_PI_FRONTEND].extend(
                         f
-                        for f in previous_manifest.get("pi", {}).get("files", [])
+                        for f in previous_manifest.get(_PI_FRONTEND, {}).get(
+                            "files", []
+                        )
                         if Path(f).name == _ROLE_VARIANTS_FILE
                     )
                 managed_agents = {
@@ -5346,7 +5366,7 @@ def main(
             else:
                 pi_dialect = (
                     _pi_agent_dialect(root_dir, overlay_dirs)
-                    if agents_target == "pi"
+                    if agents_target == _PI_FRONTEND
                     else _claude_agent_dialect()
                 )
                 managed_agents = _install_agents(
@@ -5362,10 +5382,10 @@ def main(
                     agents_target,
                     pi_dialect,
                     _builtin_skill_vars(all_agents[agents_target].vars_path()),
-                    bundle=pi_bundle if agents_target == "pi" else None,
+                    bundle=pi_bundle if agents_target == _PI_FRONTEND else None,
                     plugin_agents=plugin_agent_files,
                 )
-                if agents_target == "pi":
+                if agents_target == _PI_FRONTEND:
                     variants_path = agents_dest.parent / _ROLE_VARIANTS_FILE
                     _write_if_changed(
                         variants_path,
@@ -5383,7 +5403,7 @@ def main(
                         _ROLE_VARIANTS_FILE,
                         "agents",
                     )
-                    installed_files["pi"].append(str(variants_path))
+                    installed_files[_PI_FRONTEND].append(str(variants_path))
             _check_unmanaged(agents_dest, managed_agents, f"{agents_target} agents")
             installed_files[agents_target].extend(
                 str(agents_dest / a) for a in managed_agents
@@ -5397,7 +5417,7 @@ def main(
                 overlay_srcs = [d / "shared" / subdir for d in overlay_dirs]
                 overlay_agent_srcs = [d / agent.name / subdir for d in overlay_dirs]
                 shared_src = root_dir / "shared" / subdir
-                if subdir == "rules" and name == "pi" and pi_bundle is not None:
+                if subdir == "rules" and name == _PI_FRONTEND and pi_bundle is not None:
                     installed = (
                         {
                             _PiAgent.AGENTS_MD,
@@ -5459,13 +5479,13 @@ def main(
 
     from llm_prompts.render.manifest import write_manifest
 
-    pi_skills: list[str] | None = previous_manifest.get("pi", {}).get("skills")
-    pi_mcp_rules: list[str] | None = previous_manifest.get("pi", {}).get(
+    pi_skills: list[str] | None = previous_manifest.get(_PI_FRONTEND, {}).get("skills")
+    pi_mcp_rules: list[str] | None = previous_manifest.get(_PI_FRONTEND, {}).get(
         "mcp_permissions"
     )
-    pi_rule_roles: dict[str, list[str]] | None = previous_manifest.get("pi", {}).get(
-        "pi_rule_roles"
-    )
+    pi_rule_roles: dict[str, list[str]] | None = previous_manifest.get(
+        _PI_FRONTEND, {}
+    ).get("pi_rule_roles")
     claude_permissions = previous_manifest.get(_CLAUDE_FRONTEND, {}).get(
         "claude_permissions"
     )
@@ -5474,22 +5494,24 @@ def main(
             claude_permissions = _seed_claude_permissions(
                 [root_dir, *overlay_dirs], claude_permissions
             )
-    if "pi" in active_targets:
-        with isolated("pi"):
+    if _PI_FRONTEND in active_targets:
+        with isolated(_PI_FRONTEND):
             pi_rule_roles = (
                 None
                 if pi_bundle is None
-                else previous_manifest.get("pi", {}).get("pi_rule_roles", {})
+                else previous_manifest.get(_PI_FRONTEND, {}).get("pi_rule_roles", {})
                 if pi_bundle_held
                 else {name: sorted(r) for name, r in pi_bundle.roles.items()}
             )
             pi_skills = _claude_plugin_skill_dirs()
             if pi_skills is None:
-                pi_skills = previous_manifest.get("pi", {}).get("skills", [])
+                pi_skills = previous_manifest.get(_PI_FRONTEND, {}).get("skills", [])
             _sync_pi_skills(
-                pi_skills, previous_manifest.get("pi", {}).get("skills", [])
+                pi_skills, previous_manifest.get(_PI_FRONTEND, {}).get("skills", [])
             )
-            previous_rules = previous_manifest.get("pi", {}).get("mcp_permissions", [])
+            previous_rules = previous_manifest.get(_PI_FRONTEND, {}).get(
+                "mcp_permissions", []
+            )
             claude_rules = _claude_mcp_permissions(
                 user_home(),
                 lambda: _read_mcp_servers(_pi_agent_dir() / "mcp.json", "mcp.json"),
@@ -5515,7 +5537,7 @@ def main(
             manifest_files = list(dict.fromkeys(installed_files[name]))
             if only is None and trusted:
                 _cleanup_stale(name, sorted(claimed), previous_manifest)
-                if name == "pi" and pi_bundle is None:
+                if name == _PI_FRONTEND and pi_bundle is None:
                     _remove_empty_dir(_pi_rules_dir())
             else:
                 manifest_files = sorted(
@@ -5525,14 +5547,18 @@ def main(
             write_manifest(
                 name,
                 manifest_files,
-                packages=pi_packages if name == "pi" else None,
-                pi_installed_packages=pi_installed_packages if name == "pi" else None,
-                skills=pi_skills if name == "pi" else None,
-                mcp_permissions=pi_mcp_rules if name == "pi" else None,
-                pi_rule_roles=pi_rule_roles if name == "pi" else None,
-                pi_seeded_keys=pi_seeded_keys if name == "pi" else None,
-                pi_extensions=pi_extensions if name == "pi" else None,
-                pi_offered_extensions=pi_offered_extensions if name == "pi" else None,
+                packages=pi_packages if name == _PI_FRONTEND else None,
+                pi_installed_packages=pi_installed_packages
+                if name == _PI_FRONTEND
+                else None,
+                skills=pi_skills if name == _PI_FRONTEND else None,
+                mcp_permissions=pi_mcp_rules if name == _PI_FRONTEND else None,
+                pi_rule_roles=pi_rule_roles if name == _PI_FRONTEND else None,
+                pi_seeded_keys=pi_seeded_keys if name == _PI_FRONTEND else None,
+                pi_extensions=pi_extensions if name == _PI_FRONTEND else None,
+                pi_offered_extensions=pi_offered_extensions
+                if name == _PI_FRONTEND
+                else None,
                 claude_permissions=claude_permissions
                 if name == _CLAUDE_FRONTEND
                 else None,
@@ -5622,7 +5648,7 @@ def get_source_for_managed_file(path: str) -> str | None:
 
     dest = Path(path)
     if dest.parent == _pi_rules_dir():
-        source = _collect_sources("pi").get(f"rules/{dest.name}")
+        source = _collect_sources(_PI_FRONTEND).get(f"rules/{dest.name}")
         return str(source) if source is not None else None
     dirs = _get_dirs()
     for agent, subdirs in dirs.items():
