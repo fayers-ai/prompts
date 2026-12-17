@@ -136,6 +136,7 @@ def run_issue(args: argparse.Namespace) -> int:
             args
         )
     except (fields.FieldError, ValueError, subprocess.CalledProcessError) as error:
-        print(f"issue: {error}", file=sys.stderr)
+        detail = getattr(error, "stderr", None)
+        print(f"issue: {error}{f': {detail}' if detail else ''}", file=sys.stderr)
         return 1
     return 0

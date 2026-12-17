@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import subprocess
 import sys
 from typing import TYPE_CHECKING, Any
 
@@ -178,3 +179,17 @@ def test_issue_score_write_runs_the_batch_over_every_repo(
     )
     assert code in (0, None)
     assert seen[0][0][:3] == (["a/b", "c/d"], True, True)
+
+
+def test_issue_score_prints_the_github_error_of_a_failed_call(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def rescore(*args: Any) -> Score:
+        raise subprocess.CalledProcessError(
+            1, ["POST", "/graphql"], stderr="GraphQL: too many nodes"
+        )
+
+    monkeypatch.setattr(fields, "rescore", rescore)
+    code = _run(monkeypatch, "score", "-R", "acme/app", "9")
+    assert code == 1
+    assert "GraphQL: too many nodes" in capsys.readouterr().err

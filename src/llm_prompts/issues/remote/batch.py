@@ -21,6 +21,7 @@ EFFORT_DAYS = {"Low": 1, "Medium": 2, "High": 4}
 STATUS_PROJECT = 1
 STARTED_STATUS = "In Progress"
 CLOSED_WITHIN_DAYS = 14
+PAGE_SIZE = 4
 
 REPO_ISSUES = (
     """
@@ -28,7 +29,7 @@ query($o: String!, $r: String!, $after: String, $state: IssueState!) {
   repository(owner: $o, name: $r) {
     labels(first: 100) { nodes { name } }
     issues(
-      first: 15, states: [$state], after: $after,
+      first: %d, states: [$state], after: $after,
       orderBy: {field: UPDATED_AT, direction: DESC}
     ) {
       pageInfo { hasNextPage endCursor }
@@ -53,6 +54,7 @@ query($o: String!, $r: String!, $after: String, $state: IssueState!) {
     + fields.ISSUE_FIELDS
     + fields.VALUE_FRAGMENT
 )
+REPO_ISSUES = REPO_ISSUES.replace("first: %d, states", f"first: {PAGE_SIZE}, states")
 
 
 @dataclass(frozen=True)
