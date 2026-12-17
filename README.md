@@ -54,7 +54,7 @@
 | src/llm\_prompts/codex\_hooks.py                                         |       14 |        0 |    100% |           |
 | src/llm\_prompts/commands/\_\_init\_\_.py                                |        0 |        0 |    100% |           |
 | src/llm\_prompts/commands/constants.py                                   |       18 |        0 |    100% |           |
-| src/llm\_prompts/commands/helpers.py                                     |       29 |        5 |     83% |     49-58 |
+| src/llm\_prompts/commands/helpers.py                                     |       34 |        5 |     85% |     49-58 |
 | src/llm\_prompts/commands/install\_cmd.py                                |       57 |       11 |     81% |77-83, 95-97, 108-114 |
 | src/llm\_prompts/commands/installed.py                                   |       44 |        2 |     95% |     69-70 |
 | src/llm\_prompts/commands/local\_copy.py                                 |      141 |        5 |     96% |56, 128, 133, 136, 278 |
@@ -64,7 +64,7 @@
 | src/llm\_prompts/commands/setup\_cmd.py                                  |       18 |        2 |     89% |    20, 32 |
 | src/llm\_prompts/commands/sources.py                                     |      139 |       19 |     86% |66-67, 93-94, 101-114, 236, 238 |
 | src/llm\_prompts/commands/targets.py                                     |       83 |        1 |     99% |       133 |
-| src/llm\_prompts/commands/update\_cmd.py                                 |       95 |        0 |    100% |           |
+| src/llm\_prompts/commands/update\_cmd.py                                 |       99 |        0 |    100% |           |
 | src/llm\_prompts/commands/update\_flow.py                                |      124 |        8 |     94% |196, 233-235, 248-251 |
 | src/llm\_prompts/commands/update\_messages.py                            |      104 |        2 |     98% |   38, 160 |
 | src/llm\_prompts/common/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
@@ -84,7 +84,9 @@
 | src/llm\_prompts/common/session/speed.py                                 |       29 |        0 |    100% |           |
 | src/llm\_prompts/common/session/tag.py                                   |       21 |        1 |     95% |        30 |
 | src/llm\_prompts/common/session/watcher.py                               |        6 |        0 |    100% |           |
-| src/llm\_prompts/common/telemetry.py                                     |      200 |        2 |     99% |   471-472 |
+| src/llm\_prompts/common/telemetry.py                                     |      210 |        2 |     99% |   494-495 |
+| src/llm\_prompts/common/update/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
+| src/llm\_prompts/common/update/components.py                             |       28 |        0 |    100% |           |
 | src/llm\_prompts/config/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/checks/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/config/checks/problems.py                               |       33 |        1 |     97% |        38 |
@@ -119,7 +121,7 @@
 | src/llm\_prompts/git/fetch/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch/lock.py                                       |       53 |        2 |     96% |    34, 59 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
 | src/llm\_prompts/git/main\_sync.py                                       |      548 |       13 |     98% |264, 322-323, 335, 483-484, 569, 711-712, 889, 938-939, 1096 |
 | src/llm\_prompts/git/network.py                                          |       72 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -278,13 +280,14 @@
 | src/llm\_prompts/hooks/handoff\_block.py                                 |       13 |        1 |     92% |        21 |
 | src/llm\_prompts/hooks/headless\_block.py                                |       16 |        0 |    100% |           |
 | src/llm\_prompts/hooks/peer\_sessions.py                                 |      125 |       13 |     90% |32, 67, 216-217, 220-223, 227, 240-241, 243-244 |
-| src/llm\_prompts/hooks/reinstall.py                                      |      474 |       24 |     95% |95-96, 102-104, 153, 269, 282-283, 554, 559-560, 589-590, 616-618, 799-800, 835, 845-846, 921-922 |
+| src/llm\_prompts/hooks/reinstall.py                                      |      472 |       24 |     95% |90-91, 97-99, 148, 264, 277-278, 541, 546-547, 576-577, 603-605, 786-787, 822, 832-833, 908-909 |
 | src/llm\_prompts/hooks/remedies.py                                       |       31 |        0 |    100% |           |
 | src/llm\_prompts/hooks/removed\_agents\_notice.py                        |       17 |        0 |    100% |           |
 | src/llm\_prompts/hooks/session/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/session/implied\_start.py                         |       33 |        4 |     88% |40-41, 57-58 |
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |27, 46, 52, 80 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
+| src/llm\_prompts/hooks/update/held.py                                    |       12 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
 | src/llm\_prompts/install/\_\_init\_\_.py                                 |     2200 |       90 |     96% |308, 699, 831, 845, 849-850, 1147-1148, 1270, 1434-1436, 1488, 1491-1493, 1508, 1536, 1773, 1782-1784, 1826, 1838, 1850, 2135, 2150-2151, 2267-2268, 2342-2344, 2386, 2794, 2851, 3170-3172, 3256, 3259, 3417-3421, 3440-3447, 3495, 3592, 3605, 3620, 3632, 3784-3785, 3787-3788, 3831, 3835, 3960, 4131, 4183-4184, 4393, 4397-4404, 4452, 4457, 4629, 4789, 4854, 4863, 4883-4884, 4990-4992, 5139, 5226, 5228, 5701, 5705, 5721 |
 | src/llm\_prompts/install/agent/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -570,7 +573,7 @@
 | tests/test\_check\_repos\_script.py                                      |       59 |        0 |    100% |           |
 | tests/test\_claude\_models.py                                            |       25 |        0 |    100% |           |
 | tests/test\_claude\_mods.py                                              |      117 |        0 |    100% |           |
-| tests/test\_cli.py                                                       |     1328 |        1 |     99% |      1527 |
+| tests/test\_cli.py                                                       |     1336 |        1 |     99% |      1554 |
 | tests/test\_cli\_uninstall.py                                            |       15 |        0 |    100% |           |
 | tests/test\_clones.py                                                    |      543 |        0 |    100% |           |
 | tests/test\_commit\_guard.py                                             |      930 |        7 |     99% |705-706, 720, 1566-1567, 1578-1579 |
@@ -597,7 +600,7 @@
 | tests/test\_headless\_block.py                                           |       10 |        0 |    100% |           |
 | tests/test\_home.py                                                      |      113 |        0 |    100% |           |
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
-| tests/test\_hooks.py                                                     |     1220 |        0 |    100% |           |
+| tests/test\_hooks.py                                                     |     1231 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       71 |        0 |    100% |           |
 | tests/test\_install.py                                                   |     1953 |        0 |    100% |           |
 | tests/test\_install\_agents.py                                           |      684 |        0 |    100% |           |
@@ -653,7 +656,7 @@
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
 | tests/test\_skill\_injection.py                                          |       63 |        0 |    100% |           |
 | tests/test\_squash\_subject.py                                           |        7 |        0 |    100% |           |
-| tests/test\_telemetry.py                                                 |      702 |        0 |    100% |           |
+| tests/test\_telemetry.py                                                 |      718 |        0 |    100% |           |
 | tests/test\_telemetry\_core.py                                           |      262 |        1 |     99% |       131 |
 | tests/test\_todos\_script.py                                             |       82 |        0 |    100% |           |
 | tests/test\_tool\_paths.py                                               |       41 |        0 |    100% |           |
@@ -682,7 +685,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **67061** | **1667** | **98%** |           |
+| **TOTAL**                                                                | **67153** | **1665** | **98%** |           |
 
 
 ## Setup coverage badge
