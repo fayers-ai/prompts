@@ -2714,21 +2714,45 @@ class TestShippedCodingShellRule:
     @pytest.mark.parametrize(
         "code_mode", [{}, {"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"}]
     )
-    @pytest.mark.parametrize("target", ["claude-code", "pi", "kiro"])
+    @pytest.mark.parametrize(
+        ("target", "expected"),
+        [
+            (
+                "claude-code",
+                (
+                    "  Run a long command with Bash `run_in_background` where other"
+                    " work remains, else in the foreground with an explicit `timeout`."
+                ),
+            ),
+            (
+                "pi",
+                (
+                    "  Run a long command through `process` per the rule below, else"
+                    " in the foreground with an explicit `timeout`."
+                ),
+            ),
+            (
+                "kiro",
+                "  Run long commands in the foreground with an explicit `timeout`.",
+            ),
+        ],
+    )
     def test_the_sleep_bullet_keeps_its_line_breaks(
-        self, tmp_path: Path, target: str, code_mode: dict[str, str]
+        self,
+        tmp_path: Path,
+        target: str,
+        expected: str,
+        code_mode: dict[str, str],
     ) -> None:
         vars_file = tmp_path / "vars.json"
-        vars_file.write_text("{}", encoding="utf-8")
+        vars_file.write_text(json.dumps({"AGENT": target}), encoding="utf-8")
         with (
             patch.dict("os.environ", code_mode, clear=True),
             patch.object(Path, "home", return_value=tmp_path),
         ):
             lines = render_template(str(self.RULE), str(vars_file), target).splitlines()
 
-        assert (
-            "  Run long commands in the foreground with an explicit `timeout`." in lines
-        )
+        assert expected in lines
 
 
 class TestGetSourceForManagedFile:

@@ -17,7 +17,7 @@ These files are distributed and always loaded, so content MUST be generic - usef
 Anything specific to one person, one incident, one repo, or one past conversation MUST NOT go here. It belongs in memory or in local unmanaged rules.
 Before adding a rule, MUST check it would still read correctly in an unrelated repo for a different person.
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 After changing pi extensions, packages, settings, agent definitions or AGENTS.md, MUST call `reload_now` as the last call of the turn. It runs `/reload` after the turn, then continues the task.
 MUST NOT ask the user to run `/reload`. A delegate MUST report the change to its lead instead.
 `/reload` refreshes the current session, except rules, AGENTS.md and skills, which apply after the next compaction.

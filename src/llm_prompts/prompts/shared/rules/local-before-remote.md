@@ -12,7 +12,8 @@ description: Check memory and known targets before guessing - ask the user rathe
 - Memory searches MUST be wide but cheap: several keyword variants (names, IDs, symptoms) with `compact=true`.
   MUST expand only the relevant hits, including any with omitted observations, before concluding memory lacks the answer.
 - Memory has nothing and the answer is a known target (a relevant file, a tool's own `--help`/`man` page, a symbol in this codebase, an authoritative doc or URL):
-  resolve it directly without asking. A task above the delegation inline floor instead goes to {% if AGENT == "pi" %}parallel `fork`s, one per unit{% else %}a `coordinator`{% endif %}.
+  resolve it directly without asking.
+  A task above the delegation inline floor instead goes to {% if has(FrontendCapability.ROLE_BUNDLES) %}parallel `fork`s, one per unit{% else %}a `coordinator`{% endif %}.
 - Memory has nothing and no known target fits: public web search is allowed. If no usable source is available, MUST ask the user where to look.
   MUST NOT guess with a broad local search (`find` across unrelated directories, grepping the whole filesystem, walking directories with no reason to be relevant).
 - Where memory's paths metadata records a source checkout for an installed tool, MUST learn the tool from its `--help` or that checkout, never its installed copy under `.venv/site-packages`.

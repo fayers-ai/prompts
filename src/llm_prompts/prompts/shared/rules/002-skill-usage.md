@@ -65,8 +65,8 @@ MUST NOT re-verify claims the handoff or memory already states as fact.
 
 ## AFK
 
-When the user says they are away (AFK, overnight, or leaving work running){% if AGENT == "pi" %} or runs `/afk`{% endif %}, you **MUST** use the `afk` skill first
-and keep following it until the user {% if AGENT == "pi" %}runs `/back`{% else %}says they are back{% endif %}.
+When the user says they are away (AFK, overnight, or leaving work running){% if has(FrontendCapability.ROLE_BUNDLES) %} or runs `/afk`{% endif %}, you **MUST** use the `afk` skill first
+and keep following it until the user {% if has(FrontendCapability.ROLE_BUNDLES) %}runs `/back`{% else %}says they are back{% endif %}.
 A subagent MUST NOT run `afk`.
 
 ## llm-prompts

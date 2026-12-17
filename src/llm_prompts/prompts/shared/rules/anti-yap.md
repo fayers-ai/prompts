@@ -7,7 +7,7 @@ MUST NOT restate what the user already knows, summarise your own prior message (
 or pad a report with framing or narration - SHOULD use the shortest form that carries the detail.
 This binds a message to another agent as much as one to the user - one line where possible.
 
-- {% if AGENT == "pi" %}A delegate's final reply MUST start with `OUTCOME <done|blocked-on-user|failed|found-it>[ notify] ref:<ref>`.
+- {% if has(FrontendCapability.ROLE_BUNDLES) %}A delegate's final reply MUST start with `OUTCOME <done|blocked-on-user|failed|found-it>[ notify] ref:<ref>`.
   The `fork` tool shows main only that line,
   so `found-it` MAY add one answer line of 200 characters or fewer and `blocked-on-user` MUST keep every `ASK:` line and every `DENIED: "<verbatim>"` line inline.
   `result_fetch` returns the full reply.{% else %}A delegate's final reply MUST be a short summary plus its result ref. The summary MUST carry every decision, every ask and the key facts.{% endif +%}

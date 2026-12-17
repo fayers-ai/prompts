@@ -8,7 +8,7 @@ targets: claude-code, pi
 
 ## When to plan
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - For multi-file changes, architectural decisions, a new feature, or unfamiliar code, MUST save memory, then present a plan to the user.
 - SHOULD err on the side of planning.
 - MUST research and design in subagents BEFORE presenting the plan.
@@ -22,7 +22,7 @@ targets: claude-code, pi
 
 ## Subagent usage during implementation
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - SHOULD run review `fork`s alongside implementation, push bulk read-only work (audits, summaries) to `fork` readers, and make about one `fork` call per 50 turns.
 {% else %}
 - SHOULD run review agents alongside implementation, push bulk read-only work (audits, summaries) to subagents, and make about one {{TOOL_AGENT}} call per 50 turns.
@@ -37,8 +37,9 @@ targets: claude-code, pi
 ## Session scope discipline
 
 - Keep a session to one coherent change.
-- Once unrelated changes have accumulated, SHOULD commit what is done, record the rest as TODOs, and {% if AGENT == "pi" %}compact with `compact_now`{% else %}suggest a new session{% endif %}.
-{% if AGENT == "pi" %}
+- Once unrelated changes have accumulated, SHOULD commit what is done, record the rest as TODOs, and {% if
+  has(FrontendCapability.ROLE_BUNDLES) %}compact with `compact_now`{% else %}suggest a new session{% endif %}.
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - After a `[session]` note on a tool result, MUST `checkpoint rewind` finished detours, then compact with `compact_now` at the next task boundary.
   Its `instructions` summary MUST follow the Checkpoint rewind rules.
 - MUST NOT offer or suggest a handoff to a fresh session.
