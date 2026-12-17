@@ -83,3 +83,17 @@ test("pruneLanded keeps a worktree whose commit came after a squash merge with i
 	assert.deepEqual(await pruneLanded(root), []);
 	assert.ok(fs.existsSync(later.path));
 });
+
+test("pruneLanded with a working directory prunes only that repository's worktrees", async () => {
+	const [first, second] = [remoteRepo(), remoteRepo()];
+	const root = newRoot();
+	const trees = [];
+	for (const [repo, merger] of [[first.repo, first.merger], [second.repo, second.merger]]) {
+		const tree = await kept(repo, root, "work");
+		commit(tree.path, "a.txt", "a", "add a");
+		squash(merger, "add a", { "a.txt": "a" });
+		trees.push(tree);
+	}
+	assert.deepEqual(await pruneLanded(root, first.repo, 0), [trees[0].path]);
+	assert.ok(fs.existsSync(trees[1].path));
+});

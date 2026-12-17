@@ -11,7 +11,7 @@ import { afkOn, Background, registerBackgroundHooks, renderResults, RESULTS_TYPE
 import { readBridgeConfig, registerChildBridge, trackPrefix, useCacheKey, useLeadPrefix, useServersSection, useStubPrefix } from "./bridge.ts";
 import { gateUngatedChild } from "./forks/child-gate.ts";
 import { maxLive, maxReaders, registerFork, sweepFinished, worktreesRoot } from "./fork.ts";
-import { pruneLanded } from "./merge.ts";
+import { prunePassively } from "./merge.ts";
 import { registerWorkspaceProvider } from "./git/workspace.ts";
 import { registerForkList } from "./forks/list.ts";
 import { usePrefixCacheKey } from "./forks/cache/prefix-key.ts";
@@ -76,7 +76,7 @@ export default function (pi: ExtensionAPI) {
 			sweepFinished();
 			pruneKept(getAgentDir());
 			measureForks(getAgentDir(), ctx);
-			pruneLanded(worktreesRoot()).catch(() => undefined);
+			prunePassively(worktreesRoot(), ctx.cwd);
 		});
 	}
 	registerWorkspaceProvider();
