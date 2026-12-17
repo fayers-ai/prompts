@@ -256,7 +256,7 @@
 | src/llm\_prompts/guards/shell/rules/command\_rules.py                    |       13 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/rules/inline\_json.py                      |      115 |        5 |     96% |61, 134, 179-180, 205 |
 | src/llm\_prompts/guards/shell/shell\_guards.py                           |      101 |        7 |     93% |83, 98-99, 137-138, 144-145 |
-| src/llm\_prompts/guards/shell\_rules.py                                  |      168 |        6 |     96% |142, 198, 208-209, 239-240 |
+| src/llm\_prompts/guards/shell\_rules.py                                  |      165 |        6 |     96% |139, 195, 205-206, 236-237 |
 | src/llm\_prompts/guards/tools/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/tools/research.py                                |       67 |       30 |     55% |101-132, 176, 181, 188 |
 | src/llm\_prompts/guards/tools/skill\_guard.py                            |       89 |       12 |     87% |114, 119-120, 204-216, 247 |
@@ -641,7 +641,7 @@
 | tests/test\_settings\_layout.py                                          |       36 |        0 |    100% |           |
 | tests/test\_setup.py                                                     |      675 |        0 |    100% |           |
 | tests/test\_shared\_tool\_paths.py                                       |       66 |        0 |    100% |           |
-| tests/test\_shell\_rules.py                                              |      298 |        1 |     99% |       531 |
+| tests/test\_shell\_rules.py                                              |      297 |        1 |     99% |       530 |
 | tests/test\_size\_guard.py                                               |      171 |        0 |    100% |           |
 | tests/test\_size\_report.py                                              |      257 |        0 |    100% |           |
 | tests/test\_skill\_frontmatter.py                                        |       20 |        0 |    100% |           |
@@ -675,7 +675,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66910** | **1662** | **98%** |           |
+| **TOTAL**                                                                | **66906** | **1662** | **98%** |           |
 
 
 ## Setup coverage badge
