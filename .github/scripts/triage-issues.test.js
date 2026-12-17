@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildBatches, plannedMerges, listRepos, main, triage, MAX_REQUESTS, MAX_BATCH_ISSUES } = require('./triage-issues.js');
+const { askPi, buildBatches, plannedMerges, listRepos, main, triage, MAX_REQUESTS, MAX_BATCH_ISSUES } = require('./triage-issues.js');
 
 const issues = [1, 2, 3].map((number) => ({ number, title: `Issue ${number}`, body: 'text', labels: [] }));
 const echo = (_model, prompt) => [...prompt.matchAll(/^(?:- )?#(\d+) /gm)].map((m) => `- #${m[1]} ok`).join('\n');
@@ -210,4 +210,23 @@ test('a dry run prints the summary to the log and job summary and writes nothing
 test('a batch never holds more issues than the model can list within its output limit', () => {
   const many = Array.from({ length: 120 }, (_, i) => ({ number: i + 1, title: 't', body: 'x', labels: [] }));
   for (const batch of buildBatches(many)) assert.ok(batch.length <= MAX_BATCH_ISSUES);
+});
+
+test('askPi raises the output cap, turns thinking off and retries a 429 once', () => {
+  const runs = [];
+  const sleeps = [];
+  const exec = (_cmd, args, opts) => {
+    const dir = opts.env.PI_CODING_AGENT_DIR;
+    runs.push({ args, models: JSON.parse(fs.readFileSync(path.join(dir, 'models.json'), 'utf8')) });
+    if (runs.length === 1) throw Object.assign(new Error('failed'), { stderr: '429 rate limited' });
+    return 'ok';
+  };
+  assert.equal(askPi('openrouter/free', 'p', {}, { exec, sleep: (ms) => sleeps.push(ms) }), 'ok');
+  assert.equal(runs.length, 2);
+  assert.equal(sleeps.length, 1);
+  assert.equal(runs[0].args[runs[0].args.indexOf('--thinking') + 1], 'off');
+  assert.ok(runs[0].models.providers.openrouter.modelOverrides['openrouter/free'].maxTokens > 4096);
+  const other = () => { throw new Error('boom'); };
+  assert.throws(() => askPi('m', 'p', {}, { exec: other, sleep: () => sleeps.push(1) }), /boom/);
+  assert.equal(sleeps.length, 1);
 });
