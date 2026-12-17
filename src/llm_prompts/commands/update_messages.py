@@ -22,6 +22,7 @@ from llm_prompts.tools.setup import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 from llm_prompts import cli
 
@@ -143,6 +144,23 @@ def _waiting_conflict_messages(name: str, source: str) -> list[str]:
     return messages
 
 
+def _fetch_args(repo: Path, ref: str) -> list[str]:
+    """Return the update check's fetch arguments.
+
+    They name the tracked branch and the release tags. Without a tracked branch, or with a pinned ``ref``, they name every remote head and tag.
+    """
+    from llm_prompts.git.main_sync import _lts_channel, run_git
+
+    tracked = "" if ref else run_git(repo, "rev-parse", "--abbrev-ref", "@{u}").stdout
+    remote, _, branch = tracked.strip().partition("/")
+    if not branch:
+        return ["--tags", "--force"]
+    tags = ["+refs/tags/v*:refs/tags/v*"]
+    if _lts_channel():
+        tags.append("+refs/tags/lts:refs/tags/lts")
+    return [remote, f"+refs/heads/{branch}:refs/remotes/{remote}/{branch}", *tags]
+
+
 def _local_source_messages(
     name: str, source: str, ref: str = "", fetch: bool = True
 ) -> list[str]:
@@ -166,7 +184,7 @@ def _local_source_messages(
 
     if fetch:
         run_with_retries(
-            ["git", "-C", str(repo), "fetch", "--quiet", "--tags", "--force"],
+            ["git", "-C", str(repo), "fetch", "--quiet", *_fetch_args(repo, ref)],
             check=True,
             attempts=CHECK_ATTEMPTS,
             capture_output=True,
