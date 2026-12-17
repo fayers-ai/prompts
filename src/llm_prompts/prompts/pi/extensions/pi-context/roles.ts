@@ -9,6 +9,7 @@ import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
 import { RUNNER } from "../test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
 import { symlinkEscapes } from "./guard/symlinks.ts";
+import { pushBranchBlock } from "./guard/push-branch.ts";
 import { toolCacheRoots } from "./guard/tool-caches.ts";
 import { coverTracker } from "./guard/cover.ts";
 import { inputStrings, onlyRuns, pathWords, QUOTED, resultRefs, words } from "./guard/inline.ts";
@@ -239,6 +240,8 @@ export function decide(role: Role, toolName: string, input: Record<string, unkno
 		const cwd = typeof input.cwd === "string" ? path.resolve(worktree, expandHome(input.cwd)) : worktree;
 		const blocked = (shellWrites(input.command, cwd) ?? []).map((target) => writeBlock(role, target, worktree, repo, agentDir, [...tempRoots(), "/dev", ...toolCacheRoots()])).find(Boolean);
 		if (blocked) return blocked;
+		const pushReason = pushBranchBlock(input.command, worktree);
+		if (pushReason) return { block: true, reason: pushReason };
 		const linkOut = symlinkEscapes(input.command, cwd, worktree)[0];
 		if (linkOut) return { block: true, reason: `role ${role.name} may not link to ${linkOut}, which is not inside ${worktree}. A symlink out of the worktree lets a later install write through it` };
 	}
