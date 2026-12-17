@@ -119,17 +119,13 @@ class _SyncCopy(_SyncCleanup):
         return self.status == 0
 
     def restore_branch(self, entry: WorktreeEntry) -> bool:
-        """Recreate the gone branch of an entry with an open PR at its PR head when that descends from its copied tip, else at the first of the two it has, else fail naming the recovery step, and return whether the branch is back."""
+        """Recreate the gone branch of an entry with an open PR at its PR head, else at its copied tip, else fail naming the recovery step, and return whether the branch is back."""
         pr = self.prs.get(entry.pr) if entry.pr is not None else None
         head = pr.head_sha if pr else ""
-        order = (entry.copied_tip or "", head)
-        newer = all(order) and all(_is_commit(self.repo, t) for t in order)
         tip = next(
             (
                 t
-                for t in (
-                    order[1:] if newer and _contains(self.repo, *order) else order
-                )
+                for t in (head, entry.copied_tip or "")
                 if pr and t and _is_commit(self.repo, t)
             ),
             None,

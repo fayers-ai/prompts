@@ -590,7 +590,7 @@ def test_copying_skips_a_recorded_branch_deleted_after_its_check_and_copies_the_
 
 
 @pytest.mark.parametrize("descends", [True, False])
-def test_copying_restores_a_gone_branch_at_its_pr_head_when_the_head_descends_from_the_copied_tip(
+def test_copying_restores_a_gone_branch_at_its_pr_head_whether_or_not_the_head_descends_from_the_copied_tip(
     project: Project, descends: bool
 ) -> None:
     path = project.ready_worktree("feat/a", "feat: a")
@@ -609,7 +609,7 @@ def test_copying_restores_a_gone_branch_at_its_pr_head_when_the_head_descends_fr
 
     copy_recorded(project)
 
-    assert git(project.repo, "rev-parse", "feat/a") == (head if descends else tip)
+    assert git(project.repo, "rev-parse", "feat/a") == head
 
 
 def configure_sources(project: Project, test: str = "", ref: str = "") -> None:
