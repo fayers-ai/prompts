@@ -344,12 +344,15 @@ const stampEvents = (link: Link, read: Read) => {
 	if (read.events.join() !== link.events?.join() || read.comments !== link.comments) link.eventsAt = Date.now();
 };
 
+/** A read no older than the one `link` holds, else null (not a miss). */
+const newer = (link: Link, read?: Read | null) => (read && link.readAt && read.readAt < link.readAt ? null : read);
+
 /** Sets each link's state, events and comments from what `readStates` read, and on its first read the comments as its `seen` baseline, and counts a miss on each link of `tracked` a read that ran left out. Returns whether any changed, a `<ref> <text>` line for each wake event a link newly shows since its last read (a `user-approval` event wakes on the next read that still shows it), and whether any of those is `urgent`, one not in QUIET_EVENTS. A link in `pinned` (PRs an open ask pins) never wakes on `user-approval`. A `pr` event for a PR in `claimed` (lowercase `pr <ref>` of PRs other asks link) never wakes. */
 export function applyStates(links: Link[], states: Map<string, Read | null>, tracked: Link[] = [], pinned: string[] = [], claimed: string[] = []): { changed: boolean; woke: string[]; urgent: boolean } {
 	let [changed, urgent] = [false, false];
 	const woke: string[] = [];
 	for (const link of links) {
-		const read = link.kind === "link" ? undefined : states.get(`${link.kind} ${link.ref}`);
+		const read = link.kind === "link" ? undefined : newer(link, states.get(`${link.kind} ${link.ref}`));
 		if (!read) {
 			if (read === undefined && tracked.some((own) => own.ref === link.ref && own.kind === link.kind)) [link.misses, changed] = [(link.misses ?? 0) + 1, true];
 			continue;

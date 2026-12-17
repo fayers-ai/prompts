@@ -7,6 +7,7 @@ import json
 import sys
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 
 from .condition import Condition, expand, parse
 from .source import Fields, Source, Stateful, WatchError
@@ -15,6 +16,7 @@ from .store import Persisted
 EXIT_TIMEOUT = 124
 MAX_CONSECUTIVE_FAILURES = 5
 DISCOVERY = -1
+MAX_WORKERS = 8
 
 
 def _timeout_text(fields: Fields) -> str:
@@ -140,6 +142,26 @@ def _report_all(
         )
 
 
+def _poll_all(
+    sources: Sequence[Source],
+    waiting: list[int],
+    streaks: dict[int, int],
+    follow: bool,
+    failures: list[Exception],
+) -> dict[int, Fields | None]:
+    """Poll the waiting sources at once, so a round takes about one poll's time."""
+
+    def one(index: int) -> tuple[Fields | None, list[Exception]]:
+        errors: list[Exception] = []
+        return _attempt(sources[index].poll, errors, streaks, index, follow), errors
+
+    with ThreadPoolExecutor(MAX_WORKERS) as pool:
+        done = dict(zip(waiting, pool.map(one, waiting), strict=True))
+    for _, errors in done.values():
+        failures.extend(errors)
+    return {index: current for index, (current, _) in done.items()}
+
+
 def _poll_until_done(
     initial: Sequence[Source],
     untils: list[str],
@@ -172,21 +194,20 @@ def _poll_until_done(
         return added
 
     waiting = add(initial)
-    start = time.time()
-    stop = None if timeout is None else start + timeout
+    stop = None if timeout is None else time.time() + timeout
     baselines: dict[int, Fields] = {}
-    dead: set[int] = set()
-    streaks: dict[int, int] = {}
+    dead, streaks = set[int](), dict[int, int]()
     reported: dict[int, set[Condition]] = {}
     while True:
-        currents: dict[int, Fields] = {}
-        failures: list[Exception] = []
+        round_start = time.time()
+        currents, failures = dict[int, Fields](), list[Exception]()
         if discover:
             watched = {sources[index].describe() for index in waiting}
             found = _attempt(discover, failures, streaks, DISCOVERY, follow) or []
             waiting += add([s for s in found if s.describe() not in watched])
+        polled = _poll_all(sources, waiting, streaks, follow, failures)
         for index in waiting[:]:
-            current = _attempt(sources[index].poll, failures, streaks, index, follow)
+            current = polled[index]
             if current is None:
                 continue
             currents[index] = current
@@ -236,7 +257,8 @@ def _poll_until_done(
             return 1 if dead else 0
         if expired:
             return EXIT_TIMEOUT
-        pause = sources[0].default_interval if interval is None else interval
+        every = sources[0].default_interval if interval is None else interval
+        pause = max(0.0, every - (now - round_start))
         time.sleep(pause if stop is None else min(pause, stop - now))
 
 
