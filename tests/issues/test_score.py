@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from llm_prompts.issues.score import Facts, band, score, top_kind
+from llm_prompts.issues.score import Facts, band, effort, score, top_kind
 
 
 def test_no_flags_scores_zero_and_low() -> None:
@@ -102,3 +102,43 @@ def test_unknown_flag_raises() -> None:
 def test_top_kind_is_the_heaviest_kind() -> None:
     assert top_kind({"Costly", "Breaks feature", "Every session"}) == "Breaks feature"
     assert top_kind({"Every session"}) is None
+
+
+def _effort(lines: int | None, *flags: str, subs: tuple[str, ...] = ()) -> str:
+    return effort(
+        Facts(frozenset(), lines=lines, effort_flags=frozenset(flags), sub_efforts=subs)
+    )
+
+
+@pytest.mark.parametrize(
+    ("lines", "flags", "expected"),
+    [
+        (100, (), "Low"),
+        (101, (), "Medium"),
+        (400, (), "Medium"),
+        (401, (), "High"),
+        (50, ("Agent only",), "Low"),
+        (50, ("Several areas",), "Medium"),
+        (50, ("Several areas", "Design first"), "Medium"),
+        (101, ("Several areas", "Design first"), "High"),
+        (None, ("Open design",), "High"),
+    ],
+)
+def test_effort_band_from_lines_and_flags(
+    lines: int | None, flags: tuple[str, ...], expected: str
+) -> None:
+    assert _effort(lines, *flags) == expected
+
+
+def test_effort_needs_lines_unless_open_design() -> None:
+    with pytest.raises(ValueError, match="--lines"):
+        _effort(None, "Agent only")
+
+
+def test_effort_rejects_an_unknown_flag() -> None:
+    with pytest.raises(ValueError, match="Nope"):
+        _effort(10, "Nope")
+
+
+def test_parent_effort_is_the_highest_open_sub_issue_effort() -> None:
+    assert _effort(None, subs=("Low", "High", "Medium")) == "High"

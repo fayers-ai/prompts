@@ -26,7 +26,9 @@ description: File an issue in a repo's tracker, with or without the user's appro
   4. Link the parent as a sub-issue.
 
   Pass each node id as a literal `-f` field, not a shell variable.
-- For an owner in the `issues.priority_score` setting, file with `fai-prompts issue create` and set the flags, not `gh issue create`. Then skip `Set Priority`. The rules:
+- For an owner in the `issues.priority_score` setting, file with `fai-prompts issue create`, not `gh issue create`.
+  Set the flags, and the Effort inputs (`--effort-flag` or `--no-effort-flags`, and `--lines`).
+  Then skip `Set Priority` and `Set Effort`. The rules:
 
 <!-- priority-rules:start -->
 | Flag | Effect |
@@ -45,6 +47,16 @@ Each sighting after the first adds 0.1, up to x2.
 Blocking an open issue adds 10, up to 30.
 An external reporter adds 20. An open linked PR adds 20.
 The score over 100, capped at 1, picks the band: Urgent from 0.8, High from 0.5, Medium from 0.25, else Low.
+
+| Effort flag | Effect |
+| --- | --- |
+| Several areas | Adds 1. The change spans several parts of the code. |
+| Design first | Adds 1. It needs a design decision before the code. |
+| Open design | Adds 3. The design is still open, so the size is unknown. |
+| Agent only | Adds 0. No step needs the user: no open choice, no review only the user may give (review:human or review:other-human), no secret, no UI or login step, and no device or account the agent lacks. |
+
+Est lines is the expected changed lines over all PRs. Up to 100 adds 0, up to 400 adds 1, over 400 adds 3. Est lines is required unless Open design is set.
+The points pick the Effort: 0 is Low, 1 to 2 is Medium, 3 or more is High. A parent issue takes the highest Effort of its open sub-issues.
 <!-- priority-rules:end -->
 
 - MUST report the issue URL and the Priority, Effort and status values set.

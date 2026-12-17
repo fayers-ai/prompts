@@ -8,7 +8,7 @@ import pytest
 
 from llm_prompts.github import api
 from llm_prompts.issues import fields
-from llm_prompts.issues.score import FLAG_NAMES, Facts
+from llm_prompts.issues.score import EFFORT_FLAG_NAMES, FLAG_NAMES, Facts
 
 
 def _options(*names: str) -> list[dict[str, str]]:
@@ -33,6 +33,19 @@ def _org_nodes(
             "id": "f-priority",
             "name": "Priority",
             "options": _options(*bands),
+        },
+        {"__typename": "IssueFieldNumber", "id": "f-lines", "name": "Est lines"},
+        {
+            "__typename": "IssueFieldMultiSelect",
+            "id": "f-eflags",
+            "name": "Effort flags",
+            "options": _options(*EFFORT_FLAG_NAMES),
+        },
+        {
+            "__typename": "IssueFieldSingleSelect",
+            "id": "f-effort",
+            "name": "Effort",
+            "options": _options("High", "Medium", "Low"),
         },
         {"__typename": "IssueFieldDate", "name": "Start date"},
     ]
@@ -59,7 +72,10 @@ def test_org_fields_reads_field_and_option_ids(monkeypatch: pytest.MonkeyPatch) 
     assert found.band_options["Urgent"] == "opt-Urgent"
 
 
-@pytest.mark.parametrize("missing", ["Priority flags", "Times seen", "Priority"])
+@pytest.mark.parametrize(
+    "missing",
+    ["Priority flags", "Times seen", "Priority", "Est lines", "Effort flags", "Effort"],
+)
 def test_missing_field_fails_naming_it(
     monkeypatch: pytest.MonkeyPatch, missing: str
 ) -> None:
@@ -97,6 +113,7 @@ def _issue(monkeypatch: pytest.MonkeyPatch, **overrides: Any) -> None:
         "issueDependenciesSummary": {"blocking": 0},
         "closedByPullRequestsReferences": {"totalCount": 0},
         "issueFieldValues": {"nodes": []},
+        "subIssues": {"nodes": []},
         **overrides,
     }
 
@@ -191,6 +208,7 @@ class _Github:
             "issueDependenciesSummary": {"blocking": 0},
             "closedByPullRequestsReferences": {"totalCount": 0},
             "issueFieldValues": {"nodes": self.issue.get("values", [])},
+            "subIssues": {"nodes": self.issue.get("subs", [])},
         }
         return {"repository": {"issue": state}}
 
@@ -211,6 +229,95 @@ def test_rescore_writes_flags_and_band_in_one_mutation(
         },
         {"fieldId": "f-priority", "singleSelectOptionId": "opt-High"},
     ]
+
+
+def _sub(state: str, effort: str | None) -> dict[str, Any]:
+    values = [
+        {
+            "__typename": "IssueFieldSingleSelectValue",
+            "field": {"name": "Effort"},
+            "name": effort,
+        }
+    ]
+    return {"state": state, "issueFieldValues": {"nodes": values if effort else []}}
+
+
+def test_issue_state_reads_effort_inputs_and_open_sub_issue_efforts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    values = [
+        {
+            "__typename": "IssueFieldNumberValue",
+            "field": {"name": "Est lines"},
+            "value": 250,
+        },
+        {
+            "__typename": "IssueFieldMultiSelectValue",
+            "field": {"name": "Effort flags"},
+            "options": [{"name": "Agent only"}],
+        },
+        {
+            "__typename": "IssueFieldSingleSelectValue",
+            "field": {"name": "Effort"},
+            "name": "Medium",
+        },
+    ]
+    subs = [_sub("OPEN", "High"), _sub("CLOSED", "High"), _sub("OPEN", None)]
+    _issue(
+        monkeypatch,
+        issueFieldValues={"nodes": values},
+        subIssues={"nodes": subs},
+    )
+    state = fields.issue_state("acme/repo", 7)
+    assert state.effort == "Medium"
+    assert state.facts.lines == 250
+    assert state.facts.effort_flags == frozenset({"Agent only"})
+    assert state.facts.sub_efforts == ("High",)
+
+
+def test_rescore_writes_effort_inputs_and_band(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    github = _Github(monkeypatch)
+    fields.rescore(
+        "acme/repo",
+        7,
+        effort=fields.EffortInputs(500, frozenset({"Agent only"})),
+    )
+    assert github.mutations[0][1]["v"][1:] == [
+        {"fieldId": "f-lines", "numberValue": 500},
+        {"fieldId": "f-eflags", "multiSelectOptionIds": ["opt-Agent only"]},
+        {"fieldId": "f-effort", "singleSelectOptionId": "opt-High"},
+    ]
+
+
+def test_rescore_keeps_effort_of_an_issue_without_effort_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    github = _Github(monkeypatch)
+    fields.rescore("acme/repo", 7, times_seen=1)
+    written = [v["fieldId"] for _, m in github.mutations for v in m["v"]]
+    assert written == ["f-priority"]
+
+
+def test_rescore_parent_takes_highest_open_sub_issue_effort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    github = _Github(monkeypatch, subs=[_sub("OPEN", "Low"), _sub("OPEN", "Medium")])
+    fields.rescore("acme/repo", 7)
+    assert github.mutations[0][1]["v"][1:] == [
+        {"fieldId": "f-effort", "singleSelectOptionId": "opt-Medium"}
+    ]
+
+
+def test_rescore_effort_flags_without_lines_fail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _Github(monkeypatch)
+    with pytest.raises(ValueError, match="--lines"):
+        fields.rescore(
+            "acme/repo", 7, effort=fields.EffortInputs(None, frozenset({"Agent only"}))
+        )
 
 
 def test_rescore_writes_nothing_when_nothing_changed(
@@ -255,7 +362,9 @@ def test_create_issue_sends_issue_fields_type_and_labels(
     github = _Github(monkeypatch)
     url, result = fields.create_issue(
         "acme/repo",
-        fields.NewIssue("Title", "Body", "Bug", ["idea"], frozenset({"Harm"}), None),
+        fields.NewIssue(
+            "Title", "Body", "Bug", ["idea"], frozenset({"Harm"}), None, 50
+        ),
     )
     assert (url, result.band) == ("https://x/9", "Urgent")
     sent = github.mutations[0][1]["input"]
@@ -264,4 +373,6 @@ def test_create_issue_sends_issue_fields_type_and_labels(
     assert sent["issueFields"] == [
         {"fieldId": "f-flags", "multiSelectOptionIds": ["opt-Harm"]},
         {"fieldId": "f-priority", "singleSelectOptionId": "opt-Urgent"},
+        {"fieldId": "f-lines", "numberValue": 50},
+        {"fieldId": "f-effort", "singleSelectOptionId": "opt-Low"},
     ]

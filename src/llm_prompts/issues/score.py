@@ -1,4 +1,4 @@
-"""The issue priority score. This module holds every weight."""
+"""The issue priority and effort scores. This module holds every weight."""
 
 from __future__ import annotations
 
@@ -42,6 +42,23 @@ EXTRA_KIND = 10
 SEEN_STEP, SEEN_MAX = 0.1, 2.0
 BLOCK_STEP, BLOCK_MAX, EXTERNAL, OPEN_PR = 10, 30, 20, 20
 BANDS = (("Urgent", 0.8), ("High", 0.5), ("Medium", 0.25), ("Low", 0.0))
+EFFORT_FLAGS = (
+    Flag("Several areas", 1, "The change spans several parts of the code."),
+    Flag("Design first", 1, "It needs a design decision before the code."),
+    Flag("Open design", 3, "The design is still open, so the size is unknown."),
+    Flag(
+        "Agent only",
+        0,
+        "No step needs the user: no open choice, no review only the user may give"
+        " (review:human or review:other-human), no secret, no UI or login step,"
+        " and no device or account the agent lacks.",
+    ),
+)
+EFFORT_FLAG_NAMES = tuple(flag.name for flag in EFFORT_FLAGS)
+OPEN_DESIGN = "Open design"
+LINE_STEPS = ((100, 0), (400, 1))
+LINES_OVER = 3
+EFFORT_BANDS = (("High", 3), ("Medium", 1), ("Low", 0))
 
 
 @dataclass(frozen=True)
@@ -53,6 +70,9 @@ class Facts:
     blocking_open: int = 0
     external: bool = False
     open_pr: bool = False
+    lines: int | None = None
+    effort_flags: frozenset[str] = frozenset()
+    sub_efforts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -97,6 +117,26 @@ def score(facts: Facts) -> Score:
     return Score(raw, normalised, band(normalised))
 
 
+def effort(facts: Facts) -> str:
+    """Return the Effort band: the highest open sub-issue band, else the size points.
+
+    Raises:
+        ValueError: When a flag is unknown or Est lines is missing without Open design.
+    """
+    unknown = facts.effort_flags - set(EFFORT_FLAG_NAMES)
+    if unknown:
+        raise ValueError(f"Unknown effort flags: {', '.join(sorted(unknown))}")
+    if facts.sub_efforts:
+        names = [name for name, _ in EFFORT_BANDS]
+        return min(facts.sub_efforts, key=names.index)
+    if facts.lines is None and OPEN_DESIGN not in facts.effort_flags:
+        raise ValueError(f'Give --lines unless the effort flag "{OPEN_DESIGN}" is set.')
+    points = sum(f.weight for f in EFFORT_FLAGS if f.name in facts.effort_flags)
+    if facts.lines is not None:
+        points += next((p for cap, p in LINE_STEPS if facts.lines <= cap), LINES_OVER)
+    return next(name for name, floor in EFFORT_BANDS if points >= floor)
+
+
 START, END = "<!-- priority-rules:start -->", "<!-- priority-rules:end -->"
 
 
@@ -113,7 +153,26 @@ def rules_table() -> str:
         f"An external reporter adds {EXTERNAL}. An open linked PR adds {OPEN_PR}.",
         f"The score over 100, capped at 1, picks the band: {bands}, else Low.",
     ]
-    return "\n".join([*rows, "", *notes])
+    effort_rows = ["| Effort flag | Effect |", "| --- | --- |"]
+    effort_rows += [
+        f"| {f.name} | Adds {f.weight:g}. {f.definition} |" for f in EFFORT_FLAGS
+    ]
+    low, mid, high = (floor for _, floor in reversed(EFFORT_BANDS))
+    (small, _), (medium, _) = LINE_STEPS
+    effort_notes = [
+        (
+            f"Est lines is the expected changed lines over all PRs. Up to {small}"
+            f" adds {LINE_STEPS[0][1]}, up to {medium} adds {LINE_STEPS[1][1]},"
+            f" over {medium} adds {LINES_OVER}."
+            f" Est lines is required unless {OPEN_DESIGN} is set."
+        ),
+        (
+            f"The points pick the Effort: {low} is Low, {mid} to {high - 1} is"
+            f" Medium, {high} or more is High. A parent issue takes the highest"
+            " Effort of its open sub-issues."
+        ),
+    ]
+    return "\n".join([*rows, "", *notes, "", *effort_rows, "", *effort_notes])
 
 
 def block() -> str:
