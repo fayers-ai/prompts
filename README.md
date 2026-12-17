@@ -279,7 +279,7 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |27, 46, 52, 80 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2245 |       90 |     96% |304, 681, 813, 827, 831-832, 1129-1130, 1252, 1416-1418, 1470, 1473-1475, 1490, 1518, 1753, 1762-1764, 1806, 1818, 1830, 2115, 2130-2131, 2234-2235, 2309-2311, 2353, 2753, 2810, 3129-3131, 3215, 3218, 3376-3380, 3399-3406, 3454, 3551, 3564, 3579, 3591, 3743-3744, 3746-3747, 3790, 3794, 3919, 4189, 4241-4242, 4451, 4455-4462, 4510, 4515, 4687, 4847, 4912, 4921, 4941-4942, 5048-5050, 5197, 5284, 5286, 5742, 5746, 5762 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2185 |       90 |     96% |305, 682, 814, 828, 832-833, 1130-1131, 1253, 1417-1419, 1471, 1474-1476, 1491, 1519, 1754, 1763-1765, 1807, 1819, 1831, 2116, 2131-2132, 2235-2236, 2310-2312, 2354, 2754, 2811, 3130-3132, 3216, 3219, 3377-3381, 3400-3407, 3455, 3552, 3565, 3580, 3592, 3744-3745, 3747-3748, 3791, 3795, 3920, 4091, 4143-4144, 4353, 4357-4364, 4412, 4417, 4589, 4749, 4814, 4823, 4843-4844, 4950-4952, 5099, 5186, 5188, 5644, 5648, 5664 |
 | src/llm\_prompts/install/agent/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/agent/kiro.py                                   |       34 |       12 |     65% |     25-39 |
 | src/llm\_prompts/install/agent/variants.py                               |      128 |        1 |     99% |       177 |
@@ -289,6 +289,7 @@
 | src/llm\_prompts/install/overlay\_memo.py                                |       11 |        0 |    100% |           |
 | src/llm\_prompts/install/permissions.py                                  |       92 |        0 |    100% |           |
 | src/llm\_prompts/install/pi/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
+| src/llm\_prompts/install/pi/curl\_migration.py                           |       76 |        0 |    100% |           |
 | src/llm\_prompts/install/pi/extensions.py                                |       43 |        4 |     91% | 42-49, 62 |
 | src/llm\_prompts/install/pi/mcp.py                                       |       40 |        0 |    100% |           |
 | src/llm\_prompts/install/pi/permissions.py                               |       66 |        2 |     97% |  100, 132 |
@@ -666,7 +667,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66853** | **1660** | **98%** |           |
+| **TOTAL**                                                                | **66869** | **1660** | **98%** |           |
 
 
 ## Setup coverage badge
