@@ -17,7 +17,6 @@
   "src/llm_prompts/github/pr.py": 2,
   "src/llm_prompts/guards/full_read.py": 1,
   "src/llm_prompts/guards/gate.py": 4,
-  "src/llm_prompts/guards/shell_rules.py": 1,
   "src/llm_prompts/hooks/reinstall.py": 1,
   "src/llm_prompts/hooks/skill_injection.py": 1,
   "src/llm_prompts/hooks/update/notice.py": 1,
