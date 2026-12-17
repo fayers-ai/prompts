@@ -17,10 +17,10 @@ from jinja2 import TemplateSyntaxError
 
 from fai_core import FrontendCapability
 from llm_prompts import frontends, install
+from llm_prompts.render.placeholder.unreplaced import find_unreplaced_variables
 from llm_prompts.render.template import (
     _JINJA_ENV,
     _read_text,
-    find_unreplaced_variables,
     load_vars,
     substitute_variables,
 )
