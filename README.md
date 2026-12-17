@@ -111,7 +111,7 @@
 | src/llm\_prompts/eta/actuals.py                                          |       18 |        0 |    100% |           |
 | src/llm\_prompts/eta/report.py                                           |       32 |        1 |     97% |        20 |
 | src/llm\_prompts/eta/table.py                                            |       73 |        2 |     97% |  115, 120 |
-| src/llm\_prompts/frontends.py                                            |       14 |        0 |    100% |           |
+| src/llm\_prompts/frontends.py                                            |       12 |        0 |    100% |           |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
@@ -208,7 +208,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       29 |     75% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262, 264 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -241,7 +241,7 @@
 | src/llm\_prompts/guards/session/ecosystem.py                             |       49 |        1 |     98% |        38 |
 | src/llm\_prompts/guards/session/plan\_handoff.py                         |       53 |       14 |     74% |112-122, 147-153, 159, 161 |
 | src/llm\_prompts/guards/session/session\_context.py                      |       21 |        0 |    100% |           |
-| src/llm\_prompts/guards/session/startup\_blocks.py                       |       72 |        1 |     99% |       129 |
+| src/llm\_prompts/guards/session/startup\_blocks.py                       |       65 |        1 |     98% |       111 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/shell/external\_repo.py                          |      197 |        6 |     97% |105, 140, 176, 364, 441-442 |
 | src/llm\_prompts/guards/shell/function\_calls.py                         |       29 |        2 |     93% |    51, 80 |
@@ -469,7 +469,7 @@
 | tests/guards/session/test\_ecosystem.py                                  |      113 |        0 |    100% |           |
 | tests/guards/session/test\_plan\_handoff.py                              |       46 |        0 |    100% |           |
 | tests/guards/session/test\_session\_context.py                           |       48 |        0 |    100% |           |
-| tests/guards/session/test\_startup\_blocks.py                            |      144 |        0 |    100% |           |
+| tests/guards/session/test\_startup\_blocks.py                            |      135 |        0 |    100% |           |
 | tests/guards/shell/test\_command\_rules.py                               |       94 |        0 |    100% |           |
 | tests/guards/shell/test\_command\_rules\_ship.py                         |        6 |        0 |    100% |           |
 | tests/guards/shell/test\_shell\_guards.py                                |      250 |        6 |     98% |124-129, 133, 141 |
@@ -564,7 +564,7 @@
 | tests/test\_filter\_findings\_script.py                                  |      121 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
 | tests/test\_fork\_limits.py                                              |      141 |        0 |    100% |           |
-| tests/test\_frontends.py                                                 |       29 |        0 |    100% |           |
+| tests/test\_frontends.py                                                 |       27 |        0 |    100% |           |
 | tests/test\_full\_read.py                                                |      196 |        0 |    100% |           |
 | tests/test\_git\_graceful.py                                             |       57 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
@@ -658,7 +658,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66374** | **1656** | **98%** |           |
+| **TOTAL**                                                                | **66354** | **1657** | **98%** |           |
 
 
 ## Setup coverage badge
