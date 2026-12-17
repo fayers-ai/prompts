@@ -19,6 +19,7 @@ from cline_hooks.handlers.search_scope import effective_cwd
 from ..hooks.skill_injection import _skill_block
 from ..render.manifest import read_manifest
 from .gate import GatePlugin, guards_active
+from .shell.reader_args import SEARCHERS, edits_in_place, file_args, shows_no_content
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -45,13 +46,6 @@ _SHELL_READERS = frozenset(
         "cut",
     }
 )
-_SEARCHERS = frozenset({"grep", "rg"})
-_PATTERN_READERS = _SEARCHERS | {"sed", "awk"}
-_PATTERN_FLAGS = frozenset({"-e", "-f", "--regexp", "--file", "--expression"})
-_NO_CONTENT_FLAGS = frozenset(
-    {"--files-with-matches", "--files-without-match", "--count", "--quiet"}
-)
-_NO_CONTENT_LETTERS = {"grep": frozenset("lLcq"), "rg": frozenset("lcq")}
 _AGENT_ROOTS = frozenset(
     {".pi", ".claude", ".clinerules", ".codex", ".kiro", ".gemini", ".agents"}
 )
@@ -118,7 +112,7 @@ def _needs_full_read(cmd: ParsedCommand, path: Path, full: list[str], cwd: str) 
     return (
         str(path) not in full
         and _is_guarded(path)
-        and not (cmd.name in _SEARCHERS and _is_loaded(path, cwd))
+        and not (cmd.name in SEARCHERS and _is_loaded(path, cwd))
     )
 
 
@@ -211,11 +205,11 @@ def _named_paths(
     """Yield each file a shell reader names, with its command."""
     for index, cmd in enumerate(commands):
         if cmd.name not in _SHELL_READERS or (
-            cmd.name in _SEARCHERS and _shows_no_content(cmd.name, cmd.flags)
+            cmd.name in SEARCHERS and shows_no_content(cmd.name, cmd.flags)
         ):
             continue
         base = effective_cwd(commands, index, cwd)
-        for arg in [*_file_args(cmd), *cmd.redirect_inputs]:
+        for arg in [*file_args(cmd), *cmd.redirect_inputs]:
             for path in _expand(arg, base):
                 yield cmd, path
 
@@ -299,12 +293,6 @@ def _is_lone_full_cat(
     return _within_caps(*(path for arg in cat.args for path in _expand(arg, base)))
 
 
-def _file_args(cmd: ParsedCommand) -> list[str]:
-    """Return the arguments that name files, leaving out a leading pattern or script."""
-    skips_pattern = cmd.name in _PATTERN_READERS and not _PATTERN_FLAGS & {*cmd.flags}
-    return cmd.args[1:] if skips_pattern else cmd.args
-
-
 def _swappable(
     cmd: ParsedCommand,
     path: Path,
@@ -314,9 +302,9 @@ def _swappable(
     """Report a partial read of one whole file that `cat` can replace without changing the rest of the line."""
     return not (
         cmd.name == "cat"
-        or cmd.name in _SEARCHERS
-        or len(_file_args(cmd)) != 1
-        or (cmd.name == "sed" and _edits_in_place(cmd.flags))
+        or cmd.name in SEARCHERS
+        or len(file_args(cmd)) != 1
+        or (cmd.name == "sed" and edits_in_place(cmd.flags))
         or not _within_caps(path)
         or cmd.redirect_inputs
         or cmd.redirect_outputs
@@ -325,15 +313,6 @@ def _swappable(
         or not cmd.args
         or glob.has_magic(cmd.args[-1])
         or Path(cmd.args[-1]).name != path.name
-    )
-
-
-def _edits_in_place(flags: list[str]) -> bool:
-    """Report sed options that write the file instead of printing it."""
-    return any(
-        flag.startswith("--in-place")
-        or (flag[:1] == "-" and flag[1:2] != "-" and "i" in flag[1:])
-        for flag in flags
     )
 
 
@@ -360,19 +339,6 @@ def _rewrite_as_full_reads(
     for start, end, text in sorted(spans, reverse=True):
         command = command[:start] + text + command[end:]
     return command
-
-
-def _shows_no_content(name: str, flags: list[str]) -> bool:
-    """Report grep or rg options that print only file names, counts or nothing."""
-    return any(
-        flag in _NO_CONTENT_FLAGS
-        or (
-            flag[:1] == "-"
-            and flag[1:2] != "-"
-            and _NO_CONTENT_LETTERS[name] & {*flag[1:]}
-        )
-        for flag in flags
-    )
 
 
 def _credit_write(task_id: str, path: Path) -> None:
