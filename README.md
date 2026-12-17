@@ -239,6 +239,7 @@
 | src/llm\_prompts/guards/session/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/session/context\_usage.py                        |      144 |       10 |     93% |192-193, 226, 232-236, 259, 326 |
 | src/llm\_prompts/guards/session/ecosystem.py                             |       49 |        1 |     98% |        38 |
+| src/llm\_prompts/guards/session/handoff\_ack.py                          |      132 |        4 |     97% |64, 69-70, 228 |
 | src/llm\_prompts/guards/session/plan\_handoff.py                         |       53 |       14 |     74% |112-122, 147-153, 159, 161 |
 | src/llm\_prompts/guards/session/session\_context.py                      |       21 |        0 |    100% |           |
 | src/llm\_prompts/guards/session/startup\_blocks.py                       |       65 |        1 |     98% |       111 |
@@ -467,6 +468,7 @@
 | tests/guards/primary/test\_reset.py                                      |       51 |        0 |    100% |           |
 | tests/guards/session/test\_context\_usage.py                             |      116 |        0 |    100% |           |
 | tests/guards/session/test\_ecosystem.py                                  |      113 |        0 |    100% |           |
+| tests/guards/session/test\_handoff\_ack.py                               |      304 |        0 |    100% |           |
 | tests/guards/session/test\_plan\_handoff.py                              |       46 |        0 |    100% |           |
 | tests/guards/session/test\_session\_context.py                           |       48 |        0 |    100% |           |
 | tests/guards/session/test\_startup\_blocks.py                            |      135 |        0 |    100% |           |
@@ -658,7 +660,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66354** | **1657** | **98%** |           |
+| **TOTAL**                                                                | **66790** | **1661** | **98%** |           |
 
 
 ## Setup coverage badge
