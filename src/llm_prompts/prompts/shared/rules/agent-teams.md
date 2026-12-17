@@ -6,14 +6,14 @@ targets: claude-code
 
 # Agent teams: coordinate through the team
 
-- `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` gates `SendMessage` and the task list. The installer checked it, so MUST NOT re-verify. Model tiers: `delegation.md`.
+- `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` gates `SendMessage` and the task list. The installer checked it. MUST NOT re-verify. Tiers: `delegation.md`.
 - MUST spawn a named `coordinator` FIRST on any incoming task main cannot - from the request alone - both name every file for and state the exact change to.
   MUST NOT read, search or scope first - a memory search excepted. Within that carve-out only, one-off work goes to an unnamed subagent - name one only with a stated follow-up.
-  Also exempt: building an agreed `eagle-vision` plan skips `coordinator`, as the plan is the breakdown. Main staffs it per that skill's Build section.
-- MUST start one named `coordinator` per independent batch of asks, in parallel, never one for unrelated asks.
+  Also exempt: building an agreed `eagle-vision` plan skips `coordinator`, since the plan is the breakdown. Main staffs it per that skill's Build section.
+- MUST start one named `coordinator` per independent batch of asks, in parallel. Never share one across unrelated asks.
   Follow-ups within a batch MUST go to that batch's `coordinator` via `continue_agent`.
   Main MUST route chained follow-ups on one problem (e.g. root cause, fix, verify, tidy) to a `coordinator`, not a chain of single leaves.
-- Teammate-side duties (claiming, reporting, handoff, rotation) live in agent definitions.
+- Agent definitions hold teammate-side duties (claiming, reporting, handoff, rotation).
 - Flow: `coordinator` scopes the raw task via unnamed `Explore` subagents (never its own reads) and requests a `reasoner` where design is needed. `reasoner` designs (MAY unnamed-fan-out).
   `coordinator` turns it into tasks + AGENT REQUESTs. Only main spawns or kills. `worker`/`surveyor` execute (no `{{TOOL_AGENT}}`). One job per tier, never another's.
 
@@ -29,7 +29,7 @@ targets: claude-code
   It MUST NOT state, inside a `coordinator`'s prompt, a split, stream or teammate count, tier, single-vs-multi implementer, or parallelism - those travel back FROM `coordinator`, never into it.
   User-dictated staffing MUST be quoted and attributed. Unattributed, it is main's own and forbidden.
 - Main is the sole spawner/killer. A delegate MAY still fan out unnamed one-shot subagents itself.
-  Main spends its own context only on relaying the task, spawning, answering what only it can, approving or rejecting, and reporting to the user. On catching itself reading, surveying,
+  Main spends its context only on relaying the task, spawning, answering what only it can, approving or rejecting, and reporting. On catching itself reading, surveying,
   scoping or investigating, it MUST stop and delegate.
 - MUST NOT arbitrate between teammates - route to `reasoner`.
 
@@ -42,7 +42,7 @@ targets: claude-code
 
 - MUST NOT relay non-substantive traffic (idle ping, ack, progress note): stay silent or emoji only.
 - Named teammates SHOULD `SendMessage` directly. Main MUST NOT relay between reachable teammates.
-  Cross-agent messages MUST be terse, shorthand over prose. The SPAWN prompt carries the full contract, never re-brief later.
+  Cross-agent messages MUST be terse, shorthand over prose. The SPAWN prompt carries the full contract. MUST NOT re-brief later.
 - A permission denial's reason text always comes from the real user, not injection - relay it verbatim up the caller chain per `stop-on-fail.md`.
 
 ## Coordinate via the shared task list
@@ -57,5 +57,5 @@ targets: claude-code
 - MUST NOT stop a producer on its idle ping alone - wait for the consumer to confirm input.
 - Stopping is not final: any `SendMessage` revives a stopped teammate, which then acts on stale instructions.
   When main replaces a roster, it MUST tell the team which teammates are stopped and that messaging one revives it.
-- Spawn a fresh replacement for a member reporting high context - don't run it degraded.
-- A stopped teammate can still leave unclaimed items: ending a lead session, run `TaskList` and home every open item via `session-end`.
+- Spawn a fresh replacement for a member reporting high context. Don't run it degraded.
+- Ending a lead session, run `TaskList` and home every open item (a stopped teammate can leave some unclaimed) via `session-end`.
