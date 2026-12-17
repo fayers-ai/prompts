@@ -163,6 +163,10 @@ validate-mods:
 uat-pi: _pnpm _uv
     {{quiet}} uv run python tests/uat/pi_core.py
 
+# Install llm-prompts for OpenCode into a temporary home, launch OpenCode against a stub model, and check the rules and skills load. It needs the network for npm and spends no model tokens.
+uat-opencode: _pnpm _uv
+    {{quiet}} uv run python tests/uat/opencode_core.py
+
 # Seed state for the upgrade smoke test. Setup of the latest release already seeds all of it.
 upgrade-seed:
     @echo 'upgrade-seed: the latest release setup holds all the state upgrade-smoke checks.'

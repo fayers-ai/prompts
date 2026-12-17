@@ -382,6 +382,7 @@ ignore = [
 "tests/test_uninstall.py" = ["unsorted-imports", "typing-only-standard-library-import", "typing-only-third-party-import", "line-too-long"]
 "tests/support/run/quiet_run.py" = ["implicit-namespace-package"]
 "tests/uat/pi_core.py" = ["print"]
+"tests/uat/opencode_core.py" = ["print"]
 "tests/slot/run_slot.py" = ["implicit-namespace-package", "undocumented-public-function", "line-too-long"]
 "tests/slot/test_run_slot.py" = ["line-too-long", "start-process-with-partial-path", "any-type"]
 "tests/test_worker_share.py" = ["unsorted-imports", "typing-only-standard-library-import", "pytest-fixture-autouse", "pytest-composite-assertion"]
