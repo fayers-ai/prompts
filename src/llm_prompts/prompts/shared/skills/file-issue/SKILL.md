@@ -20,7 +20,7 @@ description: File an issue in a repo's tracker, with or without the user's appro
   else `--label bug` or `--label enhancement` only if the repo has it (`gh label list -R <owner/name>`).
 - On GitHub, MUST follow the `llm-prompts` skill's `issue-rules.md` part before filing (content, parent search).
 - After filing on GitHub, MUST do these steps in order, with the commands in `issue-rules.md`:
-  1. Set `Priority`.
+  1. Set `Priority` per `## Priority`.
   2. Set `Effort`.
   3. Set the status `Backlog`.
   4. Link the parent as a sub-issue.
@@ -28,3 +28,17 @@ description: File an issue in a repo's tracker, with or without the user's appro
   Pass each node id as a literal `-f` field, not a shell variable.
 - MUST report the issue URL and the Priority, Effort and status values set.
 - Filing MUST NOT push, open a PR, or comment on other issues.
+
+## Priority
+
+- The `Priority` field's options rank from highest to lowest in their listed order, such as `Urgent`, `High`, `Medium` and `Low`.
+  Map the four levels below onto those options by position.
+- The contribution flow is the flow that gets a change merged: review, CI and merge.
+- MUST set `Priority` to the first level whose test holds:
+  1. It stops user sessions working, or stops a user-facing feature working.
+  2. It makes user sessions cost more, slows the contribution flow, or uses too many resources, such as CI time.
+  3. Another bugfix, or a user-facing new feature.
+  4. An idea not yet agreed as work, or another change no user sees, such as a refactor.
+- MUST raise it one level when the user reports it again or is frustrated by it.
+- MUST NOT lower it because the fix is small.
+- On a new report for an open issue, MUST check its `Priority` again.
