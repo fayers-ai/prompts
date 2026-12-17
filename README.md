@@ -160,13 +160,14 @@
 | src/llm\_prompts/github/contribute/sync\_push.py                         |       65 |        2 |     97% |   43, 126 |
 | src/llm\_prompts/github/contribute/tips.py                               |      130 |        7 |     95% |89, 152, 166-175, 208-209, 222 |
 | src/llm\_prompts/github/contribute/update.py                             |      198 |        2 |     99% |   277-278 |
-| src/llm\_prompts/github/pr.py                                            |      189 |        9 |     95% |110-126, 153, 394-395 |
+| src/llm\_prompts/github/pr.py                                            |      181 |        9 |     95% |92-108, 135, 376-377 |
 | src/llm\_prompts/github/pr\_title.py                                     |       29 |        2 |     93% |     57-58 |
 | src/llm\_prompts/github/read\_cache.py                                   |       26 |        2 |     92% |     51-52 |
 | src/llm\_prompts/github/ready\_wait.py                                   |       79 |        2 |     97% |   145-146 |
 | src/llm\_prompts/github/review/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/review/brief.py                                  |       17 |        0 |    100% |           |
 | src/llm\_prompts/github/review/context.py                                |       24 |        2 |     92% |     28-29 |
+| src/llm\_prompts/github/review/verdict.py                                |       10 |        0 |    100% |           |
 | src/llm\_prompts/github/state/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/state/foreign.py                                 |       15 |        0 |    100% |           |
 | src/llm\_prompts/github/state/pull\_requests.py                          |       28 |        1 |     96% |        43 |
@@ -208,7 +209,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       29 |     75% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262, 264 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -668,7 +669,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66882** | **1659** | **98%** |           |
+| **TOTAL**                                                                | **66884** | **1660** | **98%** |           |
 
 
 ## Setup coverage badge
