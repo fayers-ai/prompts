@@ -3,8 +3,8 @@
 // Env: PI_CONTEXT_CHILD (set in a delegate, which cannot reload)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { sendContinue } from "./pi-context/continue.ts";
-import { forkRegistry, thousands } from "./pi-context/registry.ts";
+import { sendContinue } from "../pi-context/continue.ts";
+import { forkRegistry, thousands } from "../pi-context/registry.ts";
 
 export const CONTINUE_MESSAGE = "Reload finished. Continue the task. If nothing is open, end the turn with no reply text.";
 const MANAGED_MESSAGE = "A delegate cannot reload. Report the change to your lead instead.";

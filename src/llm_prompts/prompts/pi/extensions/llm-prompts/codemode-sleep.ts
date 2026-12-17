@@ -2,7 +2,7 @@
 import { setTimeout } from "node:timers/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { recordMainTools } from "./pi-context/registry.ts";
+import { recordMainTools } from "../pi-context/registry.ts";
 
 const MAX_SLEEP_MS = 600_000;
 

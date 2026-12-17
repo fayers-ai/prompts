@@ -3,7 +3,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { SHADOW_TOOLS } from "../../codemode-error-header.ts";
-import { WAIT_UNTIL } from "../../codemode-wait-until.ts";
+import { WAIT_UNTIL } from "../../llm-prompts/codemode-wait-until.ts";
 
 const END_TURN = "end your turn instead of polling, because each member's result arrives as a message";
 const QUOTED_TEXT = /"(?:[^"\\]|\\.)*"|'[^']*'|`(?:[^`\\]|\\.)*`/g;

@@ -1198,8 +1198,6 @@ _KEPT_EXTENSIONS = {
     "pi/extensions": (
         "checkpoint.ts",
         "codemode-error-header.ts",
-        "codemode-sleep.ts",
-        "codemode-wait-until.ts",
         "compact-now.ts",
         "core",
         "llm-prompts",

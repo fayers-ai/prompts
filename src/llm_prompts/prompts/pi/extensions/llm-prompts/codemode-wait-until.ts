@@ -1,6 +1,6 @@
 // Defines waitUntil(check, { intervalMs, timeoutMs }) at the top of each codemode script; it polls check with tools.sleep until check returns a truthy value.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { prependToScript } from "./codemode-error-header.ts";
+import { prependToScript } from "../codemode-error-header.ts";
 
 const MAX_SLEEP_MS = 600_000;
 export const WAIT_UNTIL =

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { loadExtension } from "./helpers.ts";
 
-const ext = await loadExtension("codemode-wait-until");
+const ext = await loadExtension("llm-prompts/codemode-wait-until");
 const run = async (body: string, options = "") => {
 	const input = { code: `${options}${body}` };
 	await ext.fire("tool_call", { toolName: "codemode", input });
