@@ -3,7 +3,7 @@ import { makeLanding } from '../../core/landing.js'
 import { etaText, saveProgress, startEta } from './eta.js'
 
 const FORK_DESCRIPTION =
-  'Run a task in a background agent. A reader works in this repository and may not edit files. A writer works in its own git worktree, and when its turn ends its commits land on this checkout by fast-forward, one landing at a time. A team is a writer that forks readers and writers as its members, and it reports once they finish. Only the main session and a team may fork. The result arrives as a note.'
+  'Run a task in a background agent. A reader works in this repository and may not edit files. A writer works in its own git worktree, and when its turn ends its commits land on this checkout by fast-forward, one landing at a time. A team is a writer that forks readers and writers as its members, and it reports once they finish. Only the main session and a team may fork. The answer arrives as a message from the agent. A note follows with a writer\'s landing result, a failure or an abort, and a team\'s stopped members.'
 
 const FORK_RESUME_DESCRIPTION =
   "Send a new task to a running fork. A writer whose work landed gets its worktree back on its branch from this checkout's HEAD, and its next commits land too."
@@ -125,7 +125,7 @@ async function report($, agent, text) {
   await postNote($, text)
 }
 
-/** Reports a fork's answer once its turn ends, after landing a writer's commits. A team waits until its members finish, and a team that aborts stops its running members. */
+/** Reports a fork's end once its turn ends, after landing a writer's commits. Claude Code sends the answer itself, so a note names only the outcome. A team waits until its members finish, and a team that aborts stops its running members. */
 export async function landTurn($, e) {
   const agent = forkOf(e.agentId)
   if (!agent) return
@@ -139,7 +139,7 @@ export async function landTurn($, e) {
     await $.tool.call({ tool: 'TaskStop', task_id: member.agentId }).catch(() => undefined)
   }
   const stopped = running.length ? `\n\nstopped ${running.map(([, { name }]) => name).join(', ')}` : ''
-  if (agent.role === 'reader') return report($, agent, `fork ${agent.name} ${e.isAborted ? `failed: ${e.reason}` : `done: ${e.answer ?? ''}`}`)
+  if (agent.role === 'reader') return report($, agent, `fork ${agent.name} ${e.isAborted ? `failed: ${e.reason}` : 'done'}`)
   const fork = forks.get(e.agentId)
   if (!fork) return
   forks.delete(e.agentId)
@@ -150,7 +150,7 @@ export async function landTurn($, e) {
   queues.set(fork.tree.repo, landing.catch(() => undefined))
   const result = await landing.catch((error) => ({ state: 'escalated', reason: error.message }))
   const text = result.state === 'landed' ? `fork ${fork.name} landed${result.sha ? ` ${result.sha}` : ''}${result.note ? `: ${result.note}` : ''}` : `fork ${fork.name} escalated: ${result.reason}`
-  await report($, agent, `${e.answer ? `${text}\n\n${e.answer}` : text}${stopped}`)
+  await report($, agent, `${text}${stopped}`)
 }
 
 const readerMayNot = (tool) => READER_DENIED.includes(tool) || (tool.startsWith('mcp__') && /write/i.test(tool.split('__').slice(2).join('__')))
