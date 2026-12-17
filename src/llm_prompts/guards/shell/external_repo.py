@@ -198,7 +198,10 @@ def _graphql_block(
             for node_id in node_ids or []
             if gh_calls.node_repo(node_id) is None
         ]
-        unresolved = ", ".join(names) or "a node ID in an `--input` or `@file` field"
+        hidden = "a node ID in an `--input` or `@file` field"
+        unresolved = ", ".join(names) or (
+            hidden if node_ids is None else "a target node ID in the call"
+        )
         return _UNRESOLVED_MESSAGE.format(unresolved=unresolved)
     foreign = next((repo for repo in repos if repo and not _own(repo)), None)
     return _MESSAGE.format(repo=foreign) if foreign else None

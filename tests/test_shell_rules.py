@@ -632,6 +632,28 @@ class TestExternalRepoWrites:
         )
         assert not (result and result.block)
 
+    @pytest.mark.parametrize(("login", "blocked"), [("mine", False), ("acme", True)])
+    def test_graphql_mutation_reads_an_organization_node_login(
+        self, monkeypatch: pytest.MonkeyPatch, login: str, blocked: bool
+    ) -> None:
+        def gh(args: list[str], **_k: object) -> subprocess.CompletedProcess[str]:
+            # Only an Organization fragment on the node resolves the org's login.
+            out = f"{login}/*" if "...on Organization{" in args[4] else "Organization"
+            return subprocess.CompletedProcess([], 0, f"{out}\n")
+
+        monkeypatch.setattr(subprocess, "run", gh)
+        result = corrected(
+            "gh api graphql -f owner=O_kgDOabcdef12 -f query='mutation($owner:ID!){createIssueField(input:{ownerId:$owner,name:\"x\",dataType:NUMBER}){clientMutationId}}'"
+        )
+        assert bool(result and result.block) is blocked
+
+    def test_unresolved_graphql_target_does_not_name_input_when_unused(self) -> None:
+        result = corrected(
+            "gh api graphql -f query='mutation{createIssueField(input:{ownerId:\"x\"}){clientMutationId}}'"
+        )
+        assert result and result.block
+        assert "--input" not in result.block
+
     @pytest.mark.parametrize(
         ("stdout", "repo"),
         [("mine/prompts\n", "mine/prompts"), ("PlanningStatus\n", ""), ("", None)],
