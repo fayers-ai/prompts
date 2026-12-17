@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, test } from "vitest";
 import { loadExtension } from "./helpers.ts";
-import { MESSAGE_TYPES } from "../../src/llm_prompts/prompts/pi/extensions/long-links.ts";
+import { MESSAGE_TYPES } from "../../src/llm_prompts/prompts/pi/extensions/llm-prompts/long-links.ts";
 
 const LONG_URL = `https://example.com/?q=${"x".repeat(3000)}`;
 
@@ -12,7 +12,7 @@ const agentDir = fs.mkdtempSync(join(tmpdir(), "long-links-"));
 afterAll(() => fs.rmSync(agentDir, { recursive: true }));
 
 async function transform(markdown: string, { dir = agentDir, isStreaming = false } = {}) {
-	const ext = await loadExtension("long-links", { agentDir: dir });
+	const ext = await loadExtension("llm-prompts/long-links", { agentDir: dir });
 	return ext.pi.markdownTransformer(markdown, { messageType: "assistant", isStreaming }) as string;
 }
 
@@ -88,7 +88,7 @@ describe("long-links", () => {
 	});
 
 	test("writes the file for each URL once per process", async () => {
-		const ext = await loadExtension("long-links", { agentDir });
+		const ext = await loadExtension("llm-prompts/long-links", { agentDir });
 		const render = () => ext.pi.markdownTransformer(`See [report](${LONG_URL}).`, { messageType: "assistant", isStreaming: false }) as string;
 		const path = render().match(/`([^`]+)`/)?.[1] ?? "";
 		fs.rmSync(path);
@@ -104,7 +104,7 @@ describe("long-links", () => {
 	});
 
 	test("shortens long links in ask_user display text only and leaves other tools alone", async () => {
-		const ext = await loadExtension("long-links", { agentDir });
+		const ext = await loadExtension("llm-prompts/long-links", { agentDir });
 		const link = `[report](${LONG_URL})`;
 		const ask = {
 			toolName: "ask_user",
@@ -122,7 +122,12 @@ describe("long-links", () => {
 	});
 
 	test("shortens links in custom messages and summaries too", async () => {
-		const ext = await loadExtension("long-links", { agentDir });
+		const ext = await loadExtension("llm-prompts/long-links", { agentDir });
 		assert.deepEqual(ext.pi.markdownTransformerOptions, { messageTypes: MESSAGE_TYPES });
 	});
+});
+
+test("the llm-prompts extension runs the long-links feature", async () => {
+	const ext = await loadExtension("llm-prompts/index", { agentDir });
+	assert.deepEqual(ext.pi.markdownTransformerOptions, { messageTypes: MESSAGE_TYPES });
 });

@@ -197,7 +197,12 @@ function makePi(state: Partial<FakePi>, flags: Record<string, boolean | string> 
 		appendEntry: (customType: string, data: unknown) => void pi.appended.push([customType, data]),
 		registerEntryRenderer: (customType: string, renderer: unknown) => void (pi.entryRenderers[customType] = renderer),
 		registerToolRenderer: (resolver: unknown) => void pi.toolRenderers.push(resolver),
-		registerMarkdownTransformer: (transformer: unknown, options?: unknown) => void ((pi.markdownTransformer = transformer), (pi.markdownTransformerOptions = options)),
+		registerMarkdownTransformer: (transformer: unknown, options?: unknown) => {
+			const previous = pi.markdownTransformer as ((markdown: string, context: unknown) => string) | undefined;
+			const next = transformer as (markdown: string, context: unknown) => string;
+			pi.markdownTransformer = previous ? (markdown: string, context: unknown) => next(previous(markdown, context), context) : transformer;
+			pi.markdownTransformerOptions = options;
+		},
 		registerMessageRenderer: (customType: string, renderer: unknown) => void (pi.renderers[customType] = renderer),
 	};
 	return pi as FakePi & ExtensionAPI;
