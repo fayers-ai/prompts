@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "vitest";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
-import consult from "../../src/llm_prompts/prompts/pi/extensions/consult.ts";
+import consult from "../../src/llm_prompts/prompts/pi/extensions/llm-prompts/consult.ts";
 
 const faux = fauxProvider({ models: [{ id: "main" }, { id: "expert" }] });
 

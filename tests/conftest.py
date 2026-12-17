@@ -1206,7 +1206,6 @@ _KEPT_EXTENSIONS = {
         "net-guard.ts",
         "prompt-cache-stabilizer.ts",
         "session-telemetry.ts",
-        "usage-ledger.ts",
     )
 }
 _KEPT_CORE = {

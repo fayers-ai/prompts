@@ -7,7 +7,7 @@ import { makeEvents } from "./helpers.ts";
 async function run(mode: string) {
 	const events = makeEvents();
 	const handlers: Record<string, ((...args: any[]) => void)[]> = {};
-	const extension = join(import.meta.dirname, "../../src/llm_prompts/prompts/pi/extensions/herdr-permission-blocked.ts");
+	const extension = join(import.meta.dirname, "../../src/llm_prompts/prompts/pi/extensions/llm-prompts/herdr-permission-blocked.ts");
 	(await import(pathToFileURL(extension).href)).default({ events, on: (name: string, handler: () => void) => (handlers[name] ??= []).push(handler) });
 	handlers.session_start.forEach((handler) => handler({}, { mode }));
 	for (const step of ["pa", "pa", "pb", "da", "da", "dc", "db"]) {

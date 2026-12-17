@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { cachedServers } from "./mcp-hints.ts";
+import { cachedServers } from "../mcp-hints.ts";
 
 const WAIT_MS = 10_000;
 const POLL_MS = 100;

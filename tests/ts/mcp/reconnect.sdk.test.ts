@@ -5,7 +5,7 @@ import { test } from "vitest";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import { createAgentSession, createCodemodeExtension, createMcpExtension, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import mcpReconnect from "../../../src/llm_prompts/prompts/pi/extensions/mcp-reconnect.ts";
+import mcpReconnect from "../../../src/llm_prompts/prompts/pi/extensions/llm-prompts/mcp-reconnect.ts";
 import { eventually, tempDir } from "../helpers.ts";
 
 type Message = { id?: number; method?: string };
