@@ -11,7 +11,7 @@ async function load({ git = { stdout: GIT, code: 0 }, asks = [] as string[], cwd
 	const agentDir = tempDir("status-agent");
 	fs.mkdirSync(path.join(agentDir, "pi-context"));
 	fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ maxWork: 2, ...forks }));
-	const ext = await loadExtension("status-shortcuts", { agentDir, pi: { exec: async () => ({ stderr: "", killed: false, truncated: false, ...git }) } });
+	const ext = await loadExtension("llm-prompts/status-shortcuts", { agentDir, pi: { exec: async () => ({ stderr: "", killed: false, truncated: false, ...git }) } });
 	const work = await loadExtension("work", { agentDir });
 	const entries = asks.map((text, index) => ({ type: "custom", customType: "pending-asks", data: { action: "add", id: `a${index + 1}`, text } }));
 	const ctx = ext.makeCtx({ cwd, sessionManager: { getBranch: () => entries, getSessionId: () => "s1" } as any });

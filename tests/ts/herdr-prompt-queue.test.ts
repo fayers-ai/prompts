@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import { type LoadedExtension, loadExtension, useEnv } from "./helpers.ts";
-import { HERDR_ENTER_DELAY_MS, QUIET_MS } from "../../src/llm_prompts/prompts/pi/extensions/herdr-prompt-queue.ts";
+import { HERDR_ENTER_DELAY_MS, QUIET_MS } from "../../src/llm_prompts/prompts/pi/extensions/llm-prompts/herdr-prompt-queue.ts";
 
 const PASTE = /^\x1b\[200~([\s\S]*)\x1b\[201~$/;
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
@@ -34,7 +34,7 @@ function key(data: string): boolean {
 }
 
 async function start() {
-	ext = await loadExtension("herdr-prompt-queue", {
+	ext = await loadExtension("llm-prompts/herdr-prompt-queue", {
 		ctx: {
 			isIdle: () => idle,
 			ui: {

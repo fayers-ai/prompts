@@ -4,10 +4,10 @@
 // The timer fires at the last request plus k refresh delays, where k covers the minutes. Warm refreshes run until then, and the decision at that slot is stop. Input, turn_start and session_shutdown cancel it.
 import { getCacheWarmingDelayMs, getPromptCacheTtlMs } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { detach } from "./core/detached.js";
-import { sendContinue } from "./pi-context/continue.ts";
-import { installedValue } from "./pi-context/installed.ts";
-import { forkRegistry } from "./pi-context/registry.ts";
+import { detach } from "../core/detached.js";
+import { sendContinue } from "../pi-context/continue.ts";
+import { installedValue } from "../pi-context/installed.ts";
+import { forkRegistry } from "../pi-context/registry.ts";
 
 const MAX_IDLE_MS = 2 * 60 * 60 * 1000;
 const MAX_MINUTES = 30;
