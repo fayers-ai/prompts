@@ -331,7 +331,7 @@
 | src/llm\_prompts/render/overlay.py                                       |      132 |       11 |     92% |88, 126, 149, 157-163, 165, 169, 217, 220 |
 | src/llm\_prompts/render/shipped.py                                       |       33 |        2 |     94% |    20, 28 |
 | src/llm\_prompts/render/skill\_owner.py                                  |       52 |        0 |    100% |           |
-| src/llm\_prompts/render/template.py                                      |      204 |       14 |     93% |154, 531-532, 541-558, 570-574, 578 |
+| src/llm\_prompts/render/template.py                                      |      209 |       14 |     93% |164, 557-558, 567-584, 596-600, 604 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
 | src/llm\_prompts/size/collection.py                                      |      117 |        3 |     97% |286-287, 463 |
 | src/llm\_prompts/size/guard.py                                           |      483 |        5 |     99% |474-475, 703-705 |
@@ -615,7 +615,7 @@
 | tests/test\_quality\_scope.py                                            |       88 |        0 |    100% |           |
 | tests/test\_quality\_tautology.py                                        |       30 |        0 |    100% |           |
 | tests/test\_removed\_agents\_notice.py                                   |       42 |        0 |    100% |           |
-| tests/test\_render\_template.py                                          |      212 |        0 |    100% |           |
+| tests/test\_render\_template.py                                          |      218 |        0 |    100% |           |
 | tests/test\_retrospective\_extract.py                                    |      251 |        0 |    100% |           |
 | tests/test\_review\_limit.py                                             |      140 |        0 |    100% |           |
 | tests/test\_rewrite\_range\_script.py                                    |       89 |        0 |    100% |           |
@@ -660,7 +660,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66790** | **1661** | **98%** |           |
+| **TOTAL**                                                                | **66801** | **1661** | **98%** |           |
 
 
 ## Setup coverage badge
