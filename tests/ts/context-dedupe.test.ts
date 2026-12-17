@@ -20,7 +20,7 @@ const noteReceipt = (id: string) => `[same note as entry ${id}, still in context
 async function load(mode = "on") {
 	process.env.CONTEXT_DEDUPE = mode;
 	const events = makeEvents();
-	const ext = await loadExtension("context-dedupe", { pi: { events } as any });
+	const ext = await loadExtension("llm-prompts/context-dedupe", { pi: { events } as any });
 	let visible: Message[] = [];
 	const ctx = ext.makeCtx({ sessionManager: { buildSessionProjection: () => ({ entries: visible.map((message, at) => ({ sourceEntry: { id: `e${at}` }, messages: [structuredClone(message)] })) }) } as any });
 	const send = async (messages: Message[]) => {

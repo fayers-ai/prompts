@@ -1,9 +1,9 @@
 // Adds the transcript tool, which reads the session's own branch, including the entries that folds, checkpoint rewinds and compaction took out of context.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { recordMainTools } from "./pi-context/registry.ts";
-import { branchOf, projectedOf } from "./pi-context/branch.ts";
-import { inlineRegExp } from "./result-cap.ts";
+import { recordMainTools } from "../pi-context/registry.ts";
+import { branchOf, projectedOf } from "../pi-context/branch.ts";
+import { inlineRegExp } from "../result-cap.ts";
 
 type Block = { type: string; id?: string; name?: string; text?: string; arguments?: unknown };
 type Message = { role: string; content?: string | Block[]; toolName?: string; customType?: string; details?: { action?: string; target?: string } };
