@@ -1,4 +1,4 @@
-"""The frontends that fai-core defines: names, install paths and file formats.
+"""The frontends that fai-core defines: names and file formats.
 
 Overlay packages register under the same entry point group as core.
 So ``fai_core.discover`` returns the overlay class where one replaces a core
@@ -15,7 +15,7 @@ from fai_core import Frontend
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from fai_core import FileFormat, InstallKind
+    from fai_core import FileFormat
 
 
 def load(
@@ -45,15 +45,6 @@ def names() -> tuple[str, ...]:
         Every frontend name, sorted.
     """
     return tuple(sorted(load()))
-
-
-def install_path(name: str, kind: InstallKind) -> str:
-    """Find where a frontend installs one kind of file.
-
-    Returns:
-        The path of ``kind`` for ``name``, relative to home.
-    """
-    return get(name).install_paths[kind]
 
 
 def formats(name: str) -> frozenset[FileFormat]:

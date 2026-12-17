@@ -26,10 +26,8 @@ def test_names_are_sorted_core_frontends() -> None:
     assert set(names) == core
 
 
-def test_install_path_and_formats() -> None:
+def test_formats() -> None:
     name = _first()
-    expected = frontends.get(name).install_paths[InstallKind.SKILLS]
-    assert frontends.install_path(name, InstallKind.SKILLS) == expected
     assert FileFormat.MARKDOWN in frontends.formats(name)
 
 
