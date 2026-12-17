@@ -307,12 +307,12 @@
 | src/llm\_prompts/install/when/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/when/conditions.py                              |       13 |        0 |    100% |           |
 | src/llm\_prompts/issues/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
-| src/llm\_prompts/issues/cli.py                                           |       80 |        3 |     96% |72, 80, 84 |
+| src/llm\_prompts/issues/cli.py                                           |       81 |        3 |     96% |72, 80, 84 |
 | src/llm\_prompts/issues/fields.py                                        |      151 |        2 |     99% |  298, 396 |
 | src/llm\_prompts/issues/guard.py                                         |       36 |        2 |     94% |     56-57 |
 | src/llm\_prompts/issues/parser.py                                        |       36 |        0 |    100% |           |
 | src/llm\_prompts/issues/remote/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/issues/remote/batch.py                                  |      143 |       12 |     92% |94, 104-105, 129, 173-174, 209-214 |
+| src/llm\_prompts/issues/remote/batch.py                                  |      145 |       12 |     92% |96, 106-107, 131, 175-176, 211-216 |
 | src/llm\_prompts/issues/remote/values.py                                 |       34 |        1 |     97% |        60 |
 | src/llm\_prompts/issues/score.py                                         |      127 |        0 |    100% |           |
 | src/llm\_prompts/issues/settings.py                                      |        2 |        0 |    100% |           |
@@ -538,9 +538,9 @@
 | tests/install/test\_permission\_seed.py                                  |       13 |        0 |    100% |           |
 | tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
 | tests/install/when/test\_load\_when\_any.py                              |       26 |        0 |    100% |           |
-| tests/issues/test\_batch.py                                              |       87 |        0 |    100% |           |
+| tests/issues/test\_batch.py                                              |      114 |        0 |    100% |           |
 | tests/issues/test\_fields.py                                             |      138 |        0 |    100% |           |
-| tests/issues/test\_issue\_cli.py                                         |       72 |        0 |    100% |           |
+| tests/issues/test\_issue\_cli.py                                         |       80 |        0 |    100% |           |
 | tests/issues/test\_raw\_issue\_guard.py                                  |       21 |        0 |    100% |           |
 | tests/issues/test\_rules\_copies.py                                      |       12 |        0 |    100% |           |
 | tests/issues/test\_score.py                                              |       85 |        0 |    100% |           |
@@ -702,7 +702,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **68221** | **1683** | **98%** |           |
+| **TOTAL**                                                                | **68259** | **1683** | **98%** |           |
 
 
 ## Setup coverage badge
