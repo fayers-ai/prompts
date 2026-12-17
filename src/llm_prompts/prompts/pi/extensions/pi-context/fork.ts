@@ -9,7 +9,7 @@ import path from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
 import { type AgentToolResult, defineTool, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
-import { assertNotPaused } from "./pause/index.ts";
+import { assertNotPaused, sendOrHold } from "./pause/index.ts";
 import { detach } from "../core/detached.js";
 import { errorMessage } from "../core/value/index.js";
 import { Background, type Pool, RESULTS_TYPE } from "./background.ts";
@@ -71,7 +71,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		});
 		const forward = process.env.PI_CONTEXT_CHILD ? readBridgeConfig(process.env.PI_CONTEXT_CHILD) : undefined;
 		const mcpFor = (model?: string) => !forward && (model || run.role.name === "team" || proxiesMcp(forkSettings(pi).mcpProxy, run.reloaded)) ? async (tool: string, args: unknown) => {
-			const mainTools = await mainToolsContext(() => pi.sendMessage({ customType: "pi-context-main-tools", content: MAIN_TOOLS_WAKE, display: false }, { deliverAs: "steer", triggerTurn: true }));
+			const mainTools = await mainToolsContext(() => sendOrHold(pi, { customType: "pi-context-main-tools", content: MAIN_TOOLS_WAKE, display: false }, { deliverAs: "steer", triggerTurn: true }));
 			if (!mainTools) return { content: [{ type: "text" as const, text: "Main has not run a tool since its reload, so it cannot run this MCP call yet, so retry in a minute." }], isError: true };
 			const { result, isError } = await forwardCall(mainTools.callId, tool, args, () => mainTools.ctx.executeTool(tool, args, { signal: runSignal }));
 			return { content: result.content, details: result.details, structuredContent: result.structuredContent, isError };
@@ -388,7 +388,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		return lines.length ? { customType: RESULTS_TYPE, content: lines.join("\n"), display: true } : undefined;
 	};
 	pi.on("before_agent_start", async (_event, ctx) => resumeRestored(ctx, true).then((message) => message && { message }));
-	pi.on("turn_start", async (_event, ctx) => void (await resumeRestored(ctx).then((message) => message && pi.sendMessage(message, { deliverAs: "steer" }))));
+	pi.on("turn_start", async (_event, ctx) => void (await resumeRestored(ctx).then((message) => message && sendOrHold(pi, message, { deliverAs: "steer" }))));
 	/** Steers or continues fork `name` from outside a tool call, as the user's fork view does, and returns the outcome line. */
 	const steerOutside = async (ctx: ExtensionContext, name: string, message: string) => (await steerFork(ctx as ExtensionToolContext, name, message, `view-${newRunId()}`, false)).content[0].text;
 	return { steer: steerOutside };

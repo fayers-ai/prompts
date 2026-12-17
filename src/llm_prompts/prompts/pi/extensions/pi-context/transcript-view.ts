@@ -8,6 +8,7 @@ import { RESULTS_TYPE } from "./background.ts";
 import { steerTarget } from "./fork.ts";
 import { membersOf, type LiveView } from "./live-view.ts";
 import { isLive, kindOf, registryOf, sessionFileOf, type Registry, type Run } from "./registry.ts";
+import { sendOrHold } from "./pause/index.ts";
 
 type Block = { type: string; text?: string; name?: string; arguments?: Record<string, unknown> };
 type Message = { role?: string; content?: string | Block[]; toolName?: string; timestamp?: number };
@@ -139,7 +140,7 @@ async function openForks(pi: ExtensionAPI, ctx: ExtensionContext, registry: Regi
 				steer(ctx, name, `${FROM_USER}${team ? `for your member ${picked.name}: ` : ""}${text}`).then(
 					(outcome) => {
 						status = theme.fg("success", outcome);
-						pi.sendMessage({ customType: RESULTS_TYPE, content: `the user sent fork ${name}: ${JSON.stringify(text)}. ${outcome}`, display: true }, { deliverAs: "nextTurn" });
+						sendOrHold(pi, { customType: RESULTS_TYPE, content: `the user sent fork ${name}: ${JSON.stringify(text)}. ${outcome}`, display: true }, { deliverAs: "nextTurn" });
 					},
 					(error: unknown) => (status = theme.fg("error", `refused: ${errorMessage(error)}`)),
 				).finally(() => tui.requestRender());

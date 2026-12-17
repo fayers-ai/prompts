@@ -9,6 +9,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { branchOf } from "./pi-context/branch.ts";
 import { inside } from "./pi-context/installed.ts";
 import { isHeadless } from "./pi-context/headless/mode.ts";
+import { sendOrHold } from "./pi-context/pause/index.ts";
 
 type ContextFile = { path: string; content: string };
 type Entry = { id: string; type: string; customType?: string; details?: { rule?: string }; firstKeptEntryId?: string };
@@ -129,7 +130,7 @@ export default function (pi: ExtensionAPI) {
 		for (const file of ruleFiles(names)) {
 			const rule = path.basename(file.path);
 			sent.add(rule);
-			pi.sendMessage({ customType: CUSTOM_TYPE, content: file.content, display: false, details: { rule } }, { deliverAs: "steer" });
+			sendOrHold(pi, { customType: CUSTOM_TYPE, content: file.content, display: false, details: { rule } }, { deliverAs: "steer" });
 		}
 	});
 }

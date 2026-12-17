@@ -10,6 +10,7 @@ import { isHeadless } from "./headless/mode.ts";
 import { processStart } from "./registry.ts";
 import { giveSkill, registerSkillRenderer } from "./seen/skill.ts";
 import { stateDir } from "./state/dir.ts";
+import { sendOrHold } from "./pause/index.ts";
 
 const afkDir = (agentDir: string) => stateDir(agentDir, "afk");
 const HIDDEN_ENTRY = "afk-hidden";
@@ -87,7 +88,7 @@ export function registerAfkState(pi: ExtensionAPI, agentDir: string, isAfk: (ctx
 		queued = [];
 		sync(ctx, [], [], true);
 		const content = giveSkill(ctx.sessionManager, agentDir, "afk", afkNotice(on, note));
-		pi.sendMessage({ customType: NOTICE_TYPE, content, display: true }, { triggerTurn: true, deliverAs: "steer" });
+		sendOrHold(pi, { customType: NOTICE_TYPE, content, display: true }, { triggerTurn: true, deliverAs: "steer" });
 	};
 	/** Switches AFK from a command, then waits for its notice turn where there is no UI, so print and JSON mode do not exit first. */
 	const command = async (ctx: ExtensionCommandContext, on: boolean, note = "") => {

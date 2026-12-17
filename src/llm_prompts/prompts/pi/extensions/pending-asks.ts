@@ -11,6 +11,7 @@ import { isHeadless } from "./pi-context/headless/mode.ts";
 import { maxPendingAsks } from "./pi-context/forks/settings.ts";
 import { DOT, PANEL_SET_EVENT, panel } from "./pi-context/panel.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
+import { sendOrHold } from "./pi-context/pause/index.ts";
 
 const ENTRY_TYPE = "pending-asks";
 const WIDGET_KEY = "pending-asks";
@@ -272,7 +273,7 @@ function remindMessage(ctx: ExtensionContext) {
 
 function sendReminder(pi: Pick<ExtensionAPI, "sendMessage">, ctx: ExtensionContext) {
 	const message = remindMessage(ctx);
-	if (message) pi.sendMessage(message, { deliverAs: "steer" });
+	if (message) sendOrHold(pi, message, { deliverAs: "steer" });
 }
 
 export default function (pi: ExtensionAPI) {

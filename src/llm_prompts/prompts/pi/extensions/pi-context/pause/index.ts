@@ -7,18 +7,18 @@ import type { Background } from "../background.ts";
 type Message = Parameters<ExtensionAPI["sendMessage"]>[0];
 type Options = Parameters<ExtensionAPI["sendMessage"]>[1];
 type Sender = Pick<ExtensionAPI, "sendMessage">;
-type Pause = { paused: boolean; held: { message: Message; options?: Options }[] };
+type Pause = { paused: boolean; compacting: boolean; held: { message: Message; options?: Options }[] };
 
 const KEY = Symbol.for("llm-prompts.pi-context.pause");
-const state = (): Pause => ((globalThis as Record<symbol, Pause>)[KEY] ??= { paused: false, held: [] });
+const state = (): Pause => ((globalThis as Record<symbol, Pause>)[KEY] ??= { paused: false, compacting: false, held: [] });
 const LIVE_STATUS = new Set(["running", "terminating", "terminate_timeout"]);
 
 /** Whether a pause holds notes and refuses new forks. */
 export const isPaused = () => state().paused;
 
-/** Sends a message to the session, or holds it while paused so it starts no turn until a resume. */
+/** Sends a message to the session, or holds it while paused or compacting so it starts no turn until a resume or the compaction's end. */
 export function sendOrHold(pi: Sender, message: Message, options?: Options) {
-	if (state().paused) state().held.push({ message, options });
+	if (state().paused || state().compacting) state().held.push({ message, options });
 	else pi.sendMessage(message, options);
 }
 
@@ -56,12 +56,17 @@ export async function pause(background: Background, events: Bus): Promise<{ fork
 	return { forks, processes: await stopProcesses(events), already };
 }
 
-/** Resumes: delivers each held note in order. Returns how many. */
-export function resume(pi: Sender): number {
+/** Delivers the held notes in order once no pause or compaction holds them. */
+function flush(pi: Sender): number {
 	const held = state().held.splice(0);
-	state().paused = false;
 	for (const { message, options } of held) pi.sendMessage(message, options);
 	return held.length;
+}
+
+/** Resumes: delivers each held note in order. Returns how many. */
+export function resume(pi: Sender): number {
+	state().paused = false;
+	return state().compacting ? 0 : flush(pi);
 }
 
 const pausedText = ({ forks, processes, already }: Awaited<ReturnType<typeof pause>>) =>
@@ -69,6 +74,13 @@ const pausedText = ({ forks, processes, already }: Awaited<ReturnType<typeof pau
 
 /** Registers the pause tool and the /pause and /unpause commands. */
 export function registerPause(pi: ExtensionAPI, background: Background) {
+	pi.on("session_before_compact", () => {
+		state().compacting = true;
+	});
+	for (const end of ["session_compact", "session_compact_failed"] as const) pi.on(end as "session_compact", () => {
+		state().compacting = false;
+		if (!state().paused) flush(pi);
+	});
 	const doPause = async () => pausedText(await pause(background, pi.events));
 	const doResume = () => `resumed. delivered ${resume(pi)} held note(s).`;
 	pi.registerTool({

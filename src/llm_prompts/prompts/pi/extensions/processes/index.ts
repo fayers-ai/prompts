@@ -2,6 +2,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { latestOf } from "../pi-context/branch.ts";
+import { sendOrHold } from "../pi-context/pause/index.ts";
 
 const TYPE = "pi-processes:notification";
 const LEGACY_TYPE = "ad-process:notification";
@@ -61,7 +62,7 @@ export default function (pi: ExtensionAPI) {
 		const stopped = entry?.data?.processes ?? [];
 		if (!stopped.length) return;
 		const lines = stopped.map((process) => `- ${process.name}: ${startArgs(process)}`);
-		pi.sendMessage({ customType: RELOAD_TYPE, content: `[processes] The reload stopped ${stopped.length} background process(es). Start each one again now with the \`process\` tool, using these arguments:\n${lines.join("\n")}`, display: true }, { triggerTurn: true });
+		sendOrHold(pi, { customType: RELOAD_TYPE, content: `[processes] The reload stopped ${stopped.length} background process(es). Start each one again now with the \`process\` tool, using these arguments:\n${lines.join("\n")}`, display: true }, { triggerTurn: true });
 	});
 	// Registered before pi-processes loads, so pi uses this renderer for the type. Returning undefined draws pi's default box with the full content.
 	pi.registerMessageRenderer<Details>(TYPE, ({ details }, { outputPad }, theme) =>
