@@ -35,7 +35,6 @@
   "src/llm_prompts/prompts/shared/rules/coding-shell.md": 2,
   "src/llm_prompts/prompts/shared/rules/mcp-usage.md": 1,
   "src/llm_prompts/prompts/shared/rules/planning.md": 1,
-  "src/llm_prompts/prompts/shared/rules/todos.md": 2,
   "src/llm_prompts/prompts/shared/skills/ask-codex/SKILL.md": 3,
   "src/llm_prompts/prompts/shared/skills/eagle-vision/SKILL.md": 4,
   "src/llm_prompts/prompts/shared/skills/eagle-vision/ev_cli.py": 1,
