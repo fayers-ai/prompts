@@ -279,7 +279,7 @@
 | src/llm\_prompts/hooks/skill\_injection.py                               |       58 |        4 |     93% |27, 46, 52, 80 |
 | src/llm\_prompts/hooks/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      155 |        6 |     96% |51, 158, 162, 203, 230, 262 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2241 |       90 |     96% |299, 671, 803, 817, 821-822, 1119-1120, 1242, 1409-1411, 1463, 1466-1468, 1483, 1511, 1746, 1755-1757, 1799, 1811, 1823, 2108, 2123-2124, 2227-2228, 2302-2304, 2346, 2746, 2803, 3122-3124, 3208, 3211, 3369-3373, 3392-3399, 3447, 3544, 3557, 3572, 3584, 3736-3737, 3739-3740, 3783, 3787, 3912, 4182, 4234-4235, 4444, 4448-4455, 4503, 4508, 4680, 4840, 4905, 4914, 4934-4935, 5041-5043, 5190, 5277, 5279, 5735, 5739, 5755 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2245 |       90 |     96% |304, 681, 813, 827, 831-832, 1129-1130, 1252, 1416-1418, 1470, 1473-1475, 1490, 1518, 1753, 1762-1764, 1806, 1818, 1830, 2115, 2130-2131, 2234-2235, 2309-2311, 2353, 2753, 2810, 3129-3131, 3215, 3218, 3376-3380, 3399-3406, 3454, 3551, 3564, 3579, 3591, 3743-3744, 3746-3747, 3790, 3794, 3919, 4189, 4241-4242, 4451, 4455-4462, 4510, 4515, 4687, 4847, 4912, 4921, 4941-4942, 5048-5050, 5197, 5284, 5286, 5742, 5746, 5762 |
 | src/llm\_prompts/install/agent/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/agent/kiro.py                                   |       34 |       12 |     65% |     25-39 |
 | src/llm\_prompts/install/agent/variants.py                               |      128 |        1 |     99% |       177 |
@@ -293,6 +293,8 @@
 | src/llm\_prompts/install/pi/mcp.py                                       |       40 |        0 |    100% |           |
 | src/llm\_prompts/install/pi/permissions.py                               |       66 |        2 |     97% |  100, 132 |
 | src/llm\_prompts/install/pi\_shadow.py                                   |       29 |        5 |     83% |48, 50, 56-58 |
+| src/llm\_prompts/install/when/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
+| src/llm\_prompts/install/when/conditions.py                              |       13 |        0 |    100% |           |
 | src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       36 |        7 |     81% |21, 29-30, 41-42, 44-45 |
@@ -353,10 +355,12 @@
 | src/llm\_prompts/tools/plugins.py                                        |      198 |       14 |     93% |48, 135-136, 140-141, 165-169, 185, 215, 244, 304, 314, 422, 478 |
 | src/llm\_prompts/tools/repos.py                                          |       22 |        0 |    100% |           |
 | src/llm\_prompts/tools/services.py                                       |       86 |        4 |     95% |67, 87-88, 162 |
-| src/llm\_prompts/tools/setup.py                                          |      517 |       20 |     96% |215, 340, 343, 364-365, 414-415, 672-673, 820-821, 891-892, 1125-1128, 1177-1178, 1182 |
+| src/llm\_prompts/tools/setup.py                                          |      479 |       19 |     96% |246, 249, 270-271, 320-321, 578-579, 726-727, 797-798, 1031-1034, 1083-1084, 1088 |
 | src/llm\_prompts/tools/setup\_run.py                                     |       62 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/tools/skills/commands.py                                |       63 |        2 |     97% |     78-79 |
+| src/llm\_prompts/tools/update/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
+| src/llm\_prompts/tools/update/message.py                                 |       41 |        1 |     98% |        74 |
 | src/llm\_prompts/watch/\_\_init\_\_.py                                   |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/core/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/core/condition.py                                 |       50 |        3 |     94% | 61, 88-89 |
@@ -505,6 +509,7 @@
 | tests/install/test\_maintenance\_rule.py                                 |       13 |        0 |    100% |           |
 | tests/install/test\_permission\_seed.py                                  |       13 |        0 |    100% |           |
 | tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
+| tests/install/when/test\_load\_when\_any.py                              |       26 |        0 |    100% |           |
 | tests/lint/test\_code\_rules\_marked.py                                  |       15 |        0 |    100% |           |
 | tests/lint/test\_template\_lint.py                                       |       36 |        0 |    100% |           |
 | tests/lint/test\_tests\_assert.py                                        |       22 |        0 |    100% |           |
@@ -661,7 +666,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66809** | **1660** | **98%** |           |
+| **TOTAL**                                                                | **66855** | **1660** | **98%** |           |
 
 
 ## Setup coverage badge
