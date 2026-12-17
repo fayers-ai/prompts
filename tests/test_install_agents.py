@@ -338,6 +338,19 @@ class TestApplyVariantFrontmatterBlockScalarDescription:
 
 
 class TestExpandAgentVariants:
+    def test_role_bundle_frontend_gets_one_switched_definition(
+        self, tmp_path: Path
+    ) -> None:
+        src = _make_variant_template(
+            tmp_path, "worker.md", "worker", "sonnet-low,sonnet-high"
+        )
+        bundled = type("Bundled", (), {"supports": lambda self, cap: True})()
+
+        with patch("llm_prompts.install.frontends.get", return_value=bundled):
+            generated = _expand_agent_variants(src, target="other")
+
+        assert [name for name, _ in generated] == ["worker.md"]
+
     def test_generates_one_file_per_token_with_model_and_effort(
         self, tmp_path: Path
     ) -> None:
