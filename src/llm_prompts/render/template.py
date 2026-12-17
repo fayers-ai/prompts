@@ -320,8 +320,24 @@ def _has(context: Context, capability: FrontendCapability) -> bool:
     return frontends.get(str(context["AGENT"])).has(capability)
 
 
+@pass_context
+def _guards_active(context: Context) -> bool:
+    """Report whether the shell guards run in the frontend being rendered for.
+
+    Args:
+        context: Render context, whose ``AGENT`` names the frontend.
+
+    Returns:
+        True when the guards run in that frontend.
+    """
+    from ..guards.gate import frontend_guarded
+
+    return frontend_guarded(str(context.get("AGENT", "")))
+
+
 _JINJA_ENV.globals.update(
     has=_has,
+    guards_active=_guards_active,
     FrontendCapability=FrontendCapability,
     has_command=_has_command,
     setting=_setting,
