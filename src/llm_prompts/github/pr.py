@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -27,6 +26,7 @@ from ..size import guard as size_guard
 from . import api as github_api
 from .review.brief import brief
 from .review.context import review_context
+from .review.verdict import deferred_count, is_clean
 from .contribute import (
     checkouts,
     contribute_branch,
@@ -48,10 +48,6 @@ MAX_MAIN_MOVES = 5
 REBASE_ATTEMPTS = 3
 HEAD_REMOTE = "origin"
 AGENT_TIMEOUT_S = 1800
-CLEAN_VERDICT = re.compile(r"\A\s*OUTCOME[^\n]*\nCLEAN[ \t\r]*(?:\n|\Z)")
-NUMBERED_FINDING = re.compile(r"^\s*\d+[.)]", re.MULTILINE)
-DEFERRED_LINE = re.compile(r"^[ \t]*DEFERRED:(.*)$", re.MULTILINE)
-FINDING_LOCATION = re.compile(r"\S+:\d+")
 FIXER_TOOLS: dict[Agent, list[str]] = {
     "pi": ["--tools", "read,edit,write,grep,find"],
     "claude": [
@@ -87,20 +83,6 @@ class StaleCheckout(RuntimeError):
 
 class DirtyWorktree(RuntimeError):
     """The worktree has uncommitted changes the fixer could not be told apart from."""
-
-
-def _is_clean(reply: str) -> bool:
-    """Return whether ``reply`` starts with an OUTCOME line followed by a CLEAN line, and no numbered finding."""
-    return bool(CLEAN_VERDICT.search(reply)) and not NUMBERED_FINDING.search(reply)
-
-
-def _deferred_count(reply: str) -> int:
-    """Return the findings on ``reply``'s DEFERRED lines: one per ``file:line``, or one for a line without any."""
-    return sum(
-        max(1, len(FINDING_LOCATION.findall(items)))
-        for items in DEFERRED_LINE.findall(reply)
-        if items.strip()
-    )
 
 
 def _ask(
@@ -272,7 +254,7 @@ def review_and_fix(
             REVIEWER_TOOLS[harness],
         )
         print(f"review round {round_number}:\n{findings}")
-        clean = _is_clean(findings)
+        clean = is_clean(findings)
         if clean or rounds == MAX_FIX_ROUNDS:
             break
         if moves < MAX_MAIN_MOVES and _fresh_tip(path, base) != floor:
@@ -302,7 +284,7 @@ def review_and_fix(
     elif rounds:
         print("the fixes are committed locally and not pushed")
     telemetry.send_pr_review(
-        rounds=rounds, clean=clean, deferred=_deferred_count(findings)
+        rounds=rounds, clean=clean, deferred=deferred_count(findings)
     )
     return clean
 
