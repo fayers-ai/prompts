@@ -1,0 +1,47 @@
+name: Move the lts tag
+
+on:
+  schedule:
+    - cron: '43 5 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the chosen release. Do not move the tag.
+        type: boolean
+        default: false
+
+concurrency:
+  group: lts-tag
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: app
+        uses: fayers-ai/ci/.github/actions/app-token@main
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+      - name: Move the lts tag to the newest release that passes the gates
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          LTS_MIN_AGE_DAYS: ${{ vars.LTS_MIN_AGE_DAYS }}
+          LTS_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --tags --force origin
+          node .github/scripts/lts/tag.js
