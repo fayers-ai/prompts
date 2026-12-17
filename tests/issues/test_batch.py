@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import astuple, dataclass
 from datetime import date
+import re
 from typing import Any
 
 import pytest
@@ -187,3 +188,39 @@ def test_missing_field_is_skipped_with_a_log_line(
             {"__typename": "IssueFieldDate", "id": "f-target", "name": "Target date"}
         )
     assert "no issue field `Target date`" in capsys.readouterr().err
+
+
+def _node_count(query: str) -> int:
+    """Return the nodes GitHub counts for ``query``, from its ``first:`` limits."""
+    bodies: dict[str, str] = {}
+    for m in re.finditer(r"fragment (\w+) on \w+ \{", query):
+        depth, end = 1, m.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(query[end], 0)
+            end += 1
+        bodies[m[1]] = query[m.end() : end - 1]
+    query = query[: query.index("fragment")]
+    for _ in range(3):
+        query = re.sub(r"\.\.\.(\w+)\b", lambda m: bodies[m[1]], query)
+    query = re.sub(
+        r"\(([^)]*)\)",
+        lambda m: f"<{(re.search(r'first: (\d+)', m[1]) or [0, 1])[1]}>",
+        query,
+    )
+    stack: list[int] = []
+    pending, total, multiplier = 1, 0, 1
+    for limit, brace in re.findall(r"<(\d+)>|([{}])", query):
+        if limit:
+            pending = int(limit)
+        elif brace == "{":
+            stack.append(pending)
+            multiplier *= pending
+            total += multiplier if pending > 1 else 0
+            pending = 1
+        else:
+            multiplier //= stack.pop()
+    return total
+
+
+def test_repo_issues_page_stays_under_the_github_node_limit() -> None:
+    assert _node_count(batch.REPO_ISSUES) < 500_000
