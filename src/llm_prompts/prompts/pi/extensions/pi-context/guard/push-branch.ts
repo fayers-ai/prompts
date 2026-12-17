@@ -22,7 +22,10 @@ function destinations(args: string): string[] {
 	const words = args.trim().split(/\s+/).filter(Boolean).map((word) => word.replace(/^(['"])(.*)\1$/, "$2"));
 	const positional: string[] = [];
 	for (let i = 0; i < words.length; i++) {
-		if (VALUE_FLAGS.has(words[i])) i++;
+		const redirect = /^\d*(?:&?>>?|<)(.*)$/.exec(words[i]);
+		if (redirect) {
+			if (!redirect[1]) i++;
+		} else if (VALUE_FLAGS.has(words[i])) i++;
 		else if (!words[i].startsWith("-")) positional.push(words[i]);
 	}
 	return positional.slice(1).map((spec) => spec.replace(/^\+/, "")).map((spec) => spec.slice(spec.indexOf(":") + 1)).map((dest) => dest.replace(/^refs\/heads\//, "")).filter((dest) => dest !== "HEAD" && !dest.startsWith("refs/") && dest !== "");

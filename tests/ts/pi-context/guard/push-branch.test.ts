@@ -29,6 +29,14 @@ describe("a writer's git push destination", () => {
 		}
 	});
 
+	test("ignores shell redirects", () => {
+		const dir = worktree("fork/w-x");
+		for (const command of ["git push origin HEAD 2>&1", "git push origin HEAD > log", "git push origin HEAD 2>/dev/null", "git push origin HEAD >> out.log 2>&1"]) {
+			assert.equal(push(dir, command), undefined, command);
+		}
+		assert.match(push(dir, "git push origin HEAD:other 2>&1")?.reason ?? "", /push to the current branch/);
+	});
+
 	test("is not checked without a branch to compare", () => {
 		const dir = worktree("fork/w-x");
 		execFileSync("git", ["-C", dir, "-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "--allow-empty", "-m", "x"]);
