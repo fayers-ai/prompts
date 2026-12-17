@@ -7,7 +7,7 @@ targets: claude-code, pi
 # Delegation
 
 - MUST delegate complex thought to {% if has(FrontendCapability.ROLE_BUNDLES) %}a judgment agent{% else %}an Opus agent{% endif %}, not inline.
-- Main MUST run work (research, builds, side lookups: API reads, diffs, memory, and code edits or fixes, however small)
+- Main MUST run work (research, builds, side lookups such as API reads, diffs and memory, and code edits or fixes, however small)
   in background agents, except a known-target read its step needs or a small lookup.
   A small lookup (under 5 independent reads{% if
   has(FrontendCapability.ROLE_BUNDLES) %}, or one codemode script{% endif %}) MUST stay inline unless the user asks for a delegate.{% if has(FrontendCapability.ROLE_BUNDLES) %}
@@ -57,7 +57,7 @@ targets: claude-code, pi
 
 ## Parallelise by default
 
-- SHOULD parallelise decomposable work above the inline floor, design/research too, unless a step needs prior output.
+- SHOULD parallelise decomposable work above the inline floor, design and research too, unless a step needs prior output.
 {% if has(FrontendCapability.ROLE_BUNDLES) %}
 - Main MUST fork a new ask above the inline floor under the work cap in the batch ending its step, not after bookkeeping (memory writes, retries).
 {% endif %}
@@ -90,7 +90,7 @@ targets: claude-code, pi
 - A delegate stuck on ambiguity or needing a user preference SHOULD escalate.
 - MUST stop a review loop per `pr-review`'s `review-loop.md`.
 - A delegate whose work outgrows its estimate (steps/files/phases) MUST stop and escalate to its owner, noting more agents may help.
-- MUST NOT idle-wait on a background agent/command, `sleep` or placeholder - completion wakes you. Work or end turn.{% if not
+- MUST NOT idle-wait on a background agent or command, `sleep` or placeholder. Completion wakes you, so work or end turn.{% if not
   has(FrontendCapability.ROLE_BUNDLES) %} Exception: while any delegate runs,
   MUST keep ONE background `sleep 300` armed per session. On firing, MUST `SendMessage` each delegate silent since arming for status, then re-arm.{% endif +%}
 {% if not has(FrontendCapability.ROLE_BUNDLES) %}
