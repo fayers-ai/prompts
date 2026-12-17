@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_fac8e13112dc8d40_persistence_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-17 06:19 +0000
+            created at 2026-12-17 06:27 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -328,7 +328,7 @@
     <p class="mis show_mis"><span class="n"><a id="t246" href="#t246">246</a></span><span class="t">            <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">_AGENT_NUDGE_REMINDER</span><span class="op">.</span><span class="nam">format</span><span class="op">(</span><span class="nam">turns</span><span class="op">=</span><span class="nam">turn_count</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t247" href="#t247">247</a></span><span class="t">        <span class="nam">hour</span> <span class="op">=</span> <span class="nam">local_now</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">hour</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t248" href="#t248">248</a></span><span class="t">        <span class="key">if</span> <span class="nam">hour</span> <span class="op">&gt;=</span> <span class="nam">_LATE_NIGHT_START</span> <span class="key">or</span> <span class="nam">hour</span> <span class="op">&lt;</span> <span class="nam">_EARLY_MORNING_END</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t249" href="#t249">249</a></span><span class="t">            <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">_LATE_EARLY_WARNING</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t249" href="#t249">249</a></span><span class="t">            <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">_LATE_EARLY_WARNING</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t250" href="#t250">250</a></span><span class="t">        <span class="key">if</span> <span class="nam">_contains_correction_signal</span><span class="op">(</span><span class="nam">message</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t251" href="#t251">251</a></span><span class="t">            <span class="key">if</span> <span class="key">not</span> <span class="nam">is_subagent</span><span class="op">(</span><span class="nam">kwargs</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t252" href="#t252">252</a></span><span class="t">                <span class="nam">memory</span> <span class="op">=</span> <span class="nam">memory_clause</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -343,7 +343,7 @@
     <p class="run run2"><span class="n"><a id="t261" href="#t261">261</a></span><span class="t">        <span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t262" href="#t262">262</a></span><span class="t">            <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">_INFO_REMINDER</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t263" href="#t263">263</a></span><span class="t">        <span class="key">if</span> <span class="nam">random</span><span class="op">.</span><span class="nam">random</span><span class="op">(</span><span class="op">)</span> <span class="op">&lt;</span> <span class="nam">_SIDE_REQUEST_REMINDER_CHANCE</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t264" href="#t264">264</a></span><span class="t">            <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">_SIDE_REQUEST_REMINDER</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t264" href="#t264">264</a></span><span class="t">            <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">_SIDE_REQUEST_REMINDER</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t265" href="#t265">265</a></span><span class="t">        <span class="key">if</span> <span class="nam">notes</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t266" href="#t266">266</a></span><span class="t">            <span class="nam">logger</span><span class="op">.</span><span class="nam">debug</span><span class="op">(</span><span class="str">&quot;Fired user-prompt-submit reminder(s)&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t267" href="#t267">267</a></span><span class="t">        <span class="key">return</span> <span class="nam">HookResult</span><span class="op">(</span><span class="nam">notes</span><span class="op">=</span><span class="nam">notes</span><span class="op">)</span> <span class="key">if</span> <span class="nam">notes</span> <span class="key">else</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
@@ -356,7 +356,7 @@
             <a class="nav" href="z_fac8e13112dc8d40_persistence_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-17 06:19 +0000
+            created at 2026-12-17 06:27 +0000
         </p>
     </div>
 </footer>
