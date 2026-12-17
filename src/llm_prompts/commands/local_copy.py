@@ -100,8 +100,7 @@ def _copy_recorded_into(
             "def copy_recorded",
             "main",
             "--",
-            "src/llm_prompts/contribute.py",
-            "src/llm_prompts/github/contribute.py",
+            "src/llm_prompts",
         )
         if has_copy_code.returncode != 0:
             print(

@@ -699,8 +699,15 @@ def test_update_does_not_copy_a_worktree_that_pins_a_git_source_to_a_branch(
     )
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/llm_prompts/github/contribute.py",
+        "src/llm_prompts/github/contribute/sync.py",
+    ],
+)
 def test_update_says_when_main_has_no_copy_code_to_add_the_recorded_copies_next_time(
-    project: Project, capsys: pytest.CaptureFixture[str]
+    project: Project, capsys: pytest.CaptureFixture[str], path: str
 ) -> None:
     own = project.add_tool("llm-prompts")
     configure_sources(project)
@@ -713,13 +720,8 @@ def test_update_says_when_main_has_no_copy_code_to_add_the_recorded_copies_next_
         "[llm-prompts] main has no copy-into-main code, so the next update cannot add "
         "recorded copies: feat/a" in capsys.readouterr().out
     )
-    (own / "src/llm_prompts/github").mkdir(parents=True)
-    project.add_commit(
-        own,
-        "src/llm_prompts/github/contribute.py",
-        "def copy_recorded(): ...\n",
-        "feat: copy",
-    )
+    (own / path).parent.mkdir(parents=True, exist_ok=True)
+    project.add_commit(own, path, "def copy_recorded(): ...\n", "feat: copy")
 
     cli._pull_local_sources()
 
