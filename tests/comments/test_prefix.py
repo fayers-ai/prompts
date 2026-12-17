@@ -35,7 +35,7 @@ def prefix_on(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda _name: ["github.com/acme/*"],
     )
     monkeypatch.setattr(
-        "llm_prompts.guards.comments.gh_repos._node_repo", lambda _id: "acme/web"
+        "llm_prompts.guards.shell.gh_calls.node_repo", lambda _id: "acme/web"
     )
 
 

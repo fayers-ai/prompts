@@ -13,9 +13,11 @@ from cline_hooks.handlers.search_scope import effective_cwd
 from llm_prompts.config.settings import configured, configured_list
 from llm_prompts.config.values.repos import is_own
 from llm_prompts.guards.commit_guard import _parse
+from llm_prompts.guards.shell.gh_calls import (
+    command as gh_command,
+    write_repos,
+)
 from llm_prompts.guards.shell.nodes import HEREDOC_BODY
-
-from .gh_repos import gh_command, gh_write_repos
 
 if TYPE_CHECKING:
     from cline_hooks.handlers.commands import ParsedCommand
@@ -180,7 +182,7 @@ def comment_prefix(command: str, root: str) -> HookResult | None:
         if cmd.name != "gh":
             continue
         cwd = effective_cwd(commands, index, root)
-        if not any(is_own(repo, patterns) for repo in gh_write_repos(cmd.words, cwd)):
+        if not any(is_own(repo, patterns) for repo in write_repos(cmd.words, cwd)):
             continue
         more, unsafe = _plan(cmd, command, cwd, prefix)
         edits += more
