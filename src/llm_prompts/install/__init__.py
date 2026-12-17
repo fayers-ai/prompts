@@ -136,6 +136,7 @@ from .pi.permissions import (
     _pi_permission_config,
     _sync_pi_mcp_permissions,
 )
+from .agent.kiro import patch_resources, unpatch_resources
 from .pi_shadow import nearest_pi_version, repoint_shadowing_pi
 from .permissions import (
     _claude_default_permissions as _claude_default_permissions,
@@ -3352,33 +3353,10 @@ def _kiro_resources() -> list[str]:
 def patch_kiro_agent_config(agent_config_path: str) -> None:
     """Patch a Kiro agent config JSON file with llm-prompts resource entries.
 
-    Merges resource URIs for installed steering files and skills into the
-    agent config's ``resources`` array, avoiding duplicates.
-
     Args:
         agent_config_path: Path to the agent JSON file to patch.
     """
-    config_path = Path(agent_config_path)
-    if not config_path.exists():
-        log("error", f"{config_path} does not exist")
-        raise ExitReason("agent_config_missing")
-
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    existing: list[str] = config.get("resources", [])
-    new_resources = _kiro_resources()
-
-    added = 0
-    for resource in new_resources:
-        if resource not in existing:
-            existing.append(resource)
-            added += 1
-
-    config["resources"] = existing
-    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-    if added:
-        log("success", f"Patched {config_path} with {added} resource(s).")
-    else:
-        log("debug", f"{config_path} already has all resource entries.")
+    patch_resources(agent_config_path, _kiro_resources())
 
 
 def try_install_hooks(agent_config_path: str) -> None:
@@ -4657,20 +4635,7 @@ def _unpatch_kiro_agent_config(agent_config_path: str) -> None:
     Args:
         agent_config_path: Path to the agent JSON file to unpatch.
     """
-    config_path = Path(agent_config_path)
-    if not config_path.exists():
-        return
-
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    existing: list[str] = config.get("resources", [])
-    to_remove = set(_kiro_resources())
-    filtered = [r for r in existing if r not in to_remove]
-
-    if filtered != existing:
-        config["resources"] = filtered
-        config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-        removed = len(existing) - len(filtered)
-        log("success", f"Removed {removed} resource(s) from {config_path}.")
+    unpatch_resources(agent_config_path, _kiro_resources())
 
 
 def _disallow_update_claude_code() -> None:
