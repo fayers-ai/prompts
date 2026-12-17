@@ -203,6 +203,9 @@ importers:
       '@gotgenes/pi-permission-system':
         specifier: 52.1.0
         version: 52.1.0(@earendil-works/pi-coding-agent@1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7))(@earendil-works/pi-tui@1.10.0)
+      '@openai/codex':
+        specifier: ^0.177.4
+        version: 0.177.4
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -497,6 +500,47 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@openai/codex@0.177.4':
+    resolution: {integrity: sha512-lfogbYX9uDPAxBbIsVx1RbkYqwmi3Ir8EtY5O/yc3C2/lw0wFT91gNxh52Pv3jAymVjG67t5xByWEms3IX7rpw==}
+    engines: {node: '>=16'}
+    hasBin: true
+
+  '@openai/codex@0.177.4-darwin-arm64':
+    resolution: {integrity: sha512-3oTLmYi96o82dAFaxdxj0k1csY1Jw4if54aIrYUB1rE5UWNPv/mLzCQW9R4HjsVkuAOn4PUltYc41IJMDBh/9Q==}
+    engines: {node: '>=16'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@openai/codex@0.177.4-darwin-x64':
+    resolution: {integrity: sha512-bOV0V5q7fUYrZngA2WTbhifGigA1OR4ihub5oBkiokG8uBtoeBoZm7cg4icYQPhqpcB/tuR2doKMa9xZKSFpuQ==}
+    engines: {node: '>=16'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@openai/codex@0.177.4-linux-arm64':
+    resolution: {integrity: sha512-vjnkpPe0ZsQRgJSin3gjQ7pxkwXwjNKl6JCVna1aATurelz76ezktRGvjhkZY+T8GK/bGsjFiBgVAtOXt1nM1Q==}
+    engines: {node: '>=16'}
+    cpu: [arm64]
+    os: [linux]
+
+  '@openai/codex@0.177.4-linux-x64':
+    resolution: {integrity: sha512-DRvCCqRt4krDATyxcEYVHHniCshGkSlDOAyZXp0APe1y9F3ZFlDnNKZSnGVtQVUPhjR/h5t4GeT8jCp/kUnfFw==}
+    engines: {node: '>=16'}
+    cpu: [x64]
+    os: [linux]
+
+  '@openai/codex@0.177.4-win32-arm64':
+    resolution: {integrity: sha512-c4edkyME8PO+dq1lz5W9KsEqjcnGG3YpOS/lHKqgw0G9N9YMiRkAxHGlXVcA8xpVyl1rO3hYeLrN4vDWHNdAhg==}
+    engines: {node: '>=16'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@openai/codex@0.177.4-win32-x64':
+    resolution: {integrity: sha512-DYswDG//5F6E1/a5g16ymZV5lx5/zdhiY0tIMGqj2mYOD2/LO3/ymubqjP/HFdMfYv3Lx30mYrz8Fx/YscL+dg==}
+    engines: {node: '>=16'}
+    cpu: [x64]
+    os: [win32]
 
   '@oxc-project/types@0.162.0':
     resolution: {integrity: sha512-SVukuGasuFVkkizEZzNKauDslMfxkN7zxH/62XF81EBwOutSbuiR+ZfhUNB5ub3qPou2Wdr0Pho2Q5fGal2hLQ==}
@@ -1917,6 +1961,33 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  '@openai/codex@0.177.4':
+    optionalDependencies:
+      '@openai/codex-darwin-arm64': '@openai/codex@0.177.4-darwin-arm64'
+      '@openai/codex-darwin-x64': '@openai/codex@0.177.4-darwin-x64'
+      '@openai/codex-linux-arm64': '@openai/codex@0.177.4-linux-arm64'
+      '@openai/codex-linux-x64': '@openai/codex@0.177.4-linux-x64'
+      '@openai/codex-win32-arm64': '@openai/codex@0.177.4-win32-arm64'
+      '@openai/codex-win32-x64': '@openai/codex@0.177.4-win32-x64'
+
+  '@openai/codex@0.177.4-darwin-arm64':
+    optional: true
+
+  '@openai/codex@0.177.4-darwin-x64':
+    optional: true
+
+  '@openai/codex@0.177.4-linux-arm64':
+    optional: true
+
+  '@openai/codex@0.177.4-linux-x64':
+    optional: true
+
+  '@openai/codex@0.177.4-win32-arm64':
+    optional: true
+
+  '@openai/codex@0.177.4-win32-x64':
+    optional: true
 
   '@oxc-project/types@0.162.0': {}
 

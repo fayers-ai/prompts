@@ -85,16 +85,41 @@ def _anthropic_events() -> list[str]:
     return [f"event: {name}\ndata: {json.dumps(body)}\n\n" for name, body in events]
 
 
+def _responses_events() -> list[str]:
+    message = {
+        "type": "message",
+        "role": "assistant",
+        "id": "uat-message",
+        "content": [{"type": "output_text", "text": REPLY}],
+    }
+    usage = {
+        "input_tokens": 1,
+        "input_tokens_details": None,
+        "output_tokens": 1,
+        "output_tokens_details": None,
+        "total_tokens": 2,
+    }
+    bodies = (
+        {"type": "response.created", "response": {"id": "uat"}},
+        {"type": "response.output_item.done", "item": message},
+        {"type": "response.completed", "response": {"id": "uat", "usage": usage}},
+    )
+    return [f"event: {b['type']}\ndata: {json.dumps(b)}\n\n" for b in bodies]
+
+
 def stub_server(
     requests: list[dict[str, Any]],
     anthropic: bool = False,
+    responses: bool = False,
     script: list[dict[str, Any]] | None = None,
 ) -> ThreadingHTTPServer:
     """Start a stub model server that answers each request with ``REPLY``.
 
     Args:
         requests: Each model request body is appended here.
-        anthropic: True for the messages API, False for chat completions.
+        anthropic: True for the messages API.
+        responses: True for the OpenAI responses API. With neither flag set, the
+            server speaks chat completions.
         script: Chat completion deltas. Each request takes the next one, and
             ``REPLY`` is the answer once it is empty.
 
@@ -113,6 +138,8 @@ def stub_server(
             self.end_headers()
             if anthropic:
                 events = _anthropic_events()
+            elif responses:
+                events = _responses_events()
             else:
                 events = _openai_events(script.pop(0) if script else None)
             for event in events:
