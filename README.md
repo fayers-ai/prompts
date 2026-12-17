@@ -200,6 +200,9 @@
 | src/llm\_prompts/guards/delegation/handback\_rescue.py                   |       22 |        0 |    100% |           |
 | src/llm\_prompts/guards/dupes/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/dupes/finder.py                                  |       80 |        2 |     98% |    50, 63 |
+| src/llm\_prompts/guards/edits/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/edits/file\_structure.py                         |       40 |        5 |     88% |61, 66, 70-72 |
+| src/llm\_prompts/guards/edits/managed\_files.py                          |       53 |        7 |     87% |27-32, 47-48 |
 | src/llm\_prompts/guards/full\_read.py                                    |      212 |        6 |     97% |146-147, 230-231, 297, 381 |
 | src/llm\_prompts/guards/gate.py                                          |       60 |        2 |     97% |     45-46 |
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
@@ -236,6 +239,7 @@
 | src/llm\_prompts/guards/session/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
 | src/llm\_prompts/guards/session/context\_usage.py                        |      144 |       10 |     93% |192-193, 226, 232-236, 259, 326 |
 | src/llm\_prompts/guards/session/ecosystem.py                             |       49 |        1 |     98% |        38 |
+| src/llm\_prompts/guards/session/plan\_handoff.py                         |       53 |       14 |     74% |112-122, 147-153, 159, 161 |
 | src/llm\_prompts/guards/session/session\_context.py                      |       21 |        0 |    100% |           |
 | src/llm\_prompts/guards/session/startup\_blocks.py                       |       72 |        1 |     99% |       129 |
 | src/llm\_prompts/guards/shell/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
@@ -250,6 +254,7 @@
 | src/llm\_prompts/guards/shell/shell\_guards.py                           |      101 |        7 |     93% |83, 98-99, 137-138, 144-145 |
 | src/llm\_prompts/guards/shell\_rules.py                                  |      168 |        6 |     96% |142, 198, 208-209, 239-240 |
 | src/llm\_prompts/guards/tools/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
+| src/llm\_prompts/guards/tools/research.py                                |       67 |       30 |     55% |101-132, 176, 181, 188 |
 | src/llm\_prompts/guards/tools/skill\_guard.py                            |       89 |       12 |     87% |114, 119-120, 204-216, 247 |
 | src/llm\_prompts/guards/tools/tool\_guards.py                            |      102 |       44 |     57% |57-58, 86-89, 104-109, 136-157, 174, 186, 191-197, 206-207, 223, 244-260, 282 |
 | src/llm\_prompts/guards/tools/tool\_usage.py                             |       75 |        2 |     97% |    49, 63 |
@@ -447,6 +452,8 @@
 | tests/guards/dupes/test\_quality\_duplicates.py                          |       66 |        0 |    100% |           |
 | tests/guards/e2e/test\_gates.py                                          |       94 |        0 |    100% |           |
 | tests/guards/e2e/test\_skill\_gates.py                                   |       46 |        0 |    100% |           |
+| tests/guards/edits/test\_file\_structure.py                              |       45 |        0 |    100% |           |
+| tests/guards/edits/test\_managed\_files.py                               |       63 |        0 |    100% |           |
 | tests/guards/edits/test\_pi\_edit\_gates.py                              |       41 |        0 |    100% |           |
 | tests/guards/names/test\_publish.py                                      |       88 |        1 |     99% |        24 |
 | tests/guards/nudges/nudge\_support.py                                    |        3 |        0 |    100% |           |
@@ -459,6 +466,7 @@
 | tests/guards/primary/test\_reset.py                                      |       51 |        0 |    100% |           |
 | tests/guards/session/test\_context\_usage.py                             |      116 |        0 |    100% |           |
 | tests/guards/session/test\_ecosystem.py                                  |      113 |        0 |    100% |           |
+| tests/guards/session/test\_plan\_handoff.py                              |       46 |        0 |    100% |           |
 | tests/guards/session/test\_session\_context.py                           |       48 |        0 |    100% |           |
 | tests/guards/session/test\_startup\_blocks.py                            |      144 |        0 |    100% |           |
 | tests/guards/shell/test\_command\_rules.py                               |       94 |        0 |    100% |           |
@@ -474,6 +482,7 @@
 | tests/guards/test\_receipts.py                                           |       32 |        0 |    100% |           |
 | tests/guards/test\_skip.py                                               |       33 |        0 |    100% |           |
 | tests/guards/tools/test\_moved\_plugins\_ship.py                         |       10 |        0 |    100% |           |
+| tests/guards/tools/test\_research.py                                     |       41 |        0 |    100% |           |
 | tests/guards/tools/test\_skill\_guard.py                                 |      184 |        0 |    100% |           |
 | tests/guards/tools/test\_tool\_usage.py                                  |       78 |        0 |    100% |           |
 | tests/guards/undraft/test\_push.py                                       |       32 |        0 |    100% |           |
@@ -515,7 +524,7 @@
 | tests/support/hooks/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | tests/support/hooks/agent\_call.py                                       |       94 |        4 |     96% |121, 124-125, 214 |
 | tests/support/hooks/data\_dir.py                                         |       13 |        0 |    100% |           |
-| tests/support/hooks/plugin\_fixtures.py                                  |      107 |        5 |     95% |46, 64-65, 107, 116 |
+| tests/support/hooks/plugin\_fixtures.py                                  |      107 |        3 |     97% |46, 107, 116 |
 | tests/support/hooks/test\_agent\_call.py                                 |        9 |        0 |    100% |           |
 | tests/support/just\_stub.py                                              |       20 |        1 |     95% |        34 |
 | tests/support/run/\_\_init\_\_.py                                        |        0 |        0 |    100% |           |
@@ -649,7 +658,7 @@
 | tests/watch/test\_runner.py                                              |      180 |        0 |    100% |           |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **65941** | **1600** | **98%** |           |
+| **TOTAL**                                                                | **66349** | **1654** | **98%** |           |
 
 
 ## Setup coverage badge
