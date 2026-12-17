@@ -119,3 +119,13 @@ test("a resumed session does not send a paths rule its branch already holds", as
 	await fire();
 	assert.deepEqual(await call("read", { path: "pyproject.toml" }), []);
 });
+
+test("an any: rule loads when one of its members holds", async () => {
+	const agentDir = join(dir, "any-agent");
+	mkdirSync(join(agentDir, "rules"), { recursive: true });
+	writeFileSync(join(agentDir, "conditional-rules.json"), JSON.stringify({ "any:env:LOAD_WHEN_UNSET|cwd:~/maint": ["p.md"], "any:env:LOAD_WHEN_UNSET|tool:load_when_missing": ["q.md"], "any:env:LOAD_WHEN_UNSET|tool:load_when_tool": ["r.md"] }));
+	for (const name of "pqr") writeFileSync(join(agentDir, "rules", `${name}.md`), name.toUpperCase());
+	const { fire } = await start("AGENTS.md", agentDir);
+	assert.deepEqual(await fire(join(project, "maint")), ["P", "R"]);
+	assert.deepEqual(await fire(project), ["R"]);
+});

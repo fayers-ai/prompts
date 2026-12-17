@@ -42,6 +42,12 @@ from llm_prompts.common.console import LogLevel, log
 from llm_prompts.common.exit_reason import ExitReason, size_guard_files
 from llm_prompts.common.jsonfile import write_text_atomic
 from llm_prompts.config.claude.env import try_set_claude_code_env
+from llm_prompts.install.when.conditions import (
+    LOAD_WHEN_KINDS as _LOAD_WHEN_KINDS,
+    any_members as _any_members,
+    install_decided as _install_decided,
+    well_formed as _well_formed,
+)
 from llm_prompts.install.nested_defaults import fill_nested_defaults
 from llm_prompts.install.claude_statusline import (
     install_claude_statusline,
@@ -161,7 +167,6 @@ _THINKING_OFF_VARIANT_MODELS = {"pi": frozenset({"haiku"})}
 if TYPE_CHECKING:
     from llm_prompts.render.manifest import AgentManifest, ClaudePermissionState
 
-_LOAD_WHEN_KINDS = ("env", "tool")
 _REMOVED_GATE = "requires_"
 _DEPRECATED_GATES = {"requires_env": "env", "requires_command": "tool"}
 _TARGET_GATING_KEYS = {
@@ -502,10 +507,7 @@ def _requirements_met(declared: dict[str, Any], *, deferred: bool = False) -> bo
     if "source_file" in declared and resolve_source_file(declared) is None:
         return False
     install, _ = _split_conditions(declared, deferred=deferred)
-    return all(
-        env_set(name) if kind == "env" else _command_on_path(name)
-        for kind, _, name in (c.partition(":") for c in install)
-    )
+    return all(_install_holds(c) for c in install)
 
 
 def _conditions(value: Any) -> list[str]:
@@ -524,6 +526,14 @@ def _conditions(value: Any) -> list[str]:
         for c in str(v).strip().strip("[]").split(",")
     )
     return [c for c in items if c]
+
+
+def _install_holds(condition: str) -> bool:
+    """Return whether an install-decided condition holds."""
+    if (members := _any_members(condition)) is not None:
+        return any(_install_holds(m) for m in members)
+    kind, _, name = condition.partition(":")
+    return env_set(name) if kind == "env" else _command_on_path(name)
 
 
 def _lead_only(declared: dict[str, Any]) -> bool:
@@ -553,7 +563,7 @@ def _split_conditions(
     session = deferred and _lead_only(declared)
     if session and len(conditions) == 1:
         return [], conditions[0]
-    install = [c for c in conditions if c.partition(":")[0] in _LOAD_WHEN_KINDS]
+    install = [c for c in conditions if _install_decided(c)]
     rest = [c for c in conditions if c not in install]
     return install, rest[0] if session and rest else None
 
@@ -1250,12 +1260,11 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
         if key != "load_when" and declared[key] == ["[]"]:
             continue
         conditions = _conditions(declared[key])
-        split = [c.partition(":") for c in conditions]
-        if not conditions or any(k in _LOAD_WHEN_KINDS and not v for k, _, v in split):
+        if not conditions or any(not _well_formed(c) for c in conditions):
             raise ValueError(
                 f"{label}: invalid {key} '{', '.join(declared[key])}' - use "
                 + ", ".join(f"{k}:<value>" for k in _LOAD_WHEN_KINDS)
-                + " or a list of conditions"
+                + ", any:<condition>|<condition> or a list of conditions"
             )
         if "paths" in declared:
             raise ValueError(f"{label}: {key} cannot be combined with paths")
@@ -1263,9 +1272,7 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
             raise ValueError(
                 f"{label}: {key} cannot be combined with audience: {audience[0]}"
             )
-        other = [
-            c for c, (k, _, _) in zip(conditions, split) if k not in _LOAD_WHEN_KINDS
-        ]
+        other = [c for c in conditions if not _install_decided(c)]
         if len(other) > 1 or (other and not _lead_only(declared)):
             raise ValueError(
                 f"{label}: {key} allows one condition other than env: or tool:, "
@@ -1318,7 +1325,7 @@ def _validate_rule_conditions(root_dir: Path, overlay_dirs: list[Path]) -> None:
             except ValueError as e:
                 errors.append(str(e))
             if label == str(settings) and any(
-                c.partition(":")[0] not in _LOAD_WHEN_KINDS
+                not _install_decided(c)
                 for c in _conditions(values.get("load_when", []))
             ):
                 errors.append(

@@ -38,6 +38,7 @@ Rules, skills, workflows and agents live under `src/llm_prompts/prompts/`.
 - `roles:` (pi only) limits a rule to the roles in `_RULE_ROLES` in `install/__init__.py`. No `roles`, or `roles: all`, reaches every role.
 - `audience: main` keeps a rule out of `AGENTS.delegate.md`. `audience: writer` also keeps it out of `AGENTS.reader.md`.
   `audience: team` keeps it out of `AGENTS.reader.md` only, so readers and writers, which cannot fork, skip it.
+- `load_when: any:<condition>|<condition>` holds when any one member holds. Members are `env:`, `tool:`, `cwd:` or `ui:none`. In a list, it is one item and the other items still must hold. An `any:` of only `env:` and `tool:` is decided at install. One with another kind counts as the one non-`env:`/`tool:` condition and is checked by pi in the session.
 - `load_when` cannot be combined with `paths`, `audience: writer` or `audience: team`. `audience` cannot be combined with `paths`. An unknown frontmatter value fails the install.
 - A skill with `inject_at_start: true` in its `metadata` is injected as a `Startup block` at the start of a main session.
 - A skill with `main_only: true` in its `metadata` is left out of the skills list of a pi cold worker or stub delegate.
