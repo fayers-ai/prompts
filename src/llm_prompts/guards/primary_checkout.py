@@ -9,7 +9,6 @@ from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import ParsedCommand, is_read_only_git
 
-from .commit_guard import opens_pr, parse_line
 from .gate import GatePlugin
 from .git_directory import (
     git_directory,
@@ -17,6 +16,7 @@ from .git_directory import (
     pushes_fast_forwarded_head,
     resets_to_landed_upstream,
 )
+from .pr.create import opens_pr, parse_line
 from .push.submission import asks_help
 
 if TYPE_CHECKING:

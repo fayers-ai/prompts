@@ -25,7 +25,7 @@ from .git_directory import (
 )
 from .pr.draft import ready_block
 from .push import leak_names, publish
-from .push.submission import asks_help, submission
+from .push.submission import submission
 from .receipts import (
     ReceiptStore,
     gate_label,
@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 
 
 from .commit.base import _parse, _repo, _root
+from .pr.create import opens_pr
 from .commit.decide import _READ_ONLY_AFTER_TEST, _UNCHAINED, _decided
 from .commit.gate_run import (  # ruff: ignore[unused-import]
     _detected_gate,
@@ -409,22 +410,3 @@ class CommitGuard(GatePlugin):
                     block=f"Blocked `{shlex.join([cmd.name, *cmd.words])}`: MUST run the tests with {gate.label}{gate.scope} and see them pass on the current files before {submits}. Run it alone in its own shell call, then run {submits} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A run that is not the exact command must show its passing output in the tool result or in a file with a literal path, as a path with a shell variable set in the same command, such as `$log`, is not read. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir`, `touch` or `<name>=$(mktemp)` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
                 )
         return None
-
-
-def opens_pr(cmd: ParsedCommand) -> bool:
-    """Whether the call is `gh pr create`, not a help call."""
-    return (
-        cmd.name == "gh"
-        and cmd.words[:2] == ["pr", "create"]
-        and not asks_help(cmd.name, cmd.words, 2)
-    )
-
-
-def creates_pr(command: str) -> bool:
-    """Report whether a shell line runs `gh pr create`."""
-    return any(opens_pr(cmd) for cmd in parse_line(command))
-
-
-def parse_line(command: str) -> list[ParsedCommand]:
-    """Return the commands of a shell line, split on its operators where it does not parse."""
-    return _parse(command, split=True) or []

@@ -23,7 +23,7 @@ from cline_hooks.proc.limits import lift_cpu_limit
 
 from ..common.python_argv import python_argv
 from ..eta.actuals import record_stop
-from ..guards.commit_guard import creates_pr
+from ..guards.pr.create import creates_pr
 from ..guards.gate import UpdateSafePlugin
 from ..render.manifest import read_manifest
 from ..tools.setup import CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
