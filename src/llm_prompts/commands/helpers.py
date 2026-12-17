@@ -75,3 +75,11 @@ def _print_held(held: Mapping[str, Sequence[str]]) -> None:
                 for name, (reason, _) in held.items()
             )
         )
+
+
+def _print_components(components: Sequence[Mapping[str, object]]) -> None:
+    """Print how each component of the update ended, one line each, for the update log."""
+    for part in components:
+        moved = f" {part['from']} -> {part['to']}" if part["from"] != part["to"] else ""
+        why = f": {part['reason']}" if part["reason"] else ""
+        print(f"Component {part['name']}: {part['outcome']}{moved}{why}")

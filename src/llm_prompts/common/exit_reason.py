@@ -33,6 +33,7 @@ Reason = Literal[
     "installed_edits",
     "source_migration_failed",
     "held_source_needs_install",
+    "held_on_request",
     "no_installed_agents",
     "copy_blocked",
     "copy_failed",

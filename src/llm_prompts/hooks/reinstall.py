@@ -37,6 +37,7 @@ from .remedies import (
     split_partial_paths,
 )
 from .session.implied_start import send_implied_session_start
+from .update.held import held_notes, hold_name
 from .update.notice import UpdateNoticeMixin
 
 logger = logging.getLogger("hooks.llm-prompts")
@@ -64,12 +65,6 @@ _AUTO_UPDATE_STARTED = (
 _AUTO_UPDATE_SKIPPED = {
     "check-failed": "its update check failed. Run `fai-prompts update`.",
     "failed": "the last automatic update failed ({reason}). Run `fai-prompts update`.",
-}
-_AUTO_UPDATE_HELD = {
-    "session": "a live agent session holds its checkout. "
-    "Run `fai-prompts update` once that session ends.",
-    "local-changes": "its checkout has unpushed commits or edits, which an update would reset. "
-    "Push or drop them, then run `fai-prompts update`.",
 }
 _HEADLESS_ENTRYPOINTS = frozenset({"sdk-cli", "sdk-ts", "sdk-py"})
 _REFRESH = (
@@ -465,7 +460,7 @@ def refresh_update_check(stamp: str) -> None:
                 names = {next(iter(f.source), "") for f in failures}
                 blocked_source = names.pop() if len(names) == 1 else ""
             elif messages:
-                held = sorted({_hold_name(f.source) for f in failures})
+                held = sorted({hold_name(f.source) for f in failures})
                 run.auto_update, holds = _start_auto_update(
                     fingerprint, held, "\n".join(updates)
                 )
@@ -485,16 +480,8 @@ def refresh_update_check(stamp: str) -> None:
             run.auto_update_held = sorted({kind for kind, _ in holds}) or None
             if (due := "session" in (run.auto_update_held or [])) or fetch:
                 debouncer.mark_run(bool(failures), due=due)
-            messages += [
-                f"[{name.removeprefix('plugin:')}] held at its installed version: {_AUTO_UPDATE_HELD[kind]}"
-                for kind, name in holds
-            ]
+            messages += held_notes(holds, failures, run.auto_update == "started")
             debouncer.store_notice(messages, fingerprint)
-
-
-def _hold_name(identity: list[str]) -> str:
-    """Return the ``update --hold`` value for a source, with a ``plugin:`` prefix for a plugin."""
-    return f"plugin:{identity[0]}" if identity[-1:] == ["plugin"] else identity[0]
 
 
 def _reported_source(identity: list[str]) -> str:
