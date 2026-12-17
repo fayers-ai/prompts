@@ -26,7 +26,7 @@ from ..eta.actuals import record_stop
 from ..guards.commit_guard import creates_pr
 from ..guards.gate import UpdateSafePlugin
 from ..render.manifest import read_manifest
-from ..tools.setup import _CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
+from ..tools.setup import CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
 from .gates.skill_owner import skill_owner_block
 from .remedies import (
     user_channel,
@@ -194,7 +194,7 @@ def _shorten_for_user(message: str) -> str:
     header, *rest = message.split("\n")
     if not (match := _UPDATE_LIST_HEADER.fullmatch(header)):
         return message
-    links = rest[:1] if rest and rest[0].startswith(_CHANGELOG_PREFIX) else []
+    links = rest[:1] if rest and rest[0].startswith(CHANGELOG_PREFIX) else []
     return "\n".join([match[1], *links])
 
 
