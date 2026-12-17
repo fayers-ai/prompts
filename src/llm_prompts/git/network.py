@@ -10,7 +10,10 @@ import time
 from collections.abc import Callable
 from typing import Any, NoReturn
 
+from pathlib import Path
+
 from llm_prompts.git import graceful
+from llm_prompts.git.fetch import lock as fetch_lock
 
 TRANSIENT_FAILURE = re.compile(
     r"could not resolve host|failed to connect|couldn't connect|connection reset|connection refused"
@@ -82,14 +85,38 @@ def run_with_retries(
             return _run_git_gracefully(argv, kwargs)
         return subprocess.run(argv, check=True, **kwargs)
 
-    try:
+    def run() -> subprocess.CompletedProcess[str]:
         return with_retries(call, attempts=attempts)
+
+    def run_fetch(repo: Path) -> subprocess.CompletedProcess[str]:
+        """Fetch while holding the repository's fetch lock, pruning ``origin`` and retrying once after a ref race."""
+        with fetch_lock.fetch_lock(repo, kwargs.get("timeout")):
+            try:
+                return run()
+            except subprocess.CalledProcessError as error:
+                if not fetch_lock.REF_CONFLICT.search(stderr_text(error)):
+                    raise
+            fetch_lock.prune_origin(repo)
+            return run()
+
+    try:
+        repo = _fetched_repo(argv, kwargs.get("cwd"))
+        return run() if repo is None else run_fetch(repo)
     except subprocess.CalledProcessError as error:
         if check:
             raise
         return subprocess.CompletedProcess(
             argv, error.returncode, error.stdout, error.stderr
         )
+
+
+def _fetched_repo(argv: list[str], cwd: str | Path | None) -> Path | None:
+    """Return the repository a ``git fetch`` command fetches into, or ``None`` for any other command."""
+    if argv[0] != "git":
+        return None
+    if argv[1:2] == ["-C"] and argv[3:4] == ["fetch"]:
+        return Path(argv[2])
+    return Path(cwd or ".") if argv[1:2] == ["fetch"] else None
 
 
 def _run_git_gracefully(
