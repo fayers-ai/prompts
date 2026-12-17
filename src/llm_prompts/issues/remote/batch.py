@@ -9,6 +9,7 @@ from typing import Any
 
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
+from llm_prompts.issues.remote import writes
 from llm_prompts.issues.remote.values import EFFORT_FIELD, PRIORITY_FIELD, stored
 
 NEEDS_FLAGS = "needs-flags"
@@ -21,7 +22,7 @@ EFFORT_DAYS = {"Low": 1, "Medium": 2, "High": 4}
 STATUS_PROJECT = 1
 STARTED_STATUS = "In Progress"
 CLOSED_WITHIN_DAYS = 14
-PAGE_SIZE = 4
+PAGE_SIZE = 25
 
 REPO_ISSUES = (
     """
@@ -51,7 +52,15 @@ query($o: String!, $r: String!, $after: String, $state: IssueState!) {
   }
 }
 """
-    + fields.ISSUE_FIELDS
+    + fields.ISSUE_FIELDS_LIST
+    + fields.VALUE_FRAGMENT
+)
+SUB_ISSUES = (
+    """
+query($id: ID!) {
+  node(id: $id) { ... on Issue { SUB_ISSUES } }
+}
+""".replace("SUB_ISSUES", fields.SUB_ISSUES_SELECTION)
     + fields.VALUE_FRAGMENT
 )
 REPO_ISSUES = REPO_ISSUES.replace("first: %d, states", f"first: {PAGE_SIZE}, states")
@@ -121,6 +130,11 @@ def read_repo(repo: str, state: str) -> tuple[list[Item], set[str]]:
             REPO_ISSUES, {"o": owner, "r": name, "after": after, "state": state}
         )["repository"]
         page = data["issues"]
+        for node in page["nodes"]:
+            if node["subIssues"].get("totalCount"):
+                node["subIssues"] = api.graphql(SUB_ISSUES, {"id": node["id"]})["node"][
+                    "subIssues"
+                ]
         items += [
             _item(repo, node)
             for node in page["nodes"]
@@ -265,6 +279,7 @@ def run(
     ]
     if write:
         writers: dict[str, Writer] = {}
+        pending: list[tuple[str, list[dict[str, Any]]]] = []
         for item in [*chosen, *(_recently_closed(repos, today) if dates else [])]:
             owner = item.repo.partition("/")[0]
             writer = writers.setdefault(owner, Writer(owner))
@@ -282,9 +297,10 @@ def run(
             )
             values = writer.changes(item, wanted)
             if values:
-                api.graphql(fields.SET_FIELDS, {"i": item.node["id"], "v": values})
+                pending.append((item.node["id"], values))
             if open_item:
                 _add_label(item, read[item.repo][1])
+        writes.set_many(pending)
     return [
         f"{i.repo}#{i.number} score={i.result.value:.1f} band={i.result.band}"
         f" effort={i.facts.effort or '-'}"

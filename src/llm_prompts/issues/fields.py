@@ -55,18 +55,7 @@ fragment V on IssueFieldValue {
 }
 """
 
-ISSUE_FIELDS = """
-fragment I on Issue {
-  id
-  author { __typename }
-  createdAt
-  comments { totalCount }
-  reactions { totalCount }
-  issueFieldValues(first: 20) { nodes { ...V } }
-  blockedBy(first: 50) { nodes { state } }
-  blocking(first: 50) { nodes { state issueFieldValues(first: 20) { nodes { ...V } } } }
-  parent { state issueFieldValues(first: 20) { nodes { ...V } } }
-  subIssues(first: 100) {
+SUB_ISSUES_SELECTION = """subIssues(first: 100) {
     nodes {
       state
       createdAt
@@ -77,8 +66,26 @@ fragment I on Issue {
       issueFieldValues(first: 20) { nodes { ...V } }
     }
   }
+"""
+_ISSUE_FIELDS = """
+fragment I on Issue {
+  id
+  author { __typename }
+  createdAt
+  comments { totalCount }
+  reactions { totalCount }
+  issueFieldValues(first: 20) { nodes { ...V } }
+  blockedBy(first: 50) { nodes { state } }
+  blocking(first: 50) { nodes { state issueFieldValues(first: 20) { nodes { ...V } } } }
+  parent { state issueFieldValues(first: 20) { nodes { ...V } } }
+  SUB_ISSUES
 }
 """
+ISSUE_FIELDS = _ISSUE_FIELDS.replace("SUB_ISSUES", SUB_ISSUES_SELECTION)
+# The issue list reads the sub-issues of an issue only where it has some.
+ISSUE_FIELDS_LIST = _ISSUE_FIELDS.replace(
+    "SUB_ISSUES", "subIssues(first: 1) { totalCount }"
+)
 ISSUE_STATE = (
     """
 query($o: String!, $r: String!, $n: Int!) {
