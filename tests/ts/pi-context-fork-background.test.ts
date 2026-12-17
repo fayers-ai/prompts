@@ -349,6 +349,8 @@ describe("fork tool", () => {
 			const modes = path.join(agentDir, "restart-modes.log");
 			try {
 				process.env.STUB_MODES = modes;
+				// The resume prompt has no STUB_HANG, so the stub must wait on it or the resumed fork ends with a reply and not as lost.
+				process.env.STUB_STOP_WAIT_MS = "600000";
 				const { sent, background, ctx, begin } = await start({ task: "STUB_HANG", name: "cut" });
 				const run = () => registryOf().all().find((candidate) => candidate.name === "cut")!;
 				await childStarted(modes, run().id);
@@ -356,6 +358,7 @@ describe("fork tool", () => {
 				reopen();
 				await begin({ reason: "startup" }, ctx);
 				await childStarted(modes, run().id, "resume");
+				await new Promise((resolve) => setTimeout(resolve, 700)); // a loaded machine lets a fork that is not held reply before the shutdown
 				await background.shutdown();
 				registryOf().update(run().id, { autoResumes: AUTO_RESUME_LIMIT });
 				reopen();
