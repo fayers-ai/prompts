@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">574 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">574<span class="text"> run</span></button>
+            <span class="text">581 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">581<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a44f0ac069e85531_test_contribute_open_queue_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-17 00:15 +0000
+            created at 2026-12-17 00:29 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -1541,6 +1541,19 @@
     <p class="run"><span class="n"><a id="t1459" href="#t1459">1459</a></span><span class="t">        <span class="nam">git</span><span class="op">(</span><span class="str">&quot;commit&quot;</span><span class="op">,</span> <span class="str">&quot;-q&quot;</span><span class="op">,</span> <span class="str">&quot;--allow-empty&quot;</span><span class="op">,</span> <span class="str">&quot;-m&quot;</span><span class="op">,</span> <span class="nam">subject</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1460" href="#t1460">1460</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1461" href="#t1461">1461</a></span><span class="t">    <span class="key">assert</span> <span class="nam">title_problem</span><span class="op">(</span><span class="nam">tmp_path</span><span class="op">,</span> <span class="str">&quot;Add a&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1462" href="#t1462">1462</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1463" href="#t1463">1463</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1464" href="#t1464">1464</a></span><span class="t"><span class="key">def</span> <span class="nam">test_title_problem_names_the_canonical_scope</span><span class="op">(</span><span class="nam">tmp_path</span><span class="op">:</span> <span class="nam">Path</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1465" href="#t1465">1465</a></span><span class="t">    <span class="op">(</span><span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;.github&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">mkdir</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1466" href="#t1466">1466</a></span><span class="t">    <span class="op">(</span><span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;.github&quot;</span> <span class="op">/</span> <span class="str">&quot;commit-scopes.json&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1467" href="#t1467">1467</a></span><span class="t">        <span class="str">&#x27;{&quot;aliases&quot;: {&quot;design&quot;: &quot;adr&quot;}}&#x27;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1468" href="#t1468">1468</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1469" href="#t1469">1469</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1470" href="#t1470">1470</a></span><span class="t">    <span class="nam">problem</span> <span class="op">=</span> <span class="nam">title_problem</span><span class="op">(</span><span class="nam">tmp_path</span><span class="op">,</span> <span class="str">&quot;docs(design): add a&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1471" href="#t1471">1471</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1472" href="#t1472">1472</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;`adr`&quot;</span> <span class="key">in</span> <span class="nam">problem</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1473" href="#t1473">1473</a></span><span class="t">    <span class="key">assert</span> <span class="nam">title_problem</span><span class="op">(</span><span class="nam">tmp_path</span><span class="op">,</span> <span class="str">&quot;docs(adr): add a&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1474" href="#t1474">1474</a></span><span class="t">    <span class="key">assert</span> <span class="nam">title_problem</span><span class="op">(</span><span class="nam">tmp_path</span> <span class="op">/</span> <span class="str">&quot;none&quot;</span><span class="op">,</span> <span class="str">&quot;docs(design): add a&quot;</span><span class="op">)</span> <span class="op">==</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -1550,7 +1563,7 @@
             <a class="nav" href="z_a44f0ac069e85531_test_contribute_open_queue_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-17 00:15 +0000
+            created at 2026-12-17 00:29 +0000
         </p>
     </div>
 </footer>
