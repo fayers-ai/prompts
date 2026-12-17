@@ -422,6 +422,28 @@ describe("asks tied to a PR", () => {
 		}
 	});
 
+	test("a review ask is not resolved by an agent's [LLM] reply in a review thread", async () => {
+		const gh = await withGh({ ...open });
+		const llmReviews = (nodes: object[]) => ({ data: { repository: { pullRequest: { reviewThreads: { nodes: [] }, reviews: { nodes } } } } });
+		try {
+			const { ext, ctx } = await load();
+			await ext.callTool("asks", { action: "add", text: "review?", options, pr: "acme/app#7", review: true }, ctx);
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			const me = { author: { login: "me" } };
+			gh.set({ ...open, reviews: [{ ...me, id: "R1", body: "" }], ...llmReviews([{ id: "R1", body: "", comments: { nodes: [{ body: "[LLM] Fixed." }] } }]) });
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			assert.deepEqual(openIds(ext), ["a1"]);
+			gh.set({ ...open, reviews: [{ ...me, id: "R1", body: "" }, { ...me, id: "R2", body: "[LLM] Done." }], ...llmReviews([{ id: "R1", body: "", comments: { nodes: [{ body: "[LLM] Fixed." }] } }, { id: "R2", body: "[LLM] Done.", comments: { nodes: [] } }]) });
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			assert.deepEqual(openIds(ext), ["a1"]);
+			gh.set({ ...open, reviews: [{ ...me, id: "R1", body: "" }, { ...me, id: "R3", body: "" }], ...llmReviews([{ id: "R1", body: "", comments: { nodes: [{ body: "[LLM] Fixed." }] } }, { id: "R3", body: "", comments: { nodes: [{ body: "please change" }] } }]) });
+			const result = await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+			assert.match(result.message.content, /resolved a1: PR acme\/app#7 was reviewed/);
+		} finally {
+			gh.restore();
+		}
+	});
+
 	test("a review ask is resolved once the user reviews the PR, not on a bot review", async () => {
 		const gh = await withGh({ ...open });
 		try {
