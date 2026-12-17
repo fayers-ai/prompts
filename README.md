@@ -117,7 +117,7 @@
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/pending.py                                 |       16 |        1 |     94% |        36 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
 | src/llm\_prompts/git/main\_sync.py                                       |      548 |       13 |     98% |264, 322-323, 335, 483-484, 569, 711-712, 889, 938-939, 1096 |
 | src/llm\_prompts/git/network.py                                          |       52 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -208,7 +208,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       30 |     74% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262, 264 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       29 |     75% |83-85, 126-134, 159, 165-169, 173-175, 177, 199-201, 204-205, 241, 246, 251-256, 262 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        9 |     77% |     82-94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -359,7 +359,7 @@
 | src/llm\_prompts/watch/core/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/core/condition.py                                 |       50 |        3 |     94% | 61, 88-89 |
 | src/llm\_prompts/watch/core/registry.py                                  |       14 |        0 |    100% |           |
-| src/llm\_prompts/watch/core/runner.py                                    |      134 |        1 |     99% |       103 |
+| src/llm\_prompts/watch/core/runner.py                                    |      145 |        1 |     99% |       105 |
 | src/llm\_prompts/watch/core/source.py                                    |       29 |        0 |    100% |           |
 | src/llm\_prompts/watch/core/store.py                                     |       73 |        1 |     99% |        49 |
 | src/llm\_prompts/watch/sources/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -655,10 +655,10 @@
 | tests/watch/sources/test\_github\_pr\_required.py                        |       48 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_stuck.py                           |       41 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_triage.py                              |      155 |        1 |     99% |       103 |
-| tests/watch/test\_runner.py                                              |      180 |        0 |    100% |           |
+| tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66331** | **1656** | **98%** |           |
+| **TOTAL**                                                                | **66374** | **1656** | **98%** |           |
 
 
 ## Setup coverage badge
