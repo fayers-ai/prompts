@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
-from fai_core import InstallKind
+from fai_core import FrontendCapability, InstallKind
 from fai_core.definitions.frontends.claude_code import ClaudeCode
 from jinja2 import TemplateError
 
@@ -2156,6 +2156,18 @@ def _install_plugin_skills(
     return managed
 
 
+def _has_role_bundles(target: str) -> bool:
+    """Tell whether a target's frontend loads a rule file per role.
+
+    Returns:
+        True when the frontend declares role bundles, false for an unknown name.
+    """
+    try:
+        return frontends.get(target).supports(FrontendCapability.ROLE_BUNDLES)
+    except KeyError:
+        return False
+
+
 def _expand_agent_variants(
     src_path: Path,
     resolve_model: Callable[[str], str] | None = None,
@@ -2167,8 +2179,9 @@ def _expand_agent_variants(
     """Expand a ``generate_variants`` template source into generated variant files.
 
     Produces one generated file per variant from :func:`_variant_specs`. For
-    pi, a worker, surveyor, reasoner or reviewer yields one definition without a
-    model or effort, whose description lists the variants to spawn by name.
+    a role-bundle frontend (pi), a worker, surveyor, reasoner or reviewer yields
+    one definition without a model or effort, whose description lists the
+    variants to spawn by name.
 
     Args:
         src_path: Template source file path.
@@ -2199,7 +2212,7 @@ def _expand_agent_variants(
         target,
         _THINKING_OFF_VARIANT_MODELS.get(target, frozenset()),
     )
-    if target == "pi" and stem in _PI_SWITCHED_ROLES:
+    if _has_role_bundles(target) and stem in _PI_SWITCHED_ROLES:
         efforts: dict[str, list[str]] = {}
         for spec in specs:
             efforts.setdefault(spec.model, []).append(
