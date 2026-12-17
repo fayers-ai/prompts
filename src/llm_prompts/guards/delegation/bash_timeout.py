@@ -6,7 +6,7 @@ from cline_hooks.core.plugin import HookResult, HooksPlugin
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import SHELL_TOOLS, CanonicalHook
 from cline_hooks.plugin_api import PreToolUseKwargs
-from fai_core.definitions.frontends.pi import Pi
+from fai_core.definitions.ai.frontends.pi import Pi
 
 if TYPE_CHECKING:
     import logging

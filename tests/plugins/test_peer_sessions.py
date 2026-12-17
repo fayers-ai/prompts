@@ -7,7 +7,7 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from fai_core.definitions.frontends.pi import Pi
+from fai_core.definitions.ai.frontends.pi import Pi
 
 from llm_prompts.hooks.peer_sessions import PeerSessionsBlock
 

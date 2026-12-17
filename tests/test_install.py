@@ -16,7 +16,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fai_core.definitions.frontends.pi import Pi
+from fai_core.definitions.ai.frontends.pi import Pi
 from conftest import FakeSubprocess, run_capturing_exit
 
 from llm_prompts.cli import PARTIAL_UPDATE_EXIT

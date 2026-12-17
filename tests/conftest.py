@@ -21,8 +21,8 @@ from typing import Any, Self, cast, TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fai_core.definitions.frontends.pi import Pi
-from fai_core.definitions.notifiers.herdr import Herdr
+from fai_core.definitions.ai.frontends.pi import Pi
+from fai_core.definitions.signal.notifiers.herdr import Herdr
 from llm_prompts.git import graceful
 from support.hooks.data_dir import (
     isolated_cline_hooks_data_dir,  # ruff: ignore[unused-import]

@@ -6,7 +6,7 @@ from cline_hooks.core.plugin import HookResult, HooksPlugin, is_subagent
 from cline_hooks.core.vocabulary import SHELL_TOOLS, PluginScope
 from cline_hooks.handlers.commands import parse_command
 from cline_hooks.plugin_api import PreShellKwargs, extract_commands
-from fai_core.definitions.notifiers.herdr import Herdr
+from fai_core.definitions.signal.notifiers.herdr import Herdr
 
 if TYPE_CHECKING:
     import logging

@@ -17,7 +17,7 @@ import yaml
 from cline_hooks.quality.file_length import TEST_PATH
 from conftest import DEFAULT_BRANCH_TYPES, PI_FORK_DEFAULTS, fake_mcp_server
 
-from fai_core.definitions.frontends.pi import Pi
+from fai_core.definitions.ai.frontends.pi import Pi
 from llm_prompts import frontends
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.pi.fork_limits import contribute_setting

@@ -11,7 +11,7 @@ import time
 from typing import TYPE_CHECKING
 
 from cline_hooks.core.plugin import HookResult, hookimpl
-from fai_core.definitions.notifiers.herdr import Herdr
+from fai_core.definitions.signal.notifiers.herdr import Herdr
 
 from llm_prompts.guards.gate import UpdateSafePlugin
 from llm_prompts.guards.session.startup_blocks import StartupBlock

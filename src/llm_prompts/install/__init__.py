@@ -33,8 +33,8 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from fai_core import FrontendCapability, InstallKind
-from fai_core.definitions.frontends.claude_code import ClaudeCode
-from fai_core.definitions.frontends.pi import Pi
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.pi import Pi
 from jinja2 import TemplateError
 
 from llm_prompts import frontends, telemetry_core
