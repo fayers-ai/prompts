@@ -1,0 +1,137 @@
+"""Tests for the ``issue create`` and ``issue score`` commands."""
+
+from __future__ import annotations
+
+import io
+import sys
+from typing import TYPE_CHECKING, Any
+
+from conftest import run_capturing_exit
+import pytest
+
+from llm_prompts.cli import main
+from llm_prompts.issues import fields
+from llm_prompts.issues.score import Facts, Score, score
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _run(monkeypatch: pytest.MonkeyPatch, *args: str) -> int | str | None:
+    monkeypatch.setattr(sys, "argv", ["fai-prompts", "issue", *args])
+    return run_capturing_exit(main)
+
+
+@pytest.fixture
+def owners(isolated_config_dir: Path) -> None:
+    (isolated_config_dir / "config.toml").write_text(
+        '[issues]\npriority_score = ["Acme"]\n', encoding="utf-8"
+    )
+
+
+@pytest.fixture
+def created(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+    calls: list[tuple[Any, ...]] = []
+
+    def create_issue(repo: str, issue: fields.NewIssue) -> tuple[str, Score]:
+        calls.append((repo, issue))
+        return "https://github.com/acme/app/issues/7", score(Facts(issue.flags))
+
+    monkeypatch.setattr(fields, "create_issue", create_issue)
+    return calls
+
+
+@pytest.mark.usefixtures("owners")
+def test_issue_create_prints_the_score_then_the_url(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    created: list[tuple[Any, ...]],
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO("Body"))
+    code = _run(
+        monkeypatch,
+        *("create", "-R", "acme/app", "--title", "T", "--body-file", "-"),
+        *("--flag", "Costly", "--flag", "Every session", "--label", "bug"),
+    )
+    assert code in (0, None)
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "raw=75.0 normalised=0.75 band=High"
+    assert lines[-1] == "https://github.com/acme/app/issues/7"
+    assert created == [
+        (
+            "acme/app",
+            fields.NewIssue(
+                "T", "Body", None, ["bug"], frozenset({"Costly", "Every session"}), None
+            ),
+        )
+    ]
+
+
+@pytest.mark.usefixtures("owners")
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (["-R", "other/app", "--no-flags"], "issues.priority_score"),
+        (["-R", "acme/app", "--flag", "Every session"], "kind flag"),
+    ],
+)
+def test_issue_create_rejects_bad_input_before_any_write(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    created: list[tuple[Any, ...]],
+    arguments: list[str],
+    message: str,
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO("Body"))
+    code = _run(monkeypatch, "create", "--title", "T", "--body-file", "-", *arguments)
+    assert code == 1
+    assert message in capsys.readouterr().err
+    assert created == []
+
+
+def test_issue_create_needs_flags_or_no_flags(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    code = _run(
+        monkeypatch, *("create", "-R", "acme/app", "--title", "T", "--body-file", "-")
+    )
+    assert code == 2
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        (["--flag", "Harm", "--times-seen", "3"], (frozenset({"Harm"}), 3)),
+        (["--no-flags"], (frozenset(), None)),
+        ([], (None, None)),
+    ],
+)
+def test_issue_score_passes_given_flags_and_prints_the_score(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    options: list[str],
+    expected: tuple[frozenset[str] | None, int | None],
+) -> None:
+    seen: list[tuple[Any, ...]] = []
+
+    def rescore(*args: Any) -> Score:
+        seen.append(args)
+        return score(Facts(frozenset({"Costly"})))
+
+    monkeypatch.setattr(fields, "rescore", rescore)
+    code = _run(monkeypatch, "score", "-R", "acme/app", "9", *options)
+    assert code in (0, None)
+    assert seen == [("acme/app", 9, *expected)]
+    assert capsys.readouterr().out == "#9 raw=50.0 normalised=0.5 band=High\n"
+
+
+def test_issue_score_reports_a_field_error_and_exits_one(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def rescore(*args: Any) -> Score:
+        raise fields.FieldError("acme has no issue field `Times seen`")
+
+    monkeypatch.setattr(fields, "rescore", rescore)
+    code = _run(monkeypatch, "score", "-R", "acme/app", "9")
+    assert code == 1
+    assert capsys.readouterr().err == "issue: acme has no issue field `Times seen`\n"

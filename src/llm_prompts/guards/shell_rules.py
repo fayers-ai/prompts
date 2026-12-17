@@ -11,6 +11,7 @@ from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import CommandRule, ParsedCommand, extract_commands
 
 from .shell.external_repo import external_repo_block
+from ..issues.guard import raw_issue_block
 from .gate import GatePlugin, guards_active
 from .git_directory import git_directory, is_linked_worktree, subcommand_at
 
@@ -291,6 +292,9 @@ class ShellRules(GatePlugin):
             else _SCOPE_AND_CLEAN_MESSAGE
             if _hides_scope(command)
             else external_repo_block(
+                command, (cast("list[str]", kwargs.get("workspace_roots") or [""]))[0]
+            )
+            or raw_issue_block(
                 command, (cast("list[str]", kwargs.get("workspace_roots") or [""]))[0]
             )
         ):

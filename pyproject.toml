@@ -89,6 +89,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"src/llm_prompts/issues/cli.py" = ["print"]
+"src/llm_prompts/issues/fields.py" = ["line-too-long"]
 "src/llm_prompts/guards/session/context_usage.py" = ["line-too-long", "too-many-return-statements"]
 "src/llm_prompts/guards/session/ecosystem.py" = ["line-too-long"]
 "src/llm_prompts/guards/session/session_context.py" = ["line-too-long"]

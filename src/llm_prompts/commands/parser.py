@@ -16,6 +16,7 @@ from llm_prompts.install import REMOVED_AGENTS
 from llm_prompts.tools import repos
 
 from .constants import _AGENTS
+from llm_prompts.issues.parser import _add_issue_parser
 from .parser_watch import _add_watch_parser
 
 
@@ -373,6 +374,7 @@ def build_parser(
     subparsers = parser.add_subparsers(dest="command")
     _add_core_parsers(subparsers)
     _add_watch_parser(subparsers)
+    _add_issue_parser(subparsers)
     _add_dev_parser(subparsers)
     contribute_sub, sync_parser = _add_contribute_parser(subparsers)
     _list_public(subparsers)
