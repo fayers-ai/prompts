@@ -34,7 +34,7 @@ def _effort_flags(args: argparse.Namespace) -> frozenset[str] | None:
 
 
 def _summary(result: score.Score) -> str:
-    return f"raw={result.raw} normalised={result.normalised} band={result.band}"
+    return f"score={result.value:.1f} band={result.band}"
 
 
 def _create(args: argparse.Namespace) -> None:
