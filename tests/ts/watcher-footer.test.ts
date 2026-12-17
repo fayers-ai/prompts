@@ -90,11 +90,14 @@ describe("watcher footer in the session", () => {
 		await ext.fire("message_end", { message: { role: "user", content: "hi" } }, ext.ctx);
 		await ext.fire("agent_before_settle", {}, ext.ctx);
 		
+		await eventually(() => last() === "Watchers \u00b7 1 \u00b7 ctrl+shift+e expands");
+		await ext.pi.shortcuts["ctrl+shift+e"].handler(ext.ctx);
 		await eventually(() => / a +running/.test(last() ?? ""));
 		release();
 		
 		await eventually(() => /Watchers \u00b7 1\n a +1 found \u00b7 \$0\.2500/.test(last() ?? ""));
-		
+		await ext.pi.shortcuts["ctrl+shift+e"].handler(ext.ctx);
+		assert.equal(last(), "Watchers \u00b7 1 \u00b7 ctrl+shift+e expands");
 	});
 	test("refreshes on turn_end, so a state change between calls shows", async () => {
 		const ext = await loadExtension("failure-watch", { agentDir: forksAgentDir({ watchers: [{ name: "a", flags: { fa: "x" }, model: "m/1" }] }), pi: { appendUsage: () => {} }, ctx: { modelRegistry: { find: () => ({ provider: "m", id: "1" }) } } as any });
