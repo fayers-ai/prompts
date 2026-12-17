@@ -1,7 +1,7 @@
 import "../../helpers.ts";
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "vitest";
-import { registerPause } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/pause/index.ts";
+import { registerPause, sendOrHold } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/pause/index.ts";
 import { registryOf } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { sendNote } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/wake.ts";
 import { resetForks, start } from "../../fork-harness.ts";
@@ -19,6 +19,7 @@ describe("pause", () => {
 			sendMessage: (...args: unknown[]) => sent.push(args),
 			registerTool: (tool: any) => (commands[tool.name] = tool),
 			registerCommand: () => undefined,
+			on: () => undefined,
 			events: {
 				emit: (channel: string, payload: any) => {
 					if (channel === "processes:request:list") payload.reply([{ id: "p1", name: "server", status: "running" }, { id: "p2", name: "done", status: "success" }]);
@@ -45,5 +46,21 @@ describe("pause", () => {
 		assert.equal(sent.length, 1);
 		assert.deepEqual((sent[0][1] as { triggerTurn: boolean }).triggerTurn, true);
 		await tools.fork.execute("c4", { task: "STUB_REPORT", name: "after", model: "prov/cheap" }, undefined, undefined, ctx);
+	});
+
+	test.each(["session_compact", "session_compact_failed"])("holds notes during a compaction and delivers them in order after %s", async (end) => {
+		const { background } = await start({ task: "STUB_REPORT", name: "x", model: "prov/cheap" });
+		const sent: any[][] = [];
+		const on: Record<string, () => void> = {};
+		const pi = { sendMessage: (...a: unknown[]) => sent.push(a), registerTool: () => undefined, registerCommand: () => undefined, events: { on: () => undefined, emit: () => undefined }, on: (e: string, h: () => void) => (on[e] = h) } as any;
+		registerPause(pi, background);
+		on.session_before_compact();
+		sendOrHold(pi, { customType: "a", content: "1", display: false });
+		sendOrHold(pi, { customType: "a", content: "2", display: false }, { triggerTurn: true });
+		assert.equal(sent.length, 0);
+		on[end]();
+		assert.deepEqual(sent.map((m) => m[0].content), ["1", "2"]);
+		sendOrHold(pi, { customType: "a", content: "3", display: false });
+		assert.equal(sent.length, 3);
 	});
 });

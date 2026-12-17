@@ -11,7 +11,7 @@ import { budgetTurns } from "./forks/budget.ts";
 import { elapsed, type LiveView, type Watchable } from "./live-view.ts";
 import { isTeam, ROLES } from "./roles.ts";
 import { replyText, type Reply } from "./reply.ts";
-import { isPaused } from "./pause/index.ts";
+import { isPaused, sendOrHold } from "./pause/index.ts";
 import { afterSent, askLines, capDigest, collapseDigest, digestLine, needsLead, replyRef, sendNote, showsUser, wakeReason, writerNote, writerPrs, type DigestDetails } from "./wake.ts";
 import { AFK_MODE_ENTRY } from "./afk-state.ts";
 import { entriesOf } from "./branch.ts";
@@ -437,12 +437,12 @@ export function registerBackgroundHooks(pi: ExtensionAPI, background: Background
 		const lost = registry.restore(runs, (run) => isRetained(run, recent));
 		for (const run of lost) {
 			if (runsElsewhere(run)) {
-				pi.sendMessage({ customType: RESULTS_TYPE, content: `fork ${run.name} is running in pid ${run.pid}.`, display: false }, { deliverAs: "nextTurn" });
+				sendOrHold(pi, { customType: RESULTS_TYPE, content: `fork ${run.name} is running in pid ${run.pid}.`, display: false }, { deliverAs: "nextTurn" });
 				continue;
 			}
 			save(run);
 			if (autoResumes(run, startReason(event.reason, background.sessionFile))) continue;
-			pi.sendMessage({ customType: RESULTS_TYPE, content: digestLine(run, lostNote(run)), display: true, details: { forks: [digestFork(run)], wakes: false } }, { deliverAs: "nextTurn" });
+			sendOrHold(pi, { customType: RESULTS_TYPE, content: digestLine(run, lostNote(run)), display: true, details: { forks: [digestFork(run)], wakes: false } }, { deliverAs: "nextTurn" });
 		}
 		stopSaving = registry.onChange(save);
 	});
