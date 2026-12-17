@@ -12,7 +12,7 @@ async function load(settings: unknown = {}, usage?: unknown, shape: object = {})
 		find: (provider: string, id: string) => (provider === "strong" && id === "expert-1" ? EXPERT_MODEL : undefined),
 		streamSimple: (model: unknown, context: unknown, options: unknown) => (calls.push({ model, context, options }), { result: async () => reply("Use the index.", usage, shape) }),
 	};
-	const ext = await loadExtension("consult", { pi: { getSettings: () => settings } as any, ctx: { model: SESSION_MODEL, modelRegistry } as any });
+	const ext = await loadExtension("llm-prompts/consult", { pi: { getSettings: () => settings } as any, ctx: { model: SESSION_MODEL, modelRegistry } as any });
 	const ask = (signal = new AbortController().signal, evidence = ["log line", "query"]) => ext.tools.consult.execute("id", { question: "Why is it slow?", evidence }, signal, undefined, ext.ctx);
 	return { ask, calls };
 }

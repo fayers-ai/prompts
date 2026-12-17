@@ -3,17 +3,22 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import cd from "./cd.ts";
 import codemodeSleep from "./codemode-sleep.ts";
 import codemodeWaitUntil from "./codemode-wait-until.ts";
+import consult from "./consult.ts";
 import dimSources from "./dim-sources.ts";
+import herdrCoreForksWorking from "./herdr-core-forks-working.ts";
 import herdrMouse from "./herdr-mouse.ts";
+import herdrPermissionBlocked from "./herdr-permission-blocked.ts";
 import hideTools from "./hide-tools.ts";
 import longLinks from "./long-links.ts";
+import mcpReconnect from "./mcp-reconnect.ts";
 import noYap from "./no-yap.ts";
 import reloadNow from "./reload-now.ts";
 import replyLint from "./reply-lint.ts";
 import restart from "./restart.ts";
+import usageLedger from "./usage-ledger.ts";
 
 /** The features in load order: a feature's handlers run before those of the features after it. */
-const FEATURES: ((pi: ExtensionAPI) => void)[] = [cd, codemodeSleep, codemodeWaitUntil, dimSources, herdrMouse, hideTools, longLinks, noYap, reloadNow, replyLint, restart];
+const FEATURES: ((pi: ExtensionAPI) => void)[] = [cd, codemodeSleep, codemodeWaitUntil, consult, dimSources, herdrCoreForksWorking, herdrMouse, herdrPermissionBlocked, hideTools, longLinks, mcpReconnect, noYap, reloadNow, replyLint, restart, usageLedger];
 
 export default function (pi: ExtensionAPI) {
 	for (const feature of FEATURES) feature(pi);

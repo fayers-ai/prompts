@@ -18,7 +18,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 async function load() {
 	let idle = true;
-	const ext = await loadExtension("herdr-core-forks-working");
+	const ext = await loadExtension("llm-prompts/herdr-core-forks-working");
 	const ctx = ext.makeCtx({ isIdle: () => idle } as any);
 	await ext.fire("session_start", {}, ctx);
 	shutdown = () => ext.fire("session_shutdown", {}, ctx);

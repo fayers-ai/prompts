@@ -7,7 +7,7 @@ import { eventually, loadExtension, useEnv } from "./helpers.ts";
 
 const work = fs.realpathSync(fs.mkdtempSync(join(os.tmpdir(), "usage-ledger-")));
 const ledgerFile = join(work, "usage-ledger.jsonl");
-const ext = await loadExtension("usage-ledger", { agentDir: work });
+const ext = await loadExtension("llm-prompts/usage-ledger", { agentDir: work });
 afterAll(() => fs.rmSync(work, { recursive: true }));
 useEnv({ PI_CONTEXT_ROLE: undefined });
 
@@ -34,7 +34,7 @@ test("a tool call appends one record naming the session, role and tool, and flag
 });
 
 test("an unwritable ledger does not break the tool call and warns once", async () => {
-	const blocked = await loadExtension("usage-ledger", { agentDir: join(work, "no", "such", "dir") });
+	const blocked = await loadExtension("llm-prompts/usage-ledger", { agentDir: join(work, "no", "such", "dir") });
 	assert.equal(await blocked.fire("tool_call", { toolName: "bash", toolCallId: "a", input: {} }), undefined);
 	await eventually(() => blocked.ctx.notices.length > 0);
 	await blocked.fire("tool_call", { toolName: "bash", toolCallId: "b", input: {} });

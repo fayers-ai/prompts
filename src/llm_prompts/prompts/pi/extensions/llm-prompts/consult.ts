@@ -3,7 +3,7 @@
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { CONSULT_DESCRIPTION, EVIDENCE_DESCRIPTION, EXPERT_PROMPT, NO_ANSWER_MESSAGE, QUESTION_DESCRIPTION, checkEvidence, expertMessage } from "./core/consult.js";
+import { CONSULT_DESCRIPTION, EVIDENCE_DESCRIPTION, EXPERT_PROMPT, NO_ANSWER_MESSAGE, QUESTION_DESCRIPTION, checkEvidence, expertMessage } from "../core/consult.js";
 
 const PARAMETERS = Type.Object({
 	question: Type.String({ description: QUESTION_DESCRIPTION }),

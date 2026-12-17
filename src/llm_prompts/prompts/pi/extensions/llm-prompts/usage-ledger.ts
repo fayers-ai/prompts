@@ -2,7 +2,7 @@
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
-import { detach } from "./core/detached.js";
+import { detach } from "../core/detached.js";
 
 const SKILL_FILE = "/SKILL.md";
 
