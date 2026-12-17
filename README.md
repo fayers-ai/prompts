@@ -131,8 +131,10 @@
 | src/llm\_prompts/git/sync/repo\_state.py                                 |       25 |        1 |     96% |        60 |
 | src/llm\_prompts/git/worktrees.py                                        |      128 |        7 |     95% |130, 159-160, 204, 229, 249-250 |
 | src/llm\_prompts/github/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
-| src/llm\_prompts/github/any\_repo.py                                     |      179 |       18 |     90% |149, 180-181, 184, 187, 202-203, 213-214, 223-225, 273-274, 381-382, 394-401 |
+| src/llm\_prompts/github/any\_repo.py                                     |      163 |       18 |     89% |115, 146-147, 150, 153, 168-169, 179-180, 189-191, 239-240, 347-348, 360-367 |
 | src/llm\_prompts/github/api.py                                           |      151 |        4 |     97% |323-324, 331-335 |
+| src/llm\_prompts/github/body/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
+| src/llm\_prompts/github/body/check.py                                    |       19 |        0 |    100% |           |
 | src/llm\_prompts/github/branch\_move.py                                  |       14 |        1 |     93% |        33 |
 | src/llm\_prompts/github/contribute/\_\_init\_\_.py                       |       21 |        0 |    100% |           |
 | src/llm\_prompts/github/contribute/adr.py                                |        7 |        0 |    100% |           |
@@ -675,7 +677,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **66906** | **1662** | **98%** |           |
+| **TOTAL**                                                                | **66909** | **1662** | **98%** |           |
 
 
 ## Setup coverage badge
