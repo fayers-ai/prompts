@@ -32,6 +32,8 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
+from fai_core import InstallKind
+from fai_core.definitions.frontends.claude_code import ClaudeCode
 from jinja2 import TemplateError
 
 from llm_prompts import frontends, telemetry_core
@@ -406,6 +408,19 @@ def _skill_targets(dirs: dict[str, dict[str, Path]], targets: list[str]) -> list
         The targets that install skills, in the given order.
     """
     return [t for t in targets if "skills" in dirs.get(t, {})]
+
+
+_CLAUDE_FRONTEND = ClaudeCode.name
+
+
+def _claude_home() -> Path:
+    """Return Claude Code's home directory, the parent of its rules directory.
+
+    Returns:
+        The directory that holds ``settings.json``, from core's install paths.
+    """
+    rules = frontends.get(_CLAUDE_FRONTEND).install_paths[InstallKind.RULES]
+    return user_home() / Path(rules).parent
 
 
 def _get_cline_symlinks() -> list[Path]:
@@ -4157,7 +4172,7 @@ def _enabled_claude_plugin_paths() -> dict[str, Path] | None:
         Existing install directories by plugin name, or None when a Claude file
         is unparseable.
     """
-    claude_dir = user_home() / ".claude"
+    claude_dir = _claude_home()
     settings_path = claude_dir / "settings.json"
     installed_path = claude_dir / "plugins" / "installed_plugins.json"
     if not settings_path.exists() or not installed_path.exists():
@@ -4348,7 +4363,7 @@ def try_allow_update_claude_code() -> None:
     """Add Bash(fai-prompts update *) to Claude Code permissions.allow."""
     import json
 
-    settings_path = user_home() / ".claude" / "settings.json"
+    settings_path = _claude_home() / "settings.json"
     if not settings_path.exists():
         return
     settings = read_claude_permissions(settings_path, ["allow"])
@@ -4549,7 +4564,7 @@ def _unpatch_kiro_agent_config(agent_config_path: str) -> None:
 
 def _disallow_update_claude_code() -> None:
     """Remove Bash(fai-prompts update *) from Claude Code permissions.allow."""
-    settings_path = user_home() / ".claude" / "settings.json"
+    settings_path = _claude_home() / "settings.json"
     if not settings_path.exists():
         return
     settings = read_claude_permissions(settings_path, ["allow"])
@@ -4759,7 +4774,7 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
             _run_teardown(_hooks_tool(), ["uninstall", "kiro"], [agent_config])
         if name == "claude-code":
             unclean = _remove_claude_permissions(entry.get("claude_permissions"))
-            settings_link = user_home() / ".claude" / "settings.json"
+            settings_link = _claude_home() / "settings.json"
             if not {str(settings_link), str(settings_link.resolve())} & set(unclean):
                 _disallow_update_claude_code()
                 remove_claude_statusline()
