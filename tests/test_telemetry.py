@@ -131,7 +131,7 @@ def test_event_carries_only_allowlisted_properties(
     assert set(properties) == {
         *("command", "from", "to", "agents", "outcome"),
         *("exit_reason", "auto_update", "auto_update_held", "check_failed_source"),
-        *("subcommand", "trigger"),
+        *("subcommand", "trigger", "components"),
         *("pi_failed", "error_kind", "failure_detail", "run_id"),
         *("size_guard_files", "failed_env"),
         *(
@@ -1742,3 +1742,38 @@ def test_an_exception_event_carries_the_app_properties_that_group_it_by_release(
         "$app_version": "1.2.3",
         "$app_build": "abc1234",
     }
+
+
+def test_an_update_reports_one_outcome_per_component(
+    telemetry_popen: MagicMock,
+    stubbed_cli: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    installed = dict.fromkeys(telemetry_core.TRACKED, A)
+    monkeypatch.setattr(
+        "llm_prompts.cli._get_installed_version",
+        lambda name: (installed[name], None, False),
+    )
+
+    def move_memory(**_: Any) -> bool:
+        installed["mcp-memory"] = B
+        return False
+
+    stubbed_cli.side_effect = move_memory
+
+    assert _main("update", "--hold=cline-hooks") == cli.PARTIAL_UPDATE_EXIT
+
+    properties = _props(telemetry_popen)
+    components = {c["name"]: c for c in properties["components"]}
+    assert set(components) == set(telemetry_core.TRACKED)
+    assert components["cline-hooks"] == {
+        "name": "cline-hooks",
+        "from": A,
+        "to": A,
+        "outcome": "held",
+        "reason": "held_on_request",
+    }
+    assert components["mcp-memory"]["outcome"] == "updated"
+    assert (components["mcp-memory"]["from"], components["mcp-memory"]["to"]) == (A, B)
+    assert components["llm-prompts"]["outcome"] == "current"
+    assert properties["outcome"] == "partial"

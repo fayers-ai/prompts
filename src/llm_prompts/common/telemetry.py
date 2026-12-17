@@ -9,7 +9,7 @@ import re
 import sys
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from types import TracebackType
 from typing import Any
@@ -18,6 +18,7 @@ from .. import telemetry_core
 from ..home import is_rooted
 from ..render.manifest import read_manifest
 from ..tools.setup import read_config
+from .update import components
 from .console import log
 from .exit_reason import STOPPED_REASONS, ExitReason, error_kind, failure_fields
 from .session.speed import usage_properties
@@ -363,6 +364,7 @@ class Run(AbstractContextManager["Run"]):
         self.pi_failed: str | None = None
         self.error_kind: str | None = None
         self.failure: dict[str, Any] = {}
+        self.components: list[dict[str, Any]] | None = None
         self.subcommand: str | None = None
         self._installed_version = installed_version
         self._begun: dict[str, Any] | None = None
@@ -376,6 +378,27 @@ class Run(AbstractContextManager["Run"]):
             self.pi_failed = (
                 step if step in (*_PUBLIC_PI_PACKAGES, "cline-hooks") else "other"
             )
+
+    def record_components(
+        self, held: Mapping[str, Sequence[str]], changed: Collection[str]
+    ) -> list[dict[str, Any]]:
+        """Record how each tracked tool and held source ended, and return it.
+
+        A component is ``held`` when asked to stay, ``failed`` when it stayed for
+        another reason, ``updated`` when it moved and ``current`` otherwise.
+        The run's outcome stays ``ok`` only while every component is updated or current.
+
+        Args:
+            held: The reason code and error kind of each held source, by name.
+            changed: The names of the sources the update moved.
+        """
+        before = (self._begun or {}).get("commits") or {}
+        after = self._installed()["commits"] if self._begun else {}
+        rows = components.rows(before, after, held, changed)
+        self.components = components.reported(rows)
+        if self.outcome == "ok" and components.stayed(rows):
+            self.outcome = "partial"
+        return rows
 
     @contextmanager
     def exit_outcome(self, outcome: str) -> Iterator[None]:
@@ -491,6 +514,7 @@ class Run(AbstractContextManager["Run"]):
             "to": telemetry_core.versions(config),
             "agents": sorted(read_manifest()),
             "outcome": self.outcome,
+            "components": self.components,
             "exit_reason": self.exit_reason,
             "auto_update": self.auto_update,
             "auto_update_held": self.auto_update_held,

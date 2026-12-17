@@ -1816,6 +1816,39 @@ class TestUpdateCheckOnTaskStart:
         )
         assert spawn.call_args.args[0][-1] == held
 
+    @pytest.mark.parametrize(
+        ("identity", "name"),
+        [
+            (["cline-hooks", "digest", "", "tool"], "cline-hooks"),
+            (["p", "digest", "", "plugin"], "p"),
+        ],
+    )
+    def test_refresh_names_a_source_held_after_its_check_failed(
+        self,
+        tmp_path: Path,
+        telemetry_popen: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+        identity: list[str],
+        name: str,
+    ) -> None:
+        monkeypatch.setattr(
+            "llm_prompts.cli._get_installed_version", lambda _: (None, None, False)
+        )
+        monkeypatch.setattr("llm_prompts.tools.auto_update.blocker", lambda _: None)
+        monkeypatch.setattr(
+            "llm_prompts.tools.auto_update.subprocess.Popen", MagicMock()
+        )
+        messages = [
+            UpdateCheckFailure("update check failed: offline", identity),
+            "[pkg] update available:\n- did a thing",
+            _UPDATE_INSTRUCTION,
+        ]
+        stamp = tmp_path / "update-stamp"
+        with patch("llm_prompts.cli._collect_update_messages", return_value=messages):
+            refresh_update_check(str(stamp))
+        note = f"[{name}] held at its installed version: update check failed: offline"
+        assert [m for m in _ReinstallDebouncer(stamp).cached_notice() if str(m) == note]
+
     def test_refresh_skips_the_update_when_a_failed_check_names_no_source(
         self,
         tmp_path: Path,

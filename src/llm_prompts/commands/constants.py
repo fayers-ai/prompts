@@ -34,6 +34,7 @@ _HELD_CAUSES = {
     "copy_blocked": "a worktree copy is blocked",
     "record_locked": "another contribute run holds the worktree record",
     "record_corrupt": "the worktree record is corrupt",
+    "held_on_request": "it was held at its installed version on request",
     "held_source_needs_install": "a full install would fetch a held source",
     "tool_install_failed": "the install failed",
     "size_guard_failed": "a prompt is over its size limit",

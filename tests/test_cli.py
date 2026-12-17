@@ -1450,11 +1450,38 @@ class TestUpdateCommandPullsPlugins:
             patch("llm_prompts.tools.plugins.pull_plugin_sources") as mock_plugins,
         ):
             mock_config.return_value.exists.return_value = True
-            main()
+            run_capturing_exit(main)
 
         mock_pull.assert_called_once_with({}, {"core"}, {})
         mock_plugins.assert_called_once_with({"core"})
         mock_setup.assert_called_once_with(force_reinstall=None, hold={"core"}, held={})
+
+    def test_update_exits_partial_and_names_a_source_held_on_request(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with (
+            patch("sys.argv", ["llm-prompts", "update", "--auto", "--hold=src-0"]),
+            patch(
+                "llm_prompts.render.manifest.read_manifest",
+                return_value={"tool-0": {"files": []}},
+            ),
+            patch("llm_prompts.cli._pull_local_sources", return_value=set()),
+            patch("llm_prompts.tools.setup.config_path") as mock_config,
+            patch(
+                "llm_prompts.tools.setup.detect_stale_local_tools", return_value=set()
+            ),
+            patch("llm_prompts.tools.setup.run_setup", return_value=False),
+            patch("llm_prompts.install.main", return_value=frozenset()),
+            patch("llm_prompts.cli._restart_memory_service"),
+            patch("llm_prompts.tools.plugins.pull_plugin_sources", return_value={}),
+        ):
+            mock_config.return_value.exists.return_value = True
+            exit_code = run_capturing_exit(main)
+
+        assert exit_code == cli.PARTIAL_UPDATE_EXIT
+        output = capsys.readouterr().out
+        assert "Updated except: src-0 (" in output
+        assert "Component src-0: held: held_on_request" in output
 
 
 class TestUpdateReexecsAfterUpgradingItself:

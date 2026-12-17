@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 from llm_prompts import cli
 
 from .constants import _MEMORY_TOOL, _PARTIAL_INSTALL_FAILURES, _UPDATE_RESUME_ENV
-from .helpers import _print_held
+from .helpers import _print_components, _print_held
 from .installed import _reexec_update
 
 
@@ -96,9 +96,10 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
         }
 
         def held_reasons() -> dict[str, list[str]]:
+            reasons = dict.fromkeys(args.hold, "held_on_request") | failed_sources
             return {
                 name: [reason, kinds.get(name) or error_kind(reason)]
-                for name, reason in failed_sources.items()
+                for name, reason in reasons.items()
             }
 
         dists_before_setup = {
@@ -148,7 +149,10 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
     elif install_failure:
         run.fail_install(install_failure)
         sys.exit(1)
-    if held := move_failures | held:
+    held = move_failures | held
+    components = run.record_components(held, changed_sources)
+    _print_components(components)
+    if held:
         run.outcome = "partial"
         run.error_kind = next(iter(held.values()))[1]
         _print_held(held)
