@@ -1,7 +1,7 @@
 // Queues a Herdr agent prompt or herdr-core `hc send` (a paste in its `<hc from=...>` tag) that arrives while the user has a draft, so it does not join and submit the draft. A queued prompt is sent with the next run, or as a new turn once the session is idle and the user has not typed for QUIET_MS. On shutdown, unsent prompts go back into the editor and into a notice, which a fork or quit can still discard.
 // Env: HERDR_ENV (1 when running inside Herdr), HC_TERMINAL_ID (set in a herdr-core terminal)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { detach } from "./core/detached.js";
+import { detach } from "../core/detached.js";
 
 /** `herdr agent prompt` presses Enter 300ms after its paste, so a faster Enter is the user's. */
 export const HERDR_ENTER_DELAY_MS = 300;

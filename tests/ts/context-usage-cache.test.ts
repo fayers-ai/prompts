@@ -18,7 +18,7 @@ function fakeSession() {
 
 async function load() {
 	const { state, ctx } = fakeSession();
-	const ext = await loadExtension("context-usage-cache", { ctx: ctx as any });
+	const ext = await loadExtension("llm-prompts/context-usage-cache", { ctx: ctx as any });
 	return { state, ext };
 }
 
@@ -54,7 +54,7 @@ test("the session name is read once per entry count", async () => {
 	const { state, ctx } = fakeSession();
 	let reads = 0;
 	(ctx.sessionManager as any).getSessionName = () => `n${++reads}`;
-	const ext = await loadExtension("context-usage-cache", { ctx: ctx as any });
+	const ext = await loadExtension("llm-prompts/context-usage-cache", { ctx: ctx as any });
 	await ext.fire("message_end");
 	await ext.fire("turn_start", {}, { ...ext.ctx } as any);
 	const manager = ext.ctx.sessionManager as any;
