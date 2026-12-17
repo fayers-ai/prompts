@@ -85,3 +85,20 @@ describe("context-dedupe with CONTEXT_DEDUPE=on", () => {
 		for (let request = 1; request <= 2; request++) assert.deepEqual((await send("context-dedupe", ext, ctx)).messages, expected);
 	});
 });
+
+describe("bash-cwd after a cd", () => {
+	useEnv(() => ({ PI_CODING_AGENT_DIR: tempDir("request-prefix") }));
+	afterAll(restoreMocks);
+
+	test("keeps every tool definition the model sees byte-identical", async () => {
+		const cwd = tempDir("request-prefix-cd");
+		fs.mkdirSync(join(cwd, "sub"));
+		const { ext } = await load("llm-prompts/shell/bash-cwd");
+		const seen = () => JSON.stringify(Object.values(ext.tools).map(({ name, description, promptSnippet, promptGuidelines, parameters }) => ({ name, description, promptSnippet, promptGuidelines, parameters })));
+		const before = seen();
+		await ext.fire("session_start", { type: "session_start", reason: "startup" }, ext.makeCtx({ cwd }));
+		await ext.callTool("bash", { command: "cd sub" }, ext.makeCtx({ cwd }));
+		assert.equal(seen(), before);
+		assert.deepEqual(ext.handlers.context ?? [], []);
+	});
+});

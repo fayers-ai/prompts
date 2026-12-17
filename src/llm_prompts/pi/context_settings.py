@@ -96,6 +96,15 @@ PI_SETTINGS = (
             " prompt cache miss notice."
         ),
     ),
+    (
+        "tuning",
+        "shell_dirs",
+        (),
+        (
+            "Directories outside the session directory where a `cd` in pi's bash"
+            " tool stays in effect for later calls."
+        ),
+    ),
 )
 """The table, key, default and description of each setting.
 
