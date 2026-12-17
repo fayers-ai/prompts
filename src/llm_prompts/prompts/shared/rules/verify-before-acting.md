@@ -14,11 +14,11 @@ description: Read actual system state before proposing infrastructure changes
 A confidence label MUST match how you established the fact:
 
 - "verified"/"confirmed" ONLY if you read the authoritative source directly (config, code, API response, rendered page). Cite it.
-- Once a result from the authoritative source answers a question, MUST use it. MUST NOT research further unless it is unclear, partial, contradicted or stale.
+- Once the authoritative source answers a question, MUST use it. MUST NOT research further unless the result is unclear, partial, contradicted or stale.
 - A claim from inference is INFERRED, never "verified".
   A delegate MUST tag each claim observed (read or run) or inferred. The lead MUST check each inferred claim against observed results, and observed wins.
 - A claim about a live-edited file MUST state its read time. After a build, MUST re-read the source to confirm it matches.
-- Where a tool cannot reach the source (e.g. a client-rendered SPA), mark it UNVERIFIED and name the manual check needed.
+- Where a tool cannot reach the source (e.g. a client-rendered SPA), mark it UNVERIFIED and name the manual check.
 - To verify a write (upload, push, publish), MUST read a field the write changes, such as a review's tip commit against local HEAD.
 - A claim that a review is clean or its findings are fixed MUST come from the open comments on the live review, not a local run of the same check. A lead MUST check it there before reporting.
 - A source existing does not confirm its contents. To cite Y for X, MUST have read Y and seen X. Otherwise say "Y exists. I have not confirmed it contains X".
@@ -41,7 +41,7 @@ MUST NOT default to the more consequential one. Ask which is meant before planni
 
 ## A question is not a work order
 
-- Where the user asks whether something is possible, what the state is, or whether work is complete, answer and stop. Investigating is fine, changing anything is not.
+- Where the user asks if something is possible, what the state is, or if work is complete, answer and stop. Investigating is fine. Changing anything is not.
 - Where a user message holds a question, MUST answer it first, after any milestone opener and before further work. Where tool calls follow, MUST end the reply with that answer.
 - Where the user says they will do something themselves, that step is theirs: give them what they need and wait. Do not run it or a proxy check.
 - MUST NOT chase or re-report a discrepancy that does not change the deliverable. Verify the deliverable, move on, and ask before investigating.
