@@ -1,6 +1,17 @@
-# Work cap details
+# Work cap
 
-For pi sessions that have the `work` tool.
+{% if not has(FrontendCapability.ROLE_BUNDLES) %}
+- 2+ asks: MUST `TaskCreate` one entry each before starting.
+{% else %}
+- 2+ asks: MUST create one memory `task/` entity and `work add` one ask each before starting.
+  Where the repo tracks work with issues, file or find the issue first and pass it as `ref`, or add an investigation, sweep or retrospective with type research or chore.
+  For work in another repo, pass `target` as that repo's checkout.
+- MUST track each user ask with the `work` tool, except a one- or two-step ask you answer in one reply. It caps the asks doing at once in this session, with a higher cap while AFK.
+  A user ask with its own goal gets its own `work add`, never another ask's key.
+  A follow-up on a doing ask joins it. To close out a waiting ask (a review follow-up, wrap-up after a merge), `work start` it: it does not count toward the cap.
+{% endif %}
+
+For pi sessions that have the `work` tool:
 
 - MUST `work link` an ask to its issue, PR or ticket, where one exists and its fork's ref did not link it.
 - `work add` of any other new ask at the cap queues it: MUST reply with the line it returns, and MUST NOT start the ask.
