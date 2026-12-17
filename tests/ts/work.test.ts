@@ -469,6 +469,29 @@ describe("work", () => {
 			await eventually(async () => /stale: b \(no live fork or process on it, its PR merged\)/.test(ext.module.workNote(ctx)), 5000);
 		});
 
+		for (const [name, fields, stale] of [
+			["a PR blocked only by pending checks", { blocked: "true", labels: "blocked:checks", ci: "pending" }, false],
+			["a PR blocked by another label", { blocked: "true", labels: "blocked:other", ci: "pending" }, true],
+			["a PR blocked with checks failed", { blocked: "true", labels: "blocked:checks", ci: "fail" }, true],
+		] as const) {
+			test(`${name} ${stale ? "flags" : "does not flag"} its waiting ask stale`, async () => {
+				const { ext, work, ctx } = await load(1, tempDir("work-agent"));
+				report(prLine("o/r#2", {}));
+				await work({ action: "add", key: "b", text: "fix b" });
+				await work({ action: "link", key: "b", ref: "o/r#2", kind: "pr" });
+				await work({ action: "wait", key: "b", on: "pr" });
+				report(prLine("o/r#2", fields));
+				await ext.fire("session_start", { reason: "reload" }, ctx);
+				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+				if (stale) await eventually(async () => /stale: b/.test(ext.module.workNote(ctx)), 5000);
+				else {
+					await settle();
+					await new Promise((resolve) => setTimeout(resolve, 300));
+					assert.doesNotMatch(ext.module.workNote(ctx), /stale/);
+				}
+			});
+		}
+
 		test("a merged PR's last CI failure does not flag its ask stale for CI", async () => {
 			const { ext, work, ctx } = await load(1, tempDir("work-agent"));
 			report(prLine("o/r#2", {}));

@@ -116,7 +116,7 @@ const PR_EVENTS: [string, (fields: Fields) => boolean][] = [
 	["approval", (f) => f.ci === "approval"],
 	["conflicts", (f) => f.conflicts === "true"],
 	["dequeued", (f) => f.dequeued === "true"],
-	["blocked", (f) => f.blocked === "true"],
+	["blocked", (f) => f.blocked === "true" && !(f.ci === "pending" && (f.labels ?? "").split(",").every((label) => !label.startsWith("blocked") || label === CHECKS_LABEL || label === "blocked:dependencies"))],
 ];
 
 const listed = (name: string, value = "") => value.split(",").filter(Boolean).map((item) => `${name} ${item}`);
