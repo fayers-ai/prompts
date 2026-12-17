@@ -51,7 +51,8 @@ from llm_prompts.common.session import tag
 from llm_prompts.github import api as github_api
 from llm_prompts.github.contribute import Pr
 from llm_prompts.size.guard import CheckResult
-from llm_prompts.tools import clones, repos, setup
+from llm_prompts.tools import clones, repos
+from llm_prompts.tools.env import uv_dir
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -930,19 +931,19 @@ def isolated_home(
     return home
 
 
-_REAL_QUERY_UV_TOOLS_DIR = setup._query_uv_tools_dir
+_REAL_QUERY_UV_TOOLS_DIR = uv_dir._query_uv_tools_dir
 
 
 @pytest.fixture
 def real_uv_tools_dir_query(monkeypatch: pytest.MonkeyPatch) -> None:
     """Restore the real `uv tool dir` query so a test can route it via fake_subprocess."""
-    monkeypatch.setattr(setup, "_query_uv_tools_dir", _REAL_QUERY_UV_TOOLS_DIR)
+    monkeypatch.setattr(uv_dir, "_query_uv_tools_dir", _REAL_QUERY_UV_TOOLS_DIR)
 
 
 @pytest.fixture(autouse=True)
 def no_uv_tools_dir_query(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make `_uv_tools_dir` use the environment-derived default without spawning uv."""
-    monkeypatch.setattr(setup, "_query_uv_tools_dir", lambda: None)
+    monkeypatch.setattr(uv_dir, "_query_uv_tools_dir", lambda: None)
 
 
 _REAL_RUN_TEARDOWN = install._run_teardown

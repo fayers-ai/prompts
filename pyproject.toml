@@ -256,6 +256,7 @@ ignore = [
 "src/llm_prompts/tools/setup.py" = ["unsorted-imports", "typing-only-standard-library-import", "docstring-missing-returns", "too-many-arguments", "too-many-positional-arguments", "line-too-long", "start-process-with-partial-path", "docstring-missing-exception", "print", "literal-membership", "too-many-statements-in-try-clause", "context-manager-iterator", "any-type", "relative-imports"]
 "src/llm_prompts/tools/update/message.py" = ["too-many-arguments", "too-many-positional-arguments", "line-too-long", "docstring-missing-returns", "relative-imports"]
 "src/llm_prompts/tools/setup_run.py" = ["unsorted-imports", "typing-only-standard-library-import", "docstring-missing-returns", "line-too-long", "docstring-missing-exception", "print", "literal-membership", "any-type", "relative-imports", "private-member-access"]
+"src/llm_prompts/tools/env/uv_dir.py" = ["start-process-with-partial-path"]
 "src/llm_prompts/size/guard.py" = ["complex-structure", "magic-value-comparison", "unsorted-imports", "typing-only-standard-library-import", "docstring-missing-returns", "too-many-arguments", "too-many-positional-arguments", "boolean-positional-value-in-call", "docstring-missing-yields", "assert", "manual-list-comprehension", "literal-membership", "line-too-long", "relative-imports"]
 "src/llm_prompts/size/report.py" = ["magic-value-comparison", "typing-only-standard-library-import", "missing-maxsplit-arg", "assert", "relative-imports"]
 "src/llm_prompts/hooks/skill_injection.py" = ["docstring-missing-returns", "line-too-long", "relative-imports"]

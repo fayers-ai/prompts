@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -24,6 +23,10 @@ from ..common.python_argv import python_argv
 from ..config.file import config_path, load_config
 from ..git.network import run_with_retries
 from . import repos
+from .env.uv_dir import (
+    _running_as_installed_tool as _running_as_installed_tool,
+    _uv_tools_dir as _uv_tools_dir,
+)
 from .update.message import (
     CHANGELOG_PREFIX as CHANGELOG_PREFIX,
     _commit_entry as _commit_entry,
@@ -658,36 +661,6 @@ def _script_names(tool: dict[str, Any]) -> list[str]:
     if data is None:
         return []
     return list(data.get("project", {}).get("scripts", {}))
-
-
-def _uv_tools_dir() -> Path:
-    """Return the directory holding one uv tool env per installed tool."""
-    return _query_uv_tools_dir() or _default_uv_tools_dir()
-
-
-def _running_as_installed_tool() -> bool:
-    """Return whether this process runs from the uv tool env that setup installs."""
-    return Path(sys.prefix).resolve().is_relative_to(_uv_tools_dir().resolve())
-
-
-def _query_uv_tools_dir() -> Path | None:
-    """Return the path printed by `uv tool dir`, or None if uv cannot report it."""
-    try:
-        result = subprocess.run(
-            ["uv", "tool", "dir"], capture_output=True, text=True, check=True
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return Path(result.stdout.strip()) if result.stdout.strip() else None
-
-
-def _default_uv_tools_dir() -> Path:
-    """Return uv's tool directory as resolved from the environment."""
-    if tool_dir := os.environ.get("UV_TOOL_DIR"):
-        return Path(tool_dir)
-    if data_home := os.environ.get("XDG_DATA_HOME"):
-        return Path(data_home) / "uv" / "tools"
-    return Path.home() / ".local" / "share" / "uv" / "tools"
 
 
 def _has_drifted(env: SharedEnv) -> bool:
