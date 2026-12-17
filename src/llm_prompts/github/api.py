@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 import json
 import os
 import re
@@ -135,12 +136,24 @@ def graphql(query: str, variables: dict[str, Any]) -> Any:
     """Run a GraphQL query and return its ``data``."""
     response = request("POST", "/graphql", {"query": query, "variables": variables})
     if response.get("errors"):
+        message = str(response["errors"][0]["message"])
+        if "rate limit" in message.lower():
+            message += _reset_note()
         raise subprocess.CalledProcessError(
-            1,
-            ["POST", "/graphql"],
-            stderr=f"GraphQL: {response['errors'][0]['message']}",
+            1, ["POST", "/graphql"], stderr=f"GraphQL: {message}"
         )
     return response["data"]
+
+
+def _reset_note() -> str:
+    """Return a sentence saying when the GraphQL rate limit resets, or nothing."""
+    try:
+        reset = request("GET", "/rate_limit")["resources"]["graphql"]["reset"]
+    except (subprocess.CalledProcessError, KeyError, TypeError):
+        return ""
+    return (
+        f" The limit resets at {datetime.fromtimestamp(reset, UTC):%Y-%m-%dT%H:%M:%SZ}."
+    )
 
 
 @cache
