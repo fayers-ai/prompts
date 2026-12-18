@@ -76,7 +76,7 @@ from llm_prompts.pi.limits.measured import keep_measured
 from llm_prompts.pi.permission_seed import (
     fix_permission_config as fix_permission_config,
 )
-from llm_prompts.render import agent_levels, skill_owner
+from llm_prompts.render import skill_owner
 from llm_prompts.render.mcp import (
     CLAUDE_NAMING,
     PI_NAMING,
@@ -2246,10 +2246,6 @@ def _expand_agent_variants(
     named = [
         (f"{stem}-{t}", s, main if i else "")
         for i, (t, s) in enumerate(variants.items())
-    ]
-    named += [
-        (f"{stem}-{level}", variants[t], f"{stem}-{t}")
-        for level, t in agent_levels.levels_of(variants)
     ]
     apply = partial(_apply_variant_frontmatter, stripped, stem)
     return [(f"{n}.md", apply(*s, main=m, name=n)) for n, s, m in named]
