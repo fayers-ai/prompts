@@ -42,9 +42,10 @@ REPLY_CHECKS: dict[str, re.Pattern[str]] = {
     ),
     "fork-claim": re.compile(
         r"\b(?:warm|cold) forks?\b"
-        r"|\bforks?\b[^.\n]{0,60}\b(?:warm|cold|"
-        r"(?:opus|sonnet|haiku|gpt|gemini|claude|llama|mistral|nova|[\w-]+/[\w.-]+|[a-z]+-\d[\w.-]*|o\d[\w.-]*"
-        r"|(?!(?:pr|step|task|issue|utf|sha|test|item|part|phase|round)\d)[a-z]{3,}\d[\w.]*))\b"
+        r"|\bforks?\b[^.\n]{0,60}\b(?:warm|cold)\b(?!\s+(?!(?:and|or|fork|state|mode)\b)\w)"
+        r"|\bforks?\b[^.\n]{0,60}\b(?:runs?|running|uses?|using|on)\s+[\w-]+/[\w-]+(?:\.\d+)?\b(?![/.]\w)"
+        r"|\bforks?\b[^.\n]{0,60}\b(?:(?:opus|sonnet|haiku|gpt|gemini|claude|llama|mistral|nova)[\w.-]*"
+        r"|(?:qwen|deepseek|phi|grok|titan|kimi|glm|granite|gemma|command|yi)[\w.-]*|o\d[\w.-]*)\b"
         r"|\b(?:opus|sonnet|haiku|gpt|gemini|claude|llama|mistral|nova)\b[^.\n]{0,40}\bforks?\b",
         re.IGNORECASE,
     ),

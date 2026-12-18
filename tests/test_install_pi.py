@@ -2771,6 +2771,14 @@ class TestPiLoadWhenRules:
             "The fork fixed pr3473 and step2.",
             "The fork finished in 3 minutes, not 30.",
             "The fork read utf8 files and sha256 sums.",
+            "The fork touched src/a.py and tests/b.py.",
+            "The fork read docs/foo.md.",
+            "A fork and/or a reader.",
+            "The fork has a cold cache.",
+            "The fork hashes with md5 and base64.",
+            "Fork the repo, then push to origin/main.",
+            "The fork read utf-8 files.",
+            "The fork on pr-3844 passed.",
         ],
     )
     def test_fork_claim_ignores_ordinary_fork_prose(self, text: str) -> None:
