@@ -110,6 +110,12 @@ def _add_issue_parser(
         help="A repo to rank. Repeat for several. Defaults to the current checkout.",
     )
 
+    priority = issue_sub.add_parser(
+        "priority",
+        help="Print the stored Priority score of issues as JSON. Writes nothing.",
+    )
+    priority.add_argument("refs", nargs="+", metavar="OWNER/REPO#N")
+
     report = issue_sub.add_parser(
         "report", help="Send an anonymous sighting of a problem in a tool repo."
     )

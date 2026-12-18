@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -111,6 +112,18 @@ def _score(args: argparse.Namespace) -> None:
     print(f"#{args.number} {_summary(result)}")
 
 
+def _priority(args: argparse.Namespace) -> None:
+    scores: dict[str, float | None] = {}
+    for ref in args.refs:
+        repo, _, number = ref.partition("#")
+        owner = repo.partition("/")[0]
+        has_fields = fields.has_priority_fields(owner)
+        scores[ref] = (
+            fields.stored_priority_score(repo, int(number)) if has_fields else None
+        )
+    print(json.dumps(scores))
+
+
 def _preview(args: argparse.Namespace) -> None:
     repos = args.repo or ["/".join(api.base_repo(Path.cwd()))]
     repos = _with_priority_fields(repos)
@@ -161,6 +174,7 @@ def run_issue(args: argparse.Namespace) -> int:
             "create": _create,
             "score": _score,
             "preview": _preview,
+            "priority": _priority,
             "report": _report,
         }[args.issue_command](args)
     except (fields.FieldError, ValueError, subprocess.CalledProcessError) as error:
