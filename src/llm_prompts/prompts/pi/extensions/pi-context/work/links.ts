@@ -452,12 +452,12 @@ function terminalLink(link: Link, text: string): string {
 /** Whether some PR merged and none is still open, unless `skip`. */
 const allMerged = (own: Link[], skip: boolean) => !skip && own.some((link) => shows(link, "merged")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"));
 
-/** Why an ask's links say its status no longer fits, or undefined. A PR that needs action flags an ask in any state but done. A draft PR does not flag a doing ask with a live fork, whose own push cycle drafts it. A waiting ask with a live fork, or that waited (at `at`) after its links' last change, has no wait reason, because someone already saw the event. */
+/** Why an ask's links say its status no longer fits, or undefined. A PR that needs action flags an ask in any state but done. A draft PR does not flag a doing ask with a live fork, whose own push cycle drafts it. A waiting ask with a live fork, or that waited (at `at`) after its PRs' last change, has no wait reason, because someone already saw the event. */
 export function linkReason({ status, on, links = [], at = 0 }: { status: string; on?: "pr"; links?: Link[]; at?: number }, staffed: boolean): string | undefined {
 	if (status === "done") return undefined;
 	const own = changes(links);
 	const waiting = status === "waiting" && on === "pr";
-	const seen = waiting && (staffed || links.every((link) => (link.eventsAt ?? Infinity) < at));
+	const seen = waiting && (staffed || own.every((link) => (link.eventsAt ?? Infinity) < at));
 	const reason = seen ? undefined : waitingReason(links, waiting, !(status === "doing" && staffed));
 	if (reason) return reason;
 	if (status === "doing" && staffed) return undefined;
