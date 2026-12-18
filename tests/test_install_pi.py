@@ -17,15 +17,20 @@ import yaml
 from cline_hooks.quality.file_length import TEST_PATH
 from conftest import DEFAULT_BRANCH_TYPES, PI_FORK_DEFAULTS, fake_mcp_server
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.pi import Pi
 from llm_prompts import frontends
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.pi.fork_limits import contribute_setting
 from llm_prompts.install import (
+    _agent_source_dirs,
+    _claude_agent_dialect,
     _expanded_definition,
+    _install_agents,
     _linked_content,
     _parse_roles,
     _passes_gate,
+    _pi_agent_dialect,
     _pi_agent_dir,
     _pi_extension_settings,
     _PiRuleBundle,
@@ -37,7 +42,11 @@ from llm_prompts.install import (
 )
 from llm_prompts.install import main as install_main
 from llm_prompts.render import manifest as manifest_module
-from llm_prompts.render.template import clear_read_cache, strip_gating_keys
+from llm_prompts.render.template import (
+    clear_read_cache,
+    load_vars,
+    strip_gating_keys,
+)
 from llm_prompts.size.guard import CheckResult, Violation, check
 from llm_prompts.size.limits import (
     PI_ROLE_PROMPT_BYTES,
@@ -2390,6 +2399,37 @@ class TestSharedAgents:
         agents = home / ".claude" / "agents"
         assert (agents / "shared-helper.md").is_file()
         assert (agents / "cc-only.md").is_file()
+
+
+class TestAgentPiOnlyTools:
+    @pytest.mark.real_prompts
+    @pytest.mark.parametrize(
+        ("target", "excluded"), [(Pi.name, True), (ClaudeCode.name, False)]
+    )
+    def test_reviewer_withholds_pi_only_tools_from_pi_alone(
+        self, tmp_path: Path, target: str, excluded: bool
+    ) -> None:
+        root = prompts_dir("llm_prompts")
+        dialect = (
+            _pi_agent_dialect(root, [], strict_skills=False)
+            if target == Pi.name
+            else _claude_agent_dialect(strict=False)
+        )
+        variables = {
+            **load_vars(root / "shared" / "vars.json"),
+            **load_vars(root / target / "vars.json"),
+        }
+
+        _install_agents(
+            _agent_source_dirs(root, [], target),
+            tmp_path,
+            agent_name=target,
+            dialect=dialect,
+            variables=variables,
+        )
+
+        reviewer = next(tmp_path.glob("reviewer*.md")).read_text(encoding="utf-8")
+        assert ("ask_user" in reviewer.split("---\n")[1]) is excluded
 
 
 class TestPiMcpPermissions:

@@ -1,0 +1,44 @@
+{
+  "reviewer": {
+    "disallowedTools": [
+      "ask_user",
+      "source_check"
+    ],
+    "pi_skills": [
+      "git-usage"
+    ]
+  },
+  "surveyor": {
+    "disallowedTools": [
+      "ask_user",
+      "source_check"
+    ],
+    "pi_skills": [
+      "git-usage"
+    ]
+  },
+  "worker": {
+    "disallowedTools": [
+      "ask_user",
+      "source_check"
+    ],
+    "pi_skills": [
+      "git-usage",
+      "tdd",
+      "pi-processes?"
+    ]
+  },
+  "reasoner": {
+    "allowed_subagents": [
+      "Explore"
+    ]
+  },
+  "coordinator": {
+    "tools": [
+      "codemode"
+    ],
+    "allowed_subagents": [
+      "Explore"
+    ]
+  }
+}
