@@ -1,4 +1,5 @@
 // Adds the fork, fork_resume and fork_list tools. fork runs a task in a background agent. A reader may not edit files, and a writer works in its own git worktree, and its commits land on the main checkout when its turn ends. A team works in its own worktree, forks readers and writers whose commits land there, and reports once its members finish.
+import { withFetchLock } from '../../core/git/fetch-lock.js'
 import { makeLanding } from '../../core/landing.js'
 import { etaText, saveProgress, startEta } from './eta.js'
 
@@ -72,11 +73,12 @@ export const forkEtas = (now) =>
 
 /** The landing steps, with git run through the mod's process API. */
 async function landingFor($) {
+  const exec = async (cwd, argv) => {
+    const ran = await $.process.run(argv, { cwd })
+    return { code: ran.exitCode, out: ran.stdout + ran.stderr }
+  }
   return makeLanding({
-    git: async (cwd, args) => {
-      const ran = await $.process.run(['git', ...args], { cwd })
-      return { code: ran.exitCode, out: ran.stdout + ran.stderr }
-    },
+    git: withFetchLock((cwd, args) => exec(cwd, ['git', ...args]), exec),
     exists: (file) => $.fs.exists(file),
     homedir: await $.env.get('HOME'),
     removeProvided: async (dir) => ({ code: 1, out: `no worktree provider to remove ${dir}` }),
