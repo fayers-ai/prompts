@@ -12,6 +12,22 @@ if TYPE_CHECKING:
 
 _SCOPE = re.compile(r"^[a-z]+\(([^()\s]+)\)!?:")
 _CONVENTIONAL = re.compile(r"^[a-z]+(\([^()\s]+\))?!?: \S")
+_KEYWORD = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
+_ISSUE_REF = re.compile(
+    rf"(?:\s*\((?:{_KEYWORD}\s+)?#\d+\)|[,;]?\s*{_KEYWORD}\s+#\d+)\s*$",
+    re.IGNORECASE,
+)
+
+
+def strip_issue_refs(title: str) -> str:
+    """Drop trailing issue refs from ``title``: ``(#12)`` or ``, closes #12``.
+
+    Returns:
+        The title without them.
+    """
+    while (match := _ISSUE_REF.search(title)) and match.start():
+        title = title[: match.start()]
+    return title
 
 
 def _scope_problem(repo: Path, title: str) -> str:
@@ -40,6 +56,8 @@ def title_problem(repo: Path, title: str) -> str:
 
     Return "" where it holds or most of ``repo``'s last 20 commits do not use it.
     """
+    if strip_issue_refs(title) != title:
+        return "PR title holds an issue number. Put it in the body as `Closes #N`."
     if problem := _scope_problem(repo, title):
         return problem
     if _CONVENTIONAL.match(title):
