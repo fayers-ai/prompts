@@ -1369,18 +1369,6 @@ def test_check_body_command_names_bad_checker_output(
 
 
 @pytest.mark.real_io
-def test_check_body_command_names_a_base_without_the_checker_files(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    body = tmp_path / "body.md"
-    body.write_text("## What\n\n- x\n", "utf-8")
-    assert contribute.check_body(body, tmp_path) == 1
-    assert capsys.readouterr().err == (
-        f"base has no .github/PULL_REQUEST_TEMPLATE.md, wait for the {repos.CI_REPO} sync PR\n"
-    )
-
-
-@pytest.mark.real_io
 def test_check_body_command_reads_the_base_when_the_working_tree_lacks_the_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1472,3 +1460,16 @@ def test_title_problem_names_the_canonical_scope(tmp_path: Path) -> None:
     assert "`adr`" in problem
     assert title_problem(tmp_path, "docs(adr): add a") == ""
     assert title_problem(tmp_path / "none", "docs(design): add a") == ""
+
+
+@pytest.mark.real_io
+def test_check_body_command_passes_with_a_note_for_a_repo_without_a_pr_template(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("## What\n\n- x\n", "utf-8")
+
+    assert contribute.check_body(body, tmp_path) == 0
+    captured = capsys.readouterr()
+    assert "no PR template" in captured.out
+    assert captured.err == ""
