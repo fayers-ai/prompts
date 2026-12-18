@@ -49,8 +49,6 @@
   "src/llm_prompts/prompts/shared/skills/session-start/checklist.py": 2,
   "src/llm_prompts/prompts/shared/skills/spawn-prompt/SKILL.md": 7,
   "src/llm_prompts/prompts/shared/skills/todos/side-requests.md": 1,
-  "src/llm_prompts/render/manifest.py": 1,
-  "src/llm_prompts/render/shipped.py": 2,
   "src/llm_prompts/render/template.py": 12,
   "tests/benchmark/conftest.py": 4,
   "tests/benchmark/test_bench_agents.py": 12,
