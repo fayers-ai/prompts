@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import json
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -18,6 +19,7 @@ from llm_prompts import (
     home as home_module,
     tool_paths,
 )
+from llm_prompts.commands.constants import _UPDATE_RESUME_ENV
 from llm_prompts.tools.services import services
 
 if TYPE_CHECKING:
@@ -341,3 +343,15 @@ def test_moving_the_old_layout_does_not_scan_a_folder_whose_target_exists(
     home_module.move_old_layout()
 
     scan.assert_not_called()
+
+
+def test_a_resumed_update_does_not_scan_the_old_layout_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        _UPDATE_RESUME_ENV,
+        json.dumps({"changed_sources": [], "size_baseline": {}}),
+    )
+    with patch("llm_prompts.cli.move_old_layout", return_value={}) as move:
+        test_cli.TestUpdateSizeGuardSkipExitCode()._run_update(False, set())
+    move.assert_not_called()
