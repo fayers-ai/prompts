@@ -133,15 +133,19 @@ test("tool rows hide their result while collapsed, and hide whole once their tur
 	assert.deepEqual(row("1"), { shell: "default", call: ["\u25be 2 tools \u00b7 0s", "  bash, read", "bash ls"], result: ["full output"] });
 });
 
-test("text the agent writes before a tool call is hidden until a turn opens, and its final reply stays shown", async () => {
+test("text the agent writes before a tool call stays shown until the turn's summary exists, then hides until a turn opens, and its final reply stays shown", async () => {
 	const { ext, ui, ctx } = await load();
 	const early = { role: "assistant", content: [{ type: "text", text: "Loaded earlier." }, { type: "toolCall", id: "8", name: "bash", arguments: {} }] };
-	await ext.fire("session_start", {}, { ...ctx, sessionManager: { ...ctx.sessionManager, getBranch: () => [{ type: "message", message: early }] } } as any);
+	const branch = [{ type: "message", message: early }, { type: "custom", customType: "collapse-turns", data: { tools: ["bash"], toolCallIds: ["8"], ms: 0 } }];
+	await ext.fire("session_start", {}, { ...ctx, sessionManager: { ...ctx.sessionManager, getBranch: () => branch } } as any);
 	const step = { role: "assistant", content: [{ type: "text", text: "Checking the logs." }, { type: "toolCall", id: "1", name: "bash", arguments: {} }] };
-	await ext.fire("message_end", { message: step }, ctx);
-	await ext.fire("message_end", { message: messages[4] }, ctx);
 	const transform = ext.pi.markdownTransformer as (text: string, context: { messageType: string }) => string;
 	const show = (text: string) => transform(text, { messageType: "assistant" });
+	await ext.fire("message_end", { message: step }, ctx);
+	assert.deepEqual([show("Loaded earlier."), show("Checking the logs.")], ["", "Checking the logs."]);
+	await ext.fire("message_end", { message: messages[2] }, ctx);
+	assert.equal(show("Checking the logs."), "Checking the logs.");
+	await ext.fire("message_end", { message: messages[4] }, ctx);
 	assert.deepEqual([show("Loaded earlier."), show("Checking the logs."), show("Fixed the bug.\nMore detail here.")], ["", "", "Fixed the bug.\nMore detail here."]);
 	ui.expanded = true;
 	assert.equal(show("Checking the logs."), "Checking the logs.");
