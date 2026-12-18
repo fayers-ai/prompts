@@ -31,6 +31,14 @@ describe("the reply tool", () => {
 		}
 	});
 
+	test("reply refuses a ref under the session temp dir, as that file is removed when the session ends", async () => {
+		const ext = await delegate("reader");
+		const result = await ext.callTool("reply", { outcome: "found-it", ref: "/tmp/pi-tmp-abc123/notes.md" });
+		assert.equal(result.isError, true);
+		assert.equal(result.terminate, undefined);
+		assert.match(result.content[0].text, /temp dir/);
+	});
+
 	test("outside a delegate reply returns an error result and the session is not nudged", async () => {
 		process.env.PI_CONTEXT_CHILD = "";
 		const ext = await loadExtension("pi-context/index");

@@ -10,7 +10,9 @@ This binds a message to another agent as much as one to the user - one line wher
 - {% if has(FrontendCapability.ROLE_BUNDLES) %}A delegate's final reply MUST start with `OUTCOME <done|blocked-on-user|failed|found-it>[ notify] ref:<ref>`.
   The `fork` tool shows main only that line,
   so `found-it` MAY add one answer line of 200 characters or fewer and `blocked-on-user` MUST keep every `ASK:` line and every `DENIED: "<verbatim>"` line inline.
-  `result_fetch` returns the full reply.{% else %}A delegate's final reply MUST be a short summary plus its result ref. The summary MUST carry every decision, every ask and the key facts.{% endif +%}
+  `result_fetch` returns the full reply.
+  The ref MUST be a lasting path, URL or id, never a file under a temp dir such as `pi-tmp-*`.{% else %}
+  A delegate's final reply MUST be a short summary plus its result ref. The summary MUST carry every decision, every ask and the key facts.{% endif +%}
 
 A delegate's final reply MUST NOT be a bare emoji. It MUST start with the format above.
 
