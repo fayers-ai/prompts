@@ -1,10 +1,12 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `fai-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead (unless `pin_user_approval` under `[work]` in config.toml is off) to pin an ask for the user's approval once two reads in a row show it at the same head. A merge alone does not start the lead's turn.
 // Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. ownRepos in pi-context/forks.json (from `own_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in a repo that one of these patterns matches and has no linked issue is refused with the `work link` fix, `work add` without an issue ref refuses it the same way unless the type is research or chore, and the work note lists such asks. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
-// Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
+// Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks), PI_CONTEXT_WORK_FILE and PI_CONTEXT_WORK_KEY (set in a fork that staffs an ask: its work tool may link, unlink, wait on pr and done that one ask, under a lock file next to the ask file), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
 // Keys: ctrl+shift+l expands or collapses the work list, collapsed by default to one line that names the asks waiting on approval and with failed CI.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import path from "node:path";
 import { Type } from "typebox";
+import { registerForkWork } from "./pi-context/work/fork/fork-work.ts";
+import { withLock, withLockSync } from "./pi-context/work/fork/lock.ts";
 import { detach } from "./core/detached.js";
 import { openAsks } from "./pending-asks.ts";
 import { branchOf } from "./pi-context/branch.ts";
@@ -158,7 +160,7 @@ function landAsks(rows: WorkRow[], ctx: Session): string {
 }
 
 export default function (pi: ExtensionAPI) {
-	if (process.env.PI_CONTEXT_CHILD) return;
+	if (process.env.PI_CONTEXT_CHILD) return registerForkWork(pi);
 	events = pi.events;
 	let calls: Promise<unknown> = Promise.resolve();
 	/** Runs `call` once every earlier work call has ended, so two calls never save over each other's rows. */
@@ -232,6 +234,8 @@ export default function (pi: ExtensionAPI) {
 
 	/** Applies what a read or the stream showed of the links of `tracked` to this session's asks, and tells the lead as `refreshLinks` says. */
 	function applyRead(ctx: ExtensionContext, states: Parameters<typeof applyStates>[1], tracked: Link[], { force = false, wake = true } = {}): void {
+		withLockSync(fileOf(ctx.cwd, ctx.sessionManager.getSessionId()), () => applyReadLocked(ctx, states, tracked, { force, wake })); }
+	function applyReadLocked(ctx: ExtensionContext, states: Parameters<typeof applyStates>[1], tracked: Link[], { force = false, wake = true } = {}): void {
 		const before = new Set(staleAsks(ctx, true).map(({ key, reason }) => `${key} ${reason}`));
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 		const rows = readFile(file).rows;
@@ -268,6 +272,8 @@ export default function (pi: ExtensionAPI) {
 		const found = refLinks(run.replyRef);
 		if (!run.work || !run.endedAt || !found.length) return false;
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
+		return withLockSync(file, () => linkForkRefLocked(ctx, run, file, found)); }
+	function linkForkRefLocked(ctx: ExtensionContext, run: { work?: string }, file: string, found: Link[]): boolean {
 		const rows = readFile(file).rows;
 		const row = rows.find((candidate) => candidate.key === run.work);
 		const added = row ? newLinks(row, rows, found) : [];
@@ -281,6 +287,8 @@ export default function (pi: ExtensionAPI) {
 	/** Waits and ends the asks a fork's end settles, as the last read of their links shows them. */
 	function settleAsks(ctx: ExtensionContext): void {
 		const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
+		withLockSync(file, () => settleLocked(ctx, file)); }
+	function settleLocked(ctx: ExtensionContext, file: string): void {
 		const rows = readFile(file).rows;
 		const waited = waitAsks(rows).length > 0;
 		const landed = landAsks(rows, ctx);
@@ -340,7 +348,7 @@ export default function (pi: ExtensionAPI) {
 			kind: Type.Optional(Type.Union([Type.Literal("pr"), Type.Literal("issue")], { description: "For link of owner/repo#N: whether N is a PR or an issue. Read from GitHub when left out" })),
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
-			return oneAtATime(async () => {
+			return oneAtATime(() => withLock(fileOf(ctx.cwd, ctx.sessionManager.getSessionId()), async () => {
 				recordMainTools(ctx, toolCallId);
 				const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 				const rows = readFile(file).rows;
@@ -478,7 +486,7 @@ export default function (pi: ExtensionAPI) {
 				if (params.action === "start") return reply(`started ${key}${row.closeout ? " to close it out, outside the cap" : ""} (${active(rows)}/${cap})`);
 				const left = ["drop", "done"].includes(params.action) ? (forkRegistry()?.live() ?? []).filter((fork) => fork.work === key).map((fork) => fork.name) : [];
 				return reply(landed || `${rewait}${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${left.length ? ` Live forks still on it: ${left.join(", ")}. Move or end them.` : ""}${params.action === "done" ? " Report its outcome to the user in this reply." : ""}${nextLine(rows, ctx)}`);
-			});
+			}));
 		},
 	});
 }
