@@ -18,6 +18,8 @@ from llm_prompts.issues.score import Facts, Score, score
 if TYPE_CHECKING:
     from pathlib import Path
 
+pytestmark = pytest.mark.usefixtures("priority_fields")
+
 
 def _run(monkeypatch: pytest.MonkeyPatch, *args: str) -> int | str | None:
     monkeypatch.setattr(sys, "argv", ["fai-prompts", "issue", *args])
@@ -27,8 +29,13 @@ def _run(monkeypatch: pytest.MonkeyPatch, *args: str) -> int | str | None:
 @pytest.fixture
 def owners(isolated_config_dir: Path) -> None:
     (isolated_config_dir / "config.toml").write_text(
-        '[issues]\npriority_score = ["Acme"]\n', encoding="utf-8"
+        '[work]\nown_repos = ["github.com/acme/*"]\n', encoding="utf-8"
     )
+
+
+@pytest.fixture
+def priority_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fields, "has_priority_fields", lambda owner: True)
 
 
 @pytest.fixture
@@ -86,7 +93,7 @@ def test_issue_create_prints_the_score_then_the_url(
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
-        (["-R", "other/app", "--no-flags", *EFFORT], "issues.priority_score"),
+        (["-R", "other/app", "--no-flags", *EFFORT], "work.own_repos"),
         (["-R", "acme/app", "--flag", "Every session", *EFFORT], "kind flag"),
         (["-R", "acme/app", "--no-flags", "--no-effort-flags"], "--lines"),
     ],
@@ -193,3 +200,32 @@ def test_issue_score_prints_the_github_error_of_a_failed_call(
     code = _run(monkeypatch, "score", "-R", "acme/app", "9")
     assert code == 1
     assert "GraphQL: too many nodes" in capsys.readouterr().err
+
+
+def test_issue_score_skips_a_repo_whose_org_has_no_priority_fields(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def rescore(*args: Any) -> Score:
+        raise AssertionError("scored a repo without Priority fields")
+
+    monkeypatch.setattr(fields, "has_priority_fields", lambda owner: False)
+    monkeypatch.setattr(fields, "rescore", rescore)
+    code = _run(monkeypatch, "score", "-R", "acme/app", "9")
+    assert code in (0, None)
+    assert "acme has no Priority issue fields: skipped" in capsys.readouterr().err
+
+
+def test_issue_score_write_drops_repos_without_priority_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[list[str]] = []
+
+    def run(repos: list[str], *args: Any, **kwargs: Any) -> list[str]:
+        seen.append(repos)
+        return []
+
+    monkeypatch.setattr(fields, "has_priority_fields", lambda owner: owner == "c")
+    monkeypatch.setattr(batch, "run", run)
+    code = _run(monkeypatch, "score", "--repo", "a/b", "--repo", "c/d", "--write")
+    assert code in (0, None)
+    assert seen == [["c/d"]]

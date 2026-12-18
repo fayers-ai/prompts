@@ -13,7 +13,6 @@ from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
 from ..guards.review_total import TOTAL_SETTINGS
-from ..issues.settings import ISSUE_SETTINGS
 from ..pi.afk_settings import AFK_COUNTS, AFK_SETTINGS
 from ..pi.context_settings import PI_COUNTS, PI_SETTINGS
 from ..tools.setup import config_path, read_config, redact_credentials
@@ -83,7 +82,6 @@ SETTINGS = (
         per_project=True,
     ),
     *starmap(Setting, TOTAL_SETTINGS),
-    *starmap(Setting, ISSUE_SETTINGS),
     Setting("benchmark", "jobs", DEFAULT_JOBS, "Benchmark cells to run in parallel."),
     Setting(
         "output",
@@ -541,7 +539,6 @@ SECTIONS = {
         "contribute",
         "forks",
         "work",
-        "issues",
         "asks",
         "eta",
         "afk",

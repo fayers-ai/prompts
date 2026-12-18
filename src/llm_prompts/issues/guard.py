@@ -1,4 +1,4 @@
-"""Block raw `gh` issue creation for owners in `issues.priority_score`."""
+"""Block raw `gh` issue creation for repos in `work.own_repos`."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from cline_hooks.handlers.commands import extract_commands
 from cline_hooks.handlers.search_scope import effective_cwd
 
 from llm_prompts.config.settings import configured_list
+from llm_prompts.config.values.repos import is_own
 from llm_prompts.guards.shell import gh_calls
 
 _ISSUES_PATH = re.compile(
@@ -16,7 +17,7 @@ _ISSUES_PATH = re.compile(
 )
 _MESSAGE = (
     "MUST NOT create an issue in {repo} with raw `gh`: "
-    "its owner is listed in `issues.priority_score`. "
+    "it matches `work.own_repos`. "
     "MUST use `fai-prompts issue create -R {repo} --title T --body-file FILE "
     "(--flag NAME... | --no-flags) (--effort-flag NAME... | --no-effort-flags) "
     "[--lines N]`."
@@ -40,7 +41,7 @@ def _creates(words: list[str]) -> bool:
 
 
 def raw_issue_block(command: str, root: str = "") -> str | None:
-    """Return a block for raw issue creation in a scored owner's repo, else None.
+    """Return a block for raw issue creation in an own repo, else None.
 
     Returns:
         The block message.
@@ -48,8 +49,8 @@ def raw_issue_block(command: str, root: str = "") -> str | None:
     import bashlex  # type: ignore[import-untyped]
     import bashlex.errors  # type: ignore[import-untyped]
 
-    owners = {name.lower() for name in configured_list("issues.priority_score")}
-    if not owners:
+    patterns = configured_list("work.own_repos")
+    if not patterns:
         return None
     try:
         commands = extract_commands(bashlex.parse(command))
@@ -60,6 +61,6 @@ def raw_issue_block(command: str, root: str = "") -> str | None:
             continue
         cwd = effective_cwd(commands, index, root or str(Path.cwd()))
         for repo in gh_calls.write_repos(cmd.words, cwd):
-            if repo.rpartition("/")[0].rpartition("/")[2].lower() in owners:
+            if is_own(repo, patterns):
                 return _MESSAGE.format(repo=repo)
     return None

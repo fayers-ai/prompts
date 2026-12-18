@@ -169,6 +169,18 @@ def _options(node: dict[str, Any], wanted: tuple[str, ...]) -> Options:
     return Options(node["name"], {n: options[n] for n in wanted if n in options})
 
 
+def has_priority_fields(owner: str) -> bool:
+    """Report whether the org has the Priority issue field.
+
+    Returns:
+        True where the org has it.
+    """
+    nodes = api.graphql(ORG_FIELDS, {"o": owner})["organization"]["issueFields"][
+        "nodes"
+    ]
+    return any(node.get("name") == PRIORITY_FIELD for node in nodes)
+
+
 def org_fields(owner: str) -> OrgFields:
     """Return the org's score fields. Raise FieldError where one is missing or renamed."""
     data = api.graphql(ORG_FIELDS, {"o": owner})

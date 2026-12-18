@@ -60,7 +60,6 @@ def test_check_prints_values_with_defaults(
         "contribute.keep_up_to_date = false (default)\n"
         "reviews.max_in_flight_total = 0 (default)\n"
         "reviews.total_repos = [] (default)\n"
-        "issues.priority_score = [] (default)\n"
         "benchmark.jobs = 4 (default)\n"
         "output.no_yap = false (default)\n"
         "design.adr_review = false (default)\n"
