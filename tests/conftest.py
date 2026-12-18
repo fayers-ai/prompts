@@ -29,6 +29,7 @@ from support.hooks.data_dir import (
 )
 from support.contribute_patch import set_contribute
 from support.just_stub import just_on_path  # ruff: ignore[unused-import]
+from support.http.bridge import rest_over_fake_subprocess  # ruff: ignore[unused-import]
 from support.claude.binary import no_claude_binary  # ruff: ignore[unused-import]
 from support.skill_commands import no_detected_skill_commands  # ruff: ignore[unused-import]
 from support.run.shard import pytest_collection_modifyitems  # ruff: ignore[unused-import]
