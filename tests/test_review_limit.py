@@ -6,7 +6,7 @@ import logging
 import os
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock
@@ -266,3 +266,22 @@ def test_blocks_a_new_pr_once_the_open_prs_across_the_group_reach_the_total(
     assert _guard("gh pr create --fill") is None
     config.write_text(TOTAL.replace("max_in_flight_total = 3\n", ""))
     assert _guard("gh pr create --fill") is None
+
+
+def test_the_block_names_the_open_prs_that_fill_the_cap(
+    open_prs: MagicMock,
+) -> None:
+    rows = "me\t7\tfix/a\nother\t8\tfix/b\nme\t9\tfeat/c\n" + "me\t1\tx\n" * 3
+    inner = cast("Callable[..., MagicMock]", open_prs.side_effect)
+
+    def run(args: list[str], **kw: object) -> MagicMock:
+        if "pulls" in args[4] and any("number" in a for a in args):
+            return MagicMock(returncode=0, stdout=rows)
+        return inner(args, **kw)
+
+    open_prs.side_effect = run
+    result = _guard("gh pr create --fill")
+    block = (result.block if result else "") or ""
+    assert "#7 (fix/a)" in block
+    assert "#9 (feat/c)" in block
+    assert "#8" not in block

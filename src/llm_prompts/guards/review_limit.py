@@ -110,6 +110,30 @@ def open_pr_count(cwd: str, repo: str) -> int | None:
     return count - len(queued.split()) if queued is not None else None
 
 
+def open_pr_names(cwd: str, repo: str) -> list[str]:
+    """Return ``#<n> (<branch>)`` for each of the user's open PRs in ``repo``, or none when gh cannot tell."""
+    host, owner_repo = _split_host(repo)
+    login = _gh(cwd, ["-X", "GET", "user", "--jq", ".login"], host)
+    rows = login and _gh(
+        cwd,
+        [
+            "-X",
+            "GET",
+            f"repos/{owner_repo}/pulls?state=open&per_page=100",
+            "--jq",
+            '.[] | [.user.login, (.number | tostring), .head.ref] | join("\t")',
+            "--paginate",
+        ],
+        host,
+    )
+    parts = [row.split("\t") for row in (rows or "").splitlines()]
+    return [
+        f"#{n} ({ref})"
+        for who, n, ref in (p for p in parts if len(p) == 3)
+        if who == login
+    ]
+
+
 def review_limit(scope: str, cwd: str, afk: bool | None = None) -> int:
     """Return the most reviews the user may have open in ``scope`` from ``cwd``, scaled by the AFK factor while a session is AFK (``afk``, else read from the state files)."""
     limit = _configured_review_limit(scope, cwd)
@@ -155,8 +179,14 @@ def limit_block(scope: str, cwd: str, count: int, brief: bool = False) -> str | 
     )
     if brief:
         return f"{state} (`max_in_flight` under `[reviews]`)"
+    names = open_pr_names(cwd, scope)
+    held = (
+        f" Your open PRs there, with any in the merge queue, which do not count: {', '.join(names)}."
+        if names
+        else ""
+    )
     return (
-        f"{state}."
+        f"{state}.{held}"
         " The count covers reviews open outside the merge queue."
         " MUST NOT open a new review until some merge, close or enter the merge queue. Updating an open review is allowed."
         " Only the user raises the limit, with `max_in_flight` under"
