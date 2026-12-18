@@ -98,6 +98,18 @@ def _add_issue_parser(
     _add_flag_arguments(rescore, required=False)
     _add_effort_arguments(rescore, required=False)
 
+    preview = issue_sub.add_parser(
+        "preview",
+        help="Show what the issue-scoring workflow would compute. Writes nothing.",
+    )
+    preview.add_argument(
+        "-R",
+        "--repo",
+        type=repo_slug,
+        action="append",
+        help="A repo to rank. Repeat for several. Defaults to the current checkout.",
+    )
+
     report = issue_sub.add_parser(
         "report", help="Send an anonymous sighting of a problem in a tool repo."
     )

@@ -229,3 +229,21 @@ def test_issue_score_write_drops_repos_without_priority_fields(
     code = _run(monkeypatch, "score", "--repo", "a/b", "--repo", "c/d", "--write")
     assert code in (0, None)
     assert seen == [["c/d"]]
+
+
+def test_issue_preview_prints_the_table_and_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[list[str]] = []
+
+    def preview(repos: list[str]) -> list[str]:
+        seen.append(repos)
+        return ["rows"]
+
+    monkeypatch.setattr(batch, "preview", preview)
+    monkeypatch.setattr(batch, "format_preview", lambda rows: ["a/b#1 priority=-->3.0"])
+    monkeypatch.setattr(batch, "run", lambda *a, **k: pytest.fail("wrote"))
+    code = _run(monkeypatch, "preview", "-R", "a/b", "-R", "c/d")
+    assert code in (0, None)
+    assert seen == [["a/b", "c/d"]]
+    assert capsys.readouterr().out == "a/b#1 priority=-->3.0\n"

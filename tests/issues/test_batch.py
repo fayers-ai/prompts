@@ -309,3 +309,54 @@ def test_read_repo_raises_other_graphql_errors(
     monkeypatch.setattr(api, "graphql", broken)
     with pytest.raises(subprocess.CalledProcessError):
         batch.read_repo("acme/app", "OPEN")
+
+
+def test_preview_ranks_and_shows_current_and_previewed_values_without_writing(
+    calls: dict[str, Any],
+) -> None:
+    stored_values: list[dict[str, Any]] = [
+        {
+            "field": {"name": "Priority score"},
+            "__typename": "IssueFieldNumberValue",
+            "value": 12.0,
+        },
+        {
+            "field": {"name": "Priority"},
+            "__typename": "IssueFieldSingleSelectValue",
+            "name": "Low",
+        },
+        {
+            "field": {"name": "Effort"},
+            "__typename": "IssueFieldSingleSelectValue",
+            "name": "High",
+        },
+        {
+            "field": {"name": "Effort score"},
+            "__typename": "IssueFieldNumberValue",
+            "value": 99,
+        },
+    ]
+    calls["issues"]["OPEN"] += [
+        _node(1, []),
+        _node(2, ["Costly"], Extra(values=stored_values)),
+        _node(3, ["Costly"], Extra(author="Bot")),
+    ]
+    rows = batch.preview(["acme/app"])
+    assert [row.item.number for row in rows] == [2, 1]
+    changed = next(row for row in rows if row.item.number == 2)
+    assert (changed.priority, changed.band, changed.effort) == (12.0, "Low", "High")
+    assert changed.item.result.band != changed.band
+    assert calls["writes"] == []
+    assert calls["requests"] == []
+    assert calls["mutations"] == []
+
+
+def test_format_preview_shows_current_and_previewed_columns(
+    calls: dict[str, Any],
+) -> None:
+    calls["issues"]["OPEN"].append(_node(1, []))
+    [line] = batch.format_preview(batch.preview(["acme/app"]))
+    item = batch.preview(["acme/app"])[0].item
+    assert line.startswith("acme/app#1 ")
+    assert f"priority=-->{item.result.value:.1f}" in line.replace(" ", "")
+    assert f"band=-->{item.result.band}" in line.replace(" ", "")
