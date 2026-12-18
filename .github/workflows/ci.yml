@@ -198,6 +198,9 @@ jobs:
       - name: uat-pi
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just uat-pi
+      - name: uat-pi-wake
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just uat-pi-wake
       - name: uat-claude
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just uat-claude

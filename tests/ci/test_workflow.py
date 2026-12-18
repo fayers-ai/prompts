@@ -16,7 +16,7 @@ def test_uat_checks_run_as_steps_of_one_job_that_gates_test() -> None:
 
     assert [name for name in jobs if name.startswith("uat-")] == []
     steps = {step.get("name"): step for step in jobs["uat"]["steps"]}
-    recipes = re.findall(r"^(uat-[a-z]+)\b", JUSTFILE.read_text(), re.MULTILINE)
+    recipes = re.findall(r"^(uat-[a-z-]+):", JUSTFILE.read_text(), re.MULTILINE)
     assert recipes
     for recipe in recipes:
         step = steps[recipe]

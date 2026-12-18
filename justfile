@@ -171,6 +171,10 @@ validate-mods:
 uat-pi: _pnpm _uv
     {{quiet}} uv run python -m tests.uat.pi_core
 
+# Run pi in a pseudo-terminal against a stub model and a fake `fai-prompts`, and check that a waking pull request note shows as a chat entry. It spends no model tokens.
+uat-pi-wake: _pnpm _uv
+    {{quiet}} uv run python -m tests.uat.wake.pi
+
 # Install llm-prompts for Claude Code into a temporary home, launch Claude Code against a stub model, and check the rules and skills load. It needs the network for npm and spends no model tokens.
 uat-claude: _pnpm _uv
     {{quiet}} uv run python -m tests.uat.claude_core
