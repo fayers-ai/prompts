@@ -10,7 +10,7 @@ type Fail = Error & { stdout: string; stderr: string; code: number };
 
 /**
  * Stands in for the `fai-prompts watch` and `gh` processes the link reads run, with the state a test sets as files in `dir`:
- * lines.jsonl (what a watch prints for its refs), rc, broken, flaky, missing, quiet, down, kinds and repo-names.
+ * lines.jsonl (what a watch prints for its refs), closing-<n> (the closing issue URLs `gh pr view <n>` prints, one per line), rc, broken, flaky, missing, quiet, down, kinds and repo-names.
  * It logs each call to calls.log, streams.log and gh.log. `hold()` stops a read for HOLD_MS, or until the `release` it returns is called. `poke()` makes each running stream print the lines of its refs that changed.
  */
 export function fakeRunner(dir: string) {
@@ -43,6 +43,7 @@ export function fakeRunner(dir: string) {
 
 	const gh = async (args: string[]) => {
 		log("gh.log", args[1]);
+		if (args[0] === "pr") return { stdout: read(`closing-${args[2]}`), stderr: "" };
 		if (args[0] === "repo") return { stdout: read("repo-names") || "real\nmemory\nprompts\n", stderr: "" };
 		if (has("down")) throw fail("", "error connecting to api.github.com", 1);
 		const repo = args[1].replace(/\/issues\/.*$/, "");

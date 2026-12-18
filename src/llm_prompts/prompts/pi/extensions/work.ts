@@ -17,7 +17,7 @@ import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/
 import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
-import { applyStates, pinnedFor, checkLink, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
+import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { watchedPrs } from "./pi-context/work/watch/watched.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
@@ -374,7 +374,7 @@ export default function (pi: ExtensionAPI) {
 					if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}. ${["doing", "closing"].includes(row.status) ? "A follow-up joins it" : `Run \`work start ${key}\` to claim it`}, or add under a new key`);
 					const status = active(rows) < cap ? "doing" : "queued";
 					const link = await (params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined);
-					const added: WorkRow = { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(params.type ? { type: params.type } : {}), ...(params.target ? { target: path.resolve(ctx.cwd, params.target) } : {}), ...(link ? { links: [link] } : {}), status, at: Date.now() };
+					const added: WorkRow = { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(params.type ? { type: params.type } : {}), ...(params.target ? { target: path.resolve(ctx.cwd, params.target) } : {}), ...(link ? { links: [link, ...await closingIssue(link, ctx.cwd)] } : {}), status, at: Date.now() };
 					const missing = missingIssueNote(added, path.resolve(ctx.cwd, params.target ?? ""));
 					if (missing) throw new Error(`${missing} Or add it with ref <owner/repo>#<n> and kind issue${added.type === "review" ? ", or type review adds with a PR as ref (<owner/repo>#<n>, kind pr)" : ""}. Or pass \`target\` as the repo checkout the work is in. An ask with no tracker item, such as an investigation, sweep or retrospective, adds with type research or chore.`);
 					rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, added);
