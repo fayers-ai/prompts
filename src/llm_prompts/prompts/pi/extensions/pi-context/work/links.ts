@@ -18,6 +18,7 @@ const WATCH_MAX_BUFFER_BYTES = 4 * 1024 * 1024;
 const GH_TIMEOUT_MS = 30_000;
 const GITHUB_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(\d+)\b/;
 const SHORT_REF = /^([\w.-]+\/[\w.-]+)#(\d+)$/;
+const NUMBERLESS_REF = /^(?:#\d*|[\w.-]+\/[\w.-]+#?|(?:pr|pull request|issue)\s*#?\d*|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)(?:\/\D.*)?\/?)$/i;
 /** The longest URL shown as a link: Herdr drops a hyperlink over about 2000 characters. */
 const MAX_URL_CHARS = 2000;
 const GITHUB_URLS = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+/g;
@@ -234,6 +235,7 @@ export function parseLink(ref: string, kind?: string): Link {
 		if (matched) return { ref: matched, kind: source.kind };
 	}
 	if (SHORT_REF.test(ref) && !kind) throw new Error(`say kind pr or issue for ${ref}`);
+	if (NUMBERLESS_REF.test(ref.trim())) throw new Error(`${ref} names a GitHub repo, PR or issue without a full ref. Use owner/repo#N or a full GitHub URL with the number`);
 	return { ref, kind: "link" };
 }
 
