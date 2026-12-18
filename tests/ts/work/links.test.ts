@@ -402,6 +402,16 @@ describe("work link stale reasons", () => {
 		assert.equal(ask(2000, [{ ...failed, events: ["open", "conflicts"], eventsAt: 3000 }]), "its PR has a merge conflict: rebase it onto its base and push");
 	});
 
+	test("a waited ask is judged by its PR links, not by a plain link or an issue", () => {
+		const failed = { ref: "acme/widgets#5", kind: "pr", events: ["open", "ci-failed"], eventsAt: 1000 };
+		const note: Link = { ref: "notes", kind: "link" };
+		const issue: Link = { ref: "acme/widgets#6", kind: "issue", eventsAt: 3000 };
+		const ask = (links: Link[]) => linkReason({ status: "waiting", on: "pr", links, at: 2000 }, false);
+		assert.equal(ask([failed, note]), undefined);
+		assert.equal(ask([failed, issue]), undefined);
+		assert.equal(ask([{ ...failed, eventsAt: 3000 }, note]), "its PR failed CI");
+	});
+
 	test("applyStates stamps when a link's events change", () => {
 		const link: Link = { ref: "acme/widgets#5", kind: "pr", events: ["open"], eventsAt: 1 };
 		applyStates([link], new Map([["pr acme/widgets#5", { state: "open", events: ["open"], readAt: "2026-01-01T00:00:00Z" }]]));
