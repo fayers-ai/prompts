@@ -103,6 +103,9 @@ def _file_text(cwd: str, name: str) -> str:
         return ""
 
 
+SNIPPET_CHARS = 80
+
+
 def _heredoc_bodies(line: str) -> list[str]:
     """Return the body of each heredoc in the shell line."""
     return [
@@ -135,8 +138,15 @@ def shared_temp_files(command: str, root: str) -> list[str]:
     ]
 
 
-def failures(command: str, root: str) -> list[tuple[str, int, str]]:
-    """Return ``(source, line number, check)`` for each blocking check the commit, PR and issue text in the shell line fails."""
+def _snippet(text: str, number: int) -> str:
+    """Return the line, cut to ``SNIPPET_CHARS`` characters."""
+    lines = text.splitlines()
+    line = lines[number - 1].strip() if 0 < number <= len(lines) else ""
+    return line if len(line) <= SNIPPET_CHARS else line[: SNIPPET_CHARS - 3] + "..."
+
+
+def failures(command: str, root: str) -> list[tuple[str, int, str, str]]:
+    """Return ``(source, line number, check, snippet)`` for each blocking check the commit, PR and issue text in the shell line fails."""
     commands = _parse(command, split=True) or []
     texts: list[tuple[str, str]] = []
     for index, cmd in enumerate(commands):
@@ -153,7 +163,7 @@ def failures(command: str, root: str) -> list[tuple[str, int, str]]:
     if any("<<" in text or text == _STDIN for _, text in texts):
         texts += [(texts[0][0], body) for body in _heredoc_bodies(command)]
     return [
-        (source, number, check)
+        (source, number, check, _snippet(text, number))
         for source, text in texts
         for number, check in lint_text(text)
         if check in BLOCKING_CHECKS
@@ -183,7 +193,7 @@ class ArtifactText(GatePlugin):
         return HookResult(
             block="Blocked: this text breaks the wording rules.\n"
             + "\n".join(
-                f"  [{check}] {source} at line {number} - reword the line."
-                for source, number, check in dict.fromkeys(found)
+                f'  [{check}] {source} at line {number}: "{snippet}" - reword the line.'
+                for source, number, check, snippet in dict.fromkeys(found)
             )
         )

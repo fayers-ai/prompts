@@ -35,6 +35,21 @@ def test_commit_message_with_a_banned_word_is_blocked(prefix: str) -> None:
     assert "line 1" in result.block
 
 
+def test_block_quotes_the_failing_line() -> None:
+    result = _guard("git commit -m 'fix: ok\n\nthen add a seam here'")
+    assert result is not None
+    assert result.block
+    assert '"then add a seam here"' in result.block
+
+
+def test_block_cuts_a_long_failing_line() -> None:
+    result = _guard(f"git commit -m 'a seam {'x' * 300}'")
+    assert result is not None
+    assert result.block
+    assert "a seam xxx" in result.block
+    assert "x" * 200 not in result.block
+
+
 def test_commit_message_without_a_banned_word_passes() -> None:
     assert _guard("git commit -m 'fix: add an interface'") is None
 
