@@ -85,6 +85,20 @@ describe("checkpoint tool", () => {
 			assert.match(JSON.stringify(projected), /checkpoint raw to .*other text/);
 		});
 
+	test("a rewind folds each finished fork's entry in a fork results message to its OUTCOME line and ref, and keeps the other entries", async () => {
+		const content = "[fork fixer done] long report\nmore report\n[fork scout blocked-on-user] ASK: which?\n1 fork running.";
+		const forks = [
+			{ name: "fixer", outcome: "done", state: "done", ref: "rc-fork-fixer-1", replyRef: "https://example.test/pr/7" },
+			{ name: "scout", outcome: "blocked-on-user", state: "blocked-on-user", ref: "rc-fork-scout-2" },
+		];
+		const results = { id: "w1", type: "custom_message", message: { role: "custom", customType: "pi-context-results", content, details: { forks, footer: "1 fork running." } } };
+		const entries = [...TWO_MARKS.slice(0, 4), results, ...TWO_MARKS.slice(4), rewindResult("r5", "c5", "a")];
+		const { ext, ctx } = await load(entries);
+		const out = await endTurn(ext, ctx, rewindResult("r5", "c5", "a"), { messageEntryId: "a5", resultIds: ["r5"] });
+		const edit = out.entries.find((e: any) => e.targetId === "w1");
+		assert.equal(edit.replacement.content[0].text, '[fork fixer: OUTCOME done ref:https://example.test/pr/7; result_fetch({ref:"rc-fork-fixer-1"}) resends it]\n[fork scout blocked-on-user] ASK: which?\n1 fork running.');
+	});
+
 	test("an error result is never folded", async () => {
 		const { ext, ctx } = await load([...TWO_MARKS, rewindResult("r5", "c5", "a")]);
 		const failed = { ...(rewindResult("r5", "c5", "a").message as object), isError: true };
