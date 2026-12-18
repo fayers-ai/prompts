@@ -51,6 +51,11 @@ from llm_prompts.install.when.conditions import (
     install_decided as _install_decided,
     well_formed as _well_formed,
 )
+from llm_prompts.install.link.worktree import (
+    copy_source,
+    in_linked_worktree,
+    same_tree,
+)
 from llm_prompts.install.nested_defaults import fill_nested_defaults
 from llm_prompts.install.claude_statusline import (
     install_claude_statusline,
@@ -1749,6 +1754,9 @@ def _install_symlink(
 ) -> str | None:
     """Install ``source`` as a symlink at ``dest``, replacing any existing entry.
 
+    A source inside a linked git worktree is copied, so the install survives
+    the worktree being removed.
+
     Idempotent: an already-correct symlink is left untouched. A pre-existing
     regular file/dir at ``dest`` is replaced. Records ``dest.name`` in ``managed``.
 
@@ -1762,8 +1770,13 @@ def _install_symlink(
         The action taken, or None when the symlink was already correct or failed.
     """
     name = dest.name
+    copy = in_linked_worktree(source)
     try:
-        if dest.is_symlink() and dest.resolve() == source.resolve():
+        if copy and same_tree(source, dest):
+            log("debug", f"{label} '{name}' is up to date. Skipping.")
+            managed.add(name)
+            return None
+        if dest.is_symlink() and dest.resolve() == source.resolve() and not copy:
             log("debug", f"{label} '{name}' is up to date. Skipping.")
             managed.add(name)
             return None
@@ -1774,7 +1787,10 @@ def _install_symlink(
             else:
                 shutil.rmtree(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.symlink_to(source)
+        if copy:
+            copy_source(source, dest)
+        else:
+            dest.symlink_to(source)
         managed.add(name)
         action = "Updated" if already_existed else "Installed"
         log("debug", f"{action} {label}: {name}")

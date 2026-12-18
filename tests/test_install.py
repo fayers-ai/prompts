@@ -4028,3 +4028,39 @@ def test_memoized_overlay_paths_discovers_once() -> None:
         _discover_overlay_paths()
         _discover_overlay_paths()
     assert entry_points.call_count == 1
+
+
+class TestInstallSymlinkFromLinkedWorktree:
+    def _linked_worktree(self, tmp_path: Path) -> Path:
+        worktree = tmp_path / "wt"
+        (worktree / "skill").mkdir(parents=True)
+        (worktree / "skill" / "tool.py").write_text("print(1)\n", encoding="utf-8")
+        gitdir = tmp_path / "main" / ".git" / "worktrees" / "wt"
+        gitdir.mkdir(parents=True)
+        (worktree / ".git").write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
+        return worktree / "skill"
+
+    def test_source_in_linked_worktree_is_copied_not_linked(
+        self, tmp_path: Path
+    ) -> None:
+        from llm_prompts.install import _install_symlink
+
+        source = self._linked_worktree(tmp_path)
+        dest = tmp_path / "dest" / "skill"
+
+        _install_symlink(source, dest, "skill", set())
+        shutil.rmtree(source.parent)
+
+        assert not dest.is_symlink()
+        assert (dest / "tool.py").read_text(encoding="utf-8") == "print(1)\n"
+
+    def test_copied_source_is_up_to_date_on_second_install(
+        self, tmp_path: Path
+    ) -> None:
+        from llm_prompts.install import _install_symlink
+
+        source = self._linked_worktree(tmp_path)
+        dest = tmp_path / "dest" / "skill"
+        _install_symlink(source, dest, "skill", set())
+
+        assert _install_symlink(source, dest, "skill", set()) is None
