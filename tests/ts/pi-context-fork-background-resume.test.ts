@@ -309,6 +309,19 @@ describe("fork tool", () => {
 			assert.equal(registryOf().all().find((run) => run.name === "racing")?.next, "STUB_REPORT");
 		});
 
+		test("fork_resume with a task on a cold fork returns before the summary is written", async () => {
+			let release = () => {};
+			const gated = new Promise<void>((resolve) => (release = resolve));
+			const { tools, sent, appended, ctx } = await fork({ task: "STUB_REPORT", name: "slow", model: "prov/cheap" }, undefined, undefined, undefined, undefined, async () => (await gated, "LATE SUMMARY"));
+			holding("slow", 160_000);
+			sent.length = 0;
+			const result = await Promise.race([tools.fork_resume.execute("r", { name: "slow", task: "STUB_INSPECT" }, undefined, undefined, ctx), new Promise<undefined>((resolve) => setTimeout(resolve, 1_000))]);
+			assert.equal(result?.content[0].text, "continued fork slow cold with a summary: it holds ~160K tokens, over 60K (background)");
+			release();
+			await eventually(() => sent.length > 0);
+			assert.match(JSON.parse((appended.at(-1)![1] as { text: string }).text.replace(/^echo: /, "")).prompt, /LATE SUMMARY[\s\S]*Task: STUB_INSPECT/);
+		});
+
 		test("fork_resume with a task on a running fork queues it, lists it, and starts it after the fork replies, on its work ask", async () => {
 			const gate = path.join(agentDir, `gate-queue-${randomUUID()}`); const workCwd = addAsks(agentDir, tempDir("work-asks"), ["first-ask", "next-ask"]);
 			const { tools, appended, ctx } = await start({ task: `STUB_GATE:${gate}`, name: "busy", model: "prov/cheap", work: "first-ask" }, workCwd);
