@@ -36,6 +36,7 @@ describe("compact_now", () => {
 	test("sends the continue message hidden from the user", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		assert.deepEqual(ext.pi.sent, []);
 		assert.deepEqual(ext.pi.sentMessages[0], [{ customType: "session-continue", content: continueText(ext), display: false }, { deliverAs: "followUp", triggerTurn: true }]);
 	});
@@ -43,12 +44,14 @@ describe("compact_now", () => {
 	test("tells the main session to end the turn with no reply text when nothing is open", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		assert.match(continueText(ext), /If nothing is open, end the turn with no reply text\.$/);
 	});
 
 	test("has the summary name each task's memory project and the session re-read the task there", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		assert.match(continueText(ext), /re-read each in-progress memory `task\/` entity the summary names, in the memory project the summary names for it\./);
 		assert.match(ext.tools.compact_now.parameters.properties.instructions.description, /each memory entity it names \(an in-progress `task\/`, or any other entity a later step writes\) with the project of its last memory read or write/);
 	});
@@ -57,6 +60,7 @@ describe("compact_now", () => {
 		process.env.PI_CONTEXT_CHILD = "/tmp/handshake.json";
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		assert.match(continueText(ext), /If nothing is open, reply to your lead in your required format\.$/);
 		assert.doesNotMatch(continueText(ext), /emoji/);
 	});
@@ -65,7 +69,9 @@ describe("compact_now", () => {
 		const { ext, compacts } = await compactRequest();
 		assert.equal(compacts.length, 0);
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		assert.deepEqual(compacts.map((options) => options.customInstructions), ["summary"]);
 		assert.equal(ext.pi.sentMessages.length, 1);
 	});
@@ -74,6 +80,7 @@ describe("compact_now", () => {
 		const { ext, compacts } = await compactRequest();
 		ext.pi.sendUserMessage("fork result", { deliverAs: "followUp" });
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		assert.equal(compacts.length, 1);
 		assert.deepEqual(ext.pi.sent[0], ["fork result", { deliverAs: "followUp" }]);
 		assert.equal(ext.pi.sent.length + ext.pi.sentMessages.length, 2);
@@ -85,6 +92,7 @@ describe("compact_now", () => {
 			const ext = await loadExtension("compact-now", { ctx: { compact: (given: any) => void (options = given) } });
 			await ext.callTool("compact_now", { instructions: "summary" });
 			await ext.fire("turn_end", turnEnd);
+			await ext.fire("agent_end", { messages: [] });
 			await ext.fire("session_shutdown", { reason: "reload" });
 			const stale = () => {
 				throw new Error("This extension ctx is stale after session replacement or reload.");
@@ -102,6 +110,7 @@ describe("compact_now", () => {
 		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: any) => options.onComplete() } });
 		await ext.callTool("compact_now", { instructions: "summary" });
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		assert.match(continueText(ext), / Already done: reload at 12:05 UTC, restart at 12:07 UTC, directory change at 12:09 UTC\. Do not run them again for the changes before them\.$/);
 		assert.match(ext.tools.compact_now.parameters.properties.instructions.description, /each action it names marked done with its time, or pending/);
 	});
@@ -115,6 +124,7 @@ describe("compact_now", () => {
 	test("keeps the entries after the tool result in context", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		const branch = [entry("old"), entry("call", "message", "assistant"), entry("result", "message", "toolResult"), entry("late"), entry("later")];
 		const result = await beforeCompact(ext, branch, "old");
 		assert.equal(result.compaction.firstKeptEntryId, "late");
@@ -124,6 +134,7 @@ describe("compact_now", () => {
 	test("appends the user and assistant text since the last compaction to the summary, without tool output", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		const msg = (id: string, role: string, content: unknown) => ({ id, type: "message", message: { role, content } });
 		const branch = [
 			msg("before", "user", "hidden by an older compaction"),
@@ -141,6 +152,7 @@ describe("compact_now", () => {
 	test("drops the oldest text first once the digest passes 4000 tokens", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		const msg = (id: string, text: string) => ({ id, type: "message", message: { role: "user", content: text } });
 		const branch = [msg("old", "o".repeat(9000)), msg("new", "n".repeat(9000)), entry("result", "message", "toolResult"), entry("kept")];
 		const { summary } = (await beforeCompact(ext, branch, "kept")).compaction;
@@ -151,6 +163,7 @@ describe("compact_now", () => {
 	test("keeps every entry that arrived after the call when compaction runs much later", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		const late = Array.from({ length: 50 }, (_, index) => entry(`late-${index}`));
 		const branch = [entry("old"), entry("result", "message", "toolResult"), ...late];
 		const result = await beforeCompact(ext, branch, "old");
@@ -160,6 +173,7 @@ describe("compact_now", () => {
 	test("keeps the default cut when the tool result is not on the branch", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		const result = await beforeCompact(ext, [entry("old"), entry("other")], "other");
 		assert.equal(result.compaction.firstKeptEntryId, "other");
 	});
@@ -167,6 +181,7 @@ describe("compact_now", () => {
 	test("keeps the default cut when nothing follows the tool result", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		const branch = [entry("old"), entry("result", "message", "toolResult")];
 		const result = await beforeCompact(ext, branch, "old");
 		assert.equal(result.compaction.firstKeptEntryId, "old");
@@ -175,6 +190,7 @@ describe("compact_now", () => {
 	test("keeps the default cut when the next entry is a tool result", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		const branch = [entry("old"), entry("result", "message", "toolResult"), entry("sibling", "message", "toolResult")];
 		const result = await beforeCompact(ext, branch, "old");
 		assert.equal(result.compaction.firstKeptEntryId, "old");
@@ -183,6 +199,7 @@ describe("compact_now", () => {
 	test("keeps the default cut when it is later than the entry after the result", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		const branch = [entry("old"), entry("result", "message", "toolResult"), entry("late"), entry("later")];
 		const result = await beforeCompact(ext, branch, "later");
 		assert.equal(result.compaction.firstKeptEntryId, "later");
@@ -227,6 +244,7 @@ describe("compact_now", () => {
 		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: any) => options.onComplete() } });
 		await ext.callTool("compact_now", { instructions: "summary" });
 		await ext.fire("turn_end", turnEnd);
+		await ext.fire("agent_end", { messages: [] });
 		assert.match(continueText(ext), /The user's last message has no reply yet\. Reply to it: "why\?"$/);
 		assert.equal(await refused([{ type: "message", message: { role: "user", content: continueText(ext) } }, said("")]), true);
 	});
@@ -239,6 +257,7 @@ describe("compact_now", () => {
 			});
 			const result = await ext.callTool("compact_now", { instructions: "summary" });
 			await ext.fire("turn_end", turnEnd);
+			await ext.fire("agent_end", { messages: [] });
 			return { terminated: result.terminate === true, text: ext.pi.sentMessages[0] ? continueText(ext) : "" };
 		};
 		assert.equal((await run(110_000)).terminated, false);
@@ -315,6 +334,7 @@ describe("compact_now", () => {
 		for (const instructions of ["first", "second"]) {
 			await ext.callTool("compact_now", { instructions });
 			await ext.fire("turn_end", turnEnd);
+			await ext.fire("agent_end", { messages: [] });
 		}
 		assert.equal(compacts.length, 1);
 	});
@@ -411,6 +431,7 @@ describe("compact_now scope inherited", () => {
 		const again = await loadExtension("compact-now", { ctx: { compact: (options: any) => options.onComplete() } });
 		await again.callTool("compact_now", { instructions: "summary", scope: "inherited" });
 		await again.fire("turn_end", turnEnd);
+		await again.fire("agent_end", { messages: [] });
 		const result = await beforeCompact(again, entries, "d");
 		assert.equal(result.compaction.firstKeptEntryId, "c");
 	});
@@ -420,6 +441,7 @@ describe("compact_now scope inherited", () => {
 		const again = await loadExtension("compact-now", { ctx: { compact: (options: any) => options.onComplete() } });
 		await again.callTool("compact_now", { instructions: "summary", scope: "inherited" });
 		await again.fire("turn_end", turnEnd);
+		await again.fire("agent_end", { messages: [] });
 		const result = await beforeCompact(again, entries, "d");
 		assert.equal(result.compaction.firstKeptEntryId, "a");
 	});

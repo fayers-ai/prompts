@@ -104,6 +104,8 @@ export default function (pi: ExtensionAPI) {
 	let pendingScope: "inherited" | undefined;
 	let requested: { instructions: string; unanswered?: string; done: string[]; scope?: "inherited" } | undefined;
 	let deferred: string | undefined;
+	/** A request whose turn ended. It starts at agent_end, as the loop may already stream the next request and a compaction aborts it. */
+	let ready: { instructions: string; unanswered?: string; done: string[]; scope?: "inherited" } | undefined;
 	let compacting = false;
 	let callResultEntryId: string | undefined;
 	let shutDown = false;
@@ -207,22 +209,25 @@ export default function (pi: ExtensionAPI) {
 		});
 	};
 
-	pi.on("turn_end", (event, ctx) => {
+	pi.on("turn_end", (event) => {
 		const request = requested;
 		const callIndex = event.toolResults.findIndex((result) => result.toolName === "compact_now");
 		if (request === undefined || callIndex < 0) return;
 		requested = undefined;
 		callResultEntryId = event.toolResultEntryIds[callIndex];
-		startCompaction(ctx, request);
+		ready = request;
 	});
 
 	/** Runs a compaction that was refused for a missing reply, once the run ends. An aborted or errored run drops it. */
 	pi.on("agent_end", (event, ctx) => {
+		const request = ready;
+		ready = undefined;
 		const instructions = deferred;
 		deferred = undefined;
-		if (instructions === undefined) return;
 		const last = [...(event.messages as { role?: string; stopReason?: string }[])].reverse().find((message) => message.role === "assistant");
 		if (last?.stopReason === "aborted" || last?.stopReason === "error") return;
+		if (request) return startCompaction(ctx, request);
+		if (instructions === undefined) return;
 		const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 		callResultEntryId = undefined;
 		startCompaction(ctx, { instructions, done: doneActions(branch) });
