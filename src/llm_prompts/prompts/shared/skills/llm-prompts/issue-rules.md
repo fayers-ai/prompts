@@ -33,7 +33,9 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: the same
   `gh api graphql -f query='{organization(login:"<owner>"){issueFields(first:20){nodes{... on IssueFieldSingleSelect{id name options{id name}} ... on IssueFieldDate{id name}}}}}'`.
 - Set one: `gh api graphql -f i=<node id> -f f=<field id> -f query='mutation($i:ID!,$f:ID!){setIssueFieldValue(input:{issueId:$i,issueFields:[{fieldId:$f,<V>}]}){clientMutationId}}'`,
   with `<V>` as `singleSelectOptionId:"<option id>"` or `dateValue:"YYYY-MM-DD"`.
-- Where the org has `Priority` and `Effort` fields, MUST set both on each new issue. MUST set `Start date` when work starts.
+- Where the org has them, MUST set `Priority flags`, `Est lines` and `Effort flags` on each new issue by the `file-issue` rules.
+  MUST NOT set a score, `Priority` or `Effort`: the issue-scoring workflow sets them.
+  MUST set `Start date` when work starts.
 - Where the org has a `Target date` field, MUST set it on each issue set to `Todo`: the day its work should finish.
   MUST plan the days as short sprints: give each day only the issues that can finish that day.
 
