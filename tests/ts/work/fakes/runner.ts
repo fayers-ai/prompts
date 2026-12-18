@@ -10,7 +10,7 @@ type Fail = Error & { stdout: string; stderr: string; code: number };
 
 /**
  * Stands in for the `fai-prompts watch` and `gh` processes the link reads run, with the state a test sets as files in `dir`:
- * lines.jsonl (what a watch prints for its refs), closing-<n> (the closing issue URLs `gh pr view <n>` prints, one per line), rc, broken, flaky, missing, quiet, down, kinds and repo-names.
+ * lines.jsonl (what a watch prints for its refs), closing-<n> (the closing issue URLs `gh pr view <n>` prints, one per line), rc, broken, flaky, missing, quiet, down, limited, kinds and repo-names.
  * It logs each call to calls.log, streams.log and gh.log. `hold()` stops a read for HOLD_MS, or until the `release` it returns is called. `poke()` makes each running stream print the lines of its refs that changed.
  */
 export function fakeRunner(dir: string) {
@@ -45,6 +45,11 @@ export function fakeRunner(dir: string) {
 		log("gh.log", args[1]);
 		if (args[0] === "pr") return { stdout: read(`closing-${args[2]}`), stderr: "" };
 		if (args[0] === "repo") return { stdout: read("repo-names") || "real\nmemory\nprompts\n", stderr: "" };
+		const limited = read("limited");
+		if (limited) {
+			if (limited !== "always") fs.writeFileSync(file("limited"), Number(limited) > 1 ? String(Number(limited) - 1) : "");
+			if (limited === "always" || Number(limited) > 0) throw fail("", "gh: You have exceeded a secondary rate limit. (HTTP 403)", 1);
+		}
 		if (has("down")) throw fail("", "error connecting to api.github.com", 1);
 		const repo = args[1].replace(/\/issues\/.*$/, "");
 		if (read("missing").split("\n").includes(repo)) throw has("quiet") ? fail('{"message":"Not Found","status":"404"}', "", 1) : fail("", "gh: Not Found (HTTP 404)", 1);
