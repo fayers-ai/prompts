@@ -2793,9 +2793,8 @@ def test_a_main_session_end_sends_the_claude_mod_totals_of_its_root(
         e for e in spooled_events(telemetry_popen) if e["event"] == "pi_session"
     ]
     assert [
-        {k: e["properties"][k] for k in ("context_avg", "user_wait_s")}
-        for e in sessions
-    ] == [{"context_avg": 1500, "user_wait_s": 4.0}]
+        {k: e["properties"][k] for k in ("context_avg", "calls")} for e in sessions
+    ] == [{"context_avg": 1500, "calls": 2}]
     assert not totals.exists()
 
 
