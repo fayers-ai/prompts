@@ -1,5 +1,6 @@
 ---
 audience: main
+pi_load_when: any:tool:herdr|tool:hc
 targets: claude-code, pi
 ---
 
