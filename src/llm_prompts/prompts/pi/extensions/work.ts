@@ -16,6 +16,7 @@ import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
+import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
 import { applyStates, pinnedFor, checkLink, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { watchedPrs } from "./pi-context/work/watch/watched.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
@@ -107,7 +108,7 @@ function liveProcesses(): (Fork & { state: string })[] {
 }
 
 /** The asks of this session whose status no longer fits their forks: a doing ask whose forks all finished (or, with `unstaffed`, that has no live fork or process), naming the live forks that staff no ask, and a waiting ask with a fork that finished since it waited. */
-function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: string }[] {
+function staleAsks(ctx: Session, unstaffed = false): StaleAsk[] {
 	const rows = sessionWork(ctx);
 	const runs = forkRegistry();
 	const processes = liveProcesses(), waiting = runs?.waiting?.() ?? [];
@@ -124,14 +125,12 @@ function staleAsks(ctx: Session, unstaffed = false): { key: string; reason: stri
 			linkReason(row, staffed),
 		].filter((reason): reason is string => !!reason);
 		named ||= reasons.some((reason) => reason.includes(loose) && !!loose);
-		return reasons.length ? [{ key: row.key, reason: reasons.join(", ") }] : [];
+		return reasons.length ? [{ key: row.key, reason: reasons.join(", "), pr: row.type !== "review" && openPrs(row.links).length > 0 }] : [];
 	});
 	return unlinked.length && !named ? [...stale, { key: "loose forks", reason: `${unlinked.join(", ")} on no open ask: \`work add\` the goal or end them` }] : stale;
 }
 
-const staleText = (stale: { key: string; reason: string }[]) => stale.map(({ key, reason }) => `${key} (${reason})`).join(", ");
-const staleNote = (ctx: Session, unstaffed = false) => staleText(staleAsks(ctx, unstaffed));
-const STALE_LEAD = "Stale asks, MUST update each with `work wait`, `work done`, `work drop` or a new fork: ";
+const staleNote = (ctx: Session, unstaffed = false) => staleAsks(ctx, unstaffed).map(({ key, reason }) => `${key} (${reason})`).join(", ");
 const nextLine = (rows: WorkRow[], ctx: Session) => {
 	const next = active(rows) < workCap(ctx) ? keysOf(rows, "queued")[0] : undefined;
 	return next ? ` Next queued: ${next}. Start it now.` : "";
@@ -176,11 +175,11 @@ export default function (pi: ExtensionAPI) {
 	let offered = false, dropped = new Set<string>(); // dropped: the ask keys dropped this session
 	/** The sorted stale ask keys last told per call site, so each tells the lead only when its stale set changes. */
 	const told = { turn: "", reply: "" };
-	const staleLine = (site: keyof typeof told, stale: { key: string; reason: string }[]) => {
+	const staleLine = (site: keyof typeof told, stale: StaleAsk[]) => {
 		const keys = stale.map(({ key }) => key).sort().join(" ");
 		const changed = keys !== told[site];
 		told[site] = keys;
-		return changed && keys ? `${STALE_LEAD}${staleText(stale)}` : "";
+		return changed && keys ? staleMessage(stale) : "";
 	};
 	let lastRead = 0;
 	let reading: Promise<void> | undefined;
@@ -252,10 +251,10 @@ export default function (pi: ExtensionAPI) {
 		writeFile(file, rows);
 		refresh(ctx);
 		const stale = staleAsks(ctx, true);
-		const fresh = wake && staleText(stale.filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
+		const fresh = wake && staleMessage(stale.filter(({ key, reason }) => !before.has(`${key} ${reason}`)));
 		const now = new Set(stale.map(({ key, reason }) => `${key} ${reason}`));
 		const cleared = wake && [...before].filter((line) => !now.has(line)).map((line) => line.replace(" ", " (") + ")").join(", ");
-		const content = [woke && `work: ${woke}.`, landed, next && `work: ${waited.join(", ")} waits on its PRs.${next}`, fresh && `${STALE_LEAD}${fresh}`, cleared && `work: no longer stale: ${cleared}.`].filter(Boolean).join("\n");
+		const content = [woke && `work: ${woke}.`, landed, next && `work: ${waited.join(", ")} waits on its PRs.${next}`, fresh, cleared && `work: no longer stale: ${cleared}.`].filter(Boolean).join("\n");
 		const wakes = applied.some((row) => row.urgent) || missed.length > 0 || Boolean(fresh) || Boolean(next) || Boolean(landed && nextLine(rows, ctx));
 		if (content) sendNote(pi, { customType: LINKS_TYPE, content, display: false }, wakes);
 	}
