@@ -48,7 +48,7 @@ _static: type-check type-check-ts test-scripts _static-core duplicates ts-duplic
 [parallel]
 _static-affected: test-scripts _static-core ts-lint _static-py-affected _static-ts-affected
 
-_static-core: check validate-mods dead-code ascii-code file-length folder-limit
+_static-core: check name-check validate-mods dead-code ascii-code file-length folder-limit
 
 # Run mypy and pylint duplicate-code only when a Python file changed.
 _static-py-affected:
@@ -150,6 +150,10 @@ test-scripts:
 
 check: _uv
     {{low}} {{quiet}} uv run fai-prompts dev check
+
+# Run the CI name check from fayers-ai/ci. It skips with one line where the fetch fails.
+name-check: _uv
+    uv run python tests/support/run/ci/name_check.py
 
 # Validate the Claude Code mod plugins with claude, each with the shared core copied in as the installer does. It skips where claude is not on PATH.
 validate-mods:
