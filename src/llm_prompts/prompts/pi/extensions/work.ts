@@ -20,7 +20,7 @@ import { rankQueue } from "./pi-context/work/rank/priority.ts";
 import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
-import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
+import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, linksLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { watchedPrs } from "./pi-context/work/watch/watched.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
@@ -150,9 +150,10 @@ function waitAsks(rows: WorkRow[]): string[] {
 	return ready.map((row) => row.key);
 }
 
-/** Ends each ask waiting on PRs that all merged, and returns the line that says so, or "". */
+/** Ends each waiting or doing ask whose tracked links all landed, and returns the line that says so, or "". */
 function landAsks(rows: WorkRow[], ctx: Session): string {
-	const landed = rows.filter((row) => row.status === "waiting" && row.on === "pr" && prsLanded(row.links) && !ownForks(row, rows, [...(forkRegistry()?.live() ?? []), ...(forkRegistry()?.waiting?.() ?? []), ...liveProcesses()]).length);
+	const blocked = (row: WorkRow) => ownForks(row, rows, forkRegistry()?.all() ?? []).some((fork) => fork.state === "blocked");
+	const landed = rows.filter((row) => (row.status === "waiting" || row.status === "doing") && linksLanded(row.links) && !blocked(row) && !ownForks(row, rows, [...(forkRegistry()?.live() ?? []), ...(forkRegistry()?.waiting?.() ?? []), ...liveProcesses()]).length);
 	for (const row of landed) {
 		Object.assign(row, { status: "done", at: Date.now() });
 		delete row.on;

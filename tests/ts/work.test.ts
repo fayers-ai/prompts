@@ -495,7 +495,7 @@ describe("work", () => {
 			await eventually(async () => /done a: fix a[\s\S]*b \(its PR merged\)/.test(await work({ action: "list" })), 5000);
 		});
 
-		test("the stale note lists every reason that holds for an ask, forks first", async () => {
+		test("a doing ask whose only PR merged and has no fork ends done", async () => {
 			const { ext, work, ctx } = await load(1, tempDir("work-agent"));
 			report(prLine("o/r#2", {}));
 			await work({ action: "add", key: "b", text: "fix b" });
@@ -503,7 +503,7 @@ describe("work", () => {
 			report(prLine("o/r#2", { state: "CLOSED", merged: "true" }));
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-			await eventually(async () => /stale: b \(no live fork or process on it, its PR merged\)/.test(ext.module.workNote(ctx)), 5000);
+			await eventually(async () => /done b: fix b/.test(await work({ action: "list" })), 5000);
 		});
 
 		for (const [name, fields, stale] of [
@@ -537,7 +537,7 @@ describe("work", () => {
 			report(prLine("o/r#2", { state: "CLOSED", merged: "true", ci: "fail" }));
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-			await eventually(async () => /stale: b \(no live fork or process on it, its PR merged\)/.test(ext.module.workNote(ctx)), 5000);
+			await eventually(async () => /done b: fix b/.test(await work({ action: "list" })), 5000);
 			assert.doesNotMatch(ext.module.workNote(ctx), /failed CI/);
 		});
 
@@ -615,7 +615,7 @@ describe("work", () => {
 			assert.match(await work({ action: "wait", key: "a" }), /^waiting on the user: a\./);
 		});
 
-		test("wait on pr parks an ask whose only links are open issues, refuses a closed one, and flags the ask when its issue closes", async () => {
+		test("wait on pr parks an ask whose only links are open issues, refuses a closed one, and ends the ask when its issue closes", async () => {
 			const sent: any[] = [];
 			const { ext, work, ctx } = await load(1, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
 			report(issueLine("u/up#5", "false"), issueLine("u/up#6", "true"));
@@ -629,8 +629,24 @@ describe("work", () => {
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
 			await waitForEntry(() => sent, () => true, 5000);
-			assert.match(await work({ action: "list" }), /a \(its issue closed\)/);
+			await eventually(async () => /done a: fix a/.test(await work({ action: "list" })), 5000);
 		});
+
+		for (const [name, lines, links] of [
+			["a waiting ask with a merged PR and no on", [prLine("o/r#1", { state: "CLOSED", merged: "true" })], ["o/r#1"]],
+			["a closed PR beside a merged one", [prLine("o/r#1", { state: "CLOSED", merged: "true" }), prLine("o/r#2", { state: "CLOSED" })], ["o/r#1", "o/r#2"]],
+		] as const) {
+			test(`${name} ends done`, async () => {
+				const { ext, work, ctx } = await load(1, tempDir("work-agent"));
+				report(...links.map((ref) => prLine(ref, {})));
+				await work({ action: "add", key: "a", text: "fix a" });
+				for (const ref of links) await work({ action: "link", key: "a", ref, kind: "pr" });
+				report(...lines);
+				await ext.fire("session_start", { reason: "reload" }, ctx);
+				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+				await eventually(async () => /done a: fix a/.test(await work({ action: "list" })), 5000);
+			});
+		}
 
 		test("wait on a merged PR and unlink of the last unmerged PR end the ask at once", async () => {
 			const { work } = await load();
@@ -649,7 +665,7 @@ describe("work", () => {
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });
 			await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /needs linked PRs/);
-			assert.match(await work({ action: "list" }), /^doing a/);
+			assert.match(await work({ action: "list" }), /^done a/);
 		});
 
 		test("a closed PR is still read, so a reopen shows, and a failed read keeps the lines it printed", async () => {

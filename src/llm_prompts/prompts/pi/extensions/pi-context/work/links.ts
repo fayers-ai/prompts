@@ -395,8 +395,12 @@ export const issuesWaitable = (links: Link[] = []) => {
 	return changes(links).length === 0 && tracked.length > 0 && tracked.every((link) => link.events !== undefined && !shows(link, "closed"));
 };
 
-/** Whether an ask waiting on its PRs can end: it has a PR and each PR merged. */
-export const prsLanded = (links: Link[] = []) => changes(links).length > 0 && changes(links).every((link) => shows(link, "merged"));
+/** Whether every tracked link of an ask is terminal: a PR merged or, where another PR merged, closed unmerged, and each other tracked link closed. An ask with no tracked links never lands. */
+export const linksLanded = (links: Link[] = []) => {
+	const tracked = links.filter((link) => link.kind !== "link");
+	const prs = changes(tracked);
+	return tracked.length > 0 && tracked.every((link) => (prs.includes(link) ? shows(link, "merged") || (shows(link, "closed") && prs.some((pr) => shows(pr, "merged"))) : shows(link, "closed"))) && (prs.length === 0 || prs.some((pr) => shows(pr, "merged")));
+};
 
 const UNREADY = new Set(["draft", "conflicts", "ci-approval"]);
 

@@ -156,7 +156,7 @@ describe("work link wakes", () => {
 		assert.doesNotMatch(message.content, /is blocked/);
 	});
 
-	test("an issue wakes the lead on a new comment, a PR that fixes it, its close and its reopen", async () => {
+	test("an issue wakes the lead on a new comment, a PR that fixes it and its close", async () => {
 		const { work, wakes } = await lead();
 		issue({});
 		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/issues/3" });
@@ -166,8 +166,6 @@ describe("work link wakes", () => {
 		assert.match((await wakes(2))[0].content, /a: acme\/widgets#3 has fixing PR acme\/widgets#9/);
 		issue({ comments: "11", prs: "acme/widgets#9", state: "CLOSED", closed: "true" });
 		assert.match((await wakes(3))[0].content, /a: acme\/widgets#3 closed/);
-		issue({ comments: "11", prs: "acme/widgets#9" });
-		assert.match((await wakes(4))[0].content, /a: acme\/widgets#3 reopened/);
 	});
 
 	test("a link source another extension gives tracks its refs and ends an ask waiting on them", async () => {
