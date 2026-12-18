@@ -10,7 +10,7 @@ export const STATUSES = ["doing", "queued", "waiting"] as const;
 
 export type Status = (typeof STATUSES)[number] | "done";
 /** A waiting ask waits on the user, or with `on: "pr"` only on its PR's CI, review or merge. A doing ask with `closeout` was restarted from waiting to finish it, and does not count toward the cap. */
-export type WorkRow = { key: string; text: string; task?: string; type?: string; status: Status; at: number; on?: "pr"; closeout?: true; moved?: true; links?: Link[]; unlinked?: string[]; target?: string };
+export type WorkRow = { key: string; text: string; task?: string; type?: string; status: Status; at: number; on?: "pr"; closeout?: true; moved?: true; links?: Link[]; unlinked?: string[]; target?: string; discovered?: true };
 export type WorkFile = { pid: number; rows: WorkRow[] };
 
 const toplevels = new Map<string, string>();

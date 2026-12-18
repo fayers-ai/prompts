@@ -24,6 +24,7 @@ import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
 import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, linksLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { watchedPrs } from "./pi-context/work/watch/watched.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
+import { addDiscovered } from "./pi-context/work/discover/add.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { staffEta, WORK_TYPES } from "./pi-context/eta/key.ts";
@@ -310,7 +311,7 @@ export default function (pi: ExtensionAPI) {
 		refresh(ctx);
 		follow(ctx);
 		clearInterval(timer);
-		timer = setInterval(detach(() => refreshLinks(ctx, { tick: true })), LINK_REFRESH_MS);
+		timer = setInterval(detach(async () => { if (ctx.hasUI && (await addDiscovered(ctx.cwd, fileOf(ctx.cwd, ctx.sessionManager.getSessionId())))) refresh(ctx); await refreshLinks(ctx, { tick: true }); }), LINK_REFRESH_MS);
 		timer.unref();
 		unsubscribe?.();
 		unsubscribe = forkRegistry()?.onChange((run) => {
