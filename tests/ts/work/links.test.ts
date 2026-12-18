@@ -380,6 +380,7 @@ describe("work link stale reasons", () => {
 		assert.equal(linkReason({ status: "doing", links: [merged, open] }, false), undefined);
 		assert.equal(linkReason({ status: "waiting", links: [merged] }, false), undefined);
 		assert.equal(linkReason({ status: "doing", links: [merged] }, false), "its PR merged");
+		assert.equal(linkReason({ status: "waiting", on: "pr", links: [merged] }, false), "its PR merged");
 	});
 
 	test("a problem PR flags an ask in any state, and a green ready PR does not", () => {

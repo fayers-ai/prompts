@@ -18,6 +18,7 @@ import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
+import { duplicateOf, idleWaiting } from "./pi-context/work/stale/rows.ts";
 import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
 import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, prsLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { watchedPrs } from "./pi-context/work/watch/watched.ts";
@@ -125,6 +126,8 @@ function staleAsks(ctx: Session, unstaffed = false): StaleAsk[] {
 			row.status === "doing" && !staffed && (own.length || unstaffed) && !prsUnread(row.links) ? `${own.length ? "its forks finished" : "no live fork or process on it"}${loose}` : undefined,
 			row.status === "waiting" && own.some((fork) => !live.has(fork) && (fork.endedAt ?? 0) > row.at) ? "a fork finished since it waited" : undefined,
 			linkReason(row, staffed),
+			duplicateOf(rows, row),
+			idleWaiting(row, own.length > 0),
 		].filter((reason): reason is string => !!reason);
 		named ||= reasons.some((reason) => reason.includes(loose) && !!loose);
 		return reasons.length ? [{ key: row.key, reason: reasons.join(", "), pr: row.type !== "review" && openPrs(row.links).length > 0 }] : [];
