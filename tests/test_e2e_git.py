@@ -17,6 +17,7 @@ from conftest import load_skill_script, skill_script_path
 from llm_prompts import cli
 from llm_prompts.git import main_sync
 from llm_prompts.git.replay import rebuild
+from llm_prompts.git.sync import repo_state
 from llm_prompts.hooks import remedies
 from llm_prompts.tools import plugins, setup
 
@@ -390,8 +391,9 @@ class TestPullLocalSourceE2E:
         assert git(clone, "rev-parse", branch) == local
 
     def test_e2e_a_stale_index_lock_is_named_with_its_remedy_and_main_is_untouched(
-        self, clone: Path, other: Path
+        self, clone: Path, other: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setattr(repo_state, "git_running", lambda: False)
         commit_file(clone, "local.txt", "local\n", "local change")
         push_commit(other, "upstream change", "up\n")
         git(clone, "fetch", "-q")
@@ -403,6 +405,19 @@ class TestPullLocalSourceE2E:
 
         assert f"rm {lock}" in messages[1]
         assert git(clone, "rev-parse", "HEAD") == head
+
+    def test_e2e_a_stale_index_lock_is_called_stale_only_with_no_git_process(
+        self, clone: Path, other: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        commit_file(clone, "local.txt", "local\n", "local change")
+        push_commit(other, "upstream change", "up\n")
+        git(clone, "fetch", "-q")
+        (clone / ".git" / "index.lock").touch()
+
+        monkeypatch.setattr(repo_state, "git_running", lambda: False)
+        assert "is stale" in sync(clone)[1]
+        monkeypatch.setattr(repo_state, "git_running", lambda: True)
+        assert "is stale" not in sync(clone)[1]
 
     def test_e2e_the_reapply_command_on_a_detached_head_lands_the_commits(
         self, clone: Path, other: Path

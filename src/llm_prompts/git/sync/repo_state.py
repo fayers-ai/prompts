@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 import shlex
+import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -31,13 +32,26 @@ def _operation_at(repo: Path, markers: Markers, paths: list[str]) -> str | None:
     )
 
 
+def git_running() -> bool:
+    """Return whether a git process is running, ``True`` where that cannot be told."""
+    if (exe := shutil.which("pgrep")) is None:
+        return True
+    try:
+        pgrep = subprocess.run([exe, "-x", "git"], capture_output=True, check=False)
+    except OSError:
+        return True
+    return pgrep.returncode == 0
+
+
 def _lock_detail(repo: Path, index: str) -> str | None:
     lock = repo / f"{index}.lock"
     if not lock.is_file():
         return None
+    if git_running():
+        return f"{lock} exists and a git process is running, so it may be in use"
     return (
-        f"{lock} exists; if no git process is running, remove it with:"
-        f" rm {shlex.quote(str(lock))}"
+        f"{lock} is stale: it exists and no git process is running."
+        f" Remove it with: rm {shlex.quote(str(lock))}"
     )
 
 
