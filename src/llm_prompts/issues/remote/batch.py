@@ -333,3 +333,56 @@ def run(
         f" effort={i.facts.effort or '-'}"
         for i in chosen
     ]
+
+
+@dataclass(frozen=True)
+class Preview:
+    """An open issue with its stored values and the item its inputs now score to."""
+
+    item: Item
+    priority: float | None
+    band: str | None
+    effort: str | None
+    effort_points: int | None
+
+
+def preview(repos: list[str]) -> list[Preview]:
+    """Return the open issues of ``repos``, best first, with stored and new values.
+
+    Reads only. Nothing is written to GitHub.
+    """
+    ranked = rank([i for repo in repos for i in read_repo(repo, "OPEN")[0]])
+    rows = []
+    for item in ranked:
+        values = item.values
+        rows.append(
+            Preview(
+                item,
+                stored(values, PRIORITY_SCORE_FIELD).get("value"),
+                stored(values, PRIORITY_FIELD).get("name"),
+                stored(values, EFFORT_FIELD).get("name"),
+                stored(values, EFFORT_SCORE_FIELD).get("value"),
+            )
+        )
+    return rows
+
+
+def _shown(old: object, new: object) -> str:
+    def text(value: object) -> str:
+        if value is None:
+            return "-"
+        return f"{value:.1f}" if isinstance(value, float) else str(value)
+
+    return f"{text(old)}->{text(new)}"
+
+
+def format_preview(rows: list[Preview]) -> list[str]:
+    """Return one line per row: stored value, an arrow, the previewed value."""
+    return [
+        f"{row.item.repo}#{row.item.number}"
+        f" priority={_shown(row.priority, row.item.result.value)}"
+        f" band={_shown(row.band, row.item.result.band)}"
+        f" effort={_shown(row.effort, row.item.facts.effort)}"
+        f" effort_score={_shown(row.effort_points, row.item.points)}"
+        for row in rows
+    ]

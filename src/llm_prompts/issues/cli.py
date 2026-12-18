@@ -111,6 +111,13 @@ def _score(args: argparse.Namespace) -> None:
     print(f"#{args.number} {_summary(result)}")
 
 
+def _preview(args: argparse.Namespace) -> None:
+    repos = args.repo or ["/".join(api.base_repo(Path.cwd()))]
+    repos = _with_priority_fields(repos)
+    if repos:
+        print("\n".join(batch.format_preview(batch.preview(repos))))
+
+
 def sighting_hash(repo: str, component: str, kind: str) -> str:
     """Return the hash that groups the sightings of one problem."""
     key = f"{repo.lower()}|{component}|{kind}"
@@ -150,9 +157,12 @@ def run_issue(args: argparse.Namespace) -> int:
         The exit code.
     """
     try:
-        {"create": _create, "score": _score, "report": _report}[args.issue_command](
-            args
-        )
+        {
+            "create": _create,
+            "score": _score,
+            "preview": _preview,
+            "report": _report,
+        }[args.issue_command](args)
     except (fields.FieldError, ValueError, subprocess.CalledProcessError) as error:
         detail = getattr(error, "stderr", None)
         print(f"issue: {error}{f': {detail}' if detail else ''}", file=sys.stderr)
