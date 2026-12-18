@@ -5,7 +5,7 @@ import { forksAgentDir, loadExtension } from "../helpers.ts";
 
 const ENTRIES = 100_000;
 const FOLDED = 150;
-const BUDGET_MS = 200;
+const MAX_LOOKUPS = ENTRIES * 5;
 
 test("applying a rewind's context edits on a long branch takes time by folded entries, not folded entries times branch length", async () => {
 	const manager = SessionManager.inMemory();
@@ -27,10 +27,13 @@ test("applying a rewind's context edits on a long branch takes time by folded en
 	const out = await ext.fire("turn_end", { toolResults: [rewind], toolResultEntryIds: [resultId], messageEntryId, entries: [] }, ext.makeCtx({ sessionManager: manager as any }));
 	const edits = out.entries.filter((entry: any) => entry.type === "context_edit");
 	assert.ok(edits.length >= FOLDED, `the rewind folds ${edits.length} entries`);
-	const start = performance.now();
+	const byId = (manager as any).byId as Map<string, unknown>;
+	const originalGet = byId.get.bind(byId);
+	let lookups = 0;
+	byId.get = (id: string) => (lookups++, originalGet(id));
 	for (const edit of edits) manager.appendContextEdit(edit.targetId, edit.replacement);
-	const elapsed = performance.now() - start;
-	assert.ok(elapsed < BUDGET_MS, `${edits.length} context edits took ${elapsed.toFixed(1)} ms, over ${BUDGET_MS} ms`);
+	byId.get = originalGet;
+	assert.ok(lookups < MAX_LOOKUPS, `${edits.length} context edits made ${lookups} entry lookups, over ${MAX_LOOKUPS}`);
 	assert.throws(() => manager.appendContextEdit("missing", null), /not found/);
 	manager.branch(manager.getEntries()[0]!.id);
 	assert.throws(() => manager.appendContextEdit(messageEntryId, null), /not on the active branch/);
