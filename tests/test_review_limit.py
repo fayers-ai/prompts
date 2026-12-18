@@ -101,9 +101,11 @@ def test_a_queued_pr_does_not_count(open_prs: MagicMock) -> None:
     assert "-F" not in graphql
 
 
-def test_a_failed_queue_lookup_keeps_the_plain_count(open_prs: MagicMock) -> None:
+def test_a_failed_queue_lookup_at_the_limit_does_not_block(
+    open_prs: MagicMock,
+) -> None:
     _queue_one(open_prs, None)
-    assert _guard("gh pr create --fill") is not None
+    assert _guard("gh pr create --fill") is None
 
 
 def test_counts_a_repo_named_with_its_host_on_that_host(open_prs: MagicMock) -> None:
