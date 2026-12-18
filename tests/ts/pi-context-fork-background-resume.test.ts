@@ -175,15 +175,13 @@ describe("fork tool", () => {
 			const modes = path.join(agentDir, "unbound-modes.log");
 			try {
 				process.env.STUB_MODES = modes;
-				const { tools, sent, background, ctx } = await start({ task: "STUB_STEER", name: "unbound" });
+				const { tools, background, ctx } = await start({ task: "STUB_STEER", name: "unbound" });
 				const run = () => registryOf().all().find((candidate) => candidate.name === "unbound");
 				await childStarted(modes, run()!.id);
 				await background.shutdown();
 				const handshake = path.join(run()!.files!, "handshake.json");
 				fs.writeFileSync(handshake, JSON.stringify({ role: "reader", readMcp: [] }));
-				await tools.fork_resume.execute("r", { name: "unbound" }, undefined, undefined, ctx);
-				await eventually(() => sent.length > 0);
-				assert.match(sent[0][0].content, /without its inherited boundary/);
+				await assert.rejects(tools.fork_resume.execute("r", { name: "unbound" }, undefined, undefined, ctx), /did not resume.*without its inherited boundary/);
 				assert.deepEqual(JSON.parse(fs.readFileSync(handshake, "utf8")), { role: "reader", readMcp: [] });
 			} finally {
 				delete process.env.STUB_MODES;
