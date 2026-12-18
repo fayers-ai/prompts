@@ -37,12 +37,18 @@ def command_skills_dir() -> Path:
 
 
 def detected_commands(plugins: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return a plugin per known skill command on PATH that ``plugins`` lacks."""
+    """Return a plugin per known skill command on PATH that ``plugins`` lacks.
+
+    The old ``herdr`` CLI is skipped where ``hc`` is on PATH.
+    """
     taken = {str(plugin.get(key)) for plugin in plugins for key in ("name", "command")}
+    found = [command for command in _DETECTED if shutil.which(command)]
+    if "hc" in found:
+        found = [command for command in found if command != Herdr.name]
     return [
         {"name": command, "command": command}
-        for command in _DETECTED
-        if command not in taken and shutil.which(command)
+        for command in found
+        if command not in taken
     ]
 
 
