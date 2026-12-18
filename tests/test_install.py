@@ -1486,6 +1486,7 @@ class TestMainRunsSizeGuard:
             patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
             patch("llm_prompts.size.guard.check", return_value=failing_result),
             patch("llm_prompts.install.log") as mock_log,
+            patch("llm_prompts.install.size.gate.log", mock_log),
         ):
             install_main(["claude-code"])
 
@@ -1524,6 +1525,7 @@ class TestMainRunsSizeGuard:
             patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
             patch("llm_prompts.size.guard.check", return_value=failing_result),
             patch("llm_prompts.install.log") as mock_log,
+            patch("llm_prompts.install.size.gate.log", mock_log),
         ):
             result = install_main(["claude-code"])
 
@@ -1582,6 +1584,7 @@ class TestMainRunsSizeGuard:
             patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
             patch("llm_prompts.size.guard.check", return_value=failing_result),
             patch("llm_prompts.install.log") as mock_log,
+            patch("llm_prompts.install.size.gate.log", mock_log),
         ):
             install_main(["claude-code"])
 
@@ -1618,6 +1621,7 @@ class TestMainRunsSizeGuard:
             patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
             patch("llm_prompts.size.guard.check", return_value=failing_result),
             patch("llm_prompts.install.log") as mock_log,
+            patch("llm_prompts.install.size.gate.log", mock_log),
         ):
             install_main(["claude-code"])
 
@@ -1683,6 +1687,7 @@ class TestMainRunsSizeGuard:
             patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
             patch("llm_prompts.size.guard.check", return_value=failing_result),
             patch("llm_prompts.install.log") as mock_log,
+            patch("llm_prompts.install.size.gate.log", mock_log),
         ):
             skipped = install_main(["claude-code"])
 
@@ -1777,6 +1782,7 @@ class TestMainRunsSizeGuard:
             patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
             patch("llm_prompts.size.guard.check", return_value=failing_result),
             patch("llm_prompts.install.log") as mock_log,
+            patch("llm_prompts.install.size.gate.log", mock_log),
         ):
             install_main(["claude-code"], size_baseline=baseline)
         return home, mock_log
@@ -1871,6 +1877,7 @@ class TestMainRunsSizeGuard:
             patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
             patch("llm_prompts.size.guard.check", return_value=passing_result),
             patch("llm_prompts.install.log") as mock_log,
+            patch("llm_prompts.install.size.gate.log", mock_log),
         ):
             install_main(["claude-code"])
 
@@ -1904,6 +1911,7 @@ class TestMainRunsSizeGuard:
             patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
             patch("llm_prompts.size.guard.check", return_value=failing_result),
             patch("llm_prompts.install.log") as mock_log,
+            patch("llm_prompts.install.size.gate.log", mock_log),
             pytest.raises(SystemExit),
         ):
             install_main(["claude-code"])
@@ -1931,6 +1939,7 @@ class TestMainRunsSizeGuard:
             patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
             patch("llm_prompts.size.guard.check", return_value=passing_result),
             patch("llm_prompts.install.log") as mock_log,
+            patch("llm_prompts.install.size.gate.log", mock_log),
         ):
             install_main(["claude-code"])
 
