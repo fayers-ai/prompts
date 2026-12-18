@@ -24,11 +24,12 @@ import reloadNow from "./reload-now.ts";
 import replyLint from "./reply-lint.ts";
 import restart from "./restart.ts";
 import statusShortcuts from "./status-shortcuts.ts";
+import testOutputFold from "./test-output-fold.ts";
 import transcript from "./transcript.ts";
 import usageLedger from "./usage-ledger.ts";
 
 /** The features in load order: a feature's handlers run before those of the features after it. */
-const FEATURES: ((pi: ExtensionAPI) => void)[] = [bashCwd, cacheMissNotice, cacheWarming, cd, earlierChat, codemodeSleep, codemodeWaitUntil, consult, contextDedupe, contextUsageCache, dimSources, herdrCoreForksWorking, herdrForksWorking, herdrMouse, herdrPermissionBlocked, herdrPromptQueue, hideTools, longLinks, mcpReconnect, noYap, reloadNow, replyLint, restart, statusShortcuts, transcript, usageLedger];
+const FEATURES: ((pi: ExtensionAPI) => void)[] = [bashCwd, cacheMissNotice, cacheWarming, cd, earlierChat, codemodeSleep, codemodeWaitUntil, consult, contextDedupe, contextUsageCache, dimSources, herdrCoreForksWorking, herdrForksWorking, herdrMouse, herdrPermissionBlocked, herdrPromptQueue, hideTools, longLinks, mcpReconnect, noYap, reloadNow, replyLint, restart, statusShortcuts, testOutputFold, transcript, usageLedger];
 
 export default function (pi: ExtensionAPI) {
 	for (const feature of FEATURES) feature(pi);

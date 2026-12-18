@@ -95,10 +95,12 @@ def prepared(fake_variant: Variant, tmp_path: Path) -> Iterator[PreparedCell]:
 
 
 def test_sandbox_confines_writes_and_reaches_real_memory_server(
-    prepared: PreparedCell, monkeypatch: pytest.MonkeyPatch
+    prepared: PreparedCell,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
     policy = SandboxPolicy(writable=(prepared.root,))
-    probe = Path(__file__).parent / f"sandbox-probe-{uuid.uuid4().hex}.txt"
+    probe = tmp_path_factory.mktemp("probe") / f"sandbox-probe-{uuid.uuid4().hex}.txt"
 
     def run(mode: str, target: str, policy: SandboxPolicy | None) -> str:
         monkeypatch.setattr(process, "AGENTS", {"claude": _StubRunner(mode, target)})
