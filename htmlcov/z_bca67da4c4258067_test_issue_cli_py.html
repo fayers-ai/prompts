@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">102 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">101<span class="text"> run</span></button>
+            <span class="text">114 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">113<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">1<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_bca67da4c4258067_test_raw_issue_guard_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 09:22 +0000
+            created at 2026-12-18 10:02 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -311,6 +311,24 @@
     <p class="run"><span class="n"><a id="t229" href="#t229">229</a></span><span class="t">    <span class="nam">code</span> <span class="op">=</span> <span class="nam">_run</span><span class="op">(</span><span class="nam">monkeypatch</span><span class="op">,</span> <span class="str">&quot;score&quot;</span><span class="op">,</span> <span class="str">&quot;--repo&quot;</span><span class="op">,</span> <span class="str">&quot;a/b&quot;</span><span class="op">,</span> <span class="str">&quot;--repo&quot;</span><span class="op">,</span> <span class="str">&quot;c/d&quot;</span><span class="op">,</span> <span class="str">&quot;--write&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t230" href="#t230">230</a></span><span class="t">    <span class="key">assert</span> <span class="nam">code</span> <span class="key">in</span> <span class="op">(</span><span class="num">0</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t231" href="#t231">231</a></span><span class="t">    <span class="key">assert</span> <span class="nam">seen</span> <span class="op">==</span> <span class="op">[</span><span class="op">[</span><span class="str">&quot;c/d&quot;</span><span class="op">]</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t232" href="#t232">232</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t233" href="#t233">233</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t234" href="#t234">234</a></span><span class="t"><span class="key">def</span> <span class="nam">test_issue_preview_prints_the_table_and_writes_nothing</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t235" href="#t235">235</a></span><span class="t">    <span class="nam">monkeypatch</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">MonkeyPatch</span><span class="op">,</span> <span class="nam">capsys</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">CaptureFixture</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t236" href="#t236">236</a></span><span class="t"><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t237" href="#t237">237</a></span><span class="t">    <span class="nam">seen</span><span class="op">:</span> <span class="nam">list</span><span class="op">[</span><span class="nam">list</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span><span class="op">]</span> <span class="op">=</span> <span class="op">[</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t238" href="#t238">238</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t239" href="#t239">239</a></span><span class="t">    <span class="key">def</span> <span class="nam">preview</span><span class="op">(</span><span class="nam">repos</span><span class="op">:</span> <span class="nam">list</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">list</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t240" href="#t240">240</a></span><span class="t">        <span class="nam">seen</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">repos</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t241" href="#t241">241</a></span><span class="t">        <span class="key">return</span> <span class="op">[</span><span class="str">&quot;rows&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t242" href="#t242">242</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t243" href="#t243">243</a></span><span class="t">    <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setattr</span><span class="op">(</span><span class="nam">batch</span><span class="op">,</span> <span class="str">&quot;preview&quot;</span><span class="op">,</span> <span class="nam">preview</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t244" href="#t244">244</a></span><span class="t">    <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setattr</span><span class="op">(</span><span class="nam">batch</span><span class="op">,</span> <span class="str">&quot;format_preview&quot;</span><span class="op">,</span> <span class="key">lambda</span> <span class="nam">rows</span><span class="op">:</span> <span class="op">[</span><span class="str">&quot;a/b#1 priority=--&gt;3.0&quot;</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t245" href="#t245">245</a></span><span class="t">    <span class="nam">monkeypatch</span><span class="op">.</span><span class="nam">setattr</span><span class="op">(</span><span class="nam">batch</span><span class="op">,</span> <span class="str">&quot;run&quot;</span><span class="op">,</span> <span class="key">lambda</span> <span class="op">*</span><span class="nam">a</span><span class="op">,</span> <span class="op">**</span><span class="nam">k</span><span class="op">:</span> <span class="nam">pytest</span><span class="op">.</span><span class="nam">fail</span><span class="op">(</span><span class="str">&quot;wrote&quot;</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t246" href="#t246">246</a></span><span class="t">    <span class="nam">code</span> <span class="op">=</span> <span class="nam">_run</span><span class="op">(</span><span class="nam">monkeypatch</span><span class="op">,</span> <span class="str">&quot;preview&quot;</span><span class="op">,</span> <span class="str">&quot;-R&quot;</span><span class="op">,</span> <span class="str">&quot;a/b&quot;</span><span class="op">,</span> <span class="str">&quot;-R&quot;</span><span class="op">,</span> <span class="str">&quot;c/d&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t247" href="#t247">247</a></span><span class="t">    <span class="key">assert</span> <span class="nam">code</span> <span class="key">in</span> <span class="op">(</span><span class="num">0</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t248" href="#t248">248</a></span><span class="t">    <span class="key">assert</span> <span class="nam">seen</span> <span class="op">==</span> <span class="op">[</span><span class="op">[</span><span class="str">&quot;a/b&quot;</span><span class="op">,</span> <span class="str">&quot;c/d&quot;</span><span class="op">]</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t249" href="#t249">249</a></span><span class="t">    <span class="key">assert</span> <span class="nam">capsys</span><span class="op">.</span><span class="nam">readouterr</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">out</span> <span class="op">==</span> <span class="str">&quot;a/b#1 priority=--&gt;3.0\n&quot;</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -320,7 +338,7 @@
             <a class="nav" href="z_bca67da4c4258067_test_raw_issue_guard_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 09:22 +0000
+            created at 2026-12-18 10:02 +0000
         </p>
     </div>
 </footer>
