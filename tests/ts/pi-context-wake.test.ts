@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { collapseDigest, digestLine, wakeReason, writerNote, writerPrs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/wake.ts";
-import { withResumeHint } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/resume-hint.ts";
+import { autoResume, withResumeHint } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/resume-hint.ts";
 
 const run = (patch: Partial<Run> = {}): Run => ({ id: "a", name: "scan", role: "reader", state: "done", task: "t", outcome: "done", ref: "rc-fork-scan", startedAt: 1, ...patch });
 
@@ -152,5 +152,34 @@ describe("withResumeHint", () => {
 	test("adds no hint for an ask the same note ends as done", () => {
 		const note = "work: ASK-1: o/r#5 has new comments.\nwork: done ASK-1, its PRs merged.";
 		assert.equal(withResumeHint(note, [run({ name: "fixer", work: "ASK-1" })]), note);
+	});
+});
+
+describe("autoResume", () => {
+	const runs = [run({ name: "fixer", work: "ASK-1" })];
+	const flag = "work: ASK-1: o/r#1 failed CI.";
+
+	test("resumes the one staffing fork with a task naming the event, and leaves a note that does not wake main", () => {
+		const result = autoResume(flag, runs, new Map(), 1000);
+		assert.deepEqual(result.resumes, [{ key: "ASK-1", fork: "fixer", task: `handle this event on ASK-1: ${flag}` }]);
+		assert.equal(result.wakes, false);
+		assert.match(result.content, /fork fixer resumed for ASK-1/);
+		assert.doesNotMatch(result.content, /Resume it now/);
+	});
+
+	test("falls back to the resume hint after 2 automatic resumes in an hour", () => {
+		const history = new Map([["ASK-1", [100, 200]]]);
+		const result = autoResume(flag, runs, history, 4_000_000);
+		assert.equal(result.resumes.length, 1);
+		const capped = autoResume(flag, runs, new Map([["ASK-1", [3_999_000, 3_999_500]]]), 4_000_000);
+		assert.deepEqual(capped.resumes, []);
+		assert.equal(capped.wakes, true);
+		assert.match(capped.content, /Resume it now/);
+	});
+
+	test("leaves an ask with no single staffing fork to main", () => {
+		const result = autoResume("work: ASK-2: ci failed.", runs, new Map(), 0);
+		assert.deepEqual(result.resumes, []);
+		assert.equal(result.wakes, true);
 	});
 });

@@ -6,7 +6,7 @@ import { MAX_BODY_CHARS, OUTCOME_CODES, projectReply } from "./outcome.ts";
 import { forkRegistry, type Run } from "./registry.ts";
 import { replyText, type Reply } from "./reply.ts";
 import { refLinks } from "./work/links.ts";
-import { withResumeHint } from "./work/resume-hint.ts";
+import { autoResume, withResumeHint, type AutoResume } from "./work/resume-hint.ts";
 
 export type WakeReason = "blocked-on-user" | "failed" | "notify" | "invalid" | "error" | "lost" | "finished";
 
@@ -39,9 +39,25 @@ export const needsLead = (runs: Run[]): boolean => runs.some((run) => wakeReason
 
 type Note = { customType: string; content: string; display: boolean; details?: object };
 
-/** Steers a background note into main's session with `wakes` in its details: one that wakes starts a turn on an idle lead, any other waits for its next turn. */
-export const sendNote = (pi: Pick<ExtensionAPI, "sendMessage">, note: Note, wakes: boolean) =>
-	sendOrHold(pi, { ...note, content: note.customType === "work-links" ? withResumeHint(note.content, forkRegistry()?.all() ?? []) : note.content, details: { ...note.details, wakes } }, wakes ? { deliverAs: "steer", triggerTurn: true } : { deliverAs: "steer" });
+/** Resumes a fork for a flagged work ask, set by the fork extension. Without one, a flag goes to main as before. */
+let resumer: ((resume: AutoResume) => Promise<unknown>) | undefined;
+export const setFlagResumer = (resume: typeof resumer) => { resumer = resume; };
+const resumedAt = new Map<string, number[]>();
+
+/** Steers a background note into main's session with `wakes` in its details: one that wakes starts a turn on an idle lead, any other waits for its next turn. A `work-links` flag on an ask one fork staffs resumes that fork instead, up to twice an hour per ask, and then does not wake main. */
+export const sendNote = (pi: Pick<ExtensionAPI, "sendMessage">, note: Note, wakes: boolean) => {
+	let { content } = note;
+	if (note.customType === "work-links") {
+		const runs = forkRegistry()?.all() ?? [];
+		if (resumer) {
+			const plan = autoResume(content, runs, resumedAt, Date.now());
+			for (const resume of plan.resumes) void resumer(resume).catch(() => undefined);
+			content = plan.content;
+			wakes = wakes && plan.wakes;
+		} else content = withResumeHint(content, runs);
+	}
+	sendOrHold(pi, { ...note, content, details: { ...note.details, wakes } }, wakes ? { deliverAs: "steer", triggerTurn: true } : { deliverAs: "steer" });
+};
 
 /** The lines of a reply main may keep, each marked whole when it is never cut: a reply call's verdict, findings, asks and denials, then its report quoted, or a text reply's ASK and DENIED lines. */
 function digestParts(reply: string | Reply): { lines: { line: string; whole: boolean }[]; cut: boolean } {
