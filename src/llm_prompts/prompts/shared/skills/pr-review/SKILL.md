@@ -9,9 +9,10 @@ description: "Review pending changes against the repo's review instructions, and
 
 - MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope`, and review all of its output: uncommitted changes, unpushed commits, the complete diff against the PR base and the default branch,
   and untracked paths.
+  MUST read every page (`--page N`).
 - MUST NOT redirect or truncate the `--scope` output, such as with `>/dev/null` or `| head`.
 - MUST read the contents of each untracked path.
-- MUST also review the PR title and body where given.
+- MUST review the PR title and body where given.
 - MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry, as evidence.
 - MUST read each issue the PR closes or refs, and check its criteria.
 
@@ -19,7 +20,7 @@ description: "Review pending changes against the repo's review instructions, and
 
 - MUST read each review rule file in the repo that matches a changed path. Example: `.github/instructions/*.instructions.md` whose `applyTo` comma-separated globs match. MUST ignore `excludeAgent`.
 - MUST check every changed matching path against the rules in its file.
-- MUST also follow the rules for each changed language and the repo's own conventions.
+- MUST follow the rules for each changed language and the repo's own conventions.
 - MUST check a prompt change against the change checklist in the repo's AGENTS.md or CONTRIBUTING.md, where one exists.
 - MUST find the design docs and decision records that apply: the repo's own (README, AGENTS.md, loaded rule files such as `.github/*.md`, design and ADR folders) and any it links in another repo.
   MUST read each from its source, check the diff against it, and report a break as a finding naming the principle or record.
@@ -27,7 +28,7 @@ description: "Review pending changes against the repo's review instructions, and
   A change that replaces a recorded decision MUST update or add its record.
 - MUST check each new or changed prompt rule against the other rules and the rest of its file, for every case and agent target. MUST list what a removal drops.
 - MUST check an ADR's base cases, invariants and numbers.
-- MUST also review as a senior developer: correctness, design, naming, edge cases, tests.
+- MUST review as a senior developer: correctness, design, naming, edge cases, tests.
   Check the failure paths of side-effecting calls, reverse transitions (draft, dismissed, removed), and stale inputs before a write.
 - MUST flag code more specific than needed, and suggest the one generic form. Flag these cases:
   - A class or function that only wraps, specialises or renames a generic one.
@@ -39,7 +40,7 @@ description: "Review pending changes against the repo's review instructions, and
 - MUST flag each tautological test, as the testing rules define it.
 - MUST push back hard on unnecessary changes and tests, per the coding rules' smallest change.
   These include an unused extension point, local state a live check can replace, and an unrequested CLI option or doc.
-  They also include more than one test per user-facing goal, a test of a layer the goal test already runs, and a test not through the public entry point.
+  They include more than one test per user-facing goal, a test of a layer the goal test already runs, and a test not through the public entry point.
 - On your own diff before pushing, MUST first make those cuts. Check with `git diff --stat $(git merge-base <base> HEAD)` before and after that they shrank it.
   The no-apply rule below covers only the other findings.
 
@@ -57,8 +58,8 @@ JSON
 ```
 
 - MUST pipe `[]` only after reviewing all the `--scope` output. A rebase that leaves the diff unchanged keeps the receipts. After a guard block, review the current diff again.
-- MUST NOT pipe `[]` to hide findings. After findings on a diff, the filter refuses `[]` until the diff changes. To decline one, pipe it again with a `"declined"` reason.
-- MUST, on declining a Copilot finding, also change the repo's Copilot review instructions so it stops raising that class.
+- MUST NOT pipe `[]` to hide findings. The filter refuses `[]` after findings until the diff changes. To decline one, pipe it again with a `"declined"` reason.
+- MUST, on declining a Copilot finding, change the repo's Copilot review instructions so it stops raising that class.
   They live under `.github/instructions/` or in `.github/copilot-instructions.md`, in the repo or its shared CI repo.
   Where you cannot, MUST file an issue for the change.
 - MUST NOT report style the repo's formatter or linter already enforces.

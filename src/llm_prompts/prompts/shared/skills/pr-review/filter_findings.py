@@ -11,6 +11,7 @@ from typing import Any
 KEEP_MAX = 3
 FINDINGS_REFUSED = 2
 UNREAD_SCOPE = "The --scope output was thrown away or cut short, so no scope receipt was stored. Run --scope again with its whole output shown, and review it."
+PAGE_BYTES = 40000
 SCALE = "Severity 1-5: 1 breaks behaviour or security, 2 bug or rule violation, 3 should fix, 4 minor, 5 nitpick."
 
 
@@ -94,31 +95,80 @@ def scope() -> str:
     return "".join(f"## {title}\n{body}\n" for title, body in sections.items())
 
 
+def paginate(report: str) -> list[str]:
+    """Split the report into pages of at most PAGE_BYTES bytes, on line boundaries.
+
+    Returns:
+        The pages, at least one.
+    """
+    chunks: list[bytes] = []
+    for line in report.encode().splitlines(keepends=True):
+        rest = line
+        while len(rest) > PAGE_BYTES:
+            cut = PAGE_BYTES
+            while cut > 0 and (rest[cut] & 0xC0) == 0x80:
+                cut -= 1
+            chunks.append(rest[:cut])
+            rest = rest[cut:]
+        chunks.append(rest)
+    pages = [b""]
+    for chunk in chunks:
+        if len(pages[-1]) + len(chunk) > PAGE_BYTES:
+            pages.append(b"")
+        pages[-1] += chunk
+    return [page.decode() for page in pages]
+
+
+def print_scope(page: int) -> int:
+    try:
+        report = scope()
+    except subprocess.CalledProcessError as error:
+        command = " ".join(error.cmd)
+        print(f"{command} failed: {error.stderr.strip()}", file=sys.stderr)
+        return 1
+    pages = paginate(report)
+    total = len(pages)
+    if not 1 <= page <= total:
+        print(
+            f"No page {page}: the --scope report has {total} page(s).",
+            file=sys.stderr,
+        )
+        return 1
+    out = f"Page {page} of {total}.\n{pages[page - 1]}"
+    if page < total:
+        if not out.endswith("\n"):
+            out += "\n"
+        out += f"Output was cut: run `filter_findings.py --scope --page {page + 1}` for the rest.\n"
+    try:
+        print(out, end="", flush=True)
+    except BrokenPipeError:
+        read = False
+    else:
+        read = stdout_is_read()
+    if not read:
+        print(UNREAD_SCOPE, file=sys.stderr)
+        return 1
+    if page == total:
+        write_receipt("scope")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=SCALE)
     parser.add_argument(
         "--scope",
         action="store_true",
-        help="print the diffs and untracked paths to review",
+        help="print the diffs and untracked paths to review, one page at a time",
     )
-    if parser.parse_args().scope:
-        try:
-            report = scope()
-        except subprocess.CalledProcessError as error:
-            command = " ".join(error.cmd)
-            print(f"{command} failed: {error.stderr.strip()}", file=sys.stderr)
-            return 1
-        try:
-            print(report, end="", flush=True)
-        except BrokenPipeError:
-            read = False
-        else:
-            read = stdout_is_read()
-        if not read:
-            print(UNREAD_SCOPE, file=sys.stderr)
-            return 1
-        write_receipt("scope")
-        return 0
+    parser.add_argument(
+        "--page",
+        type=int,
+        default=1,
+        help="with --scope, the page to print (default 1). Read every page",
+    )
+    args = parser.parse_args()
+    if args.scope:
+        return print_scope(args.page)
     try:
         findings = parse_findings(sys.stdin.read())
     except (TypeError, ValueError) as error:

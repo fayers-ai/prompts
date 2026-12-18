@@ -278,3 +278,74 @@ def test_a_review_receipt_outside_a_repo_fails(
     fake_subprocess.on("git", returncode=128)
     with patch("sys.argv", ["fai-prompts", "review-receipt", "clean"]):
         assert run_capturing_exit(cli.main) == 1
+
+
+def _big_scope(fake_subprocess: FakeSubprocess) -> None:
+    fake_subprocess.on("diff", "HEAD", stdout="".join(f"line {i}\n" for i in range(40)))
+    fake_subprocess.on("gh", "pr", "view", stdout="main\n")
+
+
+def test_scope_pages_a_long_report_and_says_it_was_cut(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    _big_scope(fake_subprocess)
+    mod.PAGE_BYTES = 100  # type: ignore[attr-defined]
+    code, first = _run(mod, capsys, "", "--scope")
+    assert code == 0
+    pages = int(first.splitlines()[0].split()[-1].rstrip("."))
+    assert pages > 1
+    assert first.startswith("Page 1 of ")
+    assert "Output was cut" in first
+    assert "--scope --page 2" in first
+    seen = first
+    for page in range(2, pages + 1):
+        code, out = _run(mod, capsys, "", "--scope", "--page", str(page))
+        assert code == 0
+        assert out.startswith(f"Page {page} of {pages}.")
+        assert ("Output was cut" in out) == (page < pages)
+        seen += out
+    assert all(f"line {i}\n" in seen for i in range(40))
+    assert all(len(p.encode()) < 300 for p in seen.split("Page ")[1:])
+
+
+def test_scope_writes_the_receipt_only_after_the_last_page(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    _big_scope(fake_subprocess)
+    mod.PAGE_BYTES = 100  # type: ignore[attr-defined]
+    _, first = _run(mod, capsys, "", "--scope")
+    pages = int(first.splitlines()[0].split()[-1].rstrip("."))
+    assert not fake_subprocess.matching("fai-prompts", "review-receipt", "scope")
+    _run(mod, capsys, "", "--scope", "--page", str(pages - 1))
+    assert not fake_subprocess.matching("fai-prompts", "review-receipt", "scope")
+    _run(mod, capsys, "", "--scope", "--page", str(pages))
+    assert fake_subprocess.matching("fai-prompts", "review-receipt", "scope")
+
+
+def test_scope_hard_splits_an_overlong_line(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    fake_subprocess.on("diff", "HEAD", stdout="x" * 500 + "\n")
+    fake_subprocess.on("gh", "pr", "view", stdout="main\n")
+    mod.PAGE_BYTES = 100  # type: ignore[attr-defined]
+    _, first = _run(mod, capsys, "", "--scope")
+    assert "Output was cut" in first
+    assert len(first.encode()) < 300
+
+
+def test_scope_page_beyond_the_last_exits_one(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    with patch("sys.argv", ["filter_findings.py", "--scope", "--page", "99"]):
+        code = mod.main()
+    assert code == 1
+    assert "page 99" in capsys.readouterr().err.lower()
+    assert not fake_subprocess.matching("fai-prompts", "review-receipt", "scope")
