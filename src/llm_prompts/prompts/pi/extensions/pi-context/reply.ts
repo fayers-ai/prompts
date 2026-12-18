@@ -7,7 +7,7 @@ import { recordMainTools, registryOf } from "./registry.ts";
 
 const replyParameters = Type.Object({
 	outcome: Type.Union([Type.Literal("done"), Type.Literal("found-it"), Type.Literal("blocked-on-user"), Type.Literal("failed")]),
-	ref: Type.String({ description: "Where the result is: a PR URL, commit, file or result ref. Empty when there is none" }),
+	ref: Type.String({ description: "Where the result is: a PR URL, commit, lasting file or result ref. Never a file under your temp dir (pi-tmp-*), as it is removed when you end. Empty when there is none" }),
 	notify: Type.Optional(Type.Boolean({ description: "Wake the lead even when the outcome is done" })),
 	verdict: Type.Optional(Type.Union([Type.Literal("CLEAN"), Type.Literal("FINDINGS")], { description: "A review's verdict" })),
 	findings: Type.Optional(Type.Array(Type.Object({ severity: Type.String(), location: Type.String({ description: "file:line" }), text: Type.String() }), { description: "Each finding, one per item. The lead sees them whole" })),
@@ -64,6 +64,7 @@ export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 			if (callsInMessage > 1) return errorResult("Call reply alone, in a message with no other tool calls.");
 			if (params.verdict === "FINDINGS" && !params.findings?.length) return errorResult("Verdict FINDINGS needs findings. Put each finding in the findings field.");
 			if (params.denied?.some((reason) => reason.includes("This block is not a permission denial"))) return errorResult("A block that says it is not a permission denial does not go in denied. Follow the remedy the block names, then continue.");
+			if (params.ref.includes("pi-tmp-")) return errorResult("The ref is under your temp dir (pi-tmp-*), which is removed when you end. Put the content in text, or use a lasting path, then reply.");
 			const members = registryOf().live().map((run) => run.name);
 			if (members.length) return errorResult(`Do not reply yet: ${members.join(", ")} still ${members.length > 1 ? "run" : "runs"}. End your turn and wait for their results, then reply.`);
 			return { content: [{ type: "text", text: "reply sent" }], details: params, terminate: true };
