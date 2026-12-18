@@ -13,7 +13,7 @@ from llm_prompts import names, telemetry_core
 from llm_prompts.config.settings import configured_list
 from llm_prompts.config.values.repos import is_own
 from llm_prompts.github import api
-from llm_prompts.issues import fields, score
+from llm_prompts.issues import discover, fields, score
 from llm_prompts.issues.remote import batch
 from llm_prompts.tools.repos import OWNER
 
@@ -131,6 +131,11 @@ def _preview(args: argparse.Namespace) -> None:
         print("\n".join(batch.format_preview(batch.preview(repos))))
 
 
+def _discover(_args: argparse.Namespace) -> None:
+    prs = discover.own_prs(configured_list(OWN_REPOS))
+    print(json.dumps({"prs": prs}))
+
+
 def sighting_hash(repo: str, component: str, kind: str) -> str:
     """Return the hash that groups the sightings of one problem."""
     key = f"{repo.lower()}|{component}|{kind}"
@@ -175,6 +180,7 @@ def run_issue(args: argparse.Namespace) -> int:
             "score": _score,
             "preview": _preview,
             "priority": _priority,
+            "discover": _discover,
             "report": _report,
         }[args.issue_command](args)
     except (fields.FieldError, ValueError, subprocess.CalledProcessError) as error:

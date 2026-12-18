@@ -70,6 +70,11 @@ def _add_issue_parser(
     _add_flag_arguments(create, required=True)
     _add_effort_arguments(create, required=True)
 
+    discover = issue_sub.add_parser(
+        "discover", help="List the open PRs of the user in the own repos."
+    )
+    discover.add_argument("--json", action="store_true", required=True)
+
     rescore = issue_sub.add_parser(
         "score", help="Score an issue, or every open issue of some repos."
     )
