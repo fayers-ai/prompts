@@ -45,7 +45,8 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
         run_setup,
     )
 
-    move_failures = cli.move_old_layout()
+    resumed = os.environ.pop(_UPDATE_RESUME_ENV, None)
+    move_failures = {} if resumed is not None else cli.move_old_layout()
     manifest = read_manifest()
     for name in REMOVED_AGENTS:
         if manifest.pop(name, None) is not None:
@@ -74,7 +75,6 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
                 sys.exit(1)
         sys.exit(cli.PARTIAL_UPDATE_EXIT if move_failures else 0)
 
-    resumed = os.environ.pop(_UPDATE_RESUME_ENV, None)
     if resumed is None:
         from llm_prompts.size.guard import snapshot_sources
 
@@ -121,7 +121,7 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
                 changed_sources.add(name)
         changed_sources |= standalone_before_setup - cli._standalone_tool_envs()
         if upgraded:
-            _reexec_update(changed_sources, size_baseline, run, held)
+            _reexec_update(changed_sources, size_baseline, run, move_failures | held)
     else:
         state = json.loads(resumed)
         run.restore(state.get("telemetry"))
