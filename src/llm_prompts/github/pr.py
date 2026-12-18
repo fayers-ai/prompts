@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -216,6 +217,9 @@ def _print_pushed(path: Path, number: int, branch: str, start: str) -> None:
         )
 
 
+_clock = time.monotonic
+
+
 def review_and_fix(
     path: Path,
     number: int,
@@ -241,7 +245,10 @@ def review_and_fix(
     rounds = 0
     clean = False
     moves = 0
+    started = _clock()
+    marks: list[float] = []
     for round_number in range(MAX_FIX_ROUNDS + MAX_MAIN_MOVES + 1):
+        marks.append(_clock())
         floor = _fresh_tip(path, base)
         diff = _git(path, "diff", f"{floor}...HEAD")
         earlier = f"\n\nEarlier findings:\n{findings}" if findings else ""
@@ -283,8 +290,15 @@ def review_and_fix(
         _print_pushed(path, number, branch, start)
     elif rounds:
         print("the fixes are committed locally and not pushed")
+    ended = _clock()
     telemetry.send_pr_review(
-        rounds=rounds, clean=clean, deferred=deferred_count(findings)
+        rounds=rounds,
+        clean=clean,
+        deferred=deferred_count(findings),
+        wall_s=ended - started,
+        round_s=[
+            end - begin for begin, end in zip(marks, [*marks[1:], ended], strict=True)
+        ],
     )
     return clean
 
