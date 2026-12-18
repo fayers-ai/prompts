@@ -32,3 +32,17 @@ test("lets a writer work in a directory that holds only linked worktrees", async
 	for (const name of ["A", "B"]) execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", name, path.join(root, "src", name)]);
 	assert.equal(await checkoutOf(root, true), undefined);
 });
+
+test("refuses a writer whose target is a linked worktree with uncommitted work, naming the remedy", async () => {
+	const repo = fs.realpathSync(tempDir("fork-dirty-repo"));
+	execFileSync("git", ["init", "-q", repo]);
+	execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+	const tree = path.join(fs.realpathSync(tempDir("fork-dirty-trees")), "kept");
+	execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "kept", tree]);
+	assert.equal(await checkoutOf(tree, true, true), tree);
+	fs.writeFileSync(path.join(tree, "work.txt"), "x");
+	assert.equal(await checkoutOf(tree, true), tree);
+	await assert.rejects(checkoutOf(tree, true, true), /holds uncommitted changes.*commit them there first/);
+	assert.equal(await checkoutOf(tree, false), tree);
+	assert.equal(await checkoutOf(tree, false, true), tree);
+});
