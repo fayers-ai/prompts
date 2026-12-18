@@ -9,7 +9,7 @@
 
 ## Inside Herdr
 
-{% if AGENT == "claude-code" %}
+{% if has(FrontendCapability.AGENT_MESSAGING) %}
 - MUST start the new session with `herdr agent start <new-name> --kind claude --pane <new-pane-id> -- --name <new-name>`, where `<new-pane-id>` is the new pane.
   Without `--name`, `ListAgents` shows it unnamed and `SendMessage` cannot reach it - the herdr name is only a pane label.
 - Address: this session's name from `ListAgents` (`<name>`) and this pane's ID (`<id>`) from `herdr pane current --current`. MUST send the handoff with `SendMessage`, not `herdr agent prompt`.

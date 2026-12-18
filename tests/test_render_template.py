@@ -95,6 +95,50 @@ class TestSubstituteVariables:
 
         assert substitute_variables(template, {"AGENT": agent}) == expected
 
+    @pytest.mark.parametrize("agent", frontends.names())
+    @pytest.mark.parametrize(
+        ("capability", "path", "marker"),
+        [
+            (
+                FrontendCapability.DEFERRED_TOOL_LOADING,
+                "rules/mcp-usage.md",
+                "`ToolSearch` call",
+            ),
+            (
+                FrontendCapability.BACKGROUND_SESSIONS,
+                "rules/002-skill-usage.md",
+                "## Background sessions",
+            ),
+            (
+                FrontendCapability.AGENT_MESSAGING,
+                "skills/pickup/SKILL.md",
+                "`SendMessage` to the sender",
+            ),
+            (
+                FrontendCapability.AGENT_MESSAGING,
+                "skills/handoff/live.md",
+                "`SendMessage`, not `herdr agent prompt`",
+            ),
+        ],
+    )
+    def test_shared_prompt_text_follows_capability(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        agent: str,
+        capability: FrontendCapability,
+        path: str,
+        marker: str,
+    ) -> None:
+        monkeypatch.setattr(
+            "llm_prompts.render.template.shutil.which", lambda _: "/bin/tool"
+        )
+        source = (
+            Path(__file__).parent.parent / "src/llm_prompts/prompts/shared" / path
+        ).read_text()
+        present = marker in substitute_variables(source, {"AGENT": agent})
+
+        assert present is frontends.get(agent).has(capability)
+
     @pytest.mark.parametrize(
         ("agent", "mods", "expected"),
         [
