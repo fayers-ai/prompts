@@ -53,6 +53,8 @@ class _SyncCleanup(_SyncBase):
             )
 
     def delete_branch(self, entry: WorktreeEntry) -> None:
+        if not _branch_exists(self.repo, entry.branch):
+            return
         _git("branch", "-D", entry.branch, repo=self.repo)
         _refs_moved()
 
@@ -62,7 +64,11 @@ class _SyncCleanup(_SyncBase):
 
     def finish_cleanup(self) -> None:
         """Remove the merged entries main no longer needs, once its rebuild has succeeded, keeping the record of each whose copy is still on main."""
+        done: set[str] = set()
         for entry, message, action in self.cleanup:
+            if entry.branch in done:
+                continue
+            done.add(entry.branch)
             try:
                 action()
             except subprocess.CalledProcessError as error:
