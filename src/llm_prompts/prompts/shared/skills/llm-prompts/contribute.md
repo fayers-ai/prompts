@@ -64,10 +64,10 @@ Use `fai-prompts contribute`, never a manual branch. Each worktree branch is a P
 ## PR content
 
 - Follow the template (What/Why, optional Dependencies/Issues `Refs #<n>`). MUST pipe the body to `contribute check-body -`
-  and to `gh pr create/edit --body-file -`, never a saved file. Edit from `gh pr view <n> --json body -q .body`.
+  and to `gh pr create/edit --body-file -`. Edit from `gh pr view <n> --json body -q .body`.
 - `sync` writes the recorded Why and marks What bullets `[](#sync)`. A body edit MUST NOT contain `<!--`.
-- Title: first commit's subject plus `(+N more)`. Multi-commit PRs MUST set `--title B "TEXT"`.
+- Title: first commit's subject plus `(+N more)`. Multi-commit PRs MUST set `--title B "TEXT"`. No issue number.
 - Description: at most 3 short full-sentence WHAT/WHY bullets per section, no HOW, process notes or restated title/diff.
 - MUST post a used or user-named eagle-vision plan dir once as a PR comment:
-  `uv run --script "{{SKILL_DIR}}/../eagle-vision/focus.py" comment <dir> | gh pr comment <pr> --body-file -`. Not in the body.
+  `uv run --script "{{SKILL_DIR}}/../eagle-vision/focus.py" comment <dir> | gh pr comment <pr> --body-file -`.
 - Before commenting on a PR's state, MUST re-read it: `watch gh-pr <n> --until ci`.

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from ..common.exit_reason import ExitReason
 from . import api as github_api
 from .body.check import body_report, pr_template_or_empty
+from .pr_title import strip_issue_refs
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -284,7 +285,7 @@ def _publish(
         base,
         branch,
         "",
-        title or contribute.pr_title(commits),
+        strip_issue_refs(title or contribute.pr_title(commits)),
         commits,
         body=body,
     )

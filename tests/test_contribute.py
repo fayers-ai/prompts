@@ -922,6 +922,24 @@ class TestPrTitle:
         ]
         assert pr_title(commits) == "feat: add foo (+2 more)"
 
+    @pytest.mark.parametrize(
+        ("subject", "title"),
+        [
+            ("fix(skills): skip it (#3764) (#3943)", "fix(skills): skip it"),
+            ("perf(update): skip it, closes #3633", "perf(update): skip it"),
+            ("fix(a): b (closes #12)", "fix(a): b"),
+        ],
+    )
+    def test_issue_refs_are_dropped(self, subject: str, title: str) -> None:
+        assert pr_title([Commit("a1", subject, ())]) == title
+
+
+@pytest.mark.parametrize(
+    "title", ["fix(a): b (#12)", "fix(a): b, closes #12", "fix(a): b Fixes #3"]
+)
+def test_title_problem_rejects_an_issue_ref(tmp_path: Path, title: str) -> None:
+    assert "issue" in title_problem(tmp_path, title)
+
 
 _TEMPLATE = (
     "## What\n\n<!-- What changed. -->\n\n"
