@@ -24,6 +24,7 @@ Pending asks and milestone reports still carry their required content in full. D
 
 {% if has(FrontendCapability.ROLE_BUNDLES) %}MUST pin each pending ask with the `asks` tool and resolve it when answered.
 MUST pass 2+ `options` on `asks add`, recommended first. The user can always type a free-text answer.
+A pinned ask MUST be actionable by the user when pinned. A decision that waits on other work is not pending, so MUST NOT pin a placeholder for it.
 Each pinned ask MUST say exactly what it is: the issue or PR, the decision, and its numbers.
 MUST NOT restate pinned asks in messages.{% else %}Where something awaits the user's decision, MUST restate EVERY pending ask in full in each message until it is answered.
 MUST NOT back-reference them ("the two from earlier", "the previous proposal").{% endif %} Where nothing is pending, say nothing - MUST NOT add a "nothing awaiting your decision" line.

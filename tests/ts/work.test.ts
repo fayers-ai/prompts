@@ -574,7 +574,7 @@ describe("work", () => {
 			report(prLine("o/r#1", { state: "CLOSED" }), prLine("o/r#2", {}));
 			await work({ action: "add", key: "a", text: "fix a", ref: "TICKET-123" });
 			const keep = "keep the ask doing with a fork on it, or `work drop` it";
-			await assert.rejects(work({ action: "wait", key: "a" }), new RegExp(`a: no pinned ask is open\\. Pin the user's decision with the asks tool \\(action add\\) first, then call work wait\\. Where the ask waits on another ask's fix, not the user, \`work link a <owner/repo>#<n> pr\`, then \`work wait a on pr\`, or \`work drop\` it and give its goal to that ask's fork\\. Else ${keep}\\.`));
+			await assert.rejects(work({ action: "wait", key: "a" }), new RegExp(`a: no pinned ask is open\\. Pin the user's decision with the asks tool \\(action add\\) first, then call work wait\\. Never pin a placeholder ask for a decision the user cannot act on yet\\. Where the ask waits on another ask's fix, not the user, \`work link a <owner/repo>#<n> pr\`, then \`work wait a on pr\`, or \`work drop\` it and give its goal to that ask's fork\\. Else ${keep}\\.`));
 			await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /a needs linked PRs or other change links that all read open or merged\. `work link a <ref>`, then `work wait a on pr`, or unlink a closed one, first\. Where another ask's change carries its fix, `work drop` it and give its goal to that ask's fork\. Else keep the ask doing/);
 			pin();
 			(ctx.sessionManager.getBranch() as object[]).push({ type: "custom", customType: "pending-asks", data: { action: "resolve", id: "a1" } });

@@ -387,6 +387,7 @@ class TestPendingAsksRestateRuleIsPiCut:
         rendered = self._render("pi")
         assert self.PIN in rendered
         assert "restate EVERY" not in rendered
+        assert "actionable by the user when pinned" in " ".join(rendered.split())
 
     def test_other_targets_keep_the_restate_rule_the_extension_injects(self) -> None:
         extension = (self.PROMPTS / "pi/extensions/pending-asks.ts").read_text(
