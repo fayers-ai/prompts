@@ -12,7 +12,8 @@ description: Run a pipeline of delegates that each own one change from request t
 - Where the repo tracks work in issues, MUST file each new problem as a short issue per the `llm-prompts` skill's `issue-rules.md` part before starting its owner.
 - MUST get the user's approval for any item they did not ask for.
 - MUST track each item as its own memory `task/` entity.
-- SHOULD order work by what improves the workflow now first.
+- MUST keep cross-change facts in one `batch/<name>` memory entity, linked to each `task/` with `depends-on`. An owner MUST write only its own `task/`.
+- SHOULD order work by workflow gain first.
 
 ## Owners
 
@@ -23,9 +24,9 @@ description: Run a pipeline of delegates that each own one change from request t
 - MUST start each owner and its writer on {% if AGENT == "pi" %}the Mechanical tier (`agent` `worker@sonnet` with `role` `team`){% else %}a Sonnet tier (`-mid`){% endif %},
   and only design or review work on {% if AGENT == "pi" %}the Judgment tier{% else %}Opus{% endif %}.
 - MUST skip an issue someone has started. For a GitHub issue, check it per the `llm-prompts` skill's `issue-rules.md` Status part.
-- Each owner task MUST be self-contained: its issues, the branch, the repo's test command, that it may push and open the PR, and that it follows the `lead` skill's Owners section.
-- The lead MUST only start the owner and read its one-line result. MUST NOT run the change's review, scan, tests, push, PR or merge steps itself.
-- While the user is away, the lead MUST answer an owner's reversible `ASK:` line itself per the `afk` skill's Decisions section, not pin it.
+- Each owner task MUST be self-contained: issues, branch, test command, that it may push and open the PR, and that it follows this Owners section.
+- The lead MUST only start the owner and read its one-line result. MUST NOT run the change's review, tests, push or merge steps itself.
+- While the user is away, the lead MUST answer an owner's reversible `ASK:` line itself per the `afk` skill's Decisions section.
 - The owner MUST, in order:
   1. Start a writer whose commits land on the owner's branch.
   2. Start a cold reviewer on a different model from the writer's and run the review loop per `pr-review`'s `review-loop.md`, resuming the writer with findings, until `CLEAN`.
@@ -39,12 +40,12 @@ description: Run a pipeline of delegates that each own one change from request t
      On a pass, mark it ready for review through the repo's own ready command, else with the host's ready action.
      Re-arm that watch until it merges.
 {% endif %}
-     MUST enable auto-merge only where the repo's docs or config, or the user, ask for it. The repo's own ready command MAY enable it.
-     Before marking it ready, add any owner-review label the repo's docs or config name.
+     MUST enable auto-merge only where the repo or the user asks for it. The ready command MAY enable it.
+     Before marking it ready, add any owner-review label the repo names.
      A PR left for the user's review or merge MUST be marked ready, never a draft, and MUST NOT carry an agent-review label.
      In a repo `fai-prompts contribute` manages, MUST label it per the `llm-prompts` skill's `contribute.md` before the ask.
   6. CI failures, review comments and conflicts -> MUST have the writer fix or rebase, back to step 2, until it merges.
-     MUST NOT rebase by hand where the repo's automation rebases auto-merge PRs. Otherwise rebase it on the base.
+     MUST NOT rebase by hand where the repo's automation rebases auto-merge PRs.
      After rebasing a ready auto-merge PR, MUST rerun its ready command: a merge-queue removal turns auto-merge off.
      On a review comment, the writer MUST reply to and resolve every unresolved review thread in its thread. A wrong one stays open.
 {% if AGENT == "pi" %}
@@ -53,7 +54,7 @@ description: Run a pipeline of delegates that each own one change from request t
 {% else %}
   7. Reply with one line: the PR and its merge state.
 {% endif %}
-     Where only a person can act (an approval), MUST reply blocked with that ask.
+     Where only a person can act, MUST reply blocked with that ask.
 
 ## Watching
 
