@@ -60,7 +60,7 @@ from llm_prompts.home import (
     account_home,
     is_rooted,
     set_root,
-    state_dir,
+    state_dir as state_dir,
     tilde,
     user_home,
 )
@@ -147,6 +147,7 @@ from .pi.permissions import (
     _sync_pi_mcp_permissions,
 )
 from .agent.kiro import patch_resources, unpatch_resources
+from .size.gate import AllExcept, run_size_gate
 from .pi_shadow import nearest_pi_version, repoint_shadowing_pi
 from .permissions import (
     _claude_default_permissions as _claude_default_permissions,
@@ -850,20 +851,6 @@ def _install_linked(
         log("error", f"Failed to install {label}: {e}")
 
 
-@dataclass(frozen=True)
-class _AllExcept:
-    """Skip set holding every source except ``kept``.
-
-    ``over_limit`` names the skipped sources that failed the size guard.
-    """
-
-    kept: frozenset[Path]
-    over_limit: frozenset[Path] = frozenset()
-
-    def __contains__(self, item: object) -> bool:
-        return item not in self.kept
-
-
 @dataclass
 class _Agent:
     """Agent installation configuration."""
@@ -1149,6 +1136,7 @@ def _agent_classes() -> dict[str, type[_Agent]]:
     return {name: _AGENT_BEHAVIOURS.get(name, _Agent) for name in names}
 
 
+_AllExcept = AllExcept
 AGENT_CLASSES = _agent_classes()
 
 # Frontmatter keys consumed by the installer's own gating logic
@@ -4888,16 +4876,6 @@ def _running_overlays_resolve() -> bool:
     return resolved
 
 
-def _relative_to_roots(path: Path, root: Path) -> str:
-    """Return `path` relative to `root`, else its resolved path (an overlay file)."""
-    resolved, core = path.resolve(), root.resolve()
-    return (
-        resolved.relative_to(core).as_posix()
-        if resolved.is_relative_to(core)
-        else str(resolved)
-    )
-
-
 def _install_extension_only(
     only: Path,
     targets: Collection[str],
@@ -5003,17 +4981,6 @@ def main(
         )
 
     from llm_prompts.render.manifest import read_manifest
-    from llm_prompts.size.guard import check as run_size_check
-    from llm_prompts.size.guard import (
-        CheckResult,
-        check_source,
-        format_report,
-        largest_contributors,
-        parked_state_lines,
-        resolve_skip_set,
-        snapshot_sources,
-        split_by_change,
-    )
 
     previous_manifest = read_manifest(strict=True)
     if only is not None and (only.suffix == ".ts" or only.is_dir()):
@@ -5024,78 +4991,13 @@ def main(
             root_dir,
             overlay_dirs,
         )
-    all_skipped: frozenset[Path] = frozenset()
-    size_failed = False
     pi_failed_sources: list[str] = []
-    frozen_agents: frozenset[str] = frozenset()
-    collection_files: set[Path] = set()
-    skip_by_agent: dict[str, Container[Path]]
-    if only is not None:
-        result = check_source(only, _read_text(only))
-        if not result.passed:
-            for line in result.report.splitlines():
-                log("error", line)
-            size_failed = True
-        skip_by_agent = dict.fromkeys(
-            AGENT_CLASSES,
-            _AllExcept(frozenset(), frozenset({only.resolve()}))
-            if size_failed
-            else _AllExcept(frozenset({only.resolve()})),
-        )
-    else:
-        size_roots = [root_dir, *overlay_dirs]
-        size_stamp = state_dir("size-check-passed")
-        size_files = snapshot_sources(size_roots)
-        size_digest = json.dumps(
-            [
-                str(user_home()),
-                *sorted((str(path), digest) for path, digest in size_files.items()),
-            ]
-        )
-        if size_stamp.is_file() and size_stamp.read_text() == size_digest:
-            size_result = CheckResult(
-                passed=True, artifacts=[], violations=[], report=""
-            )
-        else:
-            size_result = run_size_check(size_roots)
-            if not size_result.violations and not size_result.declaration_errors:
-                size_stamp.parent.mkdir(parents=True, exist_ok=True)
-                size_stamp.write_text(size_digest)
-            else:
-                size_stamp.unlink(missing_ok=True)
-        if size_result.declaration_errors:
-            for line in format_report([], size_result.declaration_errors).splitlines():
-                log("error", line)
-            raise ExitReason("invalid_size_declarations")
-        blocking, pulled = split_by_change(size_result.violations, size_baseline)
-        skip_sets, frozen_agents = resolve_skip_set(blocking)
-        skip_by_agent = dict(skip_sets)
-        all_skipped = frozenset().union(*skip_sets.values())
-        if blocking:
-            for line in format_report(blocking).splitlines():
-                log("error", line)
-        for name in sorted(frozen_agents):
-            log("error", f"[{name}] Frozen: collection_bytes size guard violation")
-            top = largest_contributors(size_result.artifacts, name)
-            for artifact in top:
-                log(
-                    "error",
-                    f"[{name}] Largest: {_relative_to_roots(artifact.source, root_dir)}"
-                    f" ({artifact.value} B)",
-                )
-                collection_files.add(artifact.source.resolve())
-        if pulled:
-            for line in format_report(pulled).splitlines():
-                log("warn", line)
-            log(
-                "warn",
-                "Installing anyway as these changed in this update; run "
-                "`fai-prompts dev check` once they pass.",
-            )
-        for line in parked_state_lines(size_result.artifacts):
-            log("debug", line)
-        for line in size_result.stale:
-            log("warn", line)
+    gate = run_size_gate(
+        only, root_dir, overlay_dirs, size_baseline, list(AGENT_CLASSES)
+    )
+    all_skipped, size_failed = gate.all_skipped, gate.size_failed
+    frozen_agents, collection_files = gate.frozen_agents, gate.collection_files
+    skip_by_agent = gate.skip_by_agent
 
     all_agents: dict[str, _Agent] = {
         name: agent_class(name=name, root_dir=root_dir, dirs=dirs)
