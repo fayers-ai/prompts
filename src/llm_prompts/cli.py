@@ -167,6 +167,15 @@ def _run_rule_gate(args: argparse.Namespace) -> int:
     return run_rule_gate(args)
 
 
+def _run_session(args: argparse.Namespace) -> int:
+    """Run the ``session`` command."""
+    from .session.build import build
+
+    for name, value in build(args.worktree).items():
+        print(f"{name}={value}")
+    return 0
+
+
 def _run_watch(args: argparse.Namespace) -> int:
     """Run the ``watch`` command."""
     from .watch.core.condition import expand
@@ -407,6 +416,7 @@ def _run_command(
         "issue": _run_issue,
         "dev": _run_benchmark,
         "rule-gate": _run_rule_gate,
+        "session": _run_session,
     }
     if args.command in runners:
         return runners[args.command](args)

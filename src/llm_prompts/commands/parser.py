@@ -412,6 +412,14 @@ def build_parser(
     _add_watch_parser(subparsers)
     _add_issue_parser(subparsers)
     _add_dev_parser(subparsers)
+    session = subparsers.add_parser(
+        "session", help="Build the agent dir of a change session."
+    )
+    session_sub = session.add_subparsers(dest="session_command", required=True)
+    session_build = session_sub.add_parser(
+        "build", help="Build the cached pi agent dir for a worktree."
+    )
+    session_build.add_argument("worktree", type=Path, help="Prompt repo worktree.")
     add_rule_gate_parser(subparsers)
     contribute_sub, sync_parser = _add_contribute_parser(subparsers)
     _list_public(subparsers)
