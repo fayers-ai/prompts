@@ -35,6 +35,8 @@ paths: '**/*.py, **/*.ts, **/*.tsx, **/*.js, **/*.jsx, **/*.mjs, **/*.go, **/*.r
 - When fixing a bug, MUST fix ALL related issues in its code path. MUST NOT dismiss a pre-existing failure with the same root cause or context.
 - MUST fix the root cause, not mask it with a band-aid (special case, retry, suppression or catch-all).
   Where only a band-aid is possible, MUST say so and name the root cause.
+- Where git history (log -S, blame or bisect) shows an earlier change caused the bug, MUST name it as `Regressed by <ref>` in the fix's PR or review description, never a commit body.
+  MUST NOT write it to an issue or ticket unless the user asked for that write. MUST NOT guess the change.
 - Before adding a parameter to a signature, MUST verify the body uses it.
 - Before declaring code dead, MUST search the WHOLE workspace.
 - After fixing an error you wrote, MUST record the mistake and fix in memory.
