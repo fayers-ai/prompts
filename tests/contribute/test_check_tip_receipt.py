@@ -1,4 +1,4 @@
-"""Tests that check_tip skips `just` for a tip with a fresh passing receipt."""
+"""Tests that check_tip skips `just` and installs for a tip with a passing receipt."""
 
 from __future__ import annotations
 
@@ -55,3 +55,18 @@ def test_changed_tip_runs_just(repo: Path) -> None:
     git(repo, "commit", "-qm", "y")
     assert check_tip(repo, "HEAD", "main") is None
     assert "" in _ran(repo)
+
+
+@pytest.mark.real_io
+def test_fresh_receipt_skips_installs(repo: Path) -> None:
+    uv = repo.parent / "bin" / "uv"
+    uv.write_text(f'#!/bin/sh\necho "uv $@" >> {repo.parent}/ran\n', encoding="utf-8")
+    uv.chmod(0o755)
+    (repo / "uv.lock").write_text("", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "lock")
+    ReceiptStore().record(
+        repo, _run_fingerprint(repo), _run_key(repo, str(repo), ["just"])
+    )
+    assert check_tip(repo, "HEAD", "main") is None
+    assert not any(line.startswith("uv sync") for line in _ran(repo))

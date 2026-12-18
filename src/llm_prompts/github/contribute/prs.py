@@ -147,7 +147,8 @@ def check_tip(repo: Path, tip: str, base: str) -> str | None:
 
     The clone sits apart from the repo's other checkouts, so a justfile finds no
     sibling checkout to install as editable. A tip with no justfile passes. A tip
-    whose tree holds a fresh passing receipt for `just` skips that step.
+    whose tree holds a fresh passing receipt for `just` skips that step, and the
+    installs too where nothing else runs.
     """
     base_sha = _git("rev-parse", base, repo=repo)
     env = {k: v for k, v in os.environ.items() if k not in _DEV_ENV_VARS}
@@ -170,7 +171,10 @@ def check_tip(repo: Path, tip: str, base: str) -> str | None:
             _run_fingerprint(checkout, tip),
             _run_key(repo, str(repo), ["just"]),
         )
-        for argv in _check_commands(checkout, base_sha):
+        commands = _check_commands(checkout, base_sha)
+        if tested and commands[-1] == ["just"]:
+            return None
+        for argv in commands:
             if tested and argv == ["just"]:
                 continue
             if shutil.which(argv[0]) is None:
