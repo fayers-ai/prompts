@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { withFetchLock } from "../core/git/fetch-lock.js";
 import { makeLanding, PUSH_REMOTE, upstreamOf, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
 import { errorMessage } from "../core/value/index.js";
 import { inUse } from "./forks/kept/held.ts";
@@ -26,7 +27,9 @@ const run = (command: string, args: string[], cwd: string, signal?: AbortSignal,
 		});
 	});
 
-const git = (cwd: string, ...args: string[]) => run("git", args, cwd);
+/** Runs git, with each fetch under the repository's fetch lock. */
+const lockedGit = withFetchLock((cwd, args, signal) => run("git", args, cwd, signal), (cwd, argv, signal) => run(argv[0], argv.slice(1), cwd, signal));
+const git = (cwd: string, ...args: string[]) => lockedGit(cwd, args);
 const upstream = (repo: string) => upstreamOf((cwd, args) => git(cwd, ...args), repo);
 
 /** A short key naming a repository by its directory name and path. */
@@ -230,7 +233,7 @@ async function removeProvided(dir: string): Promise<Ran> {
 	}
 }
 
-const steps = makeLanding({ git: (cwd, args, signal) => run("git", args, cwd, signal), exists: async (dir) => fs.existsSync(dir), homedir: os.homedir(), removeProvided });
+const steps = makeLanding({ git: lockedGit, exists: async (dir) => fs.existsSync(dir), homedir: os.homedir(), removeProvided });
 export const { gitOut, mainSnapshot, refusal, dropIfClean, dropIfLanded } = steps;
 const { hasLocal, existing, unmerged, landNow } = steps;
 
