@@ -37,7 +37,7 @@ export function pushBranchBlock(command: string, worktree: string): string | und
 	if (!branch) return undefined;
 	for (const [, args] of command.replace(QUOTED, "''").matchAll(PUSH)) {
 		const other = destinations(args).find((dest) => dest !== branch);
-		if (other) return `role writer may push only the branch its worktree has checked out, but this push targets ${other}. Remedy: push to the current branch ${branch}, for example git push origin HEAD`;
+		if (other) return `role writer may push only the branch its worktree has checked out, but this push targets ${other}. Remedy: push to the current branch ${branch}, for example git push origin HEAD. To push ${other}, reply blocked so your lead can run fork_resume({name, task, branch: "${other}"})`;
 	}
 	return undefined;
 }

@@ -22,7 +22,7 @@ import { publishFirstWorker } from "./forks/cache/first-worker.ts";
 import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
 import { keepFailedStart, takeRetry } from "./forks/retry.ts";
-import { createWorktree, dropIfClean, land, type Landing, resumeWorktree, type Worktree, workspaceProvider } from "./merge.ts";
+import { createWorktree, dropIfClean, land, type Landing, moveWorktree, resumeWorktree, type Worktree, workspaceProvider } from "./merge.ts";
 import { declaredRole, expandHome, forwardCall, isTeam, type Role, ROLES } from "./roles.ts";
 import { startReason } from "./start-reason.ts";
 import { autoResumes, cacheLeftMs, cacheRetentionOf, canResume, claimStart, continuesCancelled, type ForkMode, isLive, MAIN_TOOLS_WAKE, mainToolsContext, queueNote, recordMainTools, registryOf, restartsCold, type Run, runsElsewhere, slotDeadline, thousands } from "./registry.ts";
@@ -276,7 +276,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		return startRun(ctx, { id: run.id, name: run.name, ref: `rc-fork-${run.name}-${callId}`, role, tree, workspace, createdWorkspace: provided?.created, target: run.target, model: queued?.model ?? run.model, files: run.files, reloaded, mode: queued?.mode ?? (fresh ? "cold" : "resume") }, delegate);
 	}
 	/** Gives a finished run a new task on its own session and model, in the background: on its own role, or as a writer in a new worktree when `upgrade` is set on a reader. */
-	async function continueRun(ctx: ExtensionToolContext, name: string, task: string, toolCallId: string, upgradeRequested = false, work?: string, turns?: number, priority?: Priority) {
+	async function continueRun(ctx: ExtensionToolContext, name: string, task: string, toolCallId: string, upgradeRequested = false, work?: string, turns?: number, priority?: Priority, branch?: string) {
 		sweepFinished(); registry.unarchive(name);
 		const run = finishedRun(withMembers(registry.all()), name), upgrade = upgradeRequested && run.role !== "writer";
 		if (upgrade && run.role !== "reader") throw new Error(`only a reader can become a writer: fork ${run.name} is a ${run.role}. A writer or team resumes with task and no role. Work in another checkout needs a new fork with target`);
@@ -294,13 +294,13 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (!dir) {
 				const provided = run.tree ? undefined : await providerWorkspace(undefined, run, role.writes, path.resolve(homeOf(ctx), expandHome(run.target ?? run.cwd ?? ".")));
 				({ path: workspace, created } = provided ?? { path: undefined, created: false });
-				return run.tree && (await resumeWorktree(run.tree, root, run.name));
+				return run.tree && (branch ? await moveWorktree(run.tree, root, run.name, branch) : await resumeWorktree(run.tree, root, run.name));
 			}
 			const checkout = await checkoutOf(dir, true);
 			home = checkout ?? dir;
 			if (isTeam()) assertInside(homeOf(ctx), home);
 			if (!checkout) ({ path: workspace, created } = (await providerWorkspace(undefined, run, true, dir)) ?? { path: undefined, created: false });
-			return checkout ? await createWorktree(checkout, root, run.name, run.own) : undefined;
+			return checkout ? await createWorktree(checkout, root, run.name, branch ? { branch } : run.own) : undefined;
 		})().catch((error: unknown) => {
 			registry.update(run.id, { state: run.state, next: run.next, nextWork: run.nextWork, nextTurns: run.nextTurns, nextPriority: run.nextPriority });
 			throw error;
@@ -325,13 +325,14 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			name: Type.String({ description: "Name of the lost, finished or running fork" }),
 			task: Type.Optional(Type.String({ description: "A new task for a finished fork, or one a running fork starts after it replies. Without it, a lost fork continues its own task" })),
 			role: Type.Optional(Type.Literal("writer", { description: "Only a finished reader takes role. With task: upgrade a finished reader to a writer on its own session, for a task that needs writes its role blocked" })),
+			branch: Type.Optional(Type.String({ description: "With task, for a writer or an upgrade to writer: an existing branch, such as an open PR's, for its worktree to move to, so it can push that branch. A writer with unlanded work in its worktree refuses" })),
 			work: Type.Optional(Type.String({ description: "With task: the key of the work ask the new task staffs, as for fork. Without it, the fork staffs the one ask the new task names, else its earlier ask" })), turns: TURNS_PARAM, priority: PRIORITY_PARAM,
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			recordMainTools(ctx, toolCallId);
 			assertNotPaused();
 			assertMayFork(ctx, params.work);
-			if (params.role !== undefined && params.task === undefined) throw new Error("role writer needs a task");
+			if ((params.role !== undefined || params.branch !== undefined) && params.task === undefined) throw new Error("role writer and branch need a task");
 			const running = params.task !== undefined && registry.live().find((live) => !live.stub && live.name === params.name);
 			if (running && params.role !== undefined) throw new Error(`only a reader that has finished can become a writer: fork ${running.name} is running`);
 			if (running && params.task !== undefined) {
@@ -339,7 +340,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 				registry.update(running.id, { next: params.task, nextWork: params.work, nextTurns: params.turns, nextPriority: params.priority });
 				return { content: [{ type: "text", text: `queued for fork ${running.name} (background): ${params.task} starts after it replies, at ${params.priority ?? "normal"} priority` }], details: { name: running.name, runId: running.id, queued: true } };
 			}
-			if (params.task !== undefined) return continueRun(ctx, params.name, params.task, toolCallId, params.role === "writer", params.work, params.turns, params.priority);
+			if (params.task !== undefined) return continueRun(ctx, params.name, params.task, toolCallId, params.role === "writer", params.work, params.turns, params.priority, params.branch);
 			registry.unarchive(params.name);
 			const retry = takeRetry(params.name);
 			if (retry) return coldTool.execute(toolCallId, retry as Static<typeof forkParams>, _signal, _onUpdate, ctx);

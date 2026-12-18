@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "vitest";
-import { createWorktree, land, restoreWorktree, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
+import { createWorktree, land, restoreWorktree, moveWorktree, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 import { forksAgentDir, useEnv } from "./helpers.ts";
-import { commit, done, git, newRepo, originRepo, own, scratch } from "./merge-helpers.ts";
+import { commit, done, git, writer, newRepo, originRepo, own, scratch } from "./merge-helpers.ts";
 
 describe("a writer that starts its own branch from a base ref", () => {
 	test("a continued run resumes on the pushed branch and pushes again as a fast-forward", async () => {
@@ -226,5 +226,25 @@ describe("a writer that starts its own branch without a base", () => {
 			assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "HEAD"));
 			assert.equal(fs.existsSync(path.join(tree.path, "local.txt")), true);
 		});
+	});
+
+	test("a resumed writer moves to an existing PR branch and pushes it", async () => {
+		const repo = originRepo("move");
+		git(repo, "push", "-q", "origin", "HEAD:feature/pr");
+		const first = await writer(repo, "move");
+		const tree = await moveWorktree(first, path.join(scratch, "worktrees"), "move", "feature/pr");
+		assert.equal(git(tree.path, "symbolic-ref", "--short", "HEAD"), "feature/pr");
+		commit(tree.path, "p.txt", "1", "pr work");
+		git(tree.path, "push", "-q", "origin", "HEAD");
+		assert.equal(git(repo, "rev-parse", "origin/feature/pr"), git(tree.path, "rev-parse", "HEAD"));
+	});
+
+	test("a writer with unlanded work cannot move to another branch", async () => {
+		const repo = originRepo("move-dirty");
+		git(repo, "push", "-q", "origin", "HEAD:feature/pr");
+		const first = await writer(repo, "move-dirty");
+		commit(first.path, "a.txt", "1", "unlanded");
+		await assert.rejects(moveWorktree(first, path.join(scratch, "worktrees"), "move-dirty", "feature/pr"), /has not landed/);
+		assert.ok(fs.existsSync(first.path));
 	});
 });
