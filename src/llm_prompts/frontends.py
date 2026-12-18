@@ -7,6 +7,7 @@ frontend.
 
 from __future__ import annotations
 
+from functools import cache
 from typing import TYPE_CHECKING
 
 import fai_core
@@ -18,14 +19,23 @@ if TYPE_CHECKING:
     from fai_core import FileFormat
 
 
+@cache
+def _load_installed() -> dict[str, type[Frontend]]:
+    return {d.name: d for d in fai_core.discover() if issubclass(d, Frontend)}
+
+
 def load(
-    discover: Callable[[], tuple[type[fai_core.Definition], ...]] = fai_core.discover,
+    discover: Callable[[], tuple[type[fai_core.Definition], ...]] | None = None,
 ) -> dict[str, type[Frontend]]:
     """Map each frontend name to its class, overlay classes included.
+
+    Without ``discover``, the installed frontends are found once per process.
 
     Returns:
         The frontend classes, keyed by name.
     """
+    if discover is None:
+        return dict(_load_installed())
     return {d.name: d for d in discover() if issubclass(d, Frontend)}
 
 
