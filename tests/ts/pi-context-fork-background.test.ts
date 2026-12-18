@@ -370,6 +370,18 @@ describe("fork tool", () => {
 			}
 		});
 
+		test("fork_resume with role writer on a running fork names the queue and steer options", async () => {
+			const modes = path.join(agentDir, "writer-running-modes.log");
+			try {
+				process.env.STUB_MODES = modes;
+				const { tools, ctx, background } = await start({ task: "STUB_HANG", name: "busy" });
+				await assert.rejects(tools.fork_resume.execute("r", { name: "busy", task: "x", role: "writer" }, undefined, undefined, ctx), /fork busy is running.*Omit role.*queue.*fork_steer/);
+				await background.shutdown();
+			} finally {
+				delete process.env.STUB_MODES;
+			}
+		});
+
 		test("a resume of the session resumes a lost fork, but not one another live pi process still runs", async () => {
 			const modes = path.join(agentDir, "resume-modes.log");
 			try {

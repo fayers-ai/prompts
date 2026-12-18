@@ -334,7 +334,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			assertMayFork(ctx, params.work);
 			if ((params.role !== undefined || params.branch !== undefined) && params.task === undefined) throw new Error("role writer and branch need a task");
 			const running = params.task !== undefined && registry.live().find((live) => !live.stub && live.name === params.name);
-			if (running && params.role !== undefined) throw new Error(`only a reader that has finished can become a writer: fork ${running.name} is running`);
+			if (running && params.role !== undefined) throw new Error(`only a reader that has finished can become a writer: fork ${running.name} is running. Omit role to queue the task for after it replies, or use fork_steer to change its current task`);
 			if (running && params.task !== undefined) {
 				if (running.next !== undefined) throw new Error(`a task is already queued for fork ${running.name}: ${running.next}. Run fork_cancel on the queued task first, or start a cold reviewer for a different task with fork and agent or model`);
 				registry.update(running.id, { next: params.task, nextWork: params.work, nextTurns: params.turns, nextPriority: params.priority });
