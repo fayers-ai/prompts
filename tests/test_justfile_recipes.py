@@ -226,3 +226,27 @@ def test_recipes_run_with_a_non_interactive_editor(
 
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout == "true"
+
+
+def _recipe(name: str) -> str:
+    return subprocess.run(
+        [shutil.which("just") or "just", "--show", name],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+def test_baseline_recipe_builds_a_fresh_testmon_database_with_coverage() -> None:
+    body = _recipe("test-baseline")
+    for flag in ("--testmon --testmon-noselect", "--cov=.", "TEST_SHARD={{ shard }}"):
+        assert flag in body
+    assert "--nf" not in body
+    assert " -k " not in body
+
+
+def test_cov_affected_recipe_falls_back_to_the_full_shard_on_all() -> None:
+    body = _recipe("test-cov-affected")
+    assert '"$mapped" = ALL' in body
+    assert "test-cov {{ shard }}" in body
+    assert "-p no:testmon" in body
