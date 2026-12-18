@@ -22,7 +22,12 @@ if TYPE_CHECKING:
     from pathlib import Path
     import re
 
-GIT = shutil.which("git") or "git"
+
+def _git() -> str:
+    """Return the git on the current PATH, read per call."""
+    return shutil.which("git") or "git"
+
+
 _VALUE_OPTIONS = ("-o", "--push-option", "--receive-pack", "--exec")
 _BULK_OPTIONS = {
     "--all": "--branches",
@@ -43,7 +48,10 @@ def _added(line: str) -> bool:
 def _lines(toplevel: Path, *args: str) -> list[str]:
     """Return a git command's output lines, or none where it fails."""
     result = subprocess.run(
-        [GIT, "-C", str(toplevel), *args], capture_output=True, text=True, check=False
+        [_git(), "-C", str(toplevel), *args],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return result.stdout.splitlines() if result.returncode == 0 else []
 
@@ -147,7 +155,7 @@ def _first_match(
         CalledProcessError: where git fails before a match.
     """
     with subprocess.Popen(
-        [GIT, "-C", str(toplevel), *args],
+        [_git(), "-C", str(toplevel), *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     ) as process:
