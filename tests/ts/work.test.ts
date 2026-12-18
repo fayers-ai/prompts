@@ -7,6 +7,9 @@ import { LINK_REFRESH_MS } from "../../src/llm_prompts/prompts/pi/extensions/pi-
 import { fakeRunner } from "./work/fakes/runner.ts";
 import { load, storedFile } from "./work/helpers.ts";
 
+const storedStatus = (agentDir: string, key: string, session = "s1") =>
+	JSON.parse(fs.readFileSync(storedFile(agentDir, session), "utf8")).rows.find((row: { key: string }) => row.key === key)?.status;
+
 describe("work", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_WORK_FILE: undefined, PI_CONTEXT_WORK_KEY: undefined });
 
@@ -245,8 +248,8 @@ describe("work", () => {
 		}
 	});
 
-	test("done and drop end an ended session's asks", async () => {
-		const { ext, work, ctxFor } = await load();
+	test("done and drop end an ended session's asks, and the list leaves out a done ask its file keeps", async () => {
+		const { ext, work, ctxFor, agentDir } = await load();
 		await work({ action: "add", key: "a", text: "fix a" });
 		await work({ action: "add", key: "b", text: "fix b" });
 		const next = ctxFor("s2");
@@ -254,7 +257,8 @@ describe("work", () => {
 		assert.match(await work({ action: "drop", key: "b" }, next), /^dropped b\./);
 		await ext.fire("session_start", { reason: "new" }, ctxFor("s3"));
 		assert.equal(await ext.fire("before_agent_start", { prompt: "hi" }, ctxFor("s3")), undefined);
-		assert.match(await work({ action: "list" }, next), /^done a: fix a$/);
+		assert.equal(await work({ action: "list" }, next), "no asks");
+		assert.equal(storedStatus(agentDir, "a", "s2"), "done");
 	});
 
 	test("a session file without a pid counts as ended", async () => {
@@ -518,18 +522,19 @@ describe("work", () => {
 			const [message, options] = await waitForEntry(() => sent, ([m]) => /work: done a/.test(m.content), 5000);
 			assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 			assert.match(message.content, /work: done a, its PRs merged\. Next queued: b\./);
-			await eventually(async () => /done a: fix a[\s\S]*b \(its PR merged\)/.test(await work({ action: "list" })), 5000);
+			await eventually(async () => /^queued b: fix b[\s\S]*b \(its PR merged\)/.test(await work({ action: "list" })), 5000);
+			assert.doesNotMatch(await work({ action: "list" }), /done a/);
 		});
 
 		test("a doing ask whose only PR merged and has no fork ends done", async () => {
-			const { ext, work, ctx } = await load(1, tempDir("work-agent"));
+			const { ext, work, ctx, agentDir } = await load(1, tempDir("work-agent"));
 			report(prLine("o/r#2", {}));
 			await work({ action: "add", key: "b", text: "fix b" });
 			await work({ action: "link", key: "b", ref: "o/r#2", kind: "pr" });
 			report(prLine("o/r#2", { state: "CLOSED", merged: "true" }));
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-			await eventually(async () => /done b: fix b/.test(await work({ action: "list" })), 5000);
+			await eventually(() => storedStatus(agentDir, "b") === "done", 5000);
 		});
 
 		for (const [name, fields, stale] of [
@@ -556,14 +561,14 @@ describe("work", () => {
 		}
 
 		test("a merged PR's last CI failure does not flag its ask stale for CI", async () => {
-			const { ext, work, ctx } = await load(1, tempDir("work-agent"));
+			const { ext, work, ctx, agentDir } = await load(1, tempDir("work-agent"));
 			report(prLine("o/r#2", {}));
 			await work({ action: "add", key: "b", text: "fix b" });
 			await work({ action: "link", key: "b", ref: "o/r#2", kind: "pr" });
 			report(prLine("o/r#2", { state: "CLOSED", merged: "true", ci: "fail" }));
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-			await eventually(async () => /done b: fix b/.test(await work({ action: "list" })), 5000);
+			await eventually(() => storedStatus(agentDir, "b") === "done", 5000);
 			assert.doesNotMatch(ext.module.workNote(ctx), /failed CI/);
 		});
 
@@ -643,7 +648,7 @@ describe("work", () => {
 
 		test("wait on pr parks an ask whose only links are open issues, refuses a closed one, and ends the ask when its issue closes", async () => {
 			const sent: any[] = [];
-			const { ext, work, ctx } = await load(1, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
+			const { ext, work, ctx, agentDir } = await load(1, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
 			report(issueLine("u/up#5", "false"), issueLine("u/up#6", "true"));
 			await work({ action: "add", key: "a", text: "fix a" });
 			await work({ action: "link", key: "a", ref: "u/up#6", kind: "issue" });
@@ -655,7 +660,7 @@ describe("work", () => {
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
 			await waitForEntry(() => sent, () => true, 5000);
-			await eventually(async () => /done a: fix a/.test(await work({ action: "list" })), 5000);
+			await eventually(() => storedStatus(agentDir, "a") === "done", 5000);
 		});
 
 		for (const [name, lines, links] of [
@@ -663,14 +668,14 @@ describe("work", () => {
 			["a closed PR beside a merged one", [prLine("o/r#1", { state: "CLOSED", merged: "true" }), prLine("o/r#2", { state: "CLOSED" })], ["o/r#1", "o/r#2"]],
 		] as const) {
 			test(`${name} ends done`, async () => {
-				const { ext, work, ctx } = await load(1, tempDir("work-agent"));
+				const { ext, work, ctx, agentDir } = await load(1, tempDir("work-agent"));
 				report(...links.map((ref) => prLine(ref, {})));
 				await work({ action: "add", key: "a", text: "fix a" });
 				for (const ref of links) await work({ action: "link", key: "a", ref, kind: "pr" });
 				report(...lines);
 				await ext.fire("session_start", { reason: "reload" }, ctx);
 				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-				await eventually(async () => /done a: fix a/.test(await work({ action: "list" })), 5000);
+				await eventually(() => storedStatus(agentDir, "a") === "done", 5000);
 			});
 		}
 
@@ -686,12 +691,12 @@ describe("work", () => {
 		});
 
 		test("wait on pr refuses an ask with a merged PR and a closed unmerged one", async () => {
-			const { work } = await load();
+			const { work, agentDir } = await load();
 			report(prLine("o/r#1", merged), prLine("o/r#2", { state: "CLOSED" }));
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });
 			await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /needs linked PRs/);
-			assert.match(await work({ action: "list" }), /^done a/);
+			assert.equal(storedStatus(agentDir, "a"), "done");
 		});
 
 		test("a closed PR is still read, so a reopen shows, and a failed read keeps the lines it printed", async () => {
