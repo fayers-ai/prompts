@@ -131,7 +131,9 @@ def read_repo(repo: str, state: str) -> tuple[list[Item], set[str]]:
         )["repository"]
         page = data["issues"]
         for node in page["nodes"]:
-            if node["subIssues"].get("totalCount"):
+            if not node["subIssues"].get("totalCount"):
+                node["subIssues"] = {"nodes": []}
+            else:
                 node["subIssues"] = api.graphql(SUB_ISSUES, {"id": node["id"]})["node"][
                     "subIssues"
                 ]

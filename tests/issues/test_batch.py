@@ -185,6 +185,17 @@ def test_sub_issues_are_read_only_for_issues_that_have_some(
     }
 
 
+def test_issue_with_no_sub_issues_scores_from_the_list_page_count(
+    calls: dict[str, Any],
+) -> None:
+    node = _node(1, [])
+    node["subIssues"] = {"totalCount": 0}
+    calls["issues"]["OPEN"].append(node)
+    items, _ = batch.read_repo("acme/app", "OPEN")
+    assert calls["sub_reads"] == []
+    assert items[0].facts.sub_efforts == ()
+
+
 def test_run_writes_only_changed_values(calls: dict[str, Any]) -> None:
     item = batch._item("acme/app", _node(1, ["Costly"]))
     stored = _values(Priority=item.result.band, Effort=item.facts.effort)
