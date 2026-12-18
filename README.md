@@ -136,7 +136,7 @@
 | src/llm\_prompts/git/worktrees.py                                        |      128 |        7 |     95% |130, 159-160, 204, 229, 249-250 |
 | src/llm\_prompts/github/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/any\_repo.py                                     |      163 |       18 |     89% |115, 146-147, 150, 153, 168-169, 179-180, 189-191, 239-240, 347-348, 360-367 |
-| src/llm\_prompts/github/api.py                                           |      151 |        4 |     97% |323-324, 331-335 |
+| src/llm\_prompts/github/api.py                                           |      161 |        6 |     96% |152-153, 336-337, 344-348 |
 | src/llm\_prompts/github/body/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
 | src/llm\_prompts/github/body/check.py                                    |       19 |        0 |    100% |           |
 | src/llm\_prompts/github/branch\_move.py                                  |       14 |        1 |     93% |        33 |
@@ -308,12 +308,13 @@
 | src/llm\_prompts/install/when/conditions.py                              |       13 |        0 |    100% |           |
 | src/llm\_prompts/issues/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
 | src/llm\_prompts/issues/cli.py                                           |       81 |        3 |     96% |72, 80, 84 |
-| src/llm\_prompts/issues/fields.py                                        |      151 |        2 |     99% |  298, 396 |
+| src/llm\_prompts/issues/fields.py                                        |      154 |        2 |     99% |  305, 403 |
 | src/llm\_prompts/issues/guard.py                                         |       36 |        2 |     94% |     56-57 |
 | src/llm\_prompts/issues/parser.py                                        |       36 |        0 |    100% |           |
 | src/llm\_prompts/issues/remote/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/issues/remote/batch.py                                  |      145 |       12 |     92% |96, 106-107, 131, 175-176, 211-216 |
+| src/llm\_prompts/issues/remote/batch.py                                  |      152 |       12 |     92% |105, 115-116, 145, 189-190, 225-230 |
 | src/llm\_prompts/issues/remote/values.py                                 |       34 |        1 |     97% |        60 |
+| src/llm\_prompts/issues/remote/writes.py                                 |       14 |        0 |    100% |           |
 | src/llm\_prompts/issues/score.py                                         |      127 |        0 |    100% |           |
 | src/llm\_prompts/issues/settings.py                                      |        2 |        0 |    100% |           |
 | src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
@@ -538,7 +539,7 @@
 | tests/install/test\_permission\_seed.py                                  |       13 |        0 |    100% |           |
 | tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
 | tests/install/when/test\_load\_when\_any.py                              |       26 |        0 |    100% |           |
-| tests/issues/test\_batch.py                                              |      114 |        0 |    100% |           |
+| tests/issues/test\_batch.py                                              |      131 |        0 |    100% |           |
 | tests/issues/test\_fields.py                                             |      138 |        0 |    100% |           |
 | tests/issues/test\_issue\_cli.py                                         |       80 |        0 |    100% |           |
 | tests/issues/test\_raw\_issue\_guard.py                                  |       21 |        0 |    100% |           |
@@ -611,7 +612,7 @@
 | tests/test\_full\_read.py                                                |      196 |        0 |    100% |           |
 | tests/test\_git\_graceful.py                                             |       57 |        0 |    100% |           |
 | tests/test\_git\_snapshot.py                                             |      168 |        0 |    100% |           |
-| tests/test\_github\_api.py                                               |      166 |        0 |    100% |           |
+| tests/test\_github\_api.py                                               |      173 |        0 |    100% |           |
 | tests/test\_github\_read\_cache.py                                       |       19 |        0 |    100% |           |
 | tests/test\_handoff\_block.py                                            |       14 |        0 |    100% |           |
 | tests/test\_headless\_block.py                                           |       10 |        0 |    100% |           |
@@ -702,7 +703,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **68259** | **1683** | **98%** |           |
+| **TOTAL**                                                                | **68317** | **1685** | **98%** |           |
 
 
 ## Setup coverage badge
