@@ -863,6 +863,9 @@ class _Agent:
     name: str
     root_dir: Path
     dirs: dict[str, dict[str, Path]]
+    # (file name, delegate, reader, writer) for each role's rule file. Empty
+    # where the frontend loads no per-role file.
+    ROLE_BUNDLE_FILES: ClassVar[tuple[tuple[str, bool, bool, bool], ...]] = ()
 
     def vars_path(self) -> Path:
         """Return the path to the agent's variables JSON file."""
@@ -1111,6 +1114,12 @@ class _PiAgent(_CodexAgent):
     DELEGATE_AGENTS_MD: ClassVar[str] = "AGENTS.delegate.md"
     READER_AGENTS_MD: ClassVar[str] = "AGENTS.reader.md"
     WRITER_AGENTS_MD: ClassVar[str] = "AGENTS.writer.md"
+    ROLE_BUNDLE_FILES: ClassVar[tuple[tuple[str, bool, bool, bool], ...]] = (
+        (AGENTS_MD, False, False, False),
+        (DELEGATE_AGENTS_MD, True, False, False),
+        (READER_AGENTS_MD, True, True, False),
+        (WRITER_AGENTS_MD, False, False, True),
+    )
 
 
 REMOVED_AGENTS = ("cline", "copilot")
@@ -3281,21 +3290,12 @@ def _install_pi_lead_rules(agent: _Agent, bundle: _PiRuleBundle) -> set[str]:
     log("debug", f"[{agent.name}] Installing rules...")
     dest_dir = agent.dest_dir("rules")
     dest_dir.mkdir(parents=True, exist_ok=True)
-    for filename, delegate, reader, writer in (
-        (_PiAgent.AGENTS_MD, False, False, False),
-        (_PiAgent.DELEGATE_AGENTS_MD, True, False, False),
-        (_PiAgent.READER_AGENTS_MD, True, True, False),
-        (_PiAgent.WRITER_AGENTS_MD, False, False, True),
-    ):
+    role_files = type(agent).ROLE_BUNDLE_FILES
+    for filename, delegate, reader, writer in role_files:
         output = bundle.lead_text(delegate=delegate, reader=reader, writer=writer)
         _write_if_changed(dest_dir / filename, output, filename, "rules")
     write_rendered_rules(agent.name, bundle.texts)
-    installed = {
-        _PiAgent.AGENTS_MD,
-        _PiAgent.DELEGATE_AGENTS_MD,
-        _PiAgent.READER_AGENTS_MD,
-        _PiAgent.WRITER_AGENTS_MD,
-    }
+    installed = {filename for filename, *_ in role_files}
     if conditional := bundle.conditional_names():
         _write_if_changed(
             dest_dir / _CONDITIONAL_RULES_FILE,
@@ -3369,11 +3369,8 @@ def _previous_pi_bundle_files(
         The previous definitions, rule files, ``AGENTS.md``,
         ``AGENTS.delegate.md`` and conditional rule list.
     """
-    agents_mds = (
-        agents_md,
-        agents_md.with_name(_PiAgent.DELEGATE_AGENTS_MD),
-        agents_md.with_name(_PiAgent.READER_AGENTS_MD),
-        agents_md.with_name(_PiAgent.WRITER_AGENTS_MD),
+    agents_mds = tuple(
+        agents_md.with_name(name) for name, *_ in _PiAgent.ROLE_BUNDLE_FILES
     )
     return [
         f
@@ -5347,10 +5344,7 @@ def main(
                 if subdir == "rules" and name == _PI_FRONTEND and pi_bundle is not None:
                     installed = (
                         {
-                            _PiAgent.AGENTS_MD,
-                            _PiAgent.DELEGATE_AGENTS_MD,
-                            _PiAgent.READER_AGENTS_MD,
-                            _PiAgent.WRITER_AGENTS_MD,
+                            *(n for n, *_ in _PiAgent.ROLE_BUNDLE_FILES),
                             _CONDITIONAL_RULES_FILE,
                         }
                         & {Path(f).name for f in previous_pi_bundle}
