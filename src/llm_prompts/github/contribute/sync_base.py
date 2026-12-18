@@ -27,7 +27,7 @@ from .entries import _with_ref
 from .landed import base_ref
 from .models import Commit
 from .prs import _commit_of, pr_states
-from .record import _find
+from .record import _find, _repo_key
 from .skip import _skip_reason
 
 
@@ -106,9 +106,14 @@ class _SyncBase:
         return _find([*self.entries, *self.others], link.repo, link.branch)
 
     def with_refs(self, entry: WorktreeEntry) -> tuple[WorktreeEntry, Link | None]:
-        """Return ``entry`` with every link's ref filled in, and the first link whose dependency has no PR."""
+        """Return ``entry`` with every link's ref filled in, and the first link whose dependency has no PR.
+
+        A same-repo link is dropped: the entry is only published once that dependency has merged.
+        """
         links = tuple(
-            _with_ref(link, self.dependency(link)) for link in entry.depends_on
+            _with_ref(link, self.dependency(link))
+            for link in entry.depends_on
+            if link.repo != _repo_key(self.repo)
         )
         waiting = next((link for link in links if not link.ref), None)
         return self.update(entry, depends_on=links), waiting

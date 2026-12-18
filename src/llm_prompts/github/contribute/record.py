@@ -146,10 +146,6 @@ def _link_branches(
     """Record that ``branch`` depends on the ``TOOL:BRANCH`` or ``owner/repo#N`` named by ``spec``."""
     pr_ref = _PR_SPEC.fullmatch(spec) is not None
     lower_key, lower_branch = ("", "") if pr_ref else _spec_target(tools, spec)
-    if lower_key == _repo_key(repo):
-        raise LookupError(
-            f"{spec} is in the same repo: put {branch}'s change in {lower_branch}'s worktree"
-        )
     if not pr_ref and _find(entries, lower_key, lower_branch) is None:
         raise LookupError(f"{spec}: not recorded{_RECORD_HINT}")
     dependent = _find(entries, _repo_key(repo), branch)
