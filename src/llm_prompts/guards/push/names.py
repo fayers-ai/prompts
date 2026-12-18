@@ -6,12 +6,11 @@ import re
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from llm_prompts import home
+from llm_prompts import code_hosts, home
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-PUBLIC_HOSTS = frozenset({"github.com", "gitlab.com", "bitbucket.org"})
 NAMES_FILE = "internal-names.txt"
 SOURCES_FILE = "internal-sources.txt"
 MIN_SOURCE_NAME_LENGTH = 4
@@ -86,3 +85,8 @@ def host(url: str) -> str:
         return urlsplit(url).hostname or ""
     head, colon, _ = url.partition(":")
     return head.rpartition("@")[2].lower() if colon and "/" not in head else ""
+
+
+def public_hosts() -> frozenset[str]:
+    """Return the hostnames of the code hosts that fai-core defines."""
+    return code_hosts.public_hostnames()
