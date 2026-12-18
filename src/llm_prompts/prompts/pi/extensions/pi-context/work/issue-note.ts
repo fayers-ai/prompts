@@ -36,8 +36,8 @@ const askRepos = (row: WorkRow, cwd: string): string[] => {
 	return linked.length ? [...new Set(linked)] : origin ? [origin] : [];
 };
 
-/** Types of ask that add with no issue: an investigation, sweep or retrospective. Fix work keeps its issue. */
-const NO_ISSUE_TYPES = new Set(["research", "chore"]);
+/** Types of ask that add with no issue: an investigation, sweep or retrospective, and a small fix that goes straight to a PR. */
+const NO_ISSUE_TYPES = new Set(["research", "chore", "fix"]);
 
 /** The note naming the `work link` fix where an ask's work is in a repo of the installed `ownRepos` and it has no linked issue, else "". */
 export function missingIssueNote(row: WorkRow, cwd: string): string {

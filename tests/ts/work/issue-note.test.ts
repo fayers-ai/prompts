@@ -77,7 +77,7 @@ describe("work issue note", () => {
 		execFileSync("git", ["init", "-q"], { cwd: target });
 		execFileSync("git", ["remote", "add", "origin", "git@github.com:acme/private.git"], { cwd: target });
 		await strictWork({ action: "add", key: "a", text: "fix a", type: "fix", target });
-		await assert.rejects(strictWork({ action: "add", key: "b", text: "fix b", type: "fix" }), /pass `target` as the repo checkout/);
+		await assert.rejects(strictWork({ action: "add", key: "b", text: "fix b", type: "feature" }), /pass `target` as the repo checkout/);
 	});
 
 	test("a fork with a target checkout uses the target's origin, not the cwd's", async () => {
@@ -134,24 +134,30 @@ describe("work issue note", () => {
 describe("work add without an issue", () => {
 	useEnv({ PI_CONTEXT_CHILD: undefined });
 
-	test("a research or chore ask adds with no issue, but a fix ask is refused", async () => {
+	test("a research, chore or fix ask adds with no issue, but a feature ask is refused", async () => {
 		const loaded = await setup();
 		await assert.rejects(loaded.strictWork({ action: "add", key: "retro", text: "retro" }), /sweep or retrospective, adds with type research or chore/);
-		await assert.rejects(loaded.strictWork({ action: "add", key: "fixit", text: "fix it", type: "fix" }), /adds with type research or chore/);
+		await assert.rejects(loaded.strictWork({ action: "add", key: "feat", text: "add it", type: "feature" }), /a small fix adds with type fix/);
 		assert.match(await loaded.strictWork({ action: "add", key: "retro", text: "retro", type: "research" }), /started retro/);
 		assert.match(await loaded.strictWork({ action: "add", key: "sweep", text: "sweep", type: "chore" }), /started sweep/);
+		assert.match(await loaded.strictWork({ action: "add", key: "fixit", text: "fix it", type: "fix" }), /queued fixit/);
+		await loaded.strictWork({ action: "add", key: "fixpr", text: "fix it", type: "fix" });
+		loaded.link("fixpr", [{ ref: "acme/tool#5", kind: "pr" }]);
+		for (const [toolName, input] of [["fork", { name: "f", task: "t", work: "fixpr" }], ["work", { action: "start", key: "fixpr" }]] as const) {
+			assert.equal(await loaded.ext.fire("tool_call", { toolName, input }, loaded.ctx), undefined);
+		}
 	});
 
 	test("a review ask takes a PR link in place of an issue, and the error for it says so", async () => {
 		const loaded = await setup();
 		await assert.rejects(loaded.strictWork({ action: "add", key: "rev", text: "review it", type: "review" }), /type review adds with a PR as ref/);
-		await assert.rejects(loaded.strictWork({ action: "add", key: "fixit", text: "fix it", type: "fix" }), (error: Error) => !/type review/.test(error.message));
+		await assert.rejects(loaded.strictWork({ action: "add", key: "feat", text: "add it", type: "feature" }), (error: Error) => !/type review/.test(error.message));
 		await loaded.work({ action: "add", key: "rev", text: "review it", type: "review" });
 		loaded.link("rev", [{ ref: "acme/tool#5", kind: "pr" }]);
 		for (const [toolName, input] of [["fork", { name: "f", task: "t", work: "rev" }], ["work", { action: "start", key: "rev" }]] as const) {
 			assert.equal(await loaded.ext.fire("tool_call", { toolName, input }, loaded.ctx), undefined);
 		}
-		await assert.rejects(loaded.strictWork({ action: "add", key: "fix2", text: "fix", type: "fix", ref: "acme/tool#5", kind: "pr" }), /has no linked issue/);
+		await assert.rejects(loaded.strictWork({ action: "add", key: "feat2", text: "add it", type: "feature", ref: "acme/tool#5", kind: "pr" }), /has no linked issue/);
 	});
 
 	test("work add with a PR ref also links the one issue the PR closes, and none where it closes no or several", async () => {
@@ -166,9 +172,9 @@ describe("work add without an issue", () => {
 		const links = () => JSON.parse(fs.readFileSync(storedFile(loaded.agentDir, "s1"), "utf8")).rows.find((row: { key: string }) => row.key === "one").links;
 		assert.deepEqual(links().map((l: { ref: string; kind: string }) => `${l.kind} ${l.ref}`), ["pr acme/tool#5", "issue acme/tool#7"]);
 		closing(6, 7, 8);
-		await assert.rejects(loaded.strictWork({ action: "add", key: "many", text: "fix", type: "fix", ref: "acme/tool#6", kind: "pr" }), /has no linked issue/);
+		await assert.rejects(loaded.strictWork({ action: "add", key: "many", text: "add it", type: "feature", ref: "acme/tool#6", kind: "pr" }), /has no linked issue/);
 		closing(9);
-		await assert.rejects(loaded.strictWork({ action: "add", key: "none", text: "fix", type: "fix", ref: "acme/tool#9", kind: "pr" }), /has no linked issue/);
+		await assert.rejects(loaded.strictWork({ action: "add", key: "none", text: "add it", type: "feature", ref: "acme/tool#9", kind: "pr" }), /has no linked issue/);
 	});
 
 	test("a research ask passes the work start and fork gate and is left out of the work note", async () => {
