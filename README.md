@@ -490,6 +490,7 @@
 | tests/guards/edits/test\_file\_structure.py                              |       45 |        0 |    100% |           |
 | tests/guards/edits/test\_managed\_files.py                               |       63 |        0 |    100% |           |
 | tests/guards/edits/test\_pi\_edit\_gates.py                              |       41 |        0 |    100% |           |
+| tests/guards/folders/test\_folder\_limit.py                              |       47 |        1 |     98% |        76 |
 | tests/guards/names/test\_publish.py                                      |       88 |        1 |     99% |        24 |
 | tests/guards/nudges/nudge\_support.py                                    |        3 |        0 |    100% |           |
 | tests/guards/nudges/test\_nudge\_plugins\_ship.py                        |        9 |        0 |    100% |           |
@@ -626,7 +627,7 @@
 | tests/test\_install\_claude\_permissions.py                              |      277 |        1 |     99% |       326 |
 | tests/test\_install\_codex.py                                            |      287 |        0 |    100% |           |
 | tests/test\_install\_opencode.py                                         |       61 |        0 |    100% |           |
-| tests/test\_install\_pi.py                                               |     1982 |        1 |     99% |      2941 |
+| tests/test\_install\_pi.py                                               |     1982 |        1 |     99% |      2949 |
 | tests/test\_install\_script.py                                           |      164 |        0 |    100% |           |
 | tests/test\_jsonfile.py                                                  |       25 |        0 |    100% |           |
 | tests/test\_justfile\_recipes.py                                         |       99 |        6 |     94% |28, 56, 97, 136, 166, 212 |
@@ -702,7 +703,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **68461** | **1692** | **98%** |           |
+| **TOTAL**                                                                | **68508** | **1693** | **98%** |           |
 
 
 ## Setup coverage badge
