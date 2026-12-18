@@ -6,6 +6,8 @@ import hashlib
 import json
 from typing import TYPE_CHECKING, Any
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+
 from llm_prompts.common.console import log
 from llm_prompts.common.jsonfile import write_text_atomic
 from llm_prompts.home import user_home
@@ -34,7 +36,7 @@ def _claude_default_permissions(prompt_dirs: Sequence[Path]) -> dict[str, list[s
     declared = [
         json.loads(_read_text(fragment))
         for base in prompt_dirs
-        if (fragment := base / "claude-code" / "permissions.json").is_file()
+        if (fragment := base / ClaudeCode.name / "permissions.json").is_file()
     ]
     defaults: dict[str, list[str]] = {name: [] for name in _PERMISSION_LISTS}
     taken: set[str] = set()
