@@ -287,9 +287,13 @@ class TestPullLocalSourceE2E:
 
         outcome = cli._pull_one_local_source("core", str(clone))
         branch = f"llm-prompts/conflict-{local[:12]}"
+        work = main_sync.resolve_worktree(clone).with_name(
+            f"llm-prompts-reapply-{local[:12]}"
+        )
         saved = (
             f"[core] local commits that a sync set aside are saved on branch"
-            f" {branch}; reapply them with: cd {clone} && git rebase main {branch}"
+            f" {branch}; reapply them with: cd {clone} && git worktree add {work}"
+            f" {branch} && git -C {work} rebase main && git worktree remove {work}"
             f" && git switch main && git merge --ff-only {branch}"
             f" && git branch -d {branch}"
         )
@@ -471,6 +475,22 @@ class TestPullLocalSourceE2E:
         assert git(clone, "rev-parse", "HEAD") == local
         assert main_sync.saved_conflicts(clone) == []
 
+    def test_e2e_a_conflicting_reapply_leaves_the_checkout_on_main(
+        self, clone: Path, other: Path
+    ) -> None:
+        commit_file(clone, "shared.txt", "local\n", "local change")
+        push_commit(other, "upstream change", "up\n")
+        cli._pull_one_local_source("core", str(clone))
+
+        [line] = main_sync.saved_conflicts(clone)
+        reapply = subprocess.run(
+            line.partition("reapply them with: ")[2], shell=True, check=False
+        )
+
+        assert reapply.returncode == 1
+        assert git(clone, "symbolic-ref", "--short", "HEAD") == "main"
+        assert not Path(git(clone, "rev-parse", "--git-path", "rebase-merge")).exists()
+
     def test_e2e_a_branch_that_landed_by_squash_merge_is_not_named(
         self, clone: Path, other: Path
     ) -> None:
@@ -498,9 +518,12 @@ class TestPullLocalSourceE2E:
         git(clone, "switch", "-q", "-c", "feature")
 
         [line] = main_sync.saved_conflicts(clone)
+        work = main_sync.resolve_worktree(clone).with_name(
+            f"llm-prompts-reapply-{branch.removeprefix('llm-prompts/conflict-')}"
+        )
 
         assert line.endswith(
-            f"git rebase main {branch} && git switch main"
+            f"rebase main && git worktree remove {work} && git switch main"
             f" && git merge --ff-only {branch} && git branch -d {branch}"
         )
 
