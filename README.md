@@ -103,7 +103,7 @@
 | src/llm\_prompts/config/migrate/afk\_ask\_limit.py                       |       59 |        3 |     95% |24, 104-105 |
 | src/llm\_prompts/config/migrate\_own\_repos.py                           |       24 |        2 |     92% |     45-46 |
 | src/llm\_prompts/config/projects.py                                      |       57 |        1 |     98% |        48 |
-| src/llm\_prompts/config/settings.py                                      |      115 |        1 |     99% |       625 |
+| src/llm\_prompts/config/settings.py                                      |      114 |        1 |     99% |       622 |
 | src/llm\_prompts/config/settings\_app.py                                 |      539 |       32 |     94% |75, 105, 137-140, 150-151, 467-469, 548, 606, 610, 645, 680, 717, 724-725, 737, 746, 749, 763, 787-791, 795, 798, 821, 831-832 |
 | src/llm\_prompts/config/tool\_settings.py                                |      242 |        4 |     98% |89, 160, 213, 319 |
 | src/llm\_prompts/config/values/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
@@ -307,16 +307,15 @@
 | src/llm\_prompts/install/when/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/when/conditions.py                              |       13 |        0 |    100% |           |
 | src/llm\_prompts/issues/\_\_init\_\_.py                                  |        0 |        0 |    100% |           |
-| src/llm\_prompts/issues/cli.py                                           |       81 |        3 |     96% |72, 80, 84 |
-| src/llm\_prompts/issues/fields.py                                        |      154 |        2 |     99% |  305, 403 |
-| src/llm\_prompts/issues/guard.py                                         |       36 |        2 |     94% |     56-57 |
+| src/llm\_prompts/issues/cli.py                                           |       93 |        3 |     97% |86, 96, 100 |
+| src/llm\_prompts/issues/fields.py                                        |      157 |        4 |     97% |178-181, 317, 415 |
+| src/llm\_prompts/issues/guard.py                                         |       37 |        2 |     95% |     57-58 |
 | src/llm\_prompts/issues/parser.py                                        |       36 |        0 |    100% |           |
 | src/llm\_prompts/issues/remote/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/issues/remote/batch.py                                  |      152 |       12 |     92% |105, 115-116, 145, 189-190, 225-230 |
 | src/llm\_prompts/issues/remote/values.py                                 |       34 |        1 |     97% |        60 |
 | src/llm\_prompts/issues/remote/writes.py                                 |       14 |        0 |    100% |           |
 | src/llm\_prompts/issues/score.py                                         |      127 |        0 |    100% |           |
-| src/llm\_prompts/issues/settings.py                                      |        2 |        0 |    100% |           |
 | src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
 | src/llm\_prompts/pi/afk.py                                               |       36 |        7 |     81% |21, 29-30, 41-42, 44-45 |
@@ -541,7 +540,7 @@
 | tests/install/when/test\_load\_when\_any.py                              |       26 |        0 |    100% |           |
 | tests/issues/test\_batch.py                                              |      131 |        0 |    100% |           |
 | tests/issues/test\_fields.py                                             |      138 |        0 |    100% |           |
-| tests/issues/test\_issue\_cli.py                                         |       80 |        0 |    100% |           |
+| tests/issues/test\_issue\_cli.py                                         |      102 |        1 |     99% |       209 |
 | tests/issues/test\_raw\_issue\_guard.py                                  |       21 |        0 |    100% |           |
 | tests/issues/test\_rules\_copies.py                                      |       12 |        0 |    100% |           |
 | tests/issues/test\_score.py                                              |       85 |        0 |    100% |           |
@@ -703,7 +702,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **68324** | **1685** | **98%** |           |
+| **TOTAL**                                                                | **68359** | **1688** | **98%** |           |
 
 
 ## Setup coverage badge
