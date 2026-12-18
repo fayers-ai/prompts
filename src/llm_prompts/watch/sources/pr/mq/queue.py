@@ -9,16 +9,25 @@ IDLE_SECONDS = 86400
 FAILED = frozenset({"failure", "timed_out", "startup_failure"})
 
 
-def queue_failed(runs: list[dict[str, Any]], number: int) -> bool:
+def queue_failed(runs: list[dict[str, Any]], number: int, since: str = "") -> bool:
     """Tell whether the newest merge-group branch has a failed workflow.
+
+    Only runs created at or after `since`, the latest enqueue time, count.
 
     Returns:
         True when the latest run of any workflow on it failed.
     """
     own = sorted(
-        (run for run in runs if f"/pr-{number}-" in (run.get("head_branch") or "")),
+        (
+            run
+            for run in runs
+            if f"/pr-{number}-" in (run.get("head_branch") or "")
+            and run["created_at"] >= since
+        ),
         key=itemgetter("created_at"),
     )
+    if not own:
+        return False
     latest = {
         run["name"]: run for run in own if run["head_branch"] == own[-1]["head_branch"]
     }

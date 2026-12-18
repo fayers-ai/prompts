@@ -561,6 +561,7 @@ class GithubPrSource(CachedRest):
                         "workflow_runs",
                     ),
                     self._number,
+                    queue_events[-1].get("created_at") or "",
                 )
             ).lower(),
             "idle": str(
