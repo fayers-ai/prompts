@@ -27,6 +27,26 @@ const run = (command: string, args: string[], cwd: string, signal?: AbortSignal,
 	});
 
 const git = (cwd: string, ...args: string[]) => run("git", args, cwd);
+const CONFIG_LOCKED = /could not lock config file/;
+const CONFIG_TRIES = 5;
+const CONFIG_DELAY_MS = 100;
+
+/** Runs a git command that writes `.git/config`, retrying with a doubling delay while another process holds the config lock. */
+async function gitConfig(cwd: string, ...args: string[]): Promise<Ran> {
+	let ran = await git(cwd, ...args);
+	for (let n = 1, delay = CONFIG_DELAY_MS; n < CONFIG_TRIES && ran.code && CONFIG_LOCKED.test(ran.out); n++, delay *= 2) {
+		await new Promise((resolve) => setTimeout(resolve, delay));
+		ran = await git(cwd, ...args);
+	}
+	return ran;
+}
+
+/** `gitConfig`, failing with the git output on a nonzero exit. */
+async function gitConfigOut(cwd: string, ...args: string[]): Promise<void> {
+	const { code, out } = await gitConfig(cwd, ...args);
+	if (code) throw new Error(`git ${args.join(" ")} failed: ${out.trim()}`);
+}
+
 const upstream = (repo: string) => upstreamOf((cwd, args) => git(cwd, ...args), repo);
 
 /** A short key naming a repository by its directory name and path. */
@@ -61,7 +81,7 @@ async function backUp(repo: string, branch: string): Promise<string> {
 	let backup = `${branch}-backup`;
 	for (let n = 2; await gitOut(repo, "for-each-ref", "--count=1", `refs/heads/${backup}`); n++) backup = `${branch}-backup-${n}`;
 	await gitOut(repo, "branch", "-m", branch, backup);
-	await git(repo, "branch", "--unset-upstream", backup);
+	await gitConfig(repo, "branch", "--unset-upstream", backup);
 	return backup;
 }
 
@@ -101,7 +121,7 @@ async function addBranchWorktree(repo: string, dir: string, branch: string, from
 	const added = made?.code ? made : await git(repo, "worktree", "add", ...(made ? [dir, branch] : ["-B", branch, dir, from]));
 	if (added.code && made?.code === 0) await git(repo, "update-ref", "-d", `refs/heads/${branch}`, `${from}^{commit}`);
 	if (added.code) throw new Error(`${added.out.trim()}${backup ? `; the local branch ${branch} is kept as ${backup}` : ""}`);
-	if (own) for (const [key, value] of [["remote", PUSH_REMOTE], ["merge", `refs/heads/${branch}`]]) await gitOut(repo, "config", `branch.${branch}.${key}`, value);
+	if (own) for (const [key, value] of [["remote", PUSH_REMOTE], ["merge", `refs/heads/${branch}`]]) await gitConfigOut(repo, "config", `branch.${branch}.${key}`, value);
 	return backup;
 }
 
@@ -244,16 +264,18 @@ export async function restoreWorktree(tree: Worktree, root?: string): Promise<vo
 	const pushedRef = tree.pushedRef && (await resolves(tree.pushedRef)) ? tree.pushedRef : undefined;
 	const remote = `refs/remotes/${pushedRef ?? `${PUSH_REMOTE}/${tree.branch}`}`;
 	const fromRemote = tree.own && (pushedRef !== undefined || (await resolves(`${PUSH_REMOTE}/${tree.branch}`)));
-	if (await hasLocal(tree.repo, tree.branch)) {
-		await refuseHeld(tree.repo, tree.branch, root);
-		await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
-	}
-	else {
-		const exists = async (ref: string) => (await git(tree.repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`)).code === 0;
-		const from = fromRemote ? remote : (await exists(tree.base)) ? tree.base : tree.start && (await exists(tree.start)) ? tree.start : await upstream(tree.repo);
-		await addBranchWorktree(tree.repo, tree.path, tree.branch, from, Boolean(tree.own), root);
-	}
-	if (fromRemote && pushedRef) await gitOut(tree.repo, "config", `branch.${tree.branch}.merge`, `refs/heads/${pushedRef.slice(PUSH_REMOTE.length + 1)}`);
+	await oneAtATime(tree.repo, async () => {
+		if (await hasLocal(tree.repo, tree.branch)) {
+			await refuseHeld(tree.repo, tree.branch, root);
+			await gitOut(tree.repo, "worktree", "add", tree.path, tree.branch);
+		}
+		else {
+			const exists = async (ref: string) => (await git(tree.repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`)).code === 0;
+			const from = fromRemote ? remote : (await exists(tree.base)) ? tree.base : tree.start && (await exists(tree.start)) ? tree.start : await upstream(tree.repo);
+			await addBranchWorktree(tree.repo, tree.path, tree.branch, from, Boolean(tree.own), root);
+		}
+		if (fromRemote && pushedRef) await gitConfigOut(tree.repo, "config", `branch.${tree.branch}.merge`, `refs/heads/${pushedRef.slice(PUSH_REMOTE.length + 1)}`);
+	});
 }
 
 /** The worktree a continued run works in: the kept one, or a new one when it is gone. A fork that landed by a push continues from `resumeFromTip`. */
