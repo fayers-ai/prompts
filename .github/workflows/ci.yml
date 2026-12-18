@@ -155,7 +155,6 @@ jobs:
           ANNOTATE_MISSING_LINES: true
 
   upgrade-smoke:
-    if: github.event_name != 'push'
     permissions:
       contents: read
       actions: read
