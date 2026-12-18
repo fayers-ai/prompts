@@ -16,6 +16,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fai_core import Frontend, FrontendCapability
 from fai_core.definitions.ai.frontends.pi import Pi
 from conftest import FakeSubprocess, run_capturing_exit
 
@@ -2753,6 +2754,46 @@ class TestShippedCodingShellRule:
             lines = render_template(str(self.RULE), str(vars_file), target).splitlines()
 
         assert expected in lines
+
+
+class TestCodingShellProcessLines:
+    RULE = TestShippedCodingShellRule.RULE
+    LINE = "A `process` regex pattern is a JavaScript RegExp"
+
+    def _render(self, tmp_path: Path, target: str, agent: str | None = None) -> str:
+        vars_file = tmp_path / "vars.json"
+        vars_file.write_text(json.dumps({"AGENT": agent or target}), encoding="utf-8")
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch.object(Path, "home", return_value=tmp_path),
+        ):
+            return render_template(str(self.RULE), str(vars_file), target)
+
+    def test_the_process_lines_follow_the_background_process_capability(
+        self, tmp_path: Path
+    ) -> None:
+        # A frontend with the capability but no role bundles still gets the lines.
+        class Fake(Frontend):
+            name = "fake"
+            capabilities = frozenset({FrontendCapability.PROCESS_TOOL})
+
+        with patch("llm_prompts.frontends.get", return_value=Fake):
+            output = self._render(tmp_path, Pi.name, "fake")
+
+        assert self.LINE in output
+        assert "Run a long command through `process`" in output
+
+    def test_a_frontend_without_the_capability_gets_no_process_lines(
+        self, tmp_path: Path
+    ) -> None:
+        class Fake(Frontend):
+            name = "fake"
+            capabilities = frozenset[FrontendCapability]()
+
+        with patch("llm_prompts.frontends.get", return_value=Fake):
+            output = self._render(tmp_path, Pi.name, "fake")
+
+        assert self.LINE not in output
 
 
 class TestGetSourceForManagedFile:

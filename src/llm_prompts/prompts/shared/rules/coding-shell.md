@@ -27,7 +27,7 @@ roles: lead, reasoner, worker, surveyor, reviewer
 - MUST NOT run a fixed `sleep` or poll in a loop{% if has(FrontendCapability.ROLE_BUNDLES) %}, except a short-backoff retry loop of an MCP call inside one codemode
   script{% else %}, except the one background delegate timer `delegation.md` requires{% endif %}.{% if AGENT == "claude-code" and
   env_set("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE") %} MAY run a short-backoff retry loop of an MCP call inside one `REPL` script.{% endif +%}
-{% if has(FrontendCapability.ROLE_BUNDLES) %}
+{% if has(FrontendCapability.PROCESS_TOOL) %}
   Run a long command through `process` per the rule below, else in the foreground with an explicit `timeout`.
 {% elif AGENT == "claude-code" %}
   Run a long command with Bash `run_in_background` where other work remains, else in the foreground with an explicit `timeout`.
@@ -37,7 +37,7 @@ roles: lead, reasoner, worker, surveyor, reviewer
 - To wait for an external event (PR, CI or command output), a lead MUST run `fai-prompts watch` per the `lead` skill's `watch.md`, read before the first watch, not a `sleep` poll.
   MUST NOT use `gh pr checks --watch` or loop `gh pr view`/`gh pr list`.
 - A delegate MUST NOT wait on an external event (PR, CI, review, merge). It replies at once, handing the wait back to the lead with the PR and what it waits on.
-{% if has(FrontendCapability.ROLE_BUNDLES) %}
+{% if has(FrontendCapability.PROCESS_TOOL) %}
 - To run a long command (server, watcher, long build) in the background while you keep working, SHOULD use the `process` tool, not a blocking `bash`.
   A test or build run over a minute, except the full-suite gate, MUST go through `process` where other work remains.
 - A `process` regex pattern is a JavaScript RegExp with no flags, so MUST NOT start with `(?i)`. Use classes such as `[Ee]rror`.
