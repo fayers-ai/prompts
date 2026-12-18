@@ -53,6 +53,7 @@ describe("checkpoint rewind cost", () => {
 	test("a rewind that costs more in cache writes than it saves fails with its costs, unless forced", async () => {
 		assert.equal((await rewind(branch(30_000, 1))).details.target, "m1");
 		await assert.rejects(rewind(branch(30_000, 10)), /costs more than it saves: it writes ~30K tokens .*cache before the target has lapsed.*force: true/);
+		await assert.rejects(rewind(branch(30_000, 10)), /same summary.*summary is still usable/s);
 		assert.equal((await rewind(branch(30_000, 10), true)).details.target, "m1");
 		await assert.rejects(rewind(branch(30_000, 1, 20)), /cache before the target has lapsed/, "kept messages push the target past the provider's lookback");
 	});

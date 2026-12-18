@@ -16,6 +16,7 @@
 ## Checkpoint rewind
 - SHOULD NOT `checkpoint rewind` a small context, such as a one- or two-step task. SHOULD `checkpoint rewind` once the context is large,
   after a finished detour (investigation, debug loop, exploratory calls) once only its conclusion matters, and after large raw outputs (logs, diffs, dumps) already acted on
+- Before writing a long rewind summary, SHOULD estimate the cost: rewind only when the folded region is large. A refused rewind can be resent unchanged with `force: true`
 - MUST NOT `checkpoint rewind` or `compact_now` when the task is within about two calls of done, such as a final reply, a push or a last check. The summary costs more than the few requests left save
 - Before compacting, MUST try a rewind first. Compact only when a rewind can't free enough (most of the context is old history)
 - MUST NOT rewind over raw detail that later steps still need
