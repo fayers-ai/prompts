@@ -395,6 +395,17 @@ describe("work", () => {
 			assert.match(await work({ action: "done", key: "a" }), /^done a\./);
 		});
 
+		test("done re-reads only the linked PRs of its own ask", async () => {
+			const { work } = await load();
+			report(prLine("o/r#12", { ci: "pass" }), prLine("o/r#13", { ci: "pass" }));
+			await work({ action: "add", key: "a", text: "fix a", ref: "o/r#12", kind: "pr" });
+			await work({ action: "add", key: "b", text: "fix b", ref: "o/r#13", kind: "pr" });
+			fs.writeFileSync(lines, `${prLine("o/r#12", merged)}\n${prLine("o/r#13", { ci: "pass" })}\n`);
+			fs.writeFileSync(calls, "");
+			assert.match(await work({ action: "done", key: "a" }), /^done a\./);
+			assert.deepEqual(fs.readFileSync(calls, "utf8").split("\n").filter((line) => line.includes("o/r#13")), []);
+		});
+
 		test("link and add refuse a PR that does not exist and name a similarly named repo of the owner, and link one GitHub cannot be read as unverified", async () => {
 			const { work } = await load();
 			report(prLine("o/r#7", {}));
