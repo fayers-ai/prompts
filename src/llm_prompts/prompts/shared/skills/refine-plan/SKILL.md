@@ -56,7 +56,7 @@ The script rejects scores >= 7 without evidence. MUST present the full output to
 
 ## 3. Validate evidence
 
-MUST launch a validation {% if AGENT == "pi" %}cold worker (`fork` with `model`){% else %}subagent via `{{TOOL_AGENT}}`{% endif %} with ONLY the evidence strings and scores.
+MUST launch a validation {% if AGENT == "pi" %}cold worker (`fork` with `agent`){% else %}subagent via `{{TOOL_AGENT}}`{% endif %} with ONLY the evidence strings and scores.
 Without the {{TOOL_AGENT}} tool (e.g. a delegate), MUST instead return the script's JSON input with the plan and state the validator has not run.
 The lead MUST run this step on it before presenting the plan. The delegate MUST NOT implement until the lead validates.
 
