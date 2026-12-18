@@ -99,14 +99,21 @@ def _list_line(
     return f"{entry.branch}  {'ready' if entry.ready else 'local only'}  {pr}  {detail}"
 
 
-def list_targets(targets: Sequence[Target]) -> int:
-    """Print every recorded worktree from the record and local git, with no network calls."""
+def load_recorded() -> list[WorktreeEntry] | None:
+    """Load the worktree record, or print why it cannot be read and return ``None``."""
     path = worktrees.record_path()
     try:
         with worktrees.locked(path):
-            entries = worktrees.load_entries(path)
+            return worktrees.load_entries(path)
     except (worktrees.LockHeld, worktrees.CorruptRecord) as error:
         print(error)
+        return None
+
+
+def list_targets(targets: Sequence[Target]) -> int:
+    """Print every recorded worktree from the record and local git, with no network calls."""
+    entries = load_recorded()
+    if entries is None:
         return 1
     _refs_moved()
     status = 0
