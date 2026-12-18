@@ -20,8 +20,17 @@ from . import api as github_api
 if TYPE_CHECKING:
     from pathlib import Path
 
-GIT = shutil.which("git") or "git"
-GH = shutil.which("gh") or "gh"
+
+def _git() -> str:
+    """Return the git on the current PATH, read per call."""
+    return shutil.which("git") or "git"
+
+
+def _gh() -> str:
+    """Return the gh on the current PATH, read per call."""
+    return shutil.which("gh") or "gh"
+
+
 LOCAL_REVIEW = {
     "state": "success",
     "context": "local-review",
@@ -34,7 +43,7 @@ def _fetch(repo: Path, url: str, ref: str) -> str:
     try:
         for args in (["fetch", "-q", url, ref], ["rev-parse", "FETCH_HEAD"]):
             sha = subprocess.run(
-                [GIT, "-C", str(repo), *args],
+                [_git(), "-C", str(repo), *args],
                 capture_output=True,
                 text=True,
                 check=True,
@@ -176,7 +185,7 @@ def _request_threads_recheck(slug: str) -> None:
     try:
         subprocess.run(
             [
-                GH,
+                _gh(),
                 "api",
                 f"repos/{slug}/dispatches",
                 "-f",

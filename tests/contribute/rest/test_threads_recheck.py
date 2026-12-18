@@ -9,7 +9,7 @@ from llm_prompts.github import ready_wait
 from llm_prompts.watch.core.source import WatchError
 
 DISPATCH = [
-    ready_wait.GH,
+    ready_wait._gh(),
     "api",
     "repos/octo/widgets/dispatches",
     "-f",

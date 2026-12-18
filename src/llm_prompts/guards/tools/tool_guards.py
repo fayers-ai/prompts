@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
-import tempfile
 from typing import TYPE_CHECKING, Any, cast
 
 from cline_hooks.core.parameters import (
@@ -16,6 +15,8 @@ from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool, PluginScop
 from cline_hooks.handlers.commands import contains_comment, extract_replacement_blocks
 from cline_hooks.handlers.context.git_context import get_dirty_count
 from cline_hooks.handlers.guards.ai_tells import ai_tell_message, find_ai_tells
+
+from llm_prompts.guards.tmp.dir import current_temp_dir
 
 if TYPE_CHECKING:
     import logging
@@ -40,9 +41,13 @@ _BINARY_EXTENSIONS = frozenset(
         ".zip",
     }
 )
-_SCRATCH_DIR = Path(tempfile.gettempdir()).resolve()
 _EMOJI_THRESHOLD = 0x7F
 _PROSE_EXTENSIONS = frozenset({".md", ".mdc", ".rst", ".txt"})
+
+
+def _scratch_dir() -> Path:
+    """Return the temp directory of the current environment, read per call."""
+    return current_temp_dir().resolve()
 
 
 def _starts_with_emoji(text: str) -> bool:
@@ -135,7 +140,7 @@ def _read_guard(
         return None
     path = Path(params.path)
     try:
-        if path.resolve().is_relative_to(_SCRATCH_DIR) or _is_binary_file(path):
+        if path.resolve().is_relative_to(_scratch_dir()) or _is_binary_file(path):
             return None
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:

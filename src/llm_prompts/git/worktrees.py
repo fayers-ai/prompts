@@ -17,7 +17,12 @@ from typing import Any, NamedTuple
 from .. import home
 from ..common.jsonfile import write_json_atomic
 
-GIT = shutil.which("git") or "git"
+
+def _git() -> str:
+    """Return the git on the current PATH, read per call."""
+    return shutil.which("git") or "git"
+
+
 RECORD_ENV = "LLM_PROMPTS_CONTRIBUTE_RECORD"
 _LOCK_POLL_SECONDS = 1
 
@@ -208,7 +213,7 @@ def locked(path: Path, wait: float = 0) -> Iterator[None]:
 def _git_paths(path: Path, *flags: str) -> list[Path] | None:
     """Return the absolute paths ``git rev-parse`` prints for ``flags`` in ``path``, or None when ``path`` is no git checkout."""
     done = subprocess.run(
-        [GIT, "-C", str(path), "rev-parse", "--path-format=absolute", *flags],
+        [_git(), "-C", str(path), "rev-parse", "--path-format=absolute", *flags],
         capture_output=True,
         text=True,
         check=False,

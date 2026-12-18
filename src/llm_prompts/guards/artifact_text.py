@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
-import tempfile
 from typing import TYPE_CHECKING, cast
 
 from cline_hooks.core.plugin import HookResult
@@ -17,6 +16,7 @@ from .comments.prefix import comment_prefix
 from .commit_guard import _parse
 from .gate import GatePlugin, guards_active
 from .shell.nodes import HEREDOC_BODY
+from .tmp.dir import current_temp_dir
 
 if TYPE_CHECKING:
     import logging
@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 BLOCKING_CHECKS = ("banned-word", "non-ascii", "semicolon")
 _STDIN = "-"
 _TEXT, _FILE = "text", "file"
-SHARED_TEMP_DIRS = {Path("/tmp"), Path(tempfile.gettempdir())}
 FIXED_TEXT_STEMS = (
     "body",
     "msg",
@@ -114,12 +113,17 @@ def _heredoc_bodies(line: str) -> list[str]:
     ]
 
 
+def _shared_temp_dirs() -> set[Path]:
+    """Return the shared temp dirs of the current environment, read per call."""
+    return {Path("/tmp"), current_temp_dir()}
+
+
 def _shared_temp_name(cwd: str, name: str) -> bool:
     """Return whether the file sits directly in a shared temp dir under a fixed name that another agent may also write."""
     path = Path(cwd) / name
     return (
         not {"$", "`"} & set(name)
-        and path.parent in SHARED_TEMP_DIRS
+        and path.parent in _shared_temp_dirs()
         and _FIXED_TEXT_NAME.fullmatch(path.name) is not None
     )
 
