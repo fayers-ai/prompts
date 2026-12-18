@@ -228,6 +228,17 @@ describe("a writer that starts its own branch without a base", () => {
 		});
 	});
 
+	describe("in an own repo with the default own_base", () => {
+		useEnv(() => ({ PI_CODING_AGENT_DIR: forksAgentDir({ ownRepos: ["*"] }) }));
+
+		test("starts from the local branch, with its unpushed commits", async () => {
+			const repo = originRepo("nobase-ownrepo");
+			const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-nobase-ownrepo", { branch: "feature/nobase-ownrepo" });
+			assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "HEAD"));
+			assert.equal(fs.existsSync(path.join(tree.path, "local.txt")), true);
+		});
+	});
+
 	test("a resumed writer moves to an existing PR branch and pushes it", async () => {
 		const repo = originRepo("move");
 		git(repo, "push", "-q", "origin", "HEAD:feature/pr");
