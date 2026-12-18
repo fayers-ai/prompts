@@ -1275,7 +1275,6 @@ def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
     assert set(properties) == {
         *("role", "model_tier", "fork_mode", "calls", "cost", "cost_per_call"),
         *("context_avg", "context_peak", "cache_read_share", "compactions", "wall_s"),
-        *("inference_s", "command_wait_s", "user_wait_s"),
         *TRACKED_TOOLS,
         *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
@@ -1286,8 +1285,6 @@ def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
     assert (properties["cost_per_call"], properties["context_avg"]) == (0.125, 10000)
     assert (properties["context_peak"], properties["cache_read_share"]) == (16000, 0.75)
     assert (properties["compactions"], properties["wall_s"]) == (1, 90.5)
-    waits = ("inference_s", "command_wait_s", "user_wait_s")
-    assert [properties[k] for k in waits] == [40.0, 30.0, 15.0]
     for tool in TRACKED_TOOLS:
         assert set(properties[tool]) == VERSION_KEYS
     assert "acme" not in json.dumps(properties)

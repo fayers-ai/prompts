@@ -94,11 +94,6 @@ _SESSION_START_SOURCES = {
 
 
 SESSION_START_ENV = "LLM_PROMPTS_SESSION_START_MS"
-_WAITS = {
-    "inference": "inferenceMs",
-    "command_wait": "commandMs",
-    "user_wait": "userMs",
-}
 
 
 def _workflow_event(event: str, properties: dict[str, Any]) -> dict[str, Any]:
@@ -158,7 +153,6 @@ def _session_properties(stats: dict[str, Any]) -> dict[str, Any]:
     cost = float(stats["cost"])
     context = int(stats["context"])
     wall_ms = float(stats["wallMs"])
-    waits = {name: float(stats.get(key, 0)) for name, key in _WAITS.items()}
     return {
         **({"$session_id": sid} if (sid := stats.get("sessionId")) else {}),
         **_role_and_tier(stats["role"], str(stats["model"])),
@@ -175,7 +169,6 @@ def _session_properties(stats: dict[str, Any]) -> dict[str, Any]:
         else None,
         "compactions": int(stats["compactions"]),
         "wall_s": round(wall_ms / 1000, 1),
-        **{f"{name}_s": round(ms / 1000, 1) for name, ms in waits.items()},
     }
 
 
