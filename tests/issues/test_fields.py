@@ -415,3 +415,18 @@ def test_create_issue_sends_issue_fields_type_and_labels(
         {"fieldId": "f-lines", "numberValue": 50},
         {"fieldId": "f-effort", "singleSelectOptionId": "opt-Low"},
     ]
+
+
+def test_issue_rules_list_issues_with_org_fields() -> None:
+    from pathlib import Path
+
+    import llm_prompts
+
+    path = (
+        Path(llm_prompts.__file__).parent
+        / "prompts/shared/skills/llm-prompts/issue-rules.md"
+    )
+    text = path.read_text()
+    assert "issueFieldValues" in text
+    assert '"Priority"' in text
+    assert '"Effort"' in text
