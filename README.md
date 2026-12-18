@@ -121,7 +121,7 @@
 | src/llm\_prompts/git/fetch/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch/lock.py                                       |       53 |        2 |     96% |    34, 59 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
 | src/llm\_prompts/git/main\_sync.py                                       |      557 |       15 |     97% |264, 322-323, 335, 379-380, 501-502, 587, 729-730, 907, 956-957, 1114 |
 | src/llm\_prompts/git/network.py                                          |       72 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -341,7 +341,7 @@
 | src/llm\_prompts/prompts/shared/skills/git-usage/check\_repos.py         |       67 |       12 |     82% |44-45, 47, 66, 76-78, 98-99, 127-128, 162 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/inspect\_range.py       |       57 |        3 |     95% |62-63, 109 |
 | src/llm\_prompts/prompts/shared/skills/git-usage/rewrite\_range.py       |       90 |        3 |     97% |64, 67, 204 |
-| src/llm\_prompts/prompts/shared/skills/pr-review/filter\_findings.py     |      100 |        3 |     97% |53-54, 148 |
+| src/llm\_prompts/prompts/shared/skills/pr-review/filter\_findings.py     |      133 |        5 |     96% |54-55, 110, 140, 198 |
 | src/llm\_prompts/prompts/shared/skills/retrospective/extract\_signals.py |      386 |       27 |     93% |64, 155, 166, 174, 178, 180, 189, 288-289, 297, 299, 361-370, 379-380, 470, 501, 512, 515, 524, 612, 630-631, 749, 769-770, 845 |
 | src/llm\_prompts/prompts/shared/skills/session-start/checklist.py        |       74 |        2 |     97% |   79, 148 |
 | src/llm\_prompts/prompts/shared/skills/tidy-code/check\_reduction.py     |       42 |        1 |     98% |       100 |
@@ -604,7 +604,7 @@
 | tests/test\_e2e\_git.py                                                  |      486 |        0 |    100% |           |
 | tests/test\_ev\_gate.py                                                  |      390 |        0 |    100% |           |
 | tests/test\_extension\_factories.py                                      |       29 |        0 |    100% |           |
-| tests/test\_filter\_findings\_script.py                                  |      121 |        0 |    100% |           |
+| tests/test\_filter\_findings\_script.py                                  |      166 |        0 |    100% |           |
 | tests/test\_focus.py                                                     |     1059 |        1 |     99% |        32 |
 | tests/test\_fork\_limits.py                                              |      141 |        0 |    100% |           |
 | tests/test\_frontends.py                                                 |       27 |        0 |    100% |           |
@@ -702,7 +702,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **68380** | **1692** | **98%** |           |
+| **TOTAL**                                                                | **68458** | **1692** | **98%** |           |
 
 
 ## Setup coverage badge
