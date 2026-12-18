@@ -4,13 +4,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   merge_group:
-  push:
-    branches:
-      - main
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   tested-tree:
@@ -22,23 +19,13 @@ jobs:
       pull-requests: read
     outputs:
       same: ${{ steps.compare.outputs.same }}
-      tree: ${{ steps.compare.outputs.tree }}
-      coverage-run: ${{ steps.tested-coverage.outputs.run-id }}
     steps:
       - id: compare
         uses: fayers-ai/ci/.github/actions/tested-tree@main
-      - id: tested-coverage
-        if: github.event_name == 'push' && steps.compare.outputs.same == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COVERAGE_ARTIFACT: coverage-${{ steps.compare.outputs.tree }}
-        run: |
-          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$COVERAGE_ARTIFACT" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')"
-          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
 
   checks:
     needs: tested-tree
-    if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true') && needs.tested-tree.outputs.coverage-run == ''
+    if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -52,7 +39,6 @@ jobs:
       - run: just ci-checks
       - uses: fayers-ai/ci/.github/actions/repo-refs@main
       - id: pi-pins
-        if: github.event_name != 'push'
         run: |
           if git diff --quiet HEAD^1 HEAD -- src/llm_prompts/prompts/pi/settings.json .github/scripts/check-pi-pins.js package.json; then
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -82,7 +68,7 @@ jobs:
 
   pytest:
     needs: tested-tree
-    if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true') && needs.tested-tree.outputs.coverage-run == ''
+    if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -112,9 +98,6 @@ jobs:
       actions: read
       pull-requests: write
       contents: write
-    env:
-      COVERAGE_ARTIFACT: coverage-${{ needs.tested-tree.outputs.tree }}
-      COVERAGE_RUN: ${{ needs.tested-tree.outputs.coverage-run }}
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
@@ -123,30 +106,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - if: env.COVERAGE_RUN != ''
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ env.COVERAGE_ARTIFACT }}
-          run-id: ${{ env.COVERAGE_RUN }}
-          github-token: ${{ github.token }}
-      - if: env.COVERAGE_RUN == ''
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
           pattern: coverage-shard-*
           path: coverage-shards
-      - if: env.COVERAGE_RUN == ''
-        uses: fayers-ai/ci/.github/actions/setup@main
-      - if: env.COVERAGE_RUN == ''
-        run: |
+      - uses: fayers-ai/ci/.github/actions/setup@main
+      - run: |
           for shard in coverage-shards/*/; do mv "$shard.coverage" ".coverage.${shard//[^0-9]/}"; done
           uv run coverage combine
-      - if: env.COVERAGE_RUN == '' && needs.tested-tree.outputs.tree != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.COVERAGE_ARTIFACT }}
-          path: .coverage
-          include-hidden-files: true
-          if-no-files-found: error
       - if: github.event_name != 'merge_group'
         continue-on-error: true
         uses: py-cov-action/python-coverage-comment-action@v4.7
@@ -180,7 +147,6 @@ jobs:
         .github/actions/**
 
   uat-pi:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -193,7 +159,6 @@ jobs:
       - run: just uat-pi
 
   uat-opencode:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -206,7 +171,6 @@ jobs:
       - run: just uat-opencode
 
   uat-claude:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -219,7 +183,6 @@ jobs:
       - run: just uat-claude
 
   uat-codex:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -232,7 +195,6 @@ jobs:
       - run: just uat-codex
 
   uat-antigravity:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
