@@ -341,6 +341,18 @@ describe("work", () => {
 			assert.match(await work({ action: "list" }), /doing a: fix a\n {2}\[o\/r#12\]\([^)]*\) ci-pass\n {2}TICKET-123/);
 		});
 
+		test("the stale note offers only actions that work for an ask with an open PR", async () => {
+			const { ext, work, ctx } = await load();
+			await ext.fire("session_start", { reason: "startup" }, ctx);
+			report(prLine("o/r#12", { ci: "pass" }));
+			await work({ action: "add", key: "a", text: "fix a" });
+			await work({ action: "link", key: "a", ref: "o/r#12", kind: "pr" });
+			const note = (await ext.fire("before_agent_start", { prompt: "one" }, ctx))?.message.content;
+			assert.match(note, /Stale asks.*a \(/);
+			assert.match(note, /`work wait a on pr`/);
+			assert.doesNotMatch(note, /`work done`/);
+		});
+
 		test("done is refused while a linked PR is open, and allowed once it is unlinked", async () => {
 			const { work } = await load();
 			report(prLine("o/r#12", { ci: "pass" }));
