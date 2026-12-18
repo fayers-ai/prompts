@@ -1,4 +1,4 @@
-// Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message or the context is past ceiling_tokens, and then the continue message quotes it. The continue message also lists the last reload, restart and directory change the session finished.
+// Adds the compact_now tool (it re-shows the last reply to the user after the compaction), which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message or the context is past ceiling_tokens, and then the continue message quotes it. The continue message also lists the last reload, restart and directory change the session finished.
 // The summary also gets a digest of the user and assistant text since the last compaction, capped at 4000 tokens.
 // A call refused for a missing reply is queued and runs when the run ends.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
@@ -12,6 +12,7 @@ import { COMPACT_FAILED, CONTINUE_PREFIX, INSTRUCTIONS_DESCRIPTION, LONG_SESSION
 import { withDigest } from "./pi-context/compact/digest.ts";
 import { firstOwnEntryId, isWarmFork, NOT_WARM } from "./pi-context/compact/inherited.ts";
 import { branchOf } from "./pi-context/branch.ts";
+import { sendOrHold } from "./pi-context/pause/index.ts";
 import { CONTINUE_TYPE, sendContinue } from "./pi-context/continue.ts";
 import { installedSetting, installedValue } from "./pi-context/installed.ts";
 import { CONTINUE_MESSAGE as RELOAD_CONTINUE } from "./llm-prompts/reload-now.ts";
@@ -90,11 +91,33 @@ const unansweredText = (entries: Entry[]) => {
 	return undefined;
 };
 
+/** customType of the visible copy of the session's last reply, sent after a compaction. */
+const LAST_REPLY_TYPE = "last-reply";
+
+/** The text of the last assistant message on the branch that has reply text, else undefined. */
+const lastReplyText = (entries: Entry[]) => {
+	for (let index = entries.length - 1; index >= 0; index--) {
+		const { message } = entries[index];
+		const text = message?.role === "assistant" ? textOf(message.content).trim() : "";
+		if (text) return text;
+	}
+	return undefined;
+};
+
+/** Shows the user the last reply on `branch` again, as the compaction leaves only a paraphrase of it. */
+const showLastReply = (pi: Pick<ExtensionAPI, "sendMessage">, branch: Entry[]) => {
+	const reply = lastReplyText(branch);
+	if (reply && !process.env.PI_CONTEXT_CHILD) sendOrHold(pi, { customType: LAST_REPLY_TYPE, content: reply, display: true }, { triggerTurn: false });
+};
+
 /** Compacts with pi's own summary, then sends the continue message, which quotes the user's last message when it has no reply yet. */
 export function compactAndContinue(pi: Pick<ExtensionAPI, "sendMessage">, ctx: ExtensionContext) {
 	const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 	ctx.compact({
-		onComplete: () => sendContinue(pi, continueMessage(unansweredText(branch)?.text, doneActions(branch))),
+		onComplete: () => {
+			showLastReply(pi, branch);
+			sendContinue(pi, continueMessage(unansweredText(branch)?.text, doneActions(branch)));
+		},
 		onError: (error) => sendContinue(pi, `${COMPACT_FAILED}${error.message}. Continue the task.`),
 	});
 }
@@ -186,12 +209,14 @@ export default function (pi: ExtensionAPI) {
 		pendingSummary = instructions;
 		pendingScope = scope;
 		notify(ctx, "Compaction started");
+		const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 		ctx.compact({
 			customInstructions: instructions,
 			onComplete: () => {
 				compacting = false;
 				whileLive(() => {
 					notify(ctx, "Compaction completed");
+					showLastReply(pi, branch);
 					sendContinue(pi, continueMessage(unanswered, done));
 				});
 			},

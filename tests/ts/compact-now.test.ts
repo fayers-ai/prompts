@@ -30,7 +30,7 @@ const beforeCompact = (ext: any, branchEntries: any[], firstKeptEntryId: string)
 
 useEnv({ PI_CONTEXT_CHILD: "" });
 
-const continueText = (ext: any) => String(ext.pi.sentMessages[0][0].content);
+const continueText = (ext: any) => String(ext.pi.sentMessages.find((sent: any[]) => sent[0].customType === "session-continue")[0].content);
 
 describe("compact_now", () => {
 	test("sends the continue message hidden from the user", async () => {
@@ -245,6 +245,17 @@ describe("compact_now", () => {
 		const over = await run(120_000);
 		assert.equal(over.terminated, true);
 		assert.match(over.text, /The user's last message has no reply yet\. Reply to it: "why\?"$/);
+	});
+
+	test("shows the last reply to the user word for word after the compaction", async () => {
+		const reply = "Here is the plan:\n1. fix it\n2. test it";
+		const branch = [user, said(reply, false), said("", true)];
+		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: any) => options.onComplete() } });
+		await ext.callTool("compact_now", { instructions: "summary" });
+		await ext.fire("turn_end", turnEnd);
+		const shown = ext.pi.sentMessages.filter((sent: any[]) => sent[0].display === true);
+		assert.equal(shown.length, 1);
+		assert.deepEqual(shown[0], [{ customType: "last-reply", content: reply, display: true }, { triggerTurn: false }]);
 	});
 
 	test("treats the continue messages that extensions send as the user as non-user turn starts", async () => {
