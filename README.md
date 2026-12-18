@@ -467,7 +467,7 @@
 | tests/defaults/test\_generic\_defaults.py                                |       38 |        1 |     97% |       106 |
 | tests/defaults/test\_no\_branch\_pins.py                                 |       10 |        0 |    100% |           |
 | tests/defaults/test\_no\_deprecated\_command.py                          |       37 |        2 |     95% |     56-57 |
-| tests/defaults/test\_no\_duplicate\_settings.py                          |       31 |        0 |    100% |           |
+| tests/defaults/test\_no\_duplicate\_settings.py                          |       34 |        0 |    100% |           |
 | tests/defaults/test\_settings\_defaults.py                               |       53 |        0 |    100% |           |
 | tests/docs/test\_prose.py                                                |       10 |        0 |    100% |           |
 | tests/engine/test\_dirs.py                                               |       31 |        0 |    100% |           |
@@ -702,7 +702,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **68458** | **1692** | **98%** |           |
+| **TOTAL**                                                                | **68461** | **1692** | **98%** |           |
 
 
 ## Setup coverage badge
