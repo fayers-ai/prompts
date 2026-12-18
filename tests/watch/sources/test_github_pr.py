@@ -103,6 +103,9 @@ class FakeGithub:
                 for i, run in enumerate(runs or [])
             ]
         }
+        self.bodies["repos/o/r/actions/runs?event=merge_group&per_page=100"] = {
+            "workflow_runs": []
+        }
         self.bodies["repos/o/r/commits/abc123/check-suites?per_page=100"] = {
             "check_suites": []
         }
