@@ -46,7 +46,7 @@ from llm_prompts.hooks.reinstall import (
 from llm_prompts.hooks.remedies import REAPPLY_INSTRUCTION
 from llm_prompts.size.guard import CHECKED_TARGETS, CheckResult, Violation
 from llm_prompts.size.limits import FINALS, NO_LAZY_CONTINUATIONS, RULE_BYTES
-from llm_prompts.tools import auto_update
+from llm_prompts.tools import auto_update, auto_update_result
 from llm_prompts.tools.setup import _UPDATE_INSTRUCTION, CHECK_ATTEMPTS, CHECK_TIMEOUT
 
 _UPDATE_COMMAND = ("fai-prompts", "update")
@@ -1386,6 +1386,50 @@ class TestUpdateCheckOnTaskStart:
         assert result.notes[-1] == _AUTO_UPDATE_STARTED
         assert "updating in the background" in result.user_notes[0].user_text
         assert "Only sessions already running need it" in _AUTO_UPDATE_STARTED
+
+    def test_the_session_that_starts_an_update_is_told_on_its_next_prompt(
+        self, tmp_path: Path, background: list[list[str]]
+    ) -> None:
+        plugin = AutoReinstallPlugin()
+        plugin._update_check_debouncer = _ReinstallDebouncer(
+            tmp_path / "update-stamp", interval_seconds=_UPDATE_CHECK_INTERVAL
+        )
+        messages = ["[pkg] update available:\n- did a thing", _UPDATE_INSTRUCTION]
+        with (
+            patch("llm_prompts.cli._collect_update_messages", return_value=messages),
+            patch("llm_prompts.tools.auto_update.start", return_value=("started", [])),
+        ):
+            started = plugin.on_hook("TaskStart", task_id="t1", workspace_roots=[])
+            assert plugin.on_hook("UserPromptSubmit", task_id="t1") is None
+            self._finish(background)
+            told = plugin.on_hook("UserPromptSubmit", task_id="t1")
+        assert started is None
+        assert told is not None
+        assert told.notes[-1] == _AUTO_UPDATE_STARTED
+        assert "updating in the background" in told.user_notes[0].user_text
+        assert plugin.on_hook("UserPromptSubmit", task_id="t1") is None
+
+    def test_the_session_that_started_an_update_hears_it_end_on_its_next_prompt(
+        self, tmp_path: Path, background: list[list[str]]
+    ) -> None:
+        plugin = AutoReinstallPlugin()
+        plugin._update_check_debouncer = _ReinstallDebouncer(
+            tmp_path / "update-stamp", interval_seconds=_UPDATE_CHECK_INTERVAL
+        )
+        with (
+            patch(
+                "llm_prompts.cli._collect_update_messages",
+                return_value=["[pkg] update available:\n- did a thing"],
+            ),
+            patch("llm_prompts.tools.auto_update.start", return_value=("started", [])),
+        ):
+            plugin.on_hook("TaskStart", task_id="t1", workspace_roots=[])
+            self._finish(background)
+        auto_update_result.record(None, "9.9.9")
+        plugin.on_hook("UserPromptSubmit", task_id="t1")
+        ended = plugin.on_hook("UserPromptSubmit", task_id="t1")
+        assert ended is not None
+        assert "finished (llm-prompts 9.9.9)" in ended.notes[0]
 
     def test_task_start_keeps_the_status_line_out_of_the_model_context_with_a_user_channel(
         self, tmp_path: Path, background: list[list[str]]

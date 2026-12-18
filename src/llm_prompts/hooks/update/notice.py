@@ -8,6 +8,7 @@ import fcntl
 import hashlib
 import json
 import os
+import time
 from typing import TYPE_CHECKING, Any
 
 from cline_hooks.core.plugin import (
@@ -18,6 +19,7 @@ from cline_hooks.core.plugin import (
 
 from llm_prompts import home
 from llm_prompts.common.jsonfile import write_json_atomic, write_text_atomic
+from llm_prompts.hooks.update.pending import PendingChecks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -56,15 +58,17 @@ def _latest(updates: list[dict[str, Any]]) -> int:
     return max((u["gen"] for u in updates), default=0)
 
 
+def _cached_notice() -> dict[str, Any]:
+    from llm_prompts.hooks.reinstall import _ReinstallDebouncer
+
+    return _ReinstallDebouncer()._cache()  # ruff: ignore[private-member-access]
+
+
 def _cached_versions() -> list[str]:
     """Return each cached update's header and changelog link, as a user sees them."""
-    from llm_prompts.hooks.reinstall import (
-        _UPDATE_LIST_HEADER,
-        _ReinstallDebouncer,
-        _shorten_for_user,
-    )
+    from llm_prompts.hooks.reinstall import _UPDATE_LIST_HEADER, _shorten_for_user
 
-    messages = _ReinstallDebouncer()._cache().get("messages", [])  # ruff: ignore[private-member-access]
+    messages = _cached_notice().get("messages", [])
     return [
         _shorten_for_user(m)
         for m in messages
@@ -94,6 +98,7 @@ def settle_changes(
             updates.append(
                 {
                     "gen": _latest(updates) + 1,
+                    "at": time.time(),
                     "versions": _cached_versions(),
                     "changes": {
                         target: {
@@ -138,6 +143,18 @@ def _describe(groups: dict[str, list[str]], frontend: str) -> str:
         f"loaded them: {'; '.join(parts)}. This session still uses the old ones. "
         + _advice(frontend)
     )
+
+
+def _seen_at_start(updates: list[dict[str, Any]], task_id: str) -> int:
+    """Return the generation a session starts on, before newer installs.
+
+    Only a session with a pending update check of its own can have started
+    before an install, so only that check's start time can mark one as unseen.
+    """
+    pending = PendingChecks().get(task_id)
+    since = pending[1] if pending else None
+    unseen = [u["gen"] for u in updates if since and u.get("at", 0) > since]
+    return min(unseen) - 1 if unseen else _latest(updates)
 
 
 def _mtime() -> int:
@@ -205,8 +222,9 @@ class InstalledUpdateNotice:
         with _locked(path):
             if source in _KEPT_SOURCES and _cursor(path) is not None:
                 return
-            mtime = _mtime()
-            _record(path, _latest(_updates()), mtime)
+            updates = _updates()
+            seen = _seen_at_start(updates, task_id)
+            _record(path, seen, _mtime() if seen == _latest(updates) else 0)
 
     def note(
         self, task_id: str, frontend_name: Callable[[], str]
@@ -233,6 +251,7 @@ class InstalledUpdateNotice:
     def forget(self, task_id: str) -> None:
         """Drop an ended session's record."""
         if task_id:
+            PendingChecks().drop(task_id)
             path = _seen_path(task_id)
             path.unlink(missing_ok=True)
             path.with_name(f"{path.name}.lock").unlink(missing_ok=True)

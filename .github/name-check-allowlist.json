@@ -136,5 +136,5 @@
   "tests/test_tool_settings.py": 3,
   "tests/test_uninstall.py": 28,
   "tests/update/test_old_layout.py": 2,
-  "tests/update/test_update_notice.py": 36
+  "tests/update/test_update_notice.py": 35
 }

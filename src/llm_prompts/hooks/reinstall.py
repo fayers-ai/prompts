@@ -38,7 +38,8 @@ from .remedies import (
 )
 from .session.implied_start import send_implied_session_start
 from .update.held import held_notes, hold_name
-from .update.notice import UpdateNoticeMixin
+from .update.notice import UpdateNoticeMixin, is_subagent
+from .update.pending import PendingChecks
 
 logger = logging.getLogger("hooks.llm-prompts")
 
@@ -339,7 +340,9 @@ class _ReinstallDebouncer:
             [m, m.source] if isinstance(m, UpdateCheckFailure) else m for m in messages
         ]
         self._notice_cache.write_text(
-            json.dumps({"fingerprint": fingerprint, "messages": entries}),
+            json.dumps(
+                {"fingerprint": fingerprint, "messages": entries, "at": time.time()}
+            ),
             encoding="utf-8",
         )
 
@@ -593,7 +596,6 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
         """
         from ..cli import _get_installed_version, _installed_fingerprint
         from ..common import telemetry
-        from ..tools import auto_update
         from ..tools.skills.commands import refresh_command_skills
 
         if agent_type or (refresh_command_skills(), _is_headless())[1]:
@@ -613,6 +615,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
             ):
                 try:
                     self._update_check_debouncer.refresh_in_background()
+                    PendingChecks().arm(task_id, fingerprint)
                 except OSError:
                     logger.warning("Failed to start the fai-prompts update check")
             elif source not in _DEBOUNCED_TASK_START_SOURCES:
@@ -629,6 +632,14 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 messages = []
             else:
                 self._update_check_debouncer.record_shown(task_id, messages)
+
+        return self._update_result(messages, fingerprint)
+
+    def _update_result(
+        self, messages: list[str], fingerprint: str, since: float | None = None
+    ) -> HookResult | None:
+        """Turn the cached update messages into notes, and watch for the end of an update they say started."""
+        from ..tools import auto_update
 
         outcome_prefixes = (
             "The automatic update stopped.",
@@ -650,7 +661,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 f"{outcome}\nAuto-update stays off until you run `fai-prompts update`, which shows why.",
             ]
         if _AUTO_UPDATE_STARTED in messages:
-            self._update_watch.arm()
+            self._update_watch.arm(since)
         if not messages:
             return None
         # Status lines the user alone can act on stay out of the model context where the user sees them.
@@ -673,6 +684,11 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 )
             ],
         )
+
+    def _pending_update_note(self, task_id: str) -> HookResult | None:
+        """Return the notes of the update check this session started, once it has cached them."""
+        claimed = PendingChecks().claim(task_id, self._update_check_debouncer)
+        return self._update_result(*claimed) if claimed else None
 
     def _handle_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
         """Run the hook with every event it sends tagged with its session's `$session_id`.
@@ -735,11 +751,17 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 )
             return self._gate_edit(kwargs)
 
+        if (
+            hook_name in ("UserPromptSubmit", "PostToolUse")
+            and not is_subagent(kwargs)
+            and (
+                told := self._pending_update_note(str(kwargs.get("task_id", "")))
+                or self._update_watch.result()
+            )
+        ):
+            return told
         if hook_name != "PostToolUse":
             return None
-
-        if ended := self._update_watch.result():
-            return ended
 
         if kwargs.get("tool_name") == CanonicalTool.SHELL:
             self._send_pr_opened(kwargs)
