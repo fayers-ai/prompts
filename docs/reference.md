@@ -214,12 +214,7 @@ comment_prefix_repos = ["github.com/my-org/*"]
 
 ### Issue priority score
 
-`issues.priority_score` lists the GitHub owners whose issues get a priority score. It defaults to empty, which turns the score off.
-
-```toml
-[issues]
-priority_score = ["my-org"]
-```
+Issues in a repo that a `work.own_repos` pattern matches get a priority score. A repo whose org has no Priority issue fields is skipped.
 
 The org needs a multi-select issue field `Priority flags` and a number field `Times seen`, next to the single-select field `Priority`. `Priority flags` takes the options in `llm_prompts/issues/score.py`, and `Priority` takes `Urgent`, `High`, `Medium` and `Low`. The commands fail with the missing field or option named.
 

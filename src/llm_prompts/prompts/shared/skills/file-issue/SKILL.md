@@ -26,7 +26,7 @@ description: File an issue in a repo's tracker, with or without the user's appro
   4. Link the parent as a sub-issue.
 
   Pass each node id as a literal `-f` field.
-- For an owner in the `issues.priority_score` setting, file with `fai-prompts issue create`, not `gh issue create`.
+- For a repo that a `work.own_repos` pattern matches, file with `fai-prompts issue create`, not `gh issue create`.
   Set the flags and Effort inputs (`--effort-flag` or `--no-effort-flags`, `--lines`).
   MUST get them by running `priority-tagger.md` on Haiku, else your smallest model, and `effort-tagger.md` on Haiku, else your smallest model, with `{title}` and `{body}` filled.
   Then skip `Set Priority` and `Set Effort`. The rules:

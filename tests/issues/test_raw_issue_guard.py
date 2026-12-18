@@ -1,4 +1,4 @@
-"""The shell guard that blocks raw issue creation for scored owners."""
+"""The shell guard that blocks raw issue creation for own repos."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.usefixtures("scored")
 def scored(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "llm_prompts.issues.guard.configured_list",
-        lambda _name: ["mine"],
+        lambda _name: ["github.com/mine/*"],
     )
     monkeypatch.setattr(gh_calls, "node_repo", lambda _id: "mine/prompts")
 

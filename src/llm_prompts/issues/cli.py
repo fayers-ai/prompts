@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from llm_prompts import names, telemetry_core
 from llm_prompts.config.settings import configured_list
+from llm_prompts.config.values.repos import is_own
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
 from llm_prompts.issues.remote import batch
@@ -18,7 +19,7 @@ from llm_prompts.tools.repos import OWNER
 if TYPE_CHECKING:
     import argparse
 
-SETTING = "issues.priority_score"
+OWN_REPOS = "work.own_repos"
 KINDS = frozenset(flag.name for flag in score.KINDS)
 
 
@@ -39,9 +40,8 @@ def _summary(result: score.Score) -> str:
 
 
 def _create(args: argparse.Namespace) -> None:
-    owner = args.repo.partition("/")[0].lower()
-    if owner not in (name.lower() for name in configured_list(SETTING)):
-        raise ValueError(f"{owner} is not listed in the `{SETTING}` setting.")
+    if not is_own(args.repo, configured_list(OWN_REPOS)):
+        raise ValueError(f"{args.repo} does not match the `{OWN_REPOS}` setting.")
     flags = _flags(args) or frozenset()
     if flags and not flags & KINDS:
         raise ValueError(f"Give at least one kind flag: {', '.join(sorted(KINDS))}.")
@@ -67,11 +67,27 @@ def _create(args: argparse.Namespace) -> None:
     print(url)
 
 
+def _with_priority_fields(repos: list[str]) -> list[str]:
+    scored = []
+    for repo in repos:
+        owner = repo.partition("/")[0]
+        if fields.has_priority_fields(owner):
+            scored.append(repo)
+        else:
+            print(
+                f"issue: {owner} has no Priority issue fields: skipped.",
+                file=sys.stderr,
+            )
+    return scored
+
+
 def _batch(args: argparse.Namespace) -> None:
     if args.dates and not args.write:
         raise ValueError("--dates needs --write.")
     repos = args.repo or ["/".join(api.base_repo(Path.cwd()))]
-    print("\n".join(batch.run(repos, args.write, args.dates, args.number)))
+    repos = _with_priority_fields(repos)
+    if repos:
+        print("\n".join(batch.run(repos, args.write, args.dates, args.number)))
 
 
 def _score(args: argparse.Namespace) -> None:
@@ -83,6 +99,8 @@ def _score(args: argparse.Namespace) -> None:
     if args.repo and len(args.repo) > 1:
         raise ValueError("Give one --repo to score one issue.")
     repo = args.repo[0] if args.repo else "/".join(api.base_repo(Path.cwd()))
+    if not _with_priority_fields([repo]):
+        return
     result = fields.rescore(
         repo,
         args.number,
