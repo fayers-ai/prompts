@@ -27,7 +27,7 @@ REPO_SETTINGS = {
     "work.own_repos_guard": "whether the shell guard enforces own_repos",
     "work.comment_prefix_repos": "the repos whose comments the guard prefixes",
 }
-"""Each setting about repos or projects, with the one fact it holds."""
+"""Each setting about repos, projects or owners, with the one fact it holds."""
 
 
 def _names(key: str) -> str:
@@ -44,12 +44,12 @@ _MIGRATIONS = {
 
 
 def unlisted_repo_settings(settings: tuple[Setting, ...]) -> list[str]:
-    """Return each setting about repos or projects missing from ``REPO_SETTINGS``."""
+    """Return each repo, project or owner setting missing from ``REPO_SETTINGS``."""
     keys = [f"{s.table}.{s.key}" for s in settings]
     return [
         key
         for key in keys
-        if re.search(r"repo|project", key) and key not in REPO_SETTINGS
+        if re.search(r"repo|project|owner|org", key) and key not in REPO_SETTINGS
     ]
 
 
@@ -87,3 +87,9 @@ def test_no_prompt_extension_or_doc_names_a_retired_setting() -> None:
     ]
 
     assert named == []
+
+
+def test_a_new_list_of_owners_is_reported() -> None:
+    duplicate = Setting("issues", "owners", (), "Owners.")
+
+    assert unlisted_repo_settings((*SETTINGS, duplicate)) == ["issues.owners"]
