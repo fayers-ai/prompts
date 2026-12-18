@@ -11,6 +11,7 @@ Rules shared by every repo, such as commits, PRs and Copilot review, are in [.gi
 - `just all` runs everything, as CI does. Run `just` before every push.
 - A bare `just` and the heavy recipes, such as `just test`, wait for a free run slot, so runs from several sessions queue. `LLM_PROMPTS_RUN_SLOTS` sets the slot count, one per 8 cores by default.
 - `just uat-pi` is the pi user acceptance flow. It installs llm-prompts for pi into a temporary home and launches pi against a stub model server, so it spends no model tokens. It checks that the installed rules, skills and extensions reach the model request. CI runs it as the `uat-pi` job. A new user-visible pi feature SHOULD add its check to `tests/uat/pi_core.py`. `just uat-claude` is the same flow for Claude Code (`tests/uat/claude_core.py`). Both share the stub model server in `tests/uat/common.py`.
+- Before adding a setting, MUST read `SETTINGS` in `src/llm_prompts/config/settings.py` and reuse or extend a setting that covers the need. `tests/defaults/test_no_duplicate_settings.py` fails on a new setting about repos, projects or owners that it does not list with its one fact.
 - A code fix for a user-facing problem MUST add a test that fails without the fix. Wording changes in `src/llm_prompts/prompts/` need no test.
 
 ## Prompt sources
