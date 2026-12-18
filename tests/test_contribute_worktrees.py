@@ -28,6 +28,7 @@ from llm_prompts.git.replay import rebuild
 from llm_prompts.git.worktrees import Link, WorktreeEntry, load_entries
 from llm_prompts.github import api as github_api
 from llm_prompts.github import contribute
+from llm_prompts.github.contribute import sync_cleanup
 from llm_prompts.github.contribute import (
     Commit,
     SyncOptions,
@@ -3128,6 +3129,29 @@ def test_a_merged_worktree_is_removed_with_its_branch_and_entry(
     assert not pushed.exists()
     assert git(project.repo, "branch", "--list", "feat/a") == ""
     assert project.entries() == []
+
+
+def test_a_merged_branch_that_git_will_not_delete_is_kept_and_the_sync_goes_on(
+    project: Project,
+    pushed: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _merge(project, 100, git(pushed, "rev-parse", "HEAD"), land=True)
+    real = sync_cleanup._git  # type: ignore[attr-defined]
+
+    def failing(*args: str, **kwargs: Any) -> Any:
+        if args[:2] == ("branch", "-D"):
+            raise subprocess.CalledProcessError(1, "git", stderr="error: busy\n")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sync_cleanup, "_git", failing)
+
+    assert project.run(apply=True) == 0
+
+    assert git(project.repo, "branch", "--list", "feat/a") != ""
+    assert "kept feat/a: error: busy" in capsys.readouterr().out
+    assert len(project.entries()) == 1
 
 
 def test_a_merged_worktree_with_uncommitted_work_is_kept(

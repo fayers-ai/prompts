@@ -63,7 +63,11 @@ class _SyncCleanup(_SyncBase):
     def finish_cleanup(self) -> None:
         """Remove the merged entries main no longer needs, once its rebuild has succeeded, keeping the record of each whose copy is still on main."""
         for entry, message, action in self.cleanup:
-            action()
+            try:
+                action()
+            except subprocess.CalledProcessError as error:
+                print(f"{self.label}kept {entry.branch}: {first_stderr_line(error)}")
+                continue
             if not self.copy_on_main(entry):
                 self.entries.remove(entry)
             self.say(entry, message)
