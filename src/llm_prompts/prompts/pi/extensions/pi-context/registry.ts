@@ -70,7 +70,7 @@ export type Run = {
 	/** A team member's last tool call or reply line, which its team writes for the lead's widget. */
 	last?: string;
 	/** What a fork waiting for a free slot starts with, so `fork_resume` can start it after a reload. */
-	queued?: { message: string; resume: boolean; mode?: ForkMode; model?: string };
+	queued?: { message: string; resume: boolean; summaryAt?: number; mode?: ForkMode; model?: string };
 	/** When the fork last began waiting for a free slot, kept after it starts. */
 	queuedAt?: number;
 	/** The task `fork_resume` queued while the fork was running, which it starts after it replies. */

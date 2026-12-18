@@ -19,14 +19,15 @@ const hour = 60 * 60_000;
 
 const harness = (leadAge: number) => {
 	const sent: any[][] = [];
+	const appended: unknown[][] = [];
 	const handlers: Record<string, (...args: any[]) => unknown> = {};
 	const tools: Record<string, any> = {};
-	const pi = { on: (event: string, handler: (...args: any[]) => unknown) => (handlers[event] = handler), registerTool: (tool: any) => (tools[tool.name] = tool), appendEntry: () => undefined, sendMessage: (...args: unknown[]) => sent.push(args), getThinkingLevel: () => "high", getSettings: () => ({}), getActiveTools: () => ["read"], getAllTools: () => [{ name: "read", description: "r", parameters: {}, exposure: "direct" }] } as any;
+	const pi = { on: (event: string, handler: (...args: any[]) => unknown) => (handlers[event] = handler), registerTool: (tool: any) => (tools[tool.name] = tool), appendEntry: (...args: unknown[]) => appended.push(args), sendMessage: (...args: unknown[]) => sent.push(args), getThinkingLevel: () => "high", getSettings: () => ({}), getActiveTools: () => ["read"], getAllTools: () => [{ name: "read", description: "r", parameters: {}, exposure: "direct" }] } as any;
 	const background = new Background(pi);
 	registerFork(pi, [process.execPath, STUB], background, async () => "SUMMARY");
 	const branch = [message("u1", "user", "u1"), message("a1", "assistant", [{ type: "toolCall", id: "c1" }], new Date(Date.now() - leadAge).toISOString()), message("r1", "toolResult", "r1"), message("a2", "assistant", [{ type: "toolCall", id: "call-id" }], new Date(Date.now() - leadAge).toISOString())];
 	const ctx = { cwd: process.cwd(), isIdle: () => true, tools: [], getSystemPrompt: () => "", executeTool: async () => ({ result: { content: [], details: {} }, isError: false }), model: { provider: "prov", id: "mod", cost: { input: 3, cacheRead: 0.3, cacheWrite: 3.75 } }, modelRegistry: { find: () => ({ contextWindow: 200_000, cost: { input: 3, cacheRead: 0.3, cacheWrite: 3.75 } }) }, getContextUsage: () => ({ tokens: 1000, contextWindow: 200_000, percent: 0 }), sessionManager: { getBranch: () => branch, getHeader: () => ({ type: "session", version: 3, id: "main-id", timestamp: "t", cwd: process.cwd() }), getSessionId: () => "main-id", getEntries: () => [] } };
-	return { sent, handlers, tools, pi, background, ctx };
+	return { sent, appended, handlers, tools, pi, background, ctx };
 };
 
 for (const [title, leadAge, mode, note, reload] of [["re-seeds from the lead", 0, "warm", "re-seeded from the lead", false], ["starts cold when the lead's cache expired too", 2 * hour, "cold", "started cold on a summary", false], ["after a reload, using its original queue time", 0, "warm", "re-seeded from the lead", true], ["after a reload, with MCP access", 2 * hour, "cold", "started cold on a summary", true]] as const) {
@@ -89,23 +90,24 @@ test("a queued cold continuation keeps its model and summary across a reload", a
 	fs.mkdirSync(path.dirname(forksFile), { recursive: true });
 	fs.writeFileSync(forksFile, JSON.stringify({ maxLive: 1, maxReaders: 1 }));
 	const gate = path.join(agentDir, "gate-queued-model");
-	const { pi, tools, handlers, background, sent, ctx } = harness(0);
+	const { pi, tools, handlers, background, sent, appended, ctx } = harness(0);
 	registryOf().restore([]);
 	const old = await finishedFork(tools, ctx, 160_000, Date.now());
 	await tools.fork.execute("c1", { task: `STUB_GATE:${gate}`, name: "holder" }, undefined, undefined, ctx);
 	await tools.fork_resume.execute("c2", { name: "old", task: "STUB_INSPECT" }, undefined, undefined, ctx);
-	assert.deepEqual(registryOf().get(old.id)?.queued, { message: registryOf().get(old.id)?.queued?.message, resume: false, mode: "cold", model: "prov/mod:high" });
+	assert.deepEqual(registryOf().get(old.id)?.queued, { message: registryOf().get(old.id)?.queued?.message, resume: false, mode: "cold", model: "prov/mod:high", summaryAt: 0 });
 	await background.shutdown();
 	sent.length = 0;
 	registryOf().restore(registryOf().all().map((run) => (run.state === "lost" ? { ...run, state: "running" as const } : run)));
 	registerFork(pi, [process.execPath, STUB], new Background(pi), async () => "SUMMARY");
-	assert.ok(registryOf().get(old.id)?.queued?.message.includes("Summary of your earlier tasks. They are finished and their results are already reported. Do not redo them or reply with their results again:\nSUMMARY"));
 	fs.writeFileSync(gate, "");
 	await handlers.session_start({ reason: "reload" }, ctx);
 	await handlers.before_agent_start({ messageType: "user", prompt: "go" }, ctx);
 	for (let i = 0; registryOf().get(old.id)?.state === "running" && i < 500; i++) await new Promise((resolve) => setTimeout(resolve, 10));
 	const unread = registryOf().get(old.id)?.unread ?? "";
 	assert.ok(unread.includes('"--model","prov/mod:high"') && !unread.includes('"--session",'));
+	const reply = appended.find(([type, entry]) => type === "result-cap" && String((entry as { text: string }).text).includes('"prov/mod:high"'));
+	assert.match(JSON.parse(String((reply![1] as { text: string }).text).split("\n")[0].replace(/^echo: /, "")).prompt, /Do not redo them or reply with their results again:\nSUMMARY/);
 });
 
 test("the fork and fork_resume descriptions name the configured warm fork limit", () => {
