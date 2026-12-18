@@ -3,13 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from pathlib import Path
 import shlex
-import shutil
 import subprocess
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 RunGit = Callable[..., subprocess.CompletedProcess[str]]
 Markers = Sequence[tuple[str, str]]
@@ -32,22 +28,47 @@ def _operation_at(repo: Path, markers: Markers, paths: list[str]) -> str | None:
     )
 
 
-def git_running() -> bool:
-    """Return whether a git process is running, ``True`` where that cannot be told."""
-    if (exe := shutil.which("pgrep")) is None:
-        return True
+def _link(path: Path) -> Path | None:
     try:
-        pgrep = subprocess.run([exe, "-x", "git"], capture_output=True, check=False)
+        return path.resolve()
     except OSError:
+        return None
+
+
+def _holds_lock(proc: Path, lock: Path) -> bool:
+    try:
+        fds = list((proc / "fd").iterdir())
+    except OSError:
+        return False
+    return any(_link(fd) == lock for fd in fds)
+
+
+def _git_in_repo(proc: Path, repo: Path) -> bool:
+    try:
+        name = (proc / "comm").read_text().strip()
+    except OSError:
+        return False
+    cwd = _link(proc / "cwd")
+    return name == "git" and cwd is not None and cwd.is_relative_to(repo)
+
+
+def git_running(repo: Path, lock: Path, proc_root: Path = Path("/proc")) -> bool:
+    """Return whether a process holds ``lock`` or a git runs in ``repo``.
+
+    ``True`` where that cannot be told.
+    """
+    if not proc_root.is_dir():
         return True
-    return pgrep.returncode == 0
+    repo, lock = repo.resolve(), lock.resolve()
+    procs = [p for p in proc_root.iterdir() if p.name.isdigit()]
+    return any(_holds_lock(p, lock) or _git_in_repo(p, repo) for p in procs)
 
 
 def _lock_detail(repo: Path, index: str) -> str | None:
     lock = repo / f"{index}.lock"
     if not lock.is_file():
         return None
-    if git_running():
+    if git_running(repo, lock):
         return f"{lock} exists and a git process is running, so it may be in use"
     return (
         f"{lock} is stale: it exists and no git process is running."
