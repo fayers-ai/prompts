@@ -77,7 +77,7 @@ description: Run a pipeline of delegates that each own one change from request t
     A flagged-PR note naming a `fork_resume`: MUST run it in the same turn. With none, start a new fork for the PR. MUST NOT wait for the user.
 {% endif %}
   - {% if AGENT == "pi" %}`had CI cancelled`{% else %}`ci=cancelled`{% endif %} -> `gh run rerun <id>` for each run from `gh run list --commit <head> --status cancelled`.
-  - `merged` -> delete the branch, and have the owner of each change based on it rebase that change per step 6.
+  - `merged` -> delete the branch. In that turn, tell only owners of dependent changes to rebase once per step 6.
   - {% if AGENT == "pi" %}`closed` or `waits on CI approval`{% else %}`state=CLOSED` or `ci=approval`{% endif %} -> ask the user.
 - On each merge, MUST record it in memory and resolve its task.
 
