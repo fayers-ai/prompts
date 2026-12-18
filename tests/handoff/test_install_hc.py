@@ -91,4 +91,7 @@ def test_pi_names_only_hc_for_cross_session_messaging_with_only_hc() -> None:
 
     assert "`hc send` reaches" in text
     assert "herdr agent prompt" not in text
-    assert _parse_roles(text, "rules/cross-session.md") == {"core", "main"}
+    assert _parse_roles(text, "rules/cross-session.md") == {
+        "main",
+        "when:any:tool:herdr|tool:hc",
+    }
