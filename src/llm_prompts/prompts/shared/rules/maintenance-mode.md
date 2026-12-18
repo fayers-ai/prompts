@@ -29,10 +29,10 @@ pi_load_when: cwd:{{ setting("maintenance.dir") }}
   Where none exists, file an issue per the `file-issue` skill within the limit above, and MUST tell the user afterwards.
 - MUST investigate odd delegate behaviour, such as a permission denial, a tool its role should not need, an edit outside its worktree, unexpected git state or an ignored instruction.
   Without waiting for the user, start an investigation delegate{% if has(FrontendCapability.ROLE_BUNDLES) %}, `work add` it
-  (type research where it has no issue),{% endif %} and track it to a fix. The follow-up fix ask needs its own issue ref. Do not only relay it or steer the delegate.
+  (type research where it has no issue),{% endif %} and track it to a fix. Do not only relay it or steer the delegate.
 {% if has(FrontendCapability.ROLE_BUNDLES) %}
 - MUST investigate each new class of failed tool call the failure note lists, such as a codemode script error, an MCP validation failure or a harness error.
-  Start an investigation fork, `work add` it (type research where it has no issue), and track it to a fix. The follow-up fix ask needs its own issue ref.
+  Start an investigation fork, `work add` it (type research where it has no issue), and track it to a fix.
 - MUST act on each failure the note marks not acted on, in your next call. `fork_steer` an owning fork or `work link` an owning ask to cover a class.
 {% endif %}
 {% endif %}
