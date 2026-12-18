@@ -38,3 +38,8 @@ export function inUse(dir: string, procDir = "/proc"): boolean {
 	if (forkRegistry()?.all().some((run) => isLive(run) && run.tree && within(tree, real(run.tree.path)))) return true;
 	return processDirs(procDir)?.some((cwd) => within(tree, cwd)) ?? false;
 }
+
+/** The name of the fork whose worktree is `dir`, if a fork of this session has it. */
+export function ownerOf(dir: string): string | undefined {
+	return forkRegistry()?.all().find((run) => run.tree && real(run.tree.path) === real(dir))?.name;
+}

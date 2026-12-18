@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "vitest";
+import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { createWorktree, land, restoreWorktree, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 import { commit, done, git, originRepo, own, scratch, stacked } from "./merge-helpers.ts";
 
@@ -314,5 +315,16 @@ describe("a branch held by a kept fork worktree", () => {
 		const resumed = await resumeWorktree(tree, path.join(scratch, "worktrees"), "resumed");
 		assert.ok(!fs.existsSync(kept.path));
 		assert.equal(git(resumed.path, "rev-parse", "HEAD"), tip);
+	});
+});
+
+describe("a branch held by the kept worktree of a fork", () => {
+	test("names the fork and says to fork_resume it", async () => {
+		const repo = originRepo("held-by-fork");
+		const tree = await own(repo, "own-held-by-fork");
+		commit(tree.path, "a.txt", "1", "pr work");
+		fs.writeFileSync(path.join(tree.path, "dirty.txt"), "x");
+		registryOf().start({ id: "owner1", name: "ownerfork", role: "writer", state: "done", task: "t", startedAt: Date.now(), endedAt: Date.now(), tree });
+		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-held-by-fork-2", { base: "origin/main", branch: tree.branch }), /the kept worktree of fork ownerfork.*call fork_resume ownerfork/);
 	});
 });

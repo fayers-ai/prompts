@@ -9,7 +9,7 @@ import path from "node:path";
 import { withFetchLock } from "../core/git/fetch-lock.js";
 import { makeLanding, PUSH_REMOTE, upstreamOf, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
 import { errorMessage } from "../core/value/index.js";
-import { inUse } from "./forks/kept/held.ts";
+import { inUse, ownerOf } from "./forks/kept/held.ts";
 import { installedSetting } from "./installed.ts";
 import { expandHome } from "./roles.ts";
 
@@ -111,8 +111,10 @@ async function refuseHeld(repo: string, branch: string, root?: string): Promise<
 		if (!fields.includes(`branch ${ref}`) && !(fields.includes("detached") && (await pausedBranch(dir)) === ref)) continue;
 		const kept = root && fields.includes(`branch ${ref}`) && !path.relative(fs.realpathSync(root), dir).startsWith("..");
 		if (kept && (await removeKept(repo, dir, root))) continue;
-		if (kept && (await git(dir, "status", "--porcelain")).out !== "") throw new Error(`the local branch ${branch} is checked out in ${dir}, a kept fork worktree with uncommitted changes: commit or discard them there and then remove the worktree, or pass target=${dir} to continue from its committed branch, or pick a new branch name`);
-		throw new Error(`the local branch ${branch} is checked out in ${dir}: remove that worktree, or pick a new branch name`);
+		const owner = ownerOf(dir);
+		const resume = owner ? `: it is the kept worktree of fork ${owner}, so call fork_resume ${owner} to continue it` : "";
+		if (kept && (await git(dir, "status", "--porcelain")).out !== "") throw new Error(`the local branch ${branch} is checked out in ${dir}, a kept fork worktree with uncommitted changes: commit or discard them there and then remove the worktree, or pass target=${dir} to continue from its committed branch, or pick a new branch name${resume}`);
+		throw new Error(`the local branch ${branch} is checked out in ${dir}${resume || ": remove that worktree, or pick a new branch name"}`);
 	}
 }
 
