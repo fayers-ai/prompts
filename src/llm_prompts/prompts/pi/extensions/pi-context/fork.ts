@@ -150,7 +150,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const targetPath = params.target ?? (inherited && (source?.target !== undefined && !fs.existsSync(path.resolve(base, expandHome(inherited))) ? source.cwd : inherited));
 			const dir = path.resolve(base, expandHome(targetPath ?? "."));
 			if (!fs.existsSync(dir)) throw new Error(`target ${targetPath} does not exist${similarDirs(dir)}`);
-			const checkout = await checkoutOf(dir, role.writes);
+			const checkout = await checkoutOf(dir, role.writes, params.target !== undefined && params.branch === undefined);
 			const home = targetPath === undefined ? base : role.writes ? (checkout ?? dir) : dir;
 			if (isTeam() && role.writes && params.branch === undefined) assertInside(base, home);
 			const target = sameDir(home, ctx.cwd) ? undefined : home;
