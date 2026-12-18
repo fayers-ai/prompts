@@ -21,6 +21,7 @@ const SQUASH_SUFFIX = / \(#\d+\)$/;
  * @property {string} [start] The commit the base branch was at when the worktree was made, or where it left the upstream when the worktree left out its contribute copies.
  * @property {string} [replayed] The commit the worktree started at when it left out the contribute copies on the base: the base's other commits replayed on `start`. Landing rebases the commits after it onto the base.
  * @property {string} [held] Why the worktree holds the contribute copies on the base: it could not leave them out.
+ * @property {string} [behind] Why the primary checkout of an own repo was not fast-forwarded to its remote before the worktree started: it is behind it.
  * @property {string} [pushedRef] The remote branch the writer's work was pushed to, when its name differs from the local branch.
  * @property {string} [pushedTip] The commit the fork branch was at when its work landed by a push to the `PUSH_REMOTE` branch of the same name.
  * @property {string} [backup] The name the kept local branch was renamed to, because it held commits the start ref lacks.

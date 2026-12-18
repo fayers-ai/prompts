@@ -10,7 +10,8 @@ import { withFetchLock } from "../core/git/fetch-lock.js";
 import { makeLanding, PUSH_REMOTE, upstreamOf, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
 import { errorMessage } from "../core/value/index.js";
 import { inUse, ownerOf } from "./forks/kept/held.ts";
-import { installedSetting } from "./installed.ts";
+import { refreshOwnCheckout } from "./git/fresh-checkout.ts";
+import { installedSetting, installedValue } from "./installed.ts";
 import { expandHome } from "./roles.ts";
 
 export type { Event, Landing, LandOptions, Worktree } from "../core/landing.js";
@@ -216,6 +217,7 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 	if (own?.base && !own.branch) throw new Error("base needs a branch name for the new branch");
 	const repo = await gitOut(cwd, "rev-parse", "--show-toplevel");
 	if (fs.realpathSync(repo) !== fs.realpathSync(cwd)) throw new Error(`Writers need the repository root as the directory, not ${cwd}.`);
+	const { own: ownRepo, note: behind } = await refreshOwnCheckout(repo, (installedValue("ownRepos") as string[] | undefined) ?? [], git);
 	const dirs = path.join(root, repoKey(repo));
 	const free = own?.branch ? name : await freeForkName(repo, dirs, name);
 	const branch = own?.branch ?? `fork/${free}`;
@@ -232,12 +234,12 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 	const fetchedTip = fetched ? remoteTip : undefined;
 	const local = found || undefined;
 	if (found === "" && !fetchedTip) throw new Error(`base ${branch} names no local branch ${branch}`);
-	const base = local ? (fetchedTip ?? (await upstream(repo))) : ((found === "" ? undefined : own?.base) ?? remoteTip ?? (own?.branch && installedSetting("ownBase") === "pushed" ? await pushedHead(repo) : undefined) ?? ((await git(repo, "symbolic-ref", "-q", "--short", "HEAD")).out.trim() || (await gitOut(repo, "rev-parse", "HEAD"))));
+	const base = local ? (fetchedTip ?? (await upstream(repo))) : ((found === "" ? undefined : own?.base) ?? remoteTip ?? (own?.branch && installedSetting("ownBase") === "pushed" && !ownRepo ? await pushedHead(repo) : undefined) ?? ((await git(repo, "symbolic-ref", "-q", "--short", "HEAD")).out.trim() || (await gitOut(repo, "rev-parse", "HEAD"))));
 	const snapshot = await mainSnapshot(repo);
 	const copies = own?.branch ? undefined : await withoutCopies(repo, base);
 	const left = copies && "from" in copies ? copies : undefined;
 	const start = left?.floor ?? (local && !(await existing(repo, base)).length ? undefined : await gitOut(repo, "rev-parse", base));
-	const kept = { ...(own?.branch && { own: true }), start, ...(left && { replayed: left.from }), ...(copies && "held" in copies && { held: copies.held }) };
+	const kept = { ...(own?.branch && { own: true }), ...(behind && { behind }), start, ...(left && { replayed: left.from }), ...(copies && "held" in copies && { held: copies.held }) };
 	const provided = await provider()?.create(repo, branch, local ?? left?.from ?? base);
 	if (provided) return { repo, path: provided.path, checkout: await gitOut(provided.gitDir ?? provided.path, "rev-parse", "--show-toplevel"), provided: true, branch, base, snapshot, ...kept };
 	const dir = freeDir(dirs, free);
