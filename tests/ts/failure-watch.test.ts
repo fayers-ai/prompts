@@ -118,6 +118,16 @@ describe("failure-watch", () => {
 		assert.match((await note())!, /outside the worktree/);
 	});
 
+	test("ignores the refine-plan score gate exiting 1 on pass false", async () => {
+		const { ext, note } = await load(true);
+		const out = '{"pass": false, "gate_message": "BLOCKED: quality=9.0"}\n\nCommand exited with code 1';
+		await ext.fire("tool_result", bash("uv run python ~/.pi/agent/skills/refine-plan/score.py '{\"quality\": []}'", out));
+		await ext.fire("tool_result", bash("python3 score.py < in.json", out));
+		assert.equal(await note(), undefined);
+		await ext.fire("tool_result", bash("python3 score.py bad", "Traceback (most recent call last):\nValueError\n\nCommand exited with code 1"));
+		assert.match((await note())!, /bash\[python3\] exit 1/);
+	});
+
 	test("counts a no-match exit 1 that printed an error, or ran under a pipefail shell prefix", async () => {
 		const plain = await load(true);
 		await plain.ext.fire("tool_result", bash("grep x f > /dev/null/out", "bash: /dev/null/out: Not a directory\n\nCommand exited with code 1"));

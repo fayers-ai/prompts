@@ -3,6 +3,7 @@ const CLASS_CHARS = 120
 const VARIABLE_PART = /"[^"]*"|'[^']*'|`[^`]*`|\b(?:tier|tool|name) [^\s:]+|\d+/g
 const GUARD_REFUSAL = /\b(?:again|force: true)\b[^\n]*\banyway\b|\bMUST\b[^\n]*\bbefore running\b|\bMUST (?:run|use) (?:`[^`\n]+`|the `?[\w./-]+`? skill)/
 const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:(?:grep|egrep|fgrep|rg|pgrep|diff|cmp|test|\[)\s|git(?:\s+(?:-C\s+\S+|-P|--no-pager))*\s+(?:grep\s|diff\s[^|]*(?:--quiet|--exit-code)(?:\s|$)|merge-base\s+--is-ancestor\s|rev-parse\s+--verify\s|cat-file\s+-e\s|ls-files\s+--error-unmatch\s))[^|]*$/
+const SCORE_GATE = /\bscore\.py\b/
 const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g
 const FORK_TOOLS = new Set(['fork', 'fork_resume', 'fork_steer'])
 const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation|vote)/
@@ -64,6 +65,7 @@ const owns = (toolName, input) => FORK_TOOLS.has(toolName) || (toolName === 'wor
  * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, pgrep, diff, cmp, test, `[` or a git query (grep, diff --quiet, merge-base --is-ancestor, rev-parse --verify), that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
  * A guard or hook refusal that asks to repeat the call anyway or to read a skill part first is a prompt, not a fault. A command list could mean an earlier failure, so it still counts, unless the last `;` or newline part is itself such a pipeline, or the list joins with `&&` and printed a count, which shows its last stage ran.
  * A `;` or newline list exits with its last part, so earlier output does not count when that part is such a pipeline.
+ * A `score.py` call that printed `"pass": false` is the refine-plan gate working, not a fault.
  * A lone `diff` or `cmp` that exits 1 is benign whatever it prints, as it prints the differences.
  * `||`, pipefail (in the command or the shell prefix) or other output still count.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
@@ -71,6 +73,7 @@ const owns = (toolName, input) => FORK_TOOLS.has(toolName) || (toolName === 'wor
  */
 const isNoMatch = (command, text, prefix) => {
   if (GUARD_REFUSAL.test(text)) return true
+  if (SCORE_GATE.test(command) && /"pass": ?false/.test(text) && /Command exited with code 1\s*$/.test(untilExit(text))) return true
   if (/^\s*(?:diff|cmp)\s[^;&|\n]*$/.test(afterCd(command)) && /Command exited with code 1\s*$/.test(untilExit(text))) return true
   const exitOnly = /^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text))
   const parts = afterCd(command).split(/;|\n/)

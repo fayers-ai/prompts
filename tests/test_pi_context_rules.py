@@ -37,7 +37,7 @@ def test_agent_teams_rule_is_not_installed_for_pi() -> None:
         ("rules/anti-yap.md", "The `fork` tool shows main only that line"),
         ("skills/handoff/SKILL.md", "every `fork` worktree not yet landed"),
         ("skills/pickup/SKILL.md", "a subagent spawn (`fork`)"),
-        ("skills/refine-plan/SKILL.md", "validation cold worker (`fork` with `model`)"),
+        ("skills/refine-plan/SKILL.md", "validation cold worker (`fork` with `agent`)"),
         ("skills/eagle-vision/SKILL.md", "one cold-worker `fork` per node"),
     ],
 )
