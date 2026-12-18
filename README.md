@@ -80,7 +80,7 @@
 | src/llm\_prompts/common/python\_argv.py                                  |        5 |        0 |    100% |           |
 | src/llm\_prompts/common/session/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/session/claude\_stats.py                         |       17 |        0 |    100% |           |
-| src/llm\_prompts/common/session/ids.py                                   |       54 |        5 |     91% |55, 62-63, 80, 98 |
+| src/llm\_prompts/common/session/ids.py                                   |       54 |        4 |     93% |55, 62-63, 80 |
 | src/llm\_prompts/common/session/speed.py                                 |       29 |        0 |    100% |           |
 | src/llm\_prompts/common/session/tag.py                                   |       21 |        1 |     95% |        30 |
 | src/llm\_prompts/common/session/watcher.py                               |        6 |        0 |    100% |           |
@@ -634,7 +634,7 @@
 | tests/test\_hook\_imports.py                                             |       10 |        0 |    100% |           |
 | tests/test\_hooks.py                                                     |     1256 |        0 |    100% |           |
 | tests/test\_inspect\_range\_script.py                                    |       71 |        0 |    100% |           |
-| tests/test\_install.py                                                   |     1953 |        0 |    100% |           |
+| tests/test\_install.py                                                   |     1977 |        0 |    100% |           |
 | tests/test\_install\_agents.py                                           |      684 |        0 |    100% |           |
 | tests/test\_install\_antigravity.py                                      |       59 |        4 |     93% |     21-24 |
 | tests/test\_install\_claude.py                                           |      195 |        0 |    100% |           |
@@ -661,7 +661,7 @@
 | tests/test\_plugins.py                                                   |      384 |        0 |    100% |           |
 | tests/test\_pr.py                                                        |      279 |        0 |    100% |           |
 | tests/test\_prompt\_checks\_entry\_points.py                             |       13 |        0 |    100% |           |
-| tests/test\_prompt\_sizes.py                                             |      853 |        0 |    100% |           |
+| tests/test\_prompt\_sizes.py                                             |      874 |        0 |    100% |           |
 | tests/test\_pylint\_config.py                                            |        6 |        0 |    100% |           |
 | tests/test\_quality\_eslint.py                                           |       28 |        0 |    100% |           |
 | tests/test\_quality\_gate.py                                             |       44 |        0 |    100% |           |
@@ -718,7 +718,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **69272** | **1734** | **97%** |           |
+| **TOTAL**                                                                | **69317** | **1733** | **97%** |           |
 
 
 ## Setup coverage badge
