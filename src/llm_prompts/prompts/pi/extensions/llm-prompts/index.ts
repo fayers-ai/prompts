@@ -4,6 +4,7 @@ import bashCwd from "./shell/bash-cwd.ts";
 import cacheMissNotice from "./cache-miss-notice.ts";
 import cacheWarming from "./cache-warming.ts";
 import cd from "./cd.ts";
+import earlierChat from "./chat/earlier.ts";
 import codemodeSleep from "./codemode-sleep.ts";
 import codemodeWaitUntil from "./codemode-wait-until.ts";
 import consult from "./consult.ts";
@@ -27,7 +28,7 @@ import transcript from "./transcript.ts";
 import usageLedger from "./usage-ledger.ts";
 
 /** The features in load order: a feature's handlers run before those of the features after it. */
-const FEATURES: ((pi: ExtensionAPI) => void)[] = [bashCwd, cacheMissNotice, cacheWarming, cd, codemodeSleep, codemodeWaitUntil, consult, contextDedupe, contextUsageCache, dimSources, herdrCoreForksWorking, herdrForksWorking, herdrMouse, herdrPermissionBlocked, herdrPromptQueue, hideTools, longLinks, mcpReconnect, noYap, reloadNow, replyLint, restart, statusShortcuts, transcript, usageLedger];
+const FEATURES: ((pi: ExtensionAPI) => void)[] = [bashCwd, cacheMissNotice, cacheWarming, cd, earlierChat, codemodeSleep, codemodeWaitUntil, consult, contextDedupe, contextUsageCache, dimSources, herdrCoreForksWorking, herdrForksWorking, herdrMouse, herdrPermissionBlocked, herdrPromptQueue, hideTools, longLinks, mcpReconnect, noYap, reloadNow, replyLint, restart, statusShortcuts, transcript, usageLedger];
 
 export default function (pi: ExtensionAPI) {
 	for (const feature of FEATURES) feature(pi);
