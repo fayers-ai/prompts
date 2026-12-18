@@ -167,6 +167,15 @@ def _run_rule_gate(args: argparse.Namespace) -> int:
     return run_rule_gate(args)
 
 
+def _run_session(args: argparse.Namespace) -> int:
+    """Run the ``session`` command."""
+    from .session.build import build
+
+    for name, value in build(args.worktree).items():
+        print(f"{name}={value}")
+    return 0
+
+
 def _run_watch(args: argparse.Namespace) -> int:
     """Run the ``watch`` command."""
     from .watch.core.condition import expand
@@ -288,7 +297,7 @@ def _run_eta(args: argparse.Namespace) -> None:
         print(build_report())
 
 
-_DEV_REPORTS = {"size-report", "context-growth"}
+_DEV_REPORTS = {"size-report", "context-growth", "wakeups"}
 
 
 def _dev_report(args: argparse.Namespace) -> str:
@@ -301,6 +310,10 @@ def _dev_report(args: argparse.Namespace) -> str:
         from .size.report import build_report
 
         return str(build_report(args.base_root))
+    if args.dev_command == "wakeups":
+        from .size.growth.wakeups import report as wakeups_report
+
+        return wakeups_report(args.sessions)
     from .size.growth.sources import report
 
     return report(args.sessions)
@@ -403,6 +416,7 @@ def _run_command(
         "issue": _run_issue,
         "dev": _run_benchmark,
         "rule-gate": _run_rule_gate,
+        "session": _run_session,
     }
     if args.command in runners:
         return runners[args.command](args)

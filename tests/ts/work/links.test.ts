@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "vitest";
-import { applyStates, pinnedFor, type Link, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
+import { applyStates, pinnedFor, type Link, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl, parseLink } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
 import { forksAgentDir, tempDir, useEnv, waitForEntry } from "../helpers.ts";
 import { load, storedFile } from "./helpers.ts";
 
@@ -156,7 +156,7 @@ describe("work link wakes", () => {
 		assert.doesNotMatch(message.content, /is blocked/);
 	});
 
-	test("an issue wakes the lead on a new comment, a PR that fixes it, its close and its reopen", async () => {
+	test("an issue wakes the lead on a new comment, a PR that fixes it and its close", async () => {
 		const { work, wakes } = await lead();
 		issue({});
 		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/issues/3" });
@@ -166,8 +166,6 @@ describe("work link wakes", () => {
 		assert.match((await wakes(2))[0].content, /a: acme\/widgets#3 has fixing PR acme\/widgets#9/);
 		issue({ comments: "11", prs: "acme/widgets#9", state: "CLOSED", closed: "true" });
 		assert.match((await wakes(3))[0].content, /a: acme\/widgets#3 closed/);
-		issue({ comments: "11", prs: "acme/widgets#9" });
-		assert.match((await wakes(4))[0].content, /a: acme\/widgets#3 reopened/);
 	});
 
 	test("a link source another extension gives tracks its refs and ends an ask waiting on them", async () => {
@@ -380,6 +378,7 @@ describe("work link stale reasons", () => {
 		assert.equal(linkReason({ status: "doing", links: [merged, open] }, false), undefined);
 		assert.equal(linkReason({ status: "waiting", links: [merged] }, false), undefined);
 		assert.equal(linkReason({ status: "doing", links: [merged] }, false), "its PR merged");
+		assert.equal(linkReason({ status: "waiting", on: "pr", links: [merged] }, false), "its PR merged");
 	});
 
 	test("a problem PR flags an ask in any state, and a green ready PR does not", () => {
@@ -517,5 +516,16 @@ describe("clickable links", () => {
 		const issue = { ref: "o/r#3", kind: "issue", state: "open" };
 		assert.equal(linkBadge([issue, pull]), " #3 open #12 ci-pass");
 		assert.equal(linkBadge([issue, pull], true), " \x1b]8;;https://github.com/o/r/issues/3\x1b\\#3\x1b]8;;\x1b\\ open \x1b]8;;https://github.com/o/r/pull/12\x1b\\#12\x1b]8;;\x1b\\ ci-pass");
+	});
+});
+
+describe("parseLink refs without a number", () => {
+	test.each(["#12", "#", "acme/widgets", "acme/widgets#", "PR 123", "pr #7", "issue 4", "https://github.com/acme/widgets/pull", "https://github.com/acme/widgets/issues/"])("throws for %s", (ref) => {
+		assert.throws(() => parseLink(ref), /without a full ref/);
+	});
+
+	test("a URL that is not a GitHub PR or issue stays a link", () => {
+		assert.deepEqual(parseLink("https://example.com/a/b"), { ref: "https://example.com/a/b", kind: "link" });
+		assert.deepEqual(parseLink("https://github.com/acme/widgets/actions/runs/9"), { ref: "https://github.com/acme/widgets/actions/runs/9", kind: "link" });
 	});
 });

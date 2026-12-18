@@ -20,6 +20,7 @@ from ...git.snapshot import resolve_ref
 from ...git.worktrees import WorktreeEntry
 from ...tools import repos
 from .. import api as github_api
+from ..pr_title import strip_issue_refs
 from .commands import (
     _gh_installed,
     _gh_json,
@@ -79,7 +80,7 @@ def _wanted_title(entry: WorktreeEntry, commits: Sequence[Commit]) -> str:
 def pr_title(commits: Sequence[Commit]) -> str:
     """Return the first commit's subject, noting how many further commits the PR carries."""
     extra = len(commits) - 1
-    return commits[0].subject + (f" (+{extra} more)" if extra else "")
+    return strip_issue_refs(commits[0].subject) + (f" (+{extra} more)" if extra else "")
 
 
 def contribute_branch(login: str, branch: str) -> str:

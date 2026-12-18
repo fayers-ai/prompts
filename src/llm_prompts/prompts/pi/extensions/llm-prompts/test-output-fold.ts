@@ -1,7 +1,7 @@
-// Replaces the output of a test or build run with a short summary once a later tool call has acted on it, keeping the full text fetchable with result_fetch.
+// Replaces the output of a test or build run with a short summary once a later tool call has acted on it, keeping the full text fetchable with result_fetch. Env: TEST_OUTPUT_FOLD (off to fold nothing; default on).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { HANDOFF_LINE } from "./result-cap.ts";
-import { branchOf } from "./pi-context/branch.ts";
+import { HANDOFF_LINE } from "../result-cap.ts";
+import { branchOf } from "../pi-context/branch.ts";
 
 type Block = { type: string; id?: string; name?: string; text?: string };
 type Message = { role: string; toolCallId?: string; content?: string | Block[]; isError?: boolean };
@@ -51,7 +51,7 @@ export default function (pi: ExtensionAPI) {
 		if (event.toolName === "bash" && typeof command === "string" && RUNNER.test(command)) runs.set(event.toolCallId, command);
 	});
 	pi.on("turn_end", (event, ctx) => {
-		if (event.outcome !== "completed") return;
+		if (event.outcome !== "completed" || process.env.TEST_OUTPUT_FOLD === "off") return;
 		const entries = event.context.contextEntries as unknown as Projected[];
 		const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 		const drafts: typeof event.entries = [];

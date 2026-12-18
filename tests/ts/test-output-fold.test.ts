@@ -10,7 +10,7 @@ const PASSING = `${FILLER}\n=== 60 passed in 1.20s ===`;
 
 /** A session where `command` ran as call `c1`, then `acted` says whether a later tool call used its result. */
 async function settle(command: string, output: string, { isError = false, acted = true, stored = [] as object[] } = {}) {
-	const ext = await loadExtension("test-output-fold");
+	const ext = await loadExtension("llm-prompts/test-output-fold");
 	const messages = [call("c1", command), result("c1", output, isError), ...(acted ? [call("c2", "git diff")] : [])];
 	const entries = messages.map((message, index) => ({ sourceEntry: { id: `e${index}` }, messages: [message] }));
 	const ctx = ext.makeCtx({ sessionManager: { getBranch: () => stored } as any });
@@ -57,8 +57,17 @@ describe("turn_end", () => {
 		assert.deepEqual((await settle("just", `${FAILING}\nASK: which one?`, { isError: true })).added, []);
 	});
 
+	test("TEST_OUTPUT_FOLD=off folds nothing", async () => {
+		process.env.TEST_OUTPUT_FOLD = "off";
+		try {
+			assert.deepEqual((await settle("just", FAILING, { isError: true })).added, []);
+		} finally {
+			delete process.env.TEST_OUTPUT_FOLD;
+		}
+	});
+
 	test("a run already summarized is not summarized again", async () => {
-		const ext = await loadExtension("test-output-fold");
+		const ext = await loadExtension("llm-prompts/test-output-fold");
 		const ctx = ext.makeCtx({ sessionManager: { getBranch: () => [] } as any });
 		const entries = [call("c1", "just"), result("c1", FAILING, true), call("c2", "ls")].map((message, index) => ({ sourceEntry: { id: `e${index}` }, messages: [message] }));
 		await ext.fire("tool_result", { toolCallId: "c1", toolName: "bash", input: { command: "just" }, content: [], isError: true }, ctx);

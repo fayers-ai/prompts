@@ -8,7 +8,7 @@ import { fakeRunner } from "./work/fakes/runner.ts";
 import { load, storedFile } from "./work/helpers.ts";
 
 describe("work", () => {
-	useEnv({ PI_CONTEXT_CHILD: undefined });
+	useEnv({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_WORK_FILE: undefined, PI_CONTEXT_WORK_KEY: undefined });
 
 	test("add starts asks up to the cap, then queues with the cap line", async () => {
 		const { work, lastWidget, expand } = await load();
@@ -142,6 +142,21 @@ describe("work", () => {
 		assert.match(await work({ action: "start", key: "a" }, next), /started a/);
 		assert.doesNotMatch(await work({ action: "list" }, next), /fix b/);
 		assert.match(await work({ action: "start", key: "c" }, next), /started c/);
+	});
+
+	test("a second open ask on one issue and a day-old waiting ask with no link are stale", async () => {
+		const { ext, work, ctx, agentDir } = await load(3);
+		await work({ action: "add", key: "a", text: "fix a" });
+		await work({ action: "add", key: "b", text: "fix b" });
+		const file = storedFile(agentDir, "s1");
+		const stored = JSON.parse(fs.readFileSync(file, "utf8"));
+		for (const row of stored.rows) row.links = [{ ref: "acme/widgets#7", kind: "issue" }];
+		fs.writeFileSync(file, JSON.stringify(stored));
+		assert.match(ext.module.workNote(ctx), /b \([^)]*a already links acme\/widgets#7/);
+		stored.rows.forEach((row: any) => delete row.links);
+		stored.rows.push({ key: "w", text: "x", status: "waiting", at: Date.now() - 25 * 3600 * 1000 });
+		fs.writeFileSync(file, JSON.stringify(stored));
+		assert.match(ext.module.workNote(ctx), /w \(waiting a day with no link/);
 	});
 
 	test("a done reply cues the report, and a live fork on a dropped ask is flagged loose and named on drop", async () => {
@@ -318,7 +333,7 @@ describe("work", () => {
 		const fake = fakeRunner(bin);
 		beforeAll(fake.install);
 		afterAll(fake.restore);
-		useEnv({ PI_CONTEXT_STREAM_RETRY_MS: "50" });
+		useEnv({ PI_CONTEXT_STREAM_RETRY_MS: "50", PI_CONTEXT_GH_RETRY_MS: "1" });
 		const prLine = (ref: string, fields: object) => JSON.stringify({ source: `gh-pr ${ref}`, condition: "timeout", fields: { state: "OPEN", merged: "false", draft: "false", conflicts: "false", ci: "pending", approved: "false", comments: "", ...fields } });
 		const issueLine = (ref: string, closed: string) => JSON.stringify({ source: `gh-issue ${ref}`, condition: "timeout", fields: { state: "OPEN", closed, comments: "", prs: "" } });
 		const report = (...out: string[]) => (fs.writeFileSync(lines, `${out.join("\n")}\n`), fs.writeFileSync(calls, ""), fake.poke());
@@ -429,9 +444,34 @@ describe("work", () => {
 				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}\[o\/i#3\]\([^)]*\).*\n {2}\[o\/p#4\]\([^)]*\)/);
 				assert.match(await work({ action: "unlink", key: "a", ref: "o/i#3" }), /unlinked a from \[o\/i#3\]\([^)]*\)/);
 				fs.writeFileSync(down, "");
-				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#5" }), /GitHub could not be read to tell whether o\/i#5 is a PR or an issue\. Say kind pr or issue/);
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#5" }), /GitHub could not be read to tell whether o\/i#5 is a PR or an issue \(error connecting to api\.github\.com\)\. Say kind pr or issue/);
 			} finally {
 				fs.rmSync(down, { force: true });
+				fs.rmSync(kinds);
+			}
+		});
+
+		test("link says why GitHub could not be read, and retries a secondary rate limit before giving up", async () => {
+			const { work } = await load();
+			const limited = path.join(bin, "limited");
+			fs.writeFileSync(kinds, "repos/o/i issues\n");
+			fs.writeFileSync(ghCalls, "");
+			try {
+				await work({ action: "add", key: "a", text: "fix a" });
+				fs.writeFileSync(down, "");
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#5" }), /GitHub could not be read to tell whether o\/i#5 is a PR or an issue \(error connecting to api\.github\.com\)\. Say kind pr or issue/);
+				fs.rmSync(down);
+				fs.writeFileSync(limited, "2");
+				fs.writeFileSync(ghCalls, "");
+				assert.match(await work({ action: "link", key: "a", ref: "o/i#3" }), /linked a to \[o\/i#3\]/);
+				assert.equal(fs.readFileSync(ghCalls, "utf8").trim().split("\n").length, 4);
+				fs.writeFileSync(limited, "always");
+				fs.writeFileSync(ghCalls, "");
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#4" }), /\(gh: You have exceeded a secondary rate limit/);
+				assert.equal(fs.readFileSync(ghCalls, "utf8").trim().split("\n").length, 3);
+			} finally {
+				fs.rmSync(down, { force: true });
+				fs.rmSync(limited, { force: true });
 				fs.rmSync(kinds);
 			}
 		});
@@ -470,7 +510,7 @@ describe("work", () => {
 			await eventually(async () => /done a: fix a[\s\S]*b \(its PR merged\)/.test(await work({ action: "list" })), 5000);
 		});
 
-		test("the stale note lists every reason that holds for an ask, forks first", async () => {
+		test("a doing ask whose only PR merged and has no fork ends done", async () => {
 			const { ext, work, ctx } = await load(1, tempDir("work-agent"));
 			report(prLine("o/r#2", {}));
 			await work({ action: "add", key: "b", text: "fix b" });
@@ -478,7 +518,7 @@ describe("work", () => {
 			report(prLine("o/r#2", { state: "CLOSED", merged: "true" }));
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-			await eventually(async () => /stale: b \(no live fork or process on it, its PR merged\)/.test(ext.module.workNote(ctx)), 5000);
+			await eventually(async () => /done b: fix b/.test(await work({ action: "list" })), 5000);
 		});
 
 		for (const [name, fields, stale] of [
@@ -512,7 +552,7 @@ describe("work", () => {
 			report(prLine("o/r#2", { state: "CLOSED", merged: "true", ci: "fail" }));
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-			await eventually(async () => /stale: b \(no live fork or process on it, its PR merged\)/.test(ext.module.workNote(ctx)), 5000);
+			await eventually(async () => /done b: fix b/.test(await work({ action: "list" })), 5000);
 			assert.doesNotMatch(ext.module.workNote(ctx), /failed CI/);
 		});
 
@@ -590,7 +630,7 @@ describe("work", () => {
 			assert.match(await work({ action: "wait", key: "a" }), /^waiting on the user: a\./);
 		});
 
-		test("wait on pr parks an ask whose only links are open issues, refuses a closed one, and flags the ask when its issue closes", async () => {
+		test("wait on pr parks an ask whose only links are open issues, refuses a closed one, and ends the ask when its issue closes", async () => {
 			const sent: any[] = [];
 			const { ext, work, ctx } = await load(1, tempDir("work-agent"), { sendMessage: (...args: unknown[]) => sent.push(args) });
 			report(issueLine("u/up#5", "false"), issueLine("u/up#6", "true"));
@@ -604,8 +644,24 @@ describe("work", () => {
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
 			await waitForEntry(() => sent, () => true, 5000);
-			assert.match(await work({ action: "list" }), /a \(its issue closed\)/);
+			await eventually(async () => /done a: fix a/.test(await work({ action: "list" })), 5000);
 		});
+
+		for (const [name, lines, links] of [
+			["a waiting ask with a merged PR and no on", [prLine("o/r#1", { state: "CLOSED", merged: "true" })], ["o/r#1"]],
+			["a closed PR beside a merged one", [prLine("o/r#1", { state: "CLOSED", merged: "true" }), prLine("o/r#2", { state: "CLOSED" })], ["o/r#1", "o/r#2"]],
+		] as const) {
+			test(`${name} ends done`, async () => {
+				const { ext, work, ctx } = await load(1, tempDir("work-agent"));
+				report(...links.map((ref) => prLine(ref, {})));
+				await work({ action: "add", key: "a", text: "fix a" });
+				for (const ref of links) await work({ action: "link", key: "a", ref, kind: "pr" });
+				report(...lines);
+				await ext.fire("session_start", { reason: "reload" }, ctx);
+				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+				await eventually(async () => /done a: fix a/.test(await work({ action: "list" })), 5000);
+			});
+		}
 
 		test("wait on a merged PR and unlink of the last unmerged PR end the ask at once", async () => {
 			const { work } = await load();
@@ -624,7 +680,7 @@ describe("work", () => {
 			await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/o/r/pull/1" });
 			await work({ action: "link", key: "a", ref: "https://github.com/o/r/pull/2" });
 			await assert.rejects(work({ action: "wait", key: "a", on: "pr" }), /needs linked PRs/);
-			assert.match(await work({ action: "list" }), /^doing a/);
+			assert.match(await work({ action: "list" }), /^done a/);
 		});
 
 		test("a closed PR is still read, so a reopen shows, and a failed read keeps the lines it printed", async () => {

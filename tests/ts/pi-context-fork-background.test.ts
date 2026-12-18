@@ -386,6 +386,8 @@ describe("fork tool", () => {
 			const modes = path.join(agentDir, "resume-modes.log");
 			try {
 				process.env.STUB_MODES = modes;
+				// The resume prompt has no STUB_HANG, so a stub that replies at once ends the resumed fork before the assertions and reports it.
+				process.env.STUB_STOP_WAIT_MS = "600000";
 				const { tools, sent, background, ctx, begin } = await start({ task: "STUB_HANG", name: "cut" });
 				const run = () => registryOf().all().find((candidate) => candidate.name === "cut")!;
 				await childStarted(modes, run().id);

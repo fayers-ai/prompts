@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NotRequired, TypedDict
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+
 from .. import home
 from ..common.exit_reason import ExitReason
 from ..common.jsonfile import write_json_atomic
@@ -214,7 +216,7 @@ def record_claude_permissions(
     """
     agents = read_manifest()
     entry = agents.setdefault(
-        "claude-code",
+        ClaudeCode.name,
         {"files": [], "installed_at": datetime.now(tz=UTC).isoformat()},
     )
     if claude_permissions is None:

@@ -393,7 +393,7 @@ class TestPullLocalSourceE2E:
     def test_e2e_a_stale_index_lock_is_named_with_its_remedy_and_main_is_untouched(
         self, clone: Path, other: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(repo_state, "git_running", lambda: False)
+        monkeypatch.setattr(repo_state, "git_running", lambda *_: False)
         commit_file(clone, "local.txt", "local\n", "local change")
         push_commit(other, "upstream change", "up\n")
         git(clone, "fetch", "-q")
@@ -414,10 +414,47 @@ class TestPullLocalSourceE2E:
         git(clone, "fetch", "-q")
         (clone / ".git" / "index.lock").touch()
 
-        monkeypatch.setattr(repo_state, "git_running", lambda: False)
+        monkeypatch.setattr(repo_state, "git_running", lambda *_: False)
         assert "is stale" in sync(clone)[1]
-        monkeypatch.setattr(repo_state, "git_running", lambda: True)
+        monkeypatch.setattr(repo_state, "git_running", lambda *_: True)
         assert "is stale" not in sync(clone)[1]
+
+    @pytest.mark.parametrize(
+        ("comm", "cwd_in_repo", "held"),
+        [
+            ("gitstatusd-linux-x86_64", True, False),
+            ("git", False, False),
+            ("git", True, True),
+        ],
+    )
+    def test_git_running_needs_a_real_git_in_the_repo(
+        self, tmp_path: Path, comm: str, cwd_in_repo: bool, held: bool
+    ) -> None:
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        lock = repo / ".git" / "index.lock"
+        proc = tmp_path / "proc" / "123"
+        proc.mkdir(parents=True)
+        (proc / "comm").write_text(f"{comm}\n")
+        (proc / "cwd").symlink_to(repo if cwd_in_repo else tmp_path)
+        (proc / "fd").mkdir()
+
+        assert repo_state.git_running(repo, lock, tmp_path / "proc") is held
+
+    def test_git_running_is_true_where_a_process_holds_the_lock(
+        self, tmp_path: Path
+    ) -> None:
+        repo = tmp_path / "repo"
+        (repo / ".git").mkdir(parents=True)
+        lock = repo / ".git" / "index.lock"
+        lock.touch()
+        proc = tmp_path / "proc" / "5"
+        (proc / "fd").mkdir(parents=True)
+        (proc / "comm").write_text("other\n")
+        (proc / "cwd").symlink_to(tmp_path)
+        (proc / "fd" / "3").symlink_to(lock)
+
+        assert repo_state.git_running(repo, lock, tmp_path / "proc") is True
 
     def test_e2e_the_reapply_command_on_a_detached_head_lands_the_commits(
         self, clone: Path, other: Path

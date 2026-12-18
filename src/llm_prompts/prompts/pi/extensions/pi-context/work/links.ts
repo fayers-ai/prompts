@@ -1,6 +1,7 @@
 import { hyperlink } from "@earendil-works/pi-tui";
 import { installedSetting } from "../installed.ts";
 import { queueWake } from "./queue/wake.ts";
+import { ghReason, readUrl } from "./proc/gh-read.ts";
 import { runner } from "./proc/runner.ts";
 
 /** How often the state of links another extension's source reads is read again at most. GitHub links stream instead. */
@@ -17,6 +18,7 @@ const WATCH_MAX_BUFFER_BYTES = 4 * 1024 * 1024;
 const GH_TIMEOUT_MS = 30_000;
 const GITHUB_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(\d+)\b/;
 const SHORT_REF = /^([\w.-]+\/[\w.-]+)#(\d+)$/;
+const NUMBERLESS_REF = /^(?:#\d*|[\w.-]+\/[\w.-]+#?|(?:pr|pull request|issue)\s*#?\d*|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)(?:\/\D.*)?\/?)$/i;
 /** The longest URL shown as a link: Herdr drops a hyperlink over about 2000 characters. */
 const MAX_URL_CHARS = 2000;
 const GITHUB_URLS = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+/g;
@@ -233,6 +235,7 @@ export function parseLink(ref: string, kind?: string): Link {
 		if (matched) return { ref: matched, kind: source.kind };
 	}
 	if (SHORT_REF.test(ref) && !kind) throw new Error(`say kind pr or issue for ${ref}`);
+	if (NUMBERLESS_REF.test(ref.trim())) throw new Error(`${ref} names a GitHub repo, PR or issue without a full ref. Use owner/repo#N or a full GitHub URL with the number`);
 	return { ref, kind: "link" };
 }
 
@@ -252,14 +255,14 @@ async function missing(ref: string, cwd: string): Promise<Error> {
 export function resolveLink(ref: string, kind: string | undefined, cwd: string): Link | Promise<Link> {
 	const short = kind ? null : SHORT_REF.exec(ref);
 	if (!short || sources().some((source) => source.match(ref))) return parseLink(ref, kind);
-	return runner.execFile("gh", ["api", `repos/${short[1]}/issues/${short[2]}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(
-		({ stdout }) => GITHUB_URL.exec(stdout.trim()),
+	return readUrl(short[1], short[2], cwd).then(
+		(url) => ({ url: GITHUB_URL.exec(url), reason: "" }),
 		(error) => {
 			if (isNotFound(error)) return missing(ref, cwd).then((failure) => { throw failure; });
-			return null;
+			return { url: null, reason: ghReason(error) };
 		},
-	).then((url) => {
-		if (!url) throw new Error(`GitHub could not be read to tell whether ${ref} is a PR or an issue. Say kind pr or issue`);
+	).then(({ url, reason }) => {
+		if (!url) throw new Error(`GitHub could not be read to tell whether ${ref} is a PR or an issue${reason ? ` (${reason})` : ""}. Say kind pr or issue`);
 		return parseLink(ref, url[2] === "pull" ? "pr" : "issue");
 	});
 }
@@ -273,7 +276,7 @@ export async function checkLink(link: Link, cwd: string): Promise<string> {
 	if (!GITHUB.some((source) => source.kind === link.kind)) return "";
 	let url: RegExpExecArray | null;
 	try {
-		url = await runner.execFile("gh", ["api", `repos/${slug}/issues/${number}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => GITHUB_URL.exec(stdout.trim()));
+		url = GITHUB_URL.exec(await readUrl(slug, number, cwd));
 	} catch (error) {
 		if (!isNotFound(error)) return " (unverified: GitHub could not be read)";
 		throw await missing(link.ref, cwd);
@@ -394,8 +397,12 @@ export const issuesWaitable = (links: Link[] = []) => {
 	return changes(links).length === 0 && tracked.length > 0 && tracked.every((link) => link.events !== undefined && !shows(link, "closed"));
 };
 
-/** Whether an ask waiting on its PRs can end: it has a PR and each PR merged. */
-export const prsLanded = (links: Link[] = []) => changes(links).length > 0 && changes(links).every((link) => shows(link, "merged"));
+/** Whether every tracked link of an ask is terminal: a PR merged or, where another PR merged, closed unmerged, and each other tracked link closed. An ask with no tracked links never lands. */
+export const linksLanded = (links: Link[] = []) => {
+	const tracked = links.filter((link) => link.kind !== "link");
+	const prs = changes(tracked);
+	return tracked.length > 0 && tracked.every((link) => (prs.includes(link) ? shows(link, "merged") || (shows(link, "closed") && prs.some((pr) => shows(pr, "merged"))) : shows(link, "closed"))) && (prs.length === 0 || prs.some((pr) => shows(pr, "merged")));
+};
 
 const UNREADY = new Set(["draft", "conflicts", "ci-approval"]);
 
@@ -442,6 +449,9 @@ function terminalLink(link: Link, text: string): string {
 	return url ? hyperlink(text, url) : text;
 }
 
+/** Whether some PR merged and none is still open, unless `skip`. */
+const allMerged = (own: Link[], skip: boolean) => !skip && own.some((link) => shows(link, "merged")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"));
+
 /** Why an ask's links say its status no longer fits, or undefined. A PR that needs action flags an ask in any state but done. A draft PR does not flag a doing ask with a live fork, whose own push cycle drafts it. A waiting ask with a live fork, or that waited (at `at`) after its links' last change, has no wait reason, because someone already saw the event. */
 export function linkReason({ status, on, links = [], at = 0 }: { status: string; on?: "pr"; links?: Link[]; at?: number }, staffed: boolean): string | undefined {
 	if (status === "done") return undefined;
@@ -453,7 +463,7 @@ export function linkReason({ status, on, links = [], at = 0 }: { status: string;
 	if (status === "doing" && staffed) return undefined;
 	const lost = links.find((link) => (link.misses ?? 0) >= MISS_LIMIT);
 	if (lost) return `${lost.ref} could not be read ${MISS_LIMIT} times in a row: check it still exists`;
-	if (status !== "waiting" && own.some((link) => shows(link, "merged")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"))) return "its PR merged";
+	if (allMerged(own, status === "waiting" && !waiting)) return "its PR merged";
 	if (own.some((link) => shows(link, "closed"))) return "a PR closed unmerged";
 	if (links.some((link) => !own.includes(link) && shows(link, "closed")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"))) return "its issue closed";
 	return undefined;

@@ -1,23 +1,11 @@
-// Deletes the env vars a pi session sets for itself and its delegates, so the TS tests see the same env in a pi shell as in CI. Gives each test process its own temp root, also used as its state home so a finished fork writes no ETA row to the real one, removed when it exits or is terminated. A killed run's root is swept by the next run. Opts every test process and its children out of telemetry. Reports a load average of zero, so forks never wait on the test machine's load.
+// Deletes every PI_ env var except the test opt-ins, so the TS tests see the same env in a pi shell as in CI. Gives each test process its own temp root, also used as its state home so a finished fork writes no ETA row to the real one, removed when it exits or is terminated. A killed run's root is swept by the next run. Opts every test process and its children out of telemetry. Reports a load average of zero, so forks never wait on the test machine's load.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-const PI_SESSION_VARS = new Set([
-	"PI_CACHE_RETENTION",
-	"PI_CODING_AGENT_DIR",
-	"PI_CODING_AGENT_SESSION_DIR",
-	"PI_CONTEXT_CHECKPOINT_NUDGE",
-	"PI_CONTEXT_CHILD",
-	"PI_CONTEXT_FORK_MODE",
-	"PI_CONTEXT_GATED",
-	"PI_CONTEXT_MEMBERS_FILE",
-	"PI_CONTEXT_ROLE",
-	"PI_CONTEXT_RUN_ID",
-	"PI_CONTEXT_SLOTS_DIR",
-	"PI_CONTEXT_WORKTREE",
-]);
+// The integration test opt-ins, and the vars this file sets itself.
+const KEPT_VARS = new Set(["PI_CONTEXT_INTEGRATION", "PI_CONTEXT_MODEL", "PI_CONTEXT_PI", "PI_CONTEXT_MIN_CACHE_RATIO", "PI_CONTEXT_STATE_DIR", "PI_CONTEXT_LOCK_WAIT_MS"]);
 
-export const isPiSessionVar = (key: string) => PI_SESSION_VARS.has(key) || /^PI_(SUBAGENT|SESSION)_/.test(key);
+export const isPiSessionVar = (key: string) => key.startsWith("PI_") && !KEPT_VARS.has(key);
 
 for (const key of Object.keys(process.env)) if (isPiSessionVar(key)) delete process.env[key];
 process.env.LLM_PROMPTS_NO_TELEMETRY = "1";

@@ -54,7 +54,8 @@ def _canonical(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _run(ref: str, argv: list[str], env: dict[str, str] | None = None) -> str:
+def run(ref: str, argv: list[str], env: dict[str, str] | None = None) -> str:
+    """Run ``argv`` and return its stdout, or raise VariantBuildError."""
     try:
         result = subprocess.run(
             argv, capture_output=True, text=True, check=False, env=env
@@ -78,7 +79,7 @@ def _fresh_src(key: str) -> Path | None:
 
 
 def _worktree_files(ref: str, repo: Path) -> list[str]:
-    listing = _run(
+    listing = run(
         ref,
         [
             "git",
@@ -147,7 +148,7 @@ def _source(ref: str, repo: Path) -> tuple[str, Path]:
     if ref == WORKTREE:
         return _source_worktree(repo)
     try:
-        key = _run(
+        key = run(
             ref, ["git", "-C", str(repo), "rev-parse", "--verify", f"{ref}^{{commit}}"]
         ).strip()
     except VariantBuildError as error:
@@ -157,8 +158,8 @@ def _source(ref: str, repo: Path) -> tuple[str, Path]:
         return key, paths.variant_dir(key) / "src"
     with tempfile.TemporaryDirectory() as scratch:
         archive = Path(scratch) / "src.tar"
-        _run(ref, ["git", "-C", str(repo), "archive", "-o", str(archive), key])
-        _run(ref, ["tar", "-x", "-f", str(archive), "-C", str(src)])
+        run(ref, ["git", "-C", str(repo), "archive", "-o", str(archive), key])
+        run(ref, ["tar", "-x", "-f", str(archive), "-C", str(src)])
     (src / SRC_COMPLETE).touch()
     return key, src
 
@@ -186,7 +187,7 @@ def _origin_source(tool: dict[str, Any], checkout: Path) -> str:
     name = tool["name"]
     for origin_ref in ORIGIN_REFS:
         try:
-            sha = _run(
+            sha = run(
                 name,
                 [
                     "git",
@@ -199,7 +200,7 @@ def _origin_source(tool: dict[str, Any], checkout: Path) -> str:
             ).strip()
         except VariantBuildError:
             continue
-        url = _run(
+        url = run(
             name, ["git", "-C", str(checkout), "remote", "get-url", "origin"]
         ).strip()
         try:
@@ -212,12 +213,13 @@ def _origin_source(tool: dict[str, Any], checkout: Path) -> str:
     )
 
 
-def _with_origin_tools(
+def with_origin_tools(
     config: Mapping[str, Any],
     overlays: Collection[str],
     ref: str,
     kept: Collection[str],
 ) -> dict[str, Any]:
+    """Return ``config`` with each local tool pinned to its origin default branch."""
     installed = _tool_sources(config, overlays, ref)
     tools = []
     for tool in config.get("tools", []):
@@ -277,9 +279,8 @@ def _pin_summary(config: Mapping[str, Any], overlays: Collection[str], ref: str)
     return f" ({', '.join(pins)})" if pins else ""
 
 
-def _cache_suffix(
-    config: Mapping[str, Any], overlays: Collection[str], ref: str
-) -> str:
+def cache_suffix(config: Mapping[str, Any], overlays: Collection[str], ref: str) -> str:
+    """Return the cache key part for the tools and overlays of ``config``."""
     digest = hashlib.sha256(sys.executable.encode())
     digest.update("\0".join(VENV_TOOLS).encode())
     for name, location in _tool_sources(config, overlays, ref).items():
@@ -335,8 +336,8 @@ def venv(
 ) -> Path:
     """Create a virtualenv in ``venv_dir`` holding the source and its tools."""
     tools = _tool_sources(config, overlays, ref)
-    _run(ref, ["uv", "venv", str(venv_dir)])
-    _run(
+    run(ref, ["uv", "venv", str(venv_dir)])
+    run(
         ref,
         [
             "uv",
@@ -354,7 +355,7 @@ def venv(
 
 def install_tools(tools: Mapping[str, str]) -> None:
     """Install ``tools`` (name to source) into the Python running this process."""
-    _run(
+    run(
         "tools",
         [
             "uv",
@@ -373,7 +374,7 @@ def template(venv_dir: Path, agent: Agent, template_dir: Path) -> Path:
     bin_dir = venv_dir / "bin"
     env = install_env(template_dir, venv_dir)
     name = AGENTS[agent].template_name
-    _run(
+    run(
         name,
         [
             str(bin_dir / "fai-prompts"),
@@ -385,7 +386,7 @@ def template(venv_dir: Path, agent: Agent, template_dir: Path) -> Path:
         ],
         env,
     )
-    _run(name, [str(bin_dir / "fai-hooks"), "install", name], env)
+    run(name, [str(bin_dir / "fai-hooks"), "install", name], env)
     try:
         AGENTS[agent].point_memory(template_dir, PLACEHOLDER_MEMORY_URL)
     except (ValueError, TypeError) as error:
@@ -404,7 +405,7 @@ print(json.dumps([str(path) for path in found]))
 
 def overlay_prompts(variant: Variant) -> list[Path]:
     """Return the prompts directory of every overlay installed in the variant's virtualenv."""
-    output = _run(
+    output = run(
         variant.ref,
         [*python_argv(variant.venv / "bin" / "python"), "-c", OVERLAY_PROBE],
     )
@@ -412,7 +413,7 @@ def overlay_prompts(variant: Variant) -> list[Path]:
 
 
 @contextlib.contextmanager
-def _locked(name: str, operation: int) -> Iterator[bool]:
+def locked(name: str, operation: int) -> Iterator[bool]:
     """Yield whether this process got ``operation`` on the lock file ``name`` of the variant cache."""
     root = paths.variants_dir()
     root.mkdir(parents=True, exist_ok=True)
@@ -427,14 +428,14 @@ def _locked(name: str, operation: int) -> Iterator[bool]:
 
 def in_use() -> contextlib.AbstractContextManager[bool]:
     """Hold a shared lock on the variant cache, so no other run's ``prune`` deletes a build this run uses."""
-    return _locked(IN_USE_LOCK, fcntl.LOCK_SH)
+    return locked(IN_USE_LOCK, fcntl.LOCK_SH)
 
 
 def prune(current: Iterable[Variant]) -> None:
     """Delete every cached build and source except the newest build of each ref and the ``current`` variants. Skip it while another run uses the cache."""
     if not paths.variants_dir().is_dir():
         return
-    with _locked(IN_USE_LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB) as held:
+    with locked(IN_USE_LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB) as held:
         if held:
             _prune(paths.variants_dir(), current)
 
@@ -471,21 +472,21 @@ def build(
     """
     if repo is None:
         try:
-            repo = Path(_run(ref, ["git", "rev-parse", "--show-toplevel"]).strip())
+            repo = Path(run(ref, ["git", "rev-parse", "--show-toplevel"]).strip())
         except VariantBuildError as error:
             raise VariantBuildError(ref, NOT_IN_CHECKOUT) from error
     if not (repo / PROMPTS).is_dir():
         raise VariantBuildError(
             ref, f"{repo} is not an llm-prompts checkout. {NOT_IN_CHECKOUT}"
         )
-    with _locked(BUILD_LOCK, fcntl.LOCK_EX):
+    with locked(BUILD_LOCK, fcntl.LOCK_EX):
         key, src = source(ref, repo, drop)
         config = setup.read_config()
         overlays = tuple(dict.fromkeys((*overlays, *provider_overlays(config, agents))))
         if label == "a" if origin_tools is None else origin_tools:
-            config = _with_origin_tools(config, overlays, ref, tool_sources or {})
+            config = with_origin_tools(config, overlays, ref, tool_sources or {})
         config = _with_tool_sources(config, tool_sources or {})
-        build_id = f"{key}-{_cache_suffix(config, overlays, ref)}"
+        build_id = f"{key}-{cache_suffix(config, overlays, ref)}"
         cache = paths.variant_dir(build_id)
         templates: dict[Agent, Path] = {
             agent: cache / "templates" / agent for agent in agents

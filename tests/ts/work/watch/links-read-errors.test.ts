@@ -14,7 +14,7 @@ describe("work link read failures", () => {
 	fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho ok\n", { mode: 0o755 });
 	useEnv(() => ({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_STREAM_RETRY_MS: "50", PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 
-	/** Waits on a PR that read once, makes every later read fail with `message`, and returns the work note after `reads` more reads. */
+	/** Waits on a PR that read once, makes every later read fail with `message`, and returns the work note after `reads` more reads. Four reads pass the three-miss limit, and the restart backoff stays under a second. */
 	async function noteAfterFailures(message: string, reads: number) {
 		fs.rmSync(failure, { force: true });
 		fs.writeFileSync(lines, `${JSON.stringify({ source: "gh-pr acme/widgets#5", condition: "timeout", fields: { state: "OPEN", merged: "false", conflicts: "false", ci: "pending", comments: "" } })}\n`);
@@ -35,11 +35,11 @@ describe("work link read failures", () => {
 	}
 
 	test("reads that fail with a rate limit or a network error leave the ask unflagged", async () => {
-		assert.doesNotMatch(await noteAfterFailures("watch: GitHub request failed for acme/widgets#5 (HTTP 403).\n", 8), /stale|could not be read/);
-		assert.doesNotMatch(await noteAfterFailures("watch: GitHub request failed for acme/widgets#5.\n", 8), /stale|could not be read/);
+		assert.doesNotMatch(await noteAfterFailures("watch: GitHub request failed for acme/widgets#5 (HTTP 403).\n", 4), /stale|could not be read/);
+		assert.doesNotMatch(await noteAfterFailures("watch: GitHub request failed for acme/widgets#5.\n", 4), /stale|could not be read/);
 	});
 
 	test("three reads that find the PR missing flag the ask as unreadable", async () => {
-		assert.match(await noteAfterFailures("watch: GitHub request failed for acme/widgets#5 (HTTP 404).\n", 8), /acme\/widgets#5 could not be read 3 times in a row/);
+		assert.match(await noteAfterFailures("watch: GitHub request failed for acme/widgets#5 (HTTP 404).\n", 4), /acme\/widgets#5 could not be read 3 times in a row/);
 	});
 });

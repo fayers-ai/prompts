@@ -6,6 +6,9 @@ from importlib.metadata import entry_points
 import json
 from typing import TYPE_CHECKING
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.pi import Pi
+
 from llm_prompts.tools.repos import TOOLS
 
 if TYPE_CHECKING:
@@ -32,7 +35,7 @@ def _installed(dist: Distribution | None) -> set[str]:
 
 def _mod_names(root: Path) -> set[str]:
     """Return the plugin names of the Claude Code mods under a prompts root."""
-    manifests = (root / "claude-code" / "mods").glob("*/.claude-plugin/plugin.json")
+    manifests = (root / ClaudeCode.name / "mods").glob("*/.claude-plugin/plugin.json")
     texts = (manifest.read_text(encoding="utf-8") for manifest in manifests)
     return {str(json.loads(text).get("name", "")) for text in texts}
 
@@ -47,7 +50,7 @@ def shipped() -> list[str]:
     names = {*TOOLS, *overlays}.union(*(_installed(ep.dist) for ep in points))
     for root in [install.prompts_dir("llm_prompts"), *overlays.values()]:
         names.update(_mod_names(root))
-        settings = root / "pi" / "settings.json"
+        settings = root / Pi.name / "settings.json"
         if settings.is_file():
             config = json.loads(settings.read_text(encoding="utf-8"))
             names.update(_npm_name(entry) for entry in config.get("packages", []))

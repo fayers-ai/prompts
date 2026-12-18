@@ -121,3 +121,34 @@ def test_a_pushed_branch_is_compared_with_the_default_branch_not_its_own_upstrea
     git("config", "branch.feature.remote", "origin")
     git("config", "branch.feature.merge", "refs/heads/feature")
     assert merge_base(tmp_path) == base
+
+
+@pytest.mark.real_io
+def test_an_explicit_base_or_a_merge_commit_head_gives_the_base_without_origin_refs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def git(*args: str) -> str:
+        return subprocess.run(
+            [GIT, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    git("init", "-b", "main")
+    _write(tmp_path, "base.txt")
+    git("add", ".")
+    git("commit", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    git("switch", "-c", "feature")
+    _write(tmp_path, "src/changed.py")
+    git("add", ".")
+    git("commit", "-m", "change")
+    git("switch", "main")
+    git("merge", "--no-ff", "-m", "merge", "feature")
+    monkeypatch.delenv("AFFECTED_BASE", raising=False)
+    assert merge_base(tmp_path) == base
+    assert changed_files(tmp_path) == ["src/changed.py"]
+    monkeypatch.setenv("AFFECTED_BASE", "HEAD")
+    assert merge_base(tmp_path) == "HEAD"

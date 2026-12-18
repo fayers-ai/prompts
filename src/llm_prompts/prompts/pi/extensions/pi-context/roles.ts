@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { globRegExp, isReadOnlyTool } from "../read-mcp/index.ts";
-import { RUNNER } from "../test-output-fold.ts";
+import { RUNNER } from "../llm-prompts/test-output-fold.ts";
 import { shellWrites } from "./guard/shell-writes.ts";
 import { symlinkEscapes } from "./guard/symlinks.ts";
 import { pushBranchBlock } from "./guard/push-branch.ts";

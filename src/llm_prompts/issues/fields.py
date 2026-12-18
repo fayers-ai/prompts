@@ -297,6 +297,28 @@ def issue_state(repo: str, number: int) -> IssueState:
     )
 
 
+PRIORITY_SCORE_FIELD = "Priority score"
+STORED_SCORE = (
+    """
+query($o: String!, $r: String!, $n: Int!) {
+  repository(owner: $o, name: $r) {
+    issue(number: $n) { issueFieldValues(first: 20) { nodes { ...V } } }
+  }
+}
+"""
+    + VALUE_FRAGMENT
+)
+
+
+def stored_priority_score(repo: str, number: int) -> float | None:
+    """Return the stored Priority score of an issue, or None when it has none."""
+    owner, _, name = repo.partition("/")
+    data = api.graphql(STORED_SCORE, {"o": owner, "r": name, "n": number})
+    nodes = data["repository"]["issue"]["issueFieldValues"]["nodes"]
+    value = stored(nodes, PRIORITY_SCORE_FIELD).get("value")
+    return None if value is None else float(value)
+
+
 def _values(
     org: OrgFields,
     facts: score.Facts,

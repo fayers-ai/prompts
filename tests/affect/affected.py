@@ -8,6 +8,7 @@ For ``ts`` it prints ``ALL`` or ``CHANGED``. Then ``vitest --changed`` picks the
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import re
 import shutil
@@ -41,11 +42,16 @@ CHANGED = "CHANGED"
 
 
 def merge_base(root: Path) -> str:
-    """The merge base of HEAD and origin's default branch, else the branch upstream.
+    """The base to diff against.
+
+    That is ``AFFECTED_BASE`` where set, else the merge base of HEAD and origin's
+    default branch or the branch upstream, else the first parent of a merge HEAD.
 
     Returns:
-        The commit, or ``HEAD`` when neither resolves.
+        The commit, or ``HEAD`` when nothing resolves.
     """
+    if explicit := os.environ.get("AFFECTED_BASE"):
+        return explicit
     git_bin = shutil.which("git") or "git"
 
     def git(*args: str) -> str:
@@ -58,6 +64,8 @@ def merge_base(root: Path) -> str:
         base = git("merge-base", "HEAD", ref)
         if base:
             return base
+    if git("rev-parse", "-q", "--verify", "HEAD^2"):
+        return git("rev-parse", "HEAD^1")
     return "HEAD"
 
 
