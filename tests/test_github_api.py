@@ -188,7 +188,7 @@ class TestGraphql:
         fake_github.on(
             "GET",
             "/rate_limit",
-            {"resources": {"graphql": {"reset": 1797551980}}},
+            {"resources": {"graphql": {"remaining": 0, "reset": 1797551980}}},
         )
 
         with pytest.raises(subprocess.CalledProcessError) as caught:
@@ -196,6 +196,24 @@ class TestGraphql:
 
         assert caught.value.stderr == (
             f"GraphQL: {message} The limit resets at 2026-12-17T23:59:40Z."
+        )
+
+    def test_rate_limit_error_with_quota_left_is_a_secondary_limit(
+        self, fake_github: FakeGitHub
+    ) -> None:
+        message = "API rate limit already exceeded for user ID 1."
+        fake_github.on_graphql("viewer { login", {"errors": [{"message": message}]})
+        fake_github.on(
+            "GET",
+            "/rate_limit",
+            {"resources": {"graphql": {"remaining": 3249, "reset": 1797551980}}},
+        )
+
+        with pytest.raises(subprocess.CalledProcessError) as caught:
+            github_api.login()
+
+        assert caught.value.stderr == (
+            f"GraphQL: {message} This is a secondary limit. Retry in a minute."
         )
 
 
