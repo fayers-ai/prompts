@@ -407,6 +407,7 @@ def fork_limits_json() -> str:
         "afkTargetForks": configured("tuning.afk_target_forks"),
         "cacheMissTokens": configured("tuning.cache_miss_tokens"),
         "collapseTurns": configured("pi.collapse_turns") or None,
+        "shellDirs": configured_list("tuning.shell_dirs") or None,
         "pinUserApproval": configured("work.pin_user_approval"),
         "requireTier": configured("forks.require_tier"),
         "bytesPerToken": BYTES_PER_TOKEN,

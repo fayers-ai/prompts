@@ -104,6 +104,7 @@ def test_check_prints_values_with_defaults(
         "tuning.max_load_per_core = 1.5 (default)\n"
         "tuning.afk_target_forks = 10 (default)\n"
         "tuning.cache_miss_tokens = 20000 (default)\n"
+        "tuning.shell_dirs = [] (default)\n"
         "maintenance.enabled = false (default)\n"
         "maintenance.dir =  (default)\n"
         "watcher.maintenance = false (default)\n"

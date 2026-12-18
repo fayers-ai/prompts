@@ -1,5 +1,6 @@
 // Loads the llm-prompts pi features as one extension, each in the order FEATURES lists. Each feature file's header names its commands, config and env vars.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import bashCwd from "./shell/bash-cwd.ts";
 import cacheMissNotice from "./cache-miss-notice.ts";
 import cacheWarming from "./cache-warming.ts";
 import cd from "./cd.ts";
@@ -26,7 +27,7 @@ import transcript from "./transcript.ts";
 import usageLedger from "./usage-ledger.ts";
 
 /** The features in load order: a feature's handlers run before those of the features after it. */
-const FEATURES: ((pi: ExtensionAPI) => void)[] = [cacheMissNotice, cacheWarming, cd, codemodeSleep, codemodeWaitUntil, consult, contextDedupe, contextUsageCache, dimSources, herdrCoreForksWorking, herdrForksWorking, herdrMouse, herdrPermissionBlocked, herdrPromptQueue, hideTools, longLinks, mcpReconnect, noYap, reloadNow, replyLint, restart, statusShortcuts, transcript, usageLedger];
+const FEATURES: ((pi: ExtensionAPI) => void)[] = [bashCwd, cacheMissNotice, cacheWarming, cd, codemodeSleep, codemodeWaitUntil, consult, contextDedupe, contextUsageCache, dimSources, herdrCoreForksWorking, herdrForksWorking, herdrMouse, herdrPermissionBlocked, herdrPromptQueue, hideTools, longLinks, mcpReconnect, noYap, reloadNow, replyLint, restart, statusShortcuts, transcript, usageLedger];
 
 export default function (pi: ExtensionAPI) {
 	for (const feature of FEATURES) feature(pi);

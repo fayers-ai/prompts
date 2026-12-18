@@ -12,6 +12,7 @@
 	"maxLoadPerCore": 1.5,
 	"afkTargetForks": 10,
 	"cacheMissTokens": 20000,
+	"shellDirs": [],
 	"maxReaders": 10,
 	"requireTier": true,
 	"ownBase": "pushed",
