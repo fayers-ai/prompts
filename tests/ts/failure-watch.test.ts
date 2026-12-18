@@ -102,6 +102,7 @@ describe("failure-watch", () => {
 		await ext.fire("tool_result", failed("reload_now", "background forks a, b are still running. A reload ends them. Call reload_now again to reload anyway."));
 		await ext.fire("tool_result", failed("checkpoint", 'rewind to "user" costs more than it saves. Keep working, or pass force: true to rewind anyway.'));
 		await ext.fire("tool_result", failed("checkpoint", 'rewind to "user" costs more than it saves: it writes ~7K tokens to the cache again (~$0.04), and folding ~5K tokens saves ~$0.02 over the next 10 requests. Keep working, or pass force: true to rewind anyway.'));
+		await ext.fire("tool_result", failed("checkpoint", 'rewind to "user" costs more than it saves: it writes ~7K tokens to the cache again (~$0.04). Keep working, or resend the same rewind with the same summary and force: true to apply it. The summary is still usable.'));
 		await ext.fire("tool_result", failed("codemode", "Script error: MUST use the llm-prompts/contribute.md skill part before running this command."));
 		assert.equal(await note(), undefined);
 		await ext.fire("tool_result", failed("reload_now", "boom"));
