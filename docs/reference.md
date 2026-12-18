@@ -33,6 +33,7 @@
 - `contribute sync --apply` deletes unrecorded `<login>/` branches that no worktree has checked out, rebases or bisects and whose own commits are on `origin/main`, `backup/` branches on `origin/main` that have not moved for 7 days, and the `refs/remotes/pr/` refs that no remote fetches. Without `--apply` it counts them and names the first few. A `--branch` run skips this.
 - `update` stops before it installs when a pull or copy fails. A conflict in a copy leaves `main` as it is and prints the worktree to resolve it in.
 - `uninstall` also removes the cline-hooks hooks and the mcp-memory server it added. It keeps the memory service unless `install` created it and no other agent uses it.
+- `rule-gate RULE CASES` checks a rule's wording. `CASES` is a JSON list of `{"id", "input", "expected"}`. `--agents N` (default 3) cheap-model agents each see only the rule text and one case, and answer `VERDICT: <result>` with an optional `UNCLEAR: <wording>` note. The command lists each case where agents differ from each other or from `expected` (compared without case or extra spaces) and every unclear note. It exits 0 only when there are none, else 1. `--harness pi|claude` picks the model command, with `auto` using pi when on PATH.
 
 ## What gets installed
 
