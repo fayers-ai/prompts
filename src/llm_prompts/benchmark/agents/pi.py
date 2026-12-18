@@ -57,18 +57,17 @@ BUILTIN_TOOLS = {
 FAILED_STOP_REASONS = {"error", "aborted"}
 HOOK_MESSAGE_TYPE = "cline-hooks"
 DELEGATION_TOOLS = ("fork", "fork_resume", "fork_steer", "fork_cancel", "fork_list")
-FEATURE_EXTENSIONS = ("test-output-fold",)
 FORK_MODE = "warm-fork"
 FORK_SUMMARY_MODE = "warm-fork-summary"
 FEATURE_OFF_ENV = {
     "context-dedupe": {"CONTEXT_DEDUPE": "off"},
     "context-fold": {"CONTEXT_FOLD": "off"},
+    "test-output-fold": {"TEST_OUTPUT_FOLD": "off"},
     "delegate-checkpoint-nudge": {"PI_CONTEXT_CHECKPOINT_NUDGE": "off"},
 }
 CACHE_WARMING = "cache-warming"
 USER_USAGE = "bench-user-usage.jsonl"
 FEATURES = (
-    *FEATURE_EXTENSIONS,
     FORK_MODE,
     FORK_SUMMARY_MODE,
     *FEATURE_OFF_ENV,
@@ -282,15 +281,12 @@ class PiAdapter:
         (agent_dir / USER_USAGE).unlink(missing_ok=True)
 
     def install_features(self, home: Path, features: Mapping[str, bool]) -> None:
-        """Drop the extensions of the features that ``features`` turns off, turn cache warming off when it turns that off, and run every fork warm, cold, or cold with a summary as ``features`` sets the warm fork."""
+        """Turn cache warming off when it turns that off, and run every fork warm, cold, or cold with a summary as ``features`` sets the warm fork."""
         agent_dir = home / ".pi" / "agent"
         if features.get(CACHE_WARMING, True) is False:
             settings = read_json(agent_dir / "settings.json")
             settings["cacheWarming"] = "off"
             write_json(agent_dir / "settings.json", settings)
-        for name in FEATURE_EXTENSIONS:
-            if features.get(name, True) is False:
-                (agent_dir / "extensions" / f"{name}.ts").unlink(missing_ok=True)
         fork_modes = [
             name for name in (FORK_MODE, FORK_SUMMARY_MODE) if name in features
         ]

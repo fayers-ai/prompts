@@ -54,7 +54,7 @@
         "src/llm_prompts/prompts/pi/extensions/popup-defer.ts",
         "src/llm_prompts/prompts/pi/extensions/prompt-cache-stabilizer.ts",
         "src/llm_prompts/prompts/pi/extensions/result-cap.ts",
-        "src/llm_prompts/prompts/pi/extensions/test-output-fold.ts",
+        "src/llm_prompts/prompts/pi/extensions/llm-prompts/test-output-fold.ts",
         "src/llm_prompts/prompts/pi/extensions/llm-prompts/transcript.ts",
         "src/llm_prompts/prompts/pi/extensions/work.ts"
       ],

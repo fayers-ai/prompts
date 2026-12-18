@@ -42,20 +42,6 @@ def test_pi_template_permits_edits_to_prompt_files_and_keeps_the_other_asks(
         assert permission[tool] == {"*": "allow"}
 
 
-def test_pi_drops_the_test_output_fold_extension_only_when_the_feature_is_off(
-    tmp_path: Path,
-) -> None:
-    extension = tmp_path / ".pi/agent/extensions/test-output-fold.ts"
-    extension.parent.mkdir(parents=True)
-    extension.write_text("")
-
-    AGENTS["pi"].install_features(tmp_path, {"test-output-fold": True})
-    assert extension.exists()
-
-    AGENTS["pi"].install_features(tmp_path, {"test-output-fold": False})
-    assert not extension.exists()
-
-
 @pytest.mark.parametrize("warm", [True, False])
 def test_pi_installs_the_fork_mode_extension_only_when_the_warm_fork_is_measured(
     tmp_path: Path, warm: bool
@@ -63,7 +49,7 @@ def test_pi_installs_the_fork_mode_extension_only_when_the_warm_fork_is_measured
     agent_dir = tmp_path / ".pi/agent"
     mode = agent_dir / "bench-fork-mode.json"
 
-    AGENTS["pi"].install_features(tmp_path, {"test-output-fold": True})
+    AGENTS["pi"].install_features(tmp_path, {"cache-warming": True})
     assert not mode.exists()
 
     AGENTS["pi"].install_features(tmp_path, {"warm-fork": warm})
