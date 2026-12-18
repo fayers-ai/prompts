@@ -41,8 +41,7 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: same cal
   with `<V>` as `singleSelectOptionId:"<option id>"` or `dateValue:"YYYY-MM-DD"`.
 - Where the org has them, MUST set `Priority flags`, `Est lines` and `Effort flags` on each new issue by the `file-issue` rules.
   MUST NOT set a score, `Priority` or `Effort`: the issue-scoring workflow sets them.
-  MUST set `Start date` when work starts.
-- Where the org has `Target date`, MUST set it on each `Todo` issue to the day its work should finish.
+  The workflows set `Start date`, `Target date` and the status `Backlog`: MUST NOT set them by hand.
 
 ## Status
 
@@ -50,7 +49,7 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: same cal
 - Set it: `gh api graphql -f query='mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){issue{status{name}}}}' -f i=<node id> -f s=<status id>`.
   MUST NOT use `updateIssue` for it.
 - MUST set a real status: the mutation cannot clear one.
-- MUST set `Todo` on an issue picked for now, else `Backlog`.
+- MUST set `Todo` on an issue picked for now.
 - MUST start `Todo` issues in `Target date` order, earliest first, unless the earlier one is blocked or waits on the user.
 - On starting work on an issue this part covers, MUST set `In progress` with the `setIssueStatus` call, unless it already is or the issue is closed.
 - MUST set `Done` when it closes as completed, and `Not planned` when it closes as dropped.

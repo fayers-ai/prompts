@@ -42,11 +42,9 @@ def priority_fields(monkeypatch: pytest.MonkeyPatch) -> None:
 def created(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
     calls: list[tuple[Any, ...]] = []
 
-    def create_issue(repo: str, issue: fields.NewIssue) -> tuple[str, Score]:
+    def create_issue(repo: str, issue: fields.NewIssue) -> str:
         calls.append((repo, issue))
-        return "https://github.com/acme/app/issues/7", score(
-            Facts(issue.flags, effort="Medium")
-        )
+        return "https://github.com/acme/app/issues/7"
 
     monkeypatch.setattr(fields, "create_issue", create_issue)
     return calls

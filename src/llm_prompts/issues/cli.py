@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import hashlib
 from pathlib import Path
 import subprocess
@@ -62,8 +63,11 @@ def _create(args: argparse.Namespace) -> None:
         args.lines,
         efforts,
     )
-    url, result = fields.create_issue(args.repo, issue)
-    print(_summary(result))
+    url = fields.create_issue(args.repo, issue)
+    facts = score.Facts(
+        flags, args.times_seen or 1, lines=args.lines, effort_flags=efforts
+    )
+    print(_summary(score.score(replace(facts, effort=score.effort(facts)))))
     print(url)
 
 

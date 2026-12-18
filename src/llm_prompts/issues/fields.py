@@ -300,7 +300,7 @@ def issue_state(repo: str, number: int) -> IssueState:
 def _values(
     org: OrgFields,
     facts: score.Facts,
-    result: score.Score,
+    result: score.Score | None,
     before: IssueState | None,
     write_seen: bool,
 ) -> list[dict[str, Any]]:
@@ -315,7 +315,7 @@ def _values(
         )
     if write_seen:
         values.append({"fieldId": org.seen_id, "numberValue": facts.times_seen})
-    if result.band != (before.band if before else None):
+    if result is not None and result.band != (before.band if before else None):
         values.append(
             {
                 "fieldId": org.priority_id,
@@ -430,11 +430,13 @@ class NewIssue:
     effort_flags: frozenset[str] = frozenset()
 
 
-def create_issue(repo: str, issue: NewIssue) -> tuple[str, score.Score]:
-    """Create an issue holding its flags and band.
+def create_issue(repo: str, issue: NewIssue) -> str:
+    """Create an issue holding its score inputs.
+
+    The issue scoring workflow writes the score, Priority and Effort.
 
     Returns:
-        The URL of the new issue and its score.
+        The URL of the new issue.
     """
     owner, _, name = repo.partition("/")
     org = org_fields(owner)
@@ -444,20 +446,20 @@ def create_issue(repo: str, issue: NewIssue) -> tuple[str, score.Score]:
         lines=issue.lines,
         effort_flags=issue.effort_flags,
     )
-    band = score.effort(facts)
-    result = score.score(replace(facts, effort=band))
+    score.effort(facts)
     repository = api.graphql(REPO_IDS, {"o": owner, "r": name})["repository"]
     payload: dict[str, Any] = {
         "repositoryId": repository["id"],
         "title": issue.title,
         "body": issue.body,
         "labelIds": _named_ids(repository["labels"]["nodes"], issue.labels, "label"),
-        "issueFields": _values(org, facts, result, None, issue.times_seen is not None)
-        + _effort_values(org, facts, None, band),
+        "issueFields": _values(org, facts, None, None, issue.times_seen is not None)
+        + _effort_values(org, facts, None, None),
     }
     if issue.type_name:
         payload["issueTypeId"] = _named_ids(
             repository["issueTypes"]["nodes"], [issue.type_name], "issue type"
         )[0]
     created = api.graphql(CREATE_ISSUE, {"input": payload})["createIssue"]["issue"]
-    return created["url"], result
+    url: str = created["url"]
+    return url

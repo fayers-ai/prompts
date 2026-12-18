@@ -22,17 +22,12 @@ description: File an issue in a repo's tracker, with or without the user's appro
 
   Use `--type` if the owner has issue types (`gh api orgs/<owner>/issue-types`), else label `bug` or `enhancement` for a Bug or Feature if the repo has it.
 - On GitHub, MUST follow the `llm-prompts` skill's `issue-rules.md` part before filing.
-- After filing on GitHub, MUST do these in order, with the `issue-rules.md` commands:
-  1. Set `Priority`.
-  2. Set `Effort`.
-  3. Set the status `Backlog`.
-  4. Link the parent as a sub-issue.
-
-  Pass node ids as literal `-f` fields.
+- After filing on GitHub, MUST link the parent as a sub-issue with the `issue-rules.md` commands. Pass node ids as literal `-f` fields.
+  The issue scoring and project workflows set `Priority`, `Effort` and the status `Backlog`.
 - For a repo that a `work.own_repos` pattern matches, file with `fai-prompts issue create`, not `gh issue create`.
   Set the flags, `--effort-flag` or `--no-effort-flags`, and `--lines`.
   MUST get them by running `priority-tagger.md` and `effort-tagger.md` on Haiku, else your smallest model, with `{title}` and `{body}` filled.
-  Then skip `Set Priority` and `Set Effort`. The rules:
+  The rules:
 
 <!-- priority-rules:start -->
 | Flag | Effect |
@@ -72,5 +67,5 @@ Est lines is the expected changed lines over all PRs. Up to 100 adds 0, up to 40
 The points pick the Effort: 0 is Low, 1 to 2 is Medium, 3 or more is High. A parent issue takes the highest Effort of its open sub-issues.
 <!-- priority-rules:end -->
 
-- MUST report the issue URL and the Priority, Effort and status.
+- MUST report the issue URL.
 - Filing MUST NOT push, open a PR or comment on other issues.
