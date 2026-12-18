@@ -1133,10 +1133,10 @@ REMOVED_AGENTS = ("cline", "copilot")
 # frontend core defines, such as kiro, installs through the plain ``_Agent``.
 _AGENT_BEHAVIOURS: dict[str, type[_Agent]] = {
     _CLAUDE_FRONTEND: _ClaudeAgent,
-    "codex": _CodexAgent,
-    "antigravity": _AntigravityAgent,
-    "opencode": _OpencodeAgent,
-    "pi": _PiAgent,
+    _CODEX_FRONTEND: _CodexAgent,
+    _ANTIGRAVITY_FRONTEND: _AntigravityAgent,
+    _OPENCODE_FRONTEND: _OpencodeAgent,
+    _PI_FRONTEND: _PiAgent,
 }
 
 
