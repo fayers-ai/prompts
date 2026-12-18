@@ -2,7 +2,7 @@
 // Also appends a short checkpoint reminder to a tool result each time another threshold of context growth builds up since the last checkpoint call or compaction, across user messages and reloads. Only the first reminder after a checkpoint call carries the advice.
 // It also names the mark or tool call to rewind to, when that growth costs more to carry than a rewind costs, again after each further threshold.
 // A rewind whose cache writes cost more than carrying the work it folds fails unless `force` is true. Once the cache at the target has lapsed, the cost counts every message before the target as written again.
-// A fold keeps fork results and wake notes in place.
+// A fold keeps fork results and wake notes in place, except that each finished fork's entry in the folded steps shrinks to its OUTCOME line and result_fetch ref.
 // Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
 // Config: config.toml [context] nudge_tokens (tokens of context growth per nudge, default 25000)
 // Config: config.toml [context] ceiling_tokens (context tokens at which a main session is told once to rewind or compact, default 160000. A main session still past it at the end of a later turn that did not call compact_now compacts itself, then continues)
@@ -19,7 +19,9 @@ import { installedSetting } from "./pi-context/installed.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { branchOf, projectedOf } from "./pi-context/branch.ts";
 import { clickToOpen, forgetClick } from "./pi-context/click-open.ts";
-import { foldRegion, growthTracker, sentText, textTokens, type Block, type Details, type Entry, type Message, type Projected } from "./pi-context/pace/growth.ts";
+import { foldDoneReports } from "./pi-context/work/report-fold.ts";
+import type { DigestDetails } from "./pi-context/wake.ts";
+import { RESULTS_TYPE, foldRegion, growthTracker, sentText, textTokens, type Block, type Details, type Entry, type Message, type Projected } from "./pi-context/pace/growth.ts";
 import { bedrockForcesCache, EXPECTED_REMAINING_REQUESTS, rewindCosts, rewindShape, SUMMARY_TOKENS } from "./pi-context/pace/rewind-cost.ts";
 
 type Mark = { name: string; resultEntryId: string; callId: string };
@@ -397,6 +399,12 @@ export default function (pi: ExtensionAPI) {
 			entries: [
 				...event.entries,
 				...replaced.map(([id, sent]) => edit(id, sent ? { content: [{ type: "text", text: sent }] } : null)),
+				...entries.slice(kept + 1).flatMap(({ sourceEntry, messages }) => {
+					const [message] = messages;
+					const details = (message as { details?: DigestDetails } | undefined)?.details;
+					const text = message?.customType === RESULTS_TYPE && typeof message.content === "string" && details?.forks ? foldDoneReports(message.content, details) : undefined;
+					return text ? [edit(sourceEntry.id, { content: [{ type: "text", text }] })] : [];
+				}),
 				...unsummarized,
 				inResult
 					? edit(resultEntryId, { content: [{ type: "text", text: foldText }] })
