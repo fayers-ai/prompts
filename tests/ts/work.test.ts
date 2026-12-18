@@ -8,7 +8,7 @@ import { fakeRunner } from "./work/fakes/runner.ts";
 import { load, storedFile } from "./work/helpers.ts";
 
 describe("work", () => {
-	useEnv({ PI_CONTEXT_CHILD: undefined });
+	useEnv({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_WORK_FILE: undefined, PI_CONTEXT_WORK_KEY: undefined });
 
 	test("add starts asks up to the cap, then queues with the cap line", async () => {
 		const { work, lastWidget, expand } = await load();
