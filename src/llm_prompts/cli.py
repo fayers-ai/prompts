@@ -288,7 +288,7 @@ def _run_eta(args: argparse.Namespace) -> None:
         print(build_report())
 
 
-_DEV_REPORTS = {"size-report", "context-growth"}
+_DEV_REPORTS = {"size-report", "context-growth", "wakeups"}
 
 
 def _dev_report(args: argparse.Namespace) -> str:
@@ -301,6 +301,10 @@ def _dev_report(args: argparse.Namespace) -> str:
         from .size.report import build_report
 
         return str(build_report(args.base_root))
+    if args.dev_command == "wakeups":
+        from .size.growth.wakeups import report as wakeups_report
+
+        return wakeups_report(args.sessions)
     from .size.growth.sources import report
 
     return report(args.sessions)
