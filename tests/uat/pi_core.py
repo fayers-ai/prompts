@@ -149,6 +149,13 @@ def _check(
         f"the installed skill {name} is not listed."
         for name in sorted(skill_names(agent / "skills") - listed)
     )
+    failures.extend(
+        f"the skill {name} is listed, but disables model invocation."
+        for name in sorted(
+            {p.parent.name for p in (agent / "skills").glob("*/SKILL.md")}
+            & (listed - skill_names(agent / "skills"))
+        )
+    )
     tools = {tool["function"]["name"] for tool in request["tools"]}
     failures.extend(
         f"the extension tool {name} is not offered."
