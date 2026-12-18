@@ -543,19 +543,28 @@ describe("context ceiling nudge", () => {
 		const compacts: any[] = [];
 		const s = await session({ ceilingTokens: 120_000 }, { getContextUsage: () => ({ tokens }), compact: (options: any) => (compacts.push(options), options.onComplete()) });
 		const counts = [];
+		const ended = [];
 		for (const turn of turns) {
 			tokens = turn.tokens;
 			await s.step(sized(0, turn.tool));
 			await s.ext.fire("turn_end", { toolResults: [{ toolName: turn.tool ?? "bash" }], toolResultEntryIds: [] }, s.ctx);
 			counts.push(compacts.length);
+			await s.ext.fire("agent_end", { messages: [] }, s.ctx);
+			ended.push(compacts.length);
 		}
-		return { counts, sent: s.ext.pi.sentMessages.map((sent: any[]) => String(sent[0].content)) };
+		return { counts: ended, atTurnEnd: counts, sent: s.ext.pi.sentMessages.map((sent: any[]) => String(sent[0].content)) };
 	}
 
 	test("compacts at the end of the turn after the ceiling line, then continues with the user's unanswered message quoted", async () => {
 		const { counts, sent } = await ceilingTurns([{ tokens: 100_000 }, { tokens: 130_000 }, { tokens: 135_000 }]);
 		assert.deepEqual(counts, [0, 0, 1]);
 		assert.match(sent.at(-1) ?? "", /^Compaction finished\..*Reply to it: "go"$/);
+	});
+
+	test("starts the compaction only once the agent is idle, so no model request is aborted", async () => {
+		const { atTurnEnd, counts } = await ceilingTurns([{ tokens: 130_000 }, { tokens: 135_000 }]);
+		assert.deepEqual(atTurnEnd, [0, 0]);
+		assert.deepEqual(counts, [0, 1]);
 	});
 
 	test("does not compact when the context drops below the ceiling, or the turn called compact_now", async () => {

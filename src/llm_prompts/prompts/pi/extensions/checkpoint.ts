@@ -231,6 +231,7 @@ function nudge(pi: ExtensionAPI) {
 	let limits = readLimits();
 	let ceilingNudged = false;
 	let ceilingWarned: "this turn" | "earlier" | undefined;
+	let ceilingCompact = false;
 	let pace: PaceSample | undefined;
 	const paceState = newPaceState();
 	pi.events.on(PACE_EVENT, (sample) => void (pace = sample as PaceSample));
@@ -284,7 +285,14 @@ function nudge(pi: ExtensionAPI) {
 		ceilingWarned = undefined;
 		if ((ctx.getContextUsage?.()?.tokens ?? 0) < limits.ceiling) return;
 		ceilingNudged = false;
-		compactAndContinue(pi, ctx);
+		ceilingCompact = true;
+	});
+	/** Starts at agent_end: the loop may already stream the next request, and a compaction aborts it. */
+	pi.on("agent_end", (event, ctx) => {
+		if (!ceilingCompact) return;
+		ceilingCompact = false;
+		const last = [...(event.messages as { role?: string; stopReason?: string }[])].reverse().find((message) => message.role === "assistant");
+		if (last?.stopReason !== "aborted" && last?.stopReason !== "error") compactAndContinue(pi, ctx);
 	});
 }
 
