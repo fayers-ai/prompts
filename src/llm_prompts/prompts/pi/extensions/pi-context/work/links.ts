@@ -443,6 +443,9 @@ function terminalLink(link: Link, text: string): string {
 	return url ? hyperlink(text, url) : text;
 }
 
+/** Whether some PR merged and none is still open, unless `skip`. */
+const allMerged = (own: Link[], skip: boolean) => !skip && own.some((link) => shows(link, "merged")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"));
+
 /** Why an ask's links say its status no longer fits, or undefined. A PR that needs action flags an ask in any state but done. A draft PR does not flag a doing ask with a live fork, whose own push cycle drafts it. A waiting ask with a live fork, or that waited (at `at`) after its links' last change, has no wait reason, because someone already saw the event. */
 export function linkReason({ status, on, links = [], at = 0 }: { status: string; on?: "pr"; links?: Link[]; at?: number }, staffed: boolean): string | undefined {
 	if (status === "done") return undefined;
@@ -454,7 +457,7 @@ export function linkReason({ status, on, links = [], at = 0 }: { status: string;
 	if (status === "doing" && staffed) return undefined;
 	const lost = links.find((link) => (link.misses ?? 0) >= MISS_LIMIT);
 	if (lost) return `${lost.ref} could not be read ${MISS_LIMIT} times in a row: check it still exists`;
-	if (status !== "waiting" && own.some((link) => shows(link, "merged")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"))) return "its PR merged";
+	if (allMerged(own, status === "waiting" && !waiting)) return "its PR merged";
 	if (own.some((link) => shows(link, "closed"))) return "a PR closed unmerged";
 	if (links.some((link) => !own.includes(link) && shows(link, "closed")) && !own.some((link) => link.events && !shows(link, "merged") && !shows(link, "closed"))) return "its issue closed";
 	return undefined;

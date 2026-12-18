@@ -144,6 +144,21 @@ describe("work", () => {
 		assert.match(await work({ action: "start", key: "c" }, next), /started c/);
 	});
 
+	test("a second open ask on one issue and a day-old waiting ask with no link are stale", async () => {
+		const { ext, work, ctx, agentDir } = await load(3);
+		await work({ action: "add", key: "a", text: "fix a" });
+		await work({ action: "add", key: "b", text: "fix b" });
+		const file = storedFile(agentDir, "s1");
+		const stored = JSON.parse(fs.readFileSync(file, "utf8"));
+		for (const row of stored.rows) row.links = [{ ref: "acme/widgets#7", kind: "issue" }];
+		fs.writeFileSync(file, JSON.stringify(stored));
+		assert.match(ext.module.workNote(ctx), /b \([^)]*a already links acme\/widgets#7/);
+		stored.rows.forEach((row: any) => delete row.links);
+		stored.rows.push({ key: "w", text: "x", status: "waiting", at: Date.now() - 25 * 3600 * 1000 });
+		fs.writeFileSync(file, JSON.stringify(stored));
+		assert.match(ext.module.workNote(ctx), /w \(waiting a day with no link/);
+	});
+
 	test("a done reply cues the report, and a live fork on a dropped ask is flagged loose and named on drop", async () => {
 		const { ext, work, ctx, pin } = await load(3);
 		pin();
