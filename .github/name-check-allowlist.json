@@ -21,7 +21,6 @@
   "src/llm_prompts/hooks/skill_injection.py": 1,
   "src/llm_prompts/hooks/update/notice.py": 1,
   "src/llm_prompts/install/__init__.py": 59,
-  "src/llm_prompts/install/permissions.py": 1,
   "src/llm_prompts/pi/extension_factories.py": 2,
   "src/llm_prompts/pi/models.py": 1,
   "src/llm_prompts/prompts/claude-code/agents/coordinator.md": 23,
