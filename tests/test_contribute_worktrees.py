@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+from functools import partial
 import json
 import os
 import traceback
@@ -3152,6 +3153,52 @@ def test_a_merged_branch_that_git_will_not_delete_is_kept_and_the_sync_goes_on(
     assert git(project.repo, "branch", "--list", "feat/a") != ""
     assert "kept feat/a: error: busy" in capsys.readouterr().out
     assert len(project.entries()) == 1
+
+
+class _QuietCleanup(sync_cleanup._SyncCleanup):
+    """A cleanup holding only what ``finish_cleanup`` and ``delete_branch`` read."""
+
+    def __init__(self, repo: Path, entry: WorktreeEntry) -> None:
+        self.repo, self.label, self.entries = repo, "", [entry]
+        self.cleanup = []
+
+    def copy_on_main(self, entry: WorktreeEntry) -> bool:
+        return False
+
+    def say(self, entry: WorktreeEntry, message: str) -> None:
+        print(f"{entry.branch}: {message}")
+
+
+def test_a_branch_queued_twice_for_cleanup_is_deleted_once_and_not_kept(
+    project: Project, pushed: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    entry = project.entries()[0]
+    git(project.repo, "worktree", "remove", "--force", str(pushed))
+    sync = _QuietCleanup(project.repo, entry)
+    sync.cleanup = [
+        (entry, "merged: branch deleted", partial(sync.delete_branch, entry))
+        for _ in range(2)
+    ]
+
+    sync.finish_cleanup()
+
+    out = capsys.readouterr().out
+    assert git(project.repo, "branch", "--list", "feat/a") == ""
+    assert "kept" not in out
+    assert out.count("branch deleted") == 1
+
+
+def test_a_branch_already_gone_counts_as_deleted(
+    project: Project, pushed: Path
+) -> None:
+    entry = project.entries()[0]
+    git(project.repo, "worktree", "remove", "--force", str(pushed))
+    git(project.repo, "update-ref", "-d", "refs/heads/feat/a")
+    contribute._refs_moved()
+
+    _QuietCleanup(project.repo, entry).delete_branch(entry)
+
+    assert "feat/a" not in git(project.repo, "branch", "--list", "feat/a")
 
 
 def test_a_merged_worktree_with_uncommitted_work_is_kept(
