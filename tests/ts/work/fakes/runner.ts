@@ -55,7 +55,7 @@ export function fakeRunner(dir: string) {
 	const stream = (args: string[], signal?: AbortSignal) => {
 		log("streams.log", args.join(" "));
 		const refs = args.slice(2, args.indexOf("--follow"));
-		const child = Object.assign(new EventEmitter(), { unref() {}, stdout: Object.assign(new EventEmitter(), { unref() {}, setEncoding() { return this; } }) });
+		const child = Object.assign(new EventEmitter(), { unref() {}, stdout: Object.assign(new EventEmitter(), { unref() {}, setEncoding() { return this; } }), stderr: Object.assign(new EventEmitter(), { setEncoding() { return this; } }) });
 		let previous = "";
 		let closed = false;
 		const close = (code: number) => {
@@ -66,7 +66,7 @@ export function fakeRunner(dir: string) {
 		};
 		const poke = () => {
 			if (closed || gate) return;
-			if (has("broken")) return close(1);
+			if (has("broken")) return (child.stderr.emit("data", "watch: GitHub request failed (HTTP 404).\n"), close(1));
 			const current = matching(refs).map((line) => `${line}\n`).join("");
 			if (current !== previous) child.stdout.emit("data", current);
 			previous = current;

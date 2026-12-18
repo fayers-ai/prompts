@@ -40,7 +40,7 @@ export type LinkSource = {
 	/** The canonical ref, or undefined where the ref is not this source's. `kind` is the kind the caller named. */
 	match(ref: string, kind?: string): string | undefined;
 	/** The fields of each ref it read, keyed by ref. A `comments` field flags new comments when it changes. `since` is the UTC time the earliest previous read of these refs started, if any: events since then count. */
-	read(refs: string[], signal?: AbortSignal, since?: string): Promise<Map<string, Fields>>;
+	read(refs: string[], signal?: AbortSignal, since?: string): Promise<Map<string, Fields | null>>;
 	/** The short state shown next to the ask. */
 	state(fields: Fields): string;
 	/** The events the fields show, each `<name>` or `<name> <detail>`. The names are `merged`, `closed` (unmerged), `open` and those in `WAKE_TEXT`. `findings <count>` means unresolved review findings that need action, with bot-only notes left out. */
@@ -116,15 +116,17 @@ const PR_EVENTS: [string, (fields: Fields) => boolean][] = [
 const listed = (name: string, value = "") => value.split(",").filter(Boolean).map((item) => `${name} ${item}`);
 
 /** Runs one `fai-prompts watch --timeout 0` call and adds each line it printed to `states`. Returns whether it ended in error, other than its timeout. */
-async function watchRefs(source: string, args: string[], refs: string[], states: Map<string, Fields>, signal?: AbortSignal): Promise<boolean> {
+async function watchRefs(source: string, args: string[], refs: string[], states: Map<string, Fields | null>, signal?: AbortSignal): Promise<boolean> {
 	let stdout = "";
 	let failed = false;
+	let unreadable = false;
 	try {
 		({ stdout } = await runner.execFile("fai-prompts", ["watch", source, ...refs, "--follow", ...args, "--timeout", "0", "--json"], { timeout: WATCH_TIMEOUT_MS, maxBuffer: WATCH_MAX_BUFFER_BYTES, signal }));
 	} catch (error) {
 		const { stdout: printed, code } = error as { stdout?: string; code?: unknown };
 		stdout = printed ?? "";
 		failed = code !== WATCH_TIMEOUT_EXIT;
+		unreadable = failed && !isNotFound(error);
 	}
 	for (const line of stdout.split("\n")) {
 		try {
@@ -132,12 +134,13 @@ async function watchRefs(source: string, args: string[], refs: string[], states:
 			if (label.startsWith(`${source} `)) states.set(label.slice(source.length + 1), fields);
 		} catch {}
 	}
+	if (unreadable) for (const ref of refs) if (refs.length === 1 && !states.has(ref)) states.set(ref, null);
 	return failed;
 }
 
-/** The fields of each ref, read with one watch call. Each ref it printed no line for, as a GitHub request that failed prints none, is read again in its own call, so one bad ref cannot hide the rest. A ref still unread is left out. */
-async function watchAll(source: string, args: string[], refs: string[], signal?: AbortSignal): Promise<Map<string, Fields>> {
-	const states = new Map<string, Fields>();
+/** The fields of each ref, read with one watch call. Each ref it printed no line for, as a GitHub request that failed prints none, is read again in its own call, so one bad ref cannot hide the rest. A ref still unread is left out, or null where GitHub could not be read (a rate limit or network error), which is no miss. */
+async function watchAll(source: string, args: string[], refs: string[], signal?: AbortSignal): Promise<Map<string, Fields | null>> {
+	const states = new Map<string, Fields | null>();
 	await watchRefs(source, args, refs, states, signal);
 	if (!signal?.aborted) await Promise.all(refs.filter((ref) => !states.has(ref)).map((ref) => watchRefs(source, args, [ref], states, signal)));
 	return states;
@@ -145,13 +148,15 @@ async function watchAll(source: string, args: string[], refs: string[], signal?:
 
 type GithubSource = LinkSource & {
 	/** Starts a long-lived watch of `refs` that calls `onFields` with the fields of a ref each time one of the fields it tracks changes, until `signal` aborts. */
-	stream(refs: string[], onFields: (ref: string, fields: Fields) => void, onFail: () => void, signal: AbortSignal, since?: string): void;
+	stream(refs: string[], onFields: (ref: string, fields: Fields) => void, onFail: (notFound: boolean) => void, signal: AbortSignal, since?: string): void;
 };
 
 /** Runs `fai-prompts watch` with `args` until `signal` aborts, calling `onFields` with each line it prints. A watch that ends in error starts again after a backoff. One that ends cleanly, as it does once every ref reached a terminal state, does not. */
-function follow(args: string[], source: string, onFields: (ref: string, fields: Fields) => void, onFail: () => void, signal: AbortSignal, retry = retryMs()): void {
+function follow(args: string[], source: string, onFields: (ref: string, fields: Fields) => void, onFail: (notFound: boolean) => void, signal: AbortSignal, retry = retryMs()): void {
 	if (signal.aborted) return;
-	const child = runner.spawn("fai-prompts", args, { signal, stdio: ["ignore", "pipe", "ignore"] });
+	const child = runner.spawn("fai-prompts", args, { signal, stdio: ["ignore", "pipe", "pipe"] });
+	let errors = "";
+	child.stderr?.setEncoding("utf8").on("data", (chunk: string) => (errors = (errors + chunk).slice(-1000)));
 	child.unref();
 	(child.stdout as unknown as { unref(): void }).unref();
 	let buffer = "";
@@ -172,7 +177,7 @@ function follow(args: string[], source: string, onFields: (ref: string, fields: 
 		if (ended || signal.aborted) return;
 		ended = true;
 		if (!failed) return;
-		onFail();
+		onFail(isNotFound({ stderr: errors }));
 		setTimeout(() => follow(args, source, onFields, onFail, signal, Math.min(retry * 2, STREAM_RETRY_MAX_MS)), retry).unref();
 	};
 	child.on("error", () => end(true));
@@ -295,12 +300,12 @@ const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 const since = (links: Link[]) => links.flatMap((link) => link.readAt ?? []).sort()[0];
 const toRead = (source: LinkSource, fields: Fields, readAt: string): Read => ({ state: source.state(fields), events: source.events(fields), comments: fields.comments, readAt });
 
-/** Streams the state of the GitHub links of `links`, with one long-lived watch per source, calling `onStates` with the read of a ref each time it changes, until `signal` aborts. A watch that fails passes its links as `missed`. */
+/** Streams the state of the GitHub links of `links`, with one long-lived watch per source, calling `onStates` with the read of a ref each time it changes, until `signal` aborts. A watch that fails with a not-found passes its links as `missed`. */
 export function streamStates(links: Link[], onStates: (states: Map<string, Read>, missed: Link[]) => void, signal: AbortSignal): void {
 	for (const source of GITHUB) {
 		const own = links.filter((link) => link.kind === source.kind);
 		const refs = [...new Set(own.map((link) => link.ref))];
-		if (refs.length) source.stream(refs, (ref, fields) => onStates(new Map([[`${source.kind} ${ref}`, toRead(source, fields, now())]]), []), () => onStates(new Map(), own), signal, since(own));
+		if (refs.length) source.stream(refs, (ref, fields) => onStates(new Map([[`${source.kind} ${ref}`, toRead(source, fields, now())]]), []), (notFound) => onStates(new Map(), notFound ? own : []), signal, since(own));
 	}
 }
 
@@ -314,7 +319,7 @@ export async function readStates(links: Link[], signal?: AbortSignal): Promise<M
 			const refs = [...new Set(own.map((link) => link.ref))];
 			if (!refs.length) return;
 			try {
-				for (const [ref, fields] of await source.read(refs, signal, since(own))) states.set(`${source.kind} ${ref}`, toRead(source, fields, readAt));
+				for (const [ref, fields] of await source.read(refs, signal, since(own))) states.set(`${source.kind} ${ref}`, fields && toRead(source, fields, readAt));
 			} catch {
 				for (const ref of refs) states.set(`${source.kind} ${ref}`, null);
 			}

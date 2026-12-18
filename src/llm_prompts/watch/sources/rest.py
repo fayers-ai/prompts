@@ -115,7 +115,9 @@ class CachedRest:
             self._missing.add(path)
             return None, None
         if response.code != HTTPStatus.OK:
-            raise WatchError(f"GitHub request failed for {self.describe()}.")
+            raise WatchError(
+                f"GitHub request failed for {self.describe()}{f' (HTTP {response.code})' if response.code else ''}."
+            )
         data = json.loads(response.body)
         link = re.search(r'<([^>]+)>;\s*rel="next"', response.headers.get("link", ""))
         following = link[1] if link else None
