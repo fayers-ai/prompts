@@ -1954,3 +1954,49 @@ class TestHerdrGatedRulesMeasuredOnPi:
 
         measured = {a.dest_name for a in result.artifacts if a.metric == RULE_BYTES}
         assert "gated.md" in measured
+
+
+def _overlay_overruns(
+    own: Path, overlays: list[Path], targets: tuple[str, ...]
+) -> list[str]:
+    """Return one line per size violation in any overlay render.
+
+    Each line names the file, the agent and the overlay that went over.
+    """
+    lines: list[str] = []
+    with patch("llm_prompts.size.guard._own_root_dir", return_value=own):
+        for overlay in overlays:
+            result = check([own, overlay], targets=targets)
+            lines.extend(
+                f"{v.dest_name} ({v.target}) over {v.metric} in overlay {overlay}: "
+                f"{v.actual} > {v.threshold}"
+                for v in result.violations
+            )
+    return lines
+
+
+class TestOverlayRendersStayWithinBudget:
+    def test_an_overlay_render_over_budget_is_named(self, tmp_path: Path) -> None:
+        own, overlay = tmp_path / "own", tmp_path / "overlay"
+        target = CHECKED_TARGETS[0]
+        _make_prompts_tree(own, targets=(target,))
+        _write(
+            overlay / "shared" / "rules" / "big.md",
+            "# Big\n\n" + ("x " * FINALS[RULE_BYTES]),
+        )
+
+        lines = _overlay_overruns(own, [overlay], (target,))
+
+        assert any(
+            "big.md" in line and target in line and str(overlay) in line
+            for line in lines
+        )
+
+    @pytest.mark.real_prompts
+    def test_installed_overlays_keep_every_prompt_within_budget(self) -> None:
+        from llm_prompts.install import _discover_overlay_paths
+
+        own = Path(str(files("llm_prompts") / "prompts"))
+        overlays = _discover_overlay_paths(quiet=True)
+
+        assert _overlay_overruns(own, overlays, CHECKED_TARGETS) == []
