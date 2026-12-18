@@ -18,6 +18,7 @@ import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { rankQueue } from "./pi-context/work/rank/priority.ts";
 import { useOpenLinks } from "./pi-context/work/open-link.ts";
+import { registerSkillRenderer } from "./pi-context/seen/skill.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { duplicateOf, idleWaiting } from "./pi-context/work/stale/rows.ts";
 import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
@@ -174,6 +175,7 @@ export default function (pi: ExtensionAPI) {
 		calls = run.catch(() => undefined);
 		return run;
 	};
+	registerSkillRenderer(pi, LINKS_TYPE);
 	useLinkSources(pi.events);
 	useIssueNotes(pi, sessionWork);
 	useOpenLinks(pi, (ctx) => detach(refreshLinks)(ctx, { force: true }));
