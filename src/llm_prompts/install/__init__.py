@@ -33,7 +33,10 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from fai_core import FrontendCapability, InstallKind
+from fai_core.definitions.ai.frontends.antigravity import Antigravity
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.codex import Codex
+from fai_core.definitions.ai.frontends.opencode import Opencode
 from fai_core.definitions.ai.frontends.pi import Pi
 from jinja2 import TemplateError
 
@@ -341,7 +344,7 @@ def _opencode_config_dir() -> Path:
     Returns:
         The directory opencode's frontend gives, under the home directory.
     """
-    return _get_base_dir("opencode")
+    return _get_base_dir(_OPENCODE_FRONTEND)
 
 
 def _get_base_dir(name: str) -> Path:
@@ -413,6 +416,9 @@ def _skill_targets(dirs: dict[str, dict[str, Path]], targets: list[str]) -> list
 
 _CLAUDE_FRONTEND = ClaudeCode.name
 _PI_FRONTEND = Pi.name
+_CODEX_FRONTEND = Codex.name
+_ANTIGRAVITY_FRONTEND = Antigravity.name
+_OPENCODE_FRONTEND = Opencode.name
 
 
 def _claude_home() -> Path:
@@ -1457,7 +1463,7 @@ def _codex_review_servers(root_dir: Path, overlay_dirs: Sequence[Path]) -> set[s
         (
             text
             for name, _, text in _agent_sources(
-                _agent_source_dirs(root_dir, overlay_dirs, "codex")
+                _agent_source_dirs(root_dir, overlay_dirs, _CODEX_FRONTEND)
             )
             if name == "reviewer.md"
         ),
@@ -3444,7 +3450,7 @@ def try_install_hooks_antigravity() -> None:
             "fai-hooks not found on PATH, skipping Antigravity hook injection.",
         )
         return
-    _run_tool([binary, "install", "antigravity"])
+    _run_tool([binary, "install", _ANTIGRAVITY_FRONTEND])
 
 
 def try_install_hooks_opencode() -> None:
@@ -3454,7 +3460,7 @@ def try_install_hooks_opencode() -> None:
     if not binary:
         log("debug", "fai-hooks not found on PATH, skipping opencode hook injection.")
         return
-    _run_tool([binary, "install", "opencode"])
+    _run_tool([binary, "install", _OPENCODE_FRONTEND])
 
 
 _PI_DEFAULT_KEYS = (
@@ -4449,17 +4455,17 @@ def try_install_memory_claude_code() -> None:
 
 def try_install_memory_codex() -> None:
     """Add mcp-memory to Codex if available."""
-    _install_memory("codex", "Codex")
+    _install_memory(_CODEX_FRONTEND, "Codex")
 
 
 def try_install_memory_antigravity() -> None:
     """Add mcp-memory to Antigravity if available."""
-    _install_memory("antigravity", "Antigravity")
+    _install_memory(_ANTIGRAVITY_FRONTEND, "Antigravity")
 
 
 def try_install_memory_opencode() -> None:
     """Add mcp-memory to opencode if available."""
-    _install_memory("opencode", "opencode")
+    _install_memory(_OPENCODE_FRONTEND, "opencode")
 
 
 def try_install_memory_pi() -> None:
@@ -4660,7 +4666,12 @@ def _remove_claude_permissions(
     return failed
 
 
-_HOOK_AGENTS = (_CLAUDE_FRONTEND, "antigravity", "opencode", _PI_FRONTEND)
+_HOOK_AGENTS = (
+    _CLAUDE_FRONTEND,
+    _ANTIGRAVITY_FRONTEND,
+    _OPENCODE_FRONTEND,
+    _PI_FRONTEND,
+)
 _MEMORY_TEARDOWN_OPTIONS = ("--agent", "--keep-service")
 
 
@@ -5470,17 +5481,17 @@ def main(
                     _check_unmanaged(dest_dir, installed, f"{agent.name} {subdir}")
                 installed_files[name].extend(str(dest_dir / f) for f in installed)
 
-    if "codex" in active_targets:
-        with isolated("codex"):
+    if _CODEX_FRONTEND in active_targets:
+        with isolated(_CODEX_FRONTEND):
             _ensure_codex_doc_limit(
-                dirs["codex"]["rules"] / "config.toml",
-                dirs["codex"]["rules"] / _CodexAgent.AGENTS_MD,
+                dirs[_CODEX_FRONTEND]["rules"] / "config.toml",
+                dirs[_CODEX_FRONTEND]["rules"] / _CodexAgent.AGENTS_MD,
             )
 
     if review_targets:
         with isolated(review_targets[0]):
             profile = _write_codex_review_profile(
-                dirs["codex"]["rules"],
+                dirs[_CODEX_FRONTEND]["rules"],
                 _builtin_skill_vars(all_agents[review_targets[0]].vars_path())[
                     "CODEX_REVIEW_PROFILE"
                 ],
