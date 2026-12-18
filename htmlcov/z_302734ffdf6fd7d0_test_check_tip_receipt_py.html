@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">36 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">36<span class="text"> run</span></button>
+            <span class="text">47 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">47<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_302734ffdf6fd7d0_test_foreign_pr_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 06:39 +0000
+            created at 2026-12-18 06:43 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -80,7 +80,7 @@
     </div>
 </header>
 <main id="source">
-    <p class="pln"><span class="n"><a id="t1" href="#t1">1</a></span><span class="t"><span class="str">&quot;&quot;&quot;Tests that check_tip skips `just` for a tip with a fresh passing receipt.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1" href="#t1">1</a></span><span class="t"><span class="str">&quot;&quot;&quot;Tests that check_tip skips `just` and installs for a tip with a passing receipt.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t2" href="#t2">2</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t3" href="#t3">3</a></span><span class="t"><span class="key">from</span> <span class="nam">__future__</span> <span class="key">import</span> <span class="nam">annotations</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t4" href="#t4">4</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -137,6 +137,21 @@
     <p class="run"><span class="n"><a id="t55" href="#t55">55</a></span><span class="t">    <span class="nam">git</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="str">&quot;commit&quot;</span><span class="op">,</span> <span class="str">&quot;-qm&quot;</span><span class="op">,</span> <span class="str">&quot;y&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t56" href="#t56">56</a></span><span class="t">    <span class="key">assert</span> <span class="nam">check_tip</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="str">&quot;HEAD&quot;</span><span class="op">,</span> <span class="str">&quot;main&quot;</span><span class="op">)</span> <span class="key">is</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t57" href="#t57">57</a></span><span class="t">    <span class="key">assert</span> <span class="str">&quot;&quot;</span> <span class="key">in</span> <span class="nam">_ran</span><span class="op">(</span><span class="nam">repo</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t58" href="#t58">58</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t59" href="#t59">59</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t60" href="#t60">60</a></span><span class="t"><span class="op">@</span><span class="nam">pytest</span><span class="op">.</span><span class="nam">mark</span><span class="op">.</span><span class="nam">real_io</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t61" href="#t61">61</a></span><span class="t"><span class="key">def</span> <span class="nam">test_fresh_receipt_skips_installs</span><span class="op">(</span><span class="nam">repo</span><span class="op">:</span> <span class="nam">Path</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t62" href="#t62">62</a></span><span class="t">    <span class="nam">uv</span> <span class="op">=</span> <span class="nam">repo</span><span class="op">.</span><span class="nam">parent</span> <span class="op">/</span> <span class="str">&quot;bin&quot;</span> <span class="op">/</span> <span class="str">&quot;uv&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t63" href="#t63">63</a></span><span class="t">    <span class="nam">uv</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="fst">f&#x27;</span><span class="fst">#!/bin/sh\necho &quot;uv $@&quot; &gt;&gt; </span><span class="op">{</span><span class="nam">repo</span><span class="op">.</span><span class="nam">parent</span><span class="op">}</span><span class="fst">/ran\n</span><span class="fst">&#x27;</span><span class="op">,</span> <span class="nam">encoding</span><span class="op">=</span><span class="str">&quot;utf-8&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t64" href="#t64">64</a></span><span class="t">    <span class="nam">uv</span><span class="op">.</span><span class="nam">chmod</span><span class="op">(</span><span class="num">0o755</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t65" href="#t65">65</a></span><span class="t">    <span class="op">(</span><span class="nam">repo</span> <span class="op">/</span> <span class="str">&quot;uv.lock&quot;</span><span class="op">)</span><span class="op">.</span><span class="nam">write_text</span><span class="op">(</span><span class="str">&quot;&quot;</span><span class="op">,</span> <span class="nam">encoding</span><span class="op">=</span><span class="str">&quot;utf-8&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t66" href="#t66">66</a></span><span class="t">    <span class="nam">git</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="str">&quot;add&quot;</span><span class="op">,</span> <span class="str">&quot;-A&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t67" href="#t67">67</a></span><span class="t">    <span class="nam">git</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="str">&quot;commit&quot;</span><span class="op">,</span> <span class="str">&quot;-qm&quot;</span><span class="op">,</span> <span class="str">&quot;lock&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t68" href="#t68">68</a></span><span class="t">    <span class="nam">ReceiptStore</span><span class="op">(</span><span class="op">)</span><span class="op">.</span><span class="nam">record</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t69" href="#t69">69</a></span><span class="t">        <span class="nam">repo</span><span class="op">,</span> <span class="nam">_run_fingerprint</span><span class="op">(</span><span class="nam">repo</span><span class="op">)</span><span class="op">,</span> <span class="nam">_run_key</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="nam">str</span><span class="op">(</span><span class="nam">repo</span><span class="op">)</span><span class="op">,</span> <span class="op">[</span><span class="str">&quot;just&quot;</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t70" href="#t70">70</a></span><span class="t">    <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t71" href="#t71">71</a></span><span class="t">    <span class="key">assert</span> <span class="nam">check_tip</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="str">&quot;HEAD&quot;</span><span class="op">,</span> <span class="str">&quot;main&quot;</span><span class="op">)</span> <span class="key">is</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t72" href="#t72">72</a></span><span class="t">    <span class="key">assert</span> <span class="key">not</span> <span class="nam">any</span><span class="op">(</span><span class="nam">line</span><span class="op">.</span><span class="nam">startswith</span><span class="op">(</span><span class="str">&quot;uv sync&quot;</span><span class="op">)</span> <span class="key">for</span> <span class="nam">line</span> <span class="key">in</span> <span class="nam">_ran</span><span class="op">(</span><span class="nam">repo</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -146,7 +161,7 @@
             <a class="nav" href="z_302734ffdf6fd7d0_test_foreign_pr_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 06:39 +0000
+            created at 2026-12-18 06:43 +0000
         </p>
     </div>
 </footer>
