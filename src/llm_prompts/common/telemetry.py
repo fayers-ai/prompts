@@ -202,13 +202,22 @@ def send_pr_opened(via: str, model: str | None = None) -> None:
     )
 
 
-def send_pr_review(*, rounds: int, clean: bool, deferred: int) -> None:
+def send_pr_review(
+    *,
+    rounds: int,
+    clean: bool,
+    deferred: int,
+    wall_s: float,
+    round_s: list[float],
+) -> None:
     """Send a `pr_review` event for a finished review loop.
 
     Args:
         rounds: The fix rounds the loop ran.
         clean: Whether the last review came back CLEAN.
         deferred: The findings the last review deferred.
+        wall_s: The seconds the whole loop took.
+        round_s: The seconds each loop round took, review and fix together.
     """
     _send_workflow(
         "pr_review",
@@ -216,6 +225,8 @@ def send_pr_review(*, rounds: int, clean: bool, deferred: int) -> None:
             "rounds": rounds,
             "end": "clean" if clean else "escalated",
             "deferred": deferred,
+            "wall_s": round(wall_s, 1),
+            "round_s": [round(seconds, 1) for seconds in round_s],
         },
     )
 

@@ -1298,13 +1298,15 @@ def test_a_finished_review_loop_sends_only_its_rounds_end_deferred_and_version(
 ) -> None:
     _fresh_record(isolated_config_dir)
 
-    telemetry.send_pr_review(rounds=2, clean=False, deferred=1)
+    telemetry.send_pr_review(
+        rounds=2, clean=False, deferred=1, wall_s=61.25, round_s=[30.0, 31.25]
+    )
 
     [event] = _events(telemetry_popen)
     properties = event["properties"]
     assert event["event"] == "pr_review"
     assert set(properties) == {
-        *("rounds", "end", "deferred"),
+        *("rounds", "end", "deferred", "wall_s", "round_s"),
         *TRACKED_TOOLS,
         *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
@@ -1605,7 +1607,9 @@ def test_an_opted_out_pi_session_sends_nothing(
     _main("session-telemetry", json.dumps(SESSION))
     _main("session-telemetry", json.dumps({"event": "pr_opened"}))
     _main("session-telemetry", json.dumps({"event": "watcher"}))
-    telemetry.send_pr_review(rounds=1, clean=True, deferred=0)
+    telemetry.send_pr_review(
+        rounds=1, clean=True, deferred=0, wall_s=1.0, round_s=[1.0]
+    )
 
     assert not telemetry_popen.called
 

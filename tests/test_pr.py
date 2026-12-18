@@ -566,6 +566,7 @@ def test_a_finished_review_loop_sends_its_rounds_end_and_deferred_count(
     assert {k: properties[k] for k in expected} == expected
     assert set(properties) == {
         *expected,
+        *("wall_s", "round_s"),
         *TRACKED_TOOLS,
         *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
@@ -573,6 +574,22 @@ def test_a_finished_review_loop_sends_its_rounds_end_and_deferred_count(
     for private in ("feat/x", "/wt", "a.py", "origin/main", '"t"'):
         assert private not in sent
     assert not re.search(r"\b7\b", sent.replace(properties["python"], ""))
+
+
+def test_a_finished_review_loop_sends_its_wall_time_and_each_rounds_time(
+    telemetry_popen: MagicMock, isolated_config_dir: Path
+) -> None:
+    record = {"install_id": "synthetic-id", "opted_out": False, "at": time.time()}
+    (isolated_config_dir / "telemetry.json").write_text(json.dumps(record))
+    clock = iter([100.0, 100.0, 130.5, 190.0])
+
+    with patch("llm_prompts.github.pr._clock", side_effect=clock):
+        _review(["OUTCOME review\n1. a.py:1 bug", "fixed", "OUTCOME review\nCLEAN"])
+
+    [spooled] = spooled_events(telemetry_popen)
+    properties = spooled["properties"]
+    assert properties["wall_s"] == 90.0
+    assert properties["round_s"] == [30.5, 59.5]
 
 
 def test_the_review_prompt_asks_for_whole_files_callers_and_linked_issues() -> None:
