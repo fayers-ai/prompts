@@ -13,6 +13,7 @@ State derivable mechanics only if risky or ambiguous.{% if AGENT != "pi" %} `Sen
 - MUST NOT ask a read-only role to write files - artifacts go to a `{% if AGENT == "pi" %}writer{% else %}worker{% endif %}`, scratch notes to the report unless asked.
 - MUST state a code comment's policy/convention, not draft prose.
 - A design/planning prompt MUST send full output to implementers, and only change, gain, risk to main.
+- Where a lead starts several planners for one task, it MUST give every planner's spawn prompt one shared plan contract: the plan format and required fields.
 - MUST state the goal and constraints, not the steps. The delegate investigates and picks its own approach.
 - MUST name each skill that applies (e.g. `tdd`, `pr-review`). MUST NOT copy, summarise or excerpt its text: the delegate reads the skill itself.
 
