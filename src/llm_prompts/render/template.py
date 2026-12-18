@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 from fai_core import FrontendCapability
+from fai_core.definitions.ai.fai_tools.work import Work
 from jinja2 import (
     BaseLoader,
     Environment,
@@ -321,6 +322,25 @@ def _has(context: Context, capability: FrontendCapability) -> bool:
 
 
 @pass_context
+def _has_work_tool(context: Context) -> bool:
+    """Report whether the session being rendered for has the ``work`` tool.
+
+    Args:
+        context: Render context, whose ``AGENT`` names the frontend.
+
+    Returns:
+        True for a frontend with role bundles (pi ships the tool) and for Claude Code
+        while the ``claude.mods`` setting installs the ``fai`` mod that registers it.
+    """
+    frontend = frontends.get(str(context["AGENT"]))
+    if not frontend.has_tool(Work):
+        return False
+    return frontend.has(FrontendCapability.ROLE_BUNDLES) or bool(
+        _setting("claude.mods")
+    )
+
+
+@pass_context
 def _guards_active(context: Context) -> bool:
     """Report whether the shell guards run in the frontend being rendered for.
 
@@ -338,6 +358,7 @@ def _guards_active(context: Context) -> bool:
 _JINJA_ENV.globals.update(
     has=_has,
     guards_active=_guards_active,
+    has_work_tool=_has_work_tool,
     FrontendCapability=FrontendCapability,
     has_command=_has_command,
     setting=_setting,

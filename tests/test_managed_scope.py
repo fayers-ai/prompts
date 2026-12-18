@@ -3,8 +3,8 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from fai_core.definitions.frontends.claude_code import ClaudeCode
-from fai_core.definitions.frontends.pi import Pi
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 
 from llm_prompts.guards.managed_scope import ManagedScopeGuard

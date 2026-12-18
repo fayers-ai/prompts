@@ -16,6 +16,9 @@ from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 from jinja2 import TemplateSyntaxError
 
 from fai_core import FrontendCapability
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.codex import Codex
+from fai_core.definitions.ai.frontends.pi import Pi
 from llm_prompts import frontends, install
 from llm_prompts.render.placeholder.unreplaced import find_unreplaced_variables
 from llm_prompts.render.template import (
@@ -91,6 +94,23 @@ class TestSubstituteVariables:
         )
 
         assert substitute_variables(template, {"AGENT": agent}) == expected
+
+    @pytest.mark.parametrize(
+        ("agent", "mods", "expected"),
+        [
+            (Pi.name, False, "yes\n"),
+            (ClaudeCode.name, True, "yes\n"),
+            (ClaudeCode.name, False, ""),
+            (Codex.name, True, ""),
+        ],
+    )
+    def test_has_work_tool_holds_for_pi_and_claude_code_with_mods(
+        self, agent: str, mods: bool, expected: str
+    ) -> None:
+        template = "{% if has_work_tool() %}\nyes\n{% endif %}\n"
+
+        with patch("llm_prompts.config.settings.configured", return_value=mods):
+            assert substitute_variables(template, {"AGENT": agent}) == expected
 
     def test_max_files_per_folder_reads_the_file_structure_limit(self) -> None:
         assert substitute_variables("{{ max_files_per_folder }}", {}) == str(

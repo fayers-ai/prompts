@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from fai_core.definitions.operating_systems.linux import Linux
+from fai_core.definitions.host.operating_systems.linux import Linux
 from llm_prompts import tool_paths
 from llm_prompts.benchmark.cell import audit
 from llm_prompts.tools.services import services

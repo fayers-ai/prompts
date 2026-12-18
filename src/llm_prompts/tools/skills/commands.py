@@ -8,8 +8,8 @@ import shutil
 import subprocess
 from typing import Any
 
-from fai_core.definitions.multiplexers.herdr import HerdrApp
-from fai_core.definitions.notifiers.herdr import Herdr
+from fai_core.definitions.host.multiplexers.herdr import HerdrApp
+from fai_core.definitions.signal.notifiers.herdr import Herdr
 
 from llm_prompts import home
 from llm_prompts.tools.plugins import (

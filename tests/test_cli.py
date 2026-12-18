@@ -17,7 +17,7 @@ import pytest
 from conftest import FakeSubprocess, run_capturing_exit
 
 from support.contribute_patch import patch_contribute
-from fai_core.definitions.frontends.pi import Pi
+from fai_core.definitions.ai.frontends.pi import Pi
 from llm_prompts import cli
 from llm_prompts.cli import (
     UpdateCheckFailure,

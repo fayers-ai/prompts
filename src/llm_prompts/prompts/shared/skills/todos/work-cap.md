@@ -1,6 +1,6 @@
 # Work cap
 
-{% if not has(FrontendCapability.ROLE_BUNDLES) %}
+{% if not has_work_tool() %}
 - 2+ asks: MUST `TaskCreate` one entry each before starting.
 {% else %}
 - 2+ asks: MUST create one memory `task/` entity and `work add` one ask each before starting.
@@ -11,7 +11,7 @@
   A follow-up on a doing ask joins it. To close out a waiting ask (a review follow-up, wrap-up after a merge), `work start` it: it does not count toward the cap.
 {% endif %}
 
-For pi sessions that have the `work` tool:
+Where the session has the `work` tool:
 
 - MUST `work link` an ask to its issue, PR or ticket, where one exists and its fork's ref did not link it.
 - `work add` of any other new ask at the cap queues it: MUST reply with the line it returns, and MUST NOT start the ask.

@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from fai_core.definitions.notifiers.herdr import Herdr
+from fai_core.definitions.signal.notifiers.herdr import Herdr
 
 from ...git.worktrees import Link, WorktreeEntry
 from .. import api as github_api

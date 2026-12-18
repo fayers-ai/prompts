@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from fai_core.definitions.operating_systems.linux import Linux
+from fai_core.definitions.host.operating_systems.linux import Linux
 from llm_prompts.benchmark import paths
 
 

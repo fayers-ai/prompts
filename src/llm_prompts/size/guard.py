@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from fai_core import FrontendCapability, InstallKind, supporting
-from fai_core.definitions.notifiers.herdr import Herdr
+from fai_core.definitions.signal.notifiers.herdr import Herdr
 from jinja2 import TemplateError
 
 from .. import frontends
