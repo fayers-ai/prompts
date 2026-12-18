@@ -4,7 +4,7 @@ description: Plan, then evaluate and refine the plan before implementation. Use 
 ---
 
 # Refine Plan
-{% if AGENT in ["pi", "claude-code"] %}
+{% if has(InstallKind.AGENTS) %}
 
 - `plan.md` - the steps before a plan exists, and multi-phase plans. MUST read it before planning.
 {% endif %}

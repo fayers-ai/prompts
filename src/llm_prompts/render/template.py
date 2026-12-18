@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
-from fai_core import FrontendCapability
+from fai_core import FrontendCapability, InstallKind
 from fai_core.definitions.ai.fai_tools.work import Work
 from jinja2 import (
     BaseLoader,
@@ -308,17 +308,17 @@ def _setting(name: str) -> bool | int | float | str:
 
 
 @pass_context
-def _has(context: Context, capability: FrontendCapability) -> bool:
-    """Report whether the frontend being rendered for has ``capability``.
+def _has(context: Context, feature: FrontendCapability | InstallKind) -> bool:
+    """Report whether the frontend being rendered for has a capability or installs a content kind.
 
     Args:
         context: Render context, whose ``AGENT`` names the frontend.
-        capability: The capability to check.
+        feature: The capability or content kind to check.
 
     Returns:
-        True when the frontend declares the capability.
+        True when the frontend declares the capability or installs the content kind.
     """
-    return frontends.get(str(context["AGENT"])).has(capability)
+    return frontends.get(str(context["AGENT"])).supports(feature)
 
 
 @pass_context
@@ -360,6 +360,7 @@ _JINJA_ENV.globals.update(
     guards_active=_guards_active,
     has_work_tool=_has_work_tool,
     FrontendCapability=FrontendCapability,
+    InstallKind=InstallKind,
     has_command=_has_command,
     setting=_setting,
     env_set=env_set,

@@ -37,7 +37,7 @@ A subagent MUST NOT run `session-end` - it reports to its lead instead.
 
 You MUST use the `git-usage` skill before interacting with git in **ANY** way, including running ANY `git` command.
 
-{% if AGENT in ["pi", "claude-code"] %}
+{% if has(InstallKind.AGENTS) %}
 ## Delegation
 
 Before writing or steering a delegate's task, you MUST use the `spawn-prompt` skill.
