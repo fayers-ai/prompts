@@ -15,6 +15,14 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/main"));
 	});
 
+	test("starts from origin/<base> when the base branch exists only on the remote", async () => {
+		const repo = originRepo("origin-only-base");
+		git(repo, "push", "-q", "origin", "main:stack");
+		git(repo, "fetch", "-q", "origin");
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-origin-only", { base: "stack", branch: "feature/own" });
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/stack"));
+	});
+
 	test("lands by the branch push without escalating", async () => {
 		const repo = originRepo("pushed");
 		const tree = await own(repo, "own-pushed");
