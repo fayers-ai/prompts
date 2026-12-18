@@ -463,6 +463,8 @@ class TestCommitGuard:
             ("just lint-check", "not a test recipe"),
             ("just test; echo rc=$?", "not redirected to a file"),
             ("just test; ls", "chained with other steps"),
+            ("just ci > /tmp/l 2>&1; echo rc=$?", "not a test recipe"),
+            ("just ci > /tmp/l 2>&1; ls; echo rc=$?", "chained with other steps"),
         ],
     )
     def test_the_push_block_names_the_cause_behind_a_cd_prefix(
