@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import astuple, dataclass
 from datetime import date
 import re
+import subprocess
 from typing import Any
 
 import pytest
@@ -271,3 +272,40 @@ def _node_count(query: str) -> int:
 
 def test_repo_issues_page_stays_under_the_github_node_limit() -> None:
     assert _node_count(batch.REPO_ISSUES) < 500_000
+
+
+def test_read_repo_halves_the_page_when_github_limits_the_query(
+    calls: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls["issues"]["OPEN"] += [_node(1, [])]
+    inner = api.graphql
+    sizes: list[int] = []
+
+    def limited(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        match = re.search(r"issues\(\s*first: (\d+)", query)
+        if match:
+            sizes.append(int(match[1]))
+            if int(match[1]) > 6:
+                raise subprocess.CalledProcessError(
+                    1,
+                    ["POST", "/graphql"],
+                    stderr="GraphQL: Resource limits for this query exceeded.",
+                )
+        result: dict[str, Any] = inner(query, variables)
+        return result
+
+    monkeypatch.setattr(api, "graphql", limited)
+    items, _ = batch.read_repo("acme/app", "OPEN")
+    assert [i.number for i in items] == [1]
+    assert sizes == [25, 12, 6]
+
+
+def test_read_repo_raises_other_graphql_errors(
+    calls: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        raise subprocess.CalledProcessError(1, ["POST", "/graphql"], stderr="boom")
+
+    monkeypatch.setattr(api, "graphql", broken)
+    with pytest.raises(subprocess.CalledProcessError):
+        batch.read_repo("acme/app", "OPEN")
