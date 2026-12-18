@@ -101,18 +101,33 @@ def _node(number: int, flags: list[str], extra: Extra | None = None) -> dict[str
     }
 
 
+CHILD = {**_node(9, []), "state": "OPEN"}
+
+
 @pytest.fixture
 def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
-    seen: dict[str, list[Any]] = {"writes": [], "requests": []}
+    seen: dict[str, list[Any]] = {
+        "writes": [],
+        "requests": [],
+        "mutations": [],
+        "sub_reads": [],
+    }
     issues: dict[str, list[dict[str, Any]]] = {"OPEN": [], "CLOSED": []}
     seen["issues"] = issues  # type: ignore[assignment]
 
     def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
         if query == fields.ORG_FIELDS:
             return {"organization": {"issueFields": {"nodes": ORG_NODES}}}
-        if query == fields.SET_FIELDS:
-            seen["writes"].append((variables["i"], variables["v"]))
+        if query.lstrip().startswith("mutation"):
+            seen["mutations"].append(query)
+            seen["writes"] += [
+                (variables[f"i{n}"], variables[f"v{n}"])
+                for n in range(len(variables) // 2)
+            ]
             return {}
+        if query == batch.SUB_ISSUES:
+            seen["sub_reads"].append(query)
+            return {"node": {"subIssues": {"nodes": [CHILD]}}}
         page = {"pageInfo": {"hasNextPage": False}, "nodes": issues[variables["state"]]}
         return {"repository": {"labels": {"nodes": []}, "issues": page}}
 
@@ -147,6 +162,27 @@ def test_run_writes_scores_bands_and_the_needs_flags_label(
         "/repos/acme/app/labels",
         "/repos/acme/app/issues/1/labels",
     ]
+
+
+def test_run_writes_many_issues_in_one_mutation(calls: dict[str, Any]) -> None:
+    calls["issues"]["OPEN"] += [_node(n, []) for n in (1, 2, 3)]
+    batch.run(["acme/app"], write=True, today=TODAY)
+    assert {w[0] for w in calls["writes"]} == {"id1", "id2", "id3"}
+    assert len(calls["mutations"]) == 1
+
+
+def test_sub_issues_are_read_only_for_issues_that_have_some(
+    calls: dict[str, Any],
+) -> None:
+    parent = _node(1, [])
+    parent["subIssues"] = {"totalCount": 1}
+    calls["issues"]["OPEN"] += [parent, _node(2, [])]
+    items, _ = batch.read_repo("acme/app", "OPEN")
+    assert len(calls["sub_reads"]) == 1
+    assert {i.number: i.node["subIssues"]["nodes"] for i in items} == {
+        1: [CHILD],
+        2: [],
+    }
 
 
 def test_run_writes_only_changed_values(calls: dict[str, Any]) -> None:

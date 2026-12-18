@@ -180,6 +180,24 @@ class TestGraphql:
 
         assert caught.value.stderr == "GraphQL: Bad query"
 
+    def test_rate_limit_error_names_the_reset_time(
+        self, fake_github: FakeGitHub
+    ) -> None:
+        message = "API rate limit exceeded for installation ID 1."
+        fake_github.on_graphql("viewer { login", {"errors": [{"message": message}]})
+        fake_github.on(
+            "GET",
+            "/rate_limit",
+            {"resources": {"graphql": {"reset": 1797551980}}},
+        )
+
+        with pytest.raises(subprocess.CalledProcessError) as caught:
+            github_api.login()
+
+        assert caught.value.stderr == (
+            f"GraphQL: {message} The limit resets at 2026-12-17T23:59:40Z."
+        )
+
 
 @pytest.fixture
 def octo_repo(
