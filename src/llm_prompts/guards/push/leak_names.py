@@ -9,12 +9,12 @@ from typing import TYPE_CHECKING
 from llm_prompts.guards.git_directory import subcommand_at
 
 from .names import (
-    PUBLIC_HOSTS,
     NamesFileError,
     host,
     listed_names,
     matched,
     name_pattern,
+    public_hosts,
 )
 
 if TYPE_CHECKING:
@@ -181,10 +181,11 @@ def leak_block(toplevel: Path, words: list[str], default_remote: str) -> str | N
     remote = push[0]
     urls, present = _destination(toplevel, remote)
     hosts = {host(url) for url in urls}
-    if not hosts & PUBLIC_HOSTS:
+    public = public_hosts()
+    if not hosts & public:
         return None
     label = f"`{remote}`" if present or remote in _lines(toplevel, "remote") else ""
-    label = label or f"at {', '.join(sorted(hosts & PUBLIC_HOSTS))}"
+    label = label or f"at {', '.join(sorted(hosts & public))}"
     revisions = _revisions(toplevel, *push)
     pattern = name_pattern(names)
     try:

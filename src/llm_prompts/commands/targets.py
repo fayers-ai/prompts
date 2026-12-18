@@ -5,8 +5,8 @@ from __future__ import annotations
 import subprocess
 import sys
 from typing import TYPE_CHECKING, Any, NamedTuple
-from urllib.parse import urlparse
 
+from llm_prompts import code_hosts
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.github import api as github_api
 from llm_prompts.tools.setup import GIT_TIMEOUT
@@ -41,10 +41,7 @@ def _is_github_remote_url(url: str) -> bool:
     Returns:
         True if the URL's host is github.com.
     """
-    if "://" in url:
-        return urlparse(url).hostname == "github.com"
-    host = url.split("@", 1)[-1].split(":", 1)[0]
-    return host == "github.com"
+    return code_hosts.named("github").owns_remote(url)
 
 
 def _changelog_url(url: str, tag: str) -> str | None:
@@ -52,7 +49,7 @@ def _changelog_url(url: str, tag: str) -> str | None:
     parsed = github_api.parse_remote(url)
     if not (parsed and _is_github_remote_url(url)):
         return None
-    return f"https://github.com/{parsed[1]}/{parsed[2]}/blob/{tag}/CHANGELOG.md"
+    return f"{code_hosts.named('github').repo_url(parsed[1], parsed[2])}/blob/{tag}/CHANGELOG.md"
 
 
 def _has_github_remote(repo: Path) -> bool:
@@ -132,7 +129,11 @@ def _tool_named_by_repo(tools: list[dict[str, Any]], repo_name: str) -> str | No
         if not _is_local_path(source):
             continue
         parsed = github_api.parse_remote(github_api.base_remote_url(_expand(source)))
-        if parsed and parsed[0] == "github.com" and parsed[2] == repo_name:
+        if (
+            parsed
+            and parsed[0] in code_hosts.named("github").hostnames
+            and parsed[2] == repo_name
+        ):
             return str(tool.get("name", ""))
     return None
 

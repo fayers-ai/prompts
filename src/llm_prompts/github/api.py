@@ -15,14 +15,16 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from .. import code_hosts
 from ..common.exit_reason import ExitReason
 from ..git.network import run_with_retries
 
-_CREDENTIAL_QUERY = "protocol=https\nhost=github.com\n\n"
+_GITHUB = code_hosts.named("github")
+_CREDENTIAL_QUERY = f"protocol=https\nhost={_GITHUB.hostnames[0]}\n\n"
 _REMOTE_REPO = re.compile(
     r"^(?:git\+)?(?:[a-z+]+://)?(?:[^/@]+@)?([^/:@]+)[/:]([^/:]+)/([^/:@#?]+?)(?:\.git)?/?(?:[@#?].*)?$"
 )
-_API_URL = "https://api.github.com"
+_API_URL = _GITHUB.api_url
 _API_VERSION = "2022-11-28"
 _REQUEST_TIMEOUT_SECONDS = 30
 _MAX_LISTED_PRS = 1000
