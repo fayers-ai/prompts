@@ -27,7 +27,7 @@ Use `fai-prompts contribute`, never a manual branch. Each worktree branch is a P
 
 - MUST work in a `git worktree` on your own branch from `origin/main`, keep primary checkouts on `main`.
   `list` shows worktree states.
-- A change needing an unmerged change MUST wait for its merge. `sync` skips a branch holding another worktree's or local `main` commits.
+- A change B on an unmerged change A MUST start from A's tip and run `sync --depends-on B TOOL:A`. `sync` holds B local until A merges, then rebases and pushes.
 - `sync --tool NAME --branch B` records the worktree: `sync` squashes it into local `main`, no push.
 - `sync --tool NAME --why B "TEXT"` records B's PR Why and MUST precede `--ready`. `sync` skips an empty-section PR.
 - `sync --tool NAME --ready B` lets `sync --apply` push B as `<login>/contribute/B` and open its PR (ready with `--reviewed B`) per the template,
@@ -41,8 +41,8 @@ Use `fai-prompts contribute`, never a manual branch. Each worktree branch is a P
 
 ## Other
 
-- PRs SHOULD target `main`. Link cross-repo PRs only via `sync --depends-on` (`TOOL:BRANCH`/`owner/repo#N`).
-  MUST NOT carry another open PR's commits or add rebase notes.
+- PRs SHOULD target `main`. Cross-repo PRs link via `--depends-on` (`TOOL:BRANCH`/`owner/repo#N`).
+  A PR MUST NOT carry another open PR's commits.
 - Shared CI logic MUST live in {{ ci_repo }}, imported by others.
 - Without `WRITE`/`MAINTAIN`/`ADMIN` permission (`gh repo view --json viewerPermission`), push to a `gh repo fork --remote` fork, else `git push -u origin <branch>`.
   Then `gh pr create --draft --fill` (`--head <user>:<branch>` on a fork).

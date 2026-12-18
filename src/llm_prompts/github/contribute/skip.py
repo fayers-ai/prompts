@@ -90,5 +90,10 @@ def _skip_reason(
         return "no commits"
     local_main = [sha for sha in commits if _on_main_only(repo, base, entry, sha)]
     if held := _held_branch(repo, base, entry, commits, entries):
+        declared = any(
+            link.branch == held and link.repo == entry.repo for link in entry.depends_on
+        )
+        if declared:
+            return f"waiting for {held} to merge"
         return f"holds commits of {held}"
     return "holds local main commits" if local_main else None

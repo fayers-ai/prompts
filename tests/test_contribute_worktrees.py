@@ -1349,6 +1349,23 @@ def test_a_worktree_started_from_main_holding_another_worktrees_copy_is_skipped(
     assert project.main_subjects() == ["feat: a"]
 
 
+def test_a_worktree_started_from_a_declared_dependency_waits_for_its_merge(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    a = project.worktree("feat/a", "feat: a")
+    project.run(branch="feat/a")
+    project.worktree("feat/b", "feat: b", start=git(a, "rev-parse", "HEAD"))
+    project.run(branch="feat/b")
+    assert project.run(depends_on=("feat/b", "tool:feat/a")) == 0
+    capsys.readouterr()
+
+    assert project.run(apply=True) == 0
+
+    out = capsys.readouterr().out
+    assert "feat/b: skipped: waiting for feat/a to merge" in out
+    assert "holds commits of" not in out
+
+
 def test_a_worktree_holding_an_earlier_version_of_another_worktrees_commit_is_skipped(
     project: Project, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -4391,16 +4408,12 @@ def stack(project: Project) -> Path:
     return upper
 
 
-def test_a_same_repo_link_is_refused(
-    project: Project, stack: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert project.run("tool", depends_on=("feat/b", "tool:feat/a")) == 1
+def test_a_same_repo_link_is_recorded(project: Project, stack: Path) -> None:
+    assert project.run("tool", depends_on=("feat/b", "tool:feat/a")) == 0
 
-    assert (
-        "tool:feat/a is in the same repo: put feat/b's change in feat/a's worktree"
-        in capsys.readouterr().out
+    assert _entry_of(project, "feat/b").depends_on == (
+        Link(_key(project.repo), "feat/a", ""),
     )
-    assert _entry_of(project, "feat/b").depends_on == ()
 
 
 def test_depends_on_a_pr_of_an_unmanaged_repo_writes_its_line_and_no_depends_on_removes_it(
