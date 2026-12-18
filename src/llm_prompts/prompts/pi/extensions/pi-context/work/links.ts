@@ -278,6 +278,15 @@ export async function checkLink(link: Link, cwd: string): Promise<string> {
 	return "";
 }
 
+/** The issue a PR closes, read through `gh pr view`, run in `cwd`. Empty where it closes none or several, or GitHub could not be read. */
+export async function closingIssue(pr: Link, cwd: string): Promise<Link[]> {
+	const [slug, number] = pr.ref.split("#");
+	if (pr.kind !== "pr" || !SHORT_REF.test(pr.ref)) return [];
+	const { stdout } = await runner.execFile("gh", ["pr", "view", number, "-R", slug, "--json", "closingIssuesReferences", "--jq", ".closingIssuesReferences[].url"], { cwd, timeout: GH_TIMEOUT_MS }).catch(() => ({ stdout: "" }));
+	const urls = stdout.split("\n").map((line) => GITHUB_URL.exec(line.trim())).filter((found) => found?.[2] === "issues");
+	return urls.length === 1 && urls[0] ? [{ ref: `${urls[0][1]}#${urls[0][3]}`, kind: "issue" }] : [];
+}
+
 /** The GitHub PR and issue URLs in a fork's ref. */
 export const refLinks = (ref = ""): Link[] => [...new Set(ref.match(GITHUB_URLS) ?? [])].map((url) => parseLink(url));
 

@@ -3,8 +3,9 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, test } from "vitest";
-import { useEnv } from "../helpers.ts";
+import { describe, onTestFinished, test } from "vitest";
+import { tempDir, useEnv } from "../helpers.ts";
+import { fakeRunner } from "./fakes/runner.ts";
 import { load, storedFile } from "./helpers.ts";
 
 const NOTE = /has no linked issue, but its work is in acme\/tool, which tracks work with issues\. File or find one, then `work link a acme\/tool#<n> issue`/;
@@ -151,6 +152,23 @@ describe("work add without an issue", () => {
 			assert.equal(await loaded.ext.fire("tool_call", { toolName, input }, loaded.ctx), undefined);
 		}
 		await assert.rejects(loaded.strictWork({ action: "add", key: "fix2", text: "fix", type: "fix", ref: "acme/tool#5", kind: "pr" }), /has no linked issue/);
+	});
+
+	test("work add with a PR ref also links the one issue the PR closes, and none where it closes no or several", async () => {
+		const loaded = await setup();
+		const dir = tempDir("closing");
+		const fake = fakeRunner(dir);
+		fake.install();
+		onTestFinished(fake.restore);
+		const closing = (n: number, ...issues: number[]) => fs.writeFileSync(path.join(dir, `closing-${n}`), issues.map((issue) => `https://github.com/acme/tool/issues/${issue}\n`).join(""));
+		closing(5, 7);
+		await loaded.strictWork({ action: "add", key: "one", text: "fix", type: "fix", ref: "acme/tool#5", kind: "pr" });
+		const links = () => JSON.parse(fs.readFileSync(storedFile(loaded.agentDir, "s1"), "utf8")).rows.find((row: { key: string }) => row.key === "one").links;
+		assert.deepEqual(links().map((l: { ref: string; kind: string }) => `${l.kind} ${l.ref}`), ["pr acme/tool#5", "issue acme/tool#7"]);
+		closing(6, 7, 8);
+		await assert.rejects(loaded.strictWork({ action: "add", key: "many", text: "fix", type: "fix", ref: "acme/tool#6", kind: "pr" }), /has no linked issue/);
+		closing(9);
+		await assert.rejects(loaded.strictWork({ action: "add", key: "none", text: "fix", type: "fix", ref: "acme/tool#9", kind: "pr" }), /has no linked issue/);
 	});
 
 	test("a research ask passes the work start and fork gate and is left out of the work note", async () => {
