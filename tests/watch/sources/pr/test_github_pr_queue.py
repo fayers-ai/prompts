@@ -69,6 +69,16 @@ def test_queue_failed_is_true_for_a_queued_pr_whose_latest_merge_group_run_faile
     assert GithubPrSource("o/r", 7, None).poll()["queue_failed"] == queue_failed
 
 
+def test_queue_failed_ignores_runs_that_ended_before_the_latest_enqueue(
+    github: FakeGithub,
+) -> None:
+    queue(github, run("failure", created="2026-01-01T00:00:00Z"))
+    events: Any = github.bodies["repos/o/r/issues/7/events?per_page=100"]
+    events[-1] = {**ADDED, "created_at": "2026-01-02T00:00:00Z"}
+
+    assert GithubPrSource("o/r", 7, None).poll()["queue_failed"] == "false"
+
+
 @pytest.mark.parametrize(
     ("state", "idle"),
     [
