@@ -281,6 +281,7 @@ def parse_session(path: Path) -> SessionData:
     cause: str | None = None
     sections: dict[str, Any] = {}
     request_ids: set[str] = set()
+    inherited_until, lead = None, False
 
     for line in path.open():
         try:
@@ -290,6 +291,10 @@ def parse_session(path: Path) -> SessionData:
         msg_type = obj.get("type")
         if msg_type == "session":
             header = header or obj
+            lead = bool(obj.get("piContextForkInfo")) and (
+                (inherited_until := (obj.get("piContextFork") or {}).get("inherited"))
+                is None
+            )
             project = Path(obj.get("cwd", project)).name
         else:
             start = start or _time(obj.get("timestamp", ""))
@@ -307,7 +312,14 @@ def parse_session(path: Path) -> SessionData:
         elif msg_type == "message":
             converted = _pi_message(obj)
             if converted:
-                messages.append({**converted, "entry_id": obj.get("id", "")})
+                messages.append(
+                    {
+                        **converted,
+                        "entry_id": obj.get("id", ""),
+                        "lead": lead and obj["message"].get("role") == "user",
+                    }
+                )
+                lead = lead or obj.get("id") == inherited_until
             usage, entry_id, model = (
                 obj["message"].get("usage"),
                 obj.get("id", ""),
@@ -347,7 +359,7 @@ def extract_corrections(session: SessionData) -> list[dict[str, Any]]:
     messages = session["messages"]
 
     for i, msg in enumerate(messages):
-        if msg.get("type") != "user":
+        if msg.get("type") != "user" or msg.get("lead"):
             continue
         content = msg.get("message", {}).get("content", "")
         if isinstance(content, list):
@@ -395,14 +407,13 @@ def _bash_words(cmd: str) -> list[str]:
     """Return the words of the meaningful leading command of a shell string.
 
     Skips a leading `cd <path> &&` so failures are attributed to the real
-    command rather than the directory change.
+    command rather than the directory change. A compound command (`&&`, `||`,
+    `;`, `|` or several lines) returns `["compound"]`, as the transcript does
+    not say which part set the exit code.
     """
-    segments = re.split(r"&&|;|\n", cmd)
-    for seg in segments:
-        tokens = seg.split("|")[0].strip().split()
-        if tokens and tokens[0] != "cd":
-            return tokens
-    return segments[0].strip().split()
+    segments = re.split(r"&&|\|\||;|\n|\|", cmd)
+    real = [t for seg in segments if (t := seg.split()) and t[0] != "cd"]
+    return ["compound"] if len(real) > 1 else (real or [segments[0].split()])[0]
 
 
 def _bash_lead(cmd: str) -> str:
