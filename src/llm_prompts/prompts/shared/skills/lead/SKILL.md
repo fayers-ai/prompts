@@ -58,9 +58,9 @@ description: Run a pipeline of delegates that each own one change from request t
 ## Watching
 
 {% if AGENT == "pi" %}
-- MUST link each owner's PR to its work ask: start the owner with `work`, so the PR URL in its reply `ref` links it, else run `work link`.
+- MUST link each owner's PR to its work ask: start the owner with `work`, so the PR URL in its reply `ref` links it, else `work link`.
   The `work` tool wakes the lead on each event below except `merged`, which wakes it only when an ask newly went stale, or the merge ends an ask and a queued ask can start.
-  MUST handle a `merged` event at the next turn. MUST NOT start a `watch gh-pr` for linked PRs.
+  MUST handle `merged` at the next turn. MUST NOT `watch gh-pr` linked PRs.
 - At session start, MUST list open agent PRs in the user's repos. For each with no linked ask, `work add`, `work link`, then start an owner.
 {% else %}
 - MUST run one background watch over all the user's open PRs or reviews across the repos, per `watch.md`, in follow mode.
@@ -71,9 +71,10 @@ description: Run a pipeline of delegates that each own one change from request t
 - The lead MUST NOT start one watch per change, nor poll in the foreground.
 - Per event, the lead MUST:
 {% if AGENT == "pi" %}
-  - `failed CI`, `has new comments`, `is blocked`, `has a merge conflict` or `left the merge queue` -> resume the owner that replied for the PR's branch (`fork_resume` with a task).
-    MUST NOT act where that owner still runs. With none, start a new owner that checks out the pushed branch itself.
-    On a flagged-PR note naming a `fork_resume`, MUST run it in the same turn. With none, start a new fork for the PR. MUST NOT wait for the user.
+  - `failed CI`, `has new comments`, `is blocked`, `has a merge conflict`, `left the merge queue`,
+    `failed its merge-queue checks` or `has made no progress` -> `fork_resume` the owner that replied for the PR's branch, with a task.
+    MUST NOT act where it still runs. With none, start a new owner that checks out the pushed branch.
+    A flagged-PR note naming a `fork_resume`: MUST run it in the same turn. With none, start a new fork for the PR. MUST NOT wait for the user.
 {% endif %}
   - {% if AGENT == "pi" %}`had CI cancelled`{% else %}`ci=cancelled`{% endif %} -> `gh run rerun <id>` for each run from `gh run list --commit <head> --status cancelled`.
   - `merged` -> delete the branch, and have the owner of each change based on it rebase that change per step 6.

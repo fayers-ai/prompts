@@ -1,5 +1,6 @@
 import { hyperlink } from "@earendil-works/pi-tui";
-import { installedSetting, installedValue } from "../installed.ts";
+import { installedSetting } from "../installed.ts";
+import { queueWake } from "./queue/wake.ts";
 import { runner } from "./proc/runner.ts";
 
 /** How often the state of links another extension's source reads is read again at most. GitHub links stream instead. */
@@ -52,14 +53,6 @@ export const LINK_SOURCES_CHANNEL = "work:link-sources";
 /** The events a link newly shows that the lead is told of without starting its turn. */
 const QUIET_EVENTS = new Set(["merged"]);
 
-/** The command that marks the PR `ref` ready, from the installed `contribute` setting, or undefined where the PR is in no repo it names. */
-function readyCommand(ref: string): string | undefined {
-	const contribute = installedValue("contribute") as { repos?: string[]; ready?: string } | undefined;
-	const [, repo, number] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(ref) ?? [];
-	if (!contribute?.ready || !repo || !contribute.repos?.some((name) => name.toLowerCase() === repo.toLowerCase())) return undefined;
-	return contribute.ready.replace("{repo}", repo).replace("{number}", number);
-}
-
 /** The text of each event the lead is told of when a link newly shows it, or undefined where its detail needs no action. */
 const WAKE_TEXT: Record<string, (detail: string, ref: string) => string | undefined> = {
 	"ci-failed": () => "failed CI",
@@ -69,10 +62,9 @@ const WAKE_TEXT: Record<string, (detail: string, ref: string) => string | undefi
 	blocked: () => "is blocked",
 	ready: () => "is ready for review",
 	conflicts: () => "has a merge conflict: rebase it onto its base and push",
-	dequeued: (_, ref) => {
-		const ready = readyCommand(ref);
-		return ready ? `left the merge queue: fix the cause, then run \`${ready}\`` : "left the merge queue: fix the cause and mark it ready again";
-	},
+	dequeued: (_, ref) => queueWake("left the merge queue", ref),
+	"queue-failed": (_, ref) => queueWake("failed its merge-queue checks", ref),
+	idle: () => "has made no progress: resume its owner to check it",
 	closed: () => "closed",
 	open: () => "reopened",
 	comment: () => "has new comments",
@@ -116,6 +108,8 @@ const PR_EVENTS: [string, (fields: Fields) => boolean][] = [
 	["approval", (f) => f.ci === "approval"],
 	["conflicts", (f) => f.conflicts === "true"],
 	["dequeued", (f) => f.dequeued === "true"],
+	["queue-failed", (f) => f.queue_failed === "true"],
+	["idle", (f) => f.idle === "true"],
 	["blocked", (f) => f.blocked === "true" && !(f.ci === "pending" && (f.labels ?? "").split(",").every((label) => !label.startsWith("blocked") || label === CHECKS_LABEL || label === "blocked:dependencies"))],
 ];
 
@@ -201,7 +195,7 @@ const github = (kind: string, path: string, source: string, until: string, field
 	};
 };
 
-const PR_FIELDS = ["state", "merged", "draft", "conflicts", "ci", "review_required", "labels", "head", "dequeued", "blocked", "comments", "approved", "merged_any"];
+const PR_FIELDS = ["state", "merged", "draft", "conflicts", "ci", "review_required", "labels", "head", "dequeued", "queue_failed", "idle", "blocked", "comments", "approved", "merged_any"];
 const ISSUE_FIELDS = ["state", "closed", "comments", "prs"];
 
 const GITHUB: GithubSource[] = [
@@ -407,7 +401,7 @@ export const prsUnread = (links: Link[] = []) => Boolean(firstUnread(links));
 function waitingReason(links: Link[], comments = true, draft = true): string | undefined {
 	const open = changes(links).filter((link) => link.state !== "merged" && link.state !== "closed");
 	const blocked = open
-		.flatMap((link) => (link.events ?? []).filter((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "blocked", "findings"].includes(event.split(" ")[0])).map((event) => wakeText(event, link.ref)))
+		.flatMap((link) => (link.events ?? []).filter((event) => ["ci-failed", "ci-cancelled", "conflicts", "dequeued", "queue-failed", "idle", "blocked", "findings"].includes(event.split(" ")[0])).map((event) => wakeText(event, link.ref)))
 		.find(Boolean);
 	if (blocked) return `its PR ${blocked}`;
 	if (draft && open.some((link) => link.state === "draft")) return "its PR is a draft: mark it ready";

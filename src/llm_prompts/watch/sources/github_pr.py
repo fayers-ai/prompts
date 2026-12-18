@@ -24,6 +24,7 @@ from .pr.reviews import (
     review_required,
     thread_resolution_required,
 )
+from .pr.mq.queue import IDLE_SECONDS, last_activity, queue_failed
 from .pr.reactions import react
 from .pr.jobs import ADVISORY_JOBS, advisory_job, ignored_statuses, workflow_run_id
 from .pr.runs import current_runs, latest_by_name
@@ -152,6 +153,8 @@ class GithubPrSource(CachedRest):
         "missing_checks": ["missing_checks=true"],
         "unqueued": ["unqueued=true"],
         "dequeued": ["dequeued=true"],
+        "queue_failed": ["queue_failed=true"],
+        "idle": ["idle=true"],
     }
     terminal: ClassVar[Sequence[str]] = ["merged=true", "state=CLOSED"]
     values: ClassVar[Mapping[str, Sequence[str]]] = {
@@ -171,6 +174,8 @@ class GithubPrSource(CachedRest):
         "missing_checks": BOOLEAN,
         "unqueued": BOOLEAN,
         "dequeued": BOOLEAN,
+        "queue_failed": BOOLEAN,
+        "idle": BOOLEAN,
     }
 
     def __init__(
@@ -387,6 +392,7 @@ class GithubPrSource(CachedRest):
     ) -> tuple[str, bool, bool, str]:
         """Read the ci field, whether a required check is missing past STUCK_SECONDS, and whether CI passed that long ago."""
         sha = pull["head"]["sha"]
+        self._checked_at = ""
         if self._head and not sha.startswith(self._head):
             return "pending", False, False, ""
         commit = f"repos/{self._repo}/commits/{sha}"
@@ -403,6 +409,11 @@ class GithubPrSource(CachedRest):
         )
         runs = [self._with_workflow_status(run) for run in runs]
         statuses = self._get_all(f"{commit}/status{PAGE}", "statuses")
+        self._checked_at = max(
+            [run.get("completed_at") or "" for run in runs]
+            + [item.get("updated_at") or "" for item in statuses],
+            default="",
+        )
         ci = _ci(runs, statuses, labels, pull.get("updated_at") or "")
         if (ci == "cancelled" and self._rerun_may_follow(sha, runs)) or (
             ci == "pass" and any(run.get("head_sha", sha) != sha for run in runs)
@@ -498,6 +509,7 @@ class GithubPrSource(CachedRest):
             and queue_events[-1]["event"] == "added_to_merge_queue"
         )
         react(self._repo, self._reacted, comments, reviews)
+        open_pr = pull["state"] == "open" and not pull.get("draft")
         return {
             "state": pull["state"].upper(),
             "merged": str(
@@ -541,6 +553,22 @@ class GithubPrSource(CachedRest):
                 and not queued
             ).lower(),
             "missing_checks": str(missing_checks).lower(),
+            "queue_failed": str(
+                queued
+                and queue_failed(
+                    self._get_all(
+                        f"repos/{self._repo}/actions/runs?event=merge_group&per_page=100",
+                        "workflow_runs",
+                    ),
+                    self._number,
+                )
+            ).lower(),
+            "idle": str(
+                open_pr
+                and (queued or pull.get("auto_merge") is not None)
+                and last_activity(pull, queue_events, self._checked_at)
+                < now(IDLE_SECONDS)
+            ).lower(),
             "unqueued": str(
                 settled
                 and pull.get("mergeable_state") == "clean"
