@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 import subprocess
 import tempfile
+from time import perf_counter as _clock
 
 from ...config.settings import configured
 from ...git.conflict.base import base_conflict
@@ -101,19 +102,28 @@ class _SyncPublish(_SyncPush):
         approved = pr is not None and pr.approved
         remote, forked = self.remote()
         number = entry.pr
+        passes: dict[str, float] = {}
         try:
             if behind:
-                if not (tip := self.rebase(entry)):
+                begun = _clock()
+                tip = self.rebase(entry)
+                passes["rebase"] = _clock() - begun
+                if not tip:
                     return
                 if name in self.remote_heads:
                     relation = "force"
             if action:
-                if failure := self._push_block(
+                begun = _clock()
+                failure = self._push_block(
                     entry, tip, pr, name, remote, approved, action
-                ):
+                )
+                passes["ci"] = _clock() - begun
+                if failure:
                     self.fail(entry, f"not pushed, {failure}")
                     return
+                begun = _clock()
                 entry = self._push(entry, tip, name, remote, relation)
+                passes["push"] = _clock() - begun
             if number is None:
                 entry, number, adopted = self._open_new(entry, tip, name, forked)
                 pr = self._announce_opened(entry, number, adopted, pr)
@@ -127,6 +137,10 @@ class _SyncPublish(_SyncPush):
             self.fail(
                 entry, self._push_failure(error, entry, number, tip, remote, name)
             )
+        finally:
+            if passes:
+                took = ", ".join(f"{k} {v:.1f}s" for k, v in passes.items())
+                self.say(entry, f"passes took {took}")
 
     def _rebase_only(self, tip: str, name: str) -> bool:
         """Return whether ``tip`` and the remote branch ``name`` carry the same patch on their own merge bases with the base."""
