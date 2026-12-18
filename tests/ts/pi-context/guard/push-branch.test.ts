@@ -34,7 +34,7 @@ describe("a writer's git push destination", () => {
 		for (const command of ["git push origin HEAD 2>&1", "git push origin HEAD > log", "git push origin HEAD 2>/dev/null", "git push origin HEAD >> out.log 2>&1"]) {
 			assert.equal(push(dir, command), undefined, command);
 		}
-		assert.match(push(dir, "git push origin HEAD:other 2>&1")?.reason ?? "", /push to the current branch/);
+		assert.match(push(dir, "git push origin HEAD:other 2>&1")?.reason ?? "", /push to the current branch[^]*fork_resume\(\{name, task, branch: "other"\}\)/);
 	});
 
 	test("is not checked without a branch to compare", () => {

@@ -256,6 +256,12 @@ export async function restoreWorktree(tree: Worktree, root?: string): Promise<vo
 	if (fromRemote && pushedRef) await gitOut(tree.repo, "config", `branch.${tree.branch}.merge`, `refs/heads/${pushedRef.slice(PUSH_REMOTE.length + 1)}`);
 }
 
+/** A new worktree on the existing branch `branch`, for a resumed writer whose old worktree `tree` holds no unlanded work. The old worktree is dropped first. */
+export async function moveWorktree(tree: Worktree, root: string, name: string, branch: string): Promise<Worktree> {
+	if (!(await dropIfClean(tree))) throw new Error(`worktree ${tree.path} of ${tree.branch} holds work that has not landed, so it cannot move to ${branch}. Land or push that work first, or start a new fork with branch`);
+	return createWorktree(tree.repo, root, name, { branch });
+}
+
 /** The worktree a continued run works in: the kept one, or a new one when it is gone. A fork that landed by a push continues from `resumeFromTip`. */
 export async function resumeWorktree(tree: Worktree, root: string, name: string): Promise<Worktree> {
 	if (tree.own) {
