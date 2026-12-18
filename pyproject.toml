@@ -395,6 +395,7 @@ ignore = [
 "tests/test_uninstall.py" = ["unsorted-imports", "typing-only-standard-library-import", "typing-only-third-party-import", "line-too-long"]
 "tests/support/run/quiet_run.py" = ["implicit-namespace-package"]
 "tests/uat/*_core.py" = ["print"]
+"tests/uat/wake/pi.py" = ["print", "TID252"]
 "tests/uat/common.py" = ["print"]
 "tests/slot/run_slot.py" = ["implicit-namespace-package", "undocumented-public-function", "line-too-long"]
 "tests/slot/test_run_slot.py" = ["line-too-long", "start-process-with-partial-path", "any-type"]
@@ -455,7 +456,9 @@ dev = [
     "fayers-configs>=0.2.0",
     "gitpython",
     "mypy>=1.20.2",
+    "pexpect>=4.9.0",
     "pylint>=4.1.5",
+    "pyte>=0.8.2",
     "pytest>=9.0.3",
     "pytest-cov>=7.1.0",
     "pytest-mock>=3.14",
@@ -463,6 +466,7 @@ dev = [
     "pytest-xdist>=3.8.0",
     "pyyaml>=6.0.2",
     "ruff>=0.11.0",
+    "types-pexpect>=4.9.0.20261205",
     "types-pyyaml>=6.0.12",
     "vulture>=2.16",
 ]

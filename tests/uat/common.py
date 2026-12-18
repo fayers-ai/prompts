@@ -231,3 +231,23 @@ def run_frontend(
         timeout=300,
         check=False,
     )
+
+
+def write_stub_models(agent: Path, port: int) -> None:
+    """Point pi at the stub model server.
+
+    Args:
+        agent: The pi agent directory under the temporary home.
+        port: The stub server port.
+    """
+    models = {
+        "providers": {
+            "uat": {
+                "baseUrl": f"http://127.0.0.1:{port}/v1",
+                "api": "openai-completions",
+                "apiKey": "uat",
+                "models": [{"id": "stub", "name": "stub"}],
+            }
+        }
+    }
+    (agent / "models.json").write_text(json.dumps(models), encoding="utf-8")
