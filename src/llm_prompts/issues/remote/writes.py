@@ -2,31 +2,68 @@
 
 from __future__ import annotations
 
-from typing import Any
+import subprocess
+import time
+from typing import TYPE_CHECKING, Any
 
 from llm_prompts.github import api
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 MUTATIONS_PER_CALL = 25
+LIMIT_MESSAGE = "Resource limits for this query exceeded"
+SECONDARY_MESSAGE = "secondary rate limit"
+PACE_SECONDS = 1.0
+FIRST_WAIT_SECONDS = 60
+MAX_WAITS = 4
 
 
-def set_many(writes: list[tuple[str, list[dict[str, Any]]]]) -> None:
+def _send(chunk: list[tuple[str, list[dict[str, Any]]]]) -> None:
+    declared = ", ".join(
+        f"$i{n}: ID!, $v{n}: [IssueFieldCreateOrUpdateInput!]!"
+        for n in range(len(chunk))
+    )
+    calls = " ".join(
+        f"m{n}: setIssueFieldValue(input: {{issueId: $i{n}, issueFields: $v{n}}})"
+        " { clientMutationId }"
+        for n in range(len(chunk))
+    )
+    variables: dict[str, Any] = {}
+    for n, (issue_id, values) in enumerate(chunk):
+        variables[f"i{n}"] = issue_id
+        variables[f"v{n}"] = values
+    api.graphql(f"mutation({declared}) {{ {calls} }}", variables)
+
+
+def set_many(
+    writes: list[tuple[str, list[dict[str, Any]]]],
+    sleep: Callable[[float], object] = time.sleep,
+) -> None:
     """Set the field values of many issues, ``MUTATIONS_PER_CALL`` to a request.
 
-    ``writes`` holds an issue id and its input values each.
+    ``writes`` holds an issue id and its input values each. Halves the request
+    size where GitHub limits it.
+
+    Raises:
+        CalledProcessError: On any other GraphQL error, or at one mutation.
     """
-    for start in range(0, len(writes), MUTATIONS_PER_CALL):
-        chunk = writes[start : start + MUTATIONS_PER_CALL]
-        declared = ", ".join(
-            f"$i{n}: ID!, $v{n}: [IssueFieldCreateOrUpdateInput!]!"
-            for n in range(len(chunk))
-        )
-        calls = " ".join(
-            f"m{n}: setIssueFieldValue(input: {{issueId: $i{n}, issueFields: $v{n}}})"
-            " { clientMutationId }"
-            for n in range(len(chunk))
-        )
-        variables: dict[str, Any] = {}
-        for n, (issue_id, values) in enumerate(chunk):
-            variables[f"i{n}"] = issue_id
-            variables[f"v{n}"] = values
-        api.graphql(f"mutation({declared}) {{ {calls} }}", variables)
+    size = MUTATIONS_PER_CALL
+    start = 0
+    waits = 0
+    while start < len(writes):
+        chunk = writes[start : start + size]
+        try:
+            _send(chunk)
+        except subprocess.CalledProcessError as error:
+            if SECONDARY_MESSAGE in str(error.stderr) and waits < MAX_WAITS:
+                sleep(FIRST_WAIT_SECONDS * 2**waits)
+                waits += 1
+                continue
+            if LIMIT_MESSAGE not in str(error.stderr) or size == 1:
+                raise
+            size //= 2
+            continue
+        start += len(chunk)
+        waits = 0
+        sleep(PACE_SECONDS)

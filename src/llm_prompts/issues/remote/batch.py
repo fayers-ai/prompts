@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
+import subprocess
 import sys
 from typing import Any
 
@@ -24,7 +25,7 @@ STARTED_STATUS = "In Progress"
 CLOSED_WITHIN_DAYS = 14
 PAGE_SIZE = 25
 
-REPO_ISSUES = (
+_REPO_ISSUES = (
     """
 query($o: String!, $r: String!, $after: String, $state: IssueState!) {
   repository(owner: $o, name: $r) {
@@ -63,7 +64,32 @@ query($id: ID!) {
 """.replace("SUB_ISSUES", fields.SUB_ISSUES_SELECTION)
     + fields.VALUE_FRAGMENT
 )
-REPO_ISSUES = REPO_ISSUES.replace("first: %d, states", f"first: {PAGE_SIZE}, states")
+REPO_ISSUES = _REPO_ISSUES.replace("first: %d, states", f"first: {PAGE_SIZE}, states")
+LIMIT_MESSAGE = writes.LIMIT_MESSAGE
+
+
+def _read_page(
+    owner: str, name: str, after: str | None, state: str, size: int
+) -> tuple[dict[str, Any], int]:
+    """Return a page and the page size that worked.
+
+    Halves the size where GitHub limits the query.
+
+    Raises:
+        CalledProcessError: On any other GraphQL error, or at page size 1.
+    """
+    while True:
+        query = _REPO_ISSUES.replace("first: %d, states", f"first: {size}, states")
+        try:
+            data = api.graphql(
+                query, {"o": owner, "r": name, "after": after, "state": state}
+            )
+        except subprocess.CalledProcessError as error:
+            if LIMIT_MESSAGE not in str(error.stderr) or size == 1:
+                raise
+            size //= 2
+            continue
+        return data["repository"], size
 
 
 @dataclass(frozen=True)
@@ -125,10 +151,9 @@ def read_repo(repo: str, state: str) -> tuple[list[Item], set[str]]:
     owner, _, name = repo.partition("/")
     items: list[Item] = []
     after = None
+    size = PAGE_SIZE
     while True:
-        data = api.graphql(
-            REPO_ISSUES, {"o": owner, "r": name, "after": after, "state": state}
-        )["repository"]
+        data, size = _read_page(owner, name, after, state, size)
         page = data["issues"]
         for node in page["nodes"]:
             if not node["subIssues"].get("totalCount"):

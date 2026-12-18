@@ -1,0 +1,57 @@
+"""Tests for the batched field writes."""
+
+from __future__ import annotations
+
+import subprocess
+from typing import TYPE_CHECKING, Any
+
+from llm_prompts.github import api
+from llm_prompts.issues.remote import writes
+
+if TYPE_CHECKING:
+    import pytest
+
+
+def test_set_many_halves_the_request_when_github_limits_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[int] = []
+
+    def limited(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        count = len([k for k in variables if k.startswith("i")])
+        sent.append(count)
+        if count > 6:
+            raise subprocess.CalledProcessError(
+                1,
+                ["POST", "/graphql"],
+                stderr="GraphQL: Resource limits for this query exceeded.",
+            )
+        return {}
+
+    monkeypatch.setattr(api, "graphql", limited)
+    writes.set_many(
+        [(f"id{n}", [{"fieldId": "f"}]) for n in range(20)], sleep=lambda _s: None
+    )
+    assert sent == [20, 12, 6, 6, 6, 2]
+
+
+def test_set_many_waits_and_retries_on_a_secondary_rate_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    attempts: list[int] = []
+    pauses: list[float] = []
+
+    def limited(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        attempts.append(len(variables))
+        if len(attempts) <= 2:
+            raise subprocess.CalledProcessError(
+                1,
+                ["POST", "/graphql"],
+                stderr="HTTP 403: You have exceeded a secondary rate limit.",
+            )
+        return {}
+
+    monkeypatch.setattr(api, "graphql", limited)
+    writes.set_many([("a", [{"fieldId": "f"}])], sleep=pauses.append)
+    assert attempts == [2, 2, 2]
+    assert pauses == [60, 120, writes.PACE_SECONDS]
