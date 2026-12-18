@@ -264,6 +264,7 @@ export async function moveWorktree(tree: Worktree, root: string, name: string, b
 
 /** The worktree a continued run works in: the kept one, or a new one when it is gone. A fork that landed by a push continues from `resumeFromTip`. */
 export async function resumeWorktree(tree: Worktree, root: string, name: string): Promise<Worktree> {
+	if (!fs.existsSync(tree.repo)) throw new Error(`the repository ${tree.repo} of ${tree.branch} no longer exists`);
 	if (tree.own) {
 		await restoreWorktree(tree, root);
 		return { ...tree, snapshot: await mainSnapshot(tree.repo) };
@@ -282,8 +283,12 @@ export async function resumeWorktree(tree: Worktree, root: string, name: string)
 
 /** Continues a fork that landed by a push from `tip`, the push remote tip its landing accepted, or afresh once the upstream holds that work. Its landing removed its worktree and branch, so a path or branch of its name belongs to another fork, and it gets a new name then. */
 async function resumeFromTip(tree: Worktree, tip: string, root: string, name: string): Promise<Worktree> {
-	await git(tree.repo, "fetch", "-q", "--prune", PUSH_REMOTE);
-	if ((await git(tree.repo, "cat-file", "-e", `${tip}^{commit}`)).code) throw new Error(`the pushed work of ${tree.branch} at ${tip} is gone from ${PUSH_REMOTE} and this repository`);
+	const fetch = await git(tree.repo, "fetch", "-q", "--prune", PUSH_REMOTE);
+	const has = async () => (await git(tree.repo, "cat-file", "-e", `${tip}^{commit}`)).code === 0;
+	if (!(await has())) {
+		const direct = await git(tree.repo, "fetch", "-q", PUSH_REMOTE, tip);
+		if (!(await has())) throw new Error(`the pushed work of ${tree.branch} at ${tip} is gone from ${PUSH_REMOTE} and this repository${[fetch, direct].filter((ran) => ran.code).map((ran) => ` (${ran.out.trim()})`).join("")}`);
+	}
 	if ((await git(tree.repo, "merge-base", "--is-ancestor", tip, await upstream(tree.repo))).code === 0) return createWorktree(tree.repo, root, name);
 	const free = !fs.existsSync(tree.path) && !(await hasLocal(tree.repo, tree.branch));
 	const resumed = free ? tree : await createWorktree(tree.repo, root, name);
