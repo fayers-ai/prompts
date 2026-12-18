@@ -46,3 +46,33 @@ export const withResumeHint = (content: string, runs: Run[]): string => {
 	});
 	return [content, ...hints].join("\n");
 };
+
+/** The most automatic resumes of the fork that staffs one ask, per hour. */
+export const MAX_AUTO_RESUMES = 2;
+const HOUR_MS = 3_600_000;
+
+/** A fork to resume for a flagged ask, with the task naming the flag event. */
+export type AutoResume = { key: string; fork: string; task: string };
+
+/**
+ * Plans the automatic resume of the one fork that staffs each flagged ask in `content`, at most `MAX_AUTO_RESUMES` per ask per hour in `history` (resume times by ask key).
+ * Returns the note with a line per resumed ask, plus the resume hint for each other flagged ask, and whether main must wake: not when every flagged ask is resumed.
+ */
+export const autoResume = (content: string, runs: Run[], history: Map<string, number[]>, now: number): { resumes: AutoResume[]; content: string; wakes: boolean } => {
+	const keys = [...new Set(runs.filter((run) => !run.stub && run.work).map((run) => run.work as string))];
+	const done = landed(content);
+	const resumes: AutoResume[] = [];
+	for (const key of flagged(content, keys.filter((key) => !done.includes(key)))) {
+		const staffer = staffedBy(runs, key);
+		const recent = (history.get(key) ?? []).filter((at) => now - at < HOUR_MS);
+		if (!staffer || recent.length >= MAX_AUTO_RESUMES) continue;
+		const event = content.split("\n").filter((line) => line.startsWith("work: ") && (line.startsWith(`work: ${key}: `) || line.includes(`, ${key}: `))).join(" ");
+		history.set(key, [...recent, now]);
+		resumes.push({ key, fork: staffer.fork, task: `handle this event on ${key}: ${event}` });
+	}
+	const handled = new Set(resumes.map((resume) => resume.key));
+	const rest = withResumeHint(content, runs.filter((run) => !run.work || !handled.has(run.work)));
+	const notes = resumes.map((resume) => `work: fork ${resume.fork} resumed for ${resume.key}.`);
+	const flaggedKeys = flagged(content, keys.filter((key) => !done.includes(key)));
+	return { resumes, content: [rest, ...notes].join("\n"), wakes: !(flaggedKeys.length > 0 && flaggedKeys.every((key) => handled.has(key))) };
+};

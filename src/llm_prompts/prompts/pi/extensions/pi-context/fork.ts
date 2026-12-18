@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
 import { type AgentToolResult, defineTool, type ExtensionAPI, type ExtensionContext, type ExtensionToolContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import { setFlagResumer } from "./wake.ts";
 import { type Static, Type } from "typebox";
 import { assertNotPaused, sendOrHold } from "./pause/index.ts";
 import { detach } from "../core/detached.js";
@@ -369,7 +370,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		const held = await background.steer(name, target && refs ? withNamedRefs(branchOf(ctx.sessionManager), message) : message, { turns, priority }).catch((error: Error) => { throw withWorkKeyHint(error, target ? [] : registry.all(), name); });
 		return { content: [{ type: "text" as const, text: held ?? `steered fork ${name}. Run fork_list with name ${name} to see whether it received the message.` }], details: { name } };
 	}
-	let waitersHeld = false;
+	let waitersHeld = false, latestCtx: ExtensionContext | undefined;
 	const restored: [id: string, reason: string][] = [], waiters = stubWaiters(pi, () => background.closing, registry);
 	pi.on("session_shutdown", () => (recordMainTools(undefined), waiters.save()));
 	pi.on("session_start", (event, ctx) => {
@@ -394,7 +395,11 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 		return lines.length ? { customType: RESULTS_TYPE, content: lines.join("\n"), display: true } : undefined;
 	};
 	pi.on("before_agent_start", async (_event, ctx) => resumeRestored(ctx, true).then((message) => message && { message }));
-	pi.on("turn_start", async (_event, ctx) => void (await resumeRestored(ctx).then((message) => message && sendOrHold(pi, message, { deliverAs: "steer" }))));
+	setFlagResumer(async (resume) => { if (latestCtx) await steerOutside(latestCtx, resume.fork, resume.task); });
+	pi.on("turn_start", async (_event, ctx) => {
+		latestCtx = ctx;
+		void (await resumeRestored(ctx).then((message) => message && sendOrHold(pi, message, { deliverAs: "steer" })));
+	});
 	/** Steers or continues fork `name` from outside a tool call, as the user's fork view does, and returns the outcome line. */
 	const steerOutside = async (ctx: ExtensionContext, name: string, message: string) => (await steerFork(ctx as ExtensionToolContext, name, message, `view-${newRunId()}`, false)).content[0].text;
 	return { steer: steerOutside };
