@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for src/llm_prompts/guards/nudges/nudges.py: 72%</title>
+    <title>Coverage for src/llm_prompts/guards/nudges/nudges.py: 80%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>src<span class="sep">/</span>llm_prompts<span class="sep">/</span>guards<span class="sep">/</span>nudges<span class="sep">/</span>nudges.py</b>:
-            <span class="pc_cov">72%</span>
+            <span class="pc_cov">80%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">116 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">84<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">32<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">93<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">23<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_fac8e13112dc8d40_persistence_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 10:02 +0000
+            created at 2026-12-18 11:14 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -244,19 +244,19 @@
     <p class="run"><span class="n"><a id="t162" href="#t162">162</a></span><span class="t">            <span class="key">if</span> <span class="nam">tool_name</span> <span class="op">==</span> <span class="nam">CanonicalTool</span><span class="op">.</span><span class="nam">ASK_USER</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t163" href="#t163">163</a></span><span class="t">                <span class="nam">_set_asked</span><span class="op">(</span><span class="nam">task_id</span><span class="op">,</span> <span class="nam">asked</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t164" href="#t164">164</a></span><span class="t">            <span class="key">if</span> <span class="nam">tool_name</span> <span class="key">in</span> <span class="nam">FILE_EDIT_TOOLS</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t165" href="#t165">165</a></span><span class="t">                <span class="nam">mark_edited</span><span class="op">(</span><span class="nam">task_id</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t166" href="#t166">166</a></span><span class="t">                <span class="key">if</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">workspace_roots</span><span class="op">,</span> <span class="nam">list</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t167" href="#t167">167</a></span><span class="t">                    <span class="nam">diff_lines</span> <span class="op">=</span> <span class="nam">_get_diff_line_count</span><span class="op">(</span><span class="nam">workspace_roots</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t168" href="#t168">168</a></span><span class="t">                    <span class="key">if</span> <span class="nam">diff_lines</span> <span class="op">&gt;</span> <span class="nam">_COMMIT_LINE_THRESHOLD</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t169" href="#t169">169</a></span><span class="t">                        <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="fst">f&quot;</span><span class="op">{</span><span class="nam">_COMMIT_REMINDER</span><span class="op">}</span><span class="fst"> (</span><span class="op">{</span><span class="nam">diff_lines</span><span class="op">}</span><span class="fst"> lines changed)</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t165" href="#t165">165</a></span><span class="t">                <span class="nam">mark_edited</span><span class="op">(</span><span class="nam">task_id</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t166" href="#t166">166</a></span><span class="t">                <span class="key">if</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">workspace_roots</span><span class="op">,</span> <span class="nam">list</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t167" href="#t167">167</a></span><span class="t">                    <span class="nam">diff_lines</span> <span class="op">=</span> <span class="nam">_get_diff_line_count</span><span class="op">(</span><span class="nam">workspace_roots</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t168" href="#t168">168</a></span><span class="t">                    <span class="key">if</span> <span class="nam">diff_lines</span> <span class="op">&gt;</span> <span class="nam">_COMMIT_LINE_THRESHOLD</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t169" href="#t169">169</a></span><span class="t">                        <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="fst">f&quot;</span><span class="op">{</span><span class="nam">_COMMIT_REMINDER</span><span class="op">}</span><span class="fst"> (</span><span class="op">{</span><span class="nam">diff_lines</span><span class="op">}</span><span class="fst"> lines changed)</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t170" href="#t170">170</a></span><span class="t">            <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t171" href="#t171">171</a></span><span class="t">                <span class="nam">_mark_shell_edit</span><span class="op">(</span><span class="nam">task_id</span><span class="op">,</span> <span class="nam">tool_name</span><span class="op">,</span> <span class="nam">parameters</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t172" href="#t172">172</a></span><span class="t">            <span class="key">if</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">parameters</span><span class="op">,</span> <span class="nam">dict</span><span class="op">)</span> <span class="key">and</span> <span class="nam">is_wrap_up_skill</span><span class="op">(</span><span class="nam">tool_name</span><span class="op">,</span> <span class="nam">parameters</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t173" href="#t173">173</a></span><span class="t">                <span class="nam">count</span> <span class="op">=</span> <span class="nam">record_session</span><span class="op">(</span><span class="nam">task_id</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t174" href="#t174">174</a></span><span class="t">                <span class="key">if</span> <span class="nam">count</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">and</span> <span class="nam">count</span> <span class="op">&gt;=</span> <span class="nam">_RETRO_THRESHOLD</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t175" href="#t175">175</a></span><span class="t">                    <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">_RETRO_REMINDER</span><span class="op">.</span><span class="nam">format</span><span class="op">(</span><span class="nam">count</span><span class="op">=</span><span class="nam">count</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t173" href="#t173">173</a></span><span class="t">                <span class="nam">count</span> <span class="op">=</span> <span class="nam">record_session</span><span class="op">(</span><span class="nam">task_id</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t174" href="#t174">174</a></span><span class="t">                <span class="key">if</span> <span class="nam">count</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">and</span> <span class="nam">count</span> <span class="op">&gt;=</span> <span class="nam">_RETRO_THRESHOLD</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t175" href="#t175">175</a></span><span class="t">                    <span class="nam">notes</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">_RETRO_REMINDER</span><span class="op">.</span><span class="nam">format</span><span class="op">(</span><span class="nam">count</span><span class="op">=</span><span class="nam">count</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t176" href="#t176">176</a></span><span class="t">        <span class="key">if</span> <span class="nam">notes</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t177" href="#t177">177</a></span><span class="t">            <span class="nam">logger</span><span class="op">.</span><span class="nam">debug</span><span class="op">(</span><span class="str">&quot;Fired post-tool-use reminder(s)&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t177" href="#t177">177</a></span><span class="t">            <span class="nam">logger</span><span class="op">.</span><span class="nam">debug</span><span class="op">(</span><span class="str">&quot;Fired post-tool-use reminder(s)&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t178" href="#t178">178</a></span><span class="t">        <span class="key">return</span> <span class="nam">HookResult</span><span class="op">(</span><span class="nam">notes</span><span class="op">=</span><span class="nam">notes</span><span class="op">)</span> <span class="key">if</span> <span class="nam">notes</span> <span class="key">else</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t179" href="#t179">179</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t180" href="#t180">180</a></span><span class="t">    <span class="key">def</span> <span class="nam">_stop</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -356,7 +356,7 @@
             <a class="nav" href="z_fac8e13112dc8d40_persistence_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 10:02 +0000
+            created at 2026-12-18 11:14 +0000
         </p>
     </div>
 </footer>
