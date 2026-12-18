@@ -50,7 +50,7 @@
 | src/llm\_prompts/benchmark/transient.py                                  |       44 |        0 |    100% |           |
 | src/llm\_prompts/benchmark/types.py                                      |      250 |        0 |    100% |           |
 | src/llm\_prompts/claude\_models.py                                       |       23 |        0 |    100% |           |
-| src/llm\_prompts/cli.py                                                  |      190 |        8 |     96% |264, 282-284, 296, 395-397, 401 |
+| src/llm\_prompts/cli.py                                                  |      196 |       10 |     95% |264, 282-284, 304-306, 314, 411-413, 417 |
 | src/llm\_prompts/codex\_hooks.py                                         |       14 |        0 |    100% |           |
 | src/llm\_prompts/commands/\_\_init\_\_.py                                |        0 |        0 |    100% |           |
 | src/llm\_prompts/commands/constants.py                                   |       18 |        0 |    100% |           |
@@ -59,7 +59,7 @@
 | src/llm\_prompts/commands/installed.py                                   |       44 |        2 |     95% |     69-70 |
 | src/llm\_prompts/commands/local\_copy.py                                 |      141 |        5 |     96% |56, 128, 133, 136, 278 |
 | src/llm\_prompts/commands/local\_pull.py                                 |      119 |        7 |     94% |113, 116, 155, 181, 187, 228, 236 |
-| src/llm\_prompts/commands/parser.py                                      |      115 |        0 |    100% |           |
+| src/llm\_prompts/commands/parser.py                                      |      117 |        0 |    100% |           |
 | src/llm\_prompts/commands/parser\_watch.py                               |       16 |        0 |    100% |           |
 | src/llm\_prompts/commands/setup\_cmd.py                                  |       18 |        2 |     89% |    20, 32 |
 | src/llm\_prompts/commands/sources.py                                     |      139 |       19 |     86% |66-67, 93-94, 101-114, 236, 238 |
@@ -113,7 +113,7 @@
 | src/llm\_prompts/eta/actuals.py                                          |       18 |        0 |    100% |           |
 | src/llm\_prompts/eta/report.py                                           |       32 |        1 |     97% |        20 |
 | src/llm\_prompts/eta/table.py                                            |       73 |        2 |     97% |  115, 120 |
-| src/llm\_prompts/frontends.py                                            |       12 |        0 |    100% |           |
+| src/llm\_prompts/frontends.py                                            |       18 |        0 |    100% |           |
 | src/llm\_prompts/git/\_\_init\_\_.py                                     |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/conflict/base.py                                    |       11 |        0 |    100% |           |
@@ -366,6 +366,8 @@
 | src/llm\_prompts/rule\_gate/core.py                                      |       69 |        3 |     96% |113, 115, 119 |
 | src/llm\_prompts/size/\_\_init\_\_.py                                    |        0 |        0 |    100% |           |
 | src/llm\_prompts/size/collection.py                                      |      117 |        3 |     97% |286-287, 463 |
+| src/llm\_prompts/size/growth/\_\_init\_\_.py                             |        0 |        0 |    100% |           |
+| src/llm\_prompts/size/growth/sources.py                                  |       43 |        3 |     93% | 19, 89-92 |
 | src/llm\_prompts/size/guard.py                                           |      484 |        5 |     99% |474-475, 703-705 |
 | src/llm\_prompts/size/limits.py                                          |       71 |        1 |     99% |       163 |
 | src/llm\_prompts/size/prompt\_lint.py                                    |       92 |        0 |    100% |           |
@@ -483,6 +485,8 @@
 | tests/eta/test\_subagent\_stop.py                                        |       24 |        0 |    100% |           |
 | tests/eta/test\_table.py                                                 |       32 |        0 |    100% |           |
 | tests/fake\_gh.py                                                        |       95 |        6 |     94% |75, 97, 119-121, 181 |
+| tests/front/test\_cache.py                                               |       10 |        0 |    100% |           |
+| tests/growth/test\_sources.py                                            |       24 |        0 |    100% |           |
 | tests/guards/claude/test\_claude\_blocks.py                              |       75 |        0 |    100% |           |
 | tests/guards/claude/test\_gate.py                                        |        7 |        0 |    100% |           |
 | tests/guards/delegation/test\_bash\_timeout.py                           |       28 |        0 |    100% |           |
@@ -713,7 +717,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **69007** | **1721** | **98%** |           |
+| **TOTAL**                                                                | **69098** | **1726** | **98%** |           |
 
 
 ## Setup coverage badge
