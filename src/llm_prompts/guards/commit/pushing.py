@@ -154,7 +154,7 @@ def _rebase_only_block(toplevel: Path, remote: str, refspec: str) -> str | None:
         or base_conflict(toplevel, default, heads[1] or "")
     ):
         return None
-    return f"MUST NOT git push {refspec}: only a rebase onto {default} separates {source} from {remote}/{branch}, which holds the same patch. A push resets the PR's approval, auto-merge and merge queue entry. Rebase only to fix a merge conflict. This check read HEAD from before any earlier call in the same batch ran. If a commit or rebase ran in the same batch, run the push alone in its own call."
+    return f"MUST NOT git push {refspec}: only a rebase onto {default} separates {source} from {remote}/{branch}, which holds the same patch. A push resets the PR's approval, auto-merge and merge queue entry. Rebase only to fix a merge conflict. To update a branch that is only behind {default}, use the host's server-side branch update, such as its update-branch action. This check read HEAD from before any earlier call in the same batch ran. If a commit or rebase ran in the same batch, run the push alone in its own call."
 
 
 _FOLD_PREFIXES = ("fixup!", "squash!", "amend!")
