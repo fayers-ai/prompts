@@ -30,7 +30,7 @@ A handoff that arrived as a prompt has no file: MUST skip the search in step 1
 and the delete in step 2.
 {% if has_command("herdr") or has_command("hc") %}
 Where the first line is `HANDOFF-ACK <id>` and `<id>` is not your own pane, terminal or name, MUST first reply `HANDOFF-ACK <id>` as the only tool call, on the channel the handoff came by:
-{% if AGENT == "claude-code" %}
+{% if has(FrontendCapability.AGENT_MESSAGING) %}
 `SendMessage` to the sender when it came by `SendMessage`, else the shell reply below.
 {% endif %}
 {% if has_command("herdr") %}

@@ -43,7 +43,7 @@ You MUST use the `git-usage` skill before interacting with git in **ANY** way, i
 Before writing or steering a delegate's task, you MUST use the `spawn-prompt` skill.
 
 {% endif %}
-{% if AGENT == "claude-code" %}
+{% if has(FrontendCapability.BACKGROUND_SESSIONS) %}
 ## Background sessions
 
 In a background session given a `CLAUDE_JOB_DIR`, you MUST use the `background-agents` skill before the first edit.
