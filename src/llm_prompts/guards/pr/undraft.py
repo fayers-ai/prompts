@@ -35,7 +35,11 @@ def undraft_branch(toplevel: Path, branch: str) -> HookResult | None:
     with contextlib.redirect_stdout(io.StringIO()):
         if run_unready(toplevel, number):
             return HookResult(block=f"Not pushed: PR #{number} stays ready.")
-    return HookResult(notes=[f"PR #{number} was ready for review. Made it a draft."])
+    note = (
+        f"Before the push, made PR #{number} a draft."
+        " Ready it again with contribute ready."
+    )
+    return HookResult(notes=[note])
 
 
 def undraft_result(command: ParsedCommand, cwd: str) -> HookResult | None:

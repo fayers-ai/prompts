@@ -132,7 +132,14 @@ def test_open_pushes_the_branch_and_opens_its_draft_only_past_the_gates(
 @pytest.mark.parametrize(
     ("result", "status"),
     [
-        (HookResult(notes=["PR #7 was ready for review. Made it a draft."]), 0),
+        (
+            HookResult(
+                notes=[
+                    "Before the push, made PR #7 a draft. Ready it again with contribute ready."
+                ]
+            ),
+            0,
+        ),
         (HookResult(block="Not pushed: PR #7 stays ready."), 1),
     ],
 )

@@ -138,6 +138,14 @@ def sync_apply_block(command: ParsedCommand) -> str | None:
     return _SYNC_APPLY_MESSAGE if "--apply" in command.words else None
 
 
+def _is_contribute_ready(command: ParsedCommand) -> bool:
+    """Return whether ``command`` is `fai-prompts contribute ready`."""
+    return command.name in {"fai-prompts", "llm-prompts"} and command.args[:2] == [
+        "contribute",
+        "ready",
+    ]
+
+
 class ContributeGuard(GatePlugin):
     """Blocks `gh pr create`, `gh pr ready` and `gh pr merge --auto` in those repos."""
 
@@ -147,10 +155,15 @@ class ContributeGuard(GatePlugin):
         """Return a block for a `gh` PR open or ready call on PreShell."""
         results: list[HookResult | None] = []
         delegate = bool(kwargs.get("agent_id") or os.environ.get("PI_CONTEXT_CHILD"))
-        for cmd, cwd in pre_shell_commands(hook_name, kwargs):
+        commands = list(pre_shell_commands(hook_name, kwargs))
+        readies = any(_is_contribute_ready(cmd) for cmd, _ in commands)
+        for cmd, cwd in commands:
             if delegate and (block := sync_apply_block(cmd)):
                 return merge_results([*results, HookResult(block=block)])
             if block := contribute_block(cmd, cwd):
                 return merge_results([*results, HookResult(block=block)])
-            results.append(undraft_result(cmd, cwd))
+            undrafted = undraft_result(cmd, cwd)
+            if undrafted and readies and not undrafted.block:
+                undrafted = None
+            results.append(undrafted)
         return merge_results(results)

@@ -29,7 +29,8 @@ def _number_of(_repo: Path, branch: str) -> int:
 
 
 def _drafted(*numbers: int) -> list[str]:
-    return [f"PR #{n} was ready for review. Made it a draft." for n in numbers]
+    note = "Before the push, made PR #{} a draft. Ready it again with contribute ready."
+    return [note.format(n) for n in numbers]
 
 
 @pytest.mark.real_io
@@ -41,6 +42,7 @@ def _drafted(*numbers: int) -> list[str]:
         ("git push origin drafted", [], ""),
         ("git push origin gone", [], "Not pushed: could not check the PR on gone"),
         ("git push --all", _drafted(7, 8), ""),
+        ("git push; fai-prompts contribute ready --tier agent 7", [], ""),
         ("git push && gh pr ready 7 --repo fayers-ai/prompts", _drafted(7), "MUST NOT"),
     ],
 )
