@@ -178,6 +178,13 @@ def _add_dev_parser(
         required=True,
         help="Base revision's prompts directory to compare against.",
     )
+    context_growth_args = argparse.ArgumentParser(add_help=False)
+    context_growth_args.add_argument(
+        "sessions",
+        nargs="+",
+        type=Path,
+        help="Pi session files, or directories searched for *.jsonl files.",
+    )
     benchmark_args = argparse.ArgumentParser(add_help=False)
     add_benchmark_arguments(benchmark_args)
     for name, dev_help, dev_args in (
@@ -190,6 +197,11 @@ def _add_dev_parser(
             "size-report",
             "Print a markdown report of prompt size changes against a base.",
             [size_report_args],
+        ),
+        (
+            "context-growth",
+            "Print a markdown split of pi session context by source.",
+            [context_growth_args],
         ),
         (
             "benchmark",
