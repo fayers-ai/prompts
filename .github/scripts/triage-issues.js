@@ -1,7 +1,8 @@
 // Daily issue triage: reads every open issue in every non-archived repo of the org, asks a free OpenRouter model through pi in print mode
 // to group them, merges each group of related issues into one new issue (closing the originals), and edits one summary issue. Run by .github/workflows/issue-triage.yml.
 // The summary issue lives in the current repo. Related issues are grouped across repos.
-// Env: GH_TOKEN (must reach every org repo), GITHUB_REPOSITORY, TRIAGE_ORG (default: owner of GITHUB_REPOSITORY), OPENROUTER_API_KEY, TRIAGE_MODEL, TRIAGE_FALLBACK_MODEL (OpenRouter model ids).
+// Env: GH_TOKEN (must reach every org repo), GITHUB_REPOSITORY, TRIAGE_ORG (default: owner of GITHUB_REPOSITORY), OPENROUTER_API_KEY, TRIAGE_MODEL, TRIAGE_FALLBACK_MODEL (OpenRouter model ids),
+// CLAUDE_CODE_OAUTH_TOKEN (optional, from `claude setup-token`: when set, the Claude Code CLI is tried first and the OpenRouter models are the fallback).
 // Issues with a linked PR or an In progress / In review project status are shown as being worked on and never merged.
 // TRIAGE_MERGE=false skips the merging. TRIAGE_DRY_RUN=true prints the summary and the planned merges to the log and GITHUB_STEP_SUMMARY and writes nothing to GitHub.
 const { execFileSync } = require('node:child_process');
@@ -155,6 +156,22 @@ function askPi(model, prompt, env = process.env, { exec = execFileSync, sleep = 
   }
 }
 
+const CLAUDE_MODEL = 'claude';
+
+// Claude Code is the only app that may use a subscription token, so the request goes through its CLI, with no tools.
+function askClaude(prompt, env = process.env, { exec = execFileSync } = {}) {
+  return exec('claude', ['--print', '--tools', '', '--system-prompt', SYSTEM_PROMPT],
+    { input: prompt, encoding: 'utf8', env, maxBuffer: 16 * 1024 * 1024 });
+}
+
+function askModel(model, prompt, env = process.env, { claude = askClaude, pi = askPi } = {}) {
+  return model === CLAUDE_MODEL ? claude(prompt, env) : pi(model, prompt, env);
+}
+
+function triageModels(env) {
+  return [env.CLAUDE_CODE_OAUTH_TOKEN && CLAUDE_MODEL, env.TRIAGE_MODEL, env.TRIAGE_FALLBACK_MODEL].filter(Boolean);
+}
+
 function gh(args) {
   return execFileSync('gh', args, { encoding: 'utf8' });
 }
@@ -232,8 +249,7 @@ function main(env = process.env) {
     console.log('No open issues to triage.');
     body = `No open issues in ${repos.length} repos of \`${org}\`. The daily triage job rewrites this issue.\n`;
   } else {
-    const models = [env.TRIAGE_MODEL, env.TRIAGE_FALLBACK_MODEL].filter(Boolean);
-    const { summary, model } = triage(issues, models, (m, prompt) => askPi(m, prompt, env));
+    const { summary, model } = triage(issues, triageModels(env), (m, prompt) => askModel(m, prompt, env));
     if (env.TRIAGE_MERGE !== 'false' && current) merges = plannedMerges(summary, issues);
     if (!dry) done = mergeGroups(merges, current);
     body = `${summary}${mergeNote(merges, done)}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
@@ -256,7 +272,7 @@ function main(env = process.env) {
   }
 }
 
-module.exports = { askPi, piModelsConfig, buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
+module.exports = { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
 
 if (require.main === module) {
   try {

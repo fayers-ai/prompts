@@ -24,17 +24,21 @@ jobs:
       contents: read
       issues: write
     env:
-      HAS_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }}
+      HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+      HAS_KEY: ${{ secrets.OPENROUTER_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
     steps:
-      - name: Check the OpenRouter key
+      - name: Check the model keys
         if: env.HAS_KEY != 'true'
-        run: echo "::notice::OPENROUTER_API_KEY is not set. Skipping the daily issue triage."
+        run: echo "::notice::Neither CLAUDE_CODE_OAUTH_TOKEN nor OPENROUTER_API_KEY is set. Skipping the daily issue triage."
       - if: env.HAS_KEY == 'true'
         uses: actions/checkout@v7
         with:
           persist-credentials: false
       - if: env.HAS_KEY == 'true'
         uses: fayers-ai/ci/.github/actions/setup@main
+      - name: Install Claude Code
+        if: env.HAS_CLAUDE == 'true'
+        run: npm install --global @anthropic-ai/claude-code
       - id: app
         if: env.HAS_KEY == 'true'
         uses: fayers-ai/ci/.github/actions/app-token@main
@@ -56,6 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           TRIAGE_MODEL: google/gemma-4-31b-it:free
           TRIAGE_DRY_RUN: ${{ inputs.dry_run }}
           TRIAGE_FALLBACK_MODEL: openrouter/free

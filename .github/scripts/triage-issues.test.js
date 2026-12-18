@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { askPi, piModelsConfig, buildBatches, plannedMerges, listRepos, main, triage, MAX_REQUESTS, MAX_BATCH_ISSUES } = require('./triage-issues.js');
+const { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, plannedMerges, listRepos, main, triage, MAX_REQUESTS, MAX_BATCH_ISSUES } = require('./triage-issues.js');
 
 const issues = [1, 2, 3].map((number) => ({ number, title: `Issue ${number}`, body: 'text', labels: [] }));
 const echo = (_model, prompt) => [...prompt.matchAll(/^(?:- )?#(\d+) /gm)].map((m) => `- #${m[1]} ok`).join('\n');
@@ -237,4 +237,39 @@ test('pi config tags OpenRouter requests with the run trace id and the model as 
   assert.equal(entry.id, 'a/b:free');
   assert.deepEqual(entry.samplingParams, { trace: { trace_id: '123', span_name: 'a/b:free' } });
   assert.deepEqual(piModelsConfig('m', {}).providers.openrouter.models[0].samplingParams, { trace: { span_name: 'm' } });
+});
+
+test('askClaude runs the Claude Code CLI with no tools, the system prompt and the prompt on stdin', () => {
+  const calls = [];
+  const exec = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return 'out'; };
+  assert.equal(askClaude('p', { CLAUDE_CODE_OAUTH_TOKEN: 't' }, { exec }), 'out');
+  assert.equal(calls[0].cmd, 'claude');
+  assert.ok(calls[0].args.includes('--print'));
+  assert.equal(calls[0].args[calls[0].args.indexOf('--tools') + 1], '');
+  assert.equal(calls[0].opts.input, 'p');
+  assert.equal(calls[0].opts.env.CLAUDE_CODE_OAUTH_TOKEN, 't');
+});
+
+test('Claude comes first only when the token is set, and OpenRouter models stay as the fallback', () => {
+  assert.deepEqual(triageModels({ TRIAGE_MODEL: 'a', TRIAGE_FALLBACK_MODEL: 'b' }), ['a', 'b']);
+  assert.deepEqual(triageModels({ CLAUDE_CODE_OAUTH_TOKEN: 't', TRIAGE_MODEL: 'a', TRIAGE_FALLBACK_MODEL: 'b' }), ['claude', 'a', 'b']);
+  assert.deepEqual(triageModels({ CLAUDE_CODE_OAUTH_TOKEN: 't' }), ['claude']);
+});
+
+test('a failed Claude run falls back to the OpenRouter model', () => {
+  const asked = [];
+  const ask = (model, prompt, env) => askModel(model, prompt, env, {
+    claude: () => { throw new Error('usage limit'); },
+    pi: (m, p) => { asked.push(m); return echo(m, p); },
+  });
+  const result = triage(issues, ['claude', 'a'], ask);
+  assert.equal(result.model, 'a');
+  assert.deepEqual(asked, ['a']);
+});
+
+test('the workflow passes the Claude token, installs Claude Code and runs without an OpenRouter key', () => {
+  const yml = fs.readFileSync(path.join(__dirname, '..', 'workflows', 'issue-triage.yml'), 'utf8');
+  assert.match(yml, /CLAUDE_CODE_OAUTH_TOKEN: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN \}\}/);
+  assert.match(yml, /@anthropic-ai\/claude-code/);
+  assert.match(yml, /HAS_KEY: \$\{\{ secrets\.OPENROUTER_API_KEY != '' \|\| secrets\.CLAUDE_CODE_OAUTH_TOKEN != '' \}\}/);
 });
