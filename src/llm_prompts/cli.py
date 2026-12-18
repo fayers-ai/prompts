@@ -288,6 +288,24 @@ def _run_eta(args: argparse.Namespace) -> None:
         print(build_report())
 
 
+_DEV_REPORTS = {"size-report", "context-growth"}
+
+
+def _dev_report(args: argparse.Namespace) -> str:
+    """Build the text of a ``dev`` report command.
+
+    Returns:
+        The report.
+    """
+    if args.dev_command == "size-report":
+        from .size.report import build_report
+
+        return str(build_report(args.base_root))
+    from .size.growth.sources import report
+
+    return report(args.sessions)
+
+
 def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
     """Run a command that has no exit code of its own, and return whether ``args`` named one."""
     if args.command == "install":
@@ -311,10 +329,8 @@ def _run_simple(args: argparse.Namespace, run: telemetry.Run) -> bool:
             _run_size_check()
             _run_extension_factory_check()
             _run_template_lint_check()
-    elif args.command == "dev" and args.dev_command == "size-report":
-        from .size.report import build_report
-
-        print(build_report(args.base_root))
+    elif args.command == "dev" and args.dev_command in _DEV_REPORTS:
+        print(_dev_report(args))
     else:
         return False
     return True
