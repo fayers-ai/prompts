@@ -299,6 +299,23 @@ def _add_contribute_parser(
         "body_file", metavar="FILE", help="The PR body file, or - for stdin."
     )
 
+    prune_parser = contribute_sub.add_parser(
+        "prune-unrecorded",
+        help="List local branches that are not recorded and are safe to delete: merged, landed or empty (dry run unless --delete).",
+        parents=[tool_parser, repo_parser],
+    )
+    prune_parser.add_argument(
+        "--delete",
+        action="store_true",
+        help="Delete the safe branches.",
+    )
+    prune_parser.add_argument(
+        "--drop",
+        action="append",
+        metavar="BRANCH",
+        help="Also delete this unrecorded branch even with unlanded work; repeatable. A checked-out, recorded or open-PR branch is refused.",
+    )
+
     update_parser = contribute_sub.add_parser(
         "update",
         help="Rebase your open PRs that are behind main, or behind the PR they build on, onto it (dry run unless --apply).",

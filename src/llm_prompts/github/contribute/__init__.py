@@ -149,6 +149,9 @@ from .prs import (
     check_tip as check_tip,
     pr_states as pr_states,
 )
+from .prune.unrecorded import (
+    prune_unrecorded_targets as prune_unrecorded_targets,
+)
 from .record import (
     Checkout as Checkout,
     SyncOptions as SyncOptions,

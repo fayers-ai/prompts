@@ -1138,7 +1138,8 @@ def test_update_warns_about_unrecorded_branches_with_work_not_on_origin_main(
     assert warnings == [
         (
             "[tool] warning: 3 local branch(es) with commits not on origin/main"
-            " are not recorded: feat/new, feat/s, feat/b"
+            " are not recorded: feat/new, feat/s, feat/b."
+            " Run `fai-prompts contribute prune-unrecorded` to list the ones safe to delete."
         )
     ]
 
@@ -5771,4 +5772,110 @@ def test_sync_resets_main_to_origin_when_one_upstream_squash_holds_all_its_extra
     )
     assert (
         git(project.repo, "rev-parse", f"llm-prompts/pre-reset-main-{old[:12]}") == old
+    )
+
+
+def _loose_branch(project: Project, branch: str, *subjects: str) -> None:
+    """Leave ``branch`` as an unrecorded local branch with no worktree."""
+    path = project.worktree(branch, *subjects)
+    git(project.repo, "worktree", "remove", "--force", str(path))
+
+
+def _branches(project: Project) -> set[str]:
+    return set(git(project.repo, "branch", "--format=%(refname:short)").split())
+
+
+def test_prune_unrecorded_lists_safe_branches_and_deletes_nothing_by_default(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _loose_branch(project, "feat/empty")
+
+    assert contribute.prune_unrecorded_targets(project.targets, False, ()) == 0
+
+    assert "feat/empty" in capsys.readouterr().out
+    assert "feat/empty" in _branches(project)
+
+
+def test_prune_unrecorded_delete_removes_empty_merged_and_landed_branches(
+    project: Project,
+) -> None:
+    _loose_branch(project, "feat/empty")
+    _landed_branch(project)
+    git(
+        project.repo,
+        "worktree",
+        "remove",
+        "--force",
+        str(project.root / "wt" / "feat-c"),
+    )
+    _loose_branch(project, "feat/merged", "feat: merged")
+    git(project.repo, "push", "-q", "origin", "feat/merged:main")
+    git(project.repo, "fetch", "-q")
+
+    assert contribute.prune_unrecorded_targets(project.targets, True, ()) == 0
+
+    assert not {"feat/empty", "feat/merged", "feat/c"} & _branches(project)
+
+
+def test_prune_unrecorded_delete_keeps_unlanded_checked_out_and_open_pr_branches(
+    project: Project,
+) -> None:
+    _loose_branch(project, "feat/work", "feat: work")
+    project.worktree("feat/checked-out")
+    _loose_branch(project, "feat/open")
+    project.add_pr(5, "feat/open")
+
+    assert contribute.prune_unrecorded_targets(project.targets, True, ()) == 0
+
+    assert {"feat/work", "feat/checked-out", "feat/open"} <= _branches(project)
+
+
+def test_prune_unrecorded_delete_keeps_a_recorded_branch(project: Project) -> None:
+    project.worktree("feat/rec")
+    project.run(branch="feat/rec")
+    git(
+        project.repo,
+        "worktree",
+        "remove",
+        "--force",
+        str(project.root / "wt" / "feat-rec"),
+    )
+
+    assert contribute.prune_unrecorded_targets(project.targets, True, ()) == 0
+
+    assert "feat/rec" in _branches(project)
+
+
+def test_prune_unrecorded_deletes_nothing_when_the_pr_list_fails(
+    project: Project,
+) -> None:
+    _loose_branch(project, "feat/empty")
+
+    with patch_contribute("_pr_list", side_effect=RuntimeError("no network")):
+        assert contribute.prune_unrecorded_targets(project.targets, True, ()) == 1
+
+    assert "feat/empty" in _branches(project)
+
+
+def test_prune_unrecorded_drop_removes_a_named_unlanded_branch_only(
+    project: Project,
+) -> None:
+    _loose_branch(project, "feat/work", "feat: work")
+    _loose_branch(project, "feat/other", "feat: other")
+    project.worktree("feat/checked-out")
+
+    status = contribute.prune_unrecorded_targets(
+        project.targets, False, ("feat/work", "feat/checked-out", "main")
+    )
+
+    assert status == 1
+    assert "feat/work" not in _branches(project)
+    assert {"feat/other", "feat/checked-out", "main"} <= _branches(project)
+
+
+def test_unrecorded_warning_names_the_prune_command(project: Project) -> None:
+    project.worktree("feat/a", "feat: a")
+
+    assert "fai-prompts contribute prune-unrecorded" in (
+        contribute.unrecorded_warning(project.repo, []) or ""
     )

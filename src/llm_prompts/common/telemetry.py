@@ -77,7 +77,14 @@ _AGENT_CODE = re.compile(
     rf"fork:({_ROLES}){''.join(f'(:{s})?' for s in _FORK_SUFFIXES)}"
     rf"|fork_resume:({_ROLES}|{_KEPT_FORK})|spawn_agent|{'|'.join(_BUILT_IN_SUBAGENTS)}"
 )
-_CONTRIBUTE_SUBCOMMANDS = ("list", "sync", "ready", "update", "check-body")
+_CONTRIBUTE_SUBCOMMANDS = (
+    "list",
+    "sync",
+    "ready",
+    "update",
+    "check-body",
+    "prune-unrecorded",
+)
 _FRONTENDS = ("claude-code", "codex", "kiro", "pi", "antigravity", "opencode")
 _SESSION_START_SOURCES = {
     **dict.fromkeys(("", "startup", "new", "clear"), "fresh"),

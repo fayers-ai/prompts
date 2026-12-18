@@ -207,6 +207,7 @@ def _run_contribute(args: argparse.Namespace, run: telemetry.Run) -> int:
     from .github.contribute import (
         check_body,
         list_targets,
+        prune_unrecorded_targets,
         run_ready,
         sync_targets,
         update_targets,
@@ -252,6 +253,8 @@ def _run_contribute(args: argparse.Namespace, run: telemetry.Run) -> int:
             else run_ready(targets[0].repo, number, args.tier, args.repo)
             for number in args.numbers
         )
+    if args.contribute_command == "prune-unrecorded":
+        return prune_unrecorded_targets(targets, args.delete, args.drop or ())
     if args.contribute_command == "update":
         return update_targets(
             targets, args.apply, args.numbers or (), args.include_auto_merge

@@ -265,7 +265,8 @@ def unrecorded_warning(repo: Path, entries: Sequence[WorktreeEntry]) -> str | No
     more = ", ..." if len(branches) > UNRECORDED_NAMES else ""
     return (
         f"warning: {len(branches)} local branch(es) with commits not on {base}"
-        f" are not recorded: {names}{more}"
+        f" are not recorded: {names}{more}."
+        " Run `fai-prompts contribute prune-unrecorded` to list the ones safe to delete."
     )
 
 
