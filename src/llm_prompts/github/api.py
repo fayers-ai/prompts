@@ -146,11 +146,14 @@ def graphql(query: str, variables: dict[str, Any]) -> Any:
 
 
 def _reset_note() -> str:
-    """Return a sentence saying when the GraphQL rate limit resets, or nothing."""
+    """Return a sentence saying when the hourly limit resets, or that a secondary limit applies."""
     try:
-        reset = request("GET", "/rate_limit")["resources"]["graphql"]["reset"]
+        graphql_limit = request("GET", "/rate_limit")["resources"]["graphql"]
+        reset = graphql_limit["reset"]
     except (subprocess.CalledProcessError, KeyError, TypeError):
         return ""
+    if graphql_limit.get("remaining"):
+        return " This is a secondary limit. Retry in a minute."
     return (
         f" The limit resets at {datetime.fromtimestamp(reset, UTC):%Y-%m-%dT%H:%M:%SZ}."
     )
