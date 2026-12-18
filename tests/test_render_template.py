@@ -15,7 +15,7 @@ import pytest
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 from jinja2 import TemplateSyntaxError
 
-from fai_core import FrontendCapability
+from fai_core import FrontendCapability, InstallKind
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.codex import Codex
 from fai_core.definitions.ai.frontends.pi import Pi
@@ -92,6 +92,15 @@ class TestSubstituteVariables:
         expected = (
             "yes\n" if frontends.get(agent).has(FrontendCapability.ROLE_BUNDLES) else ""
         )
+
+        assert substitute_variables(template, {"AGENT": agent}) == expected
+
+    @pytest.mark.parametrize("agent", frontends.names())
+    def test_has_branches_on_whether_the_frontend_installs_agents(
+        self, agent: str
+    ) -> None:
+        template = "{% if has(InstallKind.AGENTS) %}\nyes\n{% endif %}\n"
+        expected = "yes\n" if frontends.get(agent).supports(InstallKind.AGENTS) else ""
 
         assert substitute_variables(template, {"AGENT": agent}) == expected
 
