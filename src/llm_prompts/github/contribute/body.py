@@ -244,7 +244,12 @@ def check_body(body_file: str | Path, repo: Path) -> int:
         return 1
     try:
         read = _checkout_or_base_reader(repo)
-        problems = check_pr_body(read, read(_PR_TEMPLATE_PATH), body).problems
+        try:
+            template = read(_PR_TEMPLATE_PATH)
+        except PrBodyCheckError:
+            print(f"PR body: no PR template in {repo}, nothing to check.")
+            return 0
+        problems = check_pr_body(read, template, body).problems
     except OSError as error:
         print(f"PR body: {error.filename}: {error.strerror}", file=sys.stderr)
         return 1
