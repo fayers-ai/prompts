@@ -90,7 +90,7 @@ jobs:
           if-no-files-found: error
 
   test:
-    needs: [tested-tree, checks, pytest]
+    needs: [tested-tree, checks, pytest, uat]
     if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -101,7 +101,7 @@ jobs:
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
-          echo "A job this check needs did not pass: checks ${{ needs.checks.result }}, pytest ${{ needs.pytest.result }}." >&2
+          echo "A job this check needs did not pass: checks ${{ needs.checks.result }}, pytest ${{ needs.pytest.result }}, uat ${{ needs.uat.result }}." >&2
           exit 1
       - uses: actions/checkout@v7
         with:
@@ -146,7 +146,9 @@ jobs:
         .github/workflows/ci.yml
         .github/actions/**
 
-  uat-pi:
+  uat:
+    needs: tested-tree
+    if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -155,56 +157,23 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: fayers-ai/ci/.github/actions/setup@main
-      - run: just uat-pi
-
-  uat-opencode:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: fayers-ai/ci/.github/actions/setup@main
-      - run: just uat-opencode
-
-  uat-claude:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: fayers-ai/ci/.github/actions/setup@main
-      - run: just uat-claude
-
-  uat-codex:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: fayers-ai/ci/.github/actions/setup@main
-      - run: just uat-codex
-
-  uat-antigravity:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: fayers-ai/ci/.github/actions/setup@main
-      - run: just uat-antigravity
+      - id: setup
+        uses: fayers-ai/ci/.github/actions/setup@main
+      - name: uat-pi
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just uat-pi
+      - name: uat-claude
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just uat-claude
+      - name: uat-codex
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just uat-codex
+      - name: uat-opencode
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just uat-opencode
+      - name: uat-antigravity
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just uat-antigravity
 
   name-check:
     permissions:
