@@ -8,8 +8,9 @@ import { readTable, typicalCalls } from "../../eta/table.ts";
 import { installedOr } from "../../installed.ts";
 import { type ForkInfo, sessionsRoot } from "../../usage-sessions.ts";
 import { warmMax } from "../settings.ts";
+import { inlineRatio, mainPoints, type Point } from "./inline.ts";
 
-export type Measure = { cutoff: number; calls: number };
+export type Measure = { cutoff: number; calls: number; ratio?: number };
 export type Measured = Record<string, Record<string, Measure>>;
 type Sample = { start: number; cost: number; calls: number };
 type Entry = { type?: string; piContextForkInfo?: ForkInfo; message?: { role?: string; usage?: { input?: number; cacheRead?: number; cacheWrite?: number; cost?: { total?: number } } } };
@@ -21,7 +22,7 @@ const INTERVAL_MS = 24 * 60 * 60_000;
 const MARK = ".measured";
 const HEAD_BYTES = 16_384;
 /** Fork accounting sessions are small, so a larger file is not read whole. */
-const MAX_BYTES = 16 * 1024 * 1024;
+export const MAX_BYTES = 16 * 1024 * 1024;
 
 /** Whether the first line of `file` is a header with fork info, read from its first bytes only. */
 async function hasForkInfo(file: string): Promise<boolean> {
@@ -57,10 +58,11 @@ export function fit(samples: readonly Sample[]): { a: number; b: number } | unde
 	return { a: my - b * mx, b };
 }
 
+const optional = (ratio: number | undefined) => (ratio === undefined ? {} : { ratio });
 const median = (values: number[]): number => { const sorted = [...values].sort((x, y) => x - y); return sorted[Math.floor((sorted.length - 1) / 2)]; };
 
 /** The measures of grouped samples: a key needs `MIN_SAMPLES` warm samples of its model and role and as many cold samples of the same model and role. The cutoff is (cold mean - a) / b, kept between 0 and half the model's window (a model without a window gets no upper bound). */
-export function measure(samples: readonly { model: string; role: string; mode: string; sample: Sample }[], windowOf: (model: string) => number | undefined): Measured {
+export function measure(samples: readonly { model: string; role: string; mode: string; sample: Sample }[], windowOf: (model: string) => number | undefined, inline: Record<string, Point[]> = {}): Measured {
 	const out: Measured = {};
 	for (const warm of new Set(samples.filter((s) => s.mode === "warm").map((s) => `${s.model}\0${s.role}`))) {
 		const [model, role] = warm.split("\0");
@@ -70,7 +72,7 @@ export function measure(samples: readonly { model: string; role: string; mode: s
 		if (!line || !(line.b > 0)) continue;
 		const cold = colds.reduce((sum, s) => sum + s.cost, 0) / colds.length;
 		const cutoff = Math.min(Math.max((cold - line.a) / line.b, 0), (windowOf(model) ?? Infinity) / 2);
-		out[model] = { ...out[model], [role]: { cutoff: Math.round(cutoff), calls: median(warms.map((s) => s.calls)) } };
+		out[model] = { ...out[model], [role]: { cutoff: Math.round(cutoff), calls: median(warms.map((s) => s.calls)), ...optional(inlineRatio(warms, inline[model] ?? [])) } };
 	}
 	return out;
 }
@@ -89,7 +91,7 @@ export function storeMeasured(agentDir: string, measured: Measured): void {
 }
 
 /** Measures the sessions under `sessions` modified in the last 7 days and stores the result, at most once per 24 hours. Returns whether it ran. */
-export async function runMeasure(agentDir: string, sessions: string, windowOf: (model: string) => number | undefined, now = Date.now()): Promise<boolean> {
+export async function runMeasure(agentDir: string, sessions: string, windowOf: (model: string) => number | undefined, now = Date.now(), main = path.dirname(sessions)): Promise<boolean> {
 	const mark = path.join(agentDir, "pi-context", MARK);
 	const last = await fs.promises.stat(mark).catch(() => undefined);
 	if (last && now - last.mtimeMs < INTERVAL_MS) return false;
@@ -105,7 +107,8 @@ export async function runMeasure(agentDir: string, sessions: string, windowOf: (
 		const sample = sampleOf(await fs.promises.readFile(file, "utf8").catch(() => ""));
 		if (sample) samples.push(sample);
 	}
-	storeMeasured(agentDir, measure(samples, windowOf));
+	const inline = await mainPoints(main, sessions, now);
+	storeMeasured(agentDir, measure(samples, windowOf, inline));
 	return true;
 }
 
