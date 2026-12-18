@@ -247,3 +247,25 @@ def test_issue_preview_prints_the_table_and_writes_nothing(
     assert code in (0, None)
     assert seen == [["a/b", "c/d"]]
     assert capsys.readouterr().out == "a/b#1 priority=-->3.0\n"
+
+
+def test_issue_priority_prints_the_stored_score_of_each_issue_as_json(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        fields,
+        "stored_priority_score",
+        lambda repo, number: {7: 41.5, 8: None}[number],
+    )
+    code = _run(monkeypatch, "priority", "acme/app#7", "acme/app#8")
+    assert code in (0, None)
+    assert capsys.readouterr().out == '{"acme/app#7": 41.5, "acme/app#8": null}\n'
+
+
+def test_issue_priority_prints_null_where_the_owner_has_no_priority_fields(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(fields, "has_priority_fields", lambda owner: False)
+    code = _run(monkeypatch, "priority", "acme/app#7")
+    assert code in (0, None)
+    assert capsys.readouterr().out == '{"acme/app#7": null}\n'

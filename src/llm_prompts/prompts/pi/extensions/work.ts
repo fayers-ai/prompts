@@ -1,4 +1,4 @@
-// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `fai-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead (unless `pin_user_approval` under `[work]` in config.toml is off) to pin an ask for the user's approval once two reads in a row show it at the same head. A merge alone does not start the lead's turn.
+// Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `fai-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead (unless `pin_user_approval` under `[work]` in config.toml is off) to pin an ask for the user's approval once two reads in a row show it at the same head. Queued asks are ordered by the Priority score of their linked issues, read through `fai-prompts issue priority`, unless moved by hand. A merge alone does not start the lead's turn.
 // Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. ownRepos in pi-context/forks.json (from `own_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in a repo that one of these patterns matches and has no linked issue is refused with the `work link` fix, `work add` without an issue ref refuses it the same way unless the type is research or chore, and the work note lists such asks. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks), PI_CONTEXT_WORK_FILE and PI_CONTEXT_WORK_KEY (set in a fork that staffs an ask: its work tool may link, unlink, wait on pr and done that one ask, under a lock file next to the ask file), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
 // Keys: ctrl+shift+l expands or collapses the work list, collapsed by default to one line that names the asks waiting on approval and with failed CI.
@@ -16,6 +16,7 @@ import { forkRegistry } from "./pi-context/registry.ts";
 import { collapsedMeta, registerWorkCollapse } from "./pi-context/work/view/collapse.ts";
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
+import { rankQueue } from "./pi-context/work/rank/priority.ts";
 import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
@@ -352,6 +353,7 @@ export default function (pi: ExtensionAPI) {
 				recordMainTools(ctx, toolCallId);
 				const file = fileOf(ctx.cwd, ctx.sessionManager.getSessionId());
 				const rows = readFile(file).rows;
+				await rankQueue(rows, ctx.cwd);
 				const cap = workCap(ctx);
 				const reply = (text: string) => {
 					refresh(ctx);
@@ -434,6 +436,7 @@ export default function (pi: ExtensionAPI) {
 					queued(key);
 					if (params.before === key) throw new Error("cannot move an ask before itself");
 					const anchor = params.before ? queued(params.before) : rows.find((candidate) => candidate.status === "queued")!;
+					row.moved = true;
 					if (anchor !== row) {
 						rows.splice(rows.indexOf(row), 1);
 						rows.splice(rows.indexOf(anchor), 0, row);
