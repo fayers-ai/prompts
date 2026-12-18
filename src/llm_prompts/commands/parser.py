@@ -204,6 +204,11 @@ def _add_dev_parser(
             [context_growth_args],
         ),
         (
+            "wakeups",
+            "Print lead turns and seconds from each CI failure to the lead's fork_resume call.",
+            [context_growth_args],
+        ),
+        (
             "benchmark",
             "Run agents through scenarios on two fai-prompts refs and compare the results.",
             [benchmark_args],
