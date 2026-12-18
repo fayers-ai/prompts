@@ -1,4 +1,4 @@
-// Folds the tool rows between two messages into a one-line summary drawn above them (tool count, duration, context growth, and the tool names when expanded) once the next message appears, and hides those tool rows, thinking text, text written before a tool call and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
+// Folds the tool rows between two messages into a one-line summary drawn above them (tool count, duration, context growth, and the tool names when expanded) once the next message appears, and hides those tool rows, thinking text, text written before a tool call (once its summary line is drawn) and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
 // Config: pi-context/forks.json in the pi agent directory, written by fai-prompts install: `collapseTurns` from `collapse_turns` under `[pi]` in config.toml (default false, which turns this extension off).
 import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
@@ -13,7 +13,7 @@ import { installedSetting } from "../pi-context/installed.ts";
 const ENTRY_TYPE = "collapse-turns";
 
 type Summary = { tools: string[]; toolCallIds?: string[]; ms: number; growth?: number };
-type Block = { type: string; text?: string };
+type Block = { type: string; text?: string; id?: string };
 type ToolRenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 type Message = { role: string; toolName?: string; toolCallId?: string; content?: Block[] | string; usage?: Usage };
 type Usage = { totalTokens?: number; input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
@@ -85,19 +85,21 @@ function summaryLines(tools: string[], ms: number, growth: number | undefined, i
 	return [theme.fg("dim", head), ...(isOpen && tools.length ? [theme.fg("dim", `  ${tools.join(", ")}`)] : [])];
 }
 
-const stepTexts = (message: Message | undefined) =>
-	message?.role === "assistant" && Array.isArray(message.content) && message.content.some((block) => block.type === "toolCall")
-		? message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? [block.text.trim()] : []))
-		: [];
+const stepTexts = (message: Message | undefined): { text: string; ids: string[] }[] => {
+	if (message?.role !== "assistant" || !Array.isArray(message.content)) return [];
+	const ids = message.content.flatMap((block) => (block.type === "toolCall" && block.id ? [block.id] : []));
+	return ids.length ? message.content.flatMap((block) => (block.type === "text" && block.text?.trim() ? [{ text: block.text.trim(), ids }] : [])) : [];
+};
 
-// Hides thinking and the text of tool-calling assistant messages while no turn is open. The returned function loads that text from a branch.
-function hideTurnText(pi: ExtensionAPI, anyOpen: () => boolean): (branch: readonly SessionEntry[]) => void {
-	const steps = new Set<string>();
-	const addStep = (message: Message | undefined) => stepTexts(message).forEach((text) => void steps.add(text));
+// Hides thinking, and the text of tool-calling assistant messages once the summary of their tool calls exists, while no turn is open. The returned function loads that text from a branch.
+function hideTurnText(pi: ExtensionAPI, anyOpen: () => boolean, settled: Set<string>): (branch: readonly SessionEntry[]) => void {
+	const steps = new Map<string, string[]>();
+	const addStep = (message: Message | undefined) => stepTexts(message).forEach(({ text, ids }) => void steps.set(text, ids));
+	const folded = (text: string) => steps.get(text)?.every((id) => settled.has(id)) ?? false;
 	pi.on("message_end", (event) => addStep(event.message as Message));
 	return (branch) => {
 		pi.registerMarkdownTransformer(
-			(markdown, { messageType }) => (anyOpen() || (messageType === "assistant" && !steps.has(markdown.trim())) ? markdown : ""),
+			(markdown, { messageType }) => (anyOpen() || (messageType === "assistant" && !folded(markdown.trim())) ? markdown : ""),
 			{ messageTypes: ["assistant", "assistant-thinking"] },
 		);
 		for (const entry of branch) if (entry.type === "message") addStep(entry.message as Message);
@@ -168,7 +170,7 @@ export default function (pi: ExtensionAPI) {
 	let ui: ExtensionContext["ui"] | undefined;
 	const [settled, open] = [new Set<string>(), new Set<string>()];
 	const summaries = new Map<string, Summary>();
-	const loadTurnText = hideTurnText(pi, () => open.size > 0 || !!ui?.getToolsExpanded());
+	const loadTurnText = hideTurnText(pi, () => open.size > 0 || !!ui?.getToolsExpanded(), settled);
 	const invalidators = new Map<string, () => void>();
 
 	const addSummary = (summary: Summary) => {
