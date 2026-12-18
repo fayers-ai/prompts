@@ -122,13 +122,35 @@ describe("collapseDigest", () => {
 describe("withResumeHint", () => {
 	test("names the one fork that staffs a flagged ask and its fork_resume call", () => {
 		const runs = [run({ name: "fixer", work: "ASK-1" })];
-		const note = withResumeHint("work: ASK-1: ci failed.", runs);
+		const note = withResumeHint("work: ASK-1: o/r#5 failed CI.", runs);
 		assert.match(note, /fork_resume\(\{ name: "fixer"/);
-		assert.equal(withResumeHint("work: ASK-2: ci failed.", runs), "work: ASK-2: ci failed.");
+		assert.equal(withResumeHint("work: ASK-2: o/r#5 failed CI.", runs), "work: ASK-2: o/r#5 failed CI.");
+	});
+
+	test("puts the event and a remedy in the resumed task", () => {
+		const runs = [run({ name: "fixer", work: "ASK-1" })];
+		const note = withResumeHint("work: ASK-1: o/r#5 failed CI.", runs);
+		assert.match(note, /task: "o\/r#5 failed CI\. Fix the failing CI and push\."/);
+		assert.doesNotMatch(note, /fix the flag/);
+	});
+
+	test("adds no hint for events that need no fork step", () => {
+		const runs = [run({ name: "fixer", work: "ASK-1" })];
+		for (const text of ["o/r#5 has fixing PR o/r#6", "o/r#5 is ready for review", "o/r#5 waits on CI approval", "o/r#5 merged", "o/r#5 closed"]) {
+			const note = `work: ASK-1: ${text}.`;
+			assert.equal(withResumeHint(note, runs), note);
+		}
+	});
+
+	test("hints only the events that need a fork when a note holds both kinds", () => {
+		const runs = [run({ name: "fixer", work: "ASK-1" })];
+		const note = withResumeHint("work: ASK-1: o/r#5 has fixing PR o/r#6, ASK-1: o/r#6 has a merge conflict: rebase it onto its base and push.", runs);
+		assert.match(note, /task: "o\/r#6 has a merge conflict: rebase it onto its base and push\."/);
+		assert.doesNotMatch(note, /fixing PR o\/r#6"/);
 	});
 
 	test("adds no hint for an ask the same note ends as done", () => {
-		const note = "work: ASK-1: comment x.\nwork: done ASK-1, its PRs merged.";
+		const note = "work: ASK-1: o/r#5 has new comments.\nwork: done ASK-1, its PRs merged.";
 		assert.equal(withResumeHint(note, [run({ name: "fixer", work: "ASK-1" })]), note);
 	});
 });
