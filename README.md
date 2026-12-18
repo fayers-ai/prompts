@@ -315,9 +315,9 @@
 | src/llm\_prompts/issues/guard.py                                         |       37 |        2 |     95% |     57-58 |
 | src/llm\_prompts/issues/parser.py                                        |       36 |        0 |    100% |           |
 | src/llm\_prompts/issues/remote/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/issues/remote/batch.py                                  |      153 |       12 |     92% |105, 115-116, 147, 191-192, 227-232 |
+| src/llm\_prompts/issues/remote/batch.py                                  |      167 |       12 |     93% |131, 141-142, 172, 216-217, 252-257 |
 | src/llm\_prompts/issues/remote/values.py                                 |       34 |        1 |     97% |        60 |
-| src/llm\_prompts/issues/remote/writes.py                                 |       14 |        0 |    100% |           |
+| src/llm\_prompts/issues/remote/writes.py                                 |       39 |        1 |     97% |        64 |
 | src/llm\_prompts/issues/score.py                                         |      127 |        0 |    100% |           |
 | src/llm\_prompts/names.py                                                |       15 |        0 |    100% |           |
 | src/llm\_prompts/pi/\_\_init\_\_.py                                      |        0 |        0 |    100% |           |
@@ -551,7 +551,8 @@
 | tests/install/test\_permission\_seed.py                                  |       13 |        0 |    100% |           |
 | tests/install/test\_rule\_gates.py                                       |        9 |        0 |    100% |           |
 | tests/install/when/test\_load\_when\_any.py                              |       26 |        0 |    100% |           |
-| tests/issues/test\_batch.py                                              |      138 |        0 |    100% |           |
+| tests/issues/remote/test\_writes.py                                      |       28 |        0 |    100% |           |
+| tests/issues/test\_batch.py                                              |      161 |        0 |    100% |           |
 | tests/issues/test\_fields.py                                             |      138 |        0 |    100% |           |
 | tests/issues/test\_issue\_cli.py                                         |      102 |        1 |     99% |       209 |
 | tests/issues/test\_raw\_issue\_guard.py                                  |       21 |        0 |    100% |           |
@@ -717,7 +718,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **69098** | **1726** | **98%** |           |
+| **TOTAL**                                                                | **69188** | **1727** | **98%** |           |
 
 
 ## Setup coverage badge
