@@ -82,7 +82,7 @@
 | src/llm\_prompts/common/python\_argv.py                                  |        5 |        0 |    100% |           |
 | src/llm\_prompts/common/session/\_\_init\_\_.py                          |        0 |        0 |    100% |           |
 | src/llm\_prompts/common/session/claude\_stats.py                         |       17 |        0 |    100% |           |
-| src/llm\_prompts/common/session/ids.py                                   |       54 |        4 |     93% |55, 62-63, 80 |
+| src/llm\_prompts/common/session/ids.py                                   |       54 |        5 |     91% |55, 62-63, 80, 98 |
 | src/llm\_prompts/common/session/speed.py                                 |       29 |        0 |    100% |           |
 | src/llm\_prompts/common/session/tag.py                                   |       21 |        1 |     95% |        30 |
 | src/llm\_prompts/common/session/watcher.py                               |        6 |        0 |    100% |           |
@@ -218,7 +218,7 @@
 | src/llm\_prompts/guards/git\_directory.py                                |       92 |        3 |     97% |89, 119, 184 |
 | src/llm\_prompts/guards/managed\_scope.py                                |       42 |        0 |    100% |           |
 | src/llm\_prompts/guards/nudges/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
-| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       23 |     80% |83-85, 126-134, 159, 199-201, 204-205, 241, 246, 249, 251-256, 262, 264, 266 |
+| src/llm\_prompts/guards/nudges/nudges.py                                 |      116 |       21 |     82% |83-85, 126-134, 159, 199-201, 204-205, 241, 246, 249, 251-256, 262 |
 | src/llm\_prompts/guards/nudges/persistence.py                            |       39 |        2 |     95% |    86, 94 |
 | src/llm\_prompts/guards/nudges/signals.py                                |       44 |       12 |     73% |124-130, 142-146 |
 | src/llm\_prompts/guards/nudges/tracking.py                               |       48 |       31 |     35% |43-55, 73-82, 103-119 |
@@ -294,7 +294,7 @@
 | src/llm\_prompts/hooks/update/held.py                                    |       12 |        0 |    100% |           |
 | src/llm\_prompts/hooks/update/notice.py                                  |      167 |        6 |     96% |53, 175, 179, 220, 248, 281 |
 | src/llm\_prompts/hooks/update/pending.py                                 |       36 |        1 |     97% |        60 |
-| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2156 |       90 |     96% |314, 705, 837, 851, 855-856, 1139-1140, 1263, 1427-1429, 1481, 1484-1486, 1501, 1529, 1774, 1786-1788, 1830, 1842, 1854, 2139, 2154-2155, 2267-2268, 2342-2344, 2386, 2794, 2851, 3170-3172, 3256, 3259, 3417-3421, 3440-3447, 3495, 3592, 3605, 3620, 3632, 3784-3785, 3787-3788, 3831, 3835, 3960, 4131, 4183-4184, 4393, 4397-4404, 4452, 4457, 4629, 4789, 4854, 4863, 4883-4884, 4980-4982, 5053, 5140, 5142, 5615, 5619, 5635 |
+| src/llm\_prompts/install/\_\_init\_\_.py                                 |     2165 |       90 |     96% |317, 711, 843, 857, 861-862, 1154-1155, 1278, 1442-1444, 1496, 1499-1501, 1516, 1544, 1789, 1801-1803, 1845, 1857, 1869, 2154, 2169-2170, 2282-2283, 2357-2359, 2401, 2809, 2866, 3185-3187, 3271, 3274, 3420-3424, 3443-3450, 3498, 3595, 3608, 3623, 3635, 3787-3788, 3790-3791, 3834, 3838, 3963, 4134, 4186-4187, 4396, 4400-4407, 4455, 4460, 4632, 4797, 4862, 4871, 4891-4892, 4988-4990, 5061, 5148, 5150, 5620, 5624, 5640 |
 | src/llm\_prompts/install/agent/\_\_init\_\_.py                           |        0 |        0 |    100% |           |
 | src/llm\_prompts/install/agent/kiro.py                                   |       34 |       12 |     65% |     25-39 |
 | src/llm\_prompts/install/agent/variants.py                               |      128 |        1 |     99% |       177 |
@@ -553,6 +553,7 @@
 | tests/handoff/test\_install\_hc.py                                       |       48 |        0 |    100% |           |
 | tests/install/claude/test\_bad\_input.py                                 |       27 |        0 |    100% |           |
 | tests/install/overlay/test\_overlay\_find.py                             |        9 |        0 |    100% |           |
+| tests/install/roles/test\_bundle\_files.py                               |       18 |        0 |    100% |           |
 | tests/install/test\_agent\_specific\_rules.py                            |       18 |        0 |    100% |           |
 | tests/install/test\_ask\_user\_rule.py                                   |        9 |        0 |    100% |           |
 | tests/install/test\_claude\_env.py                                       |       74 |        0 |    100% |           |
@@ -732,7 +733,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **69770** | **1713** | **98%** |           |
+| **TOTAL**                                                                | **69797** | **1712** | **98%** |           |
 
 
 ## Setup coverage badge
