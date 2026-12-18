@@ -69,6 +69,7 @@ def open_pr_count(cwd: str, repo: str) -> int | None:
     """Return the user's open PRs in ``repo`` (``[host/]owner/name``), or None when gh cannot tell.
 
     Queued PRs are left out only once the plain count reaches the limit.
+    A failed queued-PR lookup at the limit also gives None, so the guard does not block.
     """
     host, owner_repo = _split_host(repo)
     login = _gh(cwd, ["-X", "GET", "user", "--jq", ".login"], host)
@@ -106,7 +107,7 @@ def open_pr_count(cwd: str, repo: str) -> int | None:
         ],
         host,
     )
-    return count - len(queued.split()) if queued is not None else count
+    return count - len(queued.split()) if queued is not None else None
 
 
 def review_limit(scope: str, cwd: str, afk: bool | None = None) -> int:
