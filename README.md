@@ -402,11 +402,13 @@
 | src/llm\_prompts/watch/sources/command.py                                |       36 |        1 |     97% |        55 |
 | src/llm\_prompts/watch/sources/dequeues.py                               |       10 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/github\_issue.py                          |       91 |        3 |     97% |36, 140, 142 |
-| src/llm\_prompts/watch/sources/github\_pr.py                             |      170 |        3 |     98% |106, 222, 224 |
+| src/llm\_prompts/watch/sources/github\_pr.py                             |      174 |        3 |     98% |107, 227, 229 |
 | src/llm\_prompts/watch/sources/github\_triage.py                         |      151 |        8 |     95% |162, 196, 252-253, 322, 355-356, 358 |
 | src/llm\_prompts/watch/sources/pr/\_\_init\_\_.py                        |        0 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/blockers.py                            |       14 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/jobs.py                                |       20 |        1 |     95% |        51 |
+| src/llm\_prompts/watch/sources/pr/mq/\_\_init\_\_.py                     |        0 |        0 |    100% |           |
+| src/llm\_prompts/watch/sources/pr/mq/queue.py                            |       11 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/reactions.py                           |       22 |        0 |    100% |           |
 | src/llm\_prompts/watch/sources/pr/reviews.py                             |       29 |        1 |     97% |       134 |
 | src/llm\_prompts/watch/sources/pr/runs.py                                |       31 |        0 |    100% |           |
@@ -694,9 +696,10 @@
 | tests/update/test\_old\_layout.py                                        |      166 |        2 |     99% |  157, 161 |
 | tests/update/test\_plugin\_load.py                                       |       13 |        0 |    100% |           |
 | tests/update/test\_update\_notice.py                                     |      168 |        1 |     99% |       260 |
+| tests/watch/sources/pr/test\_github\_pr\_queue.py                        |       35 |        0 |    100% |           |
 | tests/watch/sources/pr/test\_threads.py                                  |       38 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_issue.py                               |       86 |        0 |    100% |           |
-| tests/watch/sources/test\_github\_pr.py                                  |      496 |        0 |    100% |           |
+| tests/watch/sources/test\_github\_pr.py                                  |      497 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_checks\_label.py                   |       46 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_dequeued.py                        |       36 |        0 |    100% |           |
 | tests/watch/sources/test\_github\_pr\_required.py                        |       48 |        0 |    100% |           |
@@ -705,7 +708,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **68651** | **1697** | **98%** |           |
+| **TOTAL**                                                                | **68702** | **1697** | **98%** |           |
 
 
 ## Setup coverage badge
