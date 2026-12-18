@@ -318,7 +318,7 @@ describe("work", () => {
 		const fake = fakeRunner(bin);
 		beforeAll(fake.install);
 		afterAll(fake.restore);
-		useEnv({ PI_CONTEXT_STREAM_RETRY_MS: "50" });
+		useEnv({ PI_CONTEXT_STREAM_RETRY_MS: "50", PI_CONTEXT_GH_RETRY_MS: "1" });
 		const prLine = (ref: string, fields: object) => JSON.stringify({ source: `gh-pr ${ref}`, condition: "timeout", fields: { state: "OPEN", merged: "false", draft: "false", conflicts: "false", ci: "pending", approved: "false", comments: "", ...fields } });
 		const issueLine = (ref: string, closed: string) => JSON.stringify({ source: `gh-issue ${ref}`, condition: "timeout", fields: { state: "OPEN", closed, comments: "", prs: "" } });
 		const report = (...out: string[]) => (fs.writeFileSync(lines, `${out.join("\n")}\n`), fs.writeFileSync(calls, ""), fake.poke());
@@ -429,9 +429,34 @@ describe("work", () => {
 				assert.match(await work({ action: "list" }), /doing a: fix a\n {2}\[o\/i#3\]\([^)]*\).*\n {2}\[o\/p#4\]\([^)]*\)/);
 				assert.match(await work({ action: "unlink", key: "a", ref: "o/i#3" }), /unlinked a from \[o\/i#3\]\([^)]*\)/);
 				fs.writeFileSync(down, "");
-				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#5" }), /GitHub could not be read to tell whether o\/i#5 is a PR or an issue\. Say kind pr or issue/);
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#5" }), /GitHub could not be read to tell whether o\/i#5 is a PR or an issue \(error connecting to api\.github\.com\)\. Say kind pr or issue/);
 			} finally {
 				fs.rmSync(down, { force: true });
+				fs.rmSync(kinds);
+			}
+		});
+
+		test("link says why GitHub could not be read, and retries a secondary rate limit before giving up", async () => {
+			const { work } = await load();
+			const limited = path.join(bin, "limited");
+			fs.writeFileSync(kinds, "repos/o/i issues\n");
+			fs.writeFileSync(ghCalls, "");
+			try {
+				await work({ action: "add", key: "a", text: "fix a" });
+				fs.writeFileSync(down, "");
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#5" }), /GitHub could not be read to tell whether o\/i#5 is a PR or an issue \(error connecting to api\.github\.com\)\. Say kind pr or issue/);
+				fs.rmSync(down);
+				fs.writeFileSync(limited, "2");
+				fs.writeFileSync(ghCalls, "");
+				assert.match(await work({ action: "link", key: "a", ref: "o/i#3" }), /linked a to \[o\/i#3\]/);
+				assert.equal(fs.readFileSync(ghCalls, "utf8").trim().split("\n").length, 4);
+				fs.writeFileSync(limited, "always");
+				fs.writeFileSync(ghCalls, "");
+				await assert.rejects(work({ action: "link", key: "a", ref: "o/i#4" }), /\(gh: You have exceeded a secondary rate limit/);
+				assert.equal(fs.readFileSync(ghCalls, "utf8").trim().split("\n").length, 3);
+			} finally {
+				fs.rmSync(down, { force: true });
+				fs.rmSync(limited, { force: true });
 				fs.rmSync(kinds);
 			}
 		});

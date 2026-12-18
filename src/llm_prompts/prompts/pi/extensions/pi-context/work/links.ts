@@ -1,6 +1,7 @@
 import { hyperlink } from "@earendil-works/pi-tui";
 import { installedSetting } from "../installed.ts";
 import { queueWake } from "./queue/wake.ts";
+import { ghReason, readUrl } from "./proc/gh-read.ts";
 import { runner } from "./proc/runner.ts";
 
 /** How often the state of links another extension's source reads is read again at most. GitHub links stream instead. */
@@ -247,14 +248,14 @@ async function missing(ref: string, cwd: string): Promise<Error> {
 export function resolveLink(ref: string, kind: string | undefined, cwd: string): Link | Promise<Link> {
 	const short = kind ? null : SHORT_REF.exec(ref);
 	if (!short || sources().some((source) => source.match(ref))) return parseLink(ref, kind);
-	return runner.execFile("gh", ["api", `repos/${short[1]}/issues/${short[2]}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(
-		({ stdout }) => GITHUB_URL.exec(stdout.trim()),
+	return readUrl(short[1], short[2], cwd).then(
+		(url) => ({ url: GITHUB_URL.exec(url), reason: "" }),
 		(error) => {
 			if (isNotFound(error)) return missing(ref, cwd).then((failure) => { throw failure; });
-			return null;
+			return { url: null, reason: ghReason(error) };
 		},
-	).then((url) => {
-		if (!url) throw new Error(`GitHub could not be read to tell whether ${ref} is a PR or an issue. Say kind pr or issue`);
+	).then(({ url, reason }) => {
+		if (!url) throw new Error(`GitHub could not be read to tell whether ${ref} is a PR or an issue${reason ? ` (${reason})` : ""}. Say kind pr or issue`);
 		return parseLink(ref, url[2] === "pull" ? "pr" : "issue");
 	});
 }
@@ -268,7 +269,7 @@ export async function checkLink(link: Link, cwd: string): Promise<string> {
 	if (!GITHUB.some((source) => source.kind === link.kind)) return "";
 	let url: RegExpExecArray | null;
 	try {
-		url = await runner.execFile("gh", ["api", `repos/${slug}/issues/${number}`, "--jq", ".html_url"], { cwd, timeout: GH_TIMEOUT_MS }).then(({ stdout }) => GITHUB_URL.exec(stdout.trim()));
+		url = GITHUB_URL.exec(await readUrl(slug, number, cwd));
 	} catch (error) {
 		if (!isNotFound(error)) return " (unverified: GitHub could not be read)";
 		throw await missing(link.ref, cwd);
