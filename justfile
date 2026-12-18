@@ -48,7 +48,7 @@ _static: type-check type-check-ts test-scripts _static-core duplicates ts-duplic
 [parallel]
 _static-affected: test-scripts _static-core ts-lint _static-py-affected _static-ts-affected
 
-_static-core: check validate-mods dead-code ascii-code file-length
+_static-core: check validate-mods dead-code ascii-code file-length folder-limit
 
 # Run mypy and pylint duplicate-code only when a Python file changed.
 _static-py-affected:
@@ -88,6 +88,10 @@ ts-duplicates: _pnpm
 # Fail on a new source file since the merge base with origin/main that is over cline-hooks' MAX_FILE_LINES, or a changed one that grew past 10% over it.
 file-length: _uv
     {{quiet}} uv run python -m cline_hooks.quality.file_length
+
+# Fail where a file this branch adds takes a folder to the file limit, as the push check does.
+folder-limit: _uv
+    {{quiet}} uv run python -m llm_prompts.guards.folders.check
 
 # Lint the pi extensions. _pnpm installs first, so pnpm exec does not reinstall while other checks run.
 ts-lint: _pnpm
