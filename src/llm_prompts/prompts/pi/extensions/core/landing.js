@@ -206,6 +206,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 	/** How many of the fork's own commits neither the upstream nor a `PUSH_REMOTE` branch holds. @param {Worktree} tree */
 	async function unpushedOf(tree) {
 		const up = await upstream(tree.repo);
+		if (!(await hasLocal(tree.repo, tree.branch))) return { count: 0, upstream: up };
 		return { count: Number(await gitOut(tree.repo, "rev-list", "--count", `refs/heads/${tree.branch}`, "--not", ...(await existing(tree.repo, up)), ...(await notOwn(tree.repo, tree)), `--remotes=${PUSH_REMOTE}`)) || 0, upstream: up };
 	}
 
