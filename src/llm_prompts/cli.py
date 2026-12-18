@@ -160,6 +160,13 @@ def _run_issue(args: argparse.Namespace) -> int:
     return run_issue(args)
 
 
+def _run_rule_gate(args: argparse.Namespace) -> int:
+    """Run the ``rule-gate`` command."""
+    from .rule_gate.cli import run_rule_gate
+
+    return run_rule_gate(args)
+
+
 def _run_watch(args: argparse.Namespace) -> int:
     """Run the ``watch`` command."""
     from .watch.core.condition import expand
@@ -375,7 +382,12 @@ def _run_command(
 
     if _run_simple(args, run):
         return None
-    runners = {"watch": _run_watch, "issue": _run_issue, "dev": _run_benchmark}
+    runners = {
+        "watch": _run_watch,
+        "issue": _run_issue,
+        "dev": _run_benchmark,
+        "rule-gate": _run_rule_gate,
+    }
     if args.command in runners:
         return runners[args.command](args)
     if args.command == "contribute":

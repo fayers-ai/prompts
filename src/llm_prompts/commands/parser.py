@@ -15,6 +15,8 @@ from llm_prompts.guards.receipts import REVIEW_RECEIPTS
 from llm_prompts.install import REMOVED_AGENTS
 from llm_prompts.tools import repos
 
+from llm_prompts.rule_gate.cli import add_parser as add_rule_gate_parser
+
 from .constants import _AGENTS
 from llm_prompts.issues.parser import _add_issue_parser
 from .parser_watch import _add_watch_parser
@@ -393,6 +395,7 @@ def build_parser(
     _add_watch_parser(subparsers)
     _add_issue_parser(subparsers)
     _add_dev_parser(subparsers)
+    add_rule_gate_parser(subparsers)
     contribute_sub, sync_parser = _add_contribute_parser(subparsers)
     _list_public(subparsers)
     return parser, contribute_sub, sync_parser
