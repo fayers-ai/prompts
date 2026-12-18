@@ -27,13 +27,16 @@ def note_uncounted(
         return
     rest = _CD_PREFIX.sub("", line)
     after = re.split(rf"(?<![\w-]){named}(?![\w-])", rest, maxsplit=1)[1].strip()
+    exit_echo = re.search(r";\s*echo\b[^;&\n]*$", after)
+    redirected = bool(re.search(r">\s*\S", rest))
+    checked = rest[: rest.rfind(";")] if exit_echo and redirected else rest
     reason = (
         "piped"
         if "|" in line
         else "not redirected to a file"
-        if re.search(r";\s*echo\b[^;&\n]*$", after) and not re.search(r">\s*\S", rest)
+        if exit_echo and not redirected
         else "chained with other steps"
-        if unchained.search(rest) or "&&" in rest
+        if unchained.search(checked) or "&&" in checked
         else "not a test recipe"
         if after and not after.startswith(("-", ";"))
         else "not the exact test command"
