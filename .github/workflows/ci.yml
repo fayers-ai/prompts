@@ -68,10 +68,11 @@ jobs:
 
   pytest:
     needs: tested-tree
-    if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true')
+    if: always() && github.head_ref != 'release-please--branches--main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
+      actions: read
       contents: read
     strategy:
       matrix:
@@ -81,8 +82,58 @@ jobs:
         with:
           persist-credentials: false
       - uses: fayers-ai/ci/.github/actions/setup@main
-      - run: just test-cov ${{ matrix.shard }}/${{ strategy.job-total }}
-      - uses: actions/upload-artifact@v7
+      - name: Pick a testmon baseline
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
+        run: |
+          echo "mode=full" >> "$GITHUB_OUTPUT"
+          [ "${{ github.event_name }}" = pull_request ] || exit 0
+          run_id="$(uv run python tests/affect/baseline.py pick "$GITHUB_REPOSITORY" "${{ github.event.pull_request.base.sha }}")"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          [ -n "$run_id" ] || exit 0
+          echo "download=true" >> "$GITHUB_OUTPUT"
+      - if: steps.baseline.outputs.download == 'true'
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: testmon-baseline-${{ matrix.shard }}-of-${{ strategy.job-total }}
+          run-id: ${{ steps.baseline.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Validate the testmon baseline
+        id: validate
+        if: steps.baseline.outputs.download == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mode="$(uv run python tests/affect/baseline.py check "$GITHUB_REPOSITORY" "${{ steps.baseline.outputs.run_id }}" baseline.json "${{ matrix.shard }}" "${{ strategy.job-total }}")"
+          echo "$mode"
+          [ "${{ steps.download.outcome }}" = success ] || mode="full: download failed"
+          case "$mode" in affected) echo "mode=affected" >> "$GITHUB_OUTPUT" ;; *) rm -f .testmondata ;; esac
+      - if: github.event_name == 'merge_group'
+        run: just test-baseline ${{ matrix.shard }}/${{ strategy.job-total }}
+      - if: github.event_name != 'merge_group' && steps.validate.outputs.mode == 'affected'
+        run: just test-cov-affected ${{ matrix.shard }}/${{ strategy.job-total }}
+      - if: github.event_name != 'merge_group' && steps.validate.outputs.mode != 'affected'
+        run: just test-cov ${{ matrix.shard }}/${{ strategy.job-total }}
+      - if: github.event_name == 'merge_group'
+        run: |
+          uv run python tests/affect/baseline.py write baseline.json "$GITHUB_REPOSITORY" "${{ github.run_id }}" "${{ github.run_attempt }}" "${{ github.event_name }}" "${{ github.sha }}" "$(git rev-parse HEAD^{tree})" "${{ matrix.shard }}" "${{ strategy.job-total }}"
+      - if: github.event_name == 'merge_group'
+        uses: actions/upload-artifact@v7
+        with:
+          name: testmon-baseline-${{ matrix.shard }}-of-${{ strategy.job-total }}
+          path: |
+            .testmondata
+            baseline.json
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error
+      - if: steps.validate.outputs.mode != 'affected'
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.shard }}
           path: .coverage
@@ -110,7 +161,7 @@ jobs:
 
   test:
     needs: [tested-tree, checks, pytest, uat, test-ts]
-    if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true')
+    if: always() && github.head_ref != 'release-please--branches--main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -129,11 +180,16 @@ jobs:
         with:
           pattern: coverage-shard-*
           path: coverage-shards
-      - uses: fayers-ai/ci/.github/actions/setup@main
-      - run: |
+      - id: shards
+        run: |
+          if compgen -G "coverage-shards/*/.coverage" > /dev/null; then echo "have=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.shards.outputs.have == 'true'
+        uses: fayers-ai/ci/.github/actions/setup@main
+      - if: steps.shards.outputs.have == 'true'
+        run: |
           for shard in coverage-shards/*/; do mv "$shard.coverage" ".coverage.${shard//[^0-9]/}"; done
           uv run coverage combine
-      - if: github.event_name != 'merge_group'
+      - if: github.event_name != 'merge_group' && steps.shards.outputs.have == 'true'
         continue-on-error: true
         uses: py-cov-action/python-coverage-comment-action@v4.7
         with:

@@ -122,6 +122,20 @@ test-macos: _uv
 test-cov shard='': _uv
     TEST_SHARD={{shard}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal --cov=. --cov-report=xml
 
+# Run one shard with coverage and write a fresh testmon database for later affected runs.
+test-baseline shard='': _uv
+    TEST_SHARD={{shard}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings -n auto --dist worksteal --cov=. --cov-report=xml --testmon --testmon-noselect
+
+# Run one shard's tests that testmon and tests/affect/affected.py select, or the whole shard with coverage when a shared file changed.
+test-cov-affected shard='': _uv
+    #!/usr/bin/env bash
+    set -eu
+    mapped="$(uv run python tests/affect/affected.py python)"
+    if [ "$mapped" = ALL ]; then {{just_executable()}} test-cov {{shard}}; exit; fi
+    TEST_SHARD={{shard}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --testmon -n auto --dist worksteal
+    [ -n "$mapped" ] || exit 0
+    TEST_SHARD={{shard}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings -p no:testmon -n auto --dist worksteal $mapped
+
 # Run the Python tests testmon and tests/affect/affected.py select, or all of them when a shared file changed.
 test-affected: _uv
     #!/usr/bin/env bash
