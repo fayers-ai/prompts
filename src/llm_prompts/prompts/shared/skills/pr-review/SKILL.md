@@ -10,9 +10,8 @@ description: "Review pending changes against the repo's review instructions, and
 - MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope`, and review all of its output: uncommitted changes, unpushed commits, the complete diff against the PR base and the default branch,
   and untracked paths.
   MUST read every page (`--page N`).
-- MUST NOT redirect or truncate the `--scope` output, such as with `>/dev/null` or `| head`.
-- MUST read the contents of each untracked path.
-- MUST review the PR title and body where given.
+- MUST NOT redirect or truncate the `--scope` output (`>/dev/null`, `| head`).
+- MUST read each untracked path, and review the PR title and body where given.
 - MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry, as evidence.
 - MUST read each issue the PR closes or refs, and check its criteria.
 
@@ -22,11 +21,12 @@ description: "Review pending changes against the repo's review instructions, and
 - MUST check every changed matching path against the rules in its file.
 - MUST follow the rules for each changed language and the repo's own conventions.
 - MUST check a prompt change against the change checklist in the repo's AGENTS.md or CONTRIBUTING.md, where one exists.
-- MUST find the design docs and decision records that apply: the repo's own (README, AGENTS.md, loaded rule files such as `.github/*.md`, design and ADR folders) and any it links in another repo.
+- MUST find the design docs and decision records that apply: the repo's own (README, AGENTS.md, rule files, design and ADR folders) and any it links.
   MUST read each from its source, check the diff against it, and report a break as a finding naming the principle or record.
-  A diff that adds an enum member, capability or setting MUST be checked against their rules for it.
+  MUST check a diff that adds an enum member, capability or setting against their rules.
   A change that replaces a recorded decision MUST update or add its record.
-- MUST check each new or changed prompt rule against the other rules and the rest of its file, for every case and agent target. MUST list what a removal drops.
+- MUST check each new or changed prompt rule against the other rules and its file, for every case and agent target. MUST list what a removal drops.
+- MUST check each gate on prompt text against AGENTS.md's gate rule, and flag a gate with no render test for both cases.
 - MUST check an ADR's base cases, invariants and numbers.
 - MUST review as a senior developer: correctness, design, naming, edge cases, tests.
   Check the failure paths of side-effecting calls, reverse transitions (draft, dismissed, removed), and stale inputs before a write.
@@ -62,7 +62,7 @@ JSON
 - MUST, on declining a Copilot finding, change the repo's Copilot review instructions so it stops raising that class.
   They live under `.github/instructions/` or in `.github/copilot-instructions.md`, in the repo or its shared CI repo.
   Where you cannot, MUST file an issue for the change.
-- MUST NOT report style the repo's formatter or linter already enforces.
+- MUST NOT report style a formatter or linter enforces.
 - MUST NOT report a finding without evidence in the diff, a new file, PR text, a file read under Scope, or a linked issue.
 - MUST NOT report a finding that contradicts the PR's stated intent.
 - Output `[]`: say there are no findings.
