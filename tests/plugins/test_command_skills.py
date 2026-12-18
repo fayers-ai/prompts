@@ -6,6 +6,7 @@ import os
 import shutil
 from typing import TYPE_CHECKING, Any
 
+from fai_core.definitions.signal.notifiers.herdr import Herdr
 import pytest
 
 from llm_prompts.tools import plugins
@@ -109,3 +110,35 @@ def test_a_skill_that_is_not_utf8_is_skipped(hc: Path) -> None:
     hc.write_text("#!/bin/sh\nprintf '\\377\\376'\n", encoding="utf-8")
 
     assert command_skills.ensure_generated({"name": "hc", "command": "hc"}) is None
+
+
+def test_herdr_is_not_detected_where_hc_is_on_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    on_path = {"hc", Herdr.name}
+    monkeypatch.setattr(command_skills, "_DETECTED", dict.fromkeys(on_path, ""))
+    monkeypatch.setattr(
+        shutil,
+        "which",
+        lambda command, *_a, **_k: command if command in on_path else None,
+    )
+
+    names = [plugin["name"] for plugin in command_skills.detected_commands([])]
+
+    assert "hc" in names
+    assert Herdr.name not in names
+
+
+def test_herdr_is_detected_where_only_herdr_is_on_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(command_skills, "_DETECTED", {Herdr.name: "", "hc": ""})
+    monkeypatch.setattr(
+        shutil,
+        "which",
+        lambda command, *_a, **_k: command if command == Herdr.name else None,
+    )
+
+    names = [plugin["name"] for plugin in command_skills.detected_commands([])]
+
+    assert names == [Herdr.name]
