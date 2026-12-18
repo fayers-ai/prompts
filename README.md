@@ -121,7 +121,7 @@
 | src/llm\_prompts/git/fetch/\_\_init\_\_.py                               |        0 |        0 |    100% |           |
 | src/llm\_prompts/git/fetch/lock.py                                       |       53 |        2 |     96% |    34, 59 |
 | src/llm\_prompts/git/fetch\_auth.py                                      |       26 |        0 |    100% |           |
-| src/llm\_prompts/git/graceful.py                                         |       36 |        3 |     92% |     52-54 |
+| src/llm\_prompts/git/graceful.py                                         |       36 |        5 |     86% |52-54, 64, 73 |
 | src/llm\_prompts/git/main\_sync.py                                       |      557 |       15 |     97% |264, 322-323, 335, 379-380, 501-502, 587, 729-730, 907, 956-957, 1114 |
 | src/llm\_prompts/git/network.py                                          |       72 |        0 |    100% |           |
 | src/llm\_prompts/git/replay/\_\_init\_\_.py                              |        0 |        0 |    100% |           |
@@ -713,7 +713,7 @@
 | tests/watch/test\_runner.py                                              |      212 |        3 |     99% |   430-432 |
 | tests/watch/test\_watch\_cli.py                                          |       80 |        0 |    100% |           |
 | tests/worker\_share.py                                                   |       98 |        1 |     99% |       147 |
-| **TOTAL**                                                                | **68998** | **1722** | **98%** |           |
+| **TOTAL**                                                                | **68998** | **1724** | **98%** |           |
 
 
 ## Setup coverage badge
