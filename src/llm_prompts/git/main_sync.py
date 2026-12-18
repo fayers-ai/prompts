@@ -364,6 +364,22 @@ def _replays_a_merged_subject(repo: Path, upstream: str) -> bool:
         return False
 
 
+def _landed_by_squash(repo: Path, onto: str, branch: str) -> bool:
+    """Whether each commit of ``branch`` is on ``onto`` as a patch or by the subject of a squash merge."""
+    try:
+        merge_base = _read(repo, "merge-base", onto, branch).strip()
+        squashes = _merged_squashes(repo, merge_base, onto)
+        new = set(_cherry(repo, onto, branch, "+"))
+        log = _read(repo, "log", "--format=%H%x09%s", f"{onto}..{branch}")
+        return all(
+            subject in squashes
+            for sha, _, subject in (line.partition("\t") for line in log.splitlines())
+            if sha in new
+        )
+    except _Bail:
+        return False
+
+
 def _already_applied(repo: Path, onto: str, branch: str) -> bool:
     """Whether merging ``branch`` into ``onto`` changes nothing, so its commits are resolved."""
     merged = run_git(repo, "merge-tree", "--write-tree", onto, branch)
@@ -397,7 +413,9 @@ def saved_conflicts(repo: Path) -> list[str]:
                 "git switch --detach",
             )
         )
-        if _already_applied(repo, onto, branch):
+        if _already_applied(repo, onto, branch) or _landed_by_squash(
+            repo, onto, branch
+        ):
             continue
         lines.append(
             f"local commits that a sync set aside are saved on branch {branch};"

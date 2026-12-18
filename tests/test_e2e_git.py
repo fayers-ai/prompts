@@ -419,6 +419,22 @@ class TestPullLocalSourceE2E:
         assert git(clone, "rev-parse", "HEAD") == local
         assert main_sync.saved_conflicts(clone) == []
 
+    def test_e2e_a_branch_that_landed_by_squash_merge_is_not_named(
+        self, clone: Path, other: Path
+    ) -> None:
+        commit_file(clone, "feature.txt", "one\n", "feat: one")
+        commit_file(clone, "feature.txt", "two\n", "feat: two")
+        branch = "llm-prompts/conflict-abcdef123456"
+        git(clone, "branch", branch)
+        git(clone, "reset", "-q", "--hard", "HEAD~2")
+        commit_file(other, "feature.txt", "one\n", "feat: one (#4)")
+        commit_file(other, "feature.txt", "two\n", "feat: two (#5)")
+        commit_file(other, "feature.txt", "later\n", "fix: later edit (#6)")
+        git(other, "push", "-q", "origin", "main")
+        git(clone, "pull", "-q")
+
+        assert main_sync.saved_conflicts(clone) == []
+
     def test_e2e_the_reapply_command_targets_the_synced_branch(
         self, clone: Path, other: Path
     ) -> None:
