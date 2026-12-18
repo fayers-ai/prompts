@@ -114,9 +114,9 @@ type-check-ts: _pnpm
 test: _uv
     TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal
 
-# Run the Python tests that can differ on macOS.
+# Run the Python tests marked platform_specific.
 test-macos: _uv
-    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal -m "real_io or platform_specific"
+    TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal --durations=25 -m platform_specific
 
 # Run with coverage, or only one shard of the tests, such as '2/3'.
 test-cov shard='': _uv
