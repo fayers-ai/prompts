@@ -1,4 +1,5 @@
 // Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message or the context is past ceiling_tokens, and then the continue message quotes it. The continue message also lists the last reload, restart and directory change the session finished.
+// The summary also gets a digest of the user and assistant text since the last compaction, capped at 4000 tokens.
 // A call refused for a missing reply is queued and runs when the run ends.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
 // Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
@@ -8,6 +9,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Type } from "typebox";
 import { CONTINUE_MESSAGE as CD_CONTINUE } from "./llm-prompts/cd.ts";
 import { COMPACT_FAILED, CONTINUE_PREFIX, INSTRUCTIONS_DESCRIPTION, LONG_SESSION, noteText } from "./core/session/compact.js";
+import { withDigest } from "./pi-context/compact/digest.ts";
 import { firstOwnEntryId, isWarmFork, NOT_WARM } from "./pi-context/compact/inherited.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { CONTINUE_TYPE, sendContinue } from "./pi-context/continue.ts";
@@ -155,10 +157,11 @@ export default function (pi: ExtensionAPI) {
 			!(entryAfterCall.type === "message" && entryAfterCall.message.role === "toolResult") &&
 			entries.findIndex((entry) => entry.id === entryAfterCall.id) >
 				entries.findIndex((entry) => entry.id === event.preparation.firstKeptEntryId);
+		const keptId = isLaterCut ? entryAfterCall.id : event.preparation.firstKeptEntryId;
 		return {
 			compaction: {
-				summary,
-				firstKeptEntryId: isLaterCut ? entryAfterCall.id : event.preparation.firstKeptEntryId,
+				summary: withDigest(summary, entries, keptId),
+				firstKeptEntryId: keptId,
 				tokensBefore: event.preparation.tokensBefore,
 			},
 		};

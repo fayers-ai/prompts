@@ -121,6 +121,33 @@ describe("compact_now", () => {
 		assert.equal(result.compaction.summary, "summary");
 	});
 
+	test("appends the user and assistant text since the last compaction to the summary, without tool output", async () => {
+		const { ext } = await compactRequest();
+		await ext.fire("turn_end", turnEnd);
+		const msg = (id: string, role: string, content: unknown) => ({ id, type: "message", message: { role, content } });
+		const branch = [
+			msg("before", "user", "hidden by an older compaction"),
+			{ id: "c", type: "compaction" },
+			msg("u1", "user", "please fix the bug"),
+			msg("a1", "assistant", [{ type: "text", text: "on it" }, { type: "toolCall", name: "bash" }]),
+			msg("t1", "toolResult", "SECRET TOOL OUTPUT"),
+			entry("result", "message", "toolResult"),
+			entry("kept"),
+		];
+		const result = await beforeCompact(ext, branch, "kept");
+		assert.equal(result.compaction.summary, "summary\n\n## Earlier chat (text only)\n\nuser: please fix the bug\n\nassistant: on it");
+	});
+
+	test("drops the oldest text first once the digest passes 4000 tokens", async () => {
+		const { ext } = await compactRequest();
+		await ext.fire("turn_end", turnEnd);
+		const msg = (id: string, text: string) => ({ id, type: "message", message: { role: "user", content: text } });
+		const branch = [msg("old", "o".repeat(9000)), msg("new", "n".repeat(9000)), entry("result", "message", "toolResult"), entry("kept")];
+		const { summary } = (await beforeCompact(ext, branch, "kept")).compaction;
+		assert.ok(summary.includes("n".repeat(9000)));
+		assert.ok(!summary.includes("oooo"));
+	});
+
 	test("keeps every entry that arrived after the call when compaction runs much later", async () => {
 		const { ext } = await compactRequest();
 		await ext.fire("turn_end", turnEnd);
