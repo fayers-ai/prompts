@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">42 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">39<span class="text"> run</span></button>
+            <span class="text">45 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">42<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">3<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a517f511c3c6ba8b_sync_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 11:14 +0000
+            created at 2026-12-18 13:51 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -172,8 +172,13 @@
     <p class="run"><span class="n"><a id="t90" href="#t90">90</a></span><span class="t">        <span class="key">return</span> <span class="str">&quot;no commits&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t91" href="#t91">91</a></span><span class="t">    <span class="nam">local_main</span> <span class="op">=</span> <span class="op">[</span><span class="nam">sha</span> <span class="key">for</span> <span class="nam">sha</span> <span class="key">in</span> <span class="nam">commits</span> <span class="key">if</span> <span class="nam">_on_main_only</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="nam">base</span><span class="op">,</span> <span class="nam">entry</span><span class="op">,</span> <span class="nam">sha</span><span class="op">)</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t92" href="#t92">92</a></span><span class="t">    <span class="key">if</span> <span class="nam">held</span> <span class="op">:=</span> <span class="nam">_held_branch</span><span class="op">(</span><span class="nam">repo</span><span class="op">,</span> <span class="nam">base</span><span class="op">,</span> <span class="nam">entry</span><span class="op">,</span> <span class="nam">commits</span><span class="op">,</span> <span class="nam">entries</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t93" href="#t93">93</a></span><span class="t">        <span class="key">return</span> <span class="fst">f&quot;</span><span class="fst">holds commits of </span><span class="op">{</span><span class="nam">held</span><span class="op">}</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t94" href="#t94">94</a></span><span class="t">    <span class="key">return</span> <span class="str">&quot;holds local main commits&quot;</span> <span class="key">if</span> <span class="nam">local_main</span> <span class="key">else</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t93" href="#t93">93</a></span><span class="t">        <span class="nam">declared</span> <span class="op">=</span> <span class="nam">any</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t94" href="#t94">94</a></span><span class="t">            <span class="nam">link</span><span class="op">.</span><span class="nam">branch</span> <span class="op">==</span> <span class="nam">held</span> <span class="key">and</span> <span class="nam">link</span><span class="op">.</span><span class="nam">repo</span> <span class="op">==</span> <span class="nam">entry</span><span class="op">.</span><span class="nam">repo</span> <span class="key">for</span> <span class="nam">link</span> <span class="key">in</span> <span class="nam">entry</span><span class="op">.</span><span class="nam">depends_on</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t95" href="#t95">95</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t96" href="#t96">96</a></span><span class="t">        <span class="key">if</span> <span class="nam">declared</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t97" href="#t97">97</a></span><span class="t">            <span class="key">return</span> <span class="fst">f&quot;</span><span class="fst">waiting for </span><span class="op">{</span><span class="nam">held</span><span class="op">}</span><span class="fst"> to merge</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t98" href="#t98">98</a></span><span class="t">        <span class="key">return</span> <span class="fst">f&quot;</span><span class="fst">holds commits of </span><span class="op">{</span><span class="nam">held</span><span class="op">}</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t99" href="#t99">99</a></span><span class="t">    <span class="key">return</span> <span class="str">&quot;holds local main commits&quot;</span> <span class="key">if</span> <span class="nam">local_main</span> <span class="key">else</span> <span class="key">None</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -183,7 +188,7 @@
             <a class="nav" href="z_a517f511c3c6ba8b_sync_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-18 11:14 +0000
+            created at 2026-12-18 13:51 +0000
         </p>
     </div>
 </footer>
