@@ -26,7 +26,7 @@ If there are no steps, reply as normal.
 Call memory tools (`read_graph`, `search_all_projects`, `search_nodes`, etc.) directly{% if has(FrontendCapability.ROLE_BUNDLES) %} - they are MCP tools,
   which pi runs in codemode. Call them through it
   {% else %} -
-ordinary tools in your catalog{% if AGENT == "claude-code" and env_set("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE") %}, or `REPL` globals where Code Mode
+ordinary tools in your catalog{% if code_mode() %}, or `REPL` globals where Code Mode
 routes MCP tools through the `REPL`{% endif %}{% endif %}.
 MUST run the start-up memory searches in one batched call{% if has(FrontendCapability.ROLE_BUNDLES) %} (one codemode script){% endif %}, not one call per search.
 Do NOT run a tool-discovery step first (e.g. `list_mcp_resources`,

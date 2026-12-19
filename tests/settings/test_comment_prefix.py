@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from llm_prompts import install
+from llm_prompts import frontends, install
 from llm_prompts.render.template import substitute_variables
 from llm_prompts.tools.setup import config_path
 from llm_prompts.watch.sources.github_triage import is_expected
@@ -14,6 +14,7 @@ from llm_prompts.watch.sources.github_triage import is_expected
 PROMPTS = Path(install.__file__).parent.parent / "prompts/shared/skills"
 SKILLS = ["llm-prompts/contribute.md", "pr-triage/SKILL.md"]
 HUMAN = {"login": "h", "type": "User"}
+AGENT = frontends.names()[0]
 
 
 def _configure(prefix: str) -> None:
@@ -25,7 +26,9 @@ def _configure(prefix: str) -> None:
 def test_skill_names_the_configured_prefix(skill: str) -> None:
     _configure("[bot] ")
 
-    text = substitute_variables((PROMPTS / skill).read_text(encoding="utf-8"), {})
+    text = substitute_variables(
+        (PROMPTS / skill).read_text(encoding="utf-8"), {"AGENT": AGENT}
+    )
 
     assert "[bot]" in text
     assert "[LLM]" not in text
@@ -33,7 +36,9 @@ def test_skill_names_the_configured_prefix(skill: str) -> None:
 
 @pytest.mark.parametrize("skill", SKILLS)
 def test_skill_names_no_prefix_when_the_setting_is_empty(skill: str) -> None:
-    text = substitute_variables((PROMPTS / skill).read_text(encoding="utf-8"), {})
+    text = substitute_variables(
+        (PROMPTS / skill).read_text(encoding="utf-8"), {"AGENT": AGENT}
+    )
 
     assert "[LLM]" not in text
 

@@ -2003,7 +2003,8 @@ def _materialize_builtin_skill(
         dest: Destination skill directory.
         vars_path: Variables JSON path for the target agent.
         managed: Set to accumulate the installed destination name into.
-        agent_name: Target agent name, used for the size-guard skip decision.
+        agent_name: Target agent name, used for the size-guard skip decision and as AGENT
+            when rendering where vars.json is missing.
         skip_set: Resolved source paths to leave untouched.
         previous_manifest: The manifest from the previous installation.
         layers: Skill directories to merge, lowest priority first.
@@ -2027,6 +2028,7 @@ def _materialize_builtin_skill(
         return
     raw = _read_text(skill_md)
     variables = {
+        **({"AGENT": agent_name} if agent_name else {}),
         **_builtin_skill_vars(vars_path),
         **skill_render_variables(str(dest.absolute())),
     }

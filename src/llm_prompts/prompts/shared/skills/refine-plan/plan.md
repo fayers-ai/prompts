@@ -1,21 +1,21 @@
 # Planning steps
 
 Before planning, in order: Explore agents (one per independent dimension) for existing patterns and reusable utilities, a named Plan agent for a concrete design, `refine-plan` to score it,
-then {% if AGENT == "pi" %}present the plan{% else %}`EnterPlanMode`{% endif %}. No exploration or iteration after that.
+then {% if has(FrontendCapability.ROLE_BUNDLES) %}present the plan{% else %}`EnterPlanMode`{% endif %}. No exploration or iteration after that.
 
-{% if AGENT == "claude-code" %}
+{% if has(FrontendCapability.PLAN_MODE) %}
 - MUST NOT skip the agent phase and plan in your head.
 {% endif %}
 - Between the Explore and Plan agents, SHOULD ask the user only open preferences that would change the design's shape (e.g. rollout phases, kill switches, risk appetite).
 - Resuming a plan that passed `refine-plan` and was approved (per a handoff doc, memory task chain, or the plan file's status), MUST go straight to execution,
-  not `refine-plan` or {% if AGENT == "pi" %}presenting the plan{% else %}`EnterPlanMode`{% endif %} again, unless the record flags a part still needing research.
+  not `refine-plan` or {% if has(FrontendCapability.ROLE_BUNDLES) %}presenting the plan{% else %}`EnterPlanMode`{% endif %} again, unless the record flags a part still needing research.
 - After approval, MUST write the plan to a plan file at a lasting path, such as `PLAN.md` at the repo root or the path the user names.
   MUST NOT keep the plan only in the codemode store or the conversation. Record the path in the memory `task/`.
   A fresh context MUST read the plan back from that file.
 - Where the user declines a design question (a constraint or a rejection), MUST treat it as the decision and settle the rest yourself.
   MUST NOT re-ask reformulated options. State the call in one line.
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 ## Multi-phase plans
 
 - At a phase boundary, MUST confirm the finished phase's implementer reported back and its status is marked done,

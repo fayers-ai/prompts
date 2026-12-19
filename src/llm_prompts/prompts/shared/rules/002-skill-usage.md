@@ -2,7 +2,7 @@
 
 ## Session Start
 
-{% if AGENT not in ["claude-code", "pi"] %}
+{% if not has(FrontendCapability.BACKGROUND_PROCESSES) %}
 At the start of every new conversation, you **MUST** use the `session-start` skill before responding to the user's first message.
 Your first tool call in a new conversation MUST be invoking `session-start`, before any file read, edit, search, or other tool use, even when the request points straight at a specific file or action.
 

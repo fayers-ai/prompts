@@ -16,9 +16,9 @@ a different engine catches what another pass on the same engine would miss.
 
 - The user explicitly asks for a "second opinion", to "ask codex", or for an "adversarial"/"antagonistic" review.
 - Proactively before finalizing a non-trivial plan, design, or code review, when an outside check adds real value.
-{% if AGENT != "pi" %}- To have codex run one of its own installed skills and return the result.
+{% if not has(FrontendCapability.CROSS_PROVIDER_DELEGATES) %}- To have codex run one of its own installed skills and return the result.
 {% endif %}
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.CROSS_PROVIDER_DELEGATES) %}
 ## Running on pi
 
 - MUST NOT run the `codex` CLI.
@@ -76,7 +76,7 @@ codex exec -p {{CODEX_REVIEW_PROFILE}} -s read-only --skip-git-repo-check "Use y
 ## Reading output & safety
 
 - Where the reviewer disagrees with your view, MUST present both to the user - MUST NOT silently pick a side.
-{% if AGENT != "pi" %}
+{% if not has(FrontendCapability.CROSS_PROVIDER_DELEGATES) %}
 - MUST read codex's stdout directly. MUST NOT use `-o <file>`.
 - Codex has its own auth/config under `~/.codex`. On an auth failure, MUST tell the user to run `codex login`. MUST NOT swallow the error.
 - MUST NOT use `--dangerously-bypass-approvals-and-sandbox`, `-s workspace-write`, or `-s danger-full-access`.
