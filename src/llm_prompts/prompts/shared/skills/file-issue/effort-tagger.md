@@ -23,7 +23,8 @@ Step 5. Several areas: YES only when Open design is NO and the body names two or
 Step 6. Agent only. Answer in order and take the first YES:
 1. NO: Is Open design or Design first YES?
 2. NO: Does the body use one of these words: "manual", "by hand", "login", "log in", "secret", "credential"?
-3. YES: everything else. Do not guess at other steps.
+3. NO: Does the body name a setting in a web UI or an outside service's dashboard, not a repo file or an API call, that must be set or checked?
+4. YES: everything else. Do not guess at other steps.
 
 Output ONLY a JSON object with "lines" and the YES flags, e.g. {"lines": 200, "effort_flags": ["Agent only"]} or {"lines": null, "effort_flags": ["Open design"]}.
 Flag names: "Several areas", "Design first", "Open design", "Agent only". No other text.

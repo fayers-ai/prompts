@@ -8,10 +8,10 @@ description: File an issue in a repo's tracker, with or without the user's appro
 - An issue body MUST paraphrase the user's goal, never quote their chat.
 - MUST NOT file outside the user's own repos (see `verify-before-acting`) unless the user says to for that item.
 - Before filing, MUST search open and closed issues and PRs with several keywords for a duplicate or a parent. A duplicate gets no new issue.
-- A tracking issue for your work in an opted-in repo of the user's MUST be filed without asking, then reported.
+- A tracking issue for your work in an opted-in repo of the user's MUST be filed without asking.
   A repo is opted in only where memory's `user-preferences/tracking-issue-opt-in` names it or its owner (`search_all_projects`).
   File it in the tracker the repo or memory names, else the host's.
-- Otherwise MUST show the user the repo, title and body, and get approval before filing. On edits, redraft and show again.
+- Otherwise MUST get approval of repo, title and body first. On edits, redraft and show again.
 - Another tracker: use its CLI or MCP tool.
 - To file on github.com: `gh issue create -R <owner/name> --title "<title>" --body-file -`.
   `fai-prompts issue create` takes `--type`:
@@ -60,8 +60,8 @@ Bots get no score, but the triage app does.
 
 | Effort flag | Effect |
 | --- | --- |
-| Several areas | Adds 1. The change spans several parts of the code. |
-| Design first | Adds 1. It needs a design decision before the code. |
+| Several areas | Adds 1. The body names 2+ repos to change and Open design is NO. |
+| Design first | Adds 1. Open design is NO and the body has an Open questions section or a line starting "Open:". |
 | Open design | Adds 3. The design is still open, so the size is unknown. |
 | Agent only | Adds 0. No step needs the user: no open choice, no review only the user may give (review:human or review:other-human), no secret, no UI or login step, and no device or account the agent lacks. |
 

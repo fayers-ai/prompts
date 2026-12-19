@@ -6,13 +6,14 @@ MUST NOT change `work.own_repos`.
 
 ## Content
 
-- An issue MUST hold everything anyone needs to pick it up and finish it, without asking. A design-needed issue MUST state the core idea to design from.
+- An issue MUST hold everything anyone needs to pick it up and finish it, without asking, including each step only the user can do (a manual step, a secret, a login).
+  A design-needed issue MUST state the core idea to design from.
 - MUST keep it short.
 - MUST end with `## Success criteria`: checkable bullets that say when it is done.
   Each bullet MUST state an outcome. MUST NOT name a solution that still needs design, such as a setting or a UI field.
   Put candidate designs in their own `## Ideas` section, before `## Success criteria`.
 - MUST link related issues as `#<n>` in the body.
-- A pure idea without research MUST get the `idea` label. Where the repo lacks it: `gh label create idea -R <owner/name>`.
+- A pure idea without research MUST get the `idea` label (`gh label create idea -R <owner/name>` if missing).
 
 ## Links
 
@@ -54,9 +55,9 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: same cal
 - MUST start `Todo` issues in `Target date` order, earliest first, unless the earlier one is blocked or waits on the user.
 - On starting work on an issue this part covers, MUST set `In progress` with the `setIssueStatus` call, unless it already is or the issue is closed.
 - MUST set `Done` when it closes as completed, and `Not planned` when it closes as dropped.
-- MUST NOT set `In progress`, or any status other than `Done` or `Not planned`, on a closed issue. Check `gh api repos/<owner>/<repo>/issues/<n> --jq .state` first.
+- On a closed issue, MUST set only `Done` or `Not planned`. Check `gh api repos/<owner>/<repo>/issues/<n> --jq .state` first.
 - MUST NOT pick an issue where `gh api repos/<owner>/<repo>/issues/<n> --jq '.status.category, .assignees[].login'` shows category `started` or an assignee,
-  or where an open PR links it. Our own linked PR moves an issue to `In progress`, so MUST check before opening a PR, not after.
+  or where an open PR links it. Our own linked PR sets `In progress`, so MUST check before opening it.
 - On starting, MUST claim in the same step: `gh issue comment <n> -R <owner>/<repo> --body "claim: <session>"`,
   then read `gh api repos/<owner>/<repo>/issues/<n>/comments`. The first claim wins. Else pick another.
 - MUST rerun this check right before each push or PR creation for the issue. List its open linked PRs with

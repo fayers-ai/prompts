@@ -253,8 +253,8 @@ Bots get no score, but the triage app does.
 
 | Effort flag | Effect |
 | --- | --- |
-| Several areas | Adds 1. The change spans several parts of the code. |
-| Design first | Adds 1. It needs a design decision before the code. |
+| Several areas | Adds 1. The body names 2+ repos to change and Open design is NO. |
+| Design first | Adds 1. Open design is NO and the body has an Open questions section or a line starting "Open:". |
 | Open design | Adds 3. The design is still open, so the size is unknown. |
 | Agent only | Adds 0. No step needs the user: no open choice, no review only the user may give (review:human or review:other-human), no secret, no UI or login step, and no device or account the agent lacks. |
 

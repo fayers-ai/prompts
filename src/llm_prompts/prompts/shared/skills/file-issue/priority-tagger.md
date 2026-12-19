@@ -38,7 +38,7 @@ Step 4. Modifiers. Only if a kind other than Technical debt is YES. Answer each 
   2. It needs no step, setting, input or conflict first. A problem after or inside a `cd`, a flag, a hand-run command, or an update, release or install is NO, even "on every run" of it.
   What agents do in reply (e.g. "agents repeat it in every command") does not count.
 - Rarely used: Does the problem need a condition most users never hit: an opt-in setting, one user's own setup, a few command forms,
-  or an option set to an unusual value or a target in a special state? A common step (a `cd`, a commit, a plain command, a merge conflict or rebase) is NO.
+  or an unusual option value or a target in a rare state (not a closed PR)? A common step (a `cd`, a commit, a plain command, a conflict or rebase) is NO.
   A path every user runs (startup, update, install, release) is NO, even if measured on one machine.
   Folders, files or config left by an older version are NO. A feature only one frontend has is not rare. Never with Every session.
 - No workaround: Does a sentence say the user cannot avoid, disable or turn it off (e.g. "no way to turn it off", "cannot disable")?
