@@ -312,7 +312,7 @@ export default function (pi: ExtensionAPI) {
 		refresh(ctx);
 		follow(ctx);
 		clearInterval(timer);
-		timer = setInterval(detach(async () => { if (ctx.hasUI && (await addDiscovered(ctx.cwd, fileOf(ctx.cwd, ctx.sessionManager.getSessionId())))) refresh(ctx); await refreshLinks(ctx, { tick: true }); }), LINK_REFRESH_MS);
+		timer = setInterval(detach(async () => { if (ctx.hasUI && (await addDiscovered(ctx.cwd, fileOf(ctx.cwd, ctx.sessionManager.getSessionId()), undefined, dropped))) refresh(ctx); await refreshLinks(ctx, { tick: true }); }), LINK_REFRESH_MS);
 		timer.unref();
 		unsubscribe?.();
 		unsubscribe = forkRegistry()?.onChange((run) => {
