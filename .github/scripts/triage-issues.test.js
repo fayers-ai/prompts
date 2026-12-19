@@ -49,13 +49,15 @@ test('a run never sends more than the free 20 requests per minute', () => {
   assert.ok(calls <= 20);
 });
 
+const piEvent = (text) => JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text }], usage: { input: 3, output: 4, cost: { total: 0.002 } } } });
+
 // Puts fake gh and pi programs first on PATH. Returns the gh call log path.
 function fakeTools(t, ghCases, piOutput) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-test-'));
   const log = path.join(bin, 'gh.log');
   const cases = ghCases.includes('timeline') ? ghCases : `  *timeline*) ;;\n${ghCases}`;
   fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in\n${cases}\nesac\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'pi'), `#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n${piOutput}\nEOF\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'pi'), `#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n${piEvent(piOutput)}\nEOF\n`, { mode: 0o755 });
   const oldPath = process.env.PATH;
   process.env.PATH = `${bin}:${oldPath}`;
   t.after(() => {
@@ -96,7 +98,10 @@ test('one run reads issues from every org repo and groups them in one request', 
   *"-R org/a"*) echo '[{"number":1,"title":"hook bug","body":"","labels":[]}]' ;;
   *"-R org/b"*) echo '[{"number":1,"title":"same hook bug","body":"","labels":[]}]' ;;
   *create*) echo https://github.com/org/a/issues/5 ;;`, '## Hooks\n- org/a#1 hook bug: x\n- org/b#1 same hook bug: y');
-  main(repoEnv());
+  const stepSummary = path.join(os.tmpdir(), `triage-step-${process.pid}`);
+  t.after(() => fs.rmSync(stepSummary, { force: true }));
+  main({ ...repoEnv(), GITHUB_STEP_SUMMARY: stepSummary });
+  assert.match(fs.readFileSync(stepSummary, 'utf8'), /1 model calls\.[\s\S]*\| 1 \| .* \| 3 \| 4 \| \$0\.0020 \|/);
   const calls = fs.readFileSync(log, 'utf8');
   assert.match(calls, /^issue list -R org\/a /m);
   assert.match(calls, /^issue list -R org\/b /m);
@@ -104,6 +109,7 @@ test('one run reads issues from every org repo and groups them in one request', 
   assert.match(create, /org\/a#1 hook bug/);
   assert.match(create, /org\/b#1 same hook bug/);
   assert.match(create, /2 open issues in 2 repos/);
+  assert.match(create, /1 model calls, 7 tokens, \$0\.0020/);
 });
 
 test('same issue number in two repos counts as two issues, each listed once', () => {
@@ -329,7 +335,7 @@ test('askPi raises the output cap, turns thinking off and retries a 429 once', (
     const dir = opts.env.PI_CODING_AGENT_DIR;
     runs.push({ args, models: JSON.parse(fs.readFileSync(path.join(dir, 'models.json'), 'utf8')) });
     if (runs.length === 1) throw Object.assign(new Error('failed'), { stderr: '429 rate limited' });
-    return 'ok';
+    return JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } });
   };
   assert.equal(askPi('openrouter/free', 'p', {}, { exec, sleep: (ms) => sleeps.push(ms) }), 'ok');
   assert.equal(runs.length, 2);
@@ -351,7 +357,7 @@ test('pi config tags OpenRouter requests with the run trace id and the model as 
 
 test('askClaude runs the Claude Code CLI with no tools, the system prompt and the prompt on stdin', () => {
   const calls = [];
-  const exec = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return 'out'; };
+  const exec = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return JSON.stringify({ result: 'out', usage: { input_tokens: 1, output_tokens: 1 } }); };
   assert.equal(askClaude('p', { CLAUDE_CODE_OAUTH_TOKEN: 't' }, { exec }), 'out');
   assert.equal(calls[0].cmd, 'claude');
   assert.ok(calls[0].args.includes('--print'));
