@@ -1,14 +1,21 @@
-"""Conditional GitHub REST requests through the gh CLI."""
+"""Conditional GitHub REST requests over HTTP, with the token read once from the gh CLI."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import subprocess
 import time
 from collections.abc import Mapping
+from functools import cache
 from http import HTTPStatus
 from typing import Any, NamedTuple
+from http.client import HTTPResponse
+from urllib.parse import urlparse
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from ...git.network import run_with_retries
 from ..core.source import WatchError
@@ -16,6 +23,11 @@ from ..core.source import WatchError
 PAGE = "?per_page=100"
 GH_DEFAULT_REPO = "{owner}/{repo}"
 BOOLEAN = ["true", "false"]
+API_VERSION = "2022-11-28"
+TIMEOUT_SECONDS = 30
+ATTEMPTS = 3
+RETRY_DELAY_SECONDS = 1.0
+TRANSIENT_CODES = {502, 503, 504}
 UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -61,23 +73,66 @@ class Response(NamedTuple):
     body: str
 
 
-def conditional_get(path: str, etag: str | None) -> Response:
-    """GET path, asking for a 304 when etag still matches."""
-    conditional = ["-H", f"If-None-Match: {etag}"] if etag else []
+@cache
+def token() -> str:
+    """Return the GitHub token from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, read once per process."""
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        if value := os.environ.get(name):
+            return value
     try:
         result = run_with_retries(
-            ["gh", "api", "-i", path, *conditional], capture_output=True, text=True
+            ["gh", "auth", "token"], capture_output=True, text=True
         )
     except OSError:
         raise WatchError("gh is not installed.") from None
-    head, _, body = result.stdout.partition("\n\n")
-    status_line, *header_lines = head.splitlines() or [""]
-    status = re.match(r"HTTP/\S+ (\d+)", status_line)
-    headers = {
-        name.lower(): value.strip()
-        for name, _, value in (line.partition(":") for line in header_lines)
-    }
-    return Response(int(status[1]) if status else 0, headers, body)
+    except subprocess.CalledProcessError:
+        raise WatchError("gh is not logged in.") from None
+    if result.returncode or not result.stdout.strip():
+        raise WatchError("gh is not logged in.")
+    return result.stdout.strip()
+
+
+def _url(path: str) -> str:
+    host = os.environ.get("GH_HOST", "github.com")
+    base = (
+        "https://api.github.com" if host == "github.com" else f"https://{host}/api/v3"
+    )
+    if path.startswith(("https://", "http://")):
+        if urlparse(path).netloc != urlparse(base).netloc:
+            raise WatchError("GitHub returned a link to another host.")
+        return path
+    return f"{base}/{path}"
+
+
+def _response(reply: HTTPError | HTTPResponse, code: int) -> Response:
+    headers = {name.lower(): value for name, value in reply.headers.items()}
+    body = "" if code == HTTPStatus.NOT_MODIFIED else reply.read().decode()
+    return Response(code, headers, body)
+
+
+def conditional_get(path: str, etag: str | None) -> Response:
+    """GET path in this process, asking for a 304 when etag still matches."""
+    request = Request(  # ruff: ignore[suspicious-url-open-usage]
+        _url(path),
+        headers={
+            "Authorization": f"Bearer {token()}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": API_VERSION,
+            **({"If-None-Match": etag} if etag else {}),
+        },
+    )
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urlopen(request, timeout=TIMEOUT_SECONDS) as reply:  # ruff: ignore[suspicious-url-open-usage]
+                return _response(reply, reply.status)
+        except HTTPError as error:
+            if error.code not in TRANSIENT_CODES:
+                return _response(error, error.code)
+        except (URLError, TimeoutError):
+            pass
+        if attempt < ATTEMPTS:
+            time.sleep(RETRY_DELAY_SECONDS * attempt)
+    raise WatchError("GitHub is unreachable.")
 
 
 class CachedRest:
