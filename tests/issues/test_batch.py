@@ -224,6 +224,21 @@ def test_dates_plan_targets_from_rank_order_and_start_in_progress(
     assert by_issue["id2"]["f-start"]["dateValue"] == "2026-01-10"
 
 
+def test_dates_spread_unstarted_issues_over_parallel_lanes(
+    calls: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(batch, "configured", lambda name: 2)
+    calls["issues"]["OPEN"] += [_node(n, []) for n in range(1, 9)]
+    batch.run(["acme/app"], write=True, dates=True, today=TODAY)
+    targets = {
+        v["dateValue"]
+        for _, vs in calls["writes"]
+        for v in vs
+        if v["fieldId"] == "f-target"
+    }
+    assert targets == {"2026-01-11"}
+
+
 def test_missing_field_is_skipped_with_a_log_line(
     calls: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
