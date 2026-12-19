@@ -1,16 +1,16 @@
 // Daily issue triage: reads every open issue in every non-archived repo of the org, asks a free OpenRouter model through pi in print mode
-// to group them across repos, and edits one summary issue in the current repo. Run by .github/workflows/issue-triage.yml. Bot-authored issues are skipped.
-// Only true duplicates are closed, as duplicates of the oldest. Each topic group stays open as sub-issues of one parent issue,
+// to group them across repos, and edits one summary issue in the current repo. Run by .github/workflows/issue-triage.yml. Bot-authored issues are skipped. Only true duplicates are closed, as duplicates of the oldest. Each topic group stays open as sub-issues of one parent issue,
 // an existing epic that holds most of the group or a new issue added to org project 1. Each issue gets one comment the first time it joins a group.
 // An issue whose merged PRs the model says cover it gets one "maybe done" comment and stays open.
 // Env: GH_TOKEN (must reach every org repo), GITHUB_REPOSITORY, TRIAGE_ORG (default: owner of GITHUB_REPOSITORY), OPENROUTER_API_KEY, TRIAGE_MODEL, TRIAGE_FALLBACK_MODEL (OpenRouter model ids),
 // CLAUDE_CODE_OAUTH_TOKEN (optional, from `claude setup-token`: when set, the Claude Code CLI is tried first and the OpenRouter models are the fallback).
 // Issues with a linked PR or an In progress / In review project status, or with sub-issues, are never closed, but are grouped and tidied like any other issue.
-// Open issues with no type or no score flags get them from one more model request. Issues that hold flags keep them. No Status is ever written.
+// Open issues with no type or no score flags get them from one more model request. Issues that hold flags keep them. No Status is ever written. Large issues get one split proposal comment. A human adds the label triage:split to have the pieces filed as sub-issues, deduped against open issues.
 // TRIAGE_MERGE=false writes to no issue but the summary. TRIAGE_DRY_RUN=true prints the summary and the planned changes to the log and GITHUB_STEP_SUMMARY and writes nothing to GitHub.
 const { execFileSync } = require('node:child_process');
 const { SYSTEM_PROMPT, DONE_PROMPT } = require('./triage/prompts.js');
 const { tidyPrompt, plannedTidy, applyTidy, tidyNote } = require('./triage/tidy.js');
+const { splitPrompt, plannedSplit, applySplit, splitNote } = require('./triage/split.js');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -373,7 +373,7 @@ function main(env = process.env) {
   let duplicates = [];
   let topics = [];
   let done = [];
-  let tidy = [];
+  let [tidy, split] = [[], null];
   if (!issues.length) {
     console.log('No open issues to triage.');
     body = `No open issues in ${repos.length} repos of \`${org}\`. The daily triage job rewrites this issue.\n`;
@@ -391,6 +391,7 @@ function main(env = process.env) {
           console.log(`::warning::The maybe-done check failed: ${error.message}`);
         }
       }
+      if (requests + 3 <= MAX_REQUESTS) split = plannedSplit(issues, closed, (prompt) => askModel(model, prompt, env, { system: splitPrompt() }));
       if (requests + 2 <= MAX_REQUESTS && env.TRIAGE_SCORE_RULES) {
         try {
           const rules = JSON.parse(env.TRIAGE_SCORE_RULES);
@@ -405,8 +406,9 @@ function main(env = process.env) {
       applyTopics(topics, org);
       commentDone(done);
       applyTidy(tidy, gh);
+      if (split) applySplit(split, gh);
     }
-    body = `${summary}${planNote(duplicates, topics, done, dry)}${tidyNote(tidy, dry)}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
+    body = `${summary}${planNote(duplicates, topics, done, dry)}${tidyNote(tidy, dry)}${split ? splitNote(split, dry) : ''}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
   }
   if (dry) {
     console.log(`Dry run. Nothing is written to GitHub.\n\n${body}`);
