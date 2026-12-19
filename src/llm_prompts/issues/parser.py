@@ -87,7 +87,11 @@ def _add_issue_parser(
         " Defaults to the current checkout.",
     )
     rescore.add_argument(
-        "number", type=int, nargs="?", help="Required unless --write is given."
+        "number",
+        type=int,
+        nargs="?",
+        help="Required unless --write is given. With --write, scores only this issue"
+        " and, with --dates, shifts only the dates that change.",
     )
     rescore.add_argument(
         "--write",

@@ -295,18 +295,22 @@ def run(
 ) -> list[str]:
     """Rank the open issues of ``repos`` and, with ``write``, store the results.
 
-    ``number`` limits the output and the writes to that issue of the first repo.
+    ``number`` scores only that issue of the first repo. It reads that issue in
+    full. With ``dates`` it also reads the stored scores of the other open issues,
+    to plan the dates, and writes only the dates that change.
 
     Returns:
         One line per issue, best first.
     """
     today = today or datetime.now(UTC).date()
+    if number is not None:
+        from llm_prompts.issues.remote import single
+
+        return single.run_one(repos, write, dates, number, today)
     read = {repo: read_repo(repo, "OPEN") for repo in repos}
     ranked = rank([item for items, _ in read.values() for item in items])
     wanted_dates = _dates(ranked, today) if dates else {}
-    chosen = [
-        i for i in ranked if number is None or (i.repo, i.number) == (repos[0], number)
-    ]
+    chosen = ranked
     if write:
         writers: dict[str, Writer] = {}
         pending: list[tuple[str, list[dict[str, Any]]]] = []

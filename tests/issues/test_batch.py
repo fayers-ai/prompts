@@ -12,7 +12,7 @@ import pytest
 
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
-from llm_prompts.issues.remote import batch
+from llm_prompts.issues.remote import batch, single
 
 TODAY = date(2026, 1, 10)
 ORG_NODES = [
@@ -31,6 +31,7 @@ ORG_NODES = [
         "options": [{"id": f"e-{b}", "name": b} for b, _ in score.EFFORT_BANDS],
     },
     {"__typename": "IssueFieldDate", "id": "f-start", "name": "Start date"},
+    {"__typename": "IssueFieldNumber", "id": "f-taken", "name": "Days taken"},
     {"__typename": "IssueFieldDate", "id": "f-target", "name": "Target date"},
 ]
 
@@ -112,6 +113,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
         "requests": [],
         "mutations": [],
         "sub_reads": [],
+        "list_reads": [],
     }
     issues: dict[str, list[dict[str, Any]]] = {"OPEN": [], "CLOSED": []}
     seen["issues"] = issues  # type: ignore[assignment]
@@ -129,6 +131,18 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
         if query == batch.SUB_ISSUES:
             seen["sub_reads"].append(query)
             return {"node": {"subIssues": {"nodes": [CHILD]}}}
+        if query == single.ONE_ISSUE:
+            node = next(
+                n
+                for nodes in issues.values()
+                for n in nodes
+                if n["number"] == variables["n"]
+            )
+            return {"repository": {"labels": {"nodes": []}, "issue": node}}
+        if query == single.LIGHT_ISSUES:
+            page = {"pageInfo": {"hasNextPage": False}, "nodes": issues["OPEN"]}
+            return {"repository": {"issues": page}}
+        seen["list_reads"].append(query)
         page = {"pageInfo": {"hasNextPage": False}, "nodes": issues[variables["state"]]}
         return {"repository": {"labels": {"nodes": []}, "issues": page}}
 
@@ -205,6 +219,77 @@ def test_run_writes_only_changed_values(calls: dict[str, Any]) -> None:
     batch.run(["acme/app"], write=True, today=TODAY)
     [(_, values)] = calls["writes"]
     assert {v["fieldId"] for v in values} == {"f-ps", "f-es"}
+
+
+def _stored_number(name: str, value: float | str) -> dict[str, Any]:
+    return {
+        "__typename": "IssueFieldNumberValue"
+        if isinstance(value, float)
+        else "IssueFieldDateValue",
+        "field": {"name": name},
+        "value": value,
+    }
+
+
+def test_single_issue_run_reads_and_writes_only_that_issue(
+    calls: dict[str, Any],
+) -> None:
+    calls["issues"]["OPEN"] += [_node(1, ["Costly"]), _node(2, [])]
+    lines = batch.run(["acme/app"], write=True, number=2, today=TODAY)
+    assert [line.split()[0] for line in lines] == ["acme/app#2"]
+    assert calls["list_reads"] == []
+    assert {w[0] for w in calls["writes"]} == {"id2"}
+
+
+def test_single_issue_run_shifts_only_the_dates_that_change(
+    calls: dict[str, Any],
+) -> None:
+    ranked_first = _node(
+        1,
+        [],
+        Extra(
+            values=[
+                _stored_number("Priority score", 50.0),
+                _stored_number("Target date", "2026-01-20"),
+            ]
+        ),
+    )
+    settled = _node(
+        3,
+        [],
+        Extra(
+            values=[
+                _stored_number("Priority score", 1.0),
+                _stored_number("Target date", "2026-01-11"),
+            ]
+        ),
+    )
+    calls["issues"]["OPEN"] += [ranked_first, _node(2, ["Costly"]), settled]
+    batch.run(["acme/app"], write=True, dates=True, number=2, today=TODAY)
+    by_issue = {i: {v["fieldId"]: v for v in vs} for i, vs in calls["writes"]}
+    assert calls["list_reads"] == []
+    assert by_issue["id1"]["f-target"]["dateValue"] == "2026-01-11"
+    assert "f-ps" not in by_issue["id1"]
+    assert "id3" not in by_issue
+    assert "f-target" in by_issue["id2"]
+
+
+def test_single_closed_issue_run_writes_only_days_taken(
+    calls: dict[str, Any],
+) -> None:
+    closed = _node(
+        4,
+        [],
+        Extra(
+            closed="2026-01-05T00:00:00Z",
+            values=[_stored_number("Start date", "2026-01-01")],
+        ),
+    )
+    calls["issues"]["CLOSED"].append(closed)
+    batch.run(["acme/app"], write=True, dates=True, number=4, today=TODAY)
+    assert calls["list_reads"] == []
+    [(issue_id, [value])] = calls["writes"]
+    assert (issue_id, value) == ("id4", {"fieldId": "f-taken", "numberValue": 4})
 
 
 def test_dates_plan_targets_from_rank_order_and_start_in_progress(
