@@ -42,7 +42,7 @@ const runner = async (prompt, label) => {
   const file = prompt.match(/to (\S+\.sh) with the Write tool/)?.[1]
   const log = file ? file.replace(/\.sh$/, '.log') : commands[0].match(/ (\S+\.log) 2>&1$/)[1]
   mkdirSync(dirname(log), { recursive: true })
-  if (file) writeFileSync(file, `${prompt.slice(prompt.indexOf('\n\n', prompt.indexOf('3. Read')) + 2)}\n`)
+  if (file) writeFileSync(file, `${prompt.slice(prompt.indexOf('\n\n', prompt.indexOf('3. Even when')) + 2)}\n`)
   for (const command of commands) if (await exec(command) !== 0) break
   const lines = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(l => prefixes.some(p => l.startsWith(p))) : []
   return { lines }
