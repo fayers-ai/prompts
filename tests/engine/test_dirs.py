@@ -13,6 +13,8 @@ from llm_prompts.install.dirs import build_dirs
 
 class _Custom(Frontend):
     name: ClassVar[str] = "custom"
+    display_name: ClassVar[str] = "Custom"
+    rules_label: ClassVar[str] = "rules"
     install_paths: ClassVar = {
         InstallKind.RULES: ".custom/rules",
         InstallKind.SKILLS: ".custom/skills",

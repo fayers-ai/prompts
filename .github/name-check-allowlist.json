@@ -117,7 +117,7 @@
   "tests/test_prompt_sizes.py": 150,
   "tests/test_quality_notes.py": 1,
   "tests/test_removed_agents_notice.py": 2,
-  "tests/test_render_template.py": 29,
+  "tests/test_render_template.py": 21,
   "tests/test_retrospective_extract.py": 2,
   "tests/test_review_limit.py": 1,
   "tests/test_session_start_checklist.py": 8,

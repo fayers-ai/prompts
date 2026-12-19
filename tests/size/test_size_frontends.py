@@ -61,6 +61,8 @@ def register_new(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
             (Frontend,),
             {
                 "name": NEW,
+                "display_name": "New",
+                "rules_label": "AGENTS.md",
                 "capabilities": shipped[like].capabilities,
                 "install_paths": shipped[like].install_paths,
                 "formats": shipped[like].formats,

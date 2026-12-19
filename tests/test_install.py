@@ -2784,6 +2784,8 @@ class TestCodingShellProcessLines:
         # A frontend with the capability but no role bundles still gets the lines.
         class Fake(Frontend):
             name = "fake"
+            display_name = "Fake"
+            rules_label = "AGENTS.md"
             capabilities = frozenset({FrontendCapability.PROCESS_TOOL})
 
         with patch("llm_prompts.frontends.get", return_value=Fake):
@@ -2797,6 +2799,8 @@ class TestCodingShellProcessLines:
     ) -> None:
         class Fake(Frontend):
             name = "fake"
+            display_name = "Fake"
+            rules_label = "AGENTS.md"
             capabilities = frozenset[FrontendCapability]()
 
         with patch("llm_prompts.frontends.get", return_value=Fake):
