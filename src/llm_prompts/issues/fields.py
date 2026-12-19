@@ -330,6 +330,21 @@ def _values(
     write_seen: bool,
 ) -> list[dict[str, Any]]:
     """Return the field values that differ from ``before``, in the shape of IssueFieldCreateOrUpdateInput."""
+    values = _input_values(org, facts, before, write_seen)
+    if result.band != (before.band if before else None):
+        values.append(
+            {
+                "fieldId": org.priority_id,
+                "singleSelectOptionId": org.band_options[result.band],
+            }
+        )
+    return values
+
+
+def _input_values(
+    org: OrgFields, facts: score.Facts, before: IssueState | None, write_seen: bool
+) -> list[dict[str, Any]]:
+    """Return the Priority input values (flags, Times seen) that differ from ``before``."""
     values: list[dict[str, Any]] = []
     if facts.flags != (before.facts.flags if before else frozenset()):
         ids = [org.flag_options[n] for n in score.FLAG_NAMES if n in facts.flags]
@@ -340,13 +355,6 @@ def _values(
         )
     if write_seen:
         values.append({"fieldId": org.seen_id, "numberValue": facts.times_seen})
-    if result.band != (before.band if before else None):
-        values.append(
-            {
-                "fieldId": org.priority_id,
-                "singleSelectOptionId": org.band_options[result.band],
-            }
-        )
     return values
 
 
@@ -455,11 +463,14 @@ class NewIssue:
     effort_flags: frozenset[str] = frozenset()
 
 
-def create_issue(repo: str, issue: NewIssue) -> tuple[str, score.Score]:
-    """Create an issue holding its flags and band.
+def create_issue(repo: str, issue: NewIssue) -> str:
+    """Create an issue holding its scoring inputs.
+
+    Writes the flags, Times seen, Est lines and effort flags only. The
+    scoring workflow sets Priority and Effort.
 
     Returns:
-        The URL of the new issue and its score.
+        The URL of the new issue.
     """
     owner, _, name = repo.partition("/")
     org = org_fields(owner)
@@ -469,20 +480,18 @@ def create_issue(repo: str, issue: NewIssue) -> tuple[str, score.Score]:
         lines=issue.lines,
         effort_flags=issue.effort_flags,
     )
-    band = score.effort(facts)
-    result = score.score(replace(facts, effort=band))
     repository = api.graphql(REPO_IDS, {"o": owner, "r": name})["repository"]
     payload: dict[str, Any] = {
         "repositoryId": repository["id"],
         "title": issue.title,
         "body": issue.body,
         "labelIds": _named_ids(repository["labels"]["nodes"], issue.labels, "label"),
-        "issueFields": _values(org, facts, result, None, issue.times_seen is not None)
-        + _effort_values(org, facts, None, band),
+        "issueFields": _input_values(org, facts, None, issue.times_seen is not None)
+        + _effort_values(org, facts, None, None),
     }
     if issue.type_name:
         payload["issueTypeId"] = _named_ids(
             repository["issueTypes"]["nodes"], [issue.type_name], "issue type"
         )[0]
     created = api.graphql(CREATE_ISSUE, {"input": payload})["createIssue"]["issue"]
-    return created["url"], result
+    return str(created["url"])

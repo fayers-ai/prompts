@@ -22,17 +22,14 @@ description: File an issue in a repo's tracker, with or without the user's appro
 
   Use `--type` if the owner has issue types (`gh api orgs/<owner>/issue-types`), else label `bug` or `enhancement` for a Bug or Feature if the repo has it.
 - On GitHub, MUST follow the `llm-prompts` skill's `issue-rules.md` part before filing.
-- After filing on GitHub, MUST do these in order, with the `issue-rules.md` commands:
-  1. Set `Priority`.
-  2. Set `Effort`.
-  3. Set the status `Backlog`.
-  4. Link the parent as a sub-issue.
+- For a `work.own_repos` repo, MUST file with `fai-prompts issue create -R <repo> --title T --body-file FILE`. It:
+  - Refuses likely duplicates until you check them and pass `--checked-duplicates`.
+  - Refuses without tagger flags. Run both taggers yourself on a cheap model with only its prompt, title and body.
+    Pass `--flag` or `--no-flags`, `--effort-flag` or `--no-effort-flags`, and `--lines`.
+    `--run-taggers` runs them in a subprocess, and your flags then need `--override-reason`.
+  - Sets Status (`Backlog`, else `Todo`), links `--parent <n>`, prints the URL. Scoring sets Priority and Effort.
 
-  Pass node ids as literal `-f` fields.
-- For a repo that a `work.own_repos` pattern matches, file with `fai-prompts issue create`, not `gh issue create`.
-  Set the flags, `--effort-flag` or `--no-effort-flags`, and `--lines`.
-  MUST get them by running `priority-tagger.md` and `effort-tagger.md` on Haiku, else your smallest model, with `{title}` and `{body}` filled.
-  Then skip `Set Priority` and `Set Effort`. The rules:
+  The tagger rules:
 
 <!-- priority-rules:start -->
 | Flag | Effect |
@@ -72,5 +69,5 @@ Est lines is the expected changed lines over all PRs. Up to 100 adds 0, up to 40
 The points pick the Effort: 0 is Low, 1 to 2 is Medium, 3 or more is High. A parent issue takes the highest Effort of its open sub-issues.
 <!-- priority-rules:end -->
 
-- MUST report the issue URL and the Priority, Effort and status.
+- MUST report the issue URL and status.
 - Filing MUST NOT push, open a PR or comment on other issues.

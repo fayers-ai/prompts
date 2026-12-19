@@ -12,7 +12,7 @@ import pytest
 
 from llm_prompts.cli import main
 from llm_prompts.issues import fields
-from llm_prompts.issues.remote import batch
+from llm_prompts.issues.remote import batch, enforce
 from llm_prompts.issues.score import Facts, Score, score
 
 if TYPE_CHECKING:
@@ -42,13 +42,13 @@ def priority_fields(monkeypatch: pytest.MonkeyPatch) -> None:
 def created(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
     calls: list[tuple[Any, ...]] = []
 
-    def create_issue(repo: str, issue: fields.NewIssue) -> tuple[str, Score]:
+    def create_issue(repo: str, issue: fields.NewIssue) -> str:
         calls.append((repo, issue))
-        return "https://github.com/acme/app/issues/7", score(
-            Facts(issue.flags, effort="Medium")
-        )
+        return "https://github.com/acme/app/issues/7"
 
     monkeypatch.setattr(fields, "create_issue", create_issue)
+    monkeypatch.setattr(enforce, "duplicates", lambda *_args: [])
+    monkeypatch.setattr(enforce, "finish", lambda *_args: "Backlog")
     return calls
 
 
@@ -70,8 +70,10 @@ def test_issue_create_prints_the_score_then_the_url(
     )
     assert code in (0, None)
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "score=49.1 band=High"
-    assert lines[-1] == "https://github.com/acme/app/issues/7"
+    assert lines[0] == "https://github.com/acme/app/issues/7"
+    assert not any(line.startswith(("Priority:", "Effort:")) for line in lines)
+    assert "scoring workflow" in lines[1]
+    assert lines[-1] == "Status: Backlog"
     assert created == [
         (
             "acme/app",
@@ -95,7 +97,6 @@ def test_issue_create_prints_the_score_then_the_url(
     [
         (["-R", "other/app", "--no-flags", *EFFORT], "work.own_repos"),
         (["-R", "acme/app", "--flag", "Every session", *EFFORT], "kind flag"),
-        (["-R", "acme/app", "--no-flags", "--no-effort-flags"], "--lines"),
     ],
 )
 def test_issue_create_rejects_bad_input_before_any_write(
@@ -112,13 +113,16 @@ def test_issue_create_rejects_bad_input_before_any_write(
     assert created == []
 
 
-def test_issue_create_needs_flags_or_no_flags(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.usefixtures("owners", "created")
+def test_issue_create_without_flags_refuses(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO("Body"))
     code = _run(
         monkeypatch, *("create", "-R", "acme/app", "--title", "T", "--body-file", "-")
     )
-    assert code == 2
+    assert code == 1
+    assert "No tagger flags" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

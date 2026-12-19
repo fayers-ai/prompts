@@ -18,9 +18,8 @@ _ISSUES_PATH = re.compile(
 _MESSAGE = (
     "MUST NOT create an issue in {repo} with raw `gh`: "
     "it matches `work.own_repos`. "
-    "MUST use `fai-prompts issue create -R {repo} --title T --body-file FILE "
-    "(--flag NAME... | --no-flags) (--effort-flag NAME... | --no-effort-flags) "
-    "[--lines N]`."
+    "MUST use `fai-prompts issue create -R {repo} --title T --body-file FILE`. "
+    "It searches for duplicates and runs the taggers itself."
 )
 
 

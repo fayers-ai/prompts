@@ -399,19 +399,17 @@ def test_create_issue_sends_issue_fields_type_and_labels(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     github = _Github(monkeypatch)
-    url, result = fields.create_issue(
+    url = fields.create_issue(
         "acme/repo",
         fields.NewIssue(
             "Title", "Body", "Bug", ["idea"], frozenset({"Harm"}), None, 50
         ),
     )
-    assert (url, result.band) == ("https://x/9", "Urgent")
+    assert url == "https://x/9"
     sent = github.mutations[0][1]["input"]
     assert sent["repositoryId"] == "R_1"
     assert (sent["issueTypeId"], sent["labelIds"]) == ("T_bug", ["L_a"])
     assert sent["issueFields"] == [
         {"fieldId": "f-flags", "multiSelectOptionIds": ["opt-Harm"]},
-        {"fieldId": "f-priority", "singleSelectOptionId": "opt-Urgent"},
         {"fieldId": "f-lines", "numberValue": 50},
-        {"fieldId": "f-effort", "singleSelectOptionId": "opt-Low"},
     ]
