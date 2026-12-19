@@ -6,14 +6,15 @@
 // CLAUDE_CODE_OAUTH_TOKEN (optional, from `claude setup-token`: when set, the Claude Code CLI is tried first and the OpenRouter models are the fallback).
 // Issues with a linked PR or an In progress / In review project status, or with sub-issues, are never closed, but are grouped and tidied like any other issue.
 // Open issues with no type or no score flags get them from one more model request. Issues that hold flags keep them. No Status is ever written. Large issues get one split proposal comment. A human adds the label triage:split to have the pieces filed as sub-issues, deduped against open issues.
+// Each model call is counted with its tokens and cost (see triage/model/usage.js) in the log, GITHUB_STEP_SUMMARY and the summary issue footer.
 // TRIAGE_MERGE=false writes to no issue but the summary. TRIAGE_DRY_RUN=true prints the summary and the planned changes to the log and GITHUB_STEP_SUMMARY and writes nothing to GitHub.
 const { execFileSync } = require('node:child_process');
-const { SYSTEM_PROMPT, DONE_PROMPT } = require('./triage/prompts.js');
+const { askClaude, askModel, triageModels, askPi, piModelsConfig } = require('./triage/model/ask.js');
+const usage = require('./triage/model/usage.js');
+const { DONE_PROMPT } = require('./triage/prompts.js');
 const { tidyPrompt, plannedTidy, applyTidy, tidyNote } = require('./triage/tidy.js');
 const { splitPrompt, plannedSplit, applySplit, splitNote } = require('./triage/split.js');
 const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 
 const SUMMARY_TITLE = 'Daily issue triage summary';
 const BODY_LIMIT = 1200;
@@ -115,59 +116,6 @@ function triage(issues, models, askModel) {
     }
   }
   throw new Error(`No model gave a full summary.\n${errors.join('\n')}`);
-}
-
-// OpenRouter Broadcast groups requests by the trace fields: one trace per run, one span per model.
-function piModelsConfig(model, env, extra = {}) {
-  const trace = { ...(env.GITHUB_RUN_ID && { trace_id: env.GITHUB_RUN_ID }), span_name: model };
-  return { providers: { openrouter: { ...extra, models: [{ id: model, api: 'openai-completions', maxTokens: MAX_OUTPUT_TOKENS, samplingParams: { trace } }] } } };
-}
-
-const RETRY_DELAY_MS = 20000;
-const MAX_OUTPUT_TOKENS = 16384;
-const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-// Pi's own retries are off so one failed request cannot spend the daily limit several times. A 429 comes from a shared upstream pool, so askPi retries it once after a short delay.
-function askPi(model, prompt, env = process.env, { exec = execFileSync, sleep = sleepSync, system = SYSTEM_PROMPT } = {}) {
-  const agentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-triage-'));
-  fs.writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify({ retry: { enabled: false } }));
-  // The built-in output limit of openrouter/free is 4096 tokens, too few for a summary.
-  const override = { maxTokens: MAX_OUTPUT_TOKENS };
-  fs.writeFileSync(path.join(agentDir, 'models.json'),
-    JSON.stringify(piModelsConfig(model, env, { modelOverrides: { [model]: override, 'openrouter/free': override } })));
-  const run = () => exec(
-    'pi',
-    ['--print', '--no-session', '--no-tools', '--no-extensions', '--no-skills', '--no-prompt-templates',
-      '--no-context-files', '--no-mcp', '--provider', 'openrouter', '--model', model, '--thinking', 'off', '--system-prompt', system],
-    { input: prompt, encoding: 'utf8', env: { ...env, PI_CODING_AGENT_DIR: agentDir }, maxBuffer: 16 * 1024 * 1024 },
-  );
-  try {
-    try {
-      return run();
-    } catch (error) {
-      if (!/\b429\b/.test(`${error.message} ${error.stdout || ''} ${error.stderr || ''}`)) throw error;
-      sleep(RETRY_DELAY_MS);
-      return run();
-    }
-  } finally {
-    fs.rmSync(agentDir, { recursive: true });
-  }
-}
-
-const CLAUDE_MODEL = 'claude';
-
-// Claude Code is the only app that may use a subscription token, so the request goes through its CLI, with no tools.
-function askClaude(prompt, env = process.env, { exec = execFileSync, system = SYSTEM_PROMPT } = {}) {
-  return exec('claude', ['--print', '--tools', '', '--system-prompt', system],
-    { input: prompt, encoding: 'utf8', env, maxBuffer: 16 * 1024 * 1024 });
-}
-
-function askModel(model, prompt, env = process.env, { claude = askClaude, pi = askPi, system = SYSTEM_PROMPT } = {}) {
-  return model === CLAUDE_MODEL ? claude(prompt, env, { system }) : pi(model, prompt, env, { system });
-}
-
-function triageModels(env) {
-  return [env.CLAUDE_CODE_OAUTH_TOKEN && CLAUDE_MODEL, env.TRIAGE_MODEL, env.TRIAGE_FALLBACK_MODEL].filter(Boolean);
 }
 
 function gh(args) {
@@ -364,6 +312,7 @@ function main(env = process.env) {
   const org = env.TRIAGE_ORG || (current || '').split('/')[0];
   if (!org) throw new Error('Set TRIAGE_ORG or GITHUB_REPOSITORY.');
   const dry = env.TRIAGE_DRY_RUN === 'true';
+  usage.reset();
   const summaryNumber = findSummaryNumber();
   const issues = [];
   const repos = listRepos(org);
@@ -409,6 +358,11 @@ function main(env = process.env) {
       if (split) applySplit(split, gh);
     }
     body = `${summary}${planNote(duplicates, topics, done, dry)}${tidyNote(tidy, dry)}${split ? splitNote(split, dry) : ''}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
+  }
+  if (usage.count()) {
+    body += `\nUsage: ${usage.footer()}.\n`;
+    console.log(usage.report());
+    if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${usage.report()}\n`);
   }
   if (dry) {
     console.log(`Dry run. Nothing is written to GitHub.\n\n${body}`);
