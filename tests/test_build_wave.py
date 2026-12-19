@@ -288,7 +288,7 @@ def scripted_shell(
 
 def _runner_script(prompt: str) -> str:
     """The shell script a runner prompt tells the runner to write."""
-    return prompt[prompt.index("\n\n", prompt.index("3. Read")) + 2 :]
+    return prompt[prompt.index("\n\n", prompt.index("3. Even when")) + 2 :]
 
 
 class TestBuildWave:

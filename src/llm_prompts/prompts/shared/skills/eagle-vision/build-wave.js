@@ -94,13 +94,13 @@ const COMMON = [
   'Search large files and logs with grep or rg via Bash, or a bounded Read, never whole. There is no Grep or Glob tool.',
 ].join('\n')
 
-const readStep = (file, prefixes) => `3. Read ${file}.log. Return in lines every line that starts with ${prefixes.map(p => `"${p}"`).join(' or ')}, verbatim and in order. Do not interpret, fix or retry anything.`
+const readStep = (file, prefixes) => `3. Even when a command exited non-zero or timed out, Read ${file}.log. Return in lines every line that starts with ${prefixes.map(p => `"${p}"`).join(' or ')}, verbatim and in order. Do not interpret, fix or retry anything.`
 
 const scriptPrompt = (task, file, steps, prefixes, script) => `${COMMON}
 
 Your task: ${task}. Edit no file except ${file}.sh.
 1. Write the script below verbatim to ${file}.sh with the Write tool.
-2. Run these commands in order, one per shell call (timeout 600000 ms). Stop after the first one that exits non-zero or times out; never re-run one.
+2. Run these commands in order, one per shell call (timeout 600000 ms). Stop running commands after the first one that exits non-zero or times out; never re-run one.
 ${steps.map((s, i) => `   cd ${ROOT} && bash ${file}.sh${s ? ` ${s}` : ''} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
 ${readStep(file, prefixes)}
 
@@ -110,7 +110,7 @@ ${[...PRELUDE, ...script].join('\n')}`
 const focusPrompt = (task, file, cmds, prefixes) => `${COMMON}
 
 Your task: ${task}. Edit no file.
-Run these commands in order, one per shell call (timeout 600000 ms). Stop after the first one that exits non-zero or times out; never re-run one.
+Run these commands in order, one per shell call (timeout 600000 ms). Stop running commands after the first one that exits non-zero or times out; never re-run one.
 ${cmds.map((c, i) => `   cd ${ROOT} && mkdir -p ${LOGS} && ${c} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
 ${readStep(file, prefixes)}`
 
