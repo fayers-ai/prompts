@@ -69,14 +69,15 @@ class Extra:
     author: str = "User"
     status: str | None = None
     closed: str | None = None
+    login: str = ""
 
 
 def _node(number: int, flags: list[str], extra: Extra | None = None) -> dict[str, Any]:
-    lines, values, author, status, closed = astuple(extra or Extra())
+    lines, values, author, status, closed, login = astuple(extra or Extra())
     return {
         "id": f"id{number}",
         "number": number,
-        "author": {"__typename": author},
+        "author": {"__typename": author, "login": login},
         "createdAt": "2026-01-01T00:00:00Z",
         "closedAt": closed,
         "comments": {"totalCount": 0},
@@ -460,3 +461,67 @@ def test_format_preview_shows_current_and_previewed_columns(
     assert line.startswith("acme/app#1 ")
     assert f"priority=-->{item.result.value:.1f}" in line.replace(" ", "")
     assert f"band=-->{item.result.band}" in line.replace(" ", "")
+
+
+def _sub(number: int, target: str | None, repo: str = "acme/app") -> dict[str, Any]:
+    values = [_stored_number("Target date", target)] if target else []
+    return {
+        **_node(number, [], Extra(values=values)),
+        "state": "OPEN",
+        "repository": {"nameWithOwner": repo},
+    }
+
+
+def _parent(
+    number: int, subs: list[dict[str, Any]], extra: Extra | None = None
+) -> batch.Item:
+    node = _node(number, [], extra)
+    node["subIssues"] = {"nodes": subs}
+    return batch._item("acme/app", node)
+
+
+def test_parent_takes_no_lane_slot_and_spans_its_sub_issues() -> None:
+    subs = [_sub(2, None), _sub(3, "2026-03-01", "acme/other")]
+    items = [_parent(1, subs), batch._item("acme/app", _node(2, []))]
+    wanted = batch._dates(items, TODAY)
+    assert wanted["acme/app", 2] == {"Target date": "2026-01-11"}
+    assert wanted["acme/app", 1] == {"Target date": "2026-03-01"}
+
+
+def test_nested_parents_resolve_bottom_up() -> None:
+    inner = _parent(2, [_sub(3, "2026-05-01")])
+    inner.node["subIssues"]["nodes"][0]["repository"] = {"nameWithOwner": "acme/x"}
+    outer = _parent(1, [_sub(2, None)])
+    wanted = batch._dates([outer, inner], TODAY)
+    assert wanted["acme/app", 1] == {"Target date": "2026-05-01"}
+
+
+def test_parent_without_dated_sub_issues_is_scheduled_as_before() -> None:
+    wanted = batch._dates([_parent(1, [_sub(2, None, "acme/other")])], TODAY)
+    assert wanted["acme/app", 1] == {"Target date": "2026-01-11"}
+
+
+def test_parent_takes_earliest_sub_issue_start_when_it_has_none() -> None:
+    sub = _sub(2, "2026-02-01")
+    sub["issueFieldValues"]["nodes"].append(_stored_number("Start date", "2026-01-20"))
+    wanted = batch._dates([_parent(1, [sub])], TODAY)
+    assert wanted["acme/app", 1] == {
+        "Start date": "2026-01-20",
+        "Target date": "2026-02-01",
+    }
+
+
+@pytest.mark.parametrize(
+    ("login", "kept"),
+    [
+        ("fayers-ai-ci", True),
+        ("fayers-ai-ci[bot]", True),
+        ("renovate", False),
+    ],
+)
+def test_only_allowed_bots_are_scored(
+    calls: dict[str, Any], login: str, kept: bool
+) -> None:
+    calls["issues"]["OPEN"].append(_node(1, [], Extra(author="Bot", login=login)))
+    items, _ = batch.read_repo("acme/app", "OPEN")
+    assert [i.number for i in items] == ([1] if kept else [])

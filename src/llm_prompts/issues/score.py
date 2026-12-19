@@ -264,7 +264,7 @@ def rules_table() -> str:
             f" It picks the band: {bands}, else Low."
         ),
         "Ties go to the lower Effort, then the older issue, then the lower number.",
-        "Bot-opened issues get no score.",
+        "Bots get no score, but the triage app does.",
     ]
     effort_rows = ["| Effort flag | Effect |", "| --- | --- |"]
     effort_rows += [

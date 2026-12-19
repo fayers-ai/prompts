@@ -21,6 +21,7 @@ from llm_prompts.issues.remote.values import (
     child_value,
     days_to_deadline,
     lines,
+    scored_author,
     stored,
     sub_efforts,
 )
@@ -58,6 +59,8 @@ fragment V on IssueFieldValue {
 SUB_ISSUES_SELECTION = """subIssues(first: 100) {
     nodes {
       state
+      number
+      repository { nameWithOwner }
       createdAt
       comments { totalCount }
       reactions { totalCount }
@@ -70,7 +73,7 @@ SUB_ISSUES_SELECTION = """subIssues(first: 100) {
 _ISSUE_FIELDS = """
 fragment I on Issue {
   id
-  author { __typename }
+  author { __typename login }
   createdAt
   comments { totalCount }
   reactions { totalCount }
@@ -286,7 +289,7 @@ def issue_state(repo: str, number: int) -> IssueState:
     data = api.graphql(ISSUE_STATE, {"o": owner, "r": name, "n": number})
     issue = data["repository"]["issue"]
     nodes = issue["issueFieldValues"]["nodes"]
-    if issue["author"] is not None and issue["author"]["__typename"] == "Bot":
+    if not scored_author(issue["author"]):
         raise ValueError(f"#{number} was opened by a bot and gets no score.")
     facts = facts_of(issue)
     return IssueState(

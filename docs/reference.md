@@ -249,7 +249,7 @@ An issue blocked by an open issue scores x0.7.
 Effort scales the score: Low x1, Medium x0.9, High x0.6, no Effort x0.9.
 The score is 100 x (1 - e^(-raw/100)), from 0 to 100. It picks the band: Urgent from 55.1, High from 39.3, Medium from 22.1, else Low.
 Ties go to the lower Effort, then the older issue, then the lower number.
-Bot-opened issues get no score.
+Bots get no score, but the triage app does.
 
 | Effort flag | Effect |
 | --- | --- |

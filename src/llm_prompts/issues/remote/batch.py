@@ -11,14 +11,19 @@ from typing import Any
 from llm_prompts.config.settings import configured
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
-from llm_prompts.issues.remote import writes
-from llm_prompts.issues.remote.values import EFFORT_FIELD, PRIORITY_FIELD, stored
+from llm_prompts.issues.remote import parent_dates, writes
+from llm_prompts.issues.remote.values import (
+    EFFORT_FIELD,
+    PRIORITY_FIELD,
+    START_FIELD,
+    TARGET_FIELD,
+    scored_author,
+    stored,
+)
 
 NEEDS_FLAGS = "needs-flags"
 PRIORITY_SCORE_FIELD = "Priority score"
 EFFORT_SCORE_FIELD = "Effort score"
-START_FIELD = "Start date"
-TARGET_FIELD = "Target date"
 DAYS_TAKEN_FIELD = "Days taken"
 EFFORT_HOURS = {"Low": 3, "Medium": 6, "High": 12}
 DAY_HOURS = 24
@@ -165,9 +170,7 @@ def read_repo(repo: str, state: str) -> tuple[list[Item], set[str]]:
                     "subIssues"
                 ]
         items += [
-            _item(repo, node)
-            for node in page["nodes"]
-            if node["author"] is None or node["author"]["__typename"] != "Bot"
+            _item(repo, node) for node in page["nodes"] if scored_author(node["author"])
         ]
         if state == "CLOSED" or not page["pageInfo"]["hasNextPage"]:
             return items, {label["name"] for label in data["labels"]["nodes"]}
@@ -230,10 +233,25 @@ class Writer:
 
 
 def _dates(ranked: list[Item], today: date) -> dict[tuple[str, int], dict[str, str]]:
-    """Return the Start date and Target date to hold, by issue."""
+    """Return the Start date and Target date to hold, by issue.
+
+    A parent with open sub-issues takes no lane slot where they have dates: it
+    spans them.
+    """
     wanted: dict[tuple[str, int], dict[str, str]] = {}
+    by_key = {(i.repo, i.number): i for i in ranked}
+    parents = {
+        key: parent_dates.open_subs(i.node)
+        for key, i in by_key.items()
+        if parent_dates.has_open_subs(i.node)
+    }
+    spans = parent_dates.derivable(
+        parents, set(by_key) - set(parents), parent_dates.stored_dates
+    )
     lanes = [0] * int(configured("work.max_in_flight"))
     for item in ranked:
+        if (item.repo, item.number) in spans:
+            continue
         start = stored(item.values, START_FIELD).get("value")
         if not start and item.status() == STARTED_STATUS:
             start = today.isoformat()
@@ -248,6 +266,30 @@ def _dates(ranked: list[Item], today: date) -> dict[tuple[str, int], dict[str, s
         wanted.setdefault((item.repo, item.number), {})[TARGET_FIELD] = (
             target.isoformat()
         )
+    spanned = parent_dates.derive(
+        parents,
+        spans,
+        lambda key: (
+            wanted.get(key, {}).get(START_FIELD)
+            or (
+                stored(by_key[key].values, START_FIELD).get("value")
+                if key in by_key
+                else None
+            ),
+            wanted.get(key, {}).get(TARGET_FIELD),
+        ),
+        parent_dates.stored_dates,
+    )
+    for key, (first, end) in spanned.items():
+        item = by_key[key]
+        plan = wanted.setdefault(key, {})
+        has_start = stored(item.values, START_FIELD).get("value")
+        if not has_start and item.status() == STARTED_STATUS:
+            plan[START_FIELD] = today.isoformat()
+        elif not has_start and first:
+            plan[START_FIELD] = first
+        if end:
+            plan[TARGET_FIELD] = end
     return wanted
 
 
