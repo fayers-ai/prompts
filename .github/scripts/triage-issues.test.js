@@ -33,10 +33,15 @@ test('falls back to the next model after an error', () => {
   assert.equal(result.model, 'b');
 });
 
-test('an output that drops, repeats or invents an issue is rejected, never returned', () => {
-  for (const out of ['- #1 only', 'All: #1 #2 #3', '- #1 a\n- #1 b\n- #2 c\n- #3 d', '- #1 a\n- #2 b\n- #3 c\n- #999 d']) {
+test('an output that drops all issue lines, repeats or invents an issue is rejected, never returned', () => {
+  for (const out of ['All: #1 #2 #3', '- #1 a\n- #1 b\n- #2 c\n- #3 d', '- #1 a\n- #2 b\n- #3 c\n- #999 d']) {
     assert.throws(() => triage(issues, ['a', 'b'], () => out), /No model gave a full summary/);
   }
+});
+
+test('an output that drops some issues lists them as ungrouped', () => {
+  const { summary } = triage(issues, ['a'], () => '- #1 only');
+  assert.match(summary, /## Ungrouped\n- #2 Issue 2\n- #3 Issue 3$/);
 });
 
 test('all models failing throws', () => {
@@ -116,7 +121,7 @@ test('same issue number in two repos counts as two issues, each listed once', ()
   const cross = [{ repo: 'org/a', number: 1, title: 'x', body: '', labels: [] }, { repo: 'org/b', number: 1, title: 'x', body: '', labels: [] }];
   const both = '## G\n- org/a#1 x: ok\n- org/b#1 x: ok';
   assert.equal(triage(cross, ['a'], () => both).summary, both);
-  for (const out of ['- org/a#1 x: ok', '- org/a#1 x: ok\n- org/a#1 x: ok', '- org/a#1 x\n- org/b#1 x\n- org/c#1 x']) {
+  for (const out of ['- org/a#1 x: ok\n- org/a#1 x: ok', '- org/a#1 x\n- org/b#1 x\n- org/c#1 x']) {
     assert.throws(() => triage(cross, ['a'], () => out), /No model gave a full summary/);
   }
 });
