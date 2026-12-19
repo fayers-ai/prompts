@@ -174,7 +174,7 @@ def _fold_commit_block(toplevel: Path, remote: str, refspec: str) -> str | None:
     folds = [s for s in (subjects or "").splitlines() if s.startswith(_FOLD_PREFIXES)]
     if not folds:
         return None
-    return f"MUST NOT git push {refspec}: it sends `{folds[0]}`. Fold it into its commit with `git -c sequence.editor=: rebase -i --autosquash <base>`, then push with `--force-with-lease`."
+    return f"MUST NOT git push {refspec}: it sends `{folds[0]}`. Fold it into its commit with `git rebase --autosquash <base>`, then push with `--force-with-lease`."
 
 
 def _blocked_once(store: str, toplevel: Path, command: str) -> bool:
