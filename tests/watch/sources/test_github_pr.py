@@ -624,7 +624,7 @@ def test_gh_pr_ci_stays_pending_while_a_status_on_a_later_page_is_pending(
     first = "repos/o/r/commits/abc123/status?per_page=100"
     second = "https://api.github.com/repositories/1/commits/abc123/status?page=2"
     github.next_pages[first] = second
-    github.bodies[second] = {
+    github.bodies[second.removeprefix("https://api.github.com/")] = {
         "state": "success",
         "total_count": 2,
         "statuses": [{"context": "late", "state": "pending"}],
@@ -675,7 +675,7 @@ def test_gh_pr_ci_fails_on_a_failed_run_on_a_later_page(github: FakeGithub) -> N
     first = "repos/o/r/commits/abc123/check-runs?filter=all&per_page=100"
     second = "https://api.github.com/repositories/1/commits/abc123/check-runs?page=2"
     github.next_pages[first] = second
-    github.bodies[second] = {
+    github.bodies[second.removeprefix("https://api.github.com/")] = {
         "check_runs": [
             {
                 "id": 9,
