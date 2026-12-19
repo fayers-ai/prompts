@@ -18,6 +18,8 @@ TEST_PATH_RE = re.compile(
 )
 LINE_COL_RE = re.compile(r":[0-9]+(:[0-9]+)?:")
 DIFF_LINE_RE = re.compile(r"^[-+][^-+]")
+ANY_LINE_RE = re.compile(r"")
+NO_COMMIT = "-"
 UNBUILT_RE = re.compile(r"ModuleNotFoundError|ImportError|Cannot find module")
 STEPS = {
     "GATE": ["sync", "deps", "build", "lint", "check", "commit"],
@@ -130,6 +132,14 @@ def lint(run: Run) -> None:
         raise run.failed(f"lint exited {exit_code}, baseline 0", raw)
 
 
+def lost_test(run: Run, pkg: Path, file: str) -> bool:
+    """Whether a recorded test file is gone, or equals the target's."""
+    if not (pkg / file).exists():
+        return True
+    in_target = run.git("ls-tree", "--name-only", run.target, "--", file)
+    return bool(in_target) and not run.git("diff", run.target, "--", file)
+
+
 def check(run: Run) -> None:
     """Fail on tests changed since their commit, then run the node's test and the plan's Checks."""
     if run.node_file("done").exists():
@@ -137,7 +147,16 @@ def check(run: Run) -> None:
     pkg, record = run.checkout(), run.root / f"{run.name}.tests"
     commit, *files = (record.read_text().split() if record.exists() else []) or [""]
     diff = Path(f"{run.stem}-tests.diff")
-    if commit and files:
+    if files and commit == NO_COMMIT:
+        lost = [x for x in files if lost_test(run, pkg, x)]
+        diff.write_text("".join(f"{x}\n" for x in lost))
+        if lost:
+            raise run.failed(
+                "tests removed or reverted since tests check, escalate",
+                diff,
+                ANY_LINE_RE,
+            )
+    elif files:
         diff.write_text(run.git("diff", commit, "--", *files))
         if diff.read_text():
             raise run.failed(
@@ -150,7 +169,11 @@ def check(run: Run) -> None:
         "check",
         str(run.plan),
         run.node_id or "",
-        "--node-only",
+        *(
+            ["--node-only"]
+            if run.value('printf %s "$EV_GATE_CHECKS"') == "node"
+            else []
+        ),
         "--base",
         run.target,
         log=log,
@@ -200,8 +223,8 @@ def commit(run: Run) -> None:
 
 
 def written_tests(run: Run) -> None:
-    """Require changed or added test files inside the node's scope, those of the test commit when there is one."""
-    run.checkout()
+    """Require changed or added test files inside the node's scope, those of the test commit when there is one, and record them."""
+    pkg = run.checkout()
     lines = (
         run.git("diff-tree", "--no-commit-id", "--name-only", "-r", run.test_commit)
         if run.test_commit
@@ -212,6 +235,8 @@ def written_tests(run: Run) -> None:
         for x in lines.splitlines()
         if TEST_PATH_RE.search(f" {x}" if run.test_commit else x)
     ]
+    if not run.test_commit:
+        files = [x for x in files if (pkg / x).exists()]
     if not files:
         print("TESTS_MISSING")
         raise HaltError
@@ -219,10 +244,9 @@ def written_tests(run: Run) -> None:
     if run.focus("outside", str(run.plan), run.node_id or "", *files, log=log):
         print(f"TESTS_OUTSIDE_SCOPE {log.read_text().strip()}")
         raise HaltError
-    if run.test_commit:
-        (run.root / f"{run.name}.tests").write_text(
-            " ".join([run.test_commit, *files]) + "\n"
-        )
+    (run.root / f"{run.name}.tests").write_text(
+        " ".join([run.test_commit or NO_COMMIT, *files]) + "\n"
+    )
     print("TESTS_OK")
 
 

@@ -490,7 +490,8 @@ class TestTests:
         (plan.here / "tests").mkdir()
         (plan.here / "tests" / "test_widget.py").write_text("def test(): ...\n")
         assert plan.tests("--step", "files") == (0, "TESTS_OK\n")
-        assert not (plan.root / "ev0-widget.tests").exists()
+        record = plan.root / "ev0-widget.tests"
+        assert record.read_text() == "- tests/test_widget.py\n"
 
     def test_test_files_outside_the_node_scope_are_rejected(self, plan: Plan) -> None:
         plan.start()
@@ -587,6 +588,76 @@ class TestTestsChanged:
         self.recorded(plan)
         (plan.here / "widget.py").write_text("x = 1\n")
         assert plan.gate("--step", "check") == (0, "")
+
+    def uncommitted(self, plan: Plan, committed: bool = False) -> Path:
+        """Build the node and record a test file that was never committed."""
+        if committed:
+            plan.commit("tests/test_widget.py", "def test(): ...\n")
+        plan.start()
+        path = plan.here / "tests" / "test_widget.py"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("def test(): assert 1\n")
+        assert plan.tests("--step", "files")[0] == 0
+        assert plan.gate("--step", "build")[0] == 0
+        return path
+
+    def test_an_uncommitted_test_that_is_deleted_escalates(self, plan: Plan) -> None:
+        self.uncommitted(plan).unlink()
+        code, out = plan.gate("--step", "check")
+        assert code == 1
+        assert "GATE_FAIL tests removed or reverted since tests check, escalate " in out
+        assert "GATE_DETAIL tests/test_widget.py" in out
+
+    def test_an_uncommitted_test_reverted_to_the_target_escalates(
+        self, plan: Plan
+    ) -> None:
+        self.uncommitted(plan, committed=True).write_text("def test(): ...\n")
+        code, out = plan.gate("--step", "check")
+        assert code == 1
+        assert "tests removed or reverted since tests check, escalate" in out
+
+    def test_a_test_the_writer_deleted_is_not_recorded(self, plan: Plan) -> None:
+        plan.commit("tests/test_old.py", "def test(): ...\n")
+        plan.start()
+        (plan.here / "tests" / "test_old.py").unlink()
+        (plan.here / "tests" / "test_widget.py").write_text("def test(): ...\n")
+        assert plan.tests("--step", "files") == (0, "TESTS_OK\n")
+        assert plan.gate("--step", "build")[0] == 0
+        assert plan.gate("--step", "check") == (0, "")
+
+    @pytest.mark.parametrize("in_target", [False, True])
+    def test_an_edited_or_new_uncommitted_test_passes(
+        self, plan: Plan, in_target: bool
+    ) -> None:
+        self.uncommitted(plan, committed=in_target)
+        assert plan.gate("--step", "check") == (0, "")
+
+
+class TestGateChecks:
+    """The gate's check step runs the plan's Checks unless build.sh opts out."""
+
+    def red_checks(self, plan: Plan) -> None:
+        """Build the node and make a plan Check fail."""
+        text = (plan.plan / "PLAN.md").read_text().replace("- `true`", "- `exit 3`")
+        (plan.plan / "PLAN.md").write_text(text)
+        plan.start()
+        assert plan.gate("--step", "build")[0] == 0
+
+    def test_a_failing_check_fails_the_gate_naming_the_command(
+        self, plan: Plan
+    ) -> None:
+        self.red_checks(plan)
+        code, out = plan.gate("--step", "check")
+        assert code == 1
+        assert "GATE_FAIL fail widget: `exit 3` exited 3 " in out
+        assert not plan.stage("done").exists()
+
+    def test_build_sh_can_limit_the_gate_to_the_node_tests(self, plan: Plan) -> None:
+        self.red_checks(plan)
+        with (plan.plan / "build.sh").open("a") as hooks:
+            hooks.write("EV_GATE_CHECKS=node\n")
+        assert plan.gate("--step", "check") == (0, "")
+        assert plan.stage("done").exists()
 
 
 class TestReset:
