@@ -21,7 +21,8 @@ function tidyPrompt(rules) {
     `Effort flags, comma separated. ${described(rules.effort)} lines is the expected changed lines over all PRs, not needed with Open design.`;
 }
 
-const VALUE = '__typename field { ... on IssueFieldCommon { name } } ... on IssueFieldMultiSelectValue { options { name } } ... on IssueFieldNumberValue { value }';
+const NAME = 'field { ... on IssueFieldCommon { name } }';
+const VALUE = `__typename ... on IssueFieldDateValue { ${NAME} } ... on IssueFieldTextValue { ${NAME} } ... on IssueFieldSingleSelectValue { ${NAME} } ... on IssueFieldMultiSelectValue { ${NAME} options { name } } ... on IssueFieldNumberValue { ${NAME} value }`;
 const STATE_QUERY = `query($o: String!, $r: String!, $endCursor: String) { repository(owner: $o, name: $r) { issueTypes(first: 20) { nodes { id name } } issues(states: OPEN, first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { number id issueType { name } issueFieldValues(first: 20) { nodes { ${VALUE} } } } } } }`;
 const FIELDS_QUERY = 'query($o: String!) { organization(login: $o) { issueFields(first: 50) { nodes { ... on IssueFieldMultiSelect { id name options { id name } } ... on IssueFieldNumber { id name } } } } }';
 

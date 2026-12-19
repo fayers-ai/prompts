@@ -125,3 +125,19 @@ test('the note lists each planned change', () => {
   assert.match(tidyNote(plans, true), /## Planned type and flags\n- org\/a#1: type Bug, flags Breaks feature, lines 50/);
   assert.equal(tidyNote([], false), '');
 });
+
+test('the state query selects field names inside each value type, not on the union', () => {
+  let query = '';
+  const gh = (args) => {
+    const q = args.find((a) => a.startsWith('query=')) || '';
+    if (q.includes('organization(')) return JSON.stringify(ORG_FIELDS);
+    query = q;
+    return stateOf([]);
+  };
+  plannedTidy(issues, new Set(), () => '', (i) => `D${i.number}`, gh, { rules: RULES, max: 2, start: 0 });
+  const nodes = query.slice(query.indexOf('issueFieldValues'));
+  assert.doesNotMatch(nodes, /nodes \{ __typename field/);
+  for (const type of ['Date', 'MultiSelect', 'Number', 'SingleSelect', 'Text']) {
+    assert.match(nodes, new RegExp(`\\.\\.\\. on IssueField${type}Value \\{[^}]*field \\{ \\.\\.\\. on IssueFieldCommon \\{ name \\}`));
+  }
+});
