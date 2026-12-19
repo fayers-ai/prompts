@@ -200,6 +200,25 @@ test('only duplicates close, as duplicates of the oldest, with the reason and la
   assert.match(calls, new RegExp(`^issue edit ${url(1)} --add-label bug$`, 'm'));
 });
 
+test('a duplicate pair in different repos is dropped with a warning and both issues stay open in one topic', (t) => {
+  const listed = [
+    { number: 1, title: 'a', body: '', labels: [], createdAt: '2026-01-01T00:00:00Z' },
+    { number: 2, title: 'b', body: '', labels: [], createdAt: '2026-02-01T00:00:00Z' },
+  ];
+  const cases = `  *--search*) echo '[]' ;;
+  api*) printf 'org/a\\norg/b\\n' ;;
+  *--limit*) echo '${JSON.stringify(listed)}' ;;`;
+  const out = '## Duplicates\n- org/b#2 duplicate of org/a#1: same change\n## Other\n- org/a#1 a: x\n';
+  const log = fakeTools(t, cases, out);
+  const logs = [];
+  t.mock.method(console, 'log', (m) => logs.push(String(m)));
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  const calls = fs.readFileSync(log, 'utf8');
+  assert.doesNotMatch(calls, /^issue close /m);
+  assert.ok(logs.some((l) => /::warning::.*different repos/.test(l)));
+  assert.match(calls, /--add-sub-issue https:\/\/github.com\/org\/a\/issues\/1,https:\/\/github.com\/org\/b\/issues\/2/);
+});
+
 test('an in-progress issue is grouped like any other, and never closed even as a duplicate', (t) => {
   const listed = [
     { number: 1, title: 'a', body: '', labels: [], createdAt: '2026-01-01T00:00:00Z' },
